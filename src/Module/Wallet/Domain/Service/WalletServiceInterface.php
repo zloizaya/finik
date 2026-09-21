@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Wallet\Domain\Service;
+
+use App\Module\Wallet\Domain\Entity\Wallet;
+use DateTimeImmutable;
+
+interface WalletServiceInterface
+{
+    public function create(string $name, string $currency, bool $isActive = true): Wallet;
+
+    public function findById(int $id): ?Wallet;
+
+    /**
+     * @return list<Wallet>
+     */
+    public function findAll(): array;
+
+    /**
+     * @return list<Wallet>
+     */
+    public function findActive(): array;
+
+    public function rename(int $id, string $newName): void;
+
+    public function activate(int $id): void;
+
+    public function deactivate(int $id): void;
+
+    /**
+     * Удаляет кошелёк. При наличии транзакций выбрасывается исключение.
+     */
+    public function delete(int $id): void;
+
+    /**
+     * Текущий баланс кошелька в копейках (рассчитывается из транзакций).
+     */
+    public function getBalance(int $id): int;
+
+    /**
+     * Баланс кошелька в копейках за указанный период.
+     */
+    public function getBalanceByPeriod(int $id, DateTimeImmutable $from, DateTimeImmutable $to): int;
+}

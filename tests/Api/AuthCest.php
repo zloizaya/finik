@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Tests\Api;
+
+use App\Tests\Support\ApiTester;
+use Codeception\Util\HttpCode;
+
+final class AuthCest
+{
+    public function loginSuccess(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+        $I->seeResponseJsonMatchesJsonPath('$.data.token');
+    }
+
+    public function loginInvalidPasswordFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'wrong-password']);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function loginMissingCredentialsFail(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function meReturnsCurrentUser(ApiTester $I): void
+    {
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+        $I->seeResponseJsonMatchesJsonPath('$.data.userId');
+        $I->seeResponseJsonMatchesJsonPath('$.data.email');
+    }
+
+    public function updateProfileSuccess(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', [
+            'firstName' => 'Иван',
+            'lastName' => 'Иванов',
+            'middleName' => 'Иванович',
+            'phone' => '+7 900 123-45-67',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'firstName' => 'Иван',
+                'lastName' => 'Иванов',
+                'middleName' => 'Иванович',
+                'phone' => '+7 900 123-45-67',
+            ],
+        ]);
+        $I->seeResponseJsonMatchesJsonPath('$.data.email');
+
+        $I->sendPatch('/auth/me', [
+            'firstName' => null,
+            'lastName' => null,
+            'middleName' => null,
+            'phone' => null,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function updateProfileInvalidEmailFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', ['email' => 'not-an-email']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function updateProfileCannotClearEmail(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', ['email' => '']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function updateProfileClearsEmptyString(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', ['firstName' => 'Петр']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendPatch('/auth/me', ['firstName' => '']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['firstName' => null]]);
+    }
+
+    public function updateProfilePartialBodyAllowed(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', ['phone' => '+7 111 222-33-44']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['phone' => '+7 111 222-33-44']]);
+
+        $I->sendPatch('/auth/me', ['phone' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function logoutInvalidatesToken(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'manager@finik.local', 'password' => 'mng123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $token = $I->grabDataFromResponseByJsonPath("$.data.token")[0] ?? null;
+
+        $I->amBearerAuthenticated($token);
+        $I->sendGet('/wallets');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendPost('/auth/tokens/revoke');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+
+        $I->sendGet('/wallets');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+    }
+
+    public function revokeInvalidTokenFails(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated('non-existing-token');
+        $I->sendPost('/auth/tokens/revoke');
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function protectedRouteWithoutTokenUnauthorized(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated('invalid-token');
+        $I->sendGet('/wallets');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function forbiddenForRoleWithoutPermission(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'accountant@finik.local', 'password' => 'acc123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $token = $I->grabDataFromResponseByJsonPath("$.data.token")[0] ?? null;
+
+        $I->amBearerAuthenticated($token);
+        $I->sendGet('/wallets');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function usersListsAllUsers(ApiTester $I): void
+    {
+        $I->sendGet('/users');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+        $I->seeResponseContainsJson([
+            'data' => [
+                ['userId' => '1', 'email' => 'admin@finik.local'],
+                ['userId' => '2', 'email' => 'manager@finik.local'],
+                ['userId' => '3', 'email' => 'accountant@finik.local'],
+            ],
+        ]);
+        $I->seeResponseJsonMatchesJsonPath('$.data[0].lastName');
+    }
+
+    public function usersListRequiresAuth(ApiTester $I): void
+    {
+        $I->deleteHeader('Authorization');
+        $I->sendGet('/users');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+    }
+
+    public function rootRouteIsPublic(ApiTester $I): void
+    {
+        $I->sendGet('/');
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+}

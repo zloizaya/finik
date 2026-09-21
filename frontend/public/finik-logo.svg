@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 48" role="img" aria-label="Finik">
+  <defs>
+    <linearGradient id="finikBgLogo" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="13" fill="url(#finikBgLogo)"/>
+  <g fill="#FFFFFF">
+    <rect x="10" y="10" width="7" height="28" rx="3.5"/>
+    <rect x="10" y="10" width="20" height="7" rx="3.5"/>
+    <rect x="10" y="20.5" width="15" height="7" rx="3.5"/>
+  </g>
+  <circle cx="33" cy="24" r="5" fill="#FFB927"/>
+  <text x="60" y="34.5" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="30" font-weight="700" textLength="84" lengthAdjust="spacingAndGlyphs" fill="#1F2937">Finik</text>
+</svg>

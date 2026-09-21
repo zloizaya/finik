@@ -1,0 +1,72 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useQuery } from '@tanstack/react-query';
+import { apiRequest } from '../../../shared/api/http-client';
+import { qk } from '../../../shared/api/query-keys';
+import {
+  balanceSheetFromApi,
+  cashFlowFromApi,
+  incomeStatementFromApi,
+  type BalanceSheet,
+  type CashFlow,
+  type IncomeStatement,
+} from '../../../entities/report';
+
+/** GET /reports/income-statement?from=&to= */
+export function useIncomeStatementQuery(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.incomeStatement(from, to),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof incomeStatementFromApi>[0]>(
+        '/reports/income-statement',
+        { params: { from, to } },
+      );
+      return incomeStatementFromApi(raw) as IncomeStatement;
+    },
+    enabled,
+  });
+}
+
+/** GET /reports/cash-flow?from=&to= */
+export function useCashFlowQuery(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.cashFlow(from, to),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof cashFlowFromApi>[0]>('/reports/cash-flow', {
+        params: { from, to },
+      });
+      return cashFlowFromApi(raw) as CashFlow;
+    },
+    enabled,
+  });
+}
+
+/** GET /reports/balance-sheet?asOf= */
+export function useBalanceSheetQuery(asOf: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.balanceSheet(asOf),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof balanceSheetFromApi>[0]>('/reports/balance-sheet', {
+        params: { asOf },
+      });
+      return balanceSheetFromApi(raw) as BalanceSheet;
+    },
+    enabled,
+  });
+}

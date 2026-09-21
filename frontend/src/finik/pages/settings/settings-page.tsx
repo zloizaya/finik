@@ -1,0 +1,201 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useState } from 'react';
+import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
+import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import type { Setting } from '../../entities/setting';
+import {
+  useResetSettingMutation,
+  useSettingsQuery,
+} from '../../features/settings/api/settings-api';
+import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
+import styles from './settings-page.module.css';
+
+/** Plain display of the value: no money formatting — settings are raw ints/strings. */
+function formatSettingValue(setting: Setting): string {
+  return typeof setting.value === 'string' ? setting.value : String(setting.value);
+}
+
+function isDefault(setting: Setting): boolean {
+  return setting.value === setting.default;
+}
+
+function ValueCell({ setting }: { setting: Setting }) {
+  return (
+    <span className={styles.valueCell}>
+      <span className={styles.valueText}>{formatSettingValue(setting)}</span>
+      {isDefault(setting) ? (
+        <Label theme="clear" size="xs" qa={`setting-default-${setting.key}`}>по умолчанию</Label>
+      ) : (
+        <Label theme="warning" size="xs" qa={`setting-modified-${setting.key}`}>изменено</Label>
+      )}
+    </span>
+  );
+}
+
+function RowActions({
+  setting,
+  onEdit,
+  onReset,
+}: {
+  setting: Setting;
+  onEdit: (setting: Setting) => void;
+  onReset: (setting: Setting) => void;
+}) {
+  return (
+    <DropdownMenu
+      aria-label={`Действия с настройкой «${setting.label}»`}
+      items={[
+        {
+          action: () => onEdit(setting),
+          text: 'Изменить',
+          iconStart: <Pencil width={16} height={16} />,
+          qa: `setting-edit-${setting.key}`,
+        },
+        {
+          action: () => onReset(setting),
+          text: 'Сбросить к значению по умолчанию',
+          iconStart: <ArrowRotateLeft width={16} height={16} />,
+          disabled: isDefault(setting),
+          qa: `setting-reset-${setting.key}`,
+        },
+      ]}
+    />
+  );
+}
+
+/** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
+export function SettingsPage() {
+  const settingsQuery = useSettingsQuery();
+  const resetMutation = useResetSettingMutation();
+
+  const [editing, setEditing] = useState<Setting | null>(null);
+  const [resetting, setResetting] = useState<Setting | null>(null);
+
+  const handleResetConfirm = () => {
+    if (!resetting) return;
+    resetMutation.mutate(resetting.key, {
+      onSuccess: () => {
+        notifySuccess('Настройка сброшена', resetting.label);
+        setResetting(null);
+      },
+      onError: (error) => {
+        notifyError('Не удалось сбросить настройку', error.message);
+        setResetting(null);
+      },
+    });
+  };
+
+  const columns: TableColumnConfig<Setting>[] = [
+    {
+      id: 'key',
+      name: 'Ключ',
+      template: (setting) => <Text variant="code-2">{setting.key}</Text>,
+    },
+    {
+      id: 'label',
+      name: 'Название',
+      template: (setting) => <span className={styles.settingLabel}>{setting.label}</span>,
+    },
+    {
+      id: 'type',
+      name: 'Тип',
+      template: (setting) =>
+        setting.type === 'int' ? (
+          <Label theme="info" size="xs">число</Label>
+        ) : (
+          <Label size="xs">строка</Label>
+        ),
+    },
+    {
+      id: 'value',
+      name: 'Значение',
+      template: (setting) => <ValueCell setting={setting} />,
+    },
+    {
+      id: 'actions',
+      name: '',
+      align: 'end',
+      sticky: 'end',
+      template: (setting) => (
+        <RowActions setting={setting} onEdit={setEditing} onReset={setResetting} />
+      ),
+    },
+  ];
+
+  let content: React.ReactNode;
+  if (settingsQuery.isLoading) {
+    content = <SectionLoader />;
+  } else if (settingsQuery.isError) {
+    content = (
+      <ErrorState
+        message={settingsQuery.error.message}
+        onRetry={() => void settingsQuery.refetch()}
+      />
+    );
+  } else if (!settingsQuery.data || settingsQuery.data.length === 0) {
+    content = (
+      <EmptyState
+        title="Настройки не найдены"
+        description="Список настроек пуст: проверьте, что бэкенд отдаёт GET /settings"
+      />
+    );
+  } else {
+    content = <Table columns={columns} data={settingsQuery.data} qa="settings-table" width="max" />;
+  }
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Настройки"
+        subtitle="Глобальные параметры приложения: ставка НДС, валюта по умолчанию, формат экспорта"
+      />
+      <ContentCard className={styles.tableCard} ariaLabel="Таблица настроек">
+        {content}
+      </ContentCard>
+
+      <SettingEditModal
+        setting={editing}
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+      />
+
+      <ConfirmDialog
+        open={resetting !== null}
+        title="Сбросить настройку?"
+        message={
+          <>
+            Настройка «{resetting?.label ?? ''}» ({resetting?.key ?? ''}) вернётся к значению по
+            умолчанию. Переопределение будет удалено.
+          </>
+        }
+        confirmLabel="Сбросить"
+        danger
+        loading={resetMutation.isPending}
+        onConfirm={handleResetConfirm}
+        onClose={() => setResetting(null)}
+      />
+    </div>
+  );
+}

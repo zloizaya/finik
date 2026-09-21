@@ -1,0 +1,53 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import type { TransactionFilters } from '@/finik/entities/transaction-filters';
+
+/** Canonical TanStack Query keys (used for caching and invalidation). */
+export const qk = {
+  authMe: ['auth', 'me'] as const,
+
+  wallets: ['wallets'] as const,
+  wallet: (id: number) => ['wallet', id] as const,
+  walletBalance: (id: number) => ['wallet-balance', id] as const,
+
+  categories: ['categories'] as const,
+  category: (id: number) => ['category', id] as const,
+
+  transactions: (filters: TransactionFilters) => ['transactions', filters] as const,
+  transactionsAll: ['transactions'] as const,
+
+  budgets: ['budgets'] as const,
+  budget: (id: number) => ['budget', id] as const,
+  budgetUsage: (id: number) => ['budget-usage', id] as const,
+
+  reports: ['report'] as const,
+  incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
+  cashFlow: (from: string, to: string) => ['report', 'cash-flow', from, to] as const,
+  balanceSheet: (asOf: string) => ['report', 'balance-sheet', asOf] as const,
+
+  settings: ['settings'] as const,
+  setting: (key: string) => ['setting', key] as const,
+
+  roles: ['rbac', 'roles'] as const,
+  role: (name: string) => ['rbac', 'role', name] as const,
+  permissions: ['rbac', 'permissions'] as const,
+
+  users: ['users'] as const,
+  user: (id: string) => ['user', id] as const,
+};

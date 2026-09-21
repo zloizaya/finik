@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Auth\Domain\Service;
+
+use App\Module\Auth\Domain\Entity\User;
+
+interface AuthServiceInterface
+{
+    /**
+     * @return string Сгенерированный токен.
+     */
+    public function login(string $email, string $password): string;
+
+    public function logout(string $token): void;
+
+    /**
+     * Пользователь по валидному токену.
+     */
+    public function authenticate(string $token): ?User;
+
+    public function createUser(string $email, string $password): User;
+
+    public function findUserById(int $userId): ?User;
+
+    /**
+     * Все пользователи, отсортированные по ФИО (при пустых полях — по email).
+     *
+     * @return list<User>
+     */
+    public function listUsers(): array;
+
+    /**
+     * Обновляет данные профиля пользователя.
+     *
+     * @throws \App\Module\Auth\Domain\Exception\UserNotFoundException
+     * @throws \App\Module\Auth\Domain\Exception\UserAlreadyExistsException
+     */
+    public function updateProfile(
+        int $userId,
+        ?string $firstName,
+        ?string $lastName,
+        ?string $middleName,
+        ?string $email,
+        ?string $phone,
+    ): User;
+}

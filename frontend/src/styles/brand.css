@@ -1,0 +1,31 @@
+/* Gravity UI defines brand tokens on `.g-root_theme_light` (element-level),
+   so the override must beat that specificity regardless of bundle order.
+   Semantic tokens stay untouched. */
+:root:root,
+.g-root.g-root_theme_light {
+  /* Finik brand tokens (light theme) */
+  --g-color-base-brand: #2563eb;
+  --g-color-base-brand-hover: #1d4ed8;
+  --g-color-text-link: #2563eb;
+  --g-color-text-link-hover: #1d4ed8;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--g-color-base-background);
+  color: var(--g-color-text-primary);
+  font-family: var(--g-text-font-family);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Consistent numeric alignment for money columns */
+.finik-tabular {
+  font-variant-numeric: tabular-nums;
+}

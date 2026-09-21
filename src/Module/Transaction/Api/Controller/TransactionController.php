@@ -1,0 +1,607 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Transaction\Api\Controller;
+
+use App\Api\Shared\Presenter\CollectionPresenter;
+use App\Api\Shared\ResponseFactory;
+use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Transaction\Api\Presenter\TransactionPresenter;
+use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
+use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
+use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
+use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletException;
+use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException;
+use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
+use DateTimeImmutable;
+use DateTimeZone;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_filter;
+use function array_values;
+use function in_array;
+use function is_array;
+
+use OpenApi\Attributes as OA;
+
+final readonly class TransactionController
+{
+    private const VALID_TYPES = [Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE];
+
+    public function __construct(
+        private TransactionServiceInterface $transactionService,
+        private ResponseFactory $responseFactory,
+        private ValidatorInterface $validator,
+    ) {
+    }
+
+    /**
+     * Разрешён ли кошелёк пользователю (null = полный доступ без ограничений).
+     *
+     * @param list<int>|null $allowedWalletIds
+     */
+    private function isWalletAllowed(array|null $allowedWalletIds, int $walletId): bool
+    {
+        return $allowedWalletIds === null || in_array($walletId, $allowedWalletIds, true);
+    }
+
+    /**
+     * ID кошельков, к которым ограничен пользователь (null — полный доступ).
+     *
+     * @return list<int>|null
+     */
+    private function allowedWalletIds(ServerRequestInterface $request): array|null
+    {
+        $allowed = $request->getAttribute('allowedWalletIds');
+        if ($allowed === null) {
+            return null;
+        }
+
+        /** @var list<int> $allowed */
+        return $allowed;
+    }
+
+    /**
+     * Проверка доступа к кошельку на объектных маршрутах транзакций.
+     *
+     * @param list<int>|null $allowedWalletIds
+     */
+    private function ensureWalletAllowed(array|null $allowedWalletIds, int $walletId): ?ResponseInterface
+    {
+        return $this->isWalletAllowed($allowedWalletIds, $walletId)
+            ? null
+            : $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
+    }
+
+    /**
+     * Проверка доступа к кошельку транзакции перед операцией над ней.
+     * Если транзакция не найдена — проверка не выполняется (404 даст сервис).
+     */
+    private function ensureTransactionWalletAllowed(int $transactionId, ServerRequestInterface $request): ?ResponseInterface
+    {
+        $transaction = $this->transactionService->findById($transactionId);
+        if ($transaction === null) {
+            return null;
+        }
+
+        return $this->ensureWalletAllowed(
+            $this->allowedWalletIds($request),
+            (int) $transaction->getWallet()->getId(),
+        );
+    }
+
+    #[OA\Get(
+        path: '/transactions',
+        summary: 'Список операций',
+        description: 'Фильтры: walletId, type (income|expense), from/to (Y-m-d).',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'walletId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense'])),
+            new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
+            new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Список операций'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+
+        $result = $this->validator->validate($query, [
+            'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'type' => [new In(self::VALID_TYPES, skipOnEmpty: true)],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $walletId = isset($query['walletId']) ? (int) $query['walletId'] : null;
+        $type = $query['type'] ?? null;
+        $from = isset($query['from']) ? $this->parseDate((string) $query['from']) : null;
+        $to = isset($query['to']) ? $this->parseDate((string) $query['to']) : null;
+
+        $allowedWalletIds = $this->allowedWalletIds($request);
+        if ($walletId !== null && !$this->isWalletAllowed($allowedWalletIds, $walletId)) {
+            return $this->responseFactory->fail(
+                'Forbidden.',
+                httpCode: Status::FORBIDDEN,
+            );
+        }
+
+        $transactions = $walletId !== null
+            ? $this->transactionService->findByWallet($walletId)
+            : $this->transactionService->findAll();
+
+        if ($from !== null && $to !== null) {
+            if ($walletId !== null) {
+                $transactions = $this->transactionService->findByWalletAndPeriod(
+                    $walletId,
+                    $from,
+                    $to,
+                );
+            } else {
+                $transactions = $this->transactionService->findByPeriod($from, $to);
+            }
+        }
+
+        if ($type !== null) {
+            $transactions = array_values(array_filter(
+                $transactions,
+                static fn(Transaction $transaction): bool => $transaction->getType() === $type,
+            ));
+        }
+
+        if (is_array($allowedWalletIds)) {
+            $transactions = array_values(array_filter(
+                $transactions,
+                static fn(Transaction $transaction): bool => in_array(
+                    $transaction->getWallet()->getId(),
+                    $allowedWalletIds,
+                    true,
+                ),
+            ));
+        }
+
+        return $this->responseFactory->success(
+            $transactions,
+            new CollectionPresenter(new TransactionPresenter()),
+        );
+    }
+
+    #[OA\Get(
+        path: '/transactions/{id}',
+        summary: 'Получить операцию по id',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID операции'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Операция найдена'),
+            new OA\Response(response: 404, description: 'Операция не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $transaction = $this->transactionService->findById($id);
+
+        if ($transaction === null) {
+            return $this->responseFactory->notFound('Transaction not found.');
+        }
+
+$forbidden = $this->ensureWalletAllowed(
+            $this->allowedWalletIds($request),
+            (int) $transaction->getWallet()->getId(),
+        );
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        return $this->responseFactory->success($transaction, new TransactionPresenter());
+    }
+
+    #[OA\Post(
+        path: '/transactions',
+        summary: 'Создать операцию (доход/расход)',
+        tags: ['Transaction'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['type', 'walletId', 'amount', 'date'],
+                properties: [
+                    new OA\Property(property: 'type', type: 'string', enum: ['income', 'expense'], description: 'Тип операции'),
+                    new OA\Property(property: 'walletId', type: 'integer', description: 'ID кошелька'),
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19', description: 'Дата (Y-m-d)'),
+                    new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории'),
+                    new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
+                    new OA\Property(property: 'counterparty', type: 'string', maxLength: 500, nullable: true, description: 'Контрагент'),
+                    new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true, description: 'Ставка НДС (%)'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Операция создана'),
+            new OA\Response(response: 404, description: 'Кошелёк или категория не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или несоответствие типа', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'type' => [new Required(), new In(self::VALID_TYPES)],
+            'walletId' => [new Required(), new Integer(min: 1)],
+            'amount' => [new Required(), new Integer(min: 1)],
+            'date' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'counterparty' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $type = (string) $data['type'];
+        $walletId = (int) $data['walletId'];
+        $amount = (int) $data['amount'];
+
+        $forbidden = $this->ensureWalletAllowed(
+            $this->allowedWalletIds($request),
+            $walletId,
+        );
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        $date = $this->parseDate((string) $data['date']);
+        $categoryId = isset($data['categoryId']) ? (int) $data['categoryId'] : null;
+        $description = isset($data['description']) ? (string) $data['description'] : null;
+        $counterparty = isset($data['counterparty']) ? (string) $data['counterparty'] : null;
+        $vatRate = isset($data['vatRate']) ? (int) $data['vatRate'] : null;
+
+        try {
+            $transaction = $type === Transaction::TYPE_INCOME
+                ? $this->transactionService->createIncome(
+                    $walletId,
+                    $amount,
+                    $date,
+                    $categoryId,
+                    $description,
+                    $vatRate,
+                    $counterparty,
+                )
+                : $this->transactionService->createExpense(
+                    $walletId,
+                    $amount,
+                    $date,
+                    $categoryId,
+                    $description,
+                    $vatRate,
+                    $counterparty,
+                );
+        } catch (WalletNotFoundException) {
+            return $this->responseFactory->notFound('Wallet not found.');
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        } catch (TransactionCategoryMismatchException) {
+            return $this->responseFactory->fail(
+                'Category type does not match transaction type.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory
+            ->success($transaction, new TransactionPresenter())
+            ->withStatus(Status::CREATED);
+    }
+
+    #[OA\Post(
+        path: '/transactions/transfer',
+        summary: 'Перевод между кошельками',
+        description: 'Создаёт две записи типа transfer, связанные полем transferGroupId.',
+        tags: ['Transaction'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['fromWalletId', 'toWalletId', 'amount', 'date'],
+                properties: [
+                    new OA\Property(property: 'fromWalletId', type: 'integer', description: 'ID кошелька-источника'),
+                    new OA\Property(property: 'toWalletId', type: 'integer', description: 'ID кошелька-получателя'),
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
+                    new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Перевод создан (пара операций)'),
+            new OA\Response(response: 404, description: 'Кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или перевод в тот же кошелёк', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function transfer(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'fromWalletId' => [new Required(), new Integer(min: 1)],
+            'toWalletId' => [new Required(), new Integer(min: 1)],
+            'amount' => [new Required(), new Integer(min: 1)],
+            'date' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $forbidden = $this->ensureWalletAllowed(
+            $this->allowedWalletIds($request),
+            (int) $data['fromWalletId'],
+        );
+        if ($forbidden === null) {
+            $forbidden = $this->ensureWalletAllowed(
+                $this->allowedWalletIds($request),
+                (int) $data['toWalletId'],
+            );
+        }
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        try {
+            $transactions = $this->transactionService->transfer(
+                (int) $data['fromWalletId'],
+                (int) $data['toWalletId'],
+                (int) $data['amount'],
+                $this->parseDate((string) $data['date']),
+                isset($data['description']) ? (string) $data['description'] : null,
+            );
+        } catch (WalletNotFoundException) {
+            return $this->responseFactory->notFound('Wallet not found.');
+        } catch (TransactionTransferToSameWalletException) {
+            return $this->responseFactory->fail(
+                'Transfer to the same wallet is not allowed.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory
+            ->success($transactions, new CollectionPresenter(new TransactionPresenter()))
+            ->withStatus(Status::CREATED);
+    }
+
+    #[OA\Patch(
+        path: '/transactions/{id}',
+        summary: 'Обновить операцию',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID операции'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
+                    new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
+                    new OA\Property(property: 'counterparty', type: 'string', maxLength: 500, nullable: true),
+                    new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Операция обновлена'),
+            new OA\Response(response: 404, description: 'Операция не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Редактирование перевода запрещено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'amount' => [new Integer(min: 1, skipOnEmpty: true)],
+            'date' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'counterparty' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $forbidden = $this->ensureTransactionWalletAllowed($id, $request);
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        try {
+            $this->transactionService->update(
+                $id,
+                isset($data['amount']) ? (int) $data['amount'] : null,
+                isset($data['date']) ? $this->parseDate((string) $data['date']) : null,
+                isset($data['description']) ? (string) $data['description'] : null,
+                isset($data['vatRate']) ? (int) $data['vatRate'] : null,
+                isset($data['counterparty']) ? (string) $data['counterparty'] : null,
+            );
+        } catch (TransactionNotFoundException) {
+            return $this->responseFactory->notFound('Transaction not found.');
+        } catch (TransactionInvalidAmountException) {
+            return $this->responseFactory->fail(
+                'Transaction amount must be positive.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (TransactionUpdateNotAllowedException) {
+            return $this->responseFactory->fail(
+                'Transfers cannot be edited.',
+                httpCode: Status::CONFLICT,
+            );
+        }
+
+        return $this->view($id, $request);
+    }
+
+    #[OA\Patch(
+        path: '/transactions/{id}/category',
+        summary: 'Изменить категорию операции',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID операции'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID новой категории (null — без категории)'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Категория изменена'),
+            new OA\Response(response: 404, description: 'Операция или категория не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Редактирование перевода запрещено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или несоответствие типа', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function changeCategory(
+        #[RouteArgument] int $id,
+        ServerRequestInterface $request,
+    ): ResponseInterface {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $forbidden = $this->ensureTransactionWalletAllowed($id, $request);
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        try {
+            $this->transactionService->changeCategory(
+                $id,
+                isset($data['categoryId']) ? (int) $data['categoryId'] : null,
+            );
+        } catch (TransactionNotFoundException) {
+            return $this->responseFactory->notFound('Transaction not found.');
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        } catch (TransactionCategoryMismatchException) {
+            return $this->responseFactory->fail(
+                'Category type does not match transaction type.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (TransactionUpdateNotAllowedException) {
+            return $this->responseFactory->fail(
+                'Transfers cannot be edited.',
+                httpCode: Status::CONFLICT,
+            );
+        }
+
+        return $this->view($id, $request);
+    }
+
+    #[OA\Delete(
+        path: '/transactions/{id}',
+        summary: 'Удалить операцию',
+        description: 'Удаление перевода удаляет всю группу.',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID операции'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Операция удалена'),
+            new OA\Response(response: 404, description: 'Операция не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $forbidden = $this->ensureTransactionWalletAllowed($id, $request);
+        if ($forbidden !== null) {
+            return $forbidden;
+        }
+
+        try {
+            $this->transactionService->delete($id);
+        } catch (TransactionNotFoundException) {
+            return $this->responseFactory->notFound('Transaction not found.');
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    private function parseDate(string $value): DateTimeImmutable
+    {
+        return new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    }
+}

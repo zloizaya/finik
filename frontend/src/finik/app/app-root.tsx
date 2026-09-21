@@ -1,0 +1,185 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { Loader } from '@gravity-ui/uikit';
+import { UNAUTHORIZED_EVENT, FORBIDDEN_EVENT, ApiError } from '../shared/api/http-client';
+import { probeAllSections } from '../shared/lib/rbac';
+import { SectionLoader } from '../shared/ui';
+import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
+import { authApi } from '../features/auth/api/auth-api';
+import { navigate, replaceRoute, useHashRoute, type RouteName } from './router';
+import { AppShell } from './app-shell';
+import { LoginPage } from '../pages/login/login-page';
+import { DashboardPage } from '../pages/dashboard/dashboard-page';
+import { WalletsPage } from '../pages/wallets/wallets-page';
+import { CategoriesPage } from '../pages/categories/categories-page';
+import { TransactionsPage } from '../pages/transactions/transactions-page';
+import { BudgetsPage } from '../pages/budgets/budgets-page';
+import { ReportsPage } from '../pages/reports/reports-page';
+import { ExportPage } from '../pages/export/export-page';
+import { SettingsPage } from '../pages/settings/settings-page';
+import { RbacPage } from '../pages/rbac/rbac-page';
+import { UsersPage } from '../pages/users/users-page';
+import { ProfilePage } from '../pages/profile/profile-page';
+import { ForbiddenPage } from '../pages/errors/forbidden-page';
+import { NotFoundPage } from '../pages/errors/not-found-page';
+
+const ROUTE_SECTION: Record<
+  Exclude<RouteName, 'forbidden' | 'not-found' | 'login' | 'profile'>,
+  SectionKey
+> = {
+  dashboard: 'dashboard',
+  wallets: 'wallets',
+  categories: 'categories',
+  transactions: 'transactions',
+  budgets: 'budgets',
+  reports: 'reports',
+  export: 'export',
+  settings: 'settings',
+  rbac: 'rbac',
+  users: 'users',
+};
+
+const ROUTE_PAGE: Record<
+  Exclude<RouteName, 'forbidden' | 'not-found' | 'login' | 'profile'>,
+  () => ReactNode
+> = {
+  dashboard: () => <DashboardPage />,
+  wallets: () => <WalletsPage />,
+  categories: () => <CategoriesPage />,
+  transactions: () => <TransactionsPage />,
+  budgets: () => <BudgetsPage />,
+  reports: () => <ReportsPage />,
+  export: () => <ExportPage />,
+  settings: () => <SettingsPage />,
+  rbac: () => <RbacPage />,
+  users: () => <UsersPage />,
+};
+
+/** Route guard: hides sections without a grant, redirects direct visits to 403. */
+function RequirePermission({ section, children }: { section: SectionKey; children: ReactNode }) {
+  const grant = useAuthStore((s) => s.grants[section]);
+
+  useEffect(() => {
+    if (grant === false) navigate('forbidden');
+  }, [grant]);
+
+  if (grant === undefined) return <SectionLoader label="Проверка доступа…" />;
+  if (grant === false) return null;
+  return <>{children}</>;
+}
+
+export function FinikApp() {
+  // the SPA is fully client-side: skip SSR render to avoid hydration mismatch
+  const [mounted, setMounted] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- намеренный skip SSR-рендера для чисто клиентского SPA (без него hydration-mismatch)
+  useEffect(() => setMounted(true), []);
+
+  const token = useAuthStore((s) => s.token);
+  const checking = useAuthStore((s) => s.checking);
+  const route = useHashRoute();
+
+  // global 401/403 handling
+  useEffect(() => {
+    const onUnauthorized = () => {
+      useAuthStore.getState().clear();
+      navigate('login');
+    };
+    const onForbidden = () => {
+      if (useAuthStore.getState().token) navigate('forbidden');
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    window.addEventListener(FORBIDDEN_EVENT, onForbidden);
+    return () => {
+      window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+      window.removeEventListener(FORBIDDEN_EVENT, onForbidden);
+    };
+  }, []);
+
+  // session restore: validate the stored token once, then resolve RBAC grants
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const me = await authApi.me();
+        if (cancelled) return;
+        useAuthStore.getState().setSession(token, me.userId);
+        await probeAllSections();
+      } catch (error) {
+        // 401 already triggers global logout; other errors (backend down, 5xx)
+        // still finish boot so pages can show their own error states
+        if (!(error instanceof ApiError && error.status === 401)) {
+          await probeAllSections();
+        }
+      } finally {
+        if (!cancelled) useAuthStore.getState().setChecking(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  // route guards: anonymous -> login; logged-in on login -> dashboard
+  useEffect(() => {
+    if (!token && route !== 'login') replaceRoute('login');
+    if (token && !checking && route === 'login') replaceRoute('dashboard');
+  }, [token, checking, route]);
+
+  if (!mounted) {
+    return <SectionLoader label="Загрузка приложения…" />;
+  }
+
+  if (!token) {
+    return <LoginPage />;
+  }
+
+  if (checking) {
+    return (
+      <div aria-busy="true" aria-live="polite">
+        <SectionLoader label="Восстановление сессии…" />
+      </div>
+    );
+  }
+
+  let page: ReactNode;
+  switch (route) {
+    case 'login':
+      page = <Loader size="m" />;
+      break;
+    case 'forbidden':
+      page = <ForbiddenPage />;
+      break;
+    case 'not-found':
+      page = <NotFoundPage />;
+      break;
+    case 'profile':
+      page = <ProfilePage />;
+      break;
+    default: {
+      const section = ROUTE_SECTION[route];
+      page = <RequirePermission section={section}>{ROUTE_PAGE[route]()}</RequirePermission>;
+    }
+  }
+
+  return <AppShell route={route}>{page}</AppShell>;
+}

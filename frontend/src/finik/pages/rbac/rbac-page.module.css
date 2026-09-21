@@ -1,0 +1,69 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.cardHeader {
+  display: block;
+  padding: 15px 0 0 10px;
+}
+
+.assignButtons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.headerButtons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.roleNameCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rolePermissionsList {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.permissionItems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.permissionName {
+  font-size: 12px;
+  font-family: var(--g-text-code-font-family);
+  color: var(--g-color-text-primary);
+  word-break: break-all;
+}
+
+@media (max-width: 767px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

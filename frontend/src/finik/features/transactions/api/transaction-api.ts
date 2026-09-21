@@ -1,0 +1,140 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { apiRequest } from '../../../shared/api/http-client';
+import { qk } from '../../../shared/api/query-keys';
+import { transactionFromApi, type Transaction, type TransactionType } from '../../../entities/transaction';
+import { toApiParams, type TransactionFilters } from '../../../entities/transaction-filters';
+
+/** GET /transactions with API.md filters (from/to only when both present). */
+export function useTransactionsQuery(filters: TransactionFilters) {
+  return useQuery({
+    queryKey: qk.transactions(filters),
+    queryFn: async () => {
+      const raw = await apiRequest<unknown[]>('/transactions', {
+        params: toApiParams(filters),
+      });
+      return (raw as Parameters<typeof transactionFromApi>[0][]).map(transactionFromApi);
+    },
+  });
+}
+
+/** GET /transactions/{id} */
+export function useTransactionQuery(id: number | null) {
+  return useQuery({
+    queryKey: ['transaction', id],
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof transactionFromApi>[0]>(`/transactions/${id}`);
+      return transactionFromApi(raw);
+    },
+    enabled: id !== null,
+  });
+}
+
+export interface CreateTransactionPayload {
+  type: Exclude<TransactionType, 'transfer'>;
+  walletId: number;
+  /** Kopecks. */
+  amount: number;
+  /** Y-m-d */
+  date: string;
+  categoryId?: number | null;
+  description?: string | null;
+  counterparty?: string | null;
+  vatRate?: number | null;
+}
+
+/** POST /transactions */
+export function useCreateTransactionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateTransactionPayload) =>
+      apiRequest<Transaction>('/transactions', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateTransactionData(queryClient),
+  });
+}
+
+export interface CreateTransferPayload {
+  fromWalletId: number;
+  toWalletId: number;
+  /** Kopecks. */
+  amount: number;
+  /** Y-m-d */
+  date: string;
+  description?: string | null;
+}
+
+/** POST /transactions/transfer — creates a transfer group (two rows). */
+export function useCreateTransferMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateTransferPayload) =>
+      apiRequest<Transaction[]>('/transactions/transfer', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateTransactionData(queryClient),
+  });
+}
+
+export interface UpdateTransactionPayload {
+  amount?: number;
+  date?: string;
+  description?: string | null;
+  counterparty?: string | null;
+  vatRate?: number | null;
+}
+
+/** PATCH /transactions/{id} — incomes/expenses only (409 for transfers). */
+export function useUpdateTransactionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: UpdateTransactionPayload }) =>
+      apiRequest<Transaction>(`/transactions/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateTransactionData(queryClient),
+  });
+}
+
+/** PATCH /transactions/{id}/category */
+export function useUpdateTransactionCategoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, categoryId }: { id: number; categoryId: number | null }) =>
+      apiRequest<Transaction>(`/transactions/${id}/category`, {
+        method: 'PATCH',
+        body: { categoryId },
+      }),
+    onSuccess: () => invalidateTransactionData(queryClient),
+  });
+}
+
+/** DELETE /transactions/{id} — deleting a transfer removes the whole group. */
+export function useDeleteTransactionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/transactions/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateTransactionData(queryClient),
+  });
+}
+
+/** Transactions move money: refresh lists, wallet balances, budget usage and reports. */
+function invalidateTransactionData(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: qk.transactionsAll });
+  void queryClient.invalidateQueries({ queryKey: ['transaction'] });
+  void queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });
+  void queryClient.invalidateQueries({ queryKey: ['budget-usage'] });
+  void queryClient.invalidateQueries({ queryKey: qk.reports });
+}

@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Settings\Application\Service;
+
+use App\Module\Settings\Domain\Entity\Setting;
+use App\Module\Settings\Domain\Enum\SettingKey;
+use App\Module\Settings\Domain\Exception\SettingInvalidValueException;
+use App\Module\Settings\Domain\Exception\UnknownSettingKeyException;
+use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+
+use function array_map;
+use function is_numeric;
+use function preg_match;
+use function strtoupper;
+
+final class SettingsService implements SettingsServiceInterface
+{
+    public function __construct(
+        private readonly SettingRepositoryInterface $settingRepository,
+    ) {
+    }
+
+    public function getVatRate(): int
+    {
+        $rate = $this->get(SettingKey::VatRate->value);
+
+        return (int) $rate;
+    }
+
+    public function setVatRate(int $rate): void
+    {
+        $this->set(SettingKey::VatRate->value, $rate);
+    }
+
+    public function getDefaultCurrency(): string
+    {
+        $currency = $this->get(SettingKey::DefaultCurrency->value);
+
+        return (string) $currency;
+    }
+
+    public function setDefaultCurrency(string $currency): void
+    {
+        $this->set(SettingKey::DefaultCurrency->value, $currency);
+    }
+
+    public function getExportFormat(): string
+    {
+        $format = $this->get(SettingKey::ExportFormat->value);
+
+        return (string) $format;
+    }
+
+    public function setExportFormat(string $format): void
+    {
+        $this->set(SettingKey::ExportFormat->value, $format);
+    }
+
+    public function has(string $key): bool
+    {
+        return SettingKey::tryFrom($key) !== null;
+    }
+
+    public function get(string $key): int|string
+    {
+        $settingKey = $this->resolveKey($key);
+
+        $setting = $this->settingRepository->findByKey($settingKey->value);
+
+        if ($setting === null) {
+            return $settingKey->default();
+        }
+
+        return $settingKey->isInt()
+            ? $this->parseInt($setting->getValue())
+            : $setting->getValue();
+    }
+
+    public function set(string $key, int|string $value): void
+    {
+        $settingKey = $this->resolveKey($key);
+        $this->validateValue($settingKey, $value);
+
+        $stored = (string) $value;
+
+        $setting = $this->settingRepository->findByKey($settingKey->value);
+
+        if ($setting === null) {
+            $setting = new Setting($settingKey->value, $stored);
+        } else {
+            $setting->changeValue($stored);
+        }
+
+        $this->settingRepository->save($setting);
+    }
+
+    public function reset(string $key): void
+    {
+        $settingKey = $this->resolveKey($key);
+
+        $setting = $this->settingRepository->findByKey($settingKey->value);
+
+        if ($setting !== null) {
+            $this->settingRepository->delete($setting);
+        }
+    }
+
+    public function all(): array
+    {
+        return array_map(
+            fn(SettingKey $key): array => [
+                'key' => $key->value,
+                'label' => $key->label(),
+                'type' => $key->type(),
+                'default' => $key->default(),
+                'value' => $this->resolveValue($key),
+            ],
+            SettingKey::cases(),
+        );
+    }
+
+    public function describe(string $key): array
+    {
+        $settingKey = $this->resolveKey($key);
+
+        return [
+            'key' => $settingKey->value,
+            'label' => $settingKey->label(),
+            'type' => $settingKey->type(),
+            'default' => $settingKey->default(),
+            'value' => $this->resolveValue($settingKey),
+        ];
+    }
+
+    private function resolveValue(SettingKey $key): int|string
+    {
+        $setting = $this->settingRepository->findByKey($key->value);
+
+        if ($setting === null) {
+            return $key->default();
+        }
+
+        return $key->isInt() ? $this->parseInt($setting->getValue()) : $setting->getValue();
+    }
+
+    private function resolveKey(string $key): SettingKey
+    {
+        $settingKey = SettingKey::tryFrom($key);
+
+        if ($settingKey === null) {
+            throw UnknownSettingKeyException::forKey($key);
+        }
+
+        return $settingKey;
+    }
+
+    private function validateValue(SettingKey $key, int|string $value): void
+    {
+        if ($key->isInt()) {
+            if (!is_numeric($value) || (int) $value <= 0) {
+                throw SettingInvalidValueException::forKey($key->value, 'must be a positive integer');
+            }
+
+            return;
+        }
+
+        if ($key === SettingKey::ExportFormat && !in_array(
+            strtoupper((string) $value),
+            array_map(
+                static fn(string $format): string => strtoupper($format),
+                SettingKey::EXPORT_FORMATS,
+            ),
+            true,
+        )) {
+            throw SettingInvalidValueException::forKey(
+                $key->value,
+                'must be one of: ' . implode(', ', SettingKey::EXPORT_FORMATS),
+            );
+        }
+
+        if ($key === SettingKey::DefaultCurrency && preg_match('/^[A-Z]{3}$/', (string) $value) !== 1) {
+            throw SettingInvalidValueException::forKey(
+                $key->value,
+                'must be a 3-letter ISO currency code (e.g. RUB)',
+            );
+        }
+    }
+
+    private function parseInt(string $value): int
+    {
+        return (int) $value;
+    }
+}

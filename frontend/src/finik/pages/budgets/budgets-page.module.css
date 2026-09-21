@@ -1,0 +1,76 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.cardsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px;
+}
+
+/* Threshold (percent >= thresholdPercent) reached: red outline + light danger fill. */
+.cardExceeded {
+  border: 1px solid var(--g-color-line-danger);
+  background-color: var(--g-color-base-danger-light, rgba(255, 87, 87, 0.1));
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.dataRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dataValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--g-color-text-primary);
+}
+
+.usageError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.thresholdWarning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--g-color-text-danger);
+}
+
+@media (max-width: 767px) {
+  .cardsGrid {
+    grid-template-columns: 1fr;
+  }
+}

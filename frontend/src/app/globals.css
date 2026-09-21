@@ -1,0 +1,70 @@
+/*
+ * Finik global styles.
+ *
+ * The app is built exclusively on Gravity UI, which ships its own resets and
+ * tokens (see layout.tsx import order). Tailwind preflight is intentionally
+ * NOT used here: its `svg { display: block }` rule breaks inline icon layout
+ * inside Gravity UI buttons.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+/* Narrow screens: slightly denser base typography (Gravity tokens stay intact). */
+@media (max-width: 767px) {
+  body {
+    font-size: 14px;
+  }
+
+  /*
+   * Uikit dialogs come in fixed sizes (s/m/l = 480/720/900px) that overflow
+   * small phones; clamp them to the viewport width using uikit's own math
+   * (the fallback that normally applies only when the modal has internal
+   * scroll). Scoped to the dialog wrapper so it never affects other modals.
+   */
+  .g-dialog__modal .g-modal__content {
+    max-width: calc(100vw - var(--g-modal-margin, 20px) * 2) !important;
+  }
+}
+
+/*
+ * Vertical rhythm of data-table cells aligned to the 4px grid.
+ *
+ * Gravity Table defaults to a non-grid cell padding (11px/10px). Here we align
+ * every data table (uikit Table and @gravity-ui/table tree) to on-scale values
+ * and give the category tree the same 12px outer insets as regular tables.
+ * Scoped on `.g-card`: every data table in the app lives inside a gravity Card.
+ */
+
+.g-card .g-table__cell {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.g-card .gt-styled-table_size_m {
+  --_--cell-padding-bottom: 12px;
+  --_--cell-padding: 12px var(--g-spacing-2) 12px;
+}
+
+.g-card .gt-styled-table__cell:first-child,
+.g-card .gt-styled-table__header-cell:first-child {
+  padding-inline-start: 12px;
+}
+
+.g-card .gt-styled-table__cell:last-child,
+.g-card .gt-styled-table__header-cell:last-child {
+  padding-inline-end: 12px;
+}

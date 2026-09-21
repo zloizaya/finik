@@ -1,0 +1,145 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* --- 1. Показатели месяца --- */
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+/* Крупное значение поверх варианта Text: span повышает специфичность,
+   чтобы класс гарантированно перебил font-size варианта subheader-3. */
+span.statValue {
+  font-size: 22px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--g-color-text-primary);
+}
+
+.statValueSuccess {
+  color: var(--g-color-text-positive);
+}
+
+.statValueDanger {
+  color: var(--g-color-text-danger);
+}
+
+/* --- Общие секции --- */
+.sectionCard {
+  padding: 16px;
+}
+
+.sectionBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* --- 2. График «Доходы и расходы по месяцам» --- */
+.chartContainer {
+  height: 280px;
+}
+
+/* --- 3. Кошельки --- */
+.walletList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.walletRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.walletMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.walletName {
+  font-weight: 500;
+}
+
+.walletBalance {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- 4. Последние транзакции --- */
+.tableWrapper {
+  overflow-x: auto;
+}
+
+.amountIncome {
+  color: var(--g-color-text-positive);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amountExpense {
+  color: var(--g-color-text-danger);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amountTransfer {
+  color: var(--g-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- 5. Бюджеты --- */
+.budgetRow {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.budgetCard {
+  flex: 1 1 240px;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+
+/* Красная подсветка карточки при превышении порога бюджета:
+   Card читает цвет рамки из этой переменной (border: ... var(--g-card-border-color, ...)). */
+.budgetCardExceeded {
+  --g-card-border-color: var(--g-color-line-danger);
+}

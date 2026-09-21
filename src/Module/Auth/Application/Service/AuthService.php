@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Auth\Application\Service;
+
+use App\Module\Auth\Domain\Entity\ApiToken;
+use App\Module\Auth\Domain\Entity\User;
+use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
+use App\Module\Auth\Domain\Exception\TokenNotFoundException;
+use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
+use App\Module\Auth\Domain\Exception\UserNotFoundException;
+use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Auth\Domain\Service\AuthServiceInterface;
+
+use function array_filter;
+use function bin2hex;
+use function implode;
+use function password_hash;
+use function password_verify;
+use function random_bytes;
+use function strcasecmp;
+use function trim;
+use function usort;
+
+final class AuthService implements AuthServiceInterface
+{
+    public function __construct(
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly ApiTokenRepositoryInterface $apiTokenRepository,
+    ) {
+    }
+
+    public function login(string $email, string $password): string
+    {
+        $user = $this->userRepository->findByEmail($email);
+
+        if ($user === null || !password_verify($password, $user->getPasswordHash())) {
+            throw InvalidCredentialsException::create();
+        }
+
+        /** @var int $userId */
+        $userId = $user->getId();
+        $token = bin2hex(random_bytes(32));
+
+        $this->apiTokenRepository->save(new ApiToken($token, $userId));
+
+        return $token;
+    }
+
+    public function logout(string $token): void
+    {
+        $apiToken = $this->apiTokenRepository->findByToken($token);
+        if ($apiToken === null) {
+            throw TokenNotFoundException::create();
+        }
+
+        $this->apiTokenRepository->delete($apiToken);
+    }
+
+    public function authenticate(string $token): ?User
+    {
+        $apiToken = $this->apiTokenRepository->findByToken($token);
+        if ($apiToken === null) {
+            return null;
+        }
+
+        return $this->userRepository->findById($apiToken->getUserId());
+    }
+
+    public function createUser(string $email, string $password): User
+    {
+        if ($this->userRepository->findByEmail($email) !== null) {
+            throw UserAlreadyExistsException::forEmail($email);
+        }
+
+        $user = new User($email, password_hash($password, PASSWORD_DEFAULT));
+        $this->userRepository->save($user);
+
+        return $user;
+    }
+
+    public function findUserById(int $userId): ?User
+    {
+        return $this->userRepository->findById($userId);
+    }
+
+    public function listUsers(): array
+    {
+        /** @var list<User> $users */
+        $users = $this->userRepository->findAll();
+        usort($users, static fn(User $a, User $b): int => strcasecmp(self::sortKey($a), self::sortKey($b)));
+
+        return $users;
+    }
+
+    private static function sortKey(User $user): string
+    {
+        $fullName = trim(implode(' ', array_filter([
+            $user->getLastName(),
+            $user->getFirstName(),
+            $user->getMiddleName(),
+        ])));
+
+        return $fullName !== '' ? $fullName : $user->getEmail();
+    }
+
+    public function updateProfile(
+        int $userId,
+        ?string $firstName,
+        ?string $lastName,
+        ?string $middleName,
+        ?string $email,
+        ?string $phone,
+    ): User {
+        $user = $this->userRepository->findById($userId);
+        if ($user === null) {
+            throw UserNotFoundException::forId($userId);
+        }
+
+        $user->changeProfile($firstName, $lastName, $middleName, $phone);
+
+        if ($email !== null && $email !== $user->getEmail()) {
+            $existing = $this->userRepository->findByEmail($email);
+            if ($existing !== null && $existing->getId() !== $user->getId()) {
+                throw UserAlreadyExistsException::forEmail($email);
+            }
+            $user->changeEmail($email);
+        }
+
+        $this->userRepository->save($user);
+
+        return $user;
+    }
+}

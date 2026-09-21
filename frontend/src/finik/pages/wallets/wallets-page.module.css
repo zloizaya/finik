@@ -1,0 +1,20 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+.walletName {
+  font-weight: 500;
+}
+
+.balance {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

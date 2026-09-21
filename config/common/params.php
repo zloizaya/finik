@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use Cycle\Database\Config\Postgres\DsnConnectionConfig;
+use Cycle\Database\Config\PostgresDriverConfig;
+use Cycle\Schema\Generator;
+use Yiisoft\Yii\Cycle\Schema\Provider\FromConveyorSchemaProvider;
+
+return [
+    'application' => require __DIR__ . '/application.php',
+
+    'yiisoft/aliases' => [
+        'aliases' => require __DIR__ . '/aliases.php',
+    ],
+
+    'yiisoft/yii-cycle' => [
+        'dbal' => [
+            'query-logger' => null,
+            'default' => 'default',
+            'aliases' => [],
+            'databases' => [
+                'default' => ['connection' => 'postgres'],
+            ],
+            'connections' => [
+                'postgres' => new PostgresDriverConfig(
+                    connection: new DsnConnectionConfig(
+                        dsn: sprintf(
+                            'pgsql:host=%s;port=%s;dbname=%s',
+                            (string) (getenv('DB_HOST') ?: 'db'),
+                            (string) (getenv('DB_PORT') ?: '5432'),
+                            (string) (getenv('POSTGRES_DB') ?: 'finance'),
+                        ),
+                        user: (string) (getenv('POSTGRES_USER') ?: 'finance'),
+                        password: (string) (getenv('POSTGRES_PASSWORD') ?: 'finance'),
+                    ),
+                ),
+            ],
+        ],
+
+        'migrations' => [
+            'directory' => '@root/migrations',
+            'namespace' => 'App\\Migration',
+            'table' => 'migration',
+            'safe' => false,
+        ],
+
+        'schema-providers' => [
+            FromConveyorSchemaProvider::class => FromConveyorSchemaProvider::config(
+                generators: [
+                    Generator\RenderTables::class,
+                    Generator\RenderRelations::class,
+                    Generator\RenderModifiers::class,
+                    Generator\ForeignKeys::class,
+                ],
+            ),
+        ],
+
+        'entity-paths' => [
+            '@src/Module',
+        ],
+    ],
+
+    'yiisoft/yii-swagger' => [
+        'annotation-paths' => [
+            '@src/Api',
+            '@src/Module',
+        ],
+        'ui-params' => [
+            'persistAuthorization' => true,
+        ],
+        'open-api-options' => [],
+    ],
+];

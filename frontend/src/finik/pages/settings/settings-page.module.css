@@ -1,0 +1,28 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+.settingLabel {
+  font-weight: 500;
+}
+
+.valueCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.valueText {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-primary);
+}

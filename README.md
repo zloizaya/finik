@@ -1,0 +1,201 @@
+# Finik
+
+**Система управленческого финансового учёта для малого бизнеса: REST API + SPA.**
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+[![PHP Version](https://img.shields.io/badge/PHP-8.4%2B-777BB4.svg)](https://www.php.net/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000.svg)](https://nextjs.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%2B-4169E1.svg)](https://www.postgresql.org/)
+
+Finik — это open-source платформа для контроля денежных потоков, бюджетирования
+и формирования управленческой отчётности. Спроектирована для ИП и ООО, которые
+ведут бухгалтерский учёт в 1С, но нуждаются в отдельном инструменте для
+оперативного управления финансами.
+
+Система состоит из двух частей:
+
+- **Бэкенд** (`src/`) — REST API на PHP 8.4 / Yii3 / Cycle ORM / PostgreSQL.
+- **Фронтенд** (`frontend/`) — SPA на Next.js 16 / React 19 / Gravity UI / TanStack Query.
+
+## Возможности
+
+- **Кошельки** — учёт денежных средств с автоматическим расчётом баланса на основе транзакций.
+- **Транзакции** — доходы, расходы и переводы между кошельками. Суммы хранятся в копейках (целые числа) для точности расчётов.
+- **Категории** — иерархическая структура для классификации доходов и расходов.
+- **Бюджеты** — лимиты по категориям с порогами оповещения.
+- **Отчёты** — Income Statement (P&L), Cash Flow, Balance Sheet (управленческий).
+- **Экспорт для 1С** — выгрузка данных в CSV/JSON для последующей загрузки в бухгалтерскую систему.
+- **Настройки** — управление ставкой НДС, валютой и форматами экспорта.
+- **Пользователи** — управление учётными записями и профилями (`#/users`, только admin).
+- **RBAC** — контроль доступа с ролями по умолчанию (`admin`, `manager`, `accountant`) и CRUD-ролями через API.
+- **OpenAPI/Swagger** — интерактивная документация по всем эндпоинтам.
+- **SPA** — единый интерфейс на Gravity UI: дашборд, таблицы, формы, экспорт, RBAC, пользователи.
+
+## Стек
+
+| Компонент | Технология |
+|-----------|------------|
+| Бэкенд: язык | PHP 8.4+ (строгая типизация) |
+| Бэкенд: фреймворк | Yii3 (`yiisoft/app-api`) |
+| Бэкенд: ORM | Cycle ORM |
+| Бэкенд: БД | PostgreSQL 16 |
+| Бэкенд: runtime | FrankenPHP (worker mode) |
+| Бэкенд: аутентификация | API-токены (Bearer) |
+| Бэкенд: RBAC | yiisoft/rbac + yiisoft/rbac-cycle-db |
+| Бэкенд: миграции | cycle/migrations |
+| Бэкенд: тесты | Codeception (functional API) |
+| Бэкенд: стат. анализ | Psalm |
+| Фронтенд: фреймворк | Next.js 16 (App Router), React 19, TypeScript (strict) |
+| Фронтенд: UI | Gravity UI (`@gravity-ui/uikit/navigation/charts/…`) |
+| Фронтенд: данные | TanStack Query 5, Zustand, React Hook Form + Zod |
+| Фронтенд: runtime | Bun 1 (`oven/bun`), standalone-сервер Next.js |
+| Документация | OpenAPI/Swagger |
+
+## Быстрый старт
+
+### Требования
+
+- Docker и Docker Compose
+- PHP 8.4+ (для локальной разработки без Docker)
+- Bun 1 (для локального запуска фронтенда)
+
+### Запуск через Docker
+
+```bash
+git clone git@gitverse.ru:zloizaya/finik.git
+cd finik
+cp .env.example .env
+make up
+```
+
+После запуска:
+
+- приложение (SPA): **http://localhost** (порт 80), Swagger — **http://localhost/swagger**;
+- API: **http://localhost:8080**;
+- PostgreSQL: localhost:5432 (логин/пароль из `.env`).
+
+Контейнер `app` (FrankenPHP) поднимает бэкенд; `frontend` (Bun) ставит зависимости,
+собирает production-сборку Next.js (`next build` + standalone) и запускает её.
+Запросы `/finik-api/*`, `/swagger` и `/assets/*` проксируются с порта 80 на бэкенд
+(см. `frontend/next.config.ts`).
+
+### Первичная настройка бэкенда
+
+1. Примените миграции (создаёт схему БД и таблицы RBAC/Auth):
+   ```bash
+   make yii migrate:up --no-interaction
+   ```
+
+2. Засейте стандартные категории:
+   ```bash
+   make yii db:seed
+   ```
+
+3. Создайте демо-пользователей и роли:
+   ```bash
+   make yii user:seed
+   ```
+   (эквивалент — вручную: `make yii user:create admin@finik.local secret123 admin` и т.д.)
+
+4. Синхронизируйте права из маршрутов:
+   ```bash
+   make yii admin:sync
+   ```
+
+5. Откройте **http://localhost** и залогиньтесь (например, `admin@finik.local` / `secret123`).
+
+### Локальный запуск фронтенда (без Docker)
+
+```bash
+cd frontend
+bun install
+bun run dev          # http://localhost:3000 (требуется бэкенд на :8080)
+```
+
+### Переменные окружения
+
+| Переменная | Назначение |
+|------------|------------|
+| `APP_ENV`, `APP_DEBUG` | режим бэкенда |
+| `DB_HOST`, `POSTGRES_DB/USER/PASSWORD`, `POSTGRES_PORT` | подключение к PostgreSQL |
+| `APP_PORT` | порт бэкенда на хосте (по умолчанию `8080`) |
+| `FRONTEND_PORT` | порт SPA на хосте (по умолчанию `80`) |
+| `FINIK_API_URL` | адрес бэкенда для серверного прокси фронтенда (в Docker — `http://app:80`) |
+| `NEXT_PUBLIC_API_URL` | прямой адрес API из браузера; если задан, прокси не используется |
+
+### Команды
+
+| Команда | Назначение |
+|---------|------------|
+| `make up` / `make down` / `make clear` | Поднять / остановить / очистить окружение |
+| `make yii <command>` | Любая консольная команда приложения |
+| `make psalm` | Статический анализ |
+| `make test` | Функциональные тесты Codeception |
+| `make shell` | Оболочка внутри контейнера `app` |
+
+## Структура проекта
+
+```
+src/                        # бэкенд (PHP)
+├── Module/
+│   ├── Auth/               # Аутентификация, Users (профиль, токены, управление учётками)
+│   ├── Wallet/             # Кошельки
+│   ├── Transaction/        # Транзакции
+│   ├── Category/           # Категории
+│   ├── Budget/             # Бюджеты
+│   ├── Report/             # Отчёты
+│   ├── Export/             # Экспорт для 1С
+│   ├── Settings/           # Настройки (НДС, валюта, формат экспорта)
+│   └── Rbac/               # Роли и права
+├── Api/                    # Общие презентеры, фабрика ответов
+├── Console/                # Консольные команды
+└── Shared/                 # Общие контракты, Value Objects (Money)
+
+frontend/                   # фронтенд (Next.js, в том же git-репозитории)
+└── src/
+    ├── app/                # entry Next.js: layout, page, globals
+    ├── finik/
+    │   ├── app/            # провайдеры, hash-роутер, AsideHeader-шелл, гварды
+    │   ├── pages/          # login, dashboard, wallets, categories, transactions,
+    │   │                   # budgets, reports, export, settings, rbac, users, profile, 403/404
+    │   ├── features/       # auth, wallets, transactions, categories, budgets, reports,
+    │   │                   # export, settings, rbac, users
+    │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
+    │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
+    └── styles/             # бренд-токены (Gravity UI)
+```
+
+## Документация
+
+- **Описание API для фронтенд-разработчиков:** см. [API.md](API.md).
+- **OpenAPI/Swagger UI:** `http://localhost/swagger` (проксируется с порта 80; также доступен напрямую на `http://localhost:8080/swagger`).
+- **JSON-спецификация OpenAPI:** `http://localhost/swagger/json-url`.
+- **Postman-коллекции:** каталог `postman/` (коллекция + локальное окружение), описание — [postman/README.md](postman/README.md).
+- **Инструкции для агентов/разработчиков:** см. [AGENTS.md](AGENTS.md).
+
+## Тестирование
+
+```bash
+# Функциональные тесты API
+make test -- Api
+
+# Статический анализ
+make psalm
+
+# Фронтенд: линтер и проверка типов
+cd frontend && bun run lint && bunx tsc --noEmit
+```
+
+## Российская специфика
+
+- Валюта по умолчанию — **RUB**.
+- Ставка НДС задаётся в настройках (по умолчанию 22%) и используется для аналитики.
+- Экспорт данных ориентирован на загрузку в **1С**.
+- Отчёты являются **управленческими** и не заменяют формы РСБУ.
+- Интерфейс локализован на русский (`ru-RU`); даты — `dd.MM.yyyy`.
+
+## Лицензия
+
+Проект распространяется под лицензией **GNU Affero General Public License v3.0 (AGPL-3.0)**.
+
+Полный текст лицензии: [LICENSE](LICENSE)

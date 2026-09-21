@@ -1,0 +1,79 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+/* Filter bar widths */
+.walletField {
+  width: 200px;
+}
+
+.typeField {
+  width: 170px;
+}
+
+.periodField {
+  width: 280px;
+}
+
+.searchField {
+  width: 260px;
+  min-width: 220px;
+}
+
+.stretch {
+  width: 100%;
+}
+
+/* Table cells */
+.nowrap {
+  white-space: nowrap;
+}
+
+.amountIncome {
+  color: var(--g-color-text-positive);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.amountExpense {
+  color: var(--g-color-text-danger);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.amountTransfer {
+  color: var(--g-color-text-info);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.noCategory {
+  font-style: italic;
+  color: var(--g-color-text-secondary);
+}
+
+.emptyActions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .walletField,
+  .typeField,
+  .periodField,
+  .searchField {
+    width: 100%;
+    min-width: 0;
+  }
+}

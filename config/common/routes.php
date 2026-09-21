@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use App\Api;
+use App\Module\Auth\Api\Controller\AuthController;
+use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Budget\Api\Controller\BudgetController;
+use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Export\Api\Controller\ExportController;
+use App\Module\Rbac\Api\Controller\RbacPermissionController;
+use App\Module\Rbac\Api\Controller\RbacRoleController;
+use App\Module\Report\Api\Controller\ReportController;
+use App\Module\SberCorrespondent\Api\Controller\SberCorrespondentController;
+use App\Module\SberStatement\Api\Controller\SberStatementController;
+use App\Module\Settings\Api\Controller\SettingsController;
+use App\Module\Transaction\Api\Controller\TransactionController;
+use App\Module\Wallet\Api\Controller\WalletController;
+use Yiisoft\DataResponse\Middleware\FormatDataResponseAsHtml;
+use Yiisoft\DataResponse\Middleware\FormatDataResponseAsJson;
+use Yiisoft\Router\Group;
+use Yiisoft\Router\Route;
+use Yiisoft\Swagger\Action\SwaggerJson;
+use Yiisoft\Swagger\Action\SwaggerUi;
+
+/**
+ * @var array $params
+ */
+
+return [
+    Route::get('/')->action(Api\IndexAction::class)->name('app/index'),
+
+    Route::post('/auth/tokens')
+        ->action([AuthController::class, 'login'])
+        ->name('auth/token/create'),
+    Route::post('/auth/tokens/revoke')
+        ->action([AuthController::class, 'logout'])
+        ->name('auth/token/revoke'),
+    Route::get('/auth/me')
+        ->action([AuthController::class, 'me'])
+        ->name('auth/me'),
+    Route::patch('/auth/me')
+        ->action([AuthController::class, 'updateProfile'])
+        ->name('auth/me/update'),
+
+    Route::get('/users')
+        ->action([UserController::class, 'index'])
+        ->name('user/index'),
+    Route::get('/users/{id}')
+        ->action([UserController::class, 'view'])
+        ->name('user/view'),
+    Route::post('/users')
+        ->action([UserController::class, 'create'])
+        ->name('user/create'),
+    Route::patch('/users/{id}')
+        ->action([UserController::class, 'update'])
+        ->name('user/update'),
+    Route::delete('/users/{id}')
+        ->action([UserController::class, 'delete'])
+        ->name('user/delete'),
+
+    Route::get('/wallets')
+        ->action([WalletController::class, 'index'])
+        ->name('wallet/index'),
+    Route::get('/wallets/{id}')
+        ->action([WalletController::class, 'view'])
+        ->name('wallet/view'),
+    Route::methods(['POST'], '/wallets')
+        ->action([WalletController::class, 'create'])
+        ->name('wallet/create'),
+    Route::patch('/wallets/{id}')
+        ->action([WalletController::class, 'rename'])
+        ->name('wallet/rename'),
+    Route::methods(['POST'], '/wallets/{id}/activate')
+        ->action([WalletController::class, 'activate'])
+        ->name('wallet/activate'),
+    Route::methods(['POST'], '/wallets/{id}/deactivate')
+        ->action([WalletController::class, 'deactivate'])
+        ->name('wallet/deactivate'),
+    Route::methods(['DELETE'], '/wallets/{id}')
+        ->action([WalletController::class, 'delete'])
+        ->name('wallet/delete'),
+    Route::get('/wallets/{id}/balance')
+        ->action([WalletController::class, 'balance'])
+        ->name('wallet/balance'),
+
+    Route::get('/categories')
+        ->action([CategoryController::class, 'index'])
+        ->name('category/index'),
+    Route::get('/categories/root')
+        ->action([CategoryController::class, 'root'])
+        ->name('category/root'),
+    Route::post('/categories')
+        ->action([CategoryController::class, 'create'])
+        ->name('category/create'),
+    Route::get('/categories/{id}')
+        ->action([CategoryController::class, 'view'])
+        ->name('category/view'),
+    Route::get('/categories/{id}/children')
+        ->action([CategoryController::class, 'children'])
+        ->name('category/children'),
+    Route::patch('/categories/{id}')
+        ->action([CategoryController::class, 'rename'])
+        ->name('category/rename'),
+    Route::post('/categories/{id}/move')
+        ->action([CategoryController::class, 'move'])
+        ->name('category/move'),
+    Route::delete('/categories/{id}')
+        ->action([CategoryController::class, 'delete'])
+        ->name('category/delete'),
+
+    Route::get('/transactions')
+        ->action([TransactionController::class, 'index'])
+        ->name('transaction/index'),
+    Route::get('/transactions/{id}')
+        ->action([TransactionController::class, 'view'])
+        ->name('transaction/view'),
+    Route::post('/transactions')
+        ->action([TransactionController::class, 'create'])
+        ->name('transaction/create'),
+    Route::post('/transactions/transfer')
+        ->action([TransactionController::class, 'transfer'])
+        ->name('transaction/transfer'),
+    Route::patch('/transactions/{id}')
+        ->action([TransactionController::class, 'update'])
+        ->name('transaction/update'),
+    Route::patch('/transactions/{id}/category')
+        ->action([TransactionController::class, 'changeCategory'])
+        ->name('transaction/change-category'),
+    Route::delete('/transactions/{id}')
+        ->action([TransactionController::class, 'delete'])
+        ->name('transaction/delete'),
+
+    Route::get('/budgets')
+        ->action([BudgetController::class, 'index'])
+        ->name('budget/index'),
+    Route::get('/budgets/{id}')
+        ->action([BudgetController::class, 'view'])
+        ->name('budget/view'),
+    Route::get('/budgets/{id}/usage')
+        ->action([BudgetController::class, 'usage'])
+        ->name('budget/usage'),
+    Route::post('/budgets')
+        ->action([BudgetController::class, 'create'])
+        ->name('budget/create'),
+    Route::patch('/budgets/{id}')
+        ->action([BudgetController::class, 'update'])
+        ->name('budget/update'),
+    Route::delete('/budgets/{id}')
+        ->action([BudgetController::class, 'delete'])
+        ->name('budget/delete'),
+
+    Route::get('/reports/income-statement')
+        ->action([ReportController::class, 'incomeStatement'])
+        ->name('report/income-statement'),
+    Route::get('/reports/cash-flow')
+        ->action([ReportController::class, 'cashFlow'])
+        ->name('report/cash-flow'),
+    Route::get('/reports/balance-sheet')
+        ->action([ReportController::class, 'balanceSheet'])
+        ->name('report/balance-sheet'),
+
+    Route::get('/export')
+        ->action([ExportController::class, 'export'])
+        ->name('export/export'),
+
+    Route::get('/settings')
+        ->action([SettingsController::class, 'index'])
+        ->name('setting/index'),
+    Route::get('/settings/{key}')
+        ->action([SettingsController::class, 'view'])
+        ->name('setting/view'),
+    Route::patch('/settings/{key}')
+        ->action([SettingsController::class, 'update'])
+        ->name('setting/update'),
+    Route::delete('/settings/{key}')
+        ->action([SettingsController::class, 'delete'])
+        ->name('setting/delete'),
+
+    Route::get('/rbac/roles')
+        ->action([RbacRoleController::class, 'index'])
+        ->name('rbac/roles/index'),
+    Route::post('/rbac/roles')
+        ->action([RbacRoleController::class, 'create'])
+        ->name('rbac/roles/create'),
+    Route::get('/rbac/roles/{name}')
+        ->action([RbacRoleController::class, 'view'])
+        ->name('rbac/roles/view'),
+    Route::patch('/rbac/roles/{name}')
+        ->action([RbacRoleController::class, 'update'])
+        ->name('rbac/roles/update'),
+    Route::delete('/rbac/roles/{name}')
+        ->action([RbacRoleController::class, 'delete'])
+        ->name('rbac/roles/delete'),
+    Route::post('/rbac/roles/{name}/assign')
+        ->action([RbacRoleController::class, 'assign'])
+        ->name('rbac/roles/assign'),
+    Route::post('/rbac/roles/{name}/revoke')
+        ->action([RbacRoleController::class, 'revoke'])
+        ->name('rbac/roles/revoke'),
+    Route::get('/rbac/permissions')
+        ->action([RbacPermissionController::class, 'index'])
+        ->name('rbac/permissions/index'),
+    Route::post('/rbac/sync')
+        ->action([RbacPermissionController::class, 'sync'])
+        ->name('rbac/sync'),
+
+    Route::post('/sber/sync')
+        ->action([SberStatementController::class, 'sync'])
+        ->name('sber/sync'),
+    Route::get('/sber/accounts')
+        ->action([SberStatementController::class, 'accountsIndex'])
+        ->name('sber/accounts'),
+    Route::post('/sber/accounts')
+        ->action([SberStatementController::class, 'accountCreate'])
+        ->name('sber/accounts/create'),
+    Route::delete('/sber/accounts/{id}')
+        ->action([SberStatementController::class, 'accountDelete'])
+        ->name('sber/accounts/delete'),
+    Route::post('/sber/correspondents/sync')
+        ->action([SberCorrespondentController::class, 'sync'])
+        ->name('sber/correspondents/sync'),
+    Route::get('/sber/correspondents')
+        ->action([SberCorrespondentController::class, 'index'])
+        ->name('sber/correspondents'),
+    Route::get('/sber/correspondents/{id}')
+        ->action([SberCorrespondentController::class, 'view'])
+        ->name('sber/correspondents/view'),
+
+    Group::create(
+        '/swagger',
+    )->routes(
+        Route::get('')
+            ->middleware(FormatDataResponseAsHtml::class)
+            ->action(static fn (SwaggerUi $ui): SwaggerUi => $ui->withJsonUrl('/swagger/json-url'))
+            ->name('swagger/index'),
+        Route::get('/json-url')
+            ->middleware(FormatDataResponseAsJson::class)
+            ->action(SwaggerJson::class)
+            ->name('swagger/json'),
+    ),
+];

@@ -1,0 +1,13 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dateField {
+  width: 100%;
+}
+
+.stretch {
+  width: 100%;
+}

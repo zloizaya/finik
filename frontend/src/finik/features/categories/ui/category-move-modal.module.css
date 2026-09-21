@@ -1,0 +1,15 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.selectField {
+  width: 100%;
+}
+
+.centered {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}

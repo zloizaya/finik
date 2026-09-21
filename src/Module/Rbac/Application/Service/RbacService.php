@@ -1,0 +1,413 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Rbac\Application\Service;
+
+use App\Module\Rbac\Domain\Entity\RoleObjectScope;
+use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
+use App\Module\Rbac\Domain\Exception\RoleAlreadyExistsException;
+use App\Module\Rbac\Domain\Exception\RoleCannotBeDeletedException;
+use App\Module\Rbac\Domain\Exception\RoleHasAssignmentsException;
+use App\Module\Rbac\Domain\Exception\RoleNotFoundException;
+use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
+use App\Module\Rbac\Domain\Service\RbacServiceInterface;
+use Yiisoft\Rbac\ItemsStorageInterface;
+use Yiisoft\Rbac\ManagerInterface;
+use Yiisoft\Rbac\Permission;
+use Yiisoft\Rbac\Role;
+use Yiisoft\Router\Route;
+use Yiisoft\Router\RouteCollectionInterface;
+
+use function array_diff;
+use function array_keys;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function count;
+use function in_array;
+use function ksort;
+use function str_starts_with;
+
+final class RbacService implements RbacServiceInterface
+{
+    /**
+     * Роли по умолчанию: имя => настройки.
+     * `route_prefixes` — префиксы маршрутов (пустой массив — все маршруты),
+     * `routes` — дополнительные точные имена маршрутов (права) для роли.
+     */
+    private const DEFAULT_ROLES = [
+        'admin' => [
+            'description' => 'Full access to all resources.',
+            'route_prefixes' => [],
+        ],
+        'accountant' => [
+            'description' => 'Access to 1C export and reports.',
+            'route_prefixes' => ['export', 'report'],
+            'routes' => ['sber/correspondents', 'sber/correspondents/view'],
+        ],
+        'manager' => [
+            'description' => 'Access to wallets, transactions, budgets and categories.',
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category'],
+        ],
+    ];
+
+    /** Роль, которая всегда имеет полный доступ (объектные ограничения не применяются). */
+    private const ALWAYS_FULL_ACCESS_ROLE = 'admin';
+
+    public function __construct(
+        private readonly ManagerInterface $manager,
+        private readonly RouteCollectionInterface $routeCollection,
+        private readonly ItemsStorageInterface $itemsStorage,
+        private readonly RoleObjectScopeRepositoryInterface $scopeRepository,
+    ) {
+    }
+
+    public function sync(): int
+    {
+        $changed = 0;
+
+        foreach ($this->routeCollection->getRoutes() as $route) {
+            /** @var string $name */
+            $name = $route->getData('name');
+            if ($name === '') {
+                continue;
+            }
+            if ($this->manager->getPermission($name) === null) {
+                $this->manager->addPermission(new Permission($name));
+                ++$changed;
+            }
+        }
+
+        foreach (self::DEFAULT_ROLES as $roleName => $config) {
+            $role = $this->manager->getRole($roleName);
+            if ($role === null) {
+                $role = (new Role($roleName))->withDescription($config['description']);
+                $this->manager->addRole($role);
+                ++$changed;
+            } elseif ($role->getDescription() !== $config['description']) {
+                $this->manager->updateRole($roleName, $role->withDescription($config['description']));
+                ++$changed;
+            }
+
+            $roleChanged = $this->syncRolePermissions($roleName, $config);
+            $changed += $roleChanged;
+        }
+
+        return $changed;
+    }
+
+    public function getRoles(): array
+    {
+        $roles = [];
+        $seen = [];
+
+        foreach (self::DEFAULT_ROLES as $roleName => $config) {
+            $role = $this->manager->getRole($roleName);
+            if ($role !== null) {
+                $seen[$roleName] = true;
+                $roles[] = $this->formatRole($role);
+            }
+        }
+
+        /** @var array<string, array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool}> $custom */
+        $custom = [];
+        foreach (array_diff(array_keys($this->itemsStorage->getRoles()), $seen) as $name) {
+            $role = $this->manager->getRole($name);
+            if ($role !== null) {
+                $custom[$name] = $this->formatRole($role);
+            }
+        }
+        ksort($custom);
+
+        return array_merge($roles, array_values($custom));
+    }
+
+    public function getRole(string $name): array|null
+    {
+        $role = $this->manager->getRole($name);
+        if ($role === null) {
+            return null;
+        }
+
+        return $this->formatRole($role);
+    }
+
+    public function createRole(
+        string $name,
+        string $description,
+        array $permissions,
+        array $walletIds = [],
+        array $budgetIds = [],
+    ): array {
+        if ($this->manager->getRole($name) !== null) {
+            throw RoleAlreadyExistsException::forName($name);
+        }
+
+        $this->manager->addRole((new Role($name))->withDescription($description));
+        $this->setPermissions($name, $permissions);
+        $this->setObjectScopes($name, $walletIds, $budgetIds);
+
+        /** @var array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool} $role */
+        $role = $this->getRole($name);
+
+        return $role;
+    }
+
+    public function updateRole(
+        string $name,
+        string|null $description,
+        array|null $permissions,
+        array|null $walletIds = null,
+        array|null $budgetIds = null,
+    ): array {
+        $role = $this->manager->getRole($name);
+        if ($role === null) {
+            throw RoleNotFoundException::forName($name);
+        }
+
+        if ($description !== null) {
+            $role = $role->withDescription($description);
+            $this->manager->updateRole($name, $role);
+        }
+        if ($permissions !== null) {
+            $this->setPermissions($name, $permissions);
+        }
+        if ($walletIds !== null || $budgetIds !== null) {
+            $this->setObjectScopes(
+                $name,
+                $walletIds ?? $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_WALLET),
+                $budgetIds ?? $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_BUDGET),
+            );
+        }
+
+        /** @var array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool} $updated */
+        $updated = $this->getRole($name);
+
+        return $updated;
+    }
+
+    public function deleteRole(string $name): void
+    {
+        if (isset(self::DEFAULT_ROLES[$name])) {
+            throw RoleCannotBeDeletedException::forName($name);
+        }
+        if ($this->manager->getRole($name) === null) {
+            throw RoleNotFoundException::forName($name);
+        }
+
+        $userCount = count($this->manager->getUserIdsByRoleName($name));
+        if ($userCount > 0) {
+            throw RoleHasAssignmentsException::forName($name, $userCount);
+        }
+
+        $this->manager->removeRole($name);
+        $this->scopeRepository->deleteByRole($name);
+    }
+
+    public function getPermissionNames(): array
+    {
+        $names = [];
+        foreach ($this->routeCollection->getRoutes() as $route) {
+            /** @var string $name */
+            $name = $route->getData('name');
+            $names[] = $name;
+        }
+        sort($names);
+
+        return array_values(array_unique($names));
+    }
+
+    public function assignRole(string $roleName, string $userId): void
+    {
+        if ($this->manager->getRole($roleName) === null) {
+            throw RoleNotFoundException::forName($roleName);
+        }
+        $this->manager->assign($roleName, $userId);
+    }
+
+    public function revokeRole(string $roleName, string $userId): void
+    {
+        if ($this->manager->getRole($roleName) === null) {
+            throw RoleNotFoundException::forName($roleName);
+        }
+        $assigned = $this->manager->getItemsByUserId($userId);
+        if (!isset($assigned[$roleName])) {
+            throw AssignmentNotFoundException::forRole($roleName, $userId);
+        }
+        $this->manager->revoke($roleName, $userId);
+    }
+
+    public function getRolesByUser(string $userId): array
+    {
+        $roles = $this->manager->getRolesByUserId($userId);
+        $names = array_map(
+            static fn(Role $role): string => $role->getName(),
+            $roles,
+        );
+
+        return array_values($names);
+    }
+
+    public function userHasPermission(string $userId, string $permissionName): bool
+    {
+        return $this->manager->userHasPermission($userId, $permissionName);
+    }
+
+    public function getAllowedResourceIds(string $userId, string $resourceType): array|null
+    {
+        $roles = $this->getRolesByUser($userId);
+
+        if (in_array(self::ALWAYS_FULL_ACCESS_ROLE, $roles, true)) {
+            return null;
+        }
+
+        $allowed = [];
+        foreach ($roles as $roleName) {
+            if (!$this->roleGrantsResourceType($roleName, $resourceType)) {
+                continue;
+            }
+
+            $ids = $this->scopeRepository->findResourceIds($roleName, $resourceType);
+            if ($ids === []) {
+                return null;
+            }
+            $allowed = array_merge($allowed, $ids);
+        }
+
+        return array_values(array_unique($allowed));
+    }
+
+    /**
+     * Есть ли у роли право, открывающее доступ к объектам заданного типа.
+     */
+    private function roleGrantsResourceType(string $roleName, string $resourceType): bool
+    {
+        $prefix = $resourceType . '/';
+        foreach ($this->getPermissionsByRole($roleName) as $permission) {
+            if (str_starts_with($permission, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param list<int> $walletIds
+     * @param list<int> $budgetIds
+     */
+    private function setObjectScopes(string $roleName, array $walletIds, array $budgetIds): void
+    {
+        $this->scopeRepository->replaceForRole($roleName, RoleObjectScope::RESOURCE_TYPE_WALLET, $walletIds);
+        $this->scopeRepository->replaceForRole($roleName, RoleObjectScope::RESOURCE_TYPE_BUDGET, $budgetIds);
+    }
+
+    /**
+     * Синхронизирует права роли с маршрутами по настройкам роли.
+     *
+     * @param array{description: string, route_prefixes: list<string>, routes?: list<string>} $config
+     */
+    private function syncRolePermissions(string $roleName, array $config): int
+    {
+        $changed = 0;
+        $routePrefixes = $config['route_prefixes'];
+        $exactRoutes = $config['routes'] ?? [];
+        foreach ($this->routeCollection->getRoutes() as $route) {
+            /** @var string $permissionName */
+            $permissionName = $route->getData('name');
+            $granted = $routePrefixes === []
+                || $this->matchesPrefix($permissionName, $routePrefixes)
+                || in_array($permissionName, $exactRoutes, true);
+            if (!$granted) {
+                continue;
+            }
+            if (!$this->manager->hasChild($roleName, $permissionName)) {
+                $this->manager->addChild($roleName, $permissionName);
+                ++$changed;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * @param list<string> $prefixes
+     */
+    private function matchesPrefix(string $name, array $prefixes): bool
+    {
+        foreach ($prefixes as $prefix) {
+            if (str_starts_with($name, $prefix . '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getPermissionsByRole(string $roleName): array
+    {
+        $permissions = $this->manager->getPermissionsByRoleName($roleName);
+        $names = array_map(
+            static fn(Permission $permission): string => $permission->getName(),
+            $permissions,
+        );
+        sort($names);
+
+        return $names;
+    }
+
+    /**
+     * @param list<mixed> $permissions
+     */
+    private function setPermissions(string $roleName, array $permissions): void
+    {
+        $this->manager->removeChildren($roleName);
+        foreach ($permissions as $permissionName) {
+            $permissionName = (string) $permissionName;
+            if ($this->manager->getPermission($permissionName) === null) {
+                continue;
+            }
+            $this->manager->addChild($roleName, $permissionName);
+        }
+    }
+
+    /**
+     * @return array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool}
+     */
+    private function formatRole(Role $role): array
+    {
+        $name = $role->getName();
+
+        return [
+            'name' => $name,
+            'description' => $role->getDescription(),
+            'permissions' => $this->getPermissionsByRole($name),
+            'walletIds' => $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_WALLET),
+            'budgetIds' => $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_BUDGET),
+            'userCount' => count($this->manager->getUserIdsByRoleName($name)),
+            'system' => isset(self::DEFAULT_ROLES[$name]),
+        ];
+    }
+}

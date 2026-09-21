@@ -1,0 +1,373 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useEffect, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
+import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
+import type { UseFormSetError } from 'react-hook-form';
+import { z } from 'zod';
+import { Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { DatePicker } from '@gravity-ui/date-components';
+import { ApiError } from '../../../shared/api/http-client';
+import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
+import { fromApiDate, toApiDate, today } from '../../../shared/lib/date';
+import { applyServerErrors } from '../../../shared/lib/form';
+import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { MoneyInput } from '../../../shared/ui';
+import type { Transaction } from '../../../entities/transaction';
+import type {
+  CreateTransactionPayload,
+  UpdateTransactionPayload,
+} from '../api/transaction-api';
+import {
+  useCreateTransactionMutation,
+  useUpdateTransactionMutation,
+} from '../api/transaction-api';
+import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { useCategoriesQuery } from '../../categories/api/category-api';
+import styles from './transaction-form-modal.module.css';
+
+const MAX_TEXT_LENGTH = 500;
+const AMOUNT_HINT = 'Введите сумму в рублях, например 1500 или 1500,50';
+
+const transactionSchema = z.object({
+  walletId: z.string().min(1, 'Выберите кошелёк'),
+  amount: z
+    .string()
+    .trim()
+    .min(1, 'Введите сумму')
+    .refine((value) => parseRublesInput(value) !== null, AMOUNT_HINT),
+  date: z.string().min(1, 'Укажите дату'),
+  categoryId: z.string(),
+  description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
+  counterparty: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
+  vatRate: z
+    .number()
+    .int('Ставка НДС — целое число')
+    .min(0, 'Не меньше 0')
+    .max(100, 'Не больше 100')
+    .nullable(),
+});
+
+type TransactionFormValues = z.infer<typeof transactionSchema>;
+
+const TYPE_OPTIONS = [
+  { value: 'income', content: 'Доход' },
+  { value: 'expense', content: 'Расход' },
+];
+
+/** Kopecks -> editable ruble string ("150050" -> "1500,50"). */
+function amountToInput(amount: number): string {
+  return (amount / 100).toFixed(2).replace('.', ',');
+}
+
+/** Applies 422 error_data or shows a toast. */
+function reportSubmitError(
+  error: unknown,
+  setError: UseFormSetError<TransactionFormValues>,
+): void {
+  if (error instanceof ApiError && error.isValidationError) {
+    applyServerErrors(error, setError);
+    return;
+  }
+  notifyError('Не удалось сохранить операцию', error instanceof Error ? error.message : undefined);
+}
+
+export interface TransactionFormModalProps {
+  open: boolean;
+  mode: 'create' | 'edit';
+  type: 'income' | 'expense';
+  transaction?: Transaction | null;
+  onClose: () => void;
+}
+
+/**
+ * Create/edit income or expense dialog.
+ * Create: POST /transactions (wallet + category are editable).
+ * Edit: PATCH /transactions/{id} — only amount/date/description/counterparty/vatRate
+ * (wallet is fixed by the API, category is changed via a dedicated dialog).
+ */
+export function TransactionFormModal({
+  open,
+  mode,
+  type,
+  transaction,
+  onClose,
+}: TransactionFormModalProps) {
+  const isEdit = mode === 'edit' && transaction !== null && transaction !== undefined;
+
+  const walletsQuery = useWalletsQuery();
+  const categoriesQuery = useCategoriesQuery(type);
+  const createMutation = useCreateTransactionMutation();
+  const updateMutation = useUpdateTransactionMutation();
+
+  const form = useForm<TransactionFormValues>({
+    resolver: standardSchemaResolver(transactionSchema),
+    defaultValues: {
+      walletId: '',
+      amount: '',
+      date: today(),
+      categoryId: '',
+      description: '',
+      counterparty: '',
+      vatRate: null,
+    },
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    if (isEdit && transaction) {
+      form.reset({
+        walletId: String(transaction.walletId),
+        amount: amountToInput(transaction.amount),
+        date: transaction.date,
+        categoryId: transaction.categoryId === null ? '' : String(transaction.categoryId),
+        description: transaction.description ?? '',
+        counterparty: transaction.counterparty ?? '',
+        vatRate: transaction.vatRate,
+      });
+    } else {
+      form.reset({
+        walletId: '',
+        amount: '',
+        date: today(),
+        categoryId: '',
+        description: '',
+        counterparty: '',
+        vatRate: null,
+      });
+    }
+  }, [open, isEdit, transaction, form]);
+
+  const walletOptions = useMemo(
+    () =>
+      (walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+    [walletsQuery.data],
+  );
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: '', content: 'Без категории' },
+      ...(categoriesQuery.data ?? []).map((category) => ({
+        value: String(category.id),
+        content: category.name,
+      })),
+    ],
+    [categoriesQuery.data],
+  );
+
+  const submit = form.handleSubmit(async (values) => {
+    const parsed = parseRublesInput(values.amount);
+    if (parsed === null) {
+      form.setError('amount', { type: 'manual', message: AMOUNT_HINT });
+      return;
+    }
+    // parseRublesInput already returns integer kopecks — no further conversion
+    const amount = asKopecks(parsed);
+    const description = values.description.trim();
+    const counterparty = values.counterparty.trim();
+
+    try {
+      if (isEdit && transaction) {
+        const payload: UpdateTransactionPayload = {
+          amount,
+          date: values.date,
+          description: description === '' ? null : description,
+          counterparty: counterparty === '' ? null : counterparty,
+          vatRate: values.vatRate,
+        };
+        await updateMutation.mutateAsync({ id: transaction.id, payload });
+        notifySuccess('Операция обновлена', `#${transaction.id}`);
+      } else {
+        const payload: CreateTransactionPayload = {
+          type,
+          walletId: Number(values.walletId),
+          amount,
+          date: values.date,
+          categoryId: values.categoryId === '' ? null : Number(values.categoryId),
+          description: description === '' ? null : description,
+          counterparty: counterparty === '' ? null : counterparty,
+          vatRate: values.vatRate,
+        };
+        await createMutation.mutateAsync(payload);
+        notifySuccess(type === 'income' ? 'Доход создан' : 'Расход создан');
+      }
+      onClose();
+    } catch (error) {
+      reportSubmitError(error, form.setError);
+    }
+  });
+
+  const walletId = form.watch('walletId');
+  const categoryId = form.watch('categoryId');
+  const date = form.watch('date');
+  const vatRate = form.watch('vatRate');
+
+  const dateValue = useMemo(() => (date ? fromApiDate(date) : null), [date]);
+
+  return (
+    <Dialog open={open} onClose={onClose} aria-labelledby="transaction-form-title">
+      <Dialog.Header
+        id="transaction-form-title"
+        caption={
+          isEdit
+            ? `Изменить операцию #${transaction?.id ?? ''}`
+            : type === 'income'
+              ? 'Новый доход'
+              : 'Новый расход'
+        }
+      />
+      <Dialog.Body>
+        <form
+          onSubmit={submit}
+          noValidate
+          aria-label={
+            isEdit
+              ? 'Форма изменения операции'
+              : type === 'income'
+                ? 'Форма создания дохода'
+                : 'Форма создания расхода'
+          }
+        >
+          <div className={styles.stack}>
+            {!isEdit ? (
+              <Select
+                label="Тип"
+                value={[type]}
+                options={TYPE_OPTIONS}
+                disabled
+                width="max"
+                qa="transaction-type-select"
+              />
+            ) : null}
+
+            <Select
+              label="Кошелёк"
+              placeholder="Выберите кошелёк"
+              value={walletId === '' ? [] : [walletId]}
+              options={walletOptions}
+              loading={walletsQuery.isLoading}
+              disabled={isEdit}
+              onUpdate={(value) => {
+                const next = value[0] ?? '';
+                form.setValue('walletId', next, { shouldValidate: true });
+              }}
+              validationState={form.formState.errors.walletId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.walletId?.message}
+              width="max"
+              qa="transaction-wallet-select"
+            />
+
+            <MoneyInput
+              label="Сумма"
+              placeholder="0,00"
+              value={form.watch('amount')}
+              onUpdate={(value) => form.setValue('amount', value, { shouldValidate: true })}
+              validationState={form.formState.errors.amount ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.amount?.message}
+              qa="transaction-amount-input"
+            />
+
+            <div className={styles.dateField} data-qa="transaction-date-picker">
+              <DatePicker
+                label="Дата"
+                format="DD.MM.YYYY"
+                className={styles.stretch}
+                value={dateValue}
+                onUpdate={(value) =>
+                  form.setValue('date', value ? toApiDate(value) : '', { shouldValidate: true })
+                }
+                validationState={form.formState.errors.date ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.date?.message}
+              />
+            </div>
+
+            <Select
+              label="Категория"
+              placeholder="Выберите категорию"
+              value={[categoryId]}
+              options={categoryOptions}
+              loading={categoriesQuery.isLoading}
+              disabled={isEdit}
+              onUpdate={(value) => {
+                const next = value[0] ?? '';
+                form.setValue('categoryId', next);
+              }}
+              validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.categoryId?.message}
+              width="max"
+              qa="transaction-category-select"
+            />
+
+            {isEdit ? (
+              <Text variant="caption-1" color="secondary">
+                Кошелёк задаётся при создании, категория меняется через действие «Сменить
+                категорию».
+              </Text>
+            ) : null}
+
+            <TextInput
+              label="Описание"
+              placeholder="Например, обед с клиентом"
+              controlProps={{ maxLength: MAX_TEXT_LENGTH }}
+              value={form.watch('description')}
+              onUpdate={(value) => form.setValue('description', value)}
+              validationState={form.formState.errors.description ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.description?.message}
+              qa="transaction-description-input"
+            />
+
+            <TextInput
+              label="Контрагент"
+              placeholder="ООО «Кафе»"
+              controlProps={{ maxLength: MAX_TEXT_LENGTH }}
+              value={form.watch('counterparty')}
+              onUpdate={(value) => form.setValue('counterparty', value)}
+              validationState={form.formState.errors.counterparty ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.counterparty?.message}
+              qa="transaction-counterparty-input"
+            />
+
+            <NumberInput
+              label="Ставка НДС, %"
+              placeholder="Необязательно"
+              min={0}
+              max={100}
+              step={1}
+              value={vatRate}
+              onUpdate={(value) => form.setValue('vatRate', value, { shouldValidate: true })}
+              validationState={form.formState.errors.vatRate ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.vatRate?.message}
+              qa="transaction-vat-input"
+            />
+          </div>
+        </form>
+      </Dialog.Body>
+      <Dialog.Footer
+        onClickButtonCancel={onClose}
+        textButtonCancel="Отмена"
+        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
+        onClickButtonApply={() => void submit()}
+        loading={form.formState.isSubmitting}
+        propsButtonApply={{ qa: 'transaction-submit' }}
+      />
+    </Dialog>
+  );
+}

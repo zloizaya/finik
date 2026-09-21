@@ -1,0 +1,108 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tabs {
+  align-self: flex-start;
+}
+
+.tabContent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.paddedCard {
+  padding: 16px;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filterLabel {
+  font-size: 12px;
+  color: var(--g-color-text-secondary);
+}
+
+.cardTitle {
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--g-color-text-primary);
+}
+
+.cardCaption {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.statList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 460px;
+}
+
+.tablesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tableCardHeader {
+  padding: 16px 16px 8px;
+}
+
+.tableCardHeader .cardTitle {
+  margin: 0;
+}
+
+.tableCardEmpty {
+  display: flex;
+  justify-content: center;
+  padding: 16px 16px 24px;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.walletName {
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  .tablesGrid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Legacy Tabs are inline-flex and do not wrap: let the row scroll sideways. */
+  .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tableCard {
+    overflow-x: auto;
+  }
+}

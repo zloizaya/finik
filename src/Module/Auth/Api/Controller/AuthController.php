@@ -1,0 +1,349 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Auth\Api\Controller;
+
+use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Entity\User;
+use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
+use App\Module\Auth\Domain\Exception\TokenNotFoundException;
+use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
+use App\Module\Auth\Domain\Exception\UserNotFoundException;
+use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Validator\Rule\Email;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_key_exists;
+use function is_array;
+use function is_string;
+use function str_starts_with;
+use function substr;
+
+use OpenApi\Attributes as OA;
+
+final readonly class AuthController
+{
+    public function __construct(
+        private AuthServiceInterface $authService,
+        private ResponseFactory $responseFactory,
+        private ValidatorInterface $validator,
+    ) {
+    }
+
+    #[OA\Post(
+        path: '/auth/tokens',
+        summary: 'Авторизация (получить токен)',
+        description: 'Публичный эндпоинт. Возвращает Bearer-токен.',
+        tags: ['Auth'],
+        security: [[]],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['email', 'password'],
+                properties: [
+                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'admin@finik.local'),
+                    new OA\Property(property: 'password', type: 'string', format: 'password'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Успешная авторизация',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'success'),
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'token', type: 'string'),
+                            ],
+                            type: 'object',
+                        ),
+                    ],
+                    type: 'object',
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Неверные учётные данные', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function login(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'email' => [new Required(), new Email()],
+            'password' => [new Required()],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $token = $this->authService->login((string) $data['email'], (string) $data['password']);
+        } catch (InvalidCredentialsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNAUTHORIZED);
+        }
+
+        return $this->responseFactory->success(['token' => $token]);
+    }
+
+    #[OA\Post(
+        path: '/auth/tokens/revoke',
+        summary: 'Выход (отозвать токен)',
+        description: 'Требует Bearer-токен текущего пользователя.',
+        tags: ['Auth'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Токен отозван',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'success'),
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'loggedOut', type: 'boolean', example: true),
+                            ],
+                            type: 'object',
+                        ),
+                    ],
+                    type: 'object',
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Токен не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function logout(ServerRequestInterface $request): ResponseInterface
+    {
+        $token = $this->extractBearerToken($request);
+
+        if ($token === null) {
+            return $this->responseFactory->fail(
+                'Authentication required.',
+                httpCode: Status::UNAUTHORIZED,
+            );
+        }
+
+        try {
+            $this->authService->logout($token);
+        } catch (TokenNotFoundException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::NOT_FOUND);
+        }
+
+        return $this->responseFactory->success(['loggedOut' => true]);
+    }
+
+    #[OA\Get(
+        path: '/auth/me',
+        summary: 'Текущий пользователь',
+        description: 'Возвращает профиль текущего пользователя по Bearer-токену.',
+        tags: ['Auth'],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Профиль пользователя',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'success'),
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'userId', type: 'string'),
+                                new OA\Property(property: 'email', type: 'string', format: 'email'),
+                                new OA\Property(property: 'firstName', type: 'string', nullable: true),
+                                new OA\Property(property: 'lastName', type: 'string', nullable: true),
+                                new OA\Property(property: 'middleName', type: 'string', nullable: true),
+                                new OA\Property(property: 'phone', type: 'string', nullable: true),
+                            ],
+                            type: 'object',
+                        ),
+                    ],
+                    type: 'object',
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Пользователь не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function me(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = $this->authenticatedUserId($request);
+        if ($userId === null) {
+            return $this->responseFactory->fail(
+                'Authentication required.',
+                httpCode: Status::UNAUTHORIZED,
+            );
+        }
+
+        $user = $this->authService->findUserById((int) $userId);
+        if ($user === null) {
+            return $this->responseFactory->notFound('User not found.');
+        }
+
+        return $this->responseFactory->success($this->profileData($user));
+    }
+
+    #[OA\Patch(
+        path: '/auth/me',
+        summary: 'Обновить профиль',
+        description: 'Обновляет данные профиля текущего пользователя. Все поля опциональны; пустая строка очищает значение. Email — идентификатор, очистить его нельзя, при смене проверяется уникальность.',
+        tags: ['Auth'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'firstName', type: 'string', nullable: true, example: 'Иван'),
+                    new OA\Property(property: 'lastName', type: 'string', nullable: true, example: 'Иванов'),
+                    new OA\Property(property: 'middleName', type: 'string', nullable: true, example: 'Иванович'),
+                    new OA\Property(property: 'email', type: 'string', format: 'email', example: 'user@example.com', description: 'Опционально; пустое значение недопустимо'),
+                    new OA\Property(property: 'phone', type: 'string', nullable: true, example: '+7 900 123-45-67'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Профиль обновлён',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'success'),
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'userId', type: 'string'),
+                                new OA\Property(property: 'email', type: 'string', format: 'email'),
+                                new OA\Property(property: 'firstName', type: 'string', nullable: true),
+                                new OA\Property(property: 'lastName', type: 'string', nullable: true),
+                                new OA\Property(property: 'middleName', type: 'string', nullable: true),
+                                new OA\Property(property: 'phone', type: 'string', nullable: true),
+                            ],
+                            type: 'object',
+                        ),
+                    ],
+                    type: 'object',
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function updateProfile(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = $this->authenticatedUserId($request);
+        if ($userId === null) {
+            return $this->responseFactory->fail(
+                'Authentication required.',
+                httpCode: Status::UNAUTHORIZED,
+            );
+        }
+
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $rules = [
+            'firstName' => [new StringValue(skipOnEmpty: true), new Length(max: 100, skipOnEmpty: true)],
+            'lastName' => [new StringValue(skipOnEmpty: true), new Length(max: 100, skipOnEmpty: true)],
+            'middleName' => [new StringValue(skipOnEmpty: true), new Length(max: 100, skipOnEmpty: true)],
+            'phone' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+        ];
+
+        if (array_key_exists('email', $data)) {
+            $rules['email'] = [new Required(), new Email(), new Length(max: 255)];
+        }
+
+        $result = $this->validator->validate($data, $rules);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $user = $this->authService->updateProfile(
+                (int) $userId,
+                self::nullableField($data, 'firstName'),
+                self::nullableField($data, 'lastName'),
+                self::nullableField($data, 'middleName'),
+                self::nullableField($data, 'email'),
+                self::nullableField($data, 'phone'),
+            );
+        } catch (UserNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (UserAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success($this->profileData($user));
+    }
+
+    private function authenticatedUserId(ServerRequestInterface $request): ?string
+    {
+        $userId = $request->getAttribute('userId');
+
+        return is_string($userId) && $userId !== '' ? $userId : null;
+    }
+
+    private function profileData(User $user): array
+    {
+        return [
+            'userId' => (string) $user->getId(),
+            'email' => $user->getEmail(),
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ];
+    }
+
+    /** Пустая строка и отсутствующее поле считаются очисткой значения (null). */
+    private static function nullableField(array $data, string $key): ?string
+    {
+        $value = $data[$key] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    private function extractBearerToken(ServerRequestInterface $request): ?string
+    {
+        $authHeader = $request->getHeaderLine('Authorization');
+
+        if ($authHeader === '' || !str_starts_with($authHeader, 'Bearer ')) {
+            return null;
+        }
+
+        $token = substr($authHeader, 7);
+
+        return $token !== '' ? $token : null;
+    }
+}

@@ -1,0 +1,330 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Budget\Api\Controller;
+
+use App\Api\Shared\Presenter\CollectionPresenter;
+use App\Api\Shared\ResponseFactory;
+use App\Module\Budget\Api\Presenter\BudgetPresenter;
+use App\Module\Budget\Domain\Entity\Budget;
+use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
+use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
+use App\Module\Budget\Domain\Service\BudgetServiceInterface;
+use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use DateTimeImmutable;
+use DateTimeZone;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_filter;
+use function array_values;
+use function in_array;
+use function is_array;
+
+use OpenApi\Attributes as OA;
+
+final readonly class BudgetController
+{
+    public function __construct(
+        private BudgetServiceInterface $budgetService,
+        private ResponseFactory $responseFactory,
+        private ValidatorInterface $validator,
+    ) {
+    }
+
+    #[OA\Get(
+        path: '/budgets',
+        summary: 'Список бюджетов',
+        tags: ['Budget'],
+        responses: [
+            new OA\Response(response: 200, description: 'Список бюджетов'),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $allowedIds = $request->getAttribute('allowedBudgetIds');
+        $budgets = $this->budgetService->findAll();
+
+        if (is_array($allowedIds)) {
+            /** @var list<Budget> $budgets */
+            $budgets = array_values(array_filter(
+                $budgets,
+                static fn(Budget $budget): bool => in_array($budget->getId(), $allowedIds, true),
+            ));
+        }
+
+        return $this->responseFactory->success(
+            $budgets,
+            new CollectionPresenter(new BudgetPresenter()),
+        );
+    }
+
+    #[OA\Get(
+        path: '/budgets/{id}',
+        summary: 'Получить бюджет по id',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Бюджет найден'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function view(#[RouteArgument] int $id): ResponseInterface
+    {
+        $budget = $this->budgetService->findById($id);
+
+        if ($budget === null) {
+            return $this->responseFactory->notFound('Budget not found.');
+        }
+
+        return $this->responseFactory->success($budget, new BudgetPresenter());
+    }
+
+    #[OA\Post(
+        path: '/budgets',
+        summary: 'Создать бюджет',
+        tags: ['Budget'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['limit', 'periodStart', 'periodEnd'],
+                properties: [
+                    new OA\Property(property: 'limit', type: 'integer', minimum: 1, description: 'Лимит в копейках'),
+                    new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01', description: 'Начало периода (Y-m-d)'),
+                    new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30', description: 'Конец периода (Y-m-d)'),
+                    new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100, default: 80, description: 'Порог оповещения (%)'),
+                    new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории (null — все расходы)'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Бюджет создан'),
+            new OA\Response(response: 404, description: 'Категория не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или некорректный период/лимит', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'limit' => [new Required(), new Integer(min: 1)],
+            'periodStart' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'periodEnd' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'thresholdPercent' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $budget = $this->budgetService->create(
+                (int) $data['limit'],
+                $this->parseDate((string) $data['periodStart']),
+                $this->parseDate((string) $data['periodEnd']),
+                isset($data['thresholdPercent']) ? (int) $data['thresholdPercent'] : 80,
+                isset($data['categoryId']) ? (int) $data['categoryId'] : null,
+            );
+        } catch (BudgetInvalidLimitException) {
+            return $this->responseFactory->fail(
+                'Budget limit must be positive.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        } catch (\InvalidArgumentException) {
+            return $this->responseFactory->fail(
+                'Period start must be less than period end.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory
+            ->success($budget, new BudgetPresenter())
+            ->withStatus(Status::CREATED);
+    }
+
+    #[OA\Patch(
+        path: '/budgets/{id}',
+        summary: 'Обновить бюджет',
+        description: 'periodStart и periodEnd передаются только вместе.',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'limit', type: 'integer', minimum: 1, description: 'Лимит в копейках'),
+                    new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01'),
+                    new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30'),
+                    new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100),
+                    new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Бюджет обновлён'),
+            new OA\Response(response: 404, description: 'Бюджет или категория не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или некорректный период/лимит', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'limit' => [new Integer(min: 1, skipOnEmpty: true)],
+            'periodStart' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'periodEnd' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'thresholdPercent' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        if ((isset($data['periodStart']) xor isset($data['periodEnd']))) {
+            return $this->responseFactory->fail(
+                'Both periodStart and periodEnd must be provided together.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        try {
+            $this->budgetService->update(
+                $id,
+                isset($data['limit']) ? (int) $data['limit'] : null,
+                isset($data['periodStart'])
+                    ? $this->parseDate((string) $data['periodStart'])
+                    : null,
+                isset($data['periodEnd'])
+                    ? $this->parseDate((string) $data['periodEnd'])
+                    : null,
+                isset($data['thresholdPercent']) ? (int) $data['thresholdPercent'] : null,
+                isset($data['categoryId']) ? (int) $data['categoryId'] : null,
+                array_key_exists('categoryId', $data),
+            );
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        } catch (BudgetInvalidLimitException) {
+            return $this->responseFactory->fail(
+                'Budget limit must be positive.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        } catch (\InvalidArgumentException) {
+            return $this->responseFactory->fail(
+                'Period start must be less than period end.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->view($id);
+    }
+
+    #[OA\Get(
+        path: '/budgets/{id}/usage',
+        summary: 'Использование бюджета',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Использование бюджета (spent, limit, percent, thresholdPercent, thresholdExceeded)'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function usage(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $usage = $this->budgetService->usage($id);
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        }
+
+        return $this->responseFactory->success([
+            'spent' => $usage->getSpent(),
+            'limit' => $usage->getLimit(),
+            'percent' => $usage->getPercent(),
+            'thresholdPercent' => $usage->getThresholdPercent(),
+            'thresholdExceeded' => $usage->isThresholdExceeded(),
+        ]);
+    }
+
+    #[OA\Delete(
+        path: '/budgets/{id}',
+        summary: 'Удалить бюджет',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Бюджет удалён'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->budgetService->delete($id);
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    private function parseDate(string $value): DateTimeImmutable
+    {
+        return new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    }
+}

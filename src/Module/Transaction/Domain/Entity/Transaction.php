@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Transaction\Domain\Entity;
+
+use App\Module\Category\Domain\Entity\Category;
+use App\Module\Wallet\Domain\Entity\Wallet;
+use Cycle\Annotated\Annotation\Column;
+use Cycle\Annotated\Annotation\Entity;
+use Cycle\Annotated\Annotation\Relation\BelongsTo;
+use Cycle\Annotated\Annotation\Relation\RefersTo;
+use Cycle\ORM\Entity\Behavior\CreatedAt;
+use Cycle\ORM\Entity\Behavior\UpdatedAt;
+use DateTimeImmutable;
+
+#[Entity(table: 'transactions')]
+#[CreatedAt(field: 'createdAt', column: 'created_at')]
+#[UpdatedAt(field: 'updatedAt', column: 'updated_at')]
+class Transaction
+{
+    public const TYPE_INCOME = 'income';
+    public const TYPE_EXPENSE = 'expense';
+    public const TYPE_TRANSFER = 'transfer';
+
+    #[Column(type: 'primary')]
+    private ?int $id = null;
+
+    #[Column(type: 'string(16)')]
+    private string $type;
+
+    /** Сумма в копейках. */
+    #[Column(type: 'bigInteger')]
+    private int $amount;
+
+    #[Column(type: 'datetime')]
+    private DateTimeImmutable $date;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $description = null;
+
+    /** Контрагент (для экспорта в 1С). */
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $counterparty = null;
+
+    /** Ставка НДС в процентах, применима к расходам/доходам. */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $vatRate = null;
+
+    #[BelongsTo(target: Wallet::class, nullable: false, innerKey: 'wallet_id')]
+    private Wallet $wallet;
+
+    #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
+    private ?Category $category = null;
+
+    /** Связывает две записи перевода между кошельками (двойная запись). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $transferGroupId = null;
+
+    /** Справочный id контрагента из Sber (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $sberCorrespondentId = null;
+
+    #[Column(type: 'datetime')]
+    private DateTimeImmutable $createdAt;
+
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $updatedAt = null;
+
+    public function __construct(
+        string $type,
+        int $amount,
+        DateTimeImmutable $date,
+        Wallet $wallet,
+        ?Category $category = null,
+        ?string $description = null,
+        ?int $vatRate = null,
+        ?string $counterparty = null,
+        ?int $sberCorrespondentId = null,
+    ) {
+        $this->type = $type;
+        $this->amount = $amount;
+        $this->date = $date;
+        $this->wallet = $wallet;
+        $this->category = $category;
+        $this->description = $description;
+        $this->vatRate = $vatRate;
+        $this->counterparty = $counterparty;
+        $this->sberCorrespondentId = $sberCorrespondentId;
+        $this->createdAt = new DateTimeImmutable();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getType(): string
+    {
+        return $this->type;
+    }
+
+    public function getAmount(): int
+    {
+        return $this->amount;
+    }
+
+    public function getDate(): DateTimeImmutable
+    {
+        return $this->date;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function getCounterparty(): ?string
+    {
+        return $this->counterparty;
+    }
+
+    public function getVatRate(): ?int
+    {
+        return $this->vatRate;
+    }
+
+    public function getWallet(): Wallet
+    {
+        return $this->wallet;
+    }
+
+    public function getCategory(): ?Category
+    {
+        return $this->category;
+    }
+
+    public function getSberCorrespondentId(): ?int
+    {
+        return $this->sberCorrespondentId;
+    }
+
+    public function changeCategory(?Category $category): void
+    {
+        $this->category = $category;
+    }
+
+    public function setAmount(int $amount): void
+    {
+        $this->amount = $amount;
+    }
+
+    public function setDate(DateTimeImmutable $date): void
+    {
+        $this->date = $date;
+    }
+
+    public function setDescription(?string $description): void
+    {
+        $this->description = $description;
+    }
+
+    public function setCounterparty(?string $counterparty): void
+    {
+        $this->counterparty = $counterparty;
+    }
+
+    public function setVatRate(?int $vatRate): void
+    {
+        $this->vatRate = $vatRate;
+    }
+
+    public function getTransferGroupId(): ?int
+    {
+        return $this->transferGroupId;
+    }
+
+    public function setTransferGroupId(int $transferGroupId): void
+    {
+        $this->transferGroupId = $transferGroupId;
+    }
+}

@@ -1,0 +1,35 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.filterSelect {
+  min-width: 220px;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+:global(table.gt-styled-table) {
+  width: 100%;
+}
+
+.categoryName {
+  font-weight: 500;
+}
+
+.actionsCell {
+  text-align: end;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .filterSelect {
+    width: 100%;
+    min-width: 0;
+  }
+}

@@ -1,0 +1,133 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { ApiError, apiRequest } from '../api/http-client';
+import { useAuthStore, type SectionKey } from '@/finik/features/auth/model/auth-store';
+
+/**
+ * RBAC-aware UI.
+ *
+ * The API contract (API.md) does not expose the roles of the current user:
+ * `GET /auth/me` returns only `userId`, and `GET /rbac/roles` is admin-only.
+ * Therefore the SPA resolves section visibility with a universal fallback —
+ * a light "probe" request per section right after login:
+ *   - 200          -> section allowed
+ *   - 422          -> allowed (rejected by validation, i.e. past RBAC)
+ *   - 403          -> not allowed (menu item is not rendered, direct visits
+ *                     are redirected to the 403 page)
+ *   - 401          -> handled globally (logout)
+ *   - network/5xx  -> treated as allowed so that normal error UI is shown
+ *
+ * See README for the full mapping table (route name <-> section).
+ */
+
+interface SectionDefinition {
+  key: SectionKey;
+  /** Primary API route permission guarding the section (API.md naming). */
+  routeName: string;
+  probe: () => Promise<unknown>;
+}
+
+const REPORT_PROBE_RANGE = 'from=2000-01-01&to=2000-01-01';
+
+// probes must not fire the global 403 redirect — a denied section is an expected outcome
+const probeOptions = { silentForbidden: true } as const;
+
+export const SECTIONS: Record<SectionKey, SectionDefinition> = {
+  dashboard: {
+    key: 'dashboard',
+    routeName: 'app/index',
+    // the dashboard aggregates data the user already has access to
+    probe: async () => true,
+  },
+  wallets: {
+    key: 'wallets',
+    routeName: 'wallet/index',
+    probe: () => apiRequest('/wallets', probeOptions),
+  },
+  categories: {
+    key: 'categories',
+    routeName: 'category/index',
+    probe: () => apiRequest('/categories', probeOptions),
+  },
+  transactions: {
+    key: 'transactions',
+    routeName: 'transaction/index',
+    probe: () => apiRequest('/transactions', probeOptions),
+  },
+  budgets: {
+    key: 'budgets',
+    routeName: 'budget/index',
+    probe: () => apiRequest('/budgets', probeOptions),
+  },
+  reports: {
+    key: 'reports',
+    routeName: 'report/income-statement',
+    probe: () => apiRequest(`/reports/income-statement?${REPORT_PROBE_RANGE}`, probeOptions),
+  },
+  export: {
+    key: 'export',
+    routeName: 'export/index',
+    // an invalid format returns 422 when RBAC allows the route, 403 otherwise
+    probe: () => apiRequest(`/export?${REPORT_PROBE_RANGE}&format=__probe`, probeOptions),
+  },
+  settings: {
+    key: 'settings',
+    routeName: 'settings/index',
+    probe: () => apiRequest('/settings', probeOptions),
+  },
+  rbac: {
+    key: 'rbac',
+    routeName: 'rbac/roles',
+    probe: () => apiRequest('/rbac/permissions', probeOptions),
+  },
+  users: {
+    key: 'users',
+    routeName: 'user/index',
+    probe: () => apiRequest('/users', probeOptions),
+  },
+};
+
+/** True when a probe result means "allowed". */
+function probePassed(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  if (error.status === 403) return false;
+  // 422 = past RBAC, rejected by validation -> allowed
+  return true;
+}
+
+async function probeSection(section: SectionDefinition): Promise<boolean> {
+  try {
+    await section.probe();
+    return true;
+  } catch (error) {
+    return probePassed(error);
+  }
+}
+
+/** Runs probes for every section in parallel and stores the grants. */
+export async function probeAllSections(): Promise<void> {
+  const store = useAuthStore.getState();
+  await Promise.all(
+    Object.values(SECTIONS).map(async (section) => {
+      const allowed = await probeSection(section);
+      useAuthStore.getState().setGrant(section.key, allowed);
+    }),
+  );
+  void store;
+}
