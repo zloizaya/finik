@@ -48,7 +48,36 @@ final readonly class BankProviderController
         tags: ['Bank'],
         security: [['bearerAuth' => []]],
         responses: [
-            new OA\Response(response: 200, description: 'Список провайдеров'),
+            new OA\Response(
+                response: 200,
+                description: 'Список провайдеров',
+                content: new OA\JsonContent(
+                    type: 'array',
+                    items: new OA\Items(
+                        type: 'object',
+                        properties: [
+                            new OA\Property(property: 'code', type: 'string', example: 'sber'),
+                            new OA\Property(property: 'displayName', type: 'string'),
+                            new OA\Property(
+                                property: 'fields',
+                                type: 'array',
+                                items: new OA\Items(
+                                    type: 'object',
+                                    properties: [
+                                        new OA\Property(property: 'key', type: 'string'),
+                                        new OA\Property(property: 'label', type: 'string'),
+                                        new OA\Property(property: 'type', type: 'string', enum: ['string', 'password', 'url']),
+                                        new OA\Property(property: 'required', type: 'boolean'),
+                                        new OA\Property(property: 'secret', type: 'boolean'),
+                                        new OA\Property(property: 'placeholder', type: 'string', nullable: true),
+                                        new OA\Property(property: 'default', type: 'string', nullable: true),
+                                    ],
+                                ),
+                            ),
+                        ],
+                    ),
+                ),
+            ),
         ],
     )]
     public function index(): ResponseInterface

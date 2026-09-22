@@ -30,6 +30,7 @@ use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
+use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
@@ -58,6 +59,7 @@ final readonly class BankCorrespondentController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'connectionId', type: 'integer', description: 'ID банковского подключения'),
+                    new OA\Property(property: 'dryRun', type: 'boolean', default: false, description: 'Не сохранять изменения, только посчитать'),
                 ],
                 type: 'object',
             ),
@@ -76,6 +78,7 @@ final readonly class BankCorrespondentController
 
         $result = $this->validator->validate($data, [
             'connectionId' => [new Required(), new Integer(min: 1)],
+            'dryRun' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -83,7 +86,10 @@ final readonly class BankCorrespondentController
         }
 
         try {
-            $syncResult = $this->syncService->syncCorrespondents((int) $data['connectionId']);
+            $syncResult = $this->syncService->syncCorrespondents(
+                (int) $data['connectionId'],
+                isset($data['dryRun']) ? (bool) $data['dryRun'] : false,
+            );
         } catch (BankConnectionNotFoundException) {
             return $this->responseFactory->notFound('Bank connection not found.');
         } catch (BankAuthenticationException $e) {

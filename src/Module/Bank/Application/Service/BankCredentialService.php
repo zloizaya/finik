@@ -34,6 +34,7 @@ use function sodium_crypto_secretbox;
 use function sodium_crypto_secretbox_open;
 use function strlen;
 use function substr;
+use function trim;
 
 use const SODIUM_CRYPTO_SECRETBOX_KEYBYTES;
 use const SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
@@ -74,6 +75,10 @@ final class BankCredentialService
      */
     public function decrypt(string $ciphertext): array
     {
+        if ($ciphertext === '') {
+            return [];
+        }
+
         $key = $this->key();
 
         $payload = base64_decode($ciphertext, true);
@@ -95,9 +100,9 @@ final class BankCredentialService
         }
 
         $result = [];
-        foreach ($decoded as $key => $value) {
-            if (is_string($key) && is_string($value)) {
-                $result[$key] = $value;
+        foreach ($decoded as $field => $value) {
+            if (is_string($field) && is_string($value)) {
+                $result[$field] = $value;
             }
         }
 

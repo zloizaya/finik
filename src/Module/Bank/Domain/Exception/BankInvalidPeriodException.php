@@ -39,8 +39,14 @@ final class BankInvalidPeriodException extends \RuntimeException
         );
     }
 
-    public static function forTooOldRange(): self
+    public static function forTooOldRange(int $years): self
     {
-        return new self('Банк предоставляет выписки только за последние 5 лет и текущий год (last 5 years + current year).');
+        return new self(
+            'Банк предоставляет выписки только за последние '
+            . $years
+            . ' лет (с '
+            . (new DateTimeImmutable())->modify('-' . $years . ' years')->format('Y-m-d')
+            . ').',
+        );
     }
 }

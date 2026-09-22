@@ -57,6 +57,7 @@ interface BankConnectionServiceInterface
         ?string $displayName = null,
         ?bool $isActive = null,
         ?array $credentials = null,
+        bool $clearDisplayName = false,
     ): BankConnection;
 
     public function delete(int $id): void;

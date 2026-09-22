@@ -58,7 +58,7 @@ interface BankProviderInterface
      */
     public function fetchStatement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         DateTimeImmutable $statementDate,
     ): iterable;
@@ -70,7 +70,7 @@ interface BankProviderInterface
      */
     public function fetchIncrement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         ?string $lastModifyDate = null,
     ): iterable;
@@ -82,6 +82,6 @@ interface BankProviderInterface
      */
     public function fetchCorrespondents(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
     ): iterable;
 }

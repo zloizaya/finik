@@ -29,12 +29,14 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 use function usleep;
 
 /**
  * Базовая реализация банковского провайдера: обёртка HTTP-запросов
- * с rate limiting (5 TPS) и экспоненциальным backoff при 429 / transport-ошибках.
+ * с rate limiting (5 TPS) и экспоненциальным backoff при 429 / 5xx
+ * / transport-ошибках.
  */
 abstract class AbstractBankProvider implements BankProviderInterface
 {
@@ -49,7 +51,7 @@ abstract class AbstractBankProvider implements BankProviderInterface
     }
 
     /**
-     * Шлёт PSR-18 запрос с паузой rate limiting и ретраями при 429/network errors.
+     * Шлёт PSR-18 запрос с паузой rate limiting и ретраями при 429/5xx/network errors.
      */
     protected function request(RequestInterface $request, ?ClientInterface $client = null): ResponseInterface
     {
@@ -79,7 +81,7 @@ abstract class AbstractBankProvider implements BankProviderInterface
                 continue;
             }
 
-            if ($response->getStatusCode() !== 429) {
+            if (!$this->isRetryableStatus($response->getStatusCode())) {
                 usleep(self::RATE_LIMIT_PAUSE_US);
 
                 return $response;
@@ -89,12 +91,17 @@ abstract class AbstractBankProvider implements BankProviderInterface
         } while ($attempts < self::MAX_RATE_RETRIES);
 
         if ($response === null) {
-            throw new \RuntimeException('Bank HTTP request produced no response.');
+            throw new RuntimeException('Bank HTTP request produced no response.');
         }
 
         usleep(self::RATE_LIMIT_PAUSE_US);
 
         return $response;
+    }
+
+    private function isRetryableStatus(int $statusCode): bool
+    {
+        return $statusCode === 429 || ($statusCode >= 500 && $statusCode < 600);
     }
 
     private function retryDelay(int $attempt): int

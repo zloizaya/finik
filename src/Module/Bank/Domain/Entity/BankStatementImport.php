@@ -27,6 +27,7 @@ use Cycle\Annotated\Annotation\Entity;
 use Cycle\Annotated\Annotation\Relation\BelongsTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use DateTimeImmutable;
+use RuntimeException;
 
 /**
  * Запись импорта банковской операции в Finik.
@@ -35,7 +36,7 @@ use DateTimeImmutable;
  * идемпотентность повторной синхронизации — дубль на уровне базы данных.
  */
 #[Entity(table: 'bank_statement_imports')]
-#[CreatedAt(field: 'createdAt', column: 'created_at')]
+#[CreatedAt(field: 'importedAt', column: 'imported_at')]
 class BankStatementImport
 {
     #[Column(type: 'primary')]
@@ -55,9 +56,6 @@ class BankStatementImport
     #[Column(type: 'datetime')]
     private DateTimeImmutable $importedAt;
 
-    #[Column(type: 'datetime')]
-    private DateTimeImmutable $createdAt;
-
     public function __construct(
         BankConnection $bankConnection,
         string $externalOperationId,
@@ -66,8 +64,6 @@ class BankStatementImport
         $this->bankConnection = $bankConnection;
         $this->externalOperationId = $externalOperationId;
         $this->finikTransactionId = $finikTransactionId;
-        $this->importedAt = new DateTimeImmutable();
-        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -82,12 +78,8 @@ class BankStatementImport
 
     public function getBankConnectionId(): int
     {
-        $bankConnectionId = $this->bankConnection->getId();
-        if ($bankConnectionId === null) {
-            return 0;
-        }
-
-        return $bankConnectionId;
+        return $this->bankConnection->getId()
+            ?? throw new RuntimeException('BankConnection is not persisted yet.');
     }
 
     public function getExternalOperationId(): string

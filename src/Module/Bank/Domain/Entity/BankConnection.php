@@ -85,7 +85,6 @@ class BankConnection
         $this->displayName = $displayName;
         $this->isActive = $isActive;
         $this->credentialsEncrypted = $credentialsEncrypted;
-        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
@@ -126,6 +125,11 @@ class BankConnection
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getUpdatedAt(): ?DateTimeImmutable
+    {
+        return $this->updatedAt;
     }
 
     public function setCredentialsEncrypted(?string $credentialsEncrypted): void

@@ -39,6 +39,10 @@ use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
+use function array_values;
+use function implode;
+use function is_array;
+use function iterator_to_array;
 use function trim;
 
 /**
@@ -69,7 +73,7 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
         $provider = $this->providerRegistry->get($connection->getProviderCode());
 
         try {
-            $accessToken = $provider->authenticate($credentials)->getValue();
+            $accessToken = $provider->authenticate($credentials);
             $dtos = $provider->fetchCorrespondents($credentials, $accessToken);
         } catch (BankAuthenticationException $e) {
             $this->saveLog($connection, BankSyncStatus::FAILED->value, 0, $e->getMessage());

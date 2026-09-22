@@ -25,6 +25,7 @@ namespace App\Tests\Api;
 use App\Tests\Support\ApiTester;
 use App\Tests\Support\Helper\BankStub;
 use Codeception\Util\HttpCode;
+use DateTimeImmutable;
 
 use function bin2hex;
 use function count;
@@ -364,6 +365,47 @@ final readonly class BankCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function updateConnectionClearsDisplayNameWithEmptyString(ApiTester $I): void
+    {
+        $ids = $this->createConnection($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/bank/connections/' . $ids['connectionId'], ['displayName' => '']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['displayName' => null]]);
+
+        $I->sendGET('/bank/connections/' . $ids['connectionId']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['displayName' => null]]);
+
+        $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+    }
+
+    public function updateConnectionKeepsSecretsWhenEmptyValues(ApiTester $I): void
+    {
+        $ids = $this->createConnection($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/bank/connections/' . $ids['connectionId'], [
+            'credentials' => ['client_secret' => '', 'refresh_token' => ''],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/bank/connections/' . $ids['connectionId']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'credentials' => [
+                    'client_id' => 'stub-client-id',
+                    'client_secret' => '***',
+                    'refresh_token' => '***',
+                ],
+            ],
+        ]);
+
+        $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+    }
+
     public function testConnectionReturnsOk(ApiTester $I): void
     {
         $ids = $this->createConnection($I);
@@ -532,6 +574,26 @@ final readonly class BankCest
         $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
     }
 
+    public function syncPeriodBoundaryAllowsLastFiveYears(ApiTester $I): void
+    {
+        $this->configureOperations([]);
+        $ids = $this->createConnection($I);
+
+        $today = new DateTimeImmutable('today');
+        $fiveYearsAgo = $today->modify('-5 years');
+        $dayOver = $fiveYearsAgo->modify('-1 day');
+
+        $this->sync($I, $ids['connectionId'], $fiveYearsAgo->format('Y-m-d'), $today->format('Y-m-d'));
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'success', 'operationsImported' => 0]]);
+
+        $this->sync($I, $ids['connectionId'], $dayOver->format('Y-m-d'), $today->format('Y-m-d'));
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+    }
+
     public function syncWithReversedRangeFails(ApiTester $I): void
     {
         $this->configureOperations([]);
@@ -642,6 +704,32 @@ final readonly class BankCest
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/bank/correspondents/sync', []);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function correspondentsSyncDryRunDoesNotPersist(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        (new BankStub())->configure([
+            'correspondents' => [
+                ['externalId' => 'dry-' . $suffix, 'name' => 'ООО Dry-' . $suffix, 'inn' => '77' . substr(bin2hex(random_bytes(4)), 0, 8)],
+            ],
+        ]);
+        $ids = $this->createConnection($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/bank/correspondents/sync', ['connectionId' => $ids['connectionId'], 'dryRun' => true]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'success', 'created' => 1, 'updated' => 0, 'failed' => 0]]);
+
+        $I->sendGET('/counterparties?search=' . $suffix);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertEquals(0, count($this->responseData($I)));
+
+        $I->sendPOST('/bank/correspondents/sync', ['connectionId' => $ids['connectionId']]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['created' => 1]]);
+
+        $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
     }
 
     public function correspondentsSyncWithInvalidConnectionReturnsNotFound(ApiTester $I): void

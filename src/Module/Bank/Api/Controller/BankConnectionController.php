@@ -32,6 +32,7 @@ use App\Module\Bank\Domain\Exception\BankConnectionNotFoundException;
 use App\Module\Bank\Domain\Exception\BankInvalidCredentialsException;
 use App\Module\Bank\Domain\Exception\UnknownBankProviderException;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -45,11 +46,12 @@ use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
+use Throwable;
 
 use function array_key_exists;
 use function is_array;
 use function is_string;
-use function str_starts_with;
+use function trim;
 
 /**
  * Подключения к банковским счетам.
@@ -163,7 +165,7 @@ final readonly class BankConnectionController
             );
         } catch (UnknownBankProviderException) {
             return $this->responseFactory->fail('Unknown bank provider.', httpCode: Status::UNPROCESSABLE_ENTITY);
-        } catch (BankConnectionNotFoundException) {
+        } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
         } catch (BankConnectionAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
@@ -237,19 +239,27 @@ final readonly class BankConnectionController
                 ? $this->stringCredentials($data['credentials'])
                 : null;
 
+            $rawDisplayName = $data['displayName'] ?? null;
+            $displayNameExists = array_key_exists('displayName', $data);
+            $clearDisplayName = $displayNameExists
+                && ($rawDisplayName === null || (is_string($rawDisplayName) && trim($rawDisplayName) === ''));
+            $displayName = $displayNameExists && !$clearDisplayName
+                ? $this->nullableString($rawDisplayName)
+                : null;
+
             $connection = $this->connectionService->update(
                 $id,
                 isset($data['walletId']) ? (int) $data['walletId'] : null,
-                isset($data['externalAccountNumber']) ? (string) $data['externalAccountNumber'] : null,
-                array_key_exists('displayName', $data) ? $this->nullableString($data['displayName']) : null,
+                array_key_exists('externalAccountNumber', $data) ? (string) $data['externalAccountNumber'] : null,
+                $displayName,
                 isset($data['isActive']) ? (bool) $data['isActive'] : null,
                 $credentials === null || $credentials === [] ? null : $credentials,
+                $clearDisplayName,
             );
-        } catch (BankConnectionNotFoundException $e) {
-            if ($e->getMessage() !== '' && str_starts_with($e->getMessage(), 'Wallet')) {
-                return $this->responseFactory->notFound('Wallet not found.');
-            }
+        } catch (BankConnectionNotFoundException) {
             return $this->responseFactory->notFound('Bank connection not found.');
+        } catch (WalletNotFoundException) {
+            return $this->responseFactory->notFound('Wallet not found.');
         } catch (BankConnectionAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (BankInvalidCredentialsException $e) {
@@ -306,11 +316,25 @@ final readonly class BankConnectionController
 
         try {
             $credentials = $this->connectionService->decryptCredentials($connection);
-            $this->providerRegistry->get($connection->getProviderCode())->authenticate($credentials);
+            $provider = $this->providerRegistry->get($connection->getProviderCode());
+            $accessToken = $provider->authenticate($credentials);
+
+            // Лёгкий запрос к провайдеру, чтобы убедиться в живой связи.
+            foreach ($provider->fetchCorrespondents($credentials, $accessToken) as $correspondent) {
+                unset($correspondent);
+                break;
+            }
         } catch (BankAuthenticationException $e) {
             $this->logger->warning('Bank connection test failed.', ['error' => $e->getMessage()]);
 
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNAUTHORIZED);
+        } catch (Throwable $e) {
+            $this->logger->warning('Bank connection test failed.', ['error' => $e->getMessage()]);
+
+            return $this->responseFactory->fail(
+                'Bank connection test failed: ' . $e->getMessage(),
+                httpCode: Status::BAD_GATEWAY,
+            );
         }
 
         return $this->responseFactory->success(['ok' => true]);

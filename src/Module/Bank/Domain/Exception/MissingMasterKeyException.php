@@ -22,13 +22,15 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Domain\Exception;
 
-use Yiisoft\ErrorHandler\Exception\UserException;
+use RuntimeException;
 
 /**
  * Мастер-ключ шифрования банковских учётных данных не сконфигурирован.
+ *
+ * Инфраструктурная ошибка (500): сообщение не должно утекать клиенту.
+ * Инжектор банковских сервисов не должен сконфигурирован при отсутствии ключа.
  */
-#[UserException]
-final class MissingMasterKeyException extends \RuntimeException
+final class MissingMasterKeyException extends RuntimeException
 {
     public static function create(): self
     {

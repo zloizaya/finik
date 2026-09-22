@@ -34,9 +34,4 @@ final class BankConnectionNotFoundException extends \RuntimeException
     {
         return new self("Bank connection with id {$id} not found.");
     }
-
-    public static function forWallet(int $walletId): self
-    {
-        return new self("Wallet with id {$walletId} not found.");
-    }
 }

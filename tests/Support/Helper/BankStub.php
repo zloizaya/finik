@@ -98,7 +98,7 @@ final class BankStub implements BankProviderInterface
 
     public function fetchStatement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         DateTimeImmutable $statementDate,
     ): iterable {
@@ -129,7 +129,7 @@ final class BankStub implements BankProviderInterface
 
     public function fetchIncrement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         ?string $lastModifyDate = null,
     ): iterable {
@@ -155,7 +155,7 @@ final class BankStub implements BankProviderInterface
 
     public function fetchCorrespondents(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
     ): iterable {
         $config = $this->load();
         $raw = is_array($config['correspondents'] ?? null) ? $config['correspondents'] : [];

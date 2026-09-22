@@ -40,12 +40,11 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 
 use function array_keys;
+use function get_debug_type;
 use function http_build_query;
 use function is_array;
-use function is_float;
 use function is_int;
 use function is_string;
 use function json_decode;
@@ -88,14 +87,11 @@ final class SberBankProvider extends AbstractBankProvider
     public function __construct(
         ClientInterface $httpClient,
         RequestFactoryInterface $requestFactory,
-        StreamFactoryInterface $streamFactory,
+        private readonly StreamFactoryInterface $streamFactory,
         LoggerInterface $logger,
     ) {
         parent::__construct($httpClient, $requestFactory, $logger);
-        $this->streamFactory = $streamFactory;
     }
-
-    private StreamFactoryInterface $streamFactory;
 
     public function getCode(): string
     {
@@ -115,7 +111,7 @@ final class SberBankProvider extends AbstractBankProvider
         return [
             new BankSettingField('client_id', 'Client ID', BankSettingField::TYPE_STRING, required: true),
             new BankSettingField('client_secret', 'Client secret', BankSettingField::TYPE_PASSWORD, required: true, secret: true),
-            new BankSettingField('refresh_token', 'Refresh token', BankSettingField::TYPE_PASSWORD, required: true, secret: true),
+            new BankSettingField('refresh_token', 'Refresh token', BankSettingField::TYPE_PASSWORD, secret: true, placeholder: 'Оставьте пустым, если используется access_token'),
             new BankSettingField(
                 'access_token',
                 'Access token (альтернатива refresh)',
@@ -145,22 +141,36 @@ final class SberBankProvider extends AbstractBankProvider
 
     public function authenticate(BankCredentials $credentials): BankAccessToken
     {
+        $refreshToken = $credentials->get('refresh_token');
+        if ($refreshToken !== null && trim($refreshToken) !== '') {
+            try {
+                return new BankAccessToken($this->refreshAccessToken($credentials, $refreshToken));
+            } catch (BankAuthenticationException $e) {
+                $accessToken = $credentials->get('access_token');
+                if ($accessToken !== null && trim($accessToken) !== '') {
+                    $this->logger->warning(
+                        'Sber token refresh failed, falling back to stored access token.',
+                        ['error' => $e->getMessage()],
+                    );
+
+                    return new BankAccessToken($accessToken);
+                }
+
+                throw $e;
+            }
+        }
+
         $accessToken = $credentials->get('access_token');
         if ($accessToken !== null && trim($accessToken) !== '') {
             return new BankAccessToken($accessToken);
         }
 
-        $refreshToken = $credentials->get('refresh_token');
-        if ($refreshToken === null || trim($refreshToken) === '') {
-            throw BankAuthenticationException::forMissingCredentials();
-        }
-
-        return new BankAccessToken($this->refreshAccessToken($credentials, $refreshToken));
+        throw BankAuthenticationException::forMissingCredentials();
     }
 
     public function fetchStatement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         DateTimeImmutable $statementDate,
     ): iterable {
@@ -175,7 +185,7 @@ final class SberBankProvider extends AbstractBankProvider
                 $credentials,
                 'GET',
                 self::ENDPOINT_STATEMENT,
-                $accessToken,
+                $accessToken->getValue(),
                 [
                     'accountNumber' => $accountNumber,
                     'statementDate' => $statementDate->format('Y-m-d'),
@@ -211,7 +221,7 @@ final class SberBankProvider extends AbstractBankProvider
 
     public function fetchIncrement(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
         string $accountNumber,
         ?string $lastModifyDate = null,
     ): iterable {
@@ -227,7 +237,7 @@ final class SberBankProvider extends AbstractBankProvider
             $credentials,
             'GET',
             self::ENDPOINT_INCREMENT,
-            $accessToken,
+            $accessToken->getValue(),
             $params,
         );
 
@@ -246,14 +256,14 @@ final class SberBankProvider extends AbstractBankProvider
 
     public function fetchCorrespondents(
         BankCredentials $credentials,
-        string $accessToken,
+        BankAccessToken $accessToken,
     ): iterable {
         $client = $this->clientFor($credentials);
         $request = $this->createApiRequest(
             $credentials,
             'GET',
             self::ENDPOINT_CORRESPONDENTS,
-            $accessToken,
+            $accessToken->getValue(),
         );
 
         $data = $this->decode($this->request($request, $client), $request);
@@ -538,9 +548,9 @@ final class SberBankProvider extends AbstractBankProvider
     }
 
     /**
-     * Единицы суммы: SberAPI возвращает суммы в копейках.
-     * Целые числа используются как есть; дробные трактуются как рубли
-     * и конвертируются в копейки (для устойчивости к нестандартным ответам).
+     * Единицы суммы: SberAPI возвращает суммы в копейках (целые числа).
+     * Строковые числа трактуются как копейки. Дробные значения не ожидаются
+     * (игнорируются с ошибкой в лог, чтобы не потерять деньги по эвристике).
      */
     private function toKopecks(mixed $value): int
     {
@@ -548,22 +558,18 @@ final class SberBankProvider extends AbstractBankProvider
             return $value;
         }
 
-        if (is_float($value)) {
-            if (abs($value - round($value)) < 0.000001) {
-                return (int) $value;
-            }
-
-            return (int) round($value * 100);
-        }
-
         if (is_string($value) && $value !== '' && is_numeric($value)) {
-            return $this->toKopecks((float) $value);
+            // Строковое число: парсим как int (копейки)
+            return (int) $value;
         }
 
         $this->logger->error('Unexpected Sber amount type', [
             'type' => get_debug_type($value),
+            'value' => $value,
         ]);
 
-        throw new RuntimeException('Unexpected Sber amount type: ' . get_debug_type($value));
+        throw new BankOperationMappingException(
+            'Unexpected Sber amount type: ' . get_debug_type($value),
+        );
     }
 }

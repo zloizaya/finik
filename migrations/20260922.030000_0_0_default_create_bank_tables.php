@@ -75,12 +75,6 @@ class OrmDefaultCreateBankTables extends Migration
                 'withTimezone' => false,
                 'comment' => '',
             ])
-            ->addColumn('created_at', 'datetime', [
-                'nullable' => false,
-                'defaultValue' => 'CURRENT_TIMESTAMP',
-                'withTimezone' => false,
-                'comment' => '',
-            ])
             ->addIndex(['bank_connection_id', 'external_operation_id'], ['name' => 'bank_statement_imports_index_uniq', 'unique' => true])
             ->addIndex(['bank_connection_id'], ['name' => 'bank_statement_imports_index_connection_id', 'unique' => false])
             ->addIndex(['finik_transaction_id'], ['name' => 'bank_statement_imports_index_finik_transaction_id', 'unique' => false])

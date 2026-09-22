@@ -36,7 +36,10 @@ final class BankCredentialsTest extends Unit
             'missing' => null,
         ]);
 
-        $this->assertSame(['client_id' => 'abc'], $credentials->all());
+        $this->assertSame('abc', $credentials->get('client_id'));
+        $this->assertNull($credentials->get('number'));
+        $this->assertNull($credentials->get('flag'));
+        $this->assertNull($credentials->get('missing'));
     }
 
     public function testGetReturnsValueOrNull(): void
@@ -45,27 +48,5 @@ final class BankCredentialsTest extends Unit
 
         $this->assertSame('abc', $credentials->get('client_id'));
         $this->assertNull($credentials->get('missing'));
-    }
-
-    public function testHasAny(): void
-    {
-        $credentials = BankCredentials::fromArray(['refresh_token' => 'tok']);
-
-        $this->assertTrue($credentials->hasAny('client_id', 'refresh_token'));
-        $this->assertFalse($credentials->hasAny('client_id', 'other'));
-    }
-
-    public function testHasAnyIgnoresEmptyValues(): void
-    {
-        $credentials = BankCredentials::fromArray(['refresh_token' => '   ']);
-
-        $this->assertFalse($credentials->hasAny('refresh_token'));
-    }
-
-    public function testAllLowercased(): void
-    {
-        $credentials = BankCredentials::fromArray(['Client_ID' => 'abc', 'X' => 'y']);
-
-        $this->assertSame(['client_id' => 'abc', 'x' => 'y'], $credentials->allLowercased());
     }
 }

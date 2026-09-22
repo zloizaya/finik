@@ -24,6 +24,13 @@
 - Колонка `transaction.sber_correspondent_id` (nullable).
 - Sber-заглушка и конфиги для функциональных тестов (`runtime/sber-stub.json`,
   подмена DI в `APP_ENV=test`).
+- Модуль `Bank` (заменил Sber-модуль): подключения к банкам
+  (`GET|POST /bank/connections`, `PATCH|DELETE /bank/connections/{id}`),
+  проверка подключения `POST /bank/connections/{id}/test`, синхронизация
+  выписок `POST /bank/statements/sync` и контрагентов
+  `POST /bank/correspondents/sync` (с dry-run), справочник провайдеров
+  `GET /bank/providers`. Учётные данные провайдеров хранятся зашифрованными
+  (sodium secretbox, master key из `BANK_CREDENTIALS_MASTER_KEY`). См. этап 27.
 
 ### Изменено
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
@@ -36,6 +43,13 @@
   (`sber/correspondents`, `sber/correspondents/view`).
 
 ### Исправлено
+- Правки по аудиту модуля Bank: транзакционная обёртка импорта выписки,
+  токен доступа передаётся в fetch-методы провайдера, пустой шифрованный
+  payload декриптится в пустой массив, учётные данные при PATCH не затираются
+  пустыми значениями и валидируются с учётом уже сохранённых, граница периода
+  синхронизации — 5 лет (не календарный год), повтор 5xx/429 в HTTP-клиенте,
+  изоляция сбоев по подключениям в `syncAllActive`, `WalletNotFoundException`
+  при создании подключения → 404, проверка подключения через live-запрос.
 - `make test` / `make codecept` падали с `unknown shorthand flag: 'e'`:
   флаги `-e APP_ENV/APP_DEBUG/APP_C3` передавались в `docker compose`, а не в
   `docker compose run` (см. «Изменено» — фикс гонки RunProcess).

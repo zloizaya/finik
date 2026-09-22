@@ -38,12 +38,16 @@ use App\Module\Bank\Domain\Service\BankStatementSyncResult;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use Cycle\Database\DatabaseInterface;
 use DateInterval;
 use DatePeriod;
 use DateTimeImmutable;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
+
+use function abs;
+use function implode;
 
 /**
  * Синхронизация банковских выписок в транзакции Finik.
@@ -65,6 +69,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         private readonly BankConnectionServiceInterface $connectionService,
         private readonly BankStatementMappingService $mappingService,
         private readonly TransactionServiceInterface $transactionService,
+        private readonly DatabaseInterface $database,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -83,7 +88,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
 
         $credentials = $this->connectionService->decryptCredentials($connection);
         $provider = $this->providerRegistry->get($connection->getProviderCode());
-        $accessToken = $provider->authenticate($credentials)->getValue();
+        $accessToken = $provider->authenticate($credentials);
 
         $imported = 0;
         $skipped = 0;
@@ -152,10 +157,27 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         $reports = [];
         foreach ($this->connectionRepository->findActive() as $connection) {
             $connectionId = (int) $connection->getId();
-            $reports[] = [
-                'connectionId' => $connectionId,
-                'result' => $this->syncConnection($connectionId, $from, $to),
-            ];
+
+            try {
+                $reports[] = [
+                    'connectionId' => $connectionId,
+                    'result' => $this->syncConnection($connectionId, $from, $to),
+                ];
+            } catch (Throwable $e) {
+                $this->logger->error('Bank statement sync failed for connection.', [
+                    'connectionId' => $connectionId,
+                    'error' => $e->getMessage(),
+                ]);
+                $reports[] = [
+                    'connectionId' => $connectionId,
+                    'result' => new BankStatementSyncResult(
+                        BankSyncStatus::FAILED->value,
+                        0,
+                        0,
+                        [$e->getMessage()],
+                    ),
+                ];
+            }
         }
 
         return $reports;
@@ -168,33 +190,37 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         $walletId = (int) $connection->getWallet()->getId();
         $description = $this->mappingService->sanitize($operation->getPaymentPurpose());
 
-        $transaction = $mapped->getTransactionType() === Transaction::TYPE_INCOME
-            ? $this->transactionService->createIncome(
-                $walletId,
-                $amount,
-                $operation->getDate(),
-                null,
-                $description,
-                null,
-                $mapped->getCounterpartyId(),
-            )
-            : $this->transactionService->createExpense(
-                $walletId,
-                $amount,
-                $operation->getDate(),
-                null,
-                $description,
-                null,
-                $mapped->getCounterpartyId(),
-            );
+        $this->database->transaction(
+            function () use ($connection, $operation, $mapped, $amount, $walletId, $description): void {
+                $transaction = $mapped->getTransactionType() === Transaction::TYPE_INCOME
+                    ? $this->transactionService->createIncome(
+                        $walletId,
+                        $amount,
+                        $operation->getDate(),
+                        null,
+                        $description,
+                        null,
+                        $mapped->getCounterpartyId(),
+                    )
+                    : $this->transactionService->createExpense(
+                        $walletId,
+                        $amount,
+                        $operation->getDate(),
+                        null,
+                        $description,
+                        null,
+                        $mapped->getCounterpartyId(),
+                    );
 
-        $transactionId = $transaction->getId();
-        if ($transactionId === null) {
-            throw new RuntimeException('Failed to persist imported transaction.');
-        }
+                $transactionId = $transaction->getId();
+                if ($transactionId === null) {
+                    throw new RuntimeException('Failed to persist imported transaction.');
+                }
 
-        $this->importRepository->save(
-            new BankStatementImport($connection, $operation->getOperationId(), $transactionId),
+                $this->importRepository->save(
+                    new BankStatementImport($connection, $operation->getOperationId(), $transactionId),
+                );
+            },
         );
     }
 
@@ -206,11 +232,11 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
 
         $now = new DateTimeImmutable();
         $minDate = $now
-            ->setDate((int) $now->format('Y') - self::MAX_AGE_YEARS, 1, 1)
+            ->modify('-' . self::MAX_AGE_YEARS . ' years')
             ->setTime(0, 0);
 
         if ($from < $minDate) {
-            throw BankInvalidPeriodException::forTooOldRange();
+            throw BankInvalidPeriodException::forTooOldRange(self::MAX_AGE_YEARS);
         }
     }
 

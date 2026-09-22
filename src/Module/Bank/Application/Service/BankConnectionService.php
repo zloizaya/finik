@@ -30,10 +30,12 @@ use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankProviderInterface;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 
 use function array_merge;
 use function count;
+use function in_array;
 use function is_string;
 use function trim;
 
@@ -72,7 +74,7 @@ final class BankConnectionService implements BankConnectionServiceInterface
 
         $wallet = $this->walletRepository->findById($walletId);
         if ($wallet === null) {
-            throw BankConnectionNotFoundException::forWallet($walletId);
+            throw WalletNotFoundException::forId($walletId);
         }
 
         $this->assertCredentials($provider, $credentials);
@@ -103,6 +105,7 @@ final class BankConnectionService implements BankConnectionServiceInterface
         ?string $displayName = null,
         ?bool $isActive = null,
         ?array $credentials = null,
+        bool $clearDisplayName = false,
     ): BankConnection {
         $connection = $this->findOrThrow($id);
         $provider = $this->providerRegistry->get($connection->getProviderCode());
@@ -110,38 +113,47 @@ final class BankConnectionService implements BankConnectionServiceInterface
         if ($walletId !== null) {
             $wallet = $this->walletRepository->findById($walletId);
             if ($wallet === null) {
-                throw BankConnectionNotFoundException::forWallet($walletId);
+                throw WalletNotFoundException::forId($walletId);
             }
         }
 
-        if ($externalAccountNumber !== null && $externalAccountNumber !== '') {
-            $newAccount = $this->normalizeAccountNumber($externalAccountNumber);
-            if ($newAccount !== $connection->getExternalAccountNumber()) {
-                $existing = $this->connectionRepository->findByProviderCodeAndAccountNumber(
+        $newAccount = $externalAccountNumber !== null && trim($externalAccountNumber) !== ''
+            ? $this->normalizeAccountNumber($externalAccountNumber)
+            : null;
+
+        if ($newAccount !== null && $newAccount !== $connection->getExternalAccountNumber()) {
+            $existing = $this->connectionRepository->findByProviderCodeAndAccountNumber(
+                $connection->getProviderCode(),
+                $newAccount,
+            );
+            if ($existing !== null && $existing->getId() !== $connection->getId()) {
+                throw BankConnectionAlreadyExistsException::forAccount(
                     $connection->getProviderCode(),
                     $newAccount,
                 );
-                if ($existing !== null && $existing->getId() !== $connection->getId()) {
-                    throw BankConnectionAlreadyExistsException::forAccount(
-                        $connection->getProviderCode(),
-                        $newAccount,
-                    );
-                }
             }
         }
 
         if ($credentials !== null) {
-            $this->assertCredentials($provider, $credentials);
-            $merged = array_merge($this->credentialService->decrypt($this->safeCiphertext($connection)), $credentials);
+            $existingCiphertext = $this->safeCiphertext($connection);
+            $existing = $existingCiphertext === ''
+                ? []
+                : $this->credentialService->decrypt($existingCiphertext);
+
+            $incoming = $this->filterEmptySecrets($provider, $credentials);
+            $merged = array_merge($existing, $incoming);
+            $this->assertCredentials($provider, $merged);
 
             $connection->setCredentialsEncrypted($this->credentialService->encrypt($merged));
         }
 
-        if ($externalAccountNumber !== null && $externalAccountNumber !== '') {
-            $connection->changeAccountNumber($this->normalizeAccountNumber($externalAccountNumber));
+        if ($newAccount !== null) {
+            $connection->changeAccountNumber($newAccount);
         }
 
-        if ($displayName !== null) {
+        if ($clearDisplayName) {
+            $connection->changeDisplayName(null);
+        } elseif ($displayName !== null) {
             $connection->changeDisplayName($this->nullable($displayName));
         }
 
@@ -211,6 +223,33 @@ final class BankConnectionService implements BankConnectionServiceInterface
     private function safeCiphertext(BankConnection $connection): string
     {
         return $connection->getCredentialsEncrypted() ?? '';
+    }
+
+    /**
+     * Убирает пустые секретные значения, чтобы не затирать сохранённые секреты.
+     *
+     * @param array<string, string> $credentials
+     *
+     * @return array<string, string>
+     */
+    private function filterEmptySecrets(BankProviderInterface $provider, array $credentials): array
+    {
+        $secretKeys = [];
+        foreach ($provider->getSettingFields() as $field) {
+            if ($field->isSecret()) {
+                $secretKeys[] = $field->getKey();
+            }
+        }
+
+        $filtered = [];
+        foreach ($credentials as $key => $value) {
+            if (in_array($key, $secretKeys, true) && trim($value) === '') {
+                continue;
+            }
+            $filtered[$key] = $value;
+        }
+
+        return $filtered;
     }
 
     private function normalizeAccountNumber(string $accountNumber): string

@@ -149,9 +149,8 @@ final class BankCredentialServiceTest extends Unit
         $this->assertNotSame($service->generateKey(), $service->generateKey());
     }
 
-    public function testDecryptEmptyStringThrows(): void
+    public function testDecryptEmptyStringReturnsEmptyArray(): void
     {
-        $this->expectException(BankCredentialsCorruptedException::class);
-        $this->service()->decrypt('');
+        $this->assertSame([], $this->service()->decrypt(''));
     }
 }

@@ -26,6 +26,7 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Bank\Application\Service\BankCredentialService;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Domain\Entity\BankConnection;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 use function array_key_exists;
@@ -39,6 +40,7 @@ final readonly class BankConnectionPresenter implements PresenterInterface
     public function __construct(
         private BankProviderRegistry $providerRegistry,
         private BankCredentialService $credentialService,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -77,7 +79,11 @@ final readonly class BankConnectionPresenter implements PresenterInterface
         if ($ciphertext !== null && trim($ciphertext) !== '') {
             try {
                 $values = $this->credentialService->decrypt($ciphertext);
-            } catch (Throwable) {
+            } catch (Throwable $e) {
+                $this->logger->warning(
+                    'Failed to decrypt bank connection credentials.',
+                    ['connectionId' => $value->getId(), 'error' => $e->getMessage()],
+                );
                 $values = [];
             }
         }

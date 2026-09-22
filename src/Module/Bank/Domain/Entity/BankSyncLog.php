@@ -79,7 +79,6 @@ class BankSyncLog
         $this->toDate = $toDate;
         $this->operationsCount = $operationsCount;
         $this->errorMessage = $errorMessage;
-        $this->createdAt = new DateTimeImmutable();
     }
 
     public function getId(): ?int
