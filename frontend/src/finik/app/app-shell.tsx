@@ -19,26 +19,22 @@
  */
 
 import type { ReactNode } from 'react';
-import { Button, Link } from '@gravity-ui/uikit';
 import {
-  Book,
   Calculator,
   ChartColumn,
   ChartLine,
   FileArrowDown,
   Folder,
+  Persons,
   Receipt,
   Wallet,
-  Xmark,
 } from '@gravity-ui/icons';
 import { AsideHeader, type AsideHeaderItem } from '@gravity-ui/navigation';
 import { useEffect, useState } from 'react';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { navigate, type RouteName } from './router';
 import { AppNavbar } from './app-navbar';
-import { SWAGGER_URL } from '../shared/config/env';
-import { useLogoutMutation } from '../features/auth/api/auth-api';
-import { MEDIA_MOBILE, MEDIA_TABLET, useMediaQuery } from '../shared/lib/use-media-query';
+import { MEDIA_MOBILE, useMediaQuery } from '../shared/lib/use-media-query';
 import styles from './app.module.css';
 
 interface NavDefinition {
@@ -56,6 +52,7 @@ const NAV_ITEMS: NavDefinition[] = [
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator },
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine },
   { route: 'export', section: 'export', title: 'Экспорт', icon: FileArrowDown },
+  { route: 'counterparties', section: 'counterparties', title: 'Контрагенты', icon: Persons },
 ];
 
 /**
@@ -70,23 +67,14 @@ const NAV_ITEMS: NavDefinition[] = [
  * its `renderContent` is empty and the page content lives outside.
  */
 export function AppShell({ route, children }: { route: RouteName; children: ReactNode }) {
-  const [compact, setCompact] = useState(false);
-  const [compactUserSet, setCompactUserSet] = useState(false);
+  // The rail is collapsed by default on all screens; the user can expand it
+  // manually via the collapse button (AsideHeader keeps that state).
+  const [compact, setCompact] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isMobile = useMediaQuery(MEDIA_MOBILE);
-  const isTablet = useMediaQuery(MEDIA_TABLET);
 
   const grants = useAuthStore((s) => s.grants);
-  const logout = useLogoutMutation();
-
-  // Tablet gets the collapsed rail by default, desktop stays expanded (as before).
-  // Once the user toggles the rail manually, the automatic switching stops.
-  useEffect(() => {
-    if (isMobile || compactUserSet) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- collapse the rail on tablet / expand on desktop
-    setCompact(isTablet);
-  }, [isMobile, isTablet, compactUserSet]);
 
   // Keep the drawer closed when the viewport grows past the mobile breakpoint.
   useEffect(() => {
@@ -123,70 +111,15 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
     id: item.route,
     title: item.title,
     icon: item.icon,
-    current: route === item.route,
+    current:
+      route === item.route ||
+      (item.route === 'counterparties' && route === 'counterparty'),
     onItemClick: () => {
       navigate(item.route);
       setMobileNavOpen(false);
     },
     menuItemAriaProps: { 'aria-label': item.title },
   }));
-
-  const renderFooter = ({ compact: footerCompact }: { compact: boolean }) =>
-    footerCompact ? (
-      <div className={styles.footer}>
-        <Button
-          view="flat"
-          size="m"
-          width="max"
-          title="API-документация"
-          href={SWAGGER_URL}
-          target="_blank"
-          aria-label="API-документация (Swagger)"
-        >
-          <Book width={16} height={16} aria-hidden />
-        </Button>
-        <Button
-          view="flat-danger"
-          size="m"
-          width="max"
-          title="Выйти"
-          loading={logout.isPending}
-          onClick={() => {
-            logout.mutate();
-            navigate('login');
-          }}
-          aria-label="Выйти"
-        >
-          <Xmark width={16} height={16} aria-hidden />
-        </Button>
-      </div>
-    ) : (
-      <div className={styles.footer}>
-        <Link
-          href={SWAGGER_URL}
-          target="_blank"
-          rel="noreferrer"
-          className={styles.footerLink}
-          aria-label="API-документация (Swagger), откроется в новой вкладке"
-        >
-          <Book width={14} height={14} aria-hidden />
-          API-документация
-        </Link>
-        <Button
-          view="flat-danger"
-          size="s"
-          width="max"
-          loading={logout.isPending}
-          onClick={() => {
-            logout.mutate();
-            navigate('login');
-          }}
-        >
-          <Xmark width={14} height={14} aria-hidden />
-          Выйти
-        </Button>
-      </div>
-    );
 
   if (isMobile) {
     return (
@@ -218,7 +151,6 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
             menuItems={menuItems}
             hideCollapseButton
             renderContent={() => null}
-            renderFooter={renderFooter}
           />
         </div>
         <div className={styles.page}>
@@ -237,19 +169,18 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
         onClick: () => navigate('dashboard'),
       }}
       compact={compact}
-      onChangeCompact={(value) => {
-        setCompactUserSet(true);
-        setCompact(value);
-      }}
+      onChangeCompact={setCompact}
       menuItems={menuItems}
-      hideCollapseButton={false}
+      hideCollapseButton
       renderContent={() => (
         <div className={styles.page}>
-          <AppNavbar />
+          <AppNavbar
+            sidebarCompact={compact}
+            onToggleSidebar={() => setCompact((value) => !value)}
+          />
           <main className={styles.content}>{children}</main>
         </div>
       )}
-      renderFooter={renderFooter}
     />
   );
 }

@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\SberStatement\Application\Service;
 
-use App\Module\SberCorrespondent\Domain\Entity\SberCorrespondent;
-use App\Module\SberCorrespondent\Domain\Repository\SberCorrespondentRepositoryInterface;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\SberStatement\Domain\Exception\SberInvalidOperationException;
 use App\Module\SberStatement\Domain\Service\SberMappedOperation;
 use App\Module\SberStatement\Domain\Service\SberOperation;
@@ -35,11 +35,14 @@ use App\Module\Transaction\Domain\Entity\Transaction;
  * Направление определяется знаком суммы: дебет (расход) → expense,
  * кредит (доход) → income. Категория не проставляется автоматически
  * (нужна ручная классификация или будущий движок правил).
+ *
+ * Контрагент операции резолвится в справочнике Counterparty; если его ещё
+ * нет — запись создаётся из реквизитов операции (наименование/ИНН).
  */
 final readonly class SberStatementMappingService
 {
     public function __construct(
-        private SberCorrespondentRepositoryInterface $correspondentRepository,
+        private CounterpartyRepositoryInterface $counterpartyRepository,
     ) {
     }
 
@@ -55,7 +58,7 @@ final readonly class SberStatementMappingService
             throw SberInvalidOperationException::forZeroAmount($operation->getOperationId());
         }
 
-        $counterparty = $type === Transaction::TYPE_EXPENSE
+        $name = $type === Transaction::TYPE_EXPENSE
             ? $operation->getRecipientName()
             : $operation->getPayerName();
 
@@ -63,16 +66,11 @@ final readonly class SberStatementMappingService
             ? $operation->getRecipientInn()
             : $operation->getPayerInn();
 
-        $sberCorrespondent = $this->resolveCorrespondent($inn, $counterparty);
+        $name = $this->sanitize($name);
 
-        $resolvedCounterparty = $sberCorrespondent?->getName() ?? $counterparty;
+        $counterpartyId = $this->resolveOrCreateCounterparty($inn, $name);
 
-        return new SberMappedOperation(
-            $operation,
-            $type,
-            $resolvedCounterparty !== null ? $this->sanitize($resolvedCounterparty) : null,
-            $sberCorrespondent?->getId(),
-        );
+        return new SberMappedOperation($operation, $type, $counterpartyId);
     }
 
     /**
@@ -91,16 +89,20 @@ final readonly class SberStatementMappingService
         return $value === '' ? null : $value;
     }
 
-    private function resolveCorrespondent(?string $inn, ?string $name): ?SberCorrespondent
+    private function resolveOrCreateCounterparty(?string $inn, ?string $name): ?int
     {
-        $trimmedInn = $inn !== null ? trim($inn) : '';
-        if ($trimmedInn !== '') {
-            $found = $this->correspondentRepository->findByInn($trimmedInn);
-            if ($found !== null) {
-                return $found;
-            }
+        if ($inn === null && $name === null) {
+            return null;
         }
 
-        return $this->correspondentRepository->findByName($name);
+        $existing = $this->counterpartyRepository->resolveForOperation($inn, $name);
+        if ($existing !== null) {
+            return $existing->getId();
+        }
+
+        $counterparty = new Counterparty(null, $name, $inn);
+        $this->counterpartyRepository->save($counterparty);
+
+        return $counterparty->getId();
     }
 }

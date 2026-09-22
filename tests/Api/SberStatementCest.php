@@ -127,7 +127,7 @@ final readonly class SberStatementCest
     public function _after(ApiTester $I): void
     {
         (new SberStub())->clear();
-        exec('php ' . dirname(__DIR__, 2) . '/yii sber:correspondents:clear 2>&1');
+        exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
     }
 
     public function syncImportsNewOperations(ApiTester $I): void
@@ -171,9 +171,9 @@ final readonly class SberStatementCest
 
         $I->sendGET('/transactions?walletId=' . $ids['walletId']);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterparty' => 'ООО Ромашка']]]);
-        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterparty' => 'ИП Иванов']]]);
-        $I->seeResponseContainsJson(['data' => [['type' => 'income', 'counterparty' => 'ООО Покупатель']]]);
+        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterpartyName' => 'ООО Ромашка']]]);
+        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterpartyName' => 'ИП Иванов']]]);
+        $I->seeResponseContainsJson(['data' => [['type' => 'income', 'counterpartyName' => 'ООО Покупатель']]]);
         $I->seeResponseContainsJson(['data' => [['description' => 'Оплата аренды за сентябрь']]]);
 
         $this->cleanup($I, $ids['accountId'], $ids['walletId']);
@@ -322,7 +322,7 @@ final readonly class SberStatementCest
             ],
         ]);
 
-        $I->sendPOST('/sber/correspondents/sync');
+        $I->sendPOST('/counterparties/sync');
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $ids = $this->createAccount($I);
@@ -337,12 +337,70 @@ final readonly class SberStatementCest
             'data' => [
                 [
                     'type' => 'expense',
-                    'counterparty' => 'ООО Ромашка',
+                    'counterpartyName' => 'ООО Ромашка',
                     'amount' => 12000,
                     'description' => 'Аренда помещения',
                 ],
             ],
         ]);
+
+        $this->cleanup($I, $ids['accountId'], $ids['walletId']);
+    }
+
+    public function correspondentTransactionsReturnsLinkedOperations(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        (new SberStub())->configure([
+            'correspondents' => [
+                [
+                    'externalId' => 'tx-corr-' . $suffix,
+                    'name' => 'ООО Ромашка',
+                    'inn' => $inn,
+                    'accountNumber' => '40702810100000000001',
+                ],
+            ],
+            'operations' => [
+                [
+                    'operationId' => 'tx-link-' . $suffix,
+                    'date' => self::DATE,
+                    'amount' => -12000,
+                    'recipientName' => 'ООО Ромашка',
+                    'recipientInn' => $inn,
+                    'paymentPurpose' => 'Аренда помещения',
+                ],
+            ],
+        ]);
+
+        $I->sendPOST('/counterparties/sync');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/counterparties?search=' . $inn);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $correspondentId = (int) ($I->grabDataFromResponseByJsonPath('$.data[0].id')[0] ?? 0);
+        $I->assertGreaterThan(0, $correspondentId);
+
+        $ids = $this->createAccount($I);
+
+        $this->sync($I, $ids['accountId']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['operationsImported' => 1]]);
+
+        $I->sendGET("/counterparties/{$correspondentId}/transactions");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                [
+                    'type' => 'expense',
+                    'counterpartyName' => 'ООО Ромашка',
+                    'amount' => 12000,
+                ],
+            ],
+        ]);
+
+        $I->sendGET('/counterparties/99999999/transactions');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+        $I->seeResponseContainsJson(['status' => 'failed']);
 
         $this->cleanup($I, $ids['accountId'], $ids['walletId']);
     }

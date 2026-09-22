@@ -25,13 +25,24 @@ namespace App\Tests\Api;
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 
+use function dirname;
+use function exec;
+
 final readonly class ExportCest
 {
+    public function _after(ApiTester $I): void
+    {
+        exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
+    }
+
     public function exportCsvContainsIncomeAndExpense(ApiTester $I): void
     {
         $walletId = $this->createWallet($I, 'Экспорт CSV');
         $incomeCategoryId = $this->createCategory($I, 'ТестЭкспДоход', 'income');
         $expenseCategoryId = $this->createCategory($I, 'ТестЭкспРасход', 'expense');
+
+        $incomeCounterpartyId = $this->createCounterparty($I, 'ООО Ромашка', '7701234567');
+        $expenseCounterpartyId = $this->createCounterparty($I, 'ИП Сидоров', null);
 
         $incomeId = $this->createTransaction(
             $I,
@@ -41,7 +52,7 @@ final readonly class ExportCest
             '2026-09-05',
             $incomeCategoryId,
             'Оплата по договору',
-            'ООО Ромашка',
+            $incomeCounterpartyId,
             20,
         );
         $expenseId = $this->createTransaction(
@@ -52,7 +63,7 @@ final readonly class ExportCest
             '2026-09-10',
             $expenseCategoryId,
             'Доставка',
-            'ИП Сидоров',
+            $expenseCounterpartyId,
             null,
         );
 
@@ -78,6 +89,8 @@ final readonly class ExportCest
         $walletId = $this->createWallet($I, 'Экспорт JSON');
         $incomeCategoryId = $this->createCategory($I, 'ТестЭкспДоход2', 'income');
 
+        $counterpartyId = $this->createCounterparty($I, 'ООО Контрагент', '7701111222');
+
         $incomeId = $this->createTransaction(
             $I,
             $walletId,
@@ -86,7 +99,7 @@ final readonly class ExportCest
             '2026-09-05',
             $incomeCategoryId,
             'Оплата',
-            'ООО Контрагент',
+            $counterpartyId,
             22,
         );
 
@@ -199,6 +212,18 @@ final readonly class ExportCest
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
     }
 
+    private function createCounterparty(ApiTester $I, string $name, ?string $inn): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', [
+            'name' => $name,
+            'inn' => $inn,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
     private function createTransaction(
         ApiTester $I,
         int $walletId,
@@ -207,7 +232,7 @@ final readonly class ExportCest
         string $date,
         int $categoryId,
         ?string $description,
-        ?string $counterparty,
+        ?int $counterpartyId,
         ?int $vatRate,
     ): int {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -218,7 +243,7 @@ final readonly class ExportCest
             'walletId' => $walletId,
             'categoryId' => $categoryId,
             'description' => $description,
-            'counterparty' => $counterparty,
+            'counterpartyId' => $counterpartyId,
             'vatRate' => $vatRate,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);

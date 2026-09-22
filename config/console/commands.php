@@ -21,8 +21,8 @@ declare(strict_types=1);
  */
 
 use App\Console;
-use App\Module\SberCorrespondent\Console\SberCorrespondentClearCommand;
-use App\Module\SberCorrespondent\Console\SberCorrespondentSyncCommand;
+use App\Module\Counterparty\Console\CounterpartyClearCommand;
+use App\Module\Counterparty\Console\CounterpartySyncCommand;
 use App\Module\SberStatement\Console\SberStatementSyncCommand;
 
 return [
@@ -32,6 +32,6 @@ return [
     'user:create' => Console\UserCreateCommand::class,
     'user:seed' => Console\UserSeedCommand::class,
     'sber:sync' => SberStatementSyncCommand::class,
-    'sber:correspondents:sync' => SberCorrespondentSyncCommand::class,
-    'sber:correspondents:clear' => SberCorrespondentClearCommand::class,
+    'counterparty:sync' => CounterpartySyncCommand::class,
+    'counterparty:clear' => CounterpartyClearCommand::class,
 ];

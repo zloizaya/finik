@@ -33,7 +33,8 @@ export interface Transaction {
   categoryName: string | null;
   categoryType: string | null;
   description: string | null;
-  counterparty: string | null;
+  counterpartyId: number | null;
+  counterpartyName: string | null;
   vatRate: number | null;
   transferGroupId: number | null;
 }
@@ -49,7 +50,8 @@ export function transactionFromApi(raw: {
   categoryName: string | null;
   categoryType: string | null;
   description: string | null;
-  counterparty: string | null;
+  counterpartyId: number | null;
+  counterpartyName: string | null;
   vatRate: number | null;
   transferGroupId: number | null;
 }): Transaction {
@@ -64,7 +66,8 @@ export function transactionFromApi(raw: {
     categoryName: raw.categoryName,
     categoryType: raw.categoryType,
     description: raw.description,
-    counterparty: raw.counterparty,
+    counterpartyId: raw.counterpartyId,
+    counterpartyName: raw.counterpartyName,
     vatRate: raw.vatRate,
     transferGroupId: raw.transferGroupId,
   };

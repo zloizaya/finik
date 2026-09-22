@@ -36,6 +36,8 @@ export type RouteName =
   | 'settings'
   | 'rbac'
   | 'users'
+  | 'counterparties'
+  | 'counterparty'
   | 'profile'
   | 'forbidden'
   | 'not-found'
@@ -53,14 +55,24 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   settings: 'settings',
   rbac: 'rbac',
   users: 'users',
+  counterparties: 'counterparties',
   profile: 'profile',
   forbidden: 'forbidden',
   'not-found': 'not-found',
   login: 'login',
 };
 
+/** Parses the numeric id of a detail page (`#/counterparties/123`). */
+function counterpartyIdFromPath(path: string): number | null {
+  const match = /^counterparties\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -91,6 +103,24 @@ export function replaceRoute(route: RouteName): void {
   const nextHash = route === 'dashboard' ? '#/' : `#/${route}`;
   window.history.replaceState(null, '', nextHash);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Navigates to the detail page of a counterparty (`#/counterparties/{id}`). */
+export function navigateToCounterparty(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/counterparties/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/**
+ * Reads the id of the currently open counterparty detail page
+ * (`#/counterparties/{id}`) from the address bar.
+ */
+export function currentCounterpartyId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return counterpartyIdFromPath(raw);
 }
 
 export function useNavigateTo(): (route: RouteName) => void {

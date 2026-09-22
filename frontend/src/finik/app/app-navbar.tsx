@@ -19,10 +19,21 @@
  */
 
 import { Button, DropdownMenu } from '@gravity-ui/uikit';
-import { Bars, Gear, Person, Persons, ShieldKeyhole } from '@gravity-ui/icons';
-import { useMeQuery } from '../features/auth/api/auth-api';
+import {
+  Bars,
+  Book,
+  ChevronsCollapseHorizontal,
+  ChevronsExpandHorizontal,
+  Gear,
+  Person,
+  Persons,
+  ShieldKeyhole,
+  Xmark,
+} from '@gravity-ui/icons';
+import { useLogoutMutation, useMeQuery } from '../features/auth/api/auth-api';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { navigate } from './router';
+import { SWAGGER_URL } from '../shared/config/env';
 import styles from './app.module.css';
 
 /** Menu of the gear button in the top navbar: sections that are NOT in the sidebar. */
@@ -37,23 +48,35 @@ const NAVBAR_SECTIONS: {
 ];
 
 /**
- * Top navbar: user profile on the right + a gear button with the sections that
- * were moved out of the sidebar. The gear is hidden entirely when the current
- * user has neither grant (consistent with the sidebar, which also does not
- * render unavailable sections at all instead of disabling them).
+ * Top navbar: API-документация (Swagger) + user profile on the right, plus a
+ * gear button with the sections that were moved out of the sidebar. The gear
+ * is hidden entirely when the current user has neither grant (consistent with
+ * the sidebar, which also does not render unavailable sections at all instead
+ * of disabling them).
  *
+ * Clicking the user name opens a dropdown: «Профиль» and «Выход».
+ *
+ * On desktop the left side keeps a toggle for the sidebar rail (sticky, unlike
+ * the AsideHeader's own bottom collapse control which scrolls with the page).
  * On mobile the sidebar is an off-canvas drawer, so a hamburger button is
- * rendered on the left to toggle it.
+ * rendered instead.
  */
 export function AppNavbar({
   menuOpen = false,
   onMenuClick,
+  sidebarCompact,
+  onToggleSidebar,
 }: {
   menuOpen?: boolean;
   onMenuClick?: () => void;
+  /** Current rail state; when provided, renders the sidebar toggle on the left. */
+  sidebarCompact?: boolean;
+  /** Toggles the desktop sidebar rail; used together with {@link sidebarCompact}. */
+  onToggleSidebar?: () => void;
 }) {
   const grants = useAuthStore((s) => s.grants);
   const meQuery = useMeQuery(true);
+  const logout = useLogoutMutation();
 
   // GET /auth/me payload: prefer the full name, fall back to the email.
   const { firstName = null, lastName = null, email = null } = meQuery.data ?? {};
@@ -70,24 +93,75 @@ export function AppNavbar({
 
   const showGear = gearItems.length > 0;
 
+  const handleLogout = () => {
+    logout.mutate();
+    navigate('login');
+  };
+
+  const profileItems = [
+    {
+      text: 'Профиль',
+      action: () => navigate('profile'),
+      iconStart: <Person width={16} height={16} aria-hidden />,
+      qa: 'navbar-profile-link',
+    },
+    {
+      text: 'Выйти',
+      action: handleLogout,
+      iconStart: <Xmark width={16} height={16} aria-hidden />,
+      disabled: logout.isPending,
+      qa: 'navbar-logout',
+    },
+  ];
+
   return (
     <div className={styles.navbar}>
-      {onMenuClick ? (
+      <div className={styles.navbarLeft}>
+        {onMenuClick ? (
+          <Button
+            className={styles.menuButton}
+            view="flat"
+            size="m"
+            title="Навигация"
+            onClick={onMenuClick}
+            aria-label={menuOpen ? 'Закрыть навигацию' : 'Открыть навигацию'}
+            aria-expanded={menuOpen}
+            aria-controls="finik-mobile-nav"
+            qa="navbar-menu"
+          >
+            <Bars width={16} height={16} aria-hidden />
+          </Button>
+        ) : null}
+        {!onMenuClick && onToggleSidebar && sidebarCompact !== undefined ? (
+          <Button
+            view="flat"
+            size="m"
+            title={sidebarCompact ? 'Развернуть сайдбар' : 'Свернуть сайдбар'}
+            onClick={onToggleSidebar}
+            aria-label={sidebarCompact ? 'Развернуть сайдбар' : 'Свернуть сайдбар'}
+            qa="navbar-sidebar-toggle"
+          >
+            {sidebarCompact ? (
+              <ChevronsExpandHorizontal width={16} height={16} aria-hidden />
+            ) : (
+              <ChevronsCollapseHorizontal width={16} height={16} aria-hidden />
+            )}
+          </Button>
+        ) : null}
+      </div>
+      <div className={styles.navbarRight}>
         <Button
-          className={styles.menuButton}
           view="flat"
           size="m"
-          title="Навигация"
-          onClick={onMenuClick}
-          aria-label={menuOpen ? 'Закрыть навигацию' : 'Открыть навигацию'}
-          aria-expanded={menuOpen}
-          aria-controls="finik-mobile-nav"
-          qa="navbar-menu"
+          title="API-документация"
+          href={SWAGGER_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="API-документация (Swagger), откроется в новой вкладке"
+          qa="navbar-docs"
         >
-          <Bars width={16} height={16} aria-hidden />
+          <Book width={16} height={16} aria-hidden />
         </Button>
-      ) : null}
-      <div className={styles.navbarRight}>
         {showGear && (
           <DropdownMenu
             aria-label="Разделы"
@@ -106,17 +180,24 @@ export function AppNavbar({
             )}
           />
         )}
-        <Button
-          view="flat"
-          size="m"
-          title="Профиль"
-          onClick={() => navigate('profile')}
-          aria-label="Профиль"
-          qa="navbar-profile"
-        >
-          <Person width={16} height={16} aria-hidden /> 
-          {displayName ? <span className={styles.profileName}>{displayName}</span> : null}
-        </Button>
+        <DropdownMenu
+          aria-label="Пользователь"
+          items={profileItems}
+          renderSwitcher={({ onClick, onKeyDown }) => (
+            <Button
+              view="flat"
+              size="m"
+              title="Профиль"
+              onClick={onClick}
+              onKeyDown={onKeyDown}
+              aria-label="Профиль"
+              qa="navbar-profile"
+            >
+              <Person width={16} height={16} aria-hidden />
+              {displayName ? <span className={styles.profileName}>{displayName}</span> : null}
+            </Button>
+          )}
+        />
       </div>
     </div>
   );

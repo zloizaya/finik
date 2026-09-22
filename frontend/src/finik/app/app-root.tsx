@@ -39,6 +39,8 @@ import { SettingsPage } from '../pages/settings/settings-page';
 import { RbacPage } from '../pages/rbac/rbac-page';
 import { UsersPage } from '../pages/users/users-page';
 import { ProfilePage } from '../pages/profile/profile-page';
+import { CounterpartiesPage } from '../pages/counterparties/counterparties-page';
+import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -56,6 +58,8 @@ const ROUTE_SECTION: Record<
   settings: 'settings',
   rbac: 'rbac',
   users: 'users',
+  counterparties: 'counterparties',
+  counterparty: 'counterparties',
 };
 
 const ROUTE_PAGE: Record<
@@ -72,6 +76,8 @@ const ROUTE_PAGE: Record<
   settings: () => <SettingsPage />,
   rbac: () => <RbacPage />,
   users: () => <UsersPage />,
+  counterparties: () => <CounterpartiesPage />,
+  counterparty: () => <CounterpartyDetailPage />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

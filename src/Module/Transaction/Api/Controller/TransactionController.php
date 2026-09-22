@@ -25,6 +25,7 @@ namespace App\Module\Transaction\Api\Controller;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
@@ -61,6 +62,8 @@ final readonly class TransactionController
 
     public function __construct(
         private TransactionServiceInterface $transactionService,
+        private TransactionPresenter $transactionPresenter,
+        private CounterpartyServiceInterface $counterpartyService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -203,7 +206,7 @@ final readonly class TransactionController
 
         return $this->responseFactory->success(
             $transactions,
-            new CollectionPresenter(new TransactionPresenter()),
+            new CollectionPresenter($this->transactionPresenter),
         );
     }
 
@@ -237,7 +240,7 @@ $forbidden = $this->ensureWalletAllowed(
             return $forbidden;
         }
 
-        return $this->responseFactory->success($transaction, new TransactionPresenter());
+        return $this->responseFactory->success($transaction, $this->transactionPresenter);
     }
 
     #[OA\Post(
@@ -255,7 +258,7 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19', description: 'Дата (Y-m-d)'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
-                    new OA\Property(property: 'counterparty', type: 'string', maxLength: 500, nullable: true, description: 'Контрагент'),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1, nullable: true, description: 'ID контрагента из справочника'),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true, description: 'Ставка НДС (%)'),
                 ],
                 type: 'object',
@@ -281,7 +284,7 @@ $forbidden = $this->ensureWalletAllowed(
             'date' => [new Required(), new Date(format: 'php:Y-m-d')],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
-            'counterparty' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
         ]);
 
@@ -304,8 +307,15 @@ $forbidden = $this->ensureWalletAllowed(
         $date = $this->parseDate((string) $data['date']);
         $categoryId = isset($data['categoryId']) ? (int) $data['categoryId'] : null;
         $description = isset($data['description']) ? (string) $data['description'] : null;
-        $counterparty = isset($data['counterparty']) ? (string) $data['counterparty'] : null;
+        $counterpartyId = isset($data['counterpartyId']) ? (int) $data['counterpartyId'] : null;
         $vatRate = isset($data['vatRate']) ? (int) $data['vatRate'] : null;
+
+        if ($counterpartyId !== null && $this->counterpartyService->findById($counterpartyId) === null) {
+            return $this->responseFactory->fail(
+                'Counterparty not found.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
 
         try {
             $transaction = $type === Transaction::TYPE_INCOME
@@ -316,7 +326,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $categoryId,
                     $description,
                     $vatRate,
-                    $counterparty,
+                    $counterpartyId,
                 )
                 : $this->transactionService->createExpense(
                     $walletId,
@@ -325,7 +335,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $categoryId,
                     $description,
                     $vatRate,
-                    $counterparty,
+                    $counterpartyId,
                 );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -339,7 +349,7 @@ $forbidden = $this->ensureWalletAllowed(
         }
 
         return $this->responseFactory
-            ->success($transaction, new TransactionPresenter())
+            ->success($transaction, $this->transactionPresenter)
             ->withStatus(Status::CREATED);
     }
 
@@ -419,7 +429,7 @@ $forbidden = $this->ensureWalletAllowed(
         }
 
         return $this->responseFactory
-            ->success($transactions, new CollectionPresenter(new TransactionPresenter()))
+            ->success($transactions, new CollectionPresenter($this->transactionPresenter))
             ->withStatus(Status::CREATED);
     }
 
@@ -437,7 +447,6 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
-                    new OA\Property(property: 'counterparty', type: 'string', maxLength: 500, nullable: true),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true),
                 ],
                 type: 'object',
@@ -461,7 +470,6 @@ $forbidden = $this->ensureWalletAllowed(
             'amount' => [new Integer(min: 1, skipOnEmpty: true)],
             'date' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
-            'counterparty' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
         ]);
 
@@ -481,7 +489,6 @@ $forbidden = $this->ensureWalletAllowed(
                 isset($data['date']) ? $this->parseDate((string) $data['date']) : null,
                 isset($data['description']) ? (string) $data['description'] : null,
                 isset($data['vatRate']) ? (int) $data['vatRate'] : null,
-                isset($data['counterparty']) ? (string) $data['counterparty'] : null,
             );
         } catch (TransactionNotFoundException) {
             return $this->responseFactory->notFound('Transaction not found.');

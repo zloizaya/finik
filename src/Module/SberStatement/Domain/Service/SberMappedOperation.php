@@ -30,8 +30,7 @@ final readonly class SberMappedOperation
     public function __construct(
         private SberOperation $operation,
         private string $transactionType,
-        private ?string $counterparty,
-        private ?int $sberCorrespondentId,
+        private ?int $counterpartyId = null,
     ) {
     }
 
@@ -45,13 +44,8 @@ final readonly class SberMappedOperation
         return $this->transactionType;
     }
 
-    public function getCounterparty(): ?string
+    public function getCounterpartyId(): ?int
     {
-        return $this->counterparty;
-    }
-
-    public function getSberCorrespondentId(): ?int
-    {
-        return $this->sberCorrespondentId;
+        return $this->counterpartyId;
     }
 }

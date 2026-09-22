@@ -50,4 +50,9 @@ export const qk = {
 
   users: ['users'] as const,
   user: (id: string) => ['user', id] as const,
+
+  counterparties: (filters: { search: string; limit: number; offset: number }) =>
+    ['counterparties', filters] as const,
+  counterparty: (id: number) => ['counterparty', id] as const,
+  counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
 };

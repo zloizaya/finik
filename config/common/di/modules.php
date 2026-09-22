@@ -45,12 +45,14 @@ use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
 use App\Module\Report\Application\Service\ReportService;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
-use App\Module\SberCorrespondent\Application\Service\SberCorrespondentMappingService;
-use App\Module\SberCorrespondent\Application\Service\SberCorrespondentSyncService;
-use App\Module\SberCorrespondent\Domain\Repository\SberCorrespondentRepositoryInterface;
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentFetcherInterface;
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentSyncServiceInterface;
-use App\Module\SberCorrespondent\Infrastructure\Repository\CycleSberCorrespondentRepository;
+use App\Module\Counterparty\Application\Service\CounterpartyMappingService;
+use App\Module\Counterparty\Application\Service\CounterpartyService;
+use App\Module\Counterparty\Application\Service\CounterpartySyncService;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyFetcherInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartySyncServiceInterface;
+use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
 use App\Module\SberStatement\Application\Service\SberStatementAccountService;
 use App\Module\SberStatement\Application\Service\SberStatementMappingService;
 use App\Module\SberStatement\Application\Service\SberStatementSyncService;
@@ -109,9 +111,10 @@ return [
     SberStatementAccountServiceInterface::class => SberStatementAccountService::class,
     SberStatementMappingService::class => SberStatementMappingService::class,
     SberStatementSyncServiceInterface::class => SberStatementSyncService::class,
-    SberCorrespondentRepositoryInterface::class => CycleSberCorrespondentRepository::class,
-    SberCorrespondentMappingService::class => SberCorrespondentMappingService::class,
-    SberCorrespondentSyncServiceInterface::class => SberCorrespondentSyncService::class,
+    CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
+    CounterpartyMappingService::class => CounterpartyMappingService::class,
+    CounterpartyServiceInterface::class => CounterpartyService::class,
+    CounterpartySyncServiceInterface::class => CounterpartySyncService::class,
     SberApiClient::class => static function (
         RequestFactoryInterface $requestFactory,
         StreamFactoryInterface $streamFactory,
@@ -138,11 +141,11 @@ return [
         $client = $container->get(SberApiClient::class);
         return $client;
     },
-    SberCorrespondentFetcherInterface::class => static function (ContainerInterface $container): SberCorrespondentFetcherInterface {
+    CounterpartyFetcherInterface::class => static function (ContainerInterface $container): CounterpartyFetcherInterface {
         if (Environment::isTest()) {
             return new SberStub();
         }
-        /** @var SberCorrespondentFetcherInterface $client */
+        /** @var CounterpartyFetcherInterface $client */
         $client = $container->get(SberApiClient::class);
         return $client;
     },

@@ -29,7 +29,7 @@ use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
-use App\Module\SberCorrespondent\Api\Controller\SberCorrespondentController;
+use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\SberStatement\Api\Controller\SberStatementController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
@@ -235,15 +235,21 @@ return [
     Route::delete('/sber/accounts/{id}')
         ->action([SberStatementController::class, 'accountDelete'])
         ->name('sber/accounts/delete'),
-    Route::post('/sber/correspondents/sync')
-        ->action([SberCorrespondentController::class, 'sync'])
-        ->name('sber/correspondents/sync'),
-    Route::get('/sber/correspondents')
-        ->action([SberCorrespondentController::class, 'index'])
-        ->name('sber/correspondents'),
-    Route::get('/sber/correspondents/{id}')
-        ->action([SberCorrespondentController::class, 'view'])
-        ->name('sber/correspondents/view'),
+    Route::get('/counterparties')
+        ->action([CounterpartyController::class, 'index'])
+        ->name('counterparty/index'),
+    Route::post('/counterparties')
+        ->action([CounterpartyController::class, 'create'])
+        ->name('counterparty/create'),
+    Route::get('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'view'])
+        ->name('counterparty/view'),
+    Route::get('/counterparties/{id}/transactions')
+        ->action([CounterpartyController::class, 'transactions'])
+        ->name('counterparty/transactions'),
+    Route::post('/counterparties/sync')
+        ->action([CounterpartyController::class, 'sync'])
+        ->name('counterparty/sync'),
 
     Group::create(
         '/swagger',

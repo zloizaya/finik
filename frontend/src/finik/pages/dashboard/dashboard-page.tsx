@@ -42,11 +42,9 @@ import { navigate } from '../../app/router';
 import { useBalanceSheetQuery, useIncomeStatementQuery } from '../../features/reports/api/report-api';
 import { useBudgetsQuery, useBudgetUsageQuery } from '../../features/budgets/api/budget-api';
 import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
-import { useWalletBalanceQuery, useWalletsQuery } from '../../features/wallets/api/wallet-api';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
 import type { Transaction, TransactionType } from '../../entities/transaction';
-import type { Wallet } from '../../entities/wallet';
 import styles from './dashboard-page.module.css';
 
 const MONTHS_COUNT = 6;
@@ -258,76 +256,7 @@ function MonthlyChartSection() {
   );
 }
 
-/* --- 3. Кошельки --- */
-
-function WalletRow({ wallet }: { wallet: Wallet }) {
-  const balanceQuery = useWalletBalanceQuery(wallet.id);
-  return (
-    <div className={styles.walletRow}>
-      <div className={styles.walletMeta}>
-        <Text variant="body-2" className={styles.walletName} ellipsis>
-          {wallet.name}
-        </Text>
-        <Label size="xs" theme="info" qa={`dashboard-wallet-currency-${wallet.id}`}>{wallet.currency}</Label>
-        {!wallet.isActive ? (
-          <Label size="xs" theme="clear" qa={`dashboard-wallet-inactive-${wallet.id}`}>Неактивен</Label>
-        ) : null}
-      </div>
-      {balanceQuery.isLoading ? (
-        <Text variant="body-2" color="secondary">
-          Загрузка…
-        </Text>
-      ) : balanceQuery.isError || !balanceQuery.data ? (
-        <Text variant="body-2" color="secondary">
-          —
-        </Text>
-      ) : (
-        <Text variant="body-2" className={styles.walletBalance}>
-          {formatKopecks(balanceQuery.data.balance)}
-        </Text>
-      )}
-    </div>
-  );
-}
-
-function WalletsSection() {
-  const walletsQuery = useWalletsQuery();
-
-  let content: ReactNode;
-  if (walletsQuery.isLoading) {
-    content = <SectionLoader />;
-  } else if (walletsQuery.isError) {
-    content = (
-      <ErrorState message={walletsQuery.error.message} onRetry={() => void walletsQuery.refetch()} />
-    );
-  } else if (!walletsQuery.data || walletsQuery.data.length === 0) {
-    content = (
-      <EmptyState
-        title="Кошельков пока нет"
-        description="Создайте кошелёк на странице «Кошельки», чтобы видеть остатки здесь"
-      />
-    );
-  } else {
-    content = (
-      <div className={styles.walletList}>
-        {walletsQuery.data.map((wallet) => (
-          <WalletRow key={wallet.id} wallet={wallet} />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-wallets">
-        <Text variant="subheader-3">Кошельки</Text>
-        {content}
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- 4. Последние транзакции --- */
+/* --- 3. Последние транзакции --- */
 
 function AmountCell({ transaction }: { transaction: Transaction }) {
   const className =
@@ -382,7 +311,7 @@ function RecentTransactionsSection() {
     {
       id: 'counterparty',
       name: 'Контрагент',
-      template: (transaction) => transaction.counterparty ?? '—',
+      template: (transaction) => transaction.counterpartyName ?? '—',
     },
   ];
 
@@ -428,7 +357,7 @@ function RecentTransactionsSection() {
   );
 }
 
-/* --- 5. Бюджеты --- */
+/* --- 4. Бюджеты --- */
 
 function BudgetCard({ budget }: { budget: Budget }) {
   const usageQuery = useBudgetUsageQuery(budget.id);
@@ -511,7 +440,7 @@ function BudgetsSection() {
 
 /* --- Страница --- */
 
-/** Dashboard: месячные показатели, график доходов/расходов, кошельки, последние транзакции, бюджеты. */
+/** Dashboard: месячные показатели, график доходов/расходов, последние транзакции, бюджеты. */
 export function DashboardPage() {
   return (
     <div className={styles.page}>
@@ -523,9 +452,8 @@ export function DashboardPage() {
         <AssetsStatCard />
       </div>
       <MonthlyChartSection />
-      <WalletsSection />
-      <RecentTransactionsSection />
       <BudgetsSection />
+      <RecentTransactionsSection />
     </div>
   );
 }

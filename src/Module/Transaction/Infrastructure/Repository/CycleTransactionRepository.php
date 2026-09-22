@@ -143,6 +143,18 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $transactions;
     }
 
+    public function findByCounterparty(int $counterpartyId): array
+    {
+        $transactions = $this->repository()
+            ->select()
+            ->where('counterparty_id', $counterpartyId)
+            ->orderBy(['date' => 'ASC'])
+            ->fetchAll();
+
+        /** @var list<Transaction> $transactions */
+        return $transactions;
+    }
+
     public function save(Transaction $transaction): void
     {
         $this->persist($transaction);

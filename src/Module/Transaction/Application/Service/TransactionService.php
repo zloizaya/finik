@@ -83,8 +83,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
-        ?int $sberCorrespondentId = null,
+        ?int $counterpartyId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -94,8 +93,7 @@ final class TransactionService implements TransactionServiceInterface
             $categoryId,
             $description,
             $vatRate,
-            $counterparty,
-            $sberCorrespondentId,
+            $counterpartyId,
         );
     }
 
@@ -106,8 +104,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
-        ?int $sberCorrespondentId = null,
+        ?int $counterpartyId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -117,8 +114,7 @@ final class TransactionService implements TransactionServiceInterface
             $categoryId,
             $description,
             $vatRate,
-            $counterparty,
-            $sberCorrespondentId,
+            $counterpartyId,
         );
     }
 
@@ -177,7 +173,6 @@ final class TransactionService implements TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
     ): void {
         $transaction = $this->getTransaction($id);
 
@@ -199,10 +194,6 @@ final class TransactionService implements TransactionServiceInterface
 
         if ($vatRate !== null) {
             $transaction->setVatRate($vatRate);
-        }
-
-        if ($counterparty !== null) {
-            $transaction->setCounterparty($counterparty);
         }
 
         $this->transactionRepository->save($transaction);
@@ -249,8 +240,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $categoryId,
         ?string $description,
         ?int $vatRate,
-        ?string $counterparty,
-        ?int $sberCorrespondentId,
+        ?int $counterpartyId,
     ): Transaction {
         $money = Money::fromKopecks($amount);
 
@@ -266,8 +256,7 @@ final class TransactionService implements TransactionServiceInterface
             $category,
             $description,
             $vatRate,
-            $counterparty,
-            $sberCorrespondentId,
+            $counterpartyId,
         );
         $this->transactionRepository->save($transaction);
 

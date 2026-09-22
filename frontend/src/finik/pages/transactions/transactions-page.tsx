@@ -163,7 +163,7 @@ export function TransactionsPage() {
       ? all.filter(
           (transaction) =>
             (transaction.description ?? '').toLowerCase().includes(query) ||
-            (transaction.counterparty ?? '').toLowerCase().includes(query),
+            (transaction.counterpartyName ?? '').toLowerCase().includes(query),
         )
       : all;
     return [...filtered].sort((a, b) => {
@@ -235,7 +235,7 @@ export function TransactionsPage() {
     {
       id: 'counterparty',
       name: 'Контрагент',
-      template: (transaction) => transaction.counterparty ?? '—',
+      template: (transaction) => transaction.counterpartyName ?? '—',
     },
     {
       id: 'description',

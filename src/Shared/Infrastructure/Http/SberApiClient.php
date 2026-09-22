@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Http;
 
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentDto;
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentFetcherInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyDto;
+use App\Module\Counterparty\Domain\Service\CounterpartyFetcherInterface;
 use App\Module\SberStatement\Domain\Service\SberAccessTokenProviderInterface;
 use App\Module\SberStatement\Domain\Service\SberIncrementResult;
 use App\Module\SberStatement\Domain\Service\SberOperation;
@@ -58,9 +58,9 @@ use function is_string;
  * Инкапсулирует OAuth (refresh) токен, mTLS (сертификаты), rate limiting
  * (5 TPS: пауза 200 мс после каждого запроса) и экспоненциальный backoff
  * при 429 (до 3 попыток). Мост между двумя модулями SberStatement
- * и SberCorrespondent через реализуемые контракты.
+ * и Counterparty через реализуемые контракты.
  */
-final class SberApiClient implements ClientInterface, SberStatementFetcherInterface, SberCorrespondentFetcherInterface, SberAccessTokenProviderInterface
+final class SberApiClient implements ClientInterface, SberStatementFetcherInterface, CounterpartyFetcherInterface, SberAccessTokenProviderInterface
 {
     private const MAX_RATE_RETRIES = 3;
     private const RATE_LIMIT_PAUSE_US = 200000;
@@ -210,7 +210,7 @@ final class SberApiClient implements ClientInterface, SberStatementFetcherInterf
         return new SberIncrementResult($operations, $lastModify);
     }
 
-    public function fetchCorrespondents(string $accessToken): array
+    public function fetchCounterparties(string $accessToken): array
     {
         $request = $this->createApiRequest('GET', self::ENDPOINT_CORRESPONDENTS, $accessToken);
 
@@ -414,11 +414,11 @@ final class SberApiClient implements ClientInterface, SberStatementFetcherInterf
         );
     }
 
-    private function mapCorrespondent(array $raw): SberCorrespondentDto
+    private function mapCorrespondent(array $raw): CounterpartyDto
     {
         $account = $raw['account'] ?? $raw['accountNumber'] ?? null;
 
-        return new SberCorrespondentDto(
+        return new CounterpartyDto(
             isset($raw['id']) ? (string) $raw['id'] : (isset($raw['correspondentId']) ? (string) $raw['correspondentId'] : null),
             isset($raw['name']) ? (string) $raw['name'] : (isset($raw['correspondentName']) ? (string) $raw['correspondentName'] : null),
             isset($raw['inn']) ? (string) $raw['inn'] : null,

@@ -101,6 +101,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'user/index',
     probe: () => apiRequest('/users', probeOptions),
   },
+  counterparties: {
+    key: 'counterparties',
+    routeName: 'counterparty/index',
+    probe: () => apiRequest('/counterparties', probeOptions),
+  },
 };
 
 /** True when a probe result means "allowed". */

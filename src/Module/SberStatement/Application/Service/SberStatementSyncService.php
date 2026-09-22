@@ -165,8 +165,7 @@ final class SberStatementSyncService implements SberStatementSyncServiceInterfac
                         null,
                         $this->mappingService->sanitize($operation->getPaymentPurpose()),
                         null,
-                        $mapped->getCounterparty(),
-                        $mapped->getSberCorrespondentId(),
+                        $mapped->getCounterpartyId(),
                     )
                     : $this->transactionService->createExpense(
                         (int) $account->getWallet()->getId(),
@@ -175,8 +174,7 @@ final class SberStatementSyncService implements SberStatementSyncServiceInterfac
                         null,
                         $this->mappingService->sanitize($operation->getPaymentPurpose()),
                         null,
-                        $mapped->getCounterparty(),
-                        $mapped->getSberCorrespondentId(),
+                        $mapped->getCounterpartyId(),
                     );
 
                 $transactionId = $transaction->getId();

@@ -14,13 +14,18 @@
 }
 
 html {
-  height: 100%;
-  overflow-x: hidden;
+  min-height: 100%;
+  /*
+   * `clip` (not `hidden`): both prevent a horizontal scrollbar, but `hidden`
+   * creates a scroll container that breaks `position: sticky` everywhere on
+   * the page (the sidebar rail and the navbar scrolled away with the content).
+   */
+  overflow-x: clip;
 }
 
 body {
   min-height: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Narrow screens: slightly denser base typography (Gravity tokens stay intact). */

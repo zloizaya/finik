@@ -57,10 +57,6 @@ class Transaction
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $description = null;
 
-    /** Контрагент (для экспорта в 1С). */
-    #[Column(type: 'string(255)', nullable: true)]
-    private ?string $counterparty = null;
-
     /** Ставка НДС в процентах, применима к расходам/доходам. */
     #[Column(type: 'integer', nullable: true)]
     private ?int $vatRate = null;
@@ -75,9 +71,9 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $transferGroupId = null;
 
-    /** Справочный id контрагента из Sber (сквозной reference, без Cycle-relation). */
+    /** Справочный id контрагента (сквозной reference, без Cycle-relation). */
     #[Column(type: 'bigInteger', nullable: true)]
-    private ?int $sberCorrespondentId = null;
+    private ?int $counterpartyId = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -93,8 +89,7 @@ class Transaction
         ?Category $category = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
-        ?int $sberCorrespondentId = null,
+        ?int $counterpartyId = null,
     ) {
         $this->type = $type;
         $this->amount = $amount;
@@ -103,8 +98,7 @@ class Transaction
         $this->category = $category;
         $this->description = $description;
         $this->vatRate = $vatRate;
-        $this->counterparty = $counterparty;
-        $this->sberCorrespondentId = $sberCorrespondentId;
+        $this->counterpartyId = $counterpartyId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -133,11 +127,6 @@ class Transaction
         return $this->description;
     }
 
-    public function getCounterparty(): ?string
-    {
-        return $this->counterparty;
-    }
-
     public function getVatRate(): ?int
     {
         return $this->vatRate;
@@ -153,9 +142,9 @@ class Transaction
         return $this->category;
     }
 
-    public function getSberCorrespondentId(): ?int
+    public function getCounterpartyId(): ?int
     {
-        return $this->sberCorrespondentId;
+        return $this->counterpartyId;
     }
 
     public function changeCategory(?Category $category): void
@@ -176,11 +165,6 @@ class Transaction
     public function setDescription(?string $description): void
     {
         $this->description = $description;
-    }
-
-    public function setCounterparty(?string $counterparty): void
-    {
-        $this->counterparty = $counterparty;
     }
 
     public function setVatRate(?int $vatRate): void

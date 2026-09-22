@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Helper;
 
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentDto;
-use App\Module\SberCorrespondent\Domain\Service\SberCorrespondentFetcherInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyDto;
+use App\Module\Counterparty\Domain\Service\CounterpartyFetcherInterface;
 use App\Module\SberStatement\Domain\Service\SberAccessTokenProviderInterface;
 use App\Module\SberStatement\Domain\Service\SberIncrementResult;
 use App\Module\SberStatement\Domain\Service\SberOperation;
@@ -55,7 +55,7 @@ use function unlink;
  *
  * Оба процесса работают в одном контейнере, поэтому файл-конфиг общий.
  */
-final class SberStub implements SberStatementFetcherInterface, SberCorrespondentFetcherInterface, SberAccessTokenProviderInterface
+final class SberStub implements SberStatementFetcherInterface, CounterpartyFetcherInterface, SberAccessTokenProviderInterface
 {
     public function __construct(
         private readonly string $filePath = '',
@@ -102,9 +102,9 @@ final class SberStub implements SberStatementFetcherInterface, SberCorrespondent
     }
 
     /**
-     * @return list<SberCorrespondentDto>
+     * @return list<CounterpartyDto>
      */
-    public function fetchCorrespondents(string $accessToken): array
+    public function fetchCounterparties(string $accessToken): array
     {
         $config = $this->load();
         $raw = is_array($config['correspondents'] ?? null) ? $config['correspondents'] : [];
@@ -114,7 +114,7 @@ final class SberStub implements SberStatementFetcherInterface, SberCorrespondent
             if (!is_array($item)) {
                 continue;
             }
-            $result[] = new SberCorrespondentDto(
+            $result[] = new CounterpartyDto(
                 isset($item['externalId']) ? (string) $item['externalId'] : null,
                 isset($item['name']) ? (string) $item['name'] : null,
                 isset($item['inn']) ? (string) $item['inn'] : null,

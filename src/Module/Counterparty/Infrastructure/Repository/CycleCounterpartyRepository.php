@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Counterparty\Infrastructure\Repository;
+
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+
+use function iterator_to_array;
+use function trim;
+
+final class CycleCounterpartyRepository extends AbstractCycleRepository implements CounterpartyRepositoryInterface
+{
+    protected function entityClass(): string
+    {
+        return Counterparty::class;
+    }
+
+    public function findById(int $id): ?Counterparty
+    {
+        $counterparty = $this->repository()->findByPK($id);
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findByExternalId(?string $externalId): ?Counterparty
+    {
+        if ($externalId === null) {
+            return null;
+        }
+
+        $counterparty = $this->repository()->findOne(['external_id' => $externalId]);
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findByInn(?string $inn): ?Counterparty
+    {
+        if ($inn === null) {
+            return null;
+        }
+
+        $counterparty = $this->repository()->findOne(['inn' => $inn]);
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findByName(?string $name): ?Counterparty
+    {
+        if ($name === null || trim($name) === '') {
+            return null;
+        }
+
+        $counterparty = $this->repository()->findOne(['name' => $name]);
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty
+    {
+        if ($inn === null || $accountNumber === null) {
+            return null;
+        }
+
+        $counterparty = $this->repository()->findOne([
+            'inn' => $inn,
+            'account_number' => $accountNumber,
+        ]);
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function save(Counterparty $counterparty): void
+    {
+        $this->persist($counterparty);
+    }
+
+    public function search(string $query, int $limit, int $offset): array
+    {
+        $select = $this->repository()->select()
+            ->where('name', 'LIKE', '%' . $query . '%')
+            ->orWhere('inn', 'LIKE', '%' . $query . '%')
+            ->orWhere('account_number', 'LIKE', '%' . $query . '%')
+            ->orderBy('id', 'ASC')
+            ->offset($offset)
+            ->limit($limit);
+
+        /** @var list<Counterparty> $rows */
+        $rows = iterator_to_array($select, false);
+
+        return $rows;
+    }
+
+    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty
+    {
+        if ($inn !== null && trim($inn) !== '') {
+            $found = $this->findByInn($inn);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return $this->findByName($name);
+    }
+
+    public function deleteAll(): void
+    {
+        foreach ($this->repository()->findAll() as $counterparty) {
+            if ($counterparty instanceof Counterparty) {
+                $this->deleteEntity($counterparty);
+            }
+        }
+    }
+}
