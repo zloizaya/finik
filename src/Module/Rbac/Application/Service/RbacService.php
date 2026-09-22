@@ -62,11 +62,12 @@ final class RbacService implements RbacServiceInterface
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
             'route_prefixes' => ['export', 'report'],
-            'routes' => ['counterparty/index', 'counterparty/view', 'counterparty/transactions'],
+            'routes' => ['counterparty/index', 'counterparty/view', 'counterparty/transactions', 'bank/providers/index'],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
             'route_prefixes' => ['wallet', 'transaction', 'budget', 'category'],
+            'routes' => ['bank/providers/index'],
         ],
     ];
 

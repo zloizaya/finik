@@ -1,0 +1,238 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Tests\Unit\Bank;
+
+use App\Module\Bank\Application\Service\BankStatementMappingService;
+use App\Module\Bank\Domain\Exception\BankInvalidOperationException;
+use App\Module\Bank\Domain\Service\BankOperationDto;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Transaction\Domain\Entity\Transaction;
+use Codeception\Test\Unit;
+use DateTimeImmutable;
+use ReflectionProperty;
+
+final class BankStatementMappingServiceTest extends Unit
+{
+    private BankStatementMappingService $service;
+
+    private FakeCounterpartyRepository $repository;
+
+    protected function _before(): void
+    {
+        $this->repository = new FakeCounterpartyRepository();
+        $this->service = new BankStatementMappingService($this->repository);
+    }
+
+    public function testPositiveAmountMapsToIncomeWithPayer(): void
+    {
+        $operation = new BankOperationDto(
+            'op-1',
+            new DateTimeImmutable('2026-09-01'),
+            1500,
+            payerName: 'ООО Покупатель',
+            payerInn: '7701000001',
+        );
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertSame(Transaction::TYPE_INCOME, $mapped->getTransactionType());
+        $this->assertSame(1, $mapped->getCounterpartyId());
+    }
+
+    public function testNegativeAmountMapsToExpenseWithRecipient(): void
+    {
+        $operation = new BankOperationDto(
+            'op-2',
+            new DateTimeImmutable('2026-09-01'),
+            -2500,
+            recipientName: 'ООО Ромашка',
+            recipientInn: '7701000002',
+        );
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertSame(Transaction::TYPE_EXPENSE, $mapped->getTransactionType());
+        $this->assertSame(1, $mapped->getCounterpartyId());
+    }
+
+    public function testZeroAmountThrows(): void
+    {
+        $operation = new BankOperationDto(
+            'op-3',
+            new DateTimeImmutable('2026-09-01'),
+            0,
+            recipientName: 'ООО Ромашка',
+        );
+
+        $this->expectException(BankInvalidOperationException::class);
+        $this->service->mapOperation($operation);
+    }
+
+    public function testOperationWithoutPartyLeavesCounterpartyNull(): void
+    {
+        $operation = new BankOperationDto('op-4', new DateTimeImmutable('2026-09-01'), -500);
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertSame(Transaction::TYPE_EXPENSE, $mapped->getTransactionType());
+        $this->assertNull($mapped->getCounterpartyId());
+    }
+
+    public function testExistingCounterpartyIsReused(): void
+    {
+        $existing = new Counterparty('ext-1', 'ООО Ромашка', '7701000003');
+        $this->setId($existing, 42);
+
+        $this->repository->known[] = $existing;
+
+        $operation = new BankOperationDto(
+            'op-5',
+            new DateTimeImmutable('2026-09-01'),
+            -300,
+            recipientName: 'ООО Ромашка',
+            recipientInn: '7701000003',
+        );
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertSame(42, $mapped->getCounterpartyId());
+        $this->assertFalse($this->repository->savedNew);
+    }
+
+    public function testSanitizeCollapsesWhitespace(): void
+    {
+        $this->assertSame('Оплата аренды за сентябрь', $this->service->sanitize("Оплата аренды\r\nза  сентябрь"));
+        $this->assertNull($this->service->sanitize('   '));
+        $this->assertNull($this->service->sanitize(null));
+        $this->assertSame('x y', $this->service->sanitize("  x \t y  "));
+    }
+
+    private function setId(Counterparty $counterparty, int $id): void
+    {
+        $property = new ReflectionProperty(Counterparty::class, 'id');
+        $property->setValue($counterparty, $id);
+    }
+}
+
+/**
+ * Фейковый репозиторий: выдаёт известных контрагентов, а новые
+ * «сохраняет», присваивая стабильный id через рефлексию.
+ */
+final class FakeCounterpartyRepository implements CounterpartyRepositoryInterface
+{
+    /** @var list<Counterparty> */
+    public array $known = [];
+
+    public bool $savedNew = false;
+
+    private int $nextId = 1;
+
+    public function findById(int $id): ?Counterparty
+    {
+        return null;
+    }
+
+    public function findByExternalId(?string $externalId): ?Counterparty
+    {
+        foreach ($this->known as $counterparty) {
+            if ($counterparty->getExternalId() === $externalId) {
+                return $counterparty;
+            }
+        }
+
+        return null;
+    }
+
+    public function findByInn(?string $inn): ?Counterparty
+    {
+        foreach ($this->known as $counterparty) {
+            if ($counterparty->getInn() === $inn) {
+                return $counterparty;
+            }
+        }
+
+        return null;
+    }
+
+    public function findByName(?string $name): ?Counterparty
+    {
+        foreach ($this->known as $counterparty) {
+            if ($counterparty->getName() === $name) {
+                return $counterparty;
+            }
+        }
+
+        return null;
+    }
+
+    public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty
+    {
+        foreach ($this->known as $counterparty) {
+            if ($counterparty->getInn() === $inn && $counterparty->getAccountNumber() === $accountNumber) {
+                return $counterparty;
+            }
+        }
+
+        return null;
+    }
+
+    public function save(Counterparty $counterparty): void
+    {
+        if ($counterparty->getId() !== null) {
+            return;
+        }
+
+        $this->savedNew = true;
+        $this->setId($counterparty, $this->nextId++);
+        $this->known[] = $counterparty;
+    }
+
+    public function search(string $query, int $limit, int $offset): array
+    {
+        return [];
+    }
+
+    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty
+    {
+        if ($inn !== null) {
+            $found = $this->findByInn($inn);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        return $name !== null ? $this->findByName($name) : null;
+    }
+
+    public function deleteAll(): void
+    {
+        $this->known = [];
+    }
+
+    private function setId(Counterparty $counterparty, int $id): void
+    {
+        $property = new ReflectionProperty(Counterparty::class, 'id');
+        $property->setValue($counterparty, $id);
+    }
+}

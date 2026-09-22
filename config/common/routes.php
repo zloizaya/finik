@@ -23,6 +23,10 @@ declare(strict_types=1);
 use App\Api;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Bank\Api\Controller\BankConnectionController;
+use App\Module\Bank\Api\Controller\BankCorrespondentController;
+use App\Module\Bank\Api\Controller\BankProviderController;
+use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -30,7 +34,6 @@ use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
-use App\Module\SberStatement\Api\Controller\SberStatementController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Wallet\Api\Controller\WalletController;
@@ -223,18 +226,34 @@ return [
         ->action([RbacPermissionController::class, 'sync'])
         ->name('rbac/sync'),
 
-    Route::post('/sber/sync')
-        ->action([SberStatementController::class, 'sync'])
-        ->name('sber/sync'),
-    Route::get('/sber/accounts')
-        ->action([SberStatementController::class, 'accountsIndex'])
-        ->name('sber/accounts'),
-    Route::post('/sber/accounts')
-        ->action([SberStatementController::class, 'accountCreate'])
-        ->name('sber/accounts/create'),
-    Route::delete('/sber/accounts/{id}')
-        ->action([SberStatementController::class, 'accountDelete'])
-        ->name('sber/accounts/delete'),
+    Route::get('/bank/providers')
+        ->action([BankProviderController::class, 'index'])
+        ->name('bank/providers/index'),
+    Route::get('/bank/connections')
+        ->action([BankConnectionController::class, 'index'])
+        ->name('bank/connections/index'),
+    Route::post('/bank/connections')
+        ->action([BankConnectionController::class, 'create'])
+        ->name('bank/connections/create'),
+    Route::get('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'view'])
+        ->name('bank/connections/view'),
+    Route::patch('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'update'])
+        ->name('bank/connections/update'),
+    Route::delete('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'delete'])
+        ->name('bank/connections/delete'),
+    Route::post('/bank/connections/{id}/test')
+        ->action([BankConnectionController::class, 'test'])
+        ->name('bank/connections/test'),
+    Route::post('/bank/statements/sync')
+        ->action([BankStatementController::class, 'sync'])
+        ->name('bank/statements/sync'),
+    Route::post('/bank/correspondents/sync')
+        ->action([BankCorrespondentController::class, 'sync'])
+        ->name('bank/correspondents/sync'),
+
     Route::get('/counterparties')
         ->action([CounterpartyController::class, 'index'])
         ->name('counterparty/index'),
@@ -247,9 +266,6 @@ return [
     Route::get('/counterparties/{id}/transactions')
         ->action([CounterpartyController::class, 'transactions'])
         ->name('counterparty/transactions'),
-    Route::post('/counterparties/sync')
-        ->action([CounterpartyController::class, 'sync'])
-        ->name('counterparty/sync'),
 
     Group::create(
         '/swagger',

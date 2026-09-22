@@ -1836,6 +1836,283 @@
           }
         }
       ]
+    },
+    {
+      "name": "Bank",
+      "item": [
+        {
+          "name": "Providers: список банков (и поля подключения)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/providers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "providers"
+              ]
+            }
+          },
+          "description": "GET /bank/providers — accountant/manager."
+        },
+        {
+          "name": "Connections: список подключений",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections"
+              ]
+            }
+          },
+          "description": "GET /bank/connections — только admin."
+        },
+        {
+          "name": "Connections: создать подключение",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"providerCode\": \"sber\", \"walletId\": \"{{walletId}}\", \"externalAccountNumber\": \"40702810000000000000\", \"displayName\": \"Расчётный счёт в Сбербанке\", \"isActive\": true, \"credentials\": {\"client_id\": \"app-id\", \"client_secret\": \"secret\", \"refresh_token\": \"token\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "description": "POST /bank/connections — только admin. Сохраняет id в bankConnectionId.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json(); if (body && body.data && body.data.id) pm.collectionVariables.set('bankConnectionId', String(body.data.id));",
+                  "pm.test(\"Status code is 2xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Connection: подключение по id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections/{{bankConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections",
+                "{{bankConnectionId}}"
+              ]
+            }
+          },
+          "description": "GET /bank/connections/{id} — только admin."
+        },
+        {
+          "name": "Connection: обновить подключение",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections/{{bankConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections",
+                "{{bankConnectionId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"displayName\": \"Расчётный счёт в Сбербанке (изменён)\", \"isActive\": true, \"credentials\": {\"refresh_token\": \"new-token\"}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "description": "PATCH /bank/connections/{id} — только admin. credentials объединяются с сохранёнными."
+        },
+        {
+          "name": "Connection: проверить подключение",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections/{{bankConnectionId}}/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections",
+                "{{bankConnectionId}}",
+                "test"
+              ]
+            }
+          },
+          "description": "POST /bank/connections/{id}/test — только admin. 401 при ошибке аутентификации."
+        },
+        {
+          "name": "Statements: синхронизация выписки",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/statements/sync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "statements",
+                "sync"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connectionId\": \"{{bankConnectionId}}\", \"from\": \"2026-09-01\", \"to\": \"2026-09-30\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "description": "POST /bank/statements/sync — только admin."
+        },
+        {
+          "name": "Correspondents: синхронизация контрагентов",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/correspondents/sync",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "correspondents",
+                "sync"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"connectionId\": \"{{bankConnectionId}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "description": "POST /bank/correspondents/sync — только admin."
+        },
+        {
+          "name": "Connection: удалить подключение",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bank/connections/{{bankConnectionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bank",
+                "connections",
+                "{{bankConnectionId}}"
+              ]
+            }
+          },
+          "description": "DELETE /bank/connections/{id} — только admin."
+        }
+      ],
+      "description": "Банковские подключения, шифрование учётных данных, синхронизация выписок и контрагентов (этап 27)."
     }
   ]
 }

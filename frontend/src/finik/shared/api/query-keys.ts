@@ -55,4 +55,8 @@ export const qk = {
     ['counterparties', filters] as const,
   counterparty: (id: number) => ['counterparty', id] as const,
   counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
+
+  bankProviders: ['bank', 'providers'] as const,
+  bankConnections: ['bank', 'connections'] as const,
+  bankConnection: (id: number) => ['bank', 'connection', id] as const,
 };

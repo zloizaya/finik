@@ -1,0 +1,17 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-5);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-4);
+}
+
+.fieldLabel {
+  margin-bottom: var(--g-spacing-2);
+  font-size: var(--g-text-body-2-font-size, 13px);
+  color: var(--g-color-text-secondary);
+}

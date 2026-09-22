@@ -21,6 +21,8 @@
 import { useState } from 'react';
 import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
+import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
@@ -30,6 +32,7 @@ import {
   useSettingsQuery,
 } from '../../features/settings/api/settings-api';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
+import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -87,6 +90,33 @@ function RowActions({
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage() {
+  const [activeTab, setActiveTab] = useState('system');
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Настройки"
+        subtitle="Параметры приложения и подключения к банковским счетам"
+      />
+
+      <Tabs
+        size="m"
+        activeTab={activeTab}
+        items={[
+          { id: 'system', title: 'Системные' },
+          { id: 'bank', title: 'Банки' },
+        ]}
+        onSelectTab={setActiveTab}
+        className={styles.tabs}
+        qa="settings-tabs"
+      />
+
+      {activeTab === 'bank' ? <BankConnectionsTab /> : <SystemSettingsTab />}
+    </div>
+  );
+}
+
+function SystemSettingsTab() {
   const settingsQuery = useSettingsQuery();
   const resetMutation = useResetSettingMutation();
 
@@ -166,11 +196,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Настройки"
-        subtitle="Глобальные параметры приложения: ставка НДС, валюта по умолчанию, формат экспорта"
-      />
+    <div>
       <ContentCard className={styles.tableCard} ariaLabel="Таблица настроек">
         {content}
       </ContentCard>

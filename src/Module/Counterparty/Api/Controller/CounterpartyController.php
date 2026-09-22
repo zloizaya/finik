@@ -26,10 +26,8 @@ use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Counterparty\Api\Presenter\CounterpartyPresenter;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
-use App\Module\Counterparty\Domain\Service\CounterpartySyncServiceInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
-use App\Shared\Domain\Exception\SberAuthenticationException;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,35 +47,11 @@ final readonly class CounterpartyController
 
     public function __construct(
         private CounterpartyServiceInterface $service,
-        private CounterpartySyncServiceInterface $syncService,
         private TransactionRepositoryInterface $transactionRepository,
         private TransactionPresenter $transactionPresenter,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
     ) {
-    }
-
-    #[OA\Post(
-        path: '/counterparties/sync',
-        summary: 'Синхронизация справочника контрагентов (импорт)',
-        tags: ['Counterparty'],
-        responses: [
-            new OA\Response(response: 200, description: 'Результат синхронизации'),
-            new OA\Response(response: 400, description: 'Ошибка запроса к источнику', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-        ],
-    )]
-    public function sync(): ResponseInterface
-    {
-        try {
-            $result = $this->syncService->syncCounterparties();
-        } catch (SberAuthenticationException $e) {
-            return $this->responseFactory->fail(
-                $e->getMessage(),
-                httpCode: Status::BAD_REQUEST,
-            );
-        }
-
-        return $this->responseFactory->success($result->toArray());
     }
 
     #[OA\Get(

@@ -45,27 +45,26 @@ use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
 use App\Module\Report\Application\Service\ReportService;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
-use App\Module\Counterparty\Application\Service\CounterpartyMappingService;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
-use App\Module\Counterparty\Application\Service\CounterpartySyncService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
-use App\Module\Counterparty\Domain\Service\CounterpartyFetcherInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
-use App\Module\Counterparty\Domain\Service\CounterpartySyncServiceInterface;
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
-use App\Module\SberStatement\Application\Service\SberStatementAccountService;
-use App\Module\SberStatement\Application\Service\SberStatementMappingService;
-use App\Module\SberStatement\Application\Service\SberStatementSyncService;
-use App\Module\SberStatement\Domain\Repository\SberAccountRepositoryInterface;
-use App\Module\SberStatement\Domain\Repository\SberStatementImportRepositoryInterface;
-use App\Module\SberStatement\Domain\Repository\SberSyncLogRepositoryInterface;
-use App\Module\SberStatement\Domain\Service\SberAccessTokenProviderInterface;
-use App\Module\SberStatement\Domain\Service\SberStatementAccountServiceInterface;
-use App\Module\SberStatement\Domain\Service\SberStatementFetcherInterface;
-use App\Module\SberStatement\Domain\Service\SberStatementSyncServiceInterface;
-use App\Module\SberStatement\Infrastructure\Repository\CycleSberAccountRepository;
-use App\Module\SberStatement\Infrastructure\Repository\CycleSberStatementImportRepository;
-use App\Module\SberStatement\Infrastructure\Repository\CycleSberSyncLogRepository;
+use App\Module\Bank\Application\Service\BankConnectionService;
+use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
+use App\Module\Bank\Application\Service\BankCredentialService;
+use App\Module\Bank\Application\Service\BankProviderRegistry;
+use App\Module\Bank\Application\Service\BankStatementSyncService;
+use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
+use App\Module\Bank\Domain\Repository\BankStatementImportRepositoryInterface;
+use App\Module\Bank\Domain\Repository\BankSyncLogRepositoryInterface;
+use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
+use App\Module\Bank\Domain\Service\BankCorrespondentSyncServiceInterface;
+use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
+use App\Module\Bank\Infrastructure\Provider\SberBankProvider;
+use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
+use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
+use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
+use App\Tests\Support\Helper\BankStub;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
@@ -78,11 +77,9 @@ use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
 use App\Module\Wallet\Infrastructure\Repository\CycleWalletRepository;
-use App\Shared\Infrastructure\Http\SberApiClient;
-use App\Tests\Support\Helper\SberStub;
+use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
-use Psr\Http\Message\RequestFactoryInterface;
-use Psr\Http\Message\StreamFactoryInterface;
+use Psr\Http\Client\ClientInterface;
 
 /** @var array $params */
 
@@ -105,56 +102,35 @@ return [
     ApiTokenRepositoryInterface::class => CycleApiTokenRepository::class,
     AuthServiceInterface::class => AuthService::class,
     UserManagementServiceInterface::class => UserManagementService::class,
-    SberAccountRepositoryInterface::class => CycleSberAccountRepository::class,
-    SberStatementImportRepositoryInterface::class => CycleSberStatementImportRepository::class,
-    SberSyncLogRepositoryInterface::class => CycleSberSyncLogRepository::class,
-    SberStatementAccountServiceInterface::class => SberStatementAccountService::class,
-    SberStatementMappingService::class => SberStatementMappingService::class,
-    SberStatementSyncServiceInterface::class => SberStatementSyncService::class,
+    BankConnectionRepositoryInterface::class => CycleBankConnectionRepository::class,
+    BankStatementImportRepositoryInterface::class => CycleBankStatementImportRepository::class,
+    BankSyncLogRepositoryInterface::class => CycleBankSyncLogRepository::class,
+    BankConnectionServiceInterface::class => BankConnectionService::class,
+    BankStatementSyncServiceInterface::class => BankStatementSyncService::class,
+    BankCorrespondentSyncServiceInterface::class => BankCorrespondentSyncService::class,
     CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
-    CounterpartyMappingService::class => CounterpartyMappingService::class,
     CounterpartyServiceInterface::class => CounterpartyService::class,
-    CounterpartySyncServiceInterface::class => CounterpartySyncService::class,
-    SberApiClient::class => static function (
-        RequestFactoryInterface $requestFactory,
-        StreamFactoryInterface $streamFactory,
-    ): SberApiClient {
-        return new SberApiClient(
-            $requestFactory,
-            $streamFactory,
-            getenv('SBER_BASE_URL') ?: 'https://fintech.sberbank.ru:9443',
-            getenv('SBER_OAUTH_URL') ?: 'https://api.sberbank.ru:8443/prod/tokens/v2/oauth',
-            getenv('SBER_CLIENT_ID') ?: '',
-            getenv('SBER_CLIENT_SECRET') ?: '',
-            getenv('SBER_REFRESH_TOKEN') ?: '',
-            getenv('SBER_ACCESS_TOKEN') ?: null,
-            getenv('SBER_CERT_PATH') ?: null,
-            getenv('SBER_KEY_PATH') ?: null,
-            getenv('SBER_CA_PATH') ?: null,
-        );
-    },
-    SberStatementFetcherInterface::class => static function (ContainerInterface $container): SberStatementFetcherInterface {
-        if (Environment::isTest()) {
-            return new SberStub();
+    ClientInterface::class => CurlHttpClient::class,
+    BankCredentialService::class => static function (): BankCredentialService {
+        $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = Environment::isTest() ? 'kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=' : '';
         }
-        /** @var SberStatementFetcherInterface $client */
-        $client = $container->get(SberApiClient::class);
-        return $client;
+
+        return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
     },
-    CounterpartyFetcherInterface::class => static function (ContainerInterface $container): CounterpartyFetcherInterface {
+    BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
+        $providers = [];
         if (Environment::isTest()) {
-            return new SberStub();
+            /** @var \App\Module\Bank\Domain\Service\BankProviderInterface $stub */
+            $stub = $container->get(BankStub::class);
+            $providers[] = $stub;
+        } else {
+            /** @var \App\Module\Bank\Domain\Service\BankProviderInterface $provider */
+            $provider = $container->get(SberBankProvider::class);
+            $providers[] = $provider;
         }
-        /** @var CounterpartyFetcherInterface $client */
-        $client = $container->get(SberApiClient::class);
-        return $client;
-    },
-    SberAccessTokenProviderInterface::class => static function (ContainerInterface $container): SberAccessTokenProviderInterface {
-        if (Environment::isTest()) {
-            return new SberStub();
-        }
-        /** @var SberAccessTokenProviderInterface $client */
-        $client = $container->get(SberApiClient::class);
-        return $client;
+
+        return new BankProviderRegistry(...$providers);
     },
 ];
