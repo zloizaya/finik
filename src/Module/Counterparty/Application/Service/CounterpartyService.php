@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Counterparty\Application\Service;
 
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 
@@ -44,6 +45,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?string $bankName = null,
         ?string $bik = null,
         ?string $correspondentAccount = null,
+        bool $isCustomer = false,
+        bool $isSupplier = false,
+        ?int $creditLimit = null,
+        ?int $paymentTermDays = null,
+        ?string $notes = null,
     ): Counterparty {
         $counterparty = new Counterparty(
             null,
@@ -55,20 +61,68 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $this->nullableOrNull($bankName),
             $this->nullableOrNull($bik),
             $this->nullableOrNull($correspondentAccount),
+            null,
+            null,
+            $isCustomer,
+            $isSupplier,
+            $creditLimit,
+            $paymentTermDays,
+            $this->nullableOrNull($notes),
         );
         $this->counterpartyRepository->save($counterparty);
 
         return $counterparty;
     }
 
-    public function search(string $search, int $limit, int $offset): array
+    public function search(string $search, int $limit, int $offset, ?string $role = null): array
     {
-        return $this->counterpartyRepository->search($search, $limit, $offset);
+        return $this->counterpartyRepository->search($search, $limit, $offset, $role);
     }
 
     public function findById(int $id): ?Counterparty
     {
         return $this->counterpartyRepository->findById($id);
+    }
+
+    public function update(int $id, array $fields): Counterparty
+    {
+        $counterparty = $this->counterpartyRepository->findById($id);
+
+        if ($counterparty === null) {
+            throw CounterpartyNotFoundException::forId($id);
+        }
+
+        $setters = [
+            'name' => 'changeName',
+            'inn' => 'changeInn',
+            'kpp' => 'changeKpp',
+            'ogrn' => 'changeOgrn',
+            'accountNumber' => 'changeAccountNumber',
+            'bankName' => 'changeBankName',
+            'bik' => 'changeBik',
+            'correspondentAccount' => 'changeCorrespondentAccount',
+            'creditLimit' => 'changeCreditLimit',
+            'paymentTermDays' => 'changePaymentTermDays',
+            'notes' => 'changeNotes',
+        ];
+
+        foreach ($setters as $field => $setter) {
+            if (\array_key_exists($field, $fields)) {
+                $value = $fields[$field];
+                $counterparty->{$setter}(\is_string($value) ? $this->nullableOrNull($value) : $value);
+            }
+        }
+
+        if (\array_key_exists('isCustomer', $fields) || \array_key_exists('isSupplier', $fields)) {
+            $counterparty->changeRoles(
+                (bool) ($fields['isCustomer'] ?? $counterparty->isCustomer()),
+                (bool) ($fields['isSupplier'] ?? $counterparty->isSupplier()),
+            );
+        }
+
+        $this->counterpartyRepository->save($counterparty);
+
+        return $counterparty;
     }
 
     private function nullableOrNull(?string $value): ?string

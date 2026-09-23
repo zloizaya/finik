@@ -59,7 +59,17 @@ span.statValue {
   flex-wrap: wrap;
 }
 
-/* --- 2. График «Доходы и расходы по месяцам» --- */
+/* --- 2. Дебиторка и кредиторка --- */
+.arapCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--g-color-base-generic-accent2);
+  border-radius: var(--g-radius-s);
+}
+
+/* --- 3. График «Доходы и расходы по месяцам» --- */
 .chartContainer {
   height: 280px;
 }

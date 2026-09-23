@@ -25,6 +25,7 @@ namespace App\Module\Counterparty\Infrastructure\Repository;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select\QueryBuilder;
 
 use function iterator_to_array;
 use function trim;
@@ -95,13 +96,23 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         $this->persist($counterparty);
     }
 
-    public function search(string $query, int $limit, int $offset): array
+    public function search(string $query, int $limit, int $offset, ?string $role = null): array
     {
-        $select = $this->repository()->select()
-            ->where('name', 'LIKE', '%' . $query . '%')
-            ->orWhere('inn', 'LIKE', '%' . $query . '%')
-            ->orWhere('account_number', 'LIKE', '%' . $query . '%')
-            ->orderBy('id', 'ASC')
+        $select = $this->repository()->select();
+
+        if ($role === 'customer') {
+            $select->where('is_customer', true);
+        } elseif ($role === 'supplier') {
+            $select->where('is_supplier', true);
+        }
+
+        $select->where(static function (QueryBuilder $q) use ($query): void {
+            $q->where('name', 'LIKE', '%' . $query . '%')
+                ->orWhere('inn', 'LIKE', '%' . $query . '%')
+                ->orWhere('account_number', 'LIKE', '%' . $query . '%');
+        });
+
+        $select->orderBy('id', 'ASC')
             ->offset($offset)
             ->limit($limit);
 

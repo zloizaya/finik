@@ -33,7 +33,9 @@ use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
+use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
+use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Wallet\Api\Controller\WalletController;
@@ -180,6 +182,15 @@ return [
     Route::get('/reports/balance-sheet')
         ->action([ReportController::class, 'balanceSheet'])
         ->name('report/balance-sheet'),
+    Route::get('/reports/receivables')
+        ->action([ReportController::class, 'receivables'])
+        ->name('report/receivables'),
+    Route::get('/reports/payables')
+        ->action([ReportController::class, 'payables'])
+        ->name('report/payables'),
+    Route::get('/reports/aging')
+        ->action([ReportController::class, 'aging'])
+        ->name('report/aging'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])
@@ -263,9 +274,75 @@ return [
     Route::get('/counterparties/{id}')
         ->action([CounterpartyController::class, 'view'])
         ->name('counterparty/view'),
+    Route::patch('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'update'])
+        ->name('counterparty/update'),
     Route::get('/counterparties/{id}/transactions')
         ->action([CounterpartyController::class, 'transactions'])
         ->name('counterparty/transactions'),
+    Route::get('/counterparties/{id}/contracts')
+        ->action([CounterpartyController::class, 'contracts'])
+        ->name('counterparty/contracts'),
+
+    Route::get('/contracts')
+        ->action([ContractController::class, 'index'])
+        ->name('contract/index'),
+    Route::post('/contracts')
+        ->action([ContractController::class, 'create'])
+        ->name('contract/create'),
+    Route::get('/contracts/{id}')
+        ->action([ContractController::class, 'view'])
+        ->name('contract/view'),
+    Route::patch('/contracts/{id}')
+        ->action([ContractController::class, 'update'])
+        ->name('contract/update'),
+    Route::delete('/contracts/{id}')
+        ->action([ContractController::class, 'delete'])
+        ->name('contract/delete'),
+    Route::post('/contracts/{id}/activate')
+        ->action([ContractController::class, 'activate'])
+        ->name('contract/activate'),
+    Route::post('/contracts/{id}/terminate')
+        ->action([ContractController::class, 'terminate'])
+        ->name('contract/terminate'),
+    Route::get('/contracts/{id}/invoices')
+        ->action([ContractController::class, 'invoices'])
+        ->name('contract/invoices'),
+
+    Route::get('/counterparties/{id}/invoices')
+        ->action([CounterpartyController::class, 'invoices'])
+        ->name('counterparty/invoices'),
+
+    Route::get('/invoices')
+        ->action([InvoiceController::class, 'index'])
+        ->name('invoice/index'),
+    Route::post('/invoices')
+        ->action([InvoiceController::class, 'create'])
+        ->name('invoice/create'),
+    Route::get('/invoices/{id}')
+        ->action([InvoiceController::class, 'view'])
+        ->name('invoice/view'),
+    Route::patch('/invoices/{id}')
+        ->action([InvoiceController::class, 'update'])
+        ->name('invoice/update'),
+    Route::delete('/invoices/{id}')
+        ->action([InvoiceController::class, 'delete'])
+        ->name('invoice/delete'),
+    Route::post('/invoices/{id}/send')
+        ->action([InvoiceController::class, 'send'])
+        ->name('invoice/send'),
+    Route::post('/invoices/{id}/cancel')
+        ->action([InvoiceController::class, 'cancel'])
+        ->name('invoice/cancel'),
+    Route::post('/invoices/{id}/payments')
+        ->action([InvoiceController::class, 'payments'])
+        ->name('invoice/payments'),
+    Route::get('/invoices/{id}/payments')
+        ->action([InvoiceController::class, 'paymentsList'])
+        ->name('invoice/payments-list'),
+    Route::get('/invoices/{id}/outstanding')
+        ->action([InvoiceController::class, 'outstanding'])
+        ->name('invoice/outstanding'),
 
     Group::create(
         '/swagger',

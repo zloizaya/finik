@@ -30,6 +30,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
@@ -139,6 +140,108 @@ final readonly class ReportController
         return $this->responseFactory->success(
             $this->reportService->balanceSheet($this->parseDate((string) $data['asOf'])),
         );
+    }
+
+    #[OA\Get(
+        path: '/reports/receivables',
+        summary: 'Дебиторка: задолженность контрагентов на дату',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function receivables(ServerRequestInterface $request): ResponseInterface
+    {
+        $asOf = $this->requireAsOf($request);
+
+        if ($asOf instanceof ResponseInterface) {
+            return $asOf;
+        }
+
+        return $this->responseFactory->success($this->reportService->receivables($asOf));
+    }
+
+    #[OA\Get(
+        path: '/reports/payables',
+        summary: 'Кредиторка: задолженность компании на дату',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function payables(ServerRequestInterface $request): ResponseInterface
+    {
+        $asOf = $this->requireAsOf($request);
+
+        if ($asOf instanceof ResponseInterface) {
+            return $asOf;
+        }
+
+        return $this->responseFactory->success($this->reportService->payables($asOf));
+    }
+
+    #[OA\Get(
+        path: '/reports/aging',
+        summary: 'Разбивка задолженности по срокам просрочки',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'kind', in: 'query', required: true, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function aging(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'kind' => [new Required(), new In(['receivable', 'payable'])],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        return $this->responseFactory->success(
+            $this->reportService->agingReport(
+                $this->parseDate((string) $data['asOf']),
+                (string) $data['kind'],
+            ),
+        );
+    }
+
+    /** @return DateTimeImmutable|ResponseInterface */
+    private function requireAsOf(ServerRequestInterface $request): DateTimeImmutable|ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        return $this->parseDate((string) $data['asOf']);
     }
 
     /**

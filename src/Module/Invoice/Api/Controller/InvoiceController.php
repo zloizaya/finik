@@ -1,0 +1,561 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Invoice\Api\Controller;
+
+use App\Api\Shared\Presenter\CollectionPresenter;
+use App\Api\Shared\ResponseFactory;
+use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Invoice\Api\Presenter\InvoicePaymentPresenter;
+use App\Module\Invoice\Api\Presenter\InvoicePresenter;
+use App\Module\Invoice\Domain\Exception\InvoiceAlreadyPaidException;
+use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
+use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
+use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
+use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_key_exists;
+use function is_array;
+use function is_scalar;
+use function trim;
+
+final readonly class InvoiceController
+{
+    private const STATUS_LIST = ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled'];
+    private const KIND_LIST = ['receivable', 'payable'];
+
+    public function __construct(
+        private InvoiceServiceInterface $service,
+        private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ContractServiceInterface $contractService,
+        private ValidatorInterface $validator,
+        private ResponseFactory $responseFactory,
+    ) {
+    }
+
+    #[OA\Get(
+        path: '/invoices',
+        summary: 'Список счетов',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'kind', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
+            new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled'])),
+            new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'contractId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'overdue', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Сначала пометить просроченные, затем вернуть только их'),
+            new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Список счетов'),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+
+        $kind = $this->optionalQueryValue($query, 'kind', self::KIND_LIST, 'Invalid kind.');
+        if ($kind instanceof ResponseInterface) {
+            return $kind;
+        }
+        $status = $this->optionalQueryValue($query, 'status', self::STATUS_LIST, 'Invalid status.');
+        if ($status instanceof ResponseInterface) {
+            return $status;
+        }
+
+        $counterpartyId = null;
+        if (isset($query['counterpartyId']) && is_scalar($query['counterpartyId']) && trim((string) $query['counterpartyId']) !== '') {
+            $counterpartyId = (int) $query['counterpartyId'];
+            if ($counterpartyId < 1) {
+                return $this->responseFactory->fail('Invalid counterpartyId.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $contractId = null;
+        if (isset($query['contractId']) && is_scalar($query['contractId']) && trim((string) $query['contractId']) !== '') {
+            $contractId = (int) $query['contractId'];
+            if ($contractId < 1) {
+                return $this->responseFactory->fail('Invalid contractId.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $overdue = isset($query['overdue'])
+            && is_scalar($query['overdue'])
+            && ($query['overdue'] === '1' || $query['overdue'] === 'true');
+
+        $from = null;
+        if (isset($query['from']) && is_scalar($query['from']) && trim((string) $query['from']) !== '') {
+            $from = new \DateTimeImmutable((string) $query['from']);
+        }
+        $to = null;
+        if (isset($query['to']) && is_scalar($query['to']) && trim((string) $query['to']) !== '') {
+            $to = new \DateTimeImmutable((string) $query['to']);
+        }
+        if ($from !== null && $to !== null && $from > $to) {
+            return $this->responseFactory->fail('Invalid period.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        $invoices = $this->service->findAll($kind, $status, $counterpartyId, $contractId, $overdue, $from, $to);
+
+        return $this->responseFactory->success(
+            $invoices,
+            new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
+        );
+    }
+
+    #[OA\Post(
+        path: '/invoices',
+        summary: 'Создать счёт',
+        tags: ['Invoice'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['number', 'counterpartyId', 'kind', 'issuedAt', 'amount'],
+                properties: [
+                    new OA\Property(property: 'number', type: 'string', maxLength: 64),
+                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'contractId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'kind', type: 'string', enum: ['receivable', 'payable']),
+                    new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
+                    new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 0, description: 'Копейки'),
+                    new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Счёт создан'),
+            new OA\Response(response: 404, description: 'Контрагент/договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Дубликат номера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        try {
+            $body = $request->getParsedBody();
+            /** @var array<string, mixed> $data */
+            $data = is_array($body) ? $body : [];
+
+            $check = $this->validator->validate($data, [
+                'number' => [new Required(), new StringValue(), new Length(max: 64)],
+                'counterpartyId' => [new Required(), new Integer(min: 1)],
+                'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'kind' => [new Required(), new In(self::KIND_LIST)],
+                'issuedAt' => [new Required(), new Date(format: 'php:Y-m-d')],
+                'dueAt' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+                'amount' => [new Required(), new Integer(min: 0)],
+                'currency' => [new StringValue(skipOnEmpty: true), new Length(max: 3, skipOnEmpty: true)],
+                'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
+            ]);
+            if (!$check->isValid()) {
+                return $this->responseFactory->failValidation($check);
+            }
+
+            $counterpartyId = (int) $data['counterpartyId'];
+            if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+                return $this->responseFactory->notFound('Counterparty not found.');
+            }
+
+            $contractId = null;
+            if (isset($data['contractId']) && $data['contractId'] !== null && $data['contractId'] !== '') {
+                $contractId = (int) $data['contractId'];
+                if ($this->contractService->findById($contractId) === null) {
+                    return $this->responseFactory->notFound('Contract not found.');
+                }
+            }
+
+            $dueAt = null;
+            if (isset($data['dueAt']) && $data['dueAt'] !== null && $data['dueAt'] !== '') {
+                $dueAt = new \DateTimeImmutable((string) $data['dueAt']);
+            }
+
+            $invoice = $this->service->create(
+                (string) $data['number'],
+                $counterpartyId,
+                (string) $data['kind'],
+                new \DateTimeImmutable((string) $data['issuedAt']),
+                (int) $data['amount'],
+                $dueAt,
+                $contractId,
+                isset($data['currency']) && $data['currency'] !== '' ? (string) $data['currency'] : 'RUB',
+                isset($data['description']) ? (string) $data['description'] : null,
+            );
+
+            return $this->responseFactory
+                ->success($invoice, new InvoicePresenter($this->counterpartyRepository))
+                ->withStatus(Status::CREATED);
+        } catch (InvoiceNumberAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}',
+        summary: 'Детали счёта',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт найден'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function view(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Patch(
+        path: '/invoices/{id}',
+        summary: 'Обновить счёт',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'number', type: 'string', maxLength: 64),
+                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'contractId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
+                    new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 0),
+                    new OA\Property(property: 'currency', type: 'string', maxLength: 3),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт обновлён'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Счёт оплачен/отменён/дубликат номера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            if ($this->service->findById($id) === null) {
+                return $this->responseFactory->notFound('Invoice not found.');
+            }
+
+            $body = $request->getParsedBody();
+            /** @var array<string, mixed> $data */
+            $data = is_array($body) ? $body : [];
+
+            if ($data === []) {
+                return $this->responseFactory->fail(
+                    'Request body must contain at least one field.',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+
+            $rules = [];
+            if (array_key_exists('number', $data)) {
+                $rules['number'] = [new Required(), new StringValue(), new Length(max: 64)];
+            }
+            if (array_key_exists('counterpartyId', $data)) {
+                $rules['counterpartyId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
+            if (array_key_exists('contractId', $data)) {
+                $rules['contractId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
+            if (array_key_exists('issuedAt', $data)) {
+                $rules['issuedAt'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+            }
+            if (array_key_exists('dueAt', $data)) {
+                $rules['dueAt'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+            }
+            if (array_key_exists('amount', $data)) {
+                $rules['amount'] = [new Integer(min: 0, skipOnEmpty: true)];
+            }
+            if (array_key_exists('currency', $data)) {
+                $rules['currency'] = [new StringValue(), new Length(max: 3)];
+            }
+            if (array_key_exists('description', $data)) {
+                $rules['description'] = [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)];
+            }
+
+            $result = $this->validator->validate($data, $rules);
+
+            if (!$result->isValid()) {
+                return $this->responseFactory->failValidation($result);
+            }
+
+            if (array_key_exists('counterpartyId', $data)) {
+                $counterpartyId = (int) $data['counterpartyId'];
+                if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+                    return $this->responseFactory->notFound('Counterparty not found.');
+                }
+            }
+
+            $updated = $this->service->update($id, $data);
+
+            return $this->responseFactory->success($updated, new InvoicePresenter($this->counterpartyRepository));
+        } catch (InvoiceCannotBeCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (InvoiceNumberAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+    }
+
+    #[OA\Post(
+        path: '/invoices/{id}/send',
+        summary: 'Выставить счёт',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт выставлен'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Счёт отменён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function send(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        try {
+            $invoice = $this->service->send($id);
+        } catch (InvoiceCannotBeCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Post(
+        path: '/invoices/{id}/cancel',
+        summary: 'Отменить счёт',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт отменён'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Счёт оплачен/отменён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function cancel(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        try {
+            $invoice = $this->service->cancel($id);
+        } catch (InvoiceCannotBeCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Post(
+        path: '/invoices/{id}/payments',
+        summary: 'Зарегистрировать платёж по счёту',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['amount', 'walletId', 'date'],
+                properties: [
+                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Копейки'),
+                    new OA\Property(property: 'walletId', type: 'integer'),
+                    new OA\Property(property: 'date', type: 'string', format: 'date'),
+                    new OA\Property(property: 'transactionId', type: 'integer', nullable: true, description: 'Связать существующую транзакцию вместо создания новой'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Платёж зарегистрирован'),
+            new OA\Response(response: 404, description: 'Счёт/кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Счёт отменён/оплачен', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Превышение остатка/ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function payments(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $body = $request->getParsedBody();
+            /** @var array<string, mixed> $data */
+            $data = is_array($body) ? $body : [];
+
+            $check = $this->validator->validate($data, [
+                'amount' => [new Required(), new Integer(min: 1)],
+                'walletId' => [new Required(), new Integer(min: 1)],
+                'date' => [new Required(), new Date(format: 'php:Y-m-d')],
+                'transactionId' => [new Integer(min: 1, skipOnEmpty: true)],
+            ]);
+            if (!$check->isValid()) {
+                return $this->responseFactory->failValidation($check);
+            }
+
+            $payment = $this->service->registerPayment(
+                $id,
+                (int) $data['amount'],
+                new \DateTimeImmutable((string) $data['date']),
+                (int) $data['walletId'],
+                isset($data['transactionId']) && $data['transactionId'] !== null
+                    ? (int) $data['transactionId']
+                    : null,
+            );
+
+            return $this->responseFactory
+                ->success($payment, new InvoicePaymentPresenter())
+                ->withStatus(Status::CREATED);
+        } catch (InvoiceCannotBeCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (InvoiceAlreadyPaidException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (InvoicePaymentExceedsAmountException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}/payments',
+        summary: 'Платежи по счёту',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Платежи счёта'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function paymentsList(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        return $this->responseFactory->success(
+            $this->service->getPayments($id),
+            new CollectionPresenter(new InvoicePaymentPresenter()),
+        );
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}/outstanding',
+        summary: 'Остаток к оплате',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Остаток'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function outstanding(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $outstanding = $this->service->getOutstanding($id);
+        } catch (\App\Module\Invoice\Domain\Exception\InvoiceNotFoundException $e) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        return $this->responseFactory->success(['outstanding' => $outstanding]);
+    }
+
+    #[OA\Delete(
+        path: '/invoices/{id}',
+        summary: 'Удалить счёт',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт удалён'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Есть платежи', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        try {
+            $this->service->delete($id);
+        } catch (InvoiceCannotBeCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success(['deleted' => true]);
+    }
+
+    private function optionalQueryValue(
+        array $query,
+        string $key,
+        array $allowed,
+        string $error,
+    ): ResponseInterface|null|string {
+        if (!isset($query[$key]) || !is_scalar($query[$key]) || trim((string) $query[$key]) === '') {
+            return null;
+        }
+
+        $value = (string) $query[$key];
+        if (!in_array($value, $allowed, true)) {
+            return $this->responseFactory->fail($error, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $value;
+    }
+}

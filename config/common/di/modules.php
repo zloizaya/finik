@@ -49,6 +49,16 @@ use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
+use App\Module\Contract\Application\Service\ContractService;
+use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Invoice\Application\Service\InvoiceService;
+use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
+use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceRepository;
+use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Contract\Infrastructure\Repository\CycleContractRepository;
 use App\Module\Bank\Application\Service\BankConnectionService;
 use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
 use App\Module\Bank\Application\Service\BankCredentialService;
@@ -110,6 +120,11 @@ return [
     BankCorrespondentSyncServiceInterface::class => BankCorrespondentSyncService::class,
     CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
     CounterpartyServiceInterface::class => CounterpartyService::class,
+    ContractRepositoryInterface::class => CycleContractRepository::class,
+    ContractServiceInterface::class => ContractService::class,
+    InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
+    InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
+    InvoiceServiceInterface::class => InvoiceService::class,
     ClientInterface::class => CurlHttpClient::class,
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');

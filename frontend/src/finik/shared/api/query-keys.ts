@@ -40,6 +40,18 @@ export const qk = {
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
   cashFlow: (from: string, to: string) => ['report', 'cash-flow', from, to] as const,
   balanceSheet: (asOf: string) => ['report', 'balance-sheet', asOf] as const,
+  receivables: (asOf: string) => ['report', 'receivables', asOf] as const,
+  payables: (asOf: string) => ['report', 'payables', asOf] as const,
+
+  contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null }) =>
+    ['contracts', filters] as const,
+  contract: (id: number) => ['contract', id] as const,
+  contractInvoices: (id: number) => ['contract-invoices', id] as const,
+
+  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; overdue?: boolean }) =>
+    ['invoices', filters] as const,
+  invoice: (id: number) => ['invoice', id] as const,
+  invoicePayments: (id: number) => ['invoice-payments', id] as const,
 
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,

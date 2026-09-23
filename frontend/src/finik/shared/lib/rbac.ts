@@ -106,6 +106,16 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'counterparty/index',
     probe: () => apiRequest('/counterparties', probeOptions),
   },
+  contracts: {
+    key: 'contracts',
+    routeName: 'contract/index',
+    probe: () => apiRequest('/contracts', probeOptions),
+  },
+  invoices: {
+    key: 'invoices',
+    routeName: 'invoice/index',
+    probe: () => apiRequest('/invoices', probeOptions),
+  },
 };
 
 /** True when a probe result means "allowed". */

@@ -1,0 +1,323 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Invoice\Application\Service;
+
+use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Entity\InvoicePayment;
+use App\Module\Invoice\Domain\Enum\InvoiceKind;
+use App\Module\Invoice\Domain\Enum\InvoiceStatus;
+use App\Module\Invoice\Domain\Exception\InvoiceAlreadyPaidException;
+use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
+use App\Module\Invoice\Domain\Exception\InvoiceNotFoundException;
+use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
+use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
+use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use DateTimeImmutable;
+
+use function array_key_exists;
+
+final readonly class InvoiceService implements InvoiceServiceInterface
+{
+    public function __construct(
+        private InvoiceRepositoryInterface $invoices,
+        private InvoicePaymentRepositoryInterface $payments,
+        private TransactionServiceInterface $transactions,
+    ) {
+    }
+
+    public function findById(int $id): ?Invoice
+    {
+        return $this->invoices->findById($id);
+    }
+
+    public function findAll(
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        bool $overdue = false,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+    ): array {
+        if ($overdue) {
+            $this->overdueDetection(new DateTimeImmutable('today'));
+        }
+
+        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to);
+    }
+
+    public function findByCounterparty(int $counterpartyId): array
+    {
+        return $this->invoices->findByCounterparty($counterpartyId);
+    }
+
+    public function findByContract(int $contractId): array
+    {
+        return $this->invoices->findByContract($contractId);
+    }
+
+    public function create(
+        string $number,
+        int $counterpartyId,
+        string $kind,
+        DateTimeImmutable $issuedAt,
+        int $amount,
+        ?DateTimeImmutable $dueAt = null,
+        ?int $contractId = null,
+        string $currency = 'RUB',
+        ?string $description = null,
+    ): Invoice {
+        $kindEnum = InvoiceKind::from($kind);
+
+        if ($this->invoices->existsNumber($counterpartyId, $number)) {
+            throw InvoiceNumberAlreadyExistsException::forNumber($number);
+        }
+
+        $invoice = new Invoice(
+            $number,
+            $counterpartyId,
+            $kindEnum,
+            $issuedAt,
+            $amount,
+            $dueAt,
+            $contractId,
+            $currency,
+            $description,
+        );
+
+        $this->invoices->save($invoice);
+
+        return $invoice;
+    }
+
+    public function update(int $id, array $fields): Invoice
+    {
+        $invoice = $this->invoices->findById($id);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($id);
+        }
+
+        if ($invoice->isSettled()) {
+            throw InvoiceCannotBeCancelledException::create();
+        }
+
+        $issuedAt = $invoice->getIssuedAt();
+        $dueAt = $invoice->getDueAt();
+        $amount = $invoice->getAmount();
+        $currency = $invoice->getCurrency();
+        $counterpartyId = $invoice->getCounterpartyId();
+        $contractId = $invoice->getContractId();
+        $description = $invoice->getDescription();
+
+        if (array_key_exists('issuedAt', $fields) && $fields['issuedAt'] !== null && $fields['issuedAt'] !== '') {
+            $issuedAt = new DateTimeImmutable((string) $fields['issuedAt']);
+        }
+        if (array_key_exists('dueAt', $fields) && $fields['dueAt'] !== null && $fields['dueAt'] !== '') {
+            $dueAt = new DateTimeImmutable((string) $fields['dueAt']);
+        } elseif (array_key_exists('dueAt', $fields)) {
+            $dueAt = null;
+        }
+        if (array_key_exists('amount', $fields) && $fields['amount'] !== null && $fields['amount'] !== '') {
+            $amount = (int) $fields['amount'];
+        }
+        if (array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== '') {
+            $currency = (string) $fields['currency'];
+        }
+        if (array_key_exists('counterpartyId', $fields) && $fields['counterpartyId'] !== null && $fields['counterpartyId'] !== '') {
+            $counterpartyId = (int) $fields['counterpartyId'];
+        }
+        if (array_key_exists('contractId', $fields) && ($fields['contractId'] === null || $fields['contractId'] === '')) {
+            $contractId = null;
+        } elseif (array_key_exists('contractId', $fields)) {
+            $contractId = (int) $fields['contractId'];
+        }
+        if (array_key_exists('description', $fields)) {
+            $description = $fields['description'] !== null && $fields['description'] !== ''
+                ? (string) $fields['description']
+                : null;
+        }
+
+        $invoice->changeDetails($issuedAt, $dueAt, $amount, $currency, $counterpartyId, $contractId, $description);
+
+        if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
+            $number = (string) $fields['number'];
+            if ($this->invoices->existsNumber($counterpartyId, $number, $id)) {
+                throw InvoiceNumberAlreadyExistsException::forNumber($number);
+            }
+            $invoice->changeNumber($number);
+        }
+
+        $this->invoices->save($invoice);
+
+        return $invoice;
+    }
+
+    public function send(int $id): Invoice
+    {
+        $invoice = $this->invoices->findById($id);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($id);
+        }
+        if ($invoice->isCancelled()) {
+            throw InvoiceCannotBeCancelledException::create();
+        }
+
+        $invoice->send();
+        $this->invoices->save($invoice);
+
+        return $invoice;
+    }
+
+    public function cancel(int $id): Invoice
+    {
+        $invoice = $this->invoices->findById($id);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($id);
+        }
+
+        if ($invoice->isSettled() || $invoice->getPaidAmount() > 0) {
+            throw InvoiceCannotBeCancelledException::create();
+        }
+
+        $invoice->cancel();
+        $this->invoices->save($invoice);
+
+        return $invoice;
+    }
+
+    public function registerPayment(
+        int $invoiceId,
+        int $amount,
+        DateTimeImmutable $date,
+        int $walletId,
+        ?int $transactionId = null,
+    ): InvoicePayment {
+        $invoice = $this->invoices->findById($invoiceId);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($invoiceId);
+        }
+        if ($invoice->isCancelled()) {
+            throw InvoiceCannotBeCancelledException::create();
+        }
+
+        $outstanding = $invoice->getOutstanding();
+        if ($outstanding <= 0) {
+            throw InvoiceAlreadyPaidException::create();
+        }
+        if ($amount > $outstanding) {
+            throw InvoicePaymentExceedsAmountException::create();
+        }
+
+        if ($transactionId === null) {
+            $description = 'Оплата счёта ' . $invoice->getNumber();
+            if ($invoice->getKind() === InvoiceKind::RECEIVABLE->value) {
+                $transaction = $this->transactions->createIncome(
+                    $walletId,
+                    $amount,
+                    $date,
+                    description: $description,
+                    counterpartyId: $invoice->getCounterpartyId(),
+                );
+            } else {
+                $transaction = $this->transactions->createExpense(
+                    $walletId,
+                    $amount,
+                    $date,
+                    description: $description,
+                    counterpartyId: $invoice->getCounterpartyId(),
+                );
+            }
+            $transactionId = $transaction->getId();
+        }
+
+        if ($transactionId === null) {
+            throw new \RuntimeException('Failed to create payment transaction.');
+        }
+
+        $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date);
+        $this->payments->save($payment);
+
+        $invoice->registerPayment($amount);
+        $this->invoices->save($invoice);
+
+        return $payment;
+    }
+
+    public function getPayments(int $invoiceId): array
+    {
+        return $this->payments->findByInvoice($invoiceId);
+    }
+
+    public function getOutstanding(int $invoiceId): int
+    {
+        $invoice = $this->invoices->findById($invoiceId);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($invoiceId);
+        }
+
+        return $invoice->getOutstanding();
+    }
+
+    public function overdueDetection(DateTimeImmutable $asOf): int
+    {
+        $count = 0;
+
+        foreach ($this->invoices->findUnpaid() as $invoice) {
+            $status = $invoice->getStatus();
+            if ($status !== InvoiceStatus::SENT->value
+                && $status !== InvoiceStatus::PARTIALLY_PAID->value
+                && $status !== InvoiceStatus::OVERDUE->value
+            ) {
+                continue;
+            }
+
+            $dueAt = $invoice->getDueAt();
+            if ($dueAt === null || $dueAt >= $asOf) {
+                continue;
+            }
+
+            $invoice->markOverdue();
+            $this->invoices->save($invoice);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    public function delete(int $id): void
+    {
+        $invoice = $this->invoices->findById($id);
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($id);
+        }
+
+        if ($this->payments->findByInvoice($id) !== []) {
+            throw InvoiceCannotBeCancelledException::create();
+        }
+
+        $this->invoices->delete($invoice);
+    }
+}

@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Invoice\Domain\Repository;
+
+use App\Module\Invoice\Domain\Entity\Invoice;
+use DateTimeImmutable;
+
+interface InvoiceRepositoryInterface
+{
+    public function findById(int $id): ?Invoice;
+
+    /**
+     * @return list<Invoice>
+     */
+    public function findByCounterparty(int $counterpartyId): array;
+
+    /**
+     * Просроченные счета на дату $asOf (dueAt < asOf, не paid/cancelled).
+     *
+     * @return list<Invoice>
+     */
+    public function findOverdue(DateTimeImmutable $asOf): array;
+
+    /**
+     * Неоплаченные счета (статус != paid/cancelled).
+     *
+     * @return list<Invoice>
+     */
+    public function findUnpaid(): array;
+
+    /**
+     * @return list<Invoice>
+     */
+    public function findByContract(int $contractId): array;
+
+    /**
+     * Фильтрованный список в стабильном порядке.
+     *
+     * @return list<Invoice>
+     */
+    public function findAll(
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+    ): array;
+
+    /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
+    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
+
+    public function save(Invoice $invoice): void;
+
+    public function delete(Invoice $invoice): void;
+}

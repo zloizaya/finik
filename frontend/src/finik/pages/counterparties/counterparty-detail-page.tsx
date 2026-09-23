@@ -1,3 +1,5 @@
+'use client';
+
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
@@ -19,19 +21,53 @@
 import { useEffect, useState } from 'react';
 import { Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
+import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { ArrowLeft } from '@gravity-ui/icons';
 import {
   useCounterpartyQuery,
   useCounterpartyTransactionsQuery,
 } from '../../features/counterparties/api/counterparties-api';
-import { currentCounterpartyId, navigate } from '../../app/router';
+import { useContractsQuery } from '../../features/contracts/api/contracts-api';
+import { useInvoicesQuery } from '../../features/invoices/api/invoices-api';
+import { useArApQuery } from '../../features/reports/api/report-api';
+import {
+  CONTRACT_STATUS_LABELS,
+  CONTRACT_STATUS_THEMES,
+  type Contract,
+} from '../../entities/contract';
+import {
+  INVOICE_STATUS_LABELS,
+  INVOICE_STATUS_THEMES,
+  type Invoice,
+} from '../../entities/invoice';
+import type { ArApReport } from '../../entities/report';
+import {
+  currentCounterpartyId,
+  navigate,
+  navigateToContract,
+  navigateToInvoice,
+} from '../../app/router';
 import { ApiError } from '../../shared/api/http-client';
-import { formatDateRu } from '../../shared/lib/date';
-import { formatSignedKopecks } from '../../shared/lib/money';
+import { today, formatDateRu } from '../../shared/lib/date';
+import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
 import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
+
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt';
+
+const TAB_ITEMS: TabsItemProps[] = [
+  { id: 'transactions', title: 'Операции' },
+  { id: 'contracts', title: 'Договоры' },
+  { id: 'invoices', title: 'Счета' },
+  { id: 'debt', title: 'Задолженность' },
+];
+
+function isTabId(value: string): value is TabId {
+  return value === 'transactions' || value === 'contracts' || value === 'invoices' || value === 'debt';
+}
 
 const TYPE_META: Record<TransactionType, { label: string; theme: 'success' | 'danger' | 'info' }> = {
   income: { label: 'Доход', theme: 'success' },
@@ -48,7 +84,76 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-/** Детальный просмотр контрагента и связанных с ним транзакций. */
+function DebtView({ counterpartyId }: { counterpartyId: number }) {
+  const asOf = today();
+  const receivableQuery = useArApQuery('receivable', asOf, true);
+  const payableQuery = useArApQuery('payable', asOf, true);
+
+  const receivableRow = (receivableQuery.data?.byCounterparty ?? []).find(
+    (row) => row.counterpartyId === counterpartyId,
+  );
+  const payableRow = (payableQuery.data?.byCounterparty ?? []).find(
+    (row) => row.counterpartyId === counterpartyId,
+  );
+
+  const rows = useArApRows(receivableRow, payableRow);
+  const total = rows.reduce<number>((sum, [, value]) => sum + value, 0);
+
+  if (receivableQuery.isLoading || payableQuery.isLoading) return <SectionLoader />;
+  if (receivableQuery.isError || payableQuery.isError) {
+    const message =
+      (receivableQuery.error as Error | null)?.message ??
+      (payableQuery.error as Error | null)?.message ??
+      'Не удалось загрузить задолженность';
+    return (
+      <ErrorState
+        message={message}
+        onRetry={() => {
+          void receivableQuery.refetch();
+          void payableQuery.refetch();
+        }}
+      />
+    );
+  }
+  if (total <= 0) {
+    return <EmptyState title="Задолженности нет" description="По состоянию на текущую дату" />;
+  }
+
+  return (
+    <div className={styles.debtGrid}>
+      {rows.map(([label, value]) => (
+        <div key={label} className={value > 0 ? styles.debtCardPositive : styles.debtCard}>
+          <Text variant="caption-1" color="secondary">
+            {label}
+          </Text>
+          <Text variant="subheader-3" className={styles.amount}>
+            {value > 0 ? formatKopecks(value) : '—'}
+          </Text>
+        </div>
+      ))}
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Итого
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {formatKopecks(asKopecks(total))}
+        </Text>
+      </div>
+    </div>
+  );
+}
+
+function useArApRows(
+  receivable: NonNullable<ArApReport['byCounterparty']>[number] | undefined,
+  payable: NonNullable<ArApReport['byCounterparty']>[number] | undefined,
+): [string, Kopecks][] {
+  return [
+    ['Дебиторка (нам должны)', receivable?.amount ?? asKopecks(0)],
+    ['Кредиторка (мы должны)', payable?.amount ?? asKopecks(0)],
+  ];
+}
+
+/** Детальный просмотр контрагента: реквизиты + вкладки операций, договоров, счетов и задолженности. */
 export function CounterpartyDetailPage() {
   // re-render on every hash change so the id follows the current address bar
   const [, setTick] = useState(0);
@@ -62,6 +167,10 @@ export function CounterpartyDetailPage() {
 
   const counterpartyQuery = useCounterpartyQuery(id);
   const transactionsQuery = useCounterpartyTransactionsQuery(id);
+  const contractsQuery = useContractsQuery({ counterpartyId: id, status: null, expiringDays: null });
+  const invoicesQuery = useInvoicesQuery({ kind: null, status: null, counterpartyId: id, contractId: null });
+
+  const [activeTab, setActiveTab] = useState<TabId>('transactions');
 
   const counterparty = counterpartyQuery.data;
 
@@ -105,27 +214,154 @@ export function CounterpartyDetailPage() {
     },
   ];
 
-  let transactionsContent: React.ReactNode;
-  if (transactionsQuery.isLoading) {
-    transactionsContent = <SectionLoader />;
-  } else if (transactionsQuery.isError) {
-    transactionsContent = (
-      <ErrorState message={transactionsQuery.error.message} onRetry={() => void transactionsQuery.refetch()} />
+  const contractColumns: TableColumnConfig<Contract>[] = [
+    {
+      id: 'number',
+      name: 'Номер',
+      template: (contract) => <span className={styles.number}>{contract.number}</span>,
+    },
+    { id: 'subject', name: 'Предмет', template: (contract) => contract.subject },
+    {
+      id: 'validFrom',
+      name: 'Действует с',
+      template: (contract) => formatDateRu(contract.validFrom),
+    },
+    {
+      id: 'status',
+      name: 'Статус',
+      template: (contract) => (
+        <Label size="xs" theme={CONTRACT_STATUS_THEMES[contract.status]}>
+          {CONTRACT_STATUS_LABELS[contract.status]}
+        </Label>
+      ),
+    },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'end',
+      template: (contract) =>
+        contract.amount === null ? <Text color="secondary">—</Text> : <span className={styles.amount}>{formatKopecks(contract.amount)}</span>,
+    },
+  ];
+
+  const invoiceColumns: TableColumnConfig<Invoice>[] = [
+    {
+      id: 'number',
+      name: 'Номер',
+      template: (invoice) => <span className={styles.number}>{invoice.number}</span>,
+    },
+    {
+      id: 'issuedAt',
+      name: 'Дата',
+      template: (invoice) => <span className={styles.date}>{formatDateRu(invoice.issuedAt)}</span>,
+    },
+    {
+      id: 'status',
+      name: 'Статус',
+      template: (invoice) => (
+        <Label size="xs" theme={INVOICE_STATUS_THEMES[invoice.status]}>
+          {INVOICE_STATUS_LABELS[invoice.status]}
+        </Label>
+      ),
+    },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'end',
+      template: (invoice) => <span className={styles.amount}>{formatKopecks(invoice.amount)}</span>,
+    },
+    {
+      id: 'outstanding',
+      name: 'Остаток',
+      align: 'end',
+      template: (invoice) =>
+        invoice.outstanding > 0 ? <span className={styles.amount}>{formatKopecks(invoice.outstanding)}</span> : <Text color="secondary">—</Text>,
+    },
+  ];
+
+  function tabCard(title: string, qa: string, content: React.ReactNode): React.ReactNode {
+    return (
+      <ContentCard className={styles.tableCard} ariaLabel={title}>
+        {content}
+      </ContentCard>
     );
-  } else if (!transactionsQuery.data || transactionsQuery.data.length === 0) {
-    transactionsContent = (
-      <EmptyState title="Транзакций пока нет" description="По контрагенту пока не было операций" />
+  }
+
+  let tabsContent: React.ReactNode;
+  if (activeTab === 'debt') {
+    tabsContent = id !== null ? (
+      <DebtView counterpartyId={id} />
+    ) : (
+      <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
-  } else {
-    transactionsContent = (
-      <Table
-        columns={transactionsColumns}
-        data={transactionsQuery.data}
-        getRowId={(transaction) => String(transaction.id)}
-        width="max"
-        qa="counterparty-transactions-table"
-      />
-    );
+  } else if (activeTab === 'transactions') {
+    let content: React.ReactNode;
+    if (transactionsQuery.isLoading) {
+      content = <SectionLoader />;
+    } else if (transactionsQuery.isError) {
+      content = (
+        <ErrorState message={transactionsQuery.error.message} onRetry={() => void transactionsQuery.refetch()} />
+      );
+    } else if (!transactionsQuery.data || transactionsQuery.data.length === 0) {
+      content = <EmptyState title="Транзакций пока нет" description="По контрагенту пока не было операций" />;
+    } else {
+      content = (
+        <Table
+          columns={transactionsColumns}
+          data={transactionsQuery.data}
+          getRowId={(transaction) => String(transaction.id)}
+          width="max"
+          qa="counterparty-transactions-table"
+        />
+      );
+    }
+    tabsContent = tabCard('Операции', 'counterparty-transactions', content);
+  } else if (activeTab === 'contracts') {
+    let content: React.ReactNode;
+    if (contractsQuery.isLoading) {
+      content = <SectionLoader />;
+    } else if (contractsQuery.isError) {
+      content = (
+        <ErrorState message={contractsQuery.error.message} onRetry={() => void contractsQuery.refetch()} />
+      );
+    } else if (!contractsQuery.data || contractsQuery.data.length === 0) {
+      content = <EmptyState title="Договоров пока нет" description="С контрагентом не заключено договоров" />;
+    } else {
+      content = (
+        <Table
+          columns={contractColumns}
+          data={contractsQuery.data}
+          onRowClick={(contract) => navigateToContract(contract.id)}
+          getRowId={(contract) => String(contract.id)}
+          width="max"
+          qa="counterparty-contracts-table"
+        />
+      );
+    }
+    tabsContent = tabCard('Договоры', 'counterparty-contracts', content);
+  } else if (activeTab === 'invoices') {
+    let content: React.ReactNode;
+    if (invoicesQuery.isLoading) {
+      content = <SectionLoader />;
+    } else if (invoicesQuery.isError) {
+      content = (
+        <ErrorState message={invoicesQuery.error.message} onRetry={() => void invoicesQuery.refetch()} />
+      );
+    } else if (!invoicesQuery.data || invoicesQuery.data.length === 0) {
+      content = <EmptyState title="Счетов пока нет" description="По контрагенту счета не выставлялись" />;
+    } else {
+      content = (
+        <Table
+          columns={invoiceColumns}
+          data={invoicesQuery.data}
+          onRowClick={(invoice) => navigateToInvoice(invoice.id)}
+          getRowId={(invoice) => String(invoice.id)}
+          width="max"
+          qa="counterparty-invoices-table"
+        />
+      );
+    }
+    tabsContent = tabCard('Счета', 'counterparty-invoices', content);
   }
 
   let body: React.ReactNode;
@@ -171,8 +407,26 @@ export function CounterpartyDetailPage() {
           </div>
         </ContentCard>
 
-        <ContentCard className={styles.tableCard} ariaLabel="Транзакции контрагента">
-          {transactionsContent}
+        <Tabs
+          size="m"
+          activeTab={activeTab}
+          items={TAB_ITEMS}
+          onSelectTab={(tabId) => {
+            if (!isTabId(tabId)) return;
+            setActiveTab(tabId);
+          }}
+          className={styles.tabs}
+          qa="counterparty-tabs"
+        />
+
+        <ContentCard
+          className={styles.tableCard}
+          ariaLabel={(() => {
+            const title = TAB_ITEMS.find((item) => item.id === activeTab)?.title;
+            return typeof title === 'string' ? title : 'Данные';
+          })()}
+        >
+          {tabsContent}
         </ContentCard>
       </div>
     );

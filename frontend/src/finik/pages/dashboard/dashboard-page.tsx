@@ -38,10 +38,15 @@ import {
   lastMonthsRanges,
   today,
 } from '../../shared/lib/date';
-import { navigate } from '../../app/router';
-import { useBalanceSheetQuery, useIncomeStatementQuery } from '../../features/reports/api/report-api';
+import { navigate, navigateToArAp } from '../../app/router';
+import {
+  useArApQuery,
+  useBalanceSheetQuery,
+  useIncomeStatementQuery,
+} from '../../features/reports/api/report-api';
 import { useBudgetsQuery, useBudgetUsageQuery } from '../../features/budgets/api/budget-api';
 import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
+import { useAuthStore } from '../../features/auth/model/auth-store';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
 import type { Transaction, TransactionType } from '../../entities/transaction';
@@ -186,7 +191,58 @@ function AssetsStatCard() {
   );
 }
 
-/* --- 2. График «Доходы и расходы по месяцам» --- */
+/* --- 2. Дебиторка и кредиторка --- */
+
+/** Сводка задолженности на сегодня (видна только при доступе к отчётам). */
+function ArApSection() {
+  const reportsGrant = useAuthStore((s) => s.grants.reports);
+  const enabled = reportsGrant === true;
+  const asOf = today();
+  const receivableQuery = useArApQuery('receivable', asOf, enabled);
+  const payableQuery = useArApQuery('payable', asOf, enabled);
+
+  // без доступа к отчётам блок не рендерим вовсе
+  if (!enabled) return null;
+
+  return (
+    <ContentCard className={styles.sectionCard}>
+      <div className={styles.sectionBody} data-qa="dashboard-arap">
+        <div className={styles.sectionHeader}>
+          <Text variant="subheader-3">Дебиторка и кредиторка</Text>
+          <Text variant="caption-1" color="secondary">
+            на {formatDateRu(asOf)}
+          </Text>
+        </div>
+        <div className={styles.statGrid}>
+          <div className={styles.arapCard}>
+            <Text variant="caption-1" color="secondary">
+              Дебиторка · нам должны
+            </Text>
+            <Text variant="subheader-3" className={styles.statValueSuccess}>
+              {receivableQuery.isLoading ? 'Загрузка…' : receivableQuery.isError ? '—' : receivableQuery.data ? formatKopecks(receivableQuery.data.total) : '—'}
+            </Text>
+            <Button view="outlined" size="s" onClick={() => navigateToArAp('receivable')}>
+              Отчёт по дебиторке
+            </Button>
+          </div>
+          <div className={styles.arapCard}>
+            <Text variant="caption-1" color="secondary">
+              Кредиторка · мы должны
+            </Text>
+            <Text variant="subheader-3" className={styles.statValueDanger}>
+              {payableQuery.isLoading ? 'Загрузка…' : payableQuery.isError ? '—' : payableQuery.data ? formatKopecks(payableQuery.data.total) : '—'}
+            </Text>
+            <Button view="outlined" size="s" onClick={() => navigateToArAp('payable')}>
+              Отчёт по кредиторке
+            </Button>
+          </div>
+        </div>
+      </div>
+    </ContentCard>
+  );
+}
+
+/* --- 3. График «Доходы и расходы по месяцам» --- */
 
 function MonthlyChartSection() {
   const transactionsQuery = useTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
@@ -451,6 +507,7 @@ export function DashboardPage() {
         <ProfitStatCard />
         <AssetsStatCard />
       </div>
+      <ArApSection />
       <MonthlyChartSection />
       <BudgetsSection />
       <RecentTransactionsSection />

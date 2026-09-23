@@ -20,9 +20,12 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import {
+  arApFromApi,
   balanceSheetFromApi,
   cashFlowFromApi,
   incomeStatementFromApi,
+  type ArApKind,
+  type ArApReport,
   type BalanceSheet,
   type CashFlow,
   type IncomeStatement,
@@ -66,6 +69,47 @@ export function useBalanceSheetQuery(asOf: string, enabled = true) {
         params: { asOf },
       });
       return balanceSheetFromApi(raw) as BalanceSheet;
+    },
+    enabled,
+  });
+}
+
+/** GET /reports/receivables?asOf= */
+export function useReceivablesQuery(asOf: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.receivables(asOf),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>('/reports/receivables', {
+        params: { asOf },
+      });
+      return arApFromApi(raw) as ArApReport;
+    },
+    enabled,
+  });
+}
+
+/** GET /reports/payables?asOf= */
+export function usePayablesQuery(asOf: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.payables(asOf),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>('/reports/payables', {
+        params: { asOf },
+      });
+      return arApFromApi(raw) as ArApReport;
+    },
+    enabled,
+  });
+}
+
+/** Selects the right AR/AP query by kind (shared by reports page and dashboard). */
+export function useArApQuery(kind: ArApKind, asOf: string, enabled = true) {
+  return useQuery({
+    queryKey: kind === 'receivable' ? qk.receivables(asOf) : qk.payables(asOf),
+    queryFn: async () => {
+      const path = kind === 'receivable' ? '/reports/receivables' : '/reports/payables';
+      const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>(path, { params: { asOf } });
+      return arApFromApi(raw) as ArApReport;
     },
     enabled,
   });

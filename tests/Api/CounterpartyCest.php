@@ -137,6 +137,116 @@ final readonly class CounterpartyCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function createCounterpartyWithFlagsAndTerms(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', [
+            'name' => 'ООО Флаг-' . $suffix,
+            'inn' => $inn,
+            'isCustomer' => true,
+            'isSupplier' => false,
+            'creditLimit' => 1000000,
+            'paymentTermDays' => 30,
+            'notes' => 'Работаем с отсрочкой',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $id = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $I->sendGET("/counterparties/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'id' => $id,
+                'isCustomer' => true,
+                'isSupplier' => false,
+                'creditLimit' => 1000000,
+                'paymentTermDays' => 30,
+                'notes' => 'Работаем с отсрочкой',
+            ],
+        ]);
+    }
+
+    public function updateCounterpartyChangesFlagsAndFields(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', [
+            'name' => 'ООО До-' . $suffix,
+            'inn' => $inn,
+            'isCustomer' => false,
+            'paymentTermDays' => null,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $id = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $I->sendPATCH("/counterparties/{$id}", [
+            'name' => 'ООО После-' . $suffix,
+            'isCustomer' => true,
+            'isSupplier' => true,
+            'creditLimit' => 2500000,
+            'paymentTermDays' => 45,
+            'notes' => '',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/counterparties/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'id' => $id,
+                'name' => 'ООО После-' . $suffix,
+                'isCustomer' => true,
+                'isSupplier' => true,
+                'creditLimit' => 2500000,
+                'paymentTermDays' => 45,
+                'notes' => null,
+            ],
+        ]);
+
+        $I->sendPATCH("/counterparties/{$id}", []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function listFiltersByRole(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', [
+            'name' => 'Покупатель-' . $suffix,
+            'isCustomer' => true,
+            'isSupplier' => false,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendPOST('/counterparties', [
+            'name' => 'Поставщик-' . $suffix,
+            'isCustomer' => false,
+            'isSupplier' => true,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendGET('/counterparties?role=customer&search=' . $suffix);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $customers = $this->responseData($I);
+        $I->assertCount(1, $customers);
+        $I->assertSame('Покупатель-' . $suffix, $customers[0]['name']);
+
+        $I->sendGET('/counterparties?role=supplier&search=' . $suffix);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $suppliers = $this->responseData($I);
+        $I->assertCount(1, $suppliers);
+        $I->assertSame('Поставщик-' . $suffix, $suppliers[0]['name']);
+
+        $I->sendGET('/counterparties?role=investor');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
     public function listReturnsCounterpartiesWithoutSearch(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));

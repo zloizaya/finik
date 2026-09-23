@@ -76,6 +76,25 @@ class Counterparty
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $syncedAt = null;
 
+    /** Покупатель: от него мы получаем деньги (дебиторка). */
+    #[Column(type: 'boolean', defaultValue: false)]
+    private bool $isCustomer = false;
+
+    /** Поставщик: ему мы платим (кредиторка). */
+    #[Column(type: 'boolean', defaultValue: false)]
+    private bool $isSupplier = false;
+
+    /** Кредитный лимит в копейках (отсрочка/предел задолженности). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $creditLimit = null;
+
+    /** Стандартный срок оплаты в днях. */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $paymentTermDays = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $notes = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -94,6 +113,11 @@ class Counterparty
         ?string $correspondentAccount = null,
         ?string $rawPayload = null,
         ?DateTimeImmutable $syncedAt = null,
+        bool $isCustomer = false,
+        bool $isSupplier = false,
+        ?int $creditLimit = null,
+        ?int $paymentTermDays = null,
+        ?string $notes = null,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -106,6 +130,11 @@ class Counterparty
         $this->correspondentAccount = $correspondentAccount;
         $this->rawPayload = $rawPayload;
         $this->syncedAt = $syncedAt;
+        $this->isCustomer = $isCustomer;
+        $this->isSupplier = $isSupplier;
+        $this->creditLimit = $creditLimit;
+        $this->paymentTermDays = $paymentTermDays;
+        $this->notes = $notes;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -167,6 +196,92 @@ class Counterparty
     public function getSyncedAt(): ?DateTimeImmutable
     {
         return $this->syncedAt;
+    }
+
+    public function isCustomer(): bool
+    {
+        return $this->isCustomer;
+    }
+
+    public function isSupplier(): bool
+    {
+        return $this->isSupplier;
+    }
+
+    public function getCreditLimit(): ?int
+    {
+        return $this->creditLimit;
+    }
+
+    public function getPaymentTermDays(): ?int
+    {
+        return $this->paymentTermDays;
+    }
+
+    public function getNotes(): ?string
+    {
+        return $this->notes;
+    }
+
+    public function changeRoles(bool $isCustomer, bool $isSupplier): void
+    {
+        $this->isCustomer = $isCustomer;
+        $this->isSupplier = $isSupplier;
+    }
+
+    public function changeCreditLimit(?int $creditLimit): void
+    {
+        $this->creditLimit = $creditLimit;
+    }
+
+    public function changePaymentTermDays(?int $paymentTermDays): void
+    {
+        $this->paymentTermDays = $paymentTermDays;
+    }
+
+    public function changeNotes(?string $notes): void
+    {
+        $this->notes = $notes;
+    }
+
+    public function changeName(?string $name): void
+    {
+        $this->name = $name;
+    }
+
+    public function changeInn(?string $inn): void
+    {
+        $this->inn = $inn;
+    }
+
+    public function changeKpp(?string $kpp): void
+    {
+        $this->kpp = $kpp;
+    }
+
+    public function changeOgrn(?string $ogrn): void
+    {
+        $this->ogrn = $ogrn;
+    }
+
+    public function changeAccountNumber(?string $accountNumber): void
+    {
+        $this->accountNumber = $accountNumber;
+    }
+
+    public function changeBankName(?string $bankName): void
+    {
+        $this->bankName = $bankName;
+    }
+
+    public function changeBik(?string $bik): void
+    {
+        $this->bik = $bik;
+    }
+
+    public function changeCorrespondentAccount(?string $correspondentAccount): void
+    {
+        $this->correspondentAccount = $correspondentAccount;
     }
 
     /**

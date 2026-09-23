@@ -40,10 +40,11 @@ interface CounterpartyRepositoryInterface
 
     /**
      * Поиск по наименованию/ИНН/номеру счёта с пагинацией.
+     * Роль: 'customer' — только покупатели, 'supplier' — только поставщики.
      *
      * @return list<Counterparty>
      */
-    public function search(string $query, int $limit, int $offset): array;
+    public function search(string $query, int $limit, int $offset, ?string $role = null): array;
 
     /**
      * Идемпотентный поиск по реквизитам операции: сначала ИНН, затем точное имя.

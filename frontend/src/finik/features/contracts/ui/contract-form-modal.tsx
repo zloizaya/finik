@@ -1,0 +1,273 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
+import { z } from 'zod';
+import { Dialog, Select, TextArea, TextInput } from '@gravity-ui/uikit';
+import { DatePicker } from '@gravity-ui/date-components';
+import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
+import type { DateTime } from '@gravity-ui/date-utils';
+import { applyServerErrors } from '../../../shared/lib/form';
+import { ApiError } from '../../../shared/api/http-client';
+import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
+import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
+import {
+  useCreateContractMutation,
+  useUpdateContractMutation,
+} from '../api/contracts-api';
+import type { Contract } from '../../../entities/contract';
+import type { Counterparty } from '../../../entities/counterparty';
+import styles from './contract-form-modal.module.css';
+
+const CURRENCY_OPTIONS = ['RUB', 'USD', 'EUR'];
+
+const schema = z
+  .object({
+    number: z.string().trim().min(1, 'Введите номер договора').max(64, 'Не больше 64 символов'),
+    counterpartyId: z.string().min(1, 'Выберите контрагента'),
+    signedAt: z.string().min(1, 'Укажите дату подписания'),
+    validFrom: z.string().min(1, 'Укажите дату начала'),
+    validTo: z.string().optional(),
+    amount: z
+      .string()
+      .trim()
+      .max(20, 'Слишком большое значение')
+      .refine((value) => value === '' || parseRublesInput(value) !== null, {
+        message: 'Некорректная сумма',
+      }),
+    currency: z.string().min(1, 'Выберите валюту'),
+    subject: z.string().trim().min(1, 'Введите предмет договора').max(500, 'Не больше 500 символов'),
+    description: z.string().trim().max(1000, 'Не больше 1000 символов').optional(),
+  })
+  .refine((values) => values.validTo === '' || values.validTo === undefined || values.validTo >= values.validFrom, {
+    message: 'Дата окончания раньше даты начала',
+    path: ['validTo'],
+  });
+
+type ContractFormValues = z.infer<typeof schema>;
+
+/** Cast helpers keep the watch-based controlled inputs typed for TextInput's string API. */
+
+const FIELD_KEYS = ['number', 'counterpartyId', 'signedAt', 'validFrom', 'validTo', 'amount', 'currency', 'subject', 'description'] as const;
+
+function fieldProps(form: ReturnType<typeof useForm<ContractFormValues>>, field: (typeof FIELD_KEYS)[number]) {
+  return {
+    value: form.watch(field) as string | undefined,
+    onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
+    validationState: form.formState.errors[field] ? ('invalid' as const) : undefined,
+    errorMessage: form.formState.errors[field]?.message,
+  };
+}
+
+function fromContract(contract: Contract): ContractFormValues {
+  return {
+    number: contract.number,
+    counterpartyId: String(contract.counterpartyId),
+    signedAt: contract.signedAt,
+    validFrom: contract.validFrom,
+    validTo: contract.validTo ?? '',
+    amount: contract.amount === null ? '' : String(contract.amount / 100).replace('.', ','),
+    currency: contract.currency,
+    subject: contract.subject,
+    description: contract.description ?? '',
+  };
+}
+
+const EMPTY_VALUES: ContractFormValues = {
+  number: '',
+  counterpartyId: '',
+  signedAt: '',
+  validFrom: '',
+  validTo: '',
+  amount: '',
+  currency: 'RUB',
+  subject: '',
+  description: '',
+};
+
+export function ContractFormModal({
+  open,
+  contract,
+  onClose,
+}: {
+  open: boolean;
+  contract: Contract | null;
+  onClose: () => void;
+}) {
+  const isEdit = contract !== null;
+  const createMutation = useCreateContractMutation();
+  const updateMutation = useUpdateContractMutation();
+
+  const form = useForm<ContractFormValues>({
+    resolver: standardSchemaResolver(schema),
+    defaultValues: EMPTY_VALUES,
+  });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(contract ? fromContract(contract) : EMPTY_VALUES);
+    }
+  }, [open, contract, form]);
+
+  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
+  const counterparties = counterpartiesQuery.data ?? [];
+
+  const amountKopecks = (value: string): Kopecks | null => parseRublesInput(value);
+
+  const submit = form.handleSubmit(async (values) => {
+    const payload = {
+      number: values.number,
+      counterpartyId: Number(values.counterpartyId),
+      signedAt: values.signedAt,
+      validFrom: values.validFrom,
+      validTo: values.validTo === '' ? null : values.validTo,
+      amount: values.amount === '' ? null : amountKopecks(values.amount),
+      currency: values.currency,
+      subject: values.subject,
+      description: values.description === '' ? null : values.description,
+    };
+    try {
+      if (isEdit && contract) {
+        await updateMutation.mutateAsync({ id: contract.id, payload });
+        notifySuccess('Договор обновлён', payload.number);
+      } else {
+        await createMutation.mutateAsync(payload);
+        notifySuccess('Договор создан', payload.number);
+      }
+      onClose();
+    } catch (error) {
+      if (error instanceof ApiError && error.isValidationError) {
+        applyServerErrors(error, form.setError);
+        return;
+      }
+      notifyError(
+        isEdit ? 'Не удалось обновить договор' : 'Не удалось создать договор',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  });
+
+  const signedAtValue = form.watch('signedAt') ? dateTime({ input: form.watch('signedAt'), format: 'YYYY-MM-DD' }) : null;
+  const validFromValue = form.watch('validFrom') ? dateTime({ input: form.watch('validFrom'), format: 'YYYY-MM-DD' }) : null;
+  const validToValue = form.watch('validTo') ? dateTime({ input: form.watch('validTo'), format: 'YYYY-MM-DD' }) : null;
+
+  const handleDateUpdate = (field: 'signedAt' | 'validFrom' | 'validTo') => (value: DateTime | null) => {
+    if (value && isDateTimeValid(value)) {
+      form.setValue(field, toApiDate(value), { shouldValidate: true });
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} qa="contract-form-dialog" size="l">
+      <Dialog.Header caption={isEdit ? 'Изменить договор' : 'Новый договор'} />
+      <Dialog.Body>
+        <form onSubmit={submit} noValidate aria-label="Форма договора">
+          <div className={styles.grid}>
+            <TextInput label="Номер договора" placeholder="Д-2026-001" {...fieldProps(form, 'number')} qa="contract-number-input" />
+            <div className={styles.selectWrap}>
+              <Select
+                label="Контрагент"
+                width="max"
+                value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
+                filterable
+                filterPlaceholder="Поиск по названию"
+                loading={counterpartiesQuery.isLoading}
+                onUpdate={(value) => form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })}
+                qa="contract-counterparty-select"
+              >
+                {counterparties.map((counterparty: Counterparty) => (
+                  <Select.Option key={counterparty.id} value={String(counterparty.id)}>
+                    {counterparty.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className={styles.spacing}>
+            <TextInput label="Предмет договора" placeholder="Поставка оборудования" {...fieldProps(form, 'subject')} qa="contract-subject-input" />
+          </div>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <span className={styles.label}>Дата подписания</span>
+              <DatePicker
+                value={signedAtValue}
+                onUpdate={handleDateUpdate('signedAt')}
+                format={UI_DATE_FORMAT}
+              />
+            </div>
+            <div className={styles.field}>
+              <span className={styles.label}>Действует с</span>
+              <DatePicker
+                value={validFromValue}
+                onUpdate={handleDateUpdate('validFrom')}
+                format={UI_DATE_FORMAT}
+              />
+            </div>
+            <div className={styles.field}>
+              <span className={styles.label}>Действует по</span>
+              <DatePicker
+                value={validToValue}
+                onUpdate={handleDateUpdate('validTo')}
+                format={UI_DATE_FORMAT}
+                hasClear
+              />
+            </div>
+          </div>
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <TextInput label="Сумма, ₽ (необязательно)" placeholder="1 500 000" {...fieldProps(form, 'amount')} qa="contract-amount-input" />
+            </div>
+            <div className={styles.field}>
+              <Select
+                label="Валюта"
+                width="max"
+                value={[form.watch('currency') || 'RUB']}
+                onUpdate={(value) => form.setValue('currency', value[0] ?? 'RUB', { shouldValidate: true })}
+                qa="contract-currency-select"
+              >
+                {CURRENCY_OPTIONS.map((currency) => (
+                  <Select.Option key={currency} value={currency}>
+                    {currency}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className={styles.spacing}>
+            <span className={styles.label}>Описание</span>
+            <TextArea placeholder="Комментарий к договору" rows={3} {...fieldProps(form, 'description')} qa="contract-description-input" />
+          </div>
+        </form>
+      </Dialog.Body>
+      <Dialog.Footer
+        onClickButtonCancel={onClose}
+        onClickButtonApply={() => void submit()}
+        loading={form.formState.isSubmitting}
+        textButtonCancel="Отмена"
+        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
+        propsButtonApply={{ view: 'action' }}
+      />
+    </Dialog>
+  );
+}

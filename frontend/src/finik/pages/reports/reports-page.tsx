@@ -38,6 +38,8 @@ import {
 import { formatKopecks } from '../../shared/lib/money';
 import { EmptyState, ErrorState, FilterBar, PageHeader, SectionLoader, StatRow } from '../../shared/ui';
 import type {
+  ArApCounterpartyRow,
+  ArApKind,
   BalanceSheet,
   BalanceSheetWallet,
   CashFlow,
@@ -45,13 +47,15 @@ import type {
   IncomeStatement,
 } from '../../entities/report';
 import {
+  useArApQuery,
   useBalanceSheetQuery,
   useCashFlowQuery,
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
+import { navigateToArAp } from '../../app/router';
 import styles from './reports-page.module.css';
 
-type ReportTab = 'pnl' | 'cash' | 'balance';
+type ReportTab = 'pnl' | 'cash' | 'balance' | 'receivables' | 'payables';
 
 interface PeriodRange {
   from: string;
@@ -62,10 +66,28 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'pnl', title: 'Прибыли и убытки' },
   { id: 'cash', title: 'Движение денег' },
   { id: 'balance', title: 'Баланс' },
+  { id: 'receivables', title: 'Дебиторка' },
+  { id: 'payables', title: 'Кредиторка' },
 ];
 
+const AR_AP_KIND_LABELS: Record<ArApKind, string> = {
+  receivable: 'Дебиторка',
+  payable: 'Кредиторка',
+};
+
+const AR_AP_KIND_TITLES: Record<ArApKind, string> = {
+  receivable: 'Нам должны',
+  payable: 'Мы должны',
+};
+
 function isReportTab(value: string): value is ReportTab {
-  return value === 'pnl' || value === 'cash' || value === 'balance';
+  return (
+    value === 'pnl' ||
+    value === 'cash' ||
+    value === 'balance' ||
+    value === 'receivables' ||
+    value === 'payables'
+  );
 }
 
 /**
@@ -294,9 +316,120 @@ function BalanceSection({ asOf }: { asOf: string }) {
   );
 }
 
+/** GET /reports/receivables и /reports/payables — задолженность по контрагентам с бакетами просрочки. */
+function ArApSection({ kind }: { kind: ArApKind }) {
+  const [asOf, setAsOf] = useState<string>(() => today());
+  const query = useArApQuery(kind, asOf);
+
+  const asOfValue = useMemo(() => fromApiDate(asOf), [asOf]);
+
+  const handleAsOfUpdate = (value: DateTime | null) => {
+    if (!value || !isDateTimeValid(value)) return;
+    setAsOf(toApiDate(value));
+  };
+
+  const bucketColumns: TableColumnConfig<ArApCounterpartyRow>[] = [
+    {
+      id: 'counterpartyName',
+      name: 'Контрагент',
+      template: (row) => <span className={styles.walletName}>{row.counterpartyName}</span>,
+    },
+    {
+      id: 'amount',
+      name: 'Всего',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.amount)}</span>,
+    },
+    {
+      id: 'overdueAmount',
+      name: 'Просрочено',
+      align: 'end',
+      template: (row) =>
+        row.overdueAmount > 0 ? (
+          <span className={styles.amountDanger}>{formatKopecks(row.overdueAmount)}</span>
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
+    },
+    {
+      id: 'd0_30',
+      name: '0–30 дн.',
+      align: 'end',
+      template: (row) => (row.buckets.d0_30 > 0 ? formatKopecks(row.buckets.d0_30) : <Text color="secondary">—</Text>),
+    },
+    {
+      id: 'd31_60',
+      name: '31–60 дн.',
+      align: 'end',
+      template: (row) => (row.buckets.d31_60 > 0 ? formatKopecks(row.buckets.d31_60) : <Text color="secondary">—</Text>),
+    },
+    {
+      id: 'd61_90',
+      name: '61–90 дн.',
+      align: 'end',
+      template: (row) => (row.buckets.d61_90 > 0 ? formatKopecks(row.buckets.d61_90) : <Text color="secondary">—</Text>),
+    },
+    {
+      id: 'd90plus',
+      name: '90+ дн.',
+      align: 'end',
+      template: (row) => (row.buckets.d90plus > 0 ? formatKopecks(row.buckets.d90plus) : <Text color="secondary">—</Text>),
+    },
+  ];
+
+  let content: React.ReactNode;
+  if (query.isLoading) {
+    content = <SectionLoader />;
+  } else if (query.isError) {
+    content = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
+  } else if (!query.data) {
+    content = <EmptyState title="Нет данных" description="На выбранную дату данных нет" />;
+  } else if (query.data.byCounterparty.length === 0) {
+    content = (
+      <EmptyState
+        title="Задолженности нет"
+        description={`Никто не должен по направлению «${AR_AP_KIND_LABELS[kind]}» на выбранную дату`}
+      />
+    );
+  } else {
+    content = (
+      <Table
+        columns={bucketColumns}
+        data={query.data.byCounterparty}
+        qa={`arap-table-${kind}`}
+        width="max"
+        getRowId={(row) => String(row.counterpartyId)}
+      />
+    );
+  }
+
+  return (
+    <div className={styles.section}>
+      <Card view="raised" className={styles.paddedCard}>
+        <CardTitle>{AR_AP_KIND_TITLES[kind]}</CardTitle>
+        <CardCaption>На дату {formatDateRu(query.data?.asOf ?? asOf)}</CardCaption>
+        <div className={styles.statList} data-qa={`arap-total-${kind}`}>
+          <StatRow label="Итого" value={query.data ? formatKopecks(query.data.total) : '—'} tone={kind === 'receivable' ? 'success' : 'danger'} />
+        </div>
+      </Card>
+
+      <Card view="raised" className={styles.tableCard}>
+        <div className={styles.tableCardHeader}>
+          <CardTitle>По контрагентам</CardTitle>
+        </div>
+        {content}
+      </Card>
+
+      <div className={styles.filterField} data-qa={`arap-asof-${kind}`}>
+        <DatePicker value={asOfValue} onUpdate={handleAsOfUpdate} format={UI_DATE_FORMAT} label="На дату" />
+      </div>
+    </div>
+  );
+}
+
 /** Reports page: P&L and cash flow for a shared period, balance sheet as of a date. */
-export function ReportsPage() {
-  const [activeTab, setActiveTab] = useState<ReportTab>('pnl');
+export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
+  const [activeTab, setActiveTab] = useState<ReportTab>(initialTab ?? 'pnl');
   // P&L and cash flow share one period; the default is the current calendar month.
   const [range, setRange] = useState<PeriodRange>(() => currentMonthRange());
   const [asOf, setAsOf] = useState<string>(() => today());
@@ -313,6 +446,10 @@ export function ReportsPage() {
   const asOfValue = useMemo(() => fromApiDate(asOf), [asOf]);
 
   const handleSelectTab = (tabId: string) => {
+    if (tabId === 'receivables' || tabId === 'payables') {
+      navigateToArAp(tabId === 'receivables' ? 'receivable' : 'payable');
+      return;
+    }
     if (isReportTab(tabId)) setActiveTab(tabId);
   };
 
@@ -392,6 +529,18 @@ export function ReportsPage() {
         <div className={styles.tabContent}>
           {asOfFilter}
           <BalanceSection asOf={asOf} />
+        </div>
+      ) : null}
+
+      {activeTab === 'receivables' ? (
+        <div className={styles.tabContent}>
+          <ArApSection kind="receivable" />
+        </div>
+      ) : null}
+
+      {activeTab === 'payables' ? (
+        <div className={styles.tabContent}>
+          <ArApSection kind="payable" />
         </div>
       ) : null}
     </div>

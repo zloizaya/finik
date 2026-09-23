@@ -48,6 +48,11 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             'bik' => $value->getBik(),
             'correspondentAccount' => $value->getCorrespondentAccount(),
             'syncedAt' => $value->getSyncedAt()?->format(DATE_ATOM),
+            'isCustomer' => $value->isCustomer(),
+            'isSupplier' => $value->isSupplier(),
+            'creditLimit' => $value->getCreditLimit(),
+            'paymentTermDays' => $value->getPaymentTermDays(),
+            'notes' => $value->getNotes(),
         ];
     }
 }

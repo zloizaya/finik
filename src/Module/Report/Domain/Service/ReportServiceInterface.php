@@ -70,4 +70,63 @@ interface ReportServiceInterface
      * }
      */
     public function balanceSheet(DateTimeImmutable $asOf): array;
+
+    /**
+     * Дебиторка: задолженность контрагентов перед компанией на дату.
+     * Учитываются незакрытые счета kind=receivable (status sent/partially_paid/overdue);
+     * сумма — неоплаченный остаток. Просрочено — остаток по счетам с dueAt < asOf.
+     *
+     * @return array{
+     *     asOf: string,
+     *     kind: string,
+     *     total: int,
+     *     byCounterparty: list<array{
+     *         counterpartyId: int,
+     *         counterpartyName: string,
+     *         amount: int,
+     *         overdueAmount: int,
+     *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+     *     }>
+     * }
+     */
+    public function receivables(DateTimeImmutable $asOf): array;
+
+    /**
+     * Кредиторка: задолженность компании перед контрагентами на дату.
+     * Учитываются незакрытые счета kind=payable (status sent/partially_paid/overdue).
+     *
+     * @return array{
+     *     asOf: string,
+     *     kind: string,
+     *     total: int,
+     *     byCounterparty: list<array{
+     *         counterpartyId: int,
+     *         counterpartyName: string,
+     *         amount: int,
+     *         overdueAmount: int,
+     *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+     *     }>
+     * }
+     */
+    public function payables(DateTimeImmutable $asOf): array;
+
+    /**
+     * Разбивка задолженности ($kind = receivable|payable) по срокам просрочки на дату.
+     * Бакеты: 0-30, 31-60, 61-90, 90+ дней просрочки (по dueAt относительно asOf).
+     * Непросроченные счета входят в amount, но не попадают ни в один бакет.
+     *
+     * @return array{
+     *     asOf: string,
+     *     kind: string,
+     *     total: int,
+     *     byCounterparty: list<array{
+     *         counterpartyId: int,
+     *         counterpartyName: string,
+     *         amount: int,
+     *         overdueAmount: int,
+     *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+     *     }>
+     * }
+     */
+    public function agingReport(DateTimeImmutable $asOf, string $kind): array;
 }

@@ -69,3 +69,32 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.tabs {
+  align-self: flex-start;
+}
+
+.debtGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+
+.debtCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  background: var(--g-color-base-generic);
+  border-radius: var(--g-radius-s);
+}
+
+.debtCardPositive {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  background: var(--g-color-base-generic-accent2);
+  border-radius: var(--g-radius-s);
+}

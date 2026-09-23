@@ -90,6 +90,13 @@ interface TransactionRepositoryInterface
      */
     public function findByCounterparty(int $counterpartyId): array;
 
+    /**
+     * Транзакции, привязанные к счёту (через invoice_payments).
+     *
+     * @return list<Transaction>
+     */
+    public function findByInvoice(int $invoiceId): array;
+
     public function save(Transaction $transaction): void;
 
     public function delete(Transaction $transaction): void;

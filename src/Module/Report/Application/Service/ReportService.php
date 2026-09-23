@@ -22,6 +22,9 @@ declare(strict_types=1);
 
 namespace App\Module\Report\Application\Service;
 
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Invoice\Domain\Enum\InvoiceStatus;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
@@ -29,11 +32,16 @@ use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
+use function array_key_exists;
+use function ksort;
+
 final class ReportService implements ReportServiceInterface
 {
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly WalletRepositoryInterface $walletRepository,
+        private readonly InvoiceRepositoryInterface $invoiceRepository,
+        private readonly CounterpartyRepositoryInterface $counterpartyRepository,
     ) {
     }
 
@@ -159,5 +167,141 @@ final class ReportService implements ReportServiceInterface
         }
 
         $totals[$key]['amount'] += $amount;
+    }
+
+    public function receivables(DateTimeImmutable $asOf): array
+    {
+        return $this->buildArAp($asOf, 'receivable');
+    }
+
+    public function payables(DateTimeImmutable $asOf): array
+    {
+        return $this->buildArAp($asOf, 'payable');
+    }
+
+    public function agingReport(DateTimeImmutable $asOf, string $kind): array
+    {
+        return $this->buildArAp($asOf, $kind);
+    }
+
+    /**
+     * @return array{
+     *     asOf: string,
+     *     kind: string,
+     *     total: int,
+     *     byCounterparty: list<array{
+     *         counterpartyId: int,
+     *         counterpartyName: string,
+     *         amount: int,
+     *         overdueAmount: int,
+     *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+     *     }>
+     * }
+     */
+    private function buildArAp(DateTimeImmutable $asOf, string $kind): array
+    {
+        /** @var array<int, array{
+         *     counterpartyId: int,
+         *     counterpartyName: string,
+         *     amount: int,
+         *     overdueAmount: int,
+         *     buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+         * }> $groups
+         */
+        $groups = [];
+
+        foreach ($this->invoiceRepository->findAll(kind: $kind) as $invoice) {
+            $status = $invoice->getStatus();
+            if ($status === InvoiceStatus::DRAFT->value
+                || $status === InvoiceStatus::PAID->value
+                || $status === InvoiceStatus::CANCELLED->value
+            ) {
+                continue;
+            }
+
+            $outstanding = $invoice->getOutstanding();
+            if ($outstanding <= 0) {
+                continue;
+            }
+
+            $counterpartyId = $invoice->getCounterpartyId();
+
+            if (!isset($groups[$counterpartyId])) {
+                $counterparty = $this->counterpartyRepository->findById($counterpartyId);
+                $groups[$counterpartyId] = [
+                    'counterpartyId' => $counterpartyId,
+                    'counterpartyName' => $counterparty?->getName() ?? 'Контрагент #' . $counterpartyId,
+                    'amount' => 0,
+                    'overdueAmount' => 0,
+                    'buckets' => ['d0_30' => 0, 'd31_60' => 0, 'd61_90' => 0, 'd90plus' => 0],
+                ];
+            }
+
+            $groups[$counterpartyId]['amount'] += $outstanding;
+
+            $dueAt = $invoice->getDueAt();
+            if ($dueAt === null || $dueAt >= $asOf) {
+                continue;
+            }
+
+            $groups[$counterpartyId]['overdueAmount'] += $outstanding;
+
+            $bucket = $this->overdueBucket($dueAt, $asOf);
+            switch ($bucket) {
+                case 'd0_30':
+                    $groups[$counterpartyId]['buckets']['d0_30'] += $outstanding;
+                    break;
+                case 'd31_60':
+                    $groups[$counterpartyId]['buckets']['d31_60'] += $outstanding;
+                    break;
+                case 'd61_90':
+                    $groups[$counterpartyId]['buckets']['d61_90'] += $outstanding;
+                    break;
+                case 'd90plus':
+                    $groups[$counterpartyId]['buckets']['d90plus'] += $outstanding;
+                    break;
+            }
+        }
+
+        ksort($groups);
+
+        $total = 0;
+        $list = [];
+        foreach ($groups as $group) {
+            $total += $group['amount'];
+            $list[] = $group;
+        }
+
+        return [
+            'asOf' => $asOf->format('Y-m-d'),
+            'kind' => $kind,
+            'total' => $total,
+            'byCounterparty' => $list,
+        ];
+    }
+
+    /**
+     * Бакет просрочки по количеству дней (dueAt < asOf): 1-30, 31-60, 61-90, 90+.
+     */
+    private function overdueBucket(DateTimeImmutable $dueAt, DateTimeImmutable $asOf): ?string
+    {
+        $due = $dueAt->setTime(0, 0, 0, 0);
+        $asOf0 = $asOf->setTime(0, 0, 0, 0);
+        $days = intdiv((int) ($asOf0->getTimestamp() - $due->getTimestamp()), 86400);
+
+        if ($days <= 0) {
+            return null;
+        }
+        if ($days <= 30) {
+            return 'd0_30';
+        }
+        if ($days <= 60) {
+            return 'd31_60';
+        }
+        if ($days <= 90) {
+            return 'd61_90';
+        }
+
+        return 'd90plus';
     }
 }

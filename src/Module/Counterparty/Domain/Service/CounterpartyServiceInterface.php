@@ -35,12 +35,27 @@ interface CounterpartyServiceInterface
         ?string $bankName = null,
         ?string $bik = null,
         ?string $correspondentAccount = null,
+        bool $isCustomer = false,
+        bool $isSupplier = false,
+        ?int $creditLimit = null,
+        ?int $paymentTermDays = null,
+        ?string $notes = null,
     ): Counterparty;
 
     /**
+     * Роль фильтра: 'customer' | 'supplier' | null (все).
+     *
      * @return list<Counterparty>
      */
-    public function search(string $search, int $limit, int $offset): array;
+    public function search(string $search, int $limit, int $offset, ?string $role = null): array;
 
     public function findById(int $id): ?Counterparty;
+
+    /**
+     * Частичное обновление контрагента. Переданные null-значения очищают поле;
+     * отсутствующие в $fields ключи не изменяются.
+     *
+     * @param array<string, mixed> $fields
+     */
+    public function update(int $id, array $fields): Counterparty;
 }

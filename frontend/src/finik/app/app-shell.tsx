@@ -24,6 +24,8 @@ import {
   ChartColumn,
   ChartLine,
   FileArrowDown,
+  FileCheck,
+  FileText,
   Folder,
   Persons,
   Receipt,
@@ -53,6 +55,8 @@ const NAV_ITEMS: NavDefinition[] = [
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine },
   { route: 'export', section: 'export', title: 'Экспорт', icon: FileArrowDown },
   { route: 'counterparties', section: 'counterparties', title: 'Контрагенты', icon: Persons },
+  { route: 'contracts', section: 'contracts', title: 'Договоры', icon: FileCheck },
+  { route: 'invoices', section: 'invoices', title: 'Счета', icon: FileText },
 ];
 
 /**
@@ -113,7 +117,10 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
     icon: item.icon,
     current:
       route === item.route ||
-      (item.route === 'counterparties' && route === 'counterparty'),
+      (item.route === 'counterparties' && route === 'counterparty') ||
+      (item.route === 'contracts' && route === 'contract') ||
+      (item.route === 'invoices' && route === 'invoice') ||
+      (item.route === 'reports' && (route === 'receivables' || route === 'payables')),
     onItemClick: () => {
       navigate(item.route);
       setMobileNavOpen(false);

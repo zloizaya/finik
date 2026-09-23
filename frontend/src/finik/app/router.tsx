@@ -32,12 +32,18 @@ export type RouteName =
   | 'transactions'
   | 'budgets'
   | 'reports'
+  | 'receivables'
+  | 'payables'
   | 'export'
   | 'settings'
   | 'rbac'
   | 'users'
   | 'counterparties'
   | 'counterparty'
+  | 'contracts'
+  | 'contract'
+  | 'invoices'
+  | 'invoice'
   | 'profile'
   | 'forbidden'
   | 'not-found'
@@ -51,11 +57,17 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   transactions: 'transactions',
   budgets: 'budgets',
   reports: 'reports',
+  'reports/receivables': 'receivables',
+  'reports/payables': 'payables',
+  receivables: 'receivables',
+  payables: 'payables',
   export: 'export',
   settings: 'settings',
   rbac: 'rbac',
   users: 'users',
   counterparties: 'counterparties',
+  contracts: 'contracts',
+  invoices: 'invoices',
   profile: 'profile',
   forbidden: 'forbidden',
   'not-found': 'not-found',
@@ -70,9 +82,27 @@ function counterpartyIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a contract detail page (`#/contracts/123`). */
+function contractIdFromPath(path: string): number | null {
+  const match = /^contracts\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Parses the numeric id of an invoice detail page (`#/invoices/123`). */
+function invoiceIdFromPath(path: string): number | null {
+  const match = /^invoices\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
+  if (contractIdFromPath(raw) !== null) return 'contract';
+  if (invoiceIdFromPath(raw) !== null) return 'invoice';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -113,6 +143,30 @@ export function navigateToCounterparty(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the detail page of a contract (`#/contracts/{id}`). */
+export function navigateToContract(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/contracts/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the detail page of an invoice (`#/invoices/{id}`). */
+export function navigateToInvoice(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/invoices/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the receivables (`#/reports/receivables`) or payables report. */
+export function navigateToArAp(kind: 'receivable' | 'payable'): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = kind === 'receivable' ? '#/reports/receivables' : '#/reports/payables';
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /**
  * Reads the id of the currently open counterparty detail page
  * (`#/counterparties/{id}`) from the address bar.
@@ -121,6 +175,26 @@ export function currentCounterpartyId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   return counterpartyIdFromPath(raw);
+}
+
+/**
+ * Reads the id of the currently open contract detail page
+ * (`#/contracts/{id}`) from the address bar.
+ */
+export function currentContractId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return contractIdFromPath(raw);
+}
+
+/**
+ * Reads the id of the currently open invoice detail page
+ * (`#/invoices/{id}`) from the address bar.
+ */
+export function currentInvoiceId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return invoiceIdFromPath(raw);
 }
 
 export function useNavigateTo(): (route: RouteName) => void {
