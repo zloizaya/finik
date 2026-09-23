@@ -871,6 +871,67 @@ Query-параметры:
 
 **Ошибки:** `422` — не передан/некорректен `asOf`.
 
+### GET `/reports/receivables?asOf=` — дебиторка («кто нам должен»)
+
+### GET `/reports/payables?asOf=` — кредиторка («кому мы должны»)
+
+Query-параметры:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `asOf` | date `Y-m-d` | Дата отчёта (обязательный) |
+
+**Ответ `200`** (одинаков для обеих):
+```json
+{
+  "status": "success",
+  "data": {
+    "asOf": "2026-09-30",
+    "total": 350000,
+    "byCounterparty": [
+      {
+        "counterpartyId": 3,
+        "counterpartyName": "ООО Ромашка",
+        "amount": 350000,
+        "overdueAmount": 120000,
+        "buckets": { "d0_30": 230000, "d31_60": 120000, "d61_90": 0, "d90plus": 0 }
+      }
+    ]
+  }
+}
+```
+
+- Сумма — Σ `outstanding` неоплаченных счетов соответствующего `kind`
+  (receivable для дебиторки, payable для кредиторки) по состоянию на `asOf`.
+- `buckets` — разбивка неоплаченного остатка по срокам просрочки:
+  0–30, 31–60, 61–90, 90+ дней от `dueAt` до `asOf` (без просрочки — в `d0_30`).
+
+**Ошибки:** `422` — не передан/некорректен `asOf`.
+
+### GET `/reports/aging?asOf=&kind=` — разбивка задолженности по срокам
+
+Query-параметры:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `asOf` | date `Y-m-d` | Дата отчёта (обязательный) |
+| `kind` | string | `receivable` или `payable` (обязательный) |
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "asOf": "2026-09-30",
+    "kind": "receivable",
+    "total": 350000,
+    "buckets": { "d0_30": 230000, "d31_60": 120000, "d61_90": 0, "d90plus": 0 }
+  }
+}
+```
+
+**Ошибки:** `422` — не передан `asOf`/`kind`, либо `kind` вне `receivable|payable`.
+
 ---
 
 ## 7. Export — экспорт для 1С
@@ -1113,6 +1174,336 @@ Query-параметры:
 
 ---
 
+## 10. Bank — банковские подключения
+
+Доступ по умолчанию: **admin** (все `bank/*`), кроме `GET /bank/providers` — accountant и manager.
+
+Банковские подключения хранят учётные данные в зашифрованном виде (sodium secretbox, master-key
+из `BANK_CREDENTIALS_MASTER_KEY`). Синхронизация выписки создаёт операции (доходы/расходы) в
+привязанном кошельке и пополняет справочник контрагентов.
+
+### GET `/bank/providers` — список провайдеров и полей подключения
+
+**Ответ `200`:** список провайдеров с описанием настраиваемых полей
+(`type`: `string` \| `password` \| `url`; `secret` — поле будет замаскировано в ответах, `required`
+— обязательно при создании).
+
+```json
+{
+  "status": "success",
+  "data": [
+    {
+      "code": "sber",
+      "displayName": "ПАО Сбербанк",
+      "fields": [
+        { "key": "client_id", "label": "Client ID", "type": "string", "required": true, "secret": false, "placeholder": null, "default": null },
+        { "key": "client_secret", "label": "Client secret", "type": "password", "required": true, "secret": true, "placeholder": null, "default": null }
+      ]
+    }
+  ]
+}
+```
+
+### GET `/bank/connections` — список подключений
+
+**Ответ `200`:**
+
+```json
+{
+  "status": "success",
+  "data": [
+    {
+      "id": 1,
+      "providerCode": "sber",
+      "providerDisplayName": "ПАО Сбербанк",
+      "walletId": 2,
+      "walletName": "Основной счёт",
+      "externalAccountNumber": "40702810000000000000",
+      "displayName": "Расчётный счёт в Сбербанке",
+      "isActive": true,
+      "credentials": { "client_id": "app-id", "client_secret": "***", "access_token": null },
+      "createdAt": "2026-09-22T10:00:00+00:00"
+    }
+  ]
+}
+```
+
+`credentials` — только поля из `fields` соответствующего провайдера; секретные всегда возвращаются
+как `'***'` (присутствуют) или `null` (не заданы).
+
+### GET `/bank/connections/{id}` — подключение по id
+
+**Ответ `200`:** объект подключения (поля как выше). **Ошибки:** `404`.
+
+### POST `/bank/connections` — создать подключение
+
+**Тело запроса:**
+
+```json
+{
+  "providerCode": "sber",
+  "walletId": 2,
+  "externalAccountNumber": "40702810000000000000",
+  "displayName": "Расчётный счёт в Сбербанке",
+  "isActive": true,
+  "credentials": {
+    "client_id": "app-id",
+    "client_secret": "secret",
+    "refresh_token": "token"
+  }
+}
+```
+
+`isActive` по умолчанию `true`; `credentials` — обязательные поля указаны в `fields` провайдера
+(флаг `required`).
+
+**Ответ `201`:** объект подключения. **Ошибки:**
+`404` — кошелёк не найден; `409` — подключение с таким (провайдер, счёт) уже существует;
+`422` — ошибка валидации / неизвестный провайдер / не заполнены обязательные поля учётных данных.
+
+### PATCH `/bank/connections/{id}` — обновить подключение
+
+Все поля опциональны: `walletId`, `externalAccountNumber`, `displayName` (пустая строка очищает),
+`isActive`, `credentials` (объединяются с уже сохранёнными — можно указать только изменяемые поля;
+пустые значения игнорируются).
+
+**Ответ `200`:** объект подключения. **Ошибки:** `404`; `409`; `422`.
+
+### DELETE `/bank/connections/{id}` — удалить подключение
+
+Импортированные транзакции и контрагенты не затрагиваются.
+
+**Ответ `200`.** **Ошибки:** `404`.
+
+### POST `/bank/connections/{id}/test` — проверка подключения
+
+Пытается аутентифицироваться у провайдера.
+
+**Ответ `200`:** `{ "status": "success", "data": { "ok": true } }`.
+**Ошибки:** `404` — подключение не найдено; `401` — аутентификация не удалась.
+
+### POST `/bank/statements/sync` — синхронизация выписки за период
+
+**Тело запроса:**
+
+```json
+{
+  "connectionId": 1,
+  "from": "2026-09-01",
+  "to": "2026-09-30"
+}
+```
+
+Обе даты обязательны (`Y-m-d`). Операции выписки создаются в привязанном кошельке:
+положительные суммы — доходы, отрицательные — расходы (суммы в копейках, знаковые). Повторная
+синхронизация того же периода идемпотентна (дубли пропускаются).
+
+**Ответ `200`:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "status": "ok",
+    "operationsImported": 12,
+    "operationsSkipped": 0,
+    "errors": []
+  }
+}
+```
+
+`status`: `ok` \| `partial` (импортировано, но были ошибки) \| `failed`. **Ошибки:**
+`404` — подключение не найдено; `401` — аутентификация у провайдера не удалась;
+`422` — ошибка валидации / период больше 5 лет / `from > to`.
+
+### POST `/bank/correspondents/sync` — синхронизация справочника контрагентов
+
+**Тело запроса:** `{ "connectionId": 1 }`.
+
+**Ответ `200`:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "status": "ok",
+    "created": 5,
+    "updated": 1,
+    "failed": 0,
+    "errors": []
+  }
+}
+```
+
+**Ошибки:** `404` — подключение не найдено; `401` — аутентификация не удалась.
+
+---
+
+## 11. Counterparty — контрагенты
+
+Справочник контрагентов. Доступ: `GET` — admin, accountant, manager; `POST` (создание) и `PATCH` — только admin.
+
+### GET `/counterparties?search=&role=&limit=&offset=` — список контрагентов
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `search` | string | Подстрока для поиска по `name`/`inn`/`accountNumber` |
+| `role` | string | `customer` — только покупатели, `supplier` — только поставщики |
+| `limit` | int | Максимум записей (по умолчанию 100, не более 1000) |
+| `offset` | int | Смещение (по умолчанию 0) |
+
+**Ответ `200`:** список объектов `Counterparty`.
+
+```
+{ id, externalId, name, inn, kpp, ogrn, accountNumber, bankName, bik,
+  correspondentAccount, syncedAt, isCustomer, isSupplier,
+  creditLimit, paymentTermDays, notes }
+```
+
+### GET `/counterparties/{id}` — контрагент по id
+
+**Ошибки:** `404` — не найден.
+
+### GET `/counterparties/{id}/transactions` — операции контрагента
+
+### GET `/counterparties/{id}/contracts` — договоры контрагента
+
+### GET `/counterparties/{id}/invoices` — счета контрагента
+
+### POST `/counterparties` — создать контрагента
+
+`name` — обязателен (`Length` до 500). Дубль по `name` → `409`. Все остальные поля опциональны:
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `name` | string (required) | Наименование |
+| `inn` / `kpp` / `ogrn` / `bik` / `correspondentAccount` | string | Реквизиты |
+| `accountNumber` | string | Расчётный счёт |
+| `bankName` | string | Банк |
+| `isCustomer` / `isSupplier` | boolean | Роли контрагента |
+| `creditLimit` | integer | Кредитный лимит в копейках |
+| `paymentTermDays` | integer | Срок оплаты в днях |
+| `notes` | string | Заметки |
+
+**Ответ `201`:** `{ id, ... }`.
+
+### PATCH `/counterparties/{id}` — обновить контрагента
+
+Все поля опциональны (проверяются по `array_key_exists`). Пустая строка = очистка значения.
+**Ошибки:** `404` — не найден.
+
+---
+
+## 12. Contract — договоры
+
+Доступ: CRUD — admin и manager; accountant — только просмотр (`GET`).
+
+### GET `/contracts?counterpartyId=&status=&expiringDays=` — список договоров
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `counterpartyId` | integer | Фильтр по контрагенту |
+| `status` | string | `draft`/`active`/`expired`/`terminated` |
+| `expiringDays` | integer | Договоры, срок действия которых истекает в течение N дней |
+
+**Ответ `200`:**
+
+```
+{ id, number, counterpartyId, counterpartyName, signedAt, validFrom, validTo,
+  amount, currency, subject, status, description, createdAt, updatedAt }
+```
+
+### GET `/contracts/{id}` — договор по id
+
+**Ошибки:** `404`.
+
+### POST `/contracts` — создать договор
+
+Поля:
+- `number` (string ≤64, **required**), `counterpartyId` (integer, required), `signedAt` (date `Y-m-d`, required), `subject` (text, required),
+- `validFrom` (date), `validTo` (date, nullable), `amount` (integer в копейках, nullable; `> 0`), `currency` (string 3, default `RUB`), `description` (string, nullable).
+
+Валидация: `validFrom < validTo` (иначе `422`); дубль номера в рамках контрагента → `409` `ContractNumberAlreadyExistsException`.
+
+**Ответ `201`:** `{ id, ... }`.
+
+### PATCH `/contracts/{id}` — обновить договор
+
+Все поля опциональны. `validTo` очищается пустой строкой. **Ошибки:** `404`, `422`.
+
+### DELETE `/contracts/{id}` — удалить договор
+
+**Ошибки:** `404`.
+
+### POST `/contracts/{id}/activate` и `POST /contracts/{id}/terminate` — активировать / расторгнуть
+
+**Ошибки:** `404`; расторжение договора в статусе `draft` → `409` `ContractCannotBeTerminatedException`.
+
+### GET `/contracts/{id}/invoices` — счета по договору
+
+---
+
+## 13. Invoice — счета на оплату (ядро AR/AP)
+
+Доступ: CRUD + оплата — admin и manager; accountant — просмотр, список платежей и остаток.
+
+### GET `/invoices?kind=&status=&counterpartyId=&contractId=&overdue=&from=&to=` — список счетов
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `kind` | string | `receivable` (нам должны) / `payable` (мы должны) |
+| `status` | string | `draft`/`sent`/`partially_paid`/`paid`/`overdue`/`cancelled` |
+| `counterpartyId` | integer | Фильтр по контрагенту |
+| `contractId` | integer | Фильтр по договору |
+| `overdue` | boolean | Сначала пометить просроченные, вернуть только их |
+| `from` / `to` | date | Фильтр по дате выписки |
+
+**Ответ `200`:**
+
+```
+{ id, number, counterpartyId, counterpartyName, contractId, kind, status,
+  issuedAt, dueAt, amount, paidAmount, outstanding, currency, description,
+  createdAt, updatedAt }
+```
+
+### GET `/invoices/{id}` — счёт по id / `DELETE /invoices/{id}` — удалить
+
+**Ошибки:** `404`; удаление счёта с платежами → `409`.
+
+### POST `/invoices` — создать счёт
+
+Поля: `number` (≤64, required, дубль → 409), `kind` (`receivable`/`payable`, required), `counterpartyId` (required), `issuedAt` (date, required), `dueAt` (date, required), `amount` (integer > 0, **required**), `currency` (default `RUB`), `contractId` (nullable), `description` (nullable).
+
+**Ответ `201`.**
+
+### PATCH `/invoices/{id}` — обновить счёт
+
+### POST `/invoices/{id}/send` — выставить счёт (статус `sent`)
+
+### POST `/invoices/{id}/cancel` — отменить (только не оплаченный)
+
+**Ошибки:** отмена оплаченного/уже отменённого → `409`.
+
+### POST `/invoices/{id}/payments` — внести оплату
+
+```
+{ "amount": 50000, "date": "2026-09-23", "walletId": 1 }
+```
+
+Создаёт Transaction (income для `receivable`, expense для `payable`) и связку `invoice_payments`. Пересчитывает `paidAmount` и статус (`partially_paid` / `paid`).
+
+**Ошибки:** превышение остатка → `422` `InvoicePaymentExceedsAmountException`; оплата отменённого/оплаченного счёта → `409`.
+
+### GET `/invoices/{id}/payments` — список платежей
+
+**Ответ `200`:** `{ id, transactionId, amount, paidAt }[]`.
+
+### GET `/invoices/{id}/outstanding` — остаток к оплате
+
+**Ответ `200`:** `{ outstanding: <int> }` (остаток в копейках).
+
+---
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -1128,6 +1519,15 @@ Query-параметры:
 | `budget/*` | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
+| `counterparty/index\|view\|transactions` | ✓ | ✓ | ✓ |
+| `counterparty/create` | ✓ | — | — |
+| `counterparty/contracts`, `counterparty/invoices` | ✓ | ✓ | ✓ |
+| `contract/*` (CRUD, activate/terminate) | ✓ | — | ✓ |
+| `contract/index\|view\|invoices` (просмотр) | ✓ | ✓ | ✓ |
+| `invoice/*` (CRUD, send/cancel, payments) | ✓ | — | ✓ |
+| `invoice/index\|view\|payments-list\|outstanding` (просмотр) | ✓ | ✓ | ✓ |
+| `GET /bank/providers` | ✓ | ✓ | ✓ |
+| прочие `bank/*` (подключения, синхронизация) | ✓ | — | — |
 | `settings/*` | ✓ | — | — |
 | `user/*` (CRUD пользователей: `GET/POST /users`, `GET/PATCH/DELETE /users/{id}`) | ✓ | — | — |
 | `rbac/*` | ✓ | — | — |

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Export\Application\Service;
 
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
@@ -50,6 +51,7 @@ final class ExportService implements ExportServiceInterface
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly SettingsServiceInterface $settingsService,
+        private readonly CounterpartyRepositoryInterface $counterpartyRepository,
     ) {
     }
 
@@ -67,7 +69,7 @@ final class ExportService implements ExportServiceInterface
             $rows[] = [
                 'date' => $transaction->getDate()->format('Y-m-d'),
                 'amount' => $sign * $transaction->getAmount(),
-                'counterparty' => $transaction->getCounterparty(),
+                'counterparty' => $this->counterpartyName($transaction),
                 'purpose' => $transaction->getDescription(),
                 'vatRate' => $transaction->getVatRate(),
             ];
@@ -123,6 +125,16 @@ final class ExportService implements ExportServiceInterface
                 $lines,
             ),
         );
+    }
+
+    private function counterpartyName(Transaction $transaction): ?string
+    {
+        $counterpartyId = $transaction->getCounterpartyId();
+        if ($counterpartyId === null) {
+            return null;
+        }
+
+        return $this->counterpartyRepository->findById($counterpartyId)?->getName();
     }
 
     private function escapeCsv(string $value): string

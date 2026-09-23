@@ -92,6 +92,31 @@ final readonly class RbacCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    public function assignReplacesExistingRole(ApiTester $I): void
+    {
+        $userId = 'rbac-replace-test-user';
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/rbac/roles/manager/assign', ['userId' => $userId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['userId' => $userId, 'roles' => ['manager']],
+        ]);
+
+        $I->sendPOST('/rbac/roles/accountant/assign', ['userId' => $userId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['userId' => $userId, 'roles' => ['accountant']],
+        ]);
+
+        $I->sendPOST('/rbac/roles/accountant/revoke', ['userId' => $userId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['userId' => $userId, 'roles' => []],
+        ]);
+    }
+
     public function assignWithoutUserIdReturnsUnprocessable(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

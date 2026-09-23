@@ -1,0 +1,79 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiRequest, buildQuery } from '../../../shared/api/http-client';
+import { qk } from '../../../shared/api/query-keys';
+import { transactionFromApi, type Transaction } from '../../../entities/transaction';
+import type {
+  Counterparty,
+  CounterpartyListFilters,
+  CreateCounterpartyPayload,
+} from '../../../entities/counterparty';
+
+/** GET /counterparties?search=&limit=&offset= */
+export function useCounterpartiesQuery(filters: CounterpartyListFilters) {
+  return useQuery({
+    queryKey: qk.counterparties(filters),
+    queryFn: () =>
+      apiRequest<Counterparty[]>(
+        `/counterparties${buildQuery({
+          search: filters.search,
+          limit: filters.limit,
+          offset: filters.offset,
+        })}`,
+      ),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** GET /counterparties/{id} */
+export function useCounterpartyQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.counterparty(id ?? 0),
+    queryFn: () => apiRequest<Counterparty>(`/counterparties/${id}`),
+    enabled: id !== null,
+  });
+}
+
+/** GET /counterparties/{id}/transactions */
+export function useCounterpartyTransactionsQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.counterpartyTransactions(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof transactionFromApi>[0][]>(
+        `/counterparties/${id}/transactions`,
+      );
+      return raw.map(transactionFromApi);
+    },
+    enabled: id !== null,
+  });
+}
+
+/** POST /counterparties (новая ручная карточка). */
+export function useCreateCounterpartyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateCounterpartyPayload) =>
+      apiRequest<Counterparty>('/counterparties', { method: 'POST', body: payload }),
+    onSuccess: (counterparty) => {
+      void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(counterparty.id) });
+    },
+  });
+}

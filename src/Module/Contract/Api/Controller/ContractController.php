@@ -1,0 +1,408 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Contract\Api\Controller;
+
+use App\Api\Shared\Presenter\CollectionPresenter;
+use App\Api\Shared\ResponseFactory;
+use App\Module\Contract\Api\Presenter\ContractPresenter;
+use App\Module\Contract\Domain\Enum\ContractStatus;
+use App\Module\Contract\Domain\Exception\ContractCannotBeTerminatedException;
+use App\Module\Contract\Domain\Exception\ContractInvalidPeriodException;
+use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
+use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Invoice\Api\Presenter\InvoicePresenter;
+use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_key_exists;
+use function is_array;
+use function is_scalar;
+use function trim;
+
+final readonly class ContractController
+{
+    public function __construct(
+        private ContractServiceInterface $service,
+        private CounterpartyRepositoryInterface $counterpartyRepository,
+        private InvoiceServiceInterface $invoiceService,
+        private ValidatorInterface $validator,
+        private ResponseFactory $responseFactory,
+    ) {
+    }
+
+    private const STATUS_LIST = ['draft', 'active', 'expired', 'terminated'];
+
+    #[OA\Get(
+        path: '/contracts',
+        summary: 'Список договоров',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['draft', 'active', 'expired', 'terminated'])),
+            new OA\Parameter(name: 'expiringDays', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Договоры, истекающие в N дней'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Список договоров'),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+
+        $counterpartyId = null;
+        if (isset($query['counterpartyId']) && is_scalar($query['counterpartyId']) && trim((string) $query['counterpartyId']) !== '') {
+            $counterpartyId = (int) $query['counterpartyId'];
+            if ($counterpartyId < 1) {
+                return $this->responseFactory->fail('Invalid counterpartyId.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $status = null;
+        if (isset($query['status']) && is_scalar($query['status']) && trim((string) $query['status']) !== '') {
+            $status = (string) $query['status'];
+            if (!in_array($status, self::STATUS_LIST, true)) {
+                return $this->responseFactory->fail('Invalid status.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $expiringDays = null;
+        if (isset($query['expiringDays']) && is_scalar($query['expiringDays']) && trim((string) $query['expiringDays']) !== '') {
+            $expiringDays = (int) $query['expiringDays'];
+            if ($expiringDays < 1 || $expiringDays > 3650) {
+                return $this->responseFactory->fail('Invalid expiringDays.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $contracts = $this->service->findAll($counterpartyId, $status, $expiringDays);
+
+        return $this->responseFactory->success(
+            $contracts,
+            new CollectionPresenter(new ContractPresenter($this->counterpartyRepository)),
+        );
+    }
+
+    #[OA\Post(
+        path: '/contracts',
+        summary: 'Создать договор',
+        tags: ['Contract'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['number', 'counterpartyId', 'signedAt', 'validFrom', 'subject'],
+                properties: [
+                    new OA\Property(property: 'number', type: 'string', maxLength: 64),
+                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'signedAt', type: 'string', format: 'date'),
+                    new OA\Property(property: 'validFrom', type: 'string', format: 'date'),
+                    new OA\Property(property: 'validTo', type: 'string', format: 'date', nullable: true),
+                    new OA\Property(property: 'amount', type: 'integer', nullable: true, minimum: 1, description: 'Копейки'),
+                    new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
+                    new OA\Property(property: 'subject', type: 'string'),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Договор создан'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Дубликат номера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        try {
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+
+        $check = $this->validator->validate($data, [
+            'number' => [new Required(), new StringValue(), new Length(max: 64)],
+            'counterpartyId' => [new Required(), new Integer(min: 1)],
+            'signedAt' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'validFrom' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'validTo' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'amount' => [new Integer(min: 1, skipOnEmpty: true)],
+            'currency' => [new StringValue(skipOnEmpty: true), new Length(max: 3, skipOnEmpty: true)],
+            'subject' => [new Required(), new StringValue()],
+            'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
+        ]);
+        if (!$check->isValid()) {
+            return $this->responseFactory->failValidation($check);
+        }
+
+        $counterpartyId = (int) $data['counterpartyId'];
+        if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        $contract = $this->service->create(
+            (string) $data['number'],
+            $counterpartyId,
+            new \DateTimeImmutable((string) $data['signedAt']),
+            new \DateTimeImmutable((string) $data['validFrom']),
+            isset($data['validTo']) && $data['validTo'] !== null && $data['validTo'] !== ''
+                ? new \DateTimeImmutable((string) $data['validTo'])
+                : null,
+            isset($data['amount']) && $data['amount'] !== '' ? (int) $data['amount'] : null,
+            isset($data['currency']) ? (string) $data['currency'] : 'RUB',
+            (string) $data['subject'],
+            isset($data['description']) ? (string) $data['description'] : null,
+        );
+
+        return $this->responseFactory
+            ->success($contract, new ContractPresenter($this->counterpartyRepository))
+            ->withStatus(Status::CREATED);
+    } catch (ContractInvalidPeriodException $e) {
+        return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+    } catch (ContractNumberAlreadyExistsException $e) {
+        return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+    }
+    }
+
+    #[OA\Get(
+        path: '/contracts/{id}',
+        summary: 'Детали договора',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Договор найден'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function view(#[RouteArgument] int $id): ResponseInterface
+    {
+        $contract = $this->service->findById($id);
+
+        if ($contract === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Patch(
+        path: '/contracts/{id}',
+        summary: 'Обновить договор',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'number', type: 'string', maxLength: 64),
+                    new OA\Property(property: 'signedAt', type: 'string', format: 'date'),
+                    new OA\Property(property: 'validFrom', type: 'string', format: 'date'),
+                    new OA\Property(property: 'validTo', type: 'string', format: 'date', nullable: true),
+                    new OA\Property(property: 'amount', type: 'integer', nullable: true, minimum: 1),
+                    new OA\Property(property: 'currency', type: 'string', maxLength: 3),
+                    new OA\Property(property: 'subject', type: 'string'),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Договор обновлён'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $contract = $this->service->findById($id);
+
+        if ($contract === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+
+        if ($data === []) {
+            return $this->responseFactory->fail(
+                'Request body must contain at least one field.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $rules = [];
+        if (array_key_exists('number', $data)) {
+            $rules['number'] = [new Required(), new StringValue(), new Length(max: 64)];
+        }
+        foreach (['signedAt', 'validFrom', 'validTo'] as $dateField) {
+            if (array_key_exists($dateField, $data)) {
+                $rules[$dateField] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+            }
+        }
+        if (array_key_exists('amount', $data)) {
+            $rules['amount'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+        if (array_key_exists('currency', $data)) {
+            $rules['currency'] = [new StringValue(), new Length(max: 3)];
+        }
+        if (array_key_exists('subject', $data)) {
+            $rules['subject'] = [new Required(), new StringValue()];
+        }
+        if (array_key_exists('description', $data)) {
+            $rules['description'] = [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)];
+        }
+
+        $result = $this->validator->validate($data, $rules);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $updated = $this->service->update($id, $data);
+
+        return $this->responseFactory->success($updated, new ContractPresenter($this->counterpartyRepository));
+        } catch (ContractInvalidPeriodException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (ContractNumberAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+    }
+
+    #[OA\Post(
+        path: '/contracts/{id}/activate',
+        summary: 'Активировать договор',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Договор активирован'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Невозможно активировать', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function activate(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        try {
+            $contract = $this->service->activate($id);
+        } catch (ContractCannotBeTerminatedException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Post(
+        path: '/contracts/{id}/terminate',
+        summary: 'Расторгнуть договор',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Договор расторгнут'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Невозможно расторгнуть', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function terminate(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        try {
+            $contract = $this->service->terminate($id);
+        } catch (ContractCannotBeTerminatedException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+    }
+
+    #[OA\Get(
+        path: '/contracts/{id}/invoices',
+        summary: 'Счета по договору',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счета договора'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function invoices(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        return $this->responseFactory->success(
+            $this->invoiceService->findByContract($id),
+            new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
+        );
+    }
+
+    #[OA\Delete(
+        path: '/contracts/{id}',
+        summary: 'Удалить договор',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Договор удалён'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        $this->service->delete($id);
+
+        return $this->responseFactory->success(['deleted' => true]);
+    }
+}

@@ -24,6 +24,40 @@
 - Колонка `transaction.sber_correspondent_id` (nullable).
 - Sber-заглушка и конфиги для функциональных тестов (`runtime/sber-stub.json`,
   подмена DI в `APP_ENV=test`).
+- Модуль `Bank` (заменил Sber-модуль): подключения к банкам
+  (`GET|POST /bank/connections`, `PATCH|DELETE /bank/connections/{id}`),
+  проверка подключения `POST /bank/connections/{id}/test`, синхронизация
+  выписок `POST /bank/statements/sync` и контрагентов
+  `POST /bank/correspondents/sync` (с dry-run), справочник провайдеров
+  `GET /bank/providers`. Учётные данные провайдеров хранятся зашифрованными
+  (sodium secretbox, master key из `BANK_CREDENTIALS_MASTER_KEY`). См. этап 27.
+- Расширение справочника контрагентов (`Counterparty`): флаги
+  `isCustomer`/`isSupplier`, кредитный лимит, срок оплаты, примечания;
+  `POST/PATCH /counterparties` принимают новые поля, `GET /counterparties?role=`
+  фильтрует по флагам (этап A1).
+- Модуль `Contract` (этап A2): реестр договоров — CRUD
+  (`GET|POST /contracts`, `GET|PATCH|DELETE /contracts/{id}`), статусы
+  draft/active/expired/terminated, активация/расторжение
+  (`POST /contracts/{id}/activate|terminate`), список счетов по договору
+  (`GET /contracts/{id}/invoices`), договоры контрагента
+  (`GET /counterparties/{id}/contracts`), фильтры `counterpartyId`/`status`/`expiringDays`.
+- Модуль `Invoice` (этап A3): счета на оплату — CRUD
+  (`GET|POST /invoices`, `GET|PATCH|DELETE /invoices/{id}`), kind
+  receivable/payable, статусы draft/sent/partially_paid/paid/overdue/cancelled,
+  отправка/отмена (`POST /invoices/{id}/send|cancel`), оплата частями
+  (`POST /invoices/{id}/payments` — создаёт Transaction и связку
+  `invoice_payments`), список платежей и остаток (`GET /invoices/{id}/payments|outstanding`),
+  счета контрагента и договора (`GET /counterparties/{id}/invoices`,
+  `GET /contracts/{id}/invoices`), фильтры `kind`/`status`/`counterpartyId`/`contractId`/`overdue`/`from`/`to`.
+- Отчёты AR/AP (этап A4): `GET /reports/receivables?asOf=`,
+  `GET /reports/payables?asOf=`, `GET /reports/aging?asOf=&kind=receivable|payable`
+  — итоговая задолженность по контрагентам с бакетами просрочки
+  (d0_30/d31_60/d61_90/d90plus).
+- Фронтенд (этап A5): разделы `#/contracts`, `#/invoices`, вкладки
+  «Дебиторка»/«Кредиторка» в отчётах (`#/reports/receivables|payables`),
+  вкладки «Договоры»/«Счета»/«Задолженность» в карточке контрагента,
+  модалки `contract-form-modal`/`invoice-form-modal`/`invoice-payment-modal`,
+  виджет «Дебиторка/кредиторка» на дашборде.
 
 ### Изменено
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
@@ -34,8 +68,27 @@
   успевает забиндить порт 8080 (падал весь Api-сьют на медленных машинах/CI).
 - Права RBAC: роль `accountant` получила доступ к Sber-контрагентам
   (`sber/correspondents`, `sber/correspondents/view`).
+- Права RBAC (этап A2/A3): роли `manager` добавлены префиксы `contract/*`,
+  `invoice/*`; роль `accountant` — точечный доступ к просмотру договоров,
+  счетов, контрагентов и их договоров/счетов; `counterparty/create` — только
+  admin. После рефакторинга маршрутов выполнен `admin:sync`.
+- Тесты: полный Api-сьют доведён до **201 tests, 1114 assertions OK**
+  (добавлены `ContractCest` 16, `InvoiceCest` 31, расширены `ReportCest` 11,
+  `CounterpartyCest` 11; BankCest — 37 tests / 232 assertions).
 
 ### Исправлено
+- `POST /rbac/roles/{name}/assign` назначал роль, не снимая прежних
+  (пользователь копил роли). Теперь assign ставит роль **единственной**:
+  `RbacService::assignRole` снимает все прочие назначения перед присваиванием;
+  `UserManagementService::replaceRoles` упрощён до делегирования. Модель
+  системы — «одна роль на пользователя» (см. этап 21).
+- Правки по аудиту модуля Bank: транзакционная обёртка импорта выписки,
+  токен доступа передаётся в fetch-методы провайдера, пустой шифрованный
+  payload декриптится в пустой массив, учётные данные при PATCH не затираются
+  пустыми значениями и валидируются с учётом уже сохранённых, граница периода
+  синхронизации — 5 лет (не календарный год), повтор 5xx/429 в HTTP-клиенте,
+  изоляция сбоев по подключениям в `syncAllActive`, `WalletNotFoundException`
+  при создании подключения → 404, проверка подключения через live-запрос.
 - `make test` / `make codecept` падали с `unknown shorthand flag: 'e'`:
   флаги `-e APP_ENV/APP_DEBUG/APP_C3` передавались в `docker compose`, а не в
   `docker compose run` (см. «Изменено» — фикс гонки RunProcess).

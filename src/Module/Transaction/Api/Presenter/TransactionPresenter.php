@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 
 /**
@@ -30,6 +31,11 @@ use App\Module\Transaction\Domain\Entity\Transaction;
  */
 final readonly class TransactionPresenter implements PresenterInterface
 {
+    public function __construct(
+        private CounterpartyRepositoryInterface $counterpartyRepository,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Transaction) {
@@ -37,6 +43,10 @@ final readonly class TransactionPresenter implements PresenterInterface
         }
 
         $category = $value->getCategory();
+        $counterpartyId = $value->getCounterpartyId();
+        $counterparty = $counterpartyId === null
+            ? null
+            : $this->counterpartyRepository->findById($counterpartyId);
 
         return [
             'id' => $value->getId(),
@@ -49,7 +59,8 @@ final readonly class TransactionPresenter implements PresenterInterface
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),
             'description' => $value->getDescription(),
-            'counterparty' => $value->getCounterparty(),
+            'counterpartyId' => $value->getCounterpartyId(),
+            'counterpartyName' => $counterparty?->getName(),
             'vatRate' => $value->getVatRate(),
             'transferGroupId' => $value->getTransferGroupId(),
         ];

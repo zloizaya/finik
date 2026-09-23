@@ -32,7 +32,10 @@ export type SectionKey =
   | 'export'
   | 'settings'
   | 'rbac'
-  | 'users';
+  | 'users'
+  | 'counterparties'
+  | 'contracts'
+  | 'invoices';
 
 export type Grants = Record<SectionKey, boolean | undefined>;
 
@@ -59,6 +62,9 @@ const emptyGrants: Grants = {
   settings: undefined,
   rbac: undefined,
   users: undefined,
+  counterparties: undefined,
+  contracts: undefined,
+  invoices: undefined,
 };
 
 export function readStoredToken(): string | null {

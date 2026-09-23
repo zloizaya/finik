@@ -60,8 +60,7 @@ interface TransactionServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
-        ?int $sberCorrespondentId = null,
+        ?int $counterpartyId = null,
     ): Transaction;
 
     public function createExpense(
@@ -71,8 +70,7 @@ interface TransactionServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
-        ?int $sberCorrespondentId = null,
+        ?int $counterpartyId = null,
     ): Transaction;
 
     /**
@@ -97,7 +95,6 @@ interface TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
-        ?string $counterparty = null,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;

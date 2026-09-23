@@ -26,5 +26,10 @@
         <directory name="src/Module" />
       </errorLevel>
     </ClassMustBeFinal>
+    <PropertyNotSetInConstructor errorLevel="suppress">
+      <errorLevel type="suppress">
+        <directory name="src/Module" />
+      </errorLevel>
+    </PropertyNotSetInConstructor>
   </issueHandlers>
 </psalm>

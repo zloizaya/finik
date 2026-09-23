@@ -5,6 +5,10 @@
   min-width: 0;
 }
 
+.tabs {
+  margin-bottom: 8px;
+}
+
 .tableCard {
   padding: 0;
   overflow: auto;

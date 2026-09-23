@@ -24,6 +24,8 @@ namespace App\Console;
 
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -31,12 +33,13 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
     name: 'db:seed',
-    description: 'Seed default categories',
+    description: 'Seed default categories and counterparties',
 )]
 final class SeedCommand extends Command
 {
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
+        private readonly CounterpartyRepositoryInterface $counterpartyRepository,
     ) {
         parent::__construct();
     }
@@ -75,6 +78,45 @@ final class SeedCommand extends Command
 
         $output->writeln(\sprintf('Seed categories: %d created', $created));
 
+        $counterpartyCreated = $this->seedCounterparties();
+
+        $output->writeln(\sprintf('Seed counterparties: %d created', $counterpartyCreated));
+
         return Command::SUCCESS;
+    }
+
+    private function seedCounterparties(): int
+    {
+        $counterparties = [
+            ['name' => 'ООО Ромашка', 'inn' => '7701234567', 'accountNumber' => '40702810100000000001', 'bankName' => 'ПАО Сбербанк', 'bik' => '044525225'],
+            ['name' => 'ИП Иванов Иван Иванович', 'inn' => '775123456789'],
+            ['name' => 'ПАО Газпром', 'inn' => '7736050003'],
+            ['name' => 'ООО ТехноСнаб', 'inn' => '5003123456', 'accountNumber' => '40702810300000000002', 'bankName' => 'АО Альфа-Банк', 'bik' => '044525593'],
+            ['name' => 'АО СтройМатериалы', 'inn' => '5006123456'],
+        ];
+
+        $created = 0;
+
+        foreach ($counterparties as $item) {
+            if ($this->counterpartyRepository->findByInn($item['inn']) !== null) {
+                continue;
+            }
+
+            $this->counterpartyRepository->save(
+                new Counterparty(
+                    null,
+                    $item['name'],
+                    $item['inn'],
+                    null,
+                    null,
+                    $item['accountNumber'] ?? null,
+                    $item['bankName'] ?? null,
+                    $item['bik'] ?? null,
+                ),
+            );
+            $created++;
+        }
+
+        return $created;
     }
 }

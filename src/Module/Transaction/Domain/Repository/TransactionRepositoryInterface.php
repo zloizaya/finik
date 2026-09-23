@@ -83,6 +83,20 @@ interface TransactionRepositoryInterface
      */
     public function findByTransferGroup(int $transferGroupId): array;
 
+    /**
+     * Транзакции, связанные с контрагентом из справочника Sber.
+     *
+     * @return list<Transaction>
+     */
+    public function findByCounterparty(int $counterpartyId): array;
+
+    /**
+     * Транзакции, привязанные к счёту (через invoice_payments).
+     *
+     * @return list<Transaction>
+     */
+    public function findByInvoice(int $invoiceId): array;
+
     public function save(Transaction $transaction): void;
 
     public function delete(Transaction $transaction): void;

@@ -21,9 +21,11 @@ declare(strict_types=1);
  */
 
 use App\Console;
-use App\Module\SberCorrespondent\Console\SberCorrespondentClearCommand;
-use App\Module\SberCorrespondent\Console\SberCorrespondentSyncCommand;
-use App\Module\SberStatement\Console\SberStatementSyncCommand;
+use App\Module\Bank\Console\BankConnectionsListCommand;
+use App\Module\Bank\Console\BankCorrespondentSyncCommand;
+use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
+use App\Module\Bank\Console\BankStatementSyncCommand;
+use App\Module\Counterparty\Console\CounterpartyClearCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -31,7 +33,9 @@ return [
     'admin:sync' => Console\AdminSyncCommand::class,
     'user:create' => Console\UserCreateCommand::class,
     'user:seed' => Console\UserSeedCommand::class,
-    'sber:sync' => SberStatementSyncCommand::class,
-    'sber:correspondents:sync' => SberCorrespondentSyncCommand::class,
-    'sber:correspondents:clear' => SberCorrespondentClearCommand::class,
+    'bank:credentials:generate-key' => BankCredentialsGenerateKeyCommand::class,
+    'bank:connections:list' => BankConnectionsListCommand::class,
+    'bank:statement:sync' => BankStatementSyncCommand::class,
+    'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
+    'counterparty:clear' => CounterpartyClearCommand::class,
 ];

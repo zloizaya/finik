@@ -1,0 +1,36 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-5);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-4);
+}
+
+.credentials {
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+}
+
+.credentialsTitle {
+  font-weight: var(--g-font-weight-semi-bold, 500);
+  color: var(--g-color-text-primary);
+}
+
+.credentialsHint {
+  font-size: var(--g-text-body-1-font-size, 13px);
+  color: var(--g-color-text-secondary);
+}
+
+.fieldLabel {
+  margin-bottom: var(--g-spacing-2);
+  font-size: var(--g-text-body-2-font-size, 13px);
+  color: var(--g-color-text-secondary);
+}

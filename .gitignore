@@ -34,3 +34,5 @@ docker/prod/override.env
 # Local agent/developer instructions (project-specific, not committed)
 AGENTS.md
 frontend/worklog.md
+TZ.md
+AUDIT.md

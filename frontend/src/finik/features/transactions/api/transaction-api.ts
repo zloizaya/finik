@@ -56,7 +56,7 @@ export interface CreateTransactionPayload {
   date: string;
   categoryId?: number | null;
   description?: string | null;
-  counterparty?: string | null;
+  counterpartyId?: number | null;
   vatRate?: number | null;
 }
 
@@ -94,11 +94,13 @@ export interface UpdateTransactionPayload {
   amount?: number;
   date?: string;
   description?: string | null;
-  counterparty?: string | null;
   vatRate?: number | null;
 }
 
-/** PATCH /transactions/{id} — incomes/expenses only (409 for transfers). */
+/**
+ * PATCH /transactions/{id} — incomes/expenses only (409 for transfers).
+ * Контрагент задаётся при создании и в PATCH не редактируется (как кошелёк/категория).
+ */
 export function useUpdateTransactionMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -137,4 +139,6 @@ function invalidateTransactionData(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });
   void queryClient.invalidateQueries({ queryKey: ['budget-usage'] });
   void queryClient.invalidateQueries({ queryKey: qk.reports });
+  void queryClient.invalidateQueries({ queryKey: ['counterparty-transactions'] });
+  void queryClient.invalidateQueries({ queryKey: ['counterparty'] });
 }

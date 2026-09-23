@@ -42,6 +42,7 @@ import {
 } from '../api/transaction-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useCategoriesQuery } from '../../categories/api/category-api';
+import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import styles from './transaction-form-modal.module.css';
 
 const MAX_TEXT_LENGTH = 500;
@@ -57,7 +58,7 @@ const transactionSchema = z.object({
   date: z.string().min(1, 'Укажите дату'),
   categoryId: z.string(),
   description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
-  counterparty: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
+  counterpartyId: z.string(),
   vatRate: z
     .number()
     .int('Ставка НДС — целое число')
@@ -100,9 +101,9 @@ export interface TransactionFormModalProps {
 
 /**
  * Create/edit income or expense dialog.
- * Create: POST /transactions (wallet + category are editable).
- * Edit: PATCH /transactions/{id} — only amount/date/description/counterparty/vatRate
- * (wallet is fixed by the API, category is changed via a dedicated dialog).
+ * Create: POST /transactions (wallet + category + counterparty are editable).
+ * Edit: PATCH /transactions/{id} — only amount/date/description/vatRate
+ * (wallet/counterparty are fixed by the API, category is changed via a dedicated dialog).
  */
 export function TransactionFormModal({
   open,
@@ -115,6 +116,7 @@ export function TransactionFormModal({
 
   const walletsQuery = useWalletsQuery();
   const categoriesQuery = useCategoriesQuery(type);
+  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
 
@@ -126,7 +128,7 @@ export function TransactionFormModal({
       date: today(),
       categoryId: '',
       description: '',
-      counterparty: '',
+      counterpartyId: '',
       vatRate: null,
     },
   });
@@ -140,7 +142,8 @@ export function TransactionFormModal({
         date: transaction.date,
         categoryId: transaction.categoryId === null ? '' : String(transaction.categoryId),
         description: transaction.description ?? '',
-        counterparty: transaction.counterparty ?? '',
+        counterpartyId:
+          transaction.counterpartyId === null ? '' : String(transaction.counterpartyId),
         vatRate: transaction.vatRate,
       });
     } else {
@@ -150,7 +153,7 @@ export function TransactionFormModal({
         date: today(),
         categoryId: '',
         description: '',
-        counterparty: '',
+        counterpartyId: '',
         vatRate: null,
       });
     }
@@ -173,6 +176,17 @@ export function TransactionFormModal({
     [categoriesQuery.data],
   );
 
+  const counterpartyOptions = useMemo(
+    () => [
+      { value: '', content: 'Без контрагента' },
+      ...(counterpartiesQuery.data ?? []).map((counterparty) => ({
+        value: String(counterparty.id),
+        content: counterparty.name,
+      })),
+    ],
+    [counterpartiesQuery.data],
+  );
+
   const submit = form.handleSubmit(async (values) => {
     const parsed = parseRublesInput(values.amount);
     if (parsed === null) {
@@ -182,7 +196,6 @@ export function TransactionFormModal({
     // parseRublesInput already returns integer kopecks — no further conversion
     const amount = asKopecks(parsed);
     const description = values.description.trim();
-    const counterparty = values.counterparty.trim();
 
     try {
       if (isEdit && transaction) {
@@ -190,7 +203,6 @@ export function TransactionFormModal({
           amount,
           date: values.date,
           description: description === '' ? null : description,
-          counterparty: counterparty === '' ? null : counterparty,
           vatRate: values.vatRate,
         };
         await updateMutation.mutateAsync({ id: transaction.id, payload });
@@ -203,7 +215,8 @@ export function TransactionFormModal({
           date: values.date,
           categoryId: values.categoryId === '' ? null : Number(values.categoryId),
           description: description === '' ? null : description,
-          counterparty: counterparty === '' ? null : counterparty,
+          counterpartyId:
+            values.counterpartyId === '' ? null : Number(values.counterpartyId),
           vatRate: values.vatRate,
         };
         await createMutation.mutateAsync(payload);
@@ -318,8 +331,8 @@ export function TransactionFormModal({
 
             {isEdit ? (
               <Text variant="caption-1" color="secondary">
-                Кошелёк задаётся при создании, категория меняется через действие «Сменить
-                категорию».
+                Кошелёк и контрагент задаются при создании, категория меняется через действие
+                «Сменить категорию».
               </Text>
             ) : null}
 
@@ -334,16 +347,28 @@ export function TransactionFormModal({
               qa="transaction-description-input"
             />
 
-            <TextInput
+            <Select
               label="Контрагент"
-              placeholder="ООО «Кафе»"
-              controlProps={{ maxLength: MAX_TEXT_LENGTH }}
-              value={form.watch('counterparty')}
-              onUpdate={(value) => form.setValue('counterparty', value)}
-              validationState={form.formState.errors.counterparty ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.counterparty?.message}
-              qa="transaction-counterparty-input"
+              placeholder="Без контрагента"
+              value={form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]}
+              options={counterpartyOptions}
+              loading={counterpartiesQuery.isLoading}
+              filterable
+              disabled={isEdit}
+              onUpdate={(value) => {
+                const next = value[0] ?? '';
+                form.setValue('counterpartyId', next);
+              }}
+              validationState={form.formState.errors.counterpartyId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.counterpartyId?.message}
+              width="max"
+              qa="transaction-counterparty-select"
             />
+            {!isEdit ? (
+              <Text variant="caption-1" color="secondary">
+                Без подходящей карточки в справочнике — создайте контрагента на странице «Контрагенты».
+              </Text>
+            ) : null}
 
             <NumberInput
               label="Ставка НДС, %"

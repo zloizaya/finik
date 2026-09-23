@@ -23,14 +23,19 @@ declare(strict_types=1);
 use App\Api;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Bank\Api\Controller\BankConnectionController;
+use App\Module\Bank\Api\Controller\BankCorrespondentController;
+use App\Module\Bank\Api\Controller\BankProviderController;
+use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
-use App\Module\SberCorrespondent\Api\Controller\SberCorrespondentController;
-use App\Module\SberStatement\Api\Controller\SberStatementController;
+use App\Module\Invoice\Api\Controller\InvoiceController;
+use App\Module\Counterparty\Api\Controller\CounterpartyController;
+use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Wallet\Api\Controller\WalletController;
@@ -177,6 +182,15 @@ return [
     Route::get('/reports/balance-sheet')
         ->action([ReportController::class, 'balanceSheet'])
         ->name('report/balance-sheet'),
+    Route::get('/reports/receivables')
+        ->action([ReportController::class, 'receivables'])
+        ->name('report/receivables'),
+    Route::get('/reports/payables')
+        ->action([ReportController::class, 'payables'])
+        ->name('report/payables'),
+    Route::get('/reports/aging')
+        ->action([ReportController::class, 'aging'])
+        ->name('report/aging'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])
@@ -223,27 +237,112 @@ return [
         ->action([RbacPermissionController::class, 'sync'])
         ->name('rbac/sync'),
 
-    Route::post('/sber/sync')
-        ->action([SberStatementController::class, 'sync'])
-        ->name('sber/sync'),
-    Route::get('/sber/accounts')
-        ->action([SberStatementController::class, 'accountsIndex'])
-        ->name('sber/accounts'),
-    Route::post('/sber/accounts')
-        ->action([SberStatementController::class, 'accountCreate'])
-        ->name('sber/accounts/create'),
-    Route::delete('/sber/accounts/{id}')
-        ->action([SberStatementController::class, 'accountDelete'])
-        ->name('sber/accounts/delete'),
-    Route::post('/sber/correspondents/sync')
-        ->action([SberCorrespondentController::class, 'sync'])
-        ->name('sber/correspondents/sync'),
-    Route::get('/sber/correspondents')
-        ->action([SberCorrespondentController::class, 'index'])
-        ->name('sber/correspondents'),
-    Route::get('/sber/correspondents/{id}')
-        ->action([SberCorrespondentController::class, 'view'])
-        ->name('sber/correspondents/view'),
+    Route::get('/bank/providers')
+        ->action([BankProviderController::class, 'index'])
+        ->name('bank/providers/index'),
+    Route::get('/bank/connections')
+        ->action([BankConnectionController::class, 'index'])
+        ->name('bank/connections/index'),
+    Route::post('/bank/connections')
+        ->action([BankConnectionController::class, 'create'])
+        ->name('bank/connections/create'),
+    Route::get('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'view'])
+        ->name('bank/connections/view'),
+    Route::patch('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'update'])
+        ->name('bank/connections/update'),
+    Route::delete('/bank/connections/{id}')
+        ->action([BankConnectionController::class, 'delete'])
+        ->name('bank/connections/delete'),
+    Route::post('/bank/connections/{id}/test')
+        ->action([BankConnectionController::class, 'test'])
+        ->name('bank/connections/test'),
+    Route::post('/bank/statements/sync')
+        ->action([BankStatementController::class, 'sync'])
+        ->name('bank/statements/sync'),
+    Route::post('/bank/correspondents/sync')
+        ->action([BankCorrespondentController::class, 'sync'])
+        ->name('bank/correspondents/sync'),
+
+    Route::get('/counterparties')
+        ->action([CounterpartyController::class, 'index'])
+        ->name('counterparty/index'),
+    Route::post('/counterparties')
+        ->action([CounterpartyController::class, 'create'])
+        ->name('counterparty/create'),
+    Route::get('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'view'])
+        ->name('counterparty/view'),
+    Route::patch('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'update'])
+        ->name('counterparty/update'),
+    Route::get('/counterparties/{id}/transactions')
+        ->action([CounterpartyController::class, 'transactions'])
+        ->name('counterparty/transactions'),
+    Route::get('/counterparties/{id}/contracts')
+        ->action([CounterpartyController::class, 'contracts'])
+        ->name('counterparty/contracts'),
+
+    Route::get('/contracts')
+        ->action([ContractController::class, 'index'])
+        ->name('contract/index'),
+    Route::post('/contracts')
+        ->action([ContractController::class, 'create'])
+        ->name('contract/create'),
+    Route::get('/contracts/{id}')
+        ->action([ContractController::class, 'view'])
+        ->name('contract/view'),
+    Route::patch('/contracts/{id}')
+        ->action([ContractController::class, 'update'])
+        ->name('contract/update'),
+    Route::delete('/contracts/{id}')
+        ->action([ContractController::class, 'delete'])
+        ->name('contract/delete'),
+    Route::post('/contracts/{id}/activate')
+        ->action([ContractController::class, 'activate'])
+        ->name('contract/activate'),
+    Route::post('/contracts/{id}/terminate')
+        ->action([ContractController::class, 'terminate'])
+        ->name('contract/terminate'),
+    Route::get('/contracts/{id}/invoices')
+        ->action([ContractController::class, 'invoices'])
+        ->name('contract/invoices'),
+
+    Route::get('/counterparties/{id}/invoices')
+        ->action([CounterpartyController::class, 'invoices'])
+        ->name('counterparty/invoices'),
+
+    Route::get('/invoices')
+        ->action([InvoiceController::class, 'index'])
+        ->name('invoice/index'),
+    Route::post('/invoices')
+        ->action([InvoiceController::class, 'create'])
+        ->name('invoice/create'),
+    Route::get('/invoices/{id}')
+        ->action([InvoiceController::class, 'view'])
+        ->name('invoice/view'),
+    Route::patch('/invoices/{id}')
+        ->action([InvoiceController::class, 'update'])
+        ->name('invoice/update'),
+    Route::delete('/invoices/{id}')
+        ->action([InvoiceController::class, 'delete'])
+        ->name('invoice/delete'),
+    Route::post('/invoices/{id}/send')
+        ->action([InvoiceController::class, 'send'])
+        ->name('invoice/send'),
+    Route::post('/invoices/{id}/cancel')
+        ->action([InvoiceController::class, 'cancel'])
+        ->name('invoice/cancel'),
+    Route::post('/invoices/{id}/payments')
+        ->action([InvoiceController::class, 'payments'])
+        ->name('invoice/payments'),
+    Route::get('/invoices/{id}/payments')
+        ->action([InvoiceController::class, 'paymentsList'])
+        ->name('invoice/payments-list'),
+    Route::get('/invoices/{id}/outstanding')
+        ->action([InvoiceController::class, 'outstanding'])
+        ->name('invoice/outstanding'),
 
     Group::create(
         '/swagger',

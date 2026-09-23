@@ -40,6 +40,18 @@ export const qk = {
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
   cashFlow: (from: string, to: string) => ['report', 'cash-flow', from, to] as const,
   balanceSheet: (asOf: string) => ['report', 'balance-sheet', asOf] as const,
+  receivables: (asOf: string) => ['report', 'receivables', asOf] as const,
+  payables: (asOf: string) => ['report', 'payables', asOf] as const,
+
+  contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null }) =>
+    ['contracts', filters] as const,
+  contract: (id: number) => ['contract', id] as const,
+  contractInvoices: (id: number) => ['contract-invoices', id] as const,
+
+  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; overdue?: boolean }) =>
+    ['invoices', filters] as const,
+  invoice: (id: number) => ['invoice', id] as const,
+  invoicePayments: (id: number) => ['invoice-payments', id] as const,
 
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
@@ -50,4 +62,13 @@ export const qk = {
 
   users: ['users'] as const,
   user: (id: string) => ['user', id] as const,
+
+  counterparties: (filters: { search: string; limit: number; offset: number }) =>
+    ['counterparties', filters] as const,
+  counterparty: (id: number) => ['counterparty', id] as const,
+  counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
+
+  bankProviders: ['bank', 'providers'] as const,
+  bankConnections: ['bank', 'connections'] as const,
+  bankConnection: (id: number) => ['bank', 'connection', id] as const,
 };

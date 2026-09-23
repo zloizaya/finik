@@ -39,6 +39,12 @@ import { SettingsPage } from '../pages/settings/settings-page';
 import { RbacPage } from '../pages/rbac/rbac-page';
 import { UsersPage } from '../pages/users/users-page';
 import { ProfilePage } from '../pages/profile/profile-page';
+import { CounterpartiesPage } from '../pages/counterparties/counterparties-page';
+import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
+import { ContractsPage } from '../pages/contracts/contracts-page';
+import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
+import { InvoicesPage } from '../pages/invoices/invoices-page';
+import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -52,10 +58,18 @@ const ROUTE_SECTION: Record<
   transactions: 'transactions',
   budgets: 'budgets',
   reports: 'reports',
+  receivables: 'reports',
+  payables: 'reports',
   export: 'export',
   settings: 'settings',
   rbac: 'rbac',
   users: 'users',
+  counterparties: 'counterparties',
+  counterparty: 'counterparties',
+  contracts: 'contracts',
+  contract: 'contracts',
+  invoices: 'invoices',
+  invoice: 'invoices',
 };
 
 const ROUTE_PAGE: Record<
@@ -67,11 +81,19 @@ const ROUTE_PAGE: Record<
   categories: () => <CategoriesPage />,
   transactions: () => <TransactionsPage />,
   budgets: () => <BudgetsPage />,
-  reports: () => <ReportsPage />,
+  reports: () => <ReportsPage key="reports" />,
+  receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,
+  payables: () => <ReportsPage key="payables" initialTab="payables" />,
   export: () => <ExportPage />,
   settings: () => <SettingsPage />,
   rbac: () => <RbacPage />,
   users: () => <UsersPage />,
+  counterparties: () => <CounterpartiesPage />,
+  counterparty: () => <CounterpartyDetailPage />,
+  contracts: () => <ContractsPage />,
+  contract: () => <ContractDetailPage />,
+  invoices: () => <InvoicesPage />,
+  invoice: () => <InvoiceDetailPage />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

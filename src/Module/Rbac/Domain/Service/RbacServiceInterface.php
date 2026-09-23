@@ -127,7 +127,7 @@ interface RbacServiceInterface
     public function deleteRole(string $name): void;
 
     /**
-     * Назначить роль пользователю.
+     * Назначить роль пользователю (единственную: старые роли снимаются).
      */
     public function assignRole(string $roleName, string $userId): void;
 

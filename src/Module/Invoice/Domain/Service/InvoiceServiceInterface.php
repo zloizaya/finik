@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Invoice\Domain\Service;
+
+use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Entity\InvoicePayment;
+use DateTimeImmutable;
+
+interface InvoiceServiceInterface
+{
+    public function findById(int $id): ?Invoice;
+
+    /**
+     * @return list<Invoice>
+     */
+    public function findAll(
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        bool $overdue = false,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+    ): array;
+
+    /**
+     * @return list<Invoice>
+     */
+    public function findByCounterparty(int $counterpartyId): array;
+
+    /**
+     * @return list<Invoice>
+     */
+    public function findByContract(int $contractId): array;
+
+    public function create(
+        string $number,
+        int $counterpartyId,
+        string $kind,
+        DateTimeImmutable $issuedAt,
+        int $amount,
+        ?DateTimeImmutable $dueAt = null,
+        ?int $contractId = null,
+        string $currency = 'RUB',
+        ?string $description = null,
+    ): Invoice;
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    public function update(int $id, array $fields): Invoice;
+
+    public function send(int $id): Invoice;
+
+    public function cancel(int $id): Invoice;
+
+    /**
+     * Регистрирует платёж по счёту: создаёт Transaction (income для receivable,
+     * expense для payable) или связывает существующую по $transactionId.
+     */
+    public function registerPayment(
+        int $invoiceId,
+        int $amount,
+        DateTimeImmutable $date,
+        int $walletId,
+        ?int $transactionId = null,
+    ): InvoicePayment;
+
+    /**
+     * Платежи по счёту.
+     *
+     * @return list<InvoicePayment>
+     */
+    public function getPayments(int $invoiceId): array;
+
+    public function getOutstanding(int $invoiceId): int;
+
+    /**
+     * Пометка просроченных счетов (dueAt < today, статус sent/partially_paid/overdue).
+     *
+     * @return int Количество помеченных
+     */
+    public function overdueDetection(DateTimeImmutable $asOf): int;
+
+    public function delete(int $id): void;
+}

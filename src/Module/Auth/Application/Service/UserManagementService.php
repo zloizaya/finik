@@ -33,8 +33,6 @@ use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
 use App\Module\Rbac\Domain\Exception\RoleNotFoundException;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 
-use function count;
-
 final class UserManagementService implements UserManagementServiceInterface
 {
     public function __construct(
@@ -160,25 +158,12 @@ final class UserManagementService implements UserManagementServiceInterface
     }
 
     /**
-     * Заменяет роли пользователя единственной переданной ролью.
+     * Назначает пользователю единственную роль, снимая все прежние.
+     * (assignRole сам снимает старые роли.)
      */
     private function replaceRoles(string $userId, string $role): void
     {
-        foreach ($this->rbacService->getRolesByUser($userId) as $existingRole) {
-            if ($existingRole === $role) {
-                continue;
-            }
-            try {
-                $this->rbacService->revokeRole($existingRole, $userId);
-            } catch (AssignmentNotFoundException) {
-                // гонка: роль снята раньше — не критично
-            }
-        }
-
-        $roles = $this->rbacService->getRolesByUser($userId);
-        if (count($roles) === 0) {
-            $this->rbacService->assignRole($role, $userId);
-        }
+        $this->rbacService->assignRole($role, $userId);
     }
 
     /**

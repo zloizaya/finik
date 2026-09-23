@@ -62,11 +62,33 @@ final class RbacService implements RbacServiceInterface
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
             'route_prefixes' => ['export', 'report'],
-            'routes' => ['sber/correspondents', 'sber/correspondents/view'],
+            'routes' => [
+                'counterparty/index',
+                'counterparty/view',
+                'counterparty/transactions',
+                'counterparty/contracts',
+                'counterparty/invoices',
+                'bank/providers/index',
+                'contract/index',
+                'contract/view',
+                'contract/invoices',
+                'invoice/index',
+                'invoice/view',
+                'invoice/payments-list',
+                'invoice/outstanding',
+            ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice'],
+            'routes' => [
+                'bank/providers/index',
+                'counterparty/index',
+                'counterparty/view',
+                'counterparty/contracts',
+                'counterparty/invoices',
+                'contract/invoices',
+            ],
         ],
     ];
 
@@ -241,6 +263,14 @@ final class RbacService implements RbacServiceInterface
         if ($this->manager->getRole($roleName) === null) {
             throw RoleNotFoundException::forName($roleName);
         }
+
+        foreach ($this->manager->getRolesByUserId($userId) as $existingRole) {
+            if ($existingRole->getName() === $roleName) {
+                continue;
+            }
+            $this->manager->revoke($existingRole->getName(), $userId);
+        }
+
         $this->manager->assign($roleName, $userId);
     }
 

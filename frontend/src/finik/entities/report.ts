@@ -64,6 +64,64 @@ export interface BalanceSheetWallet {
   balance: Kopecks;
 }
 
+/** IBAN-бакеты просрочки: дни 0-30 / 31-60 / 61-90 / 90+. */
+export interface ArApBuckets {
+  d0_30: Kopecks;
+  d31_60: Kopecks;
+  d61_90: Kopecks;
+  d90plus: Kopecks;
+}
+
+export type ArApKind = 'receivable' | 'payable';
+
+/** Строка разбивки Дебиторки/Кредиторки по контрагенту. */
+export interface ArApCounterpartyRow {
+  counterpartyId: number;
+  counterpartyName: string;
+  amount: Kopecks;
+  overdueAmount: Kopecks;
+  buckets: ArApBuckets;
+}
+
+/** GET /reports/receivables и GET /reports/payables. */
+export interface ArApReport {
+  asOf: string;
+  kind: ArApKind;
+  total: Kopecks;
+  byCounterparty: ArApCounterpartyRow[];
+}
+
+export function arApFromApi(raw: {
+  asOf: string;
+  kind: ArApKind;
+  total: number;
+  byCounterparty: {
+    counterpartyId: number;
+    counterpartyName: string;
+    amount: number;
+    overdueAmount: number;
+    buckets: { d0_30: number; d31_60: number; d61_90: number; d90plus: number };
+  }[];
+}): ArApReport {
+  return {
+    asOf: raw.asOf,
+    kind: raw.kind,
+    total: asKopecks(raw.total),
+    byCounterparty: raw.byCounterparty.map((row) => ({
+      counterpartyId: row.counterpartyId,
+      counterpartyName: row.counterpartyName,
+      amount: asKopecks(row.amount),
+      overdueAmount: asKopecks(row.overdueAmount),
+      buckets: {
+        d0_30: asKopecks(row.buckets.d0_30),
+        d31_60: asKopecks(row.buckets.d31_60),
+        d61_90: asKopecks(row.buckets.d61_90),
+        d90plus: asKopecks(row.buckets.d90plus),
+      },
+    })),
+  };
+}
+
 function splitFromApi(raw: { categoryId: number | null; categoryName: string; amount: number }): CategorySplit {
   return { categoryId: raw.categoryId, categoryName: raw.categoryName, amount: asKopecks(raw.amount) };
 }
