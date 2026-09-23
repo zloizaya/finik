@@ -242,6 +242,14 @@ final class RbacService implements RbacServiceInterface
         if ($this->manager->getRole($roleName) === null) {
             throw RoleNotFoundException::forName($roleName);
         }
+
+        foreach ($this->manager->getRolesByUserId($userId) as $existingRole) {
+            if ($existingRole->getName() === $roleName) {
+                continue;
+            }
+            $this->manager->revoke($existingRole->getName(), $userId);
+        }
+
         $this->manager->assign($roleName, $userId);
     }
 

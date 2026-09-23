@@ -278,7 +278,7 @@ final readonly class RbacRoleController
 
     #[OA\Post(
         path: '/rbac/roles/{name}/assign',
-        summary: 'Назначить роль пользователю',
+        summary: 'Назначить роль пользователю (единственную: прежние роли снимаются)',
         tags: ['Rbac'],
         parameters: [
             new OA\Parameter(name: 'name', in: 'path', required: true, schema: new OA\Schema(type: 'string'), description: 'Имя роли'),
