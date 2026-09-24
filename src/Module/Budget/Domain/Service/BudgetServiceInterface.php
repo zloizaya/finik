@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Budget\Domain\Service;
 
 use App\Module\Budget\Domain\Entity\Budget;
+use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\ValueObject\BudgetUsage;
 use DateTimeImmutable;
 
@@ -64,6 +65,41 @@ interface BudgetServiceInterface
      * Подробное использование бюджета по транзакциям за период.
      */
     public function usage(int $id): BudgetUsage;
+
+    /**
+     * План бюджета: дефолтный месячный план (planAmount) и периодические планы.
+     *
+     * @return array{planAmount: int|null, plans: list<BudgetPlan>}
+     */
+    public function getPlan(int $id): array;
+
+    /**
+     * Установить/очистить дефолтный месячный план бюджета (null — очистить).
+     */
+    public function setPlanAmount(int $id, ?int $amount): void;
+
+    /**
+     * Upsert периодического плана бюджета (уникальность budget_id + period_start).
+     */
+    public function upsertPlan(
+        int $id,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        int $amount,
+    ): BudgetPlan;
+
+    public function deletePlan(int $id, int $planId): void;
+
+    /**
+     * План-факт: по каждому месяцу периода план (явные планы, иначе planAmount)
+     * сравнивается с фактическими расходами категории бюджета.
+     *
+     * @return array{
+     *     rows: list<array{periodStart: string, periodEnd: string, planned: int, actual: int, variance: int, variancePercent: int|null}>,
+     *     totals: array{planned: int, actual: int, variance: int, variancePercent: int|null}
+     * }
+     */
+    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to): array;
 
     public function delete(int $id): void;
 }

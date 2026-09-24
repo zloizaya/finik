@@ -30,8 +30,10 @@ use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
 use App\Module\Auth\Infrastructure\Repository\CycleApiTokenRepository;
 use App\Module\Auth\Infrastructure\Repository\CycleUserRepository;
 use App\Module\Budget\Application\Service\BudgetService;
+use App\Module\Budget\Domain\Repository\BudgetPlanRepositoryInterface;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
+use App\Module\Budget\Infrastructure\Repository\CycleBudgetPlanRepository;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetRepository;
 use App\Module\Category\Application\Service\CategoryService;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
@@ -39,6 +41,10 @@ use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Category\Infrastructure\Repository\CycleCategoryRepository;
 use App\Module\Export\Application\Service\ExportService;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
+use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
+use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
+use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\PaymentSchedule\Infrastructure\Repository\CycleScheduledPaymentRepository;
 use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -125,6 +131,9 @@ return [
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,
+    ScheduledPaymentRepositoryInterface::class => CycleScheduledPaymentRepository::class,
+    ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
+    BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     ClientInterface::class => CurlHttpClient::class,
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');

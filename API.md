@@ -19,6 +19,7 @@ REST API для системы управленческого финансово
 - [Export — экспорт для 1С](#7-export--экспорт-для-1с)
 - [Settings — настройки](#8-settings--настройки)
 - [Rbac — роли и права](#9-rbac--роли-и-права)
+- [Payment Schedule — плановые платежи](#14-paymentschedule--плановые-платежи)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -680,6 +681,7 @@ Query-параметры (все опциональны):
       "periodStart": "2026-09-01",
       "periodEnd": "2026-09-30",
       "thresholdPercent": 80,
+      "planAmount": 500000,
       "categoryId": 7,
       "categoryName": "Рестораны",
       "categoryType": "expense"
@@ -697,6 +699,7 @@ Query-параметры (все опциональны):
 | `periodStart` | string `Y-m-d` | Начало периода |
 | `periodEnd` | string `Y-m-d` | Конец периода |
 | `thresholdPercent` | integer 0–100 | Порог оповещения, % |
+| `planAmount` | integer \| null | Дефолтный месячный план в копейках (`null` — не задан) |
 | `categoryId` | integer \| null | Категория (`null` — бюджет на все расходы) |
 | `categoryName` | string \| null | Имя категории |
 | `categoryType` | string \| null | Тип категории |
@@ -779,6 +782,92 @@ Query-параметры (все опциональны):
 ### DELETE `/budgets/{id}` — удалить бюджет
 
 **Ответ `200`** (без `data`). **Ошибки:** `404`.
+
+### GET `/budgets/{id}/plan` — план бюджета
+
+Возвращает дефолтный месячный план и периодические планы (таблица `budget_plans`).
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "planAmount": 500000,
+    "plans": [
+      {
+        "id": 10,
+        "budgetId": 3,
+        "periodStart": "2026-10-01",
+        "periodEnd": "2026-10-31",
+        "amount": 600000
+      }
+    ]
+  }
+}
+```
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `planAmount` | integer \| null | Дефолтный месячный план, копейки |
+| `plans` | array | Периодические планы (пересекают период бюджета) |
+| `plans[].amount` | integer | Сумма плана, копейки |
+
+**Ошибки:** `404` — бюджет не найден.
+
+### POST `/budgets/{id}/plan` — задать/очистить дефолтный месячный план
+
+**Тело запроса:**
+```json
+{
+  "planAmount": 500000
+}
+```
+
+| Поле | Тип | Обязательное | Описание |
+|------|-----|--------------|----------|
+| `planAmount` | integer ≥ 1 \| null | да | Месячный план в копейках; `null` — снять план |
+
+**Ответ `200`:** бюджет с полем `planAmount`.
+
+**Ошибки:** `404` — бюджет не найден; `422` — поле отсутствует или `planAmount` ≤ 0.
+
+### GET `/budgets/{id}/plan-vs-fact` — план-факт по месяцам
+
+Сравнение плана и фактических расходов за период (`from`, `to` — query, обязательны). План месяца
+= сумма пересекающих месяц периодических планов, иначе `planAmount` (или `0`, если не задан).
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "planned": 1100000,
+    "actual": 980000,
+    "variance": 120000,
+    "variancePercent": 11,
+    "byPeriod": [
+      {
+        "periodStart": "2026-09-01",
+        "periodEnd": "2026-09-30",
+        "planned": 500000,
+        "actual": 420000,
+        "variance": 80000,
+        "variancePercent": 16
+      }
+    ]
+  }
+}
+```
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `planned` | integer | План за период, копейки |
+| `actual` | integer | Факт (расходы по категории бюджета), копейки |
+| `variance` | integer | Отклонение (planned − actual) |
+| `variancePercent` | integer \| null | Процент отклонения (отношение variance к planned; `null`, если план = 0) |
+| `byPeriod` | array | Разбивка по месяцам (та же структура) |
+
+**Ошибки:** `404` — бюджет не найден; `422` — `from`/`to` отсутствуют, невалидны или `from > to`.
 
 ---
 
@@ -931,6 +1020,37 @@ Query-параметры:
 ```
 
 **Ошибки:** `422` — не передан `asOf`/`kind`, либо `kind` вне `receivable|payable`.
+
+### GET `/reports/payment-calendar?from=&to=&walletId=` — платёжный календарь
+
+Показывает помесячный прогноз остатков: на каждый день периода — остаток на начало, поступления, платежи и остаток на конец. Поступления/платежи складываются из плановых платежей (`ScheduledPayment`, не `cancelled` и с датой в периоде) и фактических транзакций кошелька. Переводы не изменяют суммарный остаток.
+
+**Доступ:** **admin** и **manager** (роут `payment-calendar/index`; прав accountant нет).
+**Ошибки:** `422` — не передан период, некорректный формат даты, `from` позже `to` или период > 5 лет; `404` — кошелёк не найден.
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "rows": [
+      {
+        "date": "2026-09-01",
+        "openingBalance": 1000000,
+        "inflow": 200000,
+        "outflow": 150000,
+        "closingBalance": 1050000
+      }
+    ],
+    "totals": {
+      "openingBalance": 1000000,
+      "totalInflow": 200000,
+      "totalOutflow": 150000,
+      "closingBalance": 1050000
+    }
+  }
+}
+```
 
 ---
 
@@ -1504,6 +1624,111 @@ Query-параметры:
 
 ---
 
+## 14. PaymentSchedule — плановые платежи
+
+Доступ: CRUD + `mark-paid` — **admin** и **manager** (`scheduled-payment/*`); прогноз календаря
+(`GET /reports/payment-calendar`) имеет отдельный роут `payment-calendar/index` — admin и manager.
+
+Плановый платёж участвует в прогнозе платёжного календаря: входящие (`in`) увеличивают поступления,
+исходящие (`out`) — платежи. Платежи со статусом `cancelled` и `paid` в прогноз не попадают.
+
+Поля планового платежа:
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `id` | integer | ID |
+| `dueDate` | string `Y-m-d` | Дата платежа |
+| `amount` | integer | Сумма, копейки (положительная) |
+| `currency` | string | Валюта (default `RUB`) |
+| `direction` | string | `in` (нам поступит) / `out` (мы платим) |
+| `counterpartyId` | integer \| null | Контрагент |
+| `contractId` | integer \| null | Договор |
+| `invoiceId` | integer \| null | Счёт |
+| `walletId` | integer \| null | Кошелёк (`null` — без привязки) |
+| `categoryId` | integer \| null | Категория |
+| `description` | string \| null | Назначение |
+| `status` | string | `planned` / `partially_paid` / `paid` / `cancelled` / `overdue` |
+| `paidAmount` | integer | Оплачено, копейки |
+| `outstanding` | integer | Остаток к оплате, копейки |
+
+### GET `/scheduled-payments?walletId=&direction=&status=&from=&to=` — список плановых платежей
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `walletId` | integer | Фильтр по кошельку |
+| `direction` | string | `in` / `out` |
+| `status` | string | Статус (`planned`, `paid`, …) |
+| `from` / `to` | date `Y-m-d` | Фильтр по дате платежа |
+
+**Ответ `200`:** массив плановых платежей (см. таблицу полей выше).
+
+### GET `/scheduled-payments/{id}` — платёж по id
+
+**Ошибки:** `404`.
+
+### POST `/scheduled-payments` — создать плановый платёж
+
+**Тело запроса:**
+```json
+{
+  "dueDate": "2026-09-25",
+  "amount": 150000,
+  "direction": "out",
+  "walletId": 1,
+  "categoryId": 7,
+  "counterpartyId": 12,
+  "description": "Аренда офиса"
+}
+```
+
+| Поле | Тип | Обязательное | Описание |
+|------|-----|--------------|----------|
+| `dueDate` | date `Y-m-d` | да | Дата платежа |
+| `amount` | integer ≥ 1 | да | Сумма, копейки (положительная) |
+| `direction` | string | да | `in` / `out` |
+| `walletId` | integer \| null | нет | Кошелёк |
+| `categoryId` | integer \| null | нет | Категория |
+| `counterpartyId` | integer \| null | нет | Контрагент |
+| `contractId` | integer \| null | нет | Договор |
+| `invoiceId` | integer \| null | нет | Счёт |
+| `description` | string \| null | нет | Назначение |
+
+**Ответ `201`:** созданный платёж.
+
+**Ошибки:** `404` — не найден кошелёк/категория/контрагент/договор/счёт; `422` — валидация, `amount` ≤ 0, `direction` вне `in|out`.
+
+### PATCH `/scheduled-payments/{id}` — обновить плановый платёж
+
+Все поля опциональны (как в `POST`). Тело запроса — та же таблица, пустые значения пропускаются.
+
+**Ответ `200`:** обновлённый платёж.
+
+**Ошибки:** `404` — платёж не найден; `422` — валидация, `amount` ≤ 0; `409` — нельзя редактировать платёж со статусом `paid`/`cancelled`.
+
+### DELETE `/scheduled-payments/{id}` — удалить платёж
+
+**Ответ `200`** (без `data`).
+
+**Ошибки:** `404` — платёж не найден.
+
+### POST `/scheduled-payments/{id}/mark-paid` — отметить оплату
+
+**Тело запроса:**
+```json
+{ "transactionId": 42, "amount": 150000 }
+```
+
+Привязывает существующую транзакцию к платежу: сумма ≤ остатка, тип транзакции должен соответствовать
+направлению (`in` → `income`, `out` → `expense`). Пересчитывает `paidAmount` и статус
+(`partially_paid` / `paid`).
+
+**Ответ `200`:** обновлённый платёж.
+
+**Ошибки:** `404` — платёж/транзакция не найдены; `422` — платёж уже оплачен/отменён, превышение
+остатка, тип транзакции не соответствует направлению.
+
+---
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -1517,6 +1742,8 @@ Query-параметры:
 | `category/*` | ✓ | — | ✓ |
 | `transaction/*` | ✓ | — | ✓ |
 | `budget/*` | ✓ | — | ✓ |
+| `scheduled-payment/*` (плановые платежи + `mark-paid`) | ✓ | — | ✓ |
+| `payment-calendar/index` (`GET /reports/payment-calendar`) | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
 | `counterparty/index\|view\|transactions` | ✓ | ✓ | ✓ |

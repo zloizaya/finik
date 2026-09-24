@@ -33,6 +33,7 @@ import { WalletsPage } from '../pages/wallets/wallets-page';
 import { CategoriesPage } from '../pages/categories/categories-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
+import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
 import { ReportsPage } from '../pages/reports/reports-page';
 import { ExportPage } from '../pages/export/export-page';
 import { SettingsPage } from '../pages/settings/settings-page';
@@ -57,6 +58,7 @@ const ROUTE_SECTION: Record<
   categories: 'categories',
   transactions: 'transactions',
   budgets: 'budgets',
+  'payment-calendar': 'payment-calendar',
   reports: 'reports',
   receivables: 'reports',
   payables: 'reports',
@@ -81,6 +83,7 @@ const ROUTE_PAGE: Record<
   categories: () => <CategoriesPage />,
   transactions: () => <TransactionsPage />,
   budgets: () => <BudgetsPage />,
+  'payment-calendar': () => <PaymentCalendarPage />,
   reports: () => <ReportsPage key="reports" />,
   receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,
   payables: () => <ReportsPage key="payables" initialTab="payables" />,

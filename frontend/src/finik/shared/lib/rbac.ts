@@ -75,6 +75,13 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'budget/index',
     probe: () => apiRequest('/budgets', probeOptions),
   },
+  'payment-calendar': {
+    key: 'payment-calendar',
+    routeName: 'payment-calendar/index',
+    // the calendar is available to roles without report/* (manager);
+    // invalid range returns 422 when RBAC allows the route, 403 otherwise
+    probe: () => apiRequest(`/reports/payment-calendar?${REPORT_PROBE_RANGE}`, probeOptions),
+  },
   reports: {
     key: 'reports',
     routeName: 'report/income-statement',

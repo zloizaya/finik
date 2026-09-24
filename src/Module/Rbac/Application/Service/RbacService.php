@@ -80,7 +80,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -88,6 +88,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'contract/invoices',
+                'payment-calendar/index',
             ],
         ],
     ];

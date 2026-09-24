@@ -19,21 +19,26 @@
  */
 
 import { useState } from 'react';
-import { Button, Card, DropdownMenu, Label, Progress, Text } from '@gravity-ui/uikit';
+import { Button, Card, DropdownMenu, Label, Progress, Text, TextInput } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
+import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import type { DropdownMenuItem, ProgressTheme } from '@gravity-ui/uikit';
 import { Pencil, Plus, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
 import { dateTime } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { ApiError } from '../../shared/api/http-client';
-import { formatKopecks } from '../../shared/lib/money';
+import { formatKopecks, parseRublesInput } from '../../shared/lib/money';
 import { API_DATE_FORMAT, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import type { Budget, BudgetUsage } from '../../entities/budget';
 import {
+  useBudgetPlanQuery,
   useBudgetUsageQuery,
   useBudgetsQuery,
   useDeleteBudgetMutation,
+  usePlanVsFactQuery,
+  useSetBudgetPlanMutation,
 } from '../../features/budgets/api/budget-api';
 import { BudgetFormModal } from '../../features/budgets/ui/budget-form-modal';
 import styles from './budgets-page.module.css';
@@ -76,6 +81,7 @@ function BudgetUsageCard({
   const usageQuery = useBudgetUsageQuery(budget.id);
   const usage = usageQuery.data;
   const exceeded = usage?.thresholdExceeded ?? false;
+  const [activeTab, setActiveTab] = useState<'usage' | 'plan-fact'>('usage');
 
   const items: DropdownMenuItem[] = [
     {
@@ -107,58 +113,225 @@ function BudgetUsageCard({
         />
       </div>
 
-      <div>
+      <div className={styles.cardLabel}>
         <Label theme="info"
           size="xs"
           qa={`budget-period-${budget.id}`}>{`${formatDateRu(budget.periodStart)} — ${formatDateRu(budget.periodEnd)}`}</Label>
       </div>
 
-      <div className={styles.dataRow}>
-        <Text variant="body-2" color="secondary">
-          Лимит
+      <Tabs
+        size="m"
+        activeTab={activeTab}
+        items={[
+          { id: 'usage', title: 'Использование' },
+          { id: 'plan-fact', title: 'План-факт' },
+        ]}
+        onSelectTab={(id) => setActiveTab(id as 'usage' | 'plan-fact')}
+        className={styles.tabs}
+        qa={`budget-tabs-${budget.id}`}
+      />
+
+      {activeTab === 'plan-fact' ? (
+        <PlanFactSection budget={budget} />
+      ) : (
+        <>
+          <div className={styles.dataRow}>
+            <Text variant="body-2" color="secondary">
+              Лимит
+            </Text>
+            <Text variant="body-2" className={styles.dataValue}>
+              {formatKopecks(budget.limit)}
+            </Text>
+          </div>
+
+          {usageQuery.isLoading ? (
+            <Progress value={0} size="s" loading qa={`budget-progress-loading-${budget.id}`} />
+          ) : usageQuery.isError || !usage ? (
+            <div className={styles.usageError}>
+              <Text variant="body-1" color="danger">
+                Не удалось загрузить расход
+              </Text>
+              <Button size="s" view="outlined" onClick={() => void usageQuery.refetch()}>
+                Повторить
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Progress
+                value={Math.min(usage.percent, 100)}
+                theme={usageProgressTheme(usage)}
+                size="s"
+                qa={`budget-progress-${budget.id}`}
+              />
+              <div className={styles.dataRow}>
+                <Text variant="body-2" color="secondary">
+                  Потрачено
+                </Text>
+                <Text variant="body-2" className={styles.dataValue}>
+                  {formatKopecks(usage.spent)} · {usage.percent}%
+                </Text>
+              </div>
+            </>
+          )}
+
+          {exceeded ? (
+            <div className={styles.thresholdWarning}>
+              <TriangleExclamation width={16} height={16} aria-hidden />
+              <Text variant="body-2">Порог превышен</Text>
+            </div>
+          ) : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** «План-факт»: месячный план бюджета + отклонение факта от плана по месяцам. */
+function PlanFactSection({ budget }: { budget: Budget }) {
+  const planQuery = useBudgetPlanQuery(budget.id);
+  const vsFactQuery = usePlanVsFactQuery(budget.id, budget.periodStart, budget.periodEnd);
+  const setPlanMutation = useSetBudgetPlanMutation();
+  const [amountInput, setAmountInput] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const planAmount = planQuery.data?.planAmount ?? null;
+
+  const handleSave = () => {
+    const trimmed = amountInput.trim();
+    if (trimmed === '') {
+      setSaving(true);
+      setPlanMutation.mutate(
+        { id: budget.id, planAmount: null },
+        {
+          onSuccess: () => {
+            notifySuccess('Месячный план очищен', budgetTitle(budget));
+            setAmountInput('');
+            setSaving(false);
+          },
+          onError: (error) => {
+            notifyError('Не удалось обновить план', error.message);
+            setSaving(false);
+          },
+        },
+      );
+      return;
+    }
+    const parsed = parseRublesInput(trimmed);
+    if (parsed === null) {
+      notifyError('Некорректная сумма', 'Введите сумму в рублях, например 100000');
+      return;
+    }
+    setSaving(true);
+    setPlanMutation.mutate(
+      { id: budget.id, planAmount: parsed },
+      {
+        onSuccess: () => {
+          notifySuccess('Месячный план сохранён', budgetTitle(budget));
+          setAmountInput('');
+          setSaving(false);
+        },
+        onError: (error) => {
+          notifyError('Не удалось обновить план', error.message);
+          setSaving(false);
+        },
+      },
+    );
+  };
+
+  if (planQuery.isLoading || vsFactQuery.isLoading) return <SectionLoader />;
+  if (planQuery.isError || vsFactQuery.isError) {
+    return (
+      <ErrorState
+        message={planQuery.error?.message ?? vsFactQuery.error?.message ?? 'Не удалось загрузить план-факт'}
+        onRetry={() => {
+          void planQuery.refetch();
+          void vsFactQuery.refetch();
+        }}
+      />
+    );
+  }
+  const vsFact = vsFactQuery.data;
+  const rows = vsFact?.byPeriod ?? [];
+  const loadingPlan = saving || setPlanMutation.isPending;
+  const currentText = planAmount === null ? 'План не задан' : `${formatKopecks(planAmount)} в месяц`;
+
+  return (
+    <div className={styles.planFact} data-qa={`budget-plan-fact-${budget.id}`}>
+      <div className={styles.planEditor}>
+        <Text variant="caption-1" color="secondary">
+          Месячный план: {currentText}
         </Text>
-        <Text variant="body-2" className={styles.dataValue}>
-          {formatKopecks(budget.limit)}
+        <div className={styles.planEditorRow}>
+          <TextInput
+            placeholder="Сумма в рублях"
+            value={amountInput}
+            onUpdate={setAmountInput}
+            disabled={loadingPlan}
+            className={styles.planInput}
+            qa={`budget-plan-input-${budget.id}`}
+          />
+          <Button view="action" size="m" onClick={handleSave} loading={loadingPlan} qa={`budget-plan-save-${budget.id}`}>
+            Сохранить
+          </Button>
+          <Button view="outlined" size="m" onClick={() => setAmountInput('')} disabled={loadingPlan} qa={`budget-plan-clear-${budget.id}`}>
+            Очистить
+          </Button>
+        </div>
+        <Text variant="caption-1" color="secondary">
+          Оставьте пустым, чтобы снять план для месяцев без явного расписания.
         </Text>
       </div>
 
-      {usageQuery.isLoading ? (
-        <Progress value={0} size="s" loading qa={`budget-progress-loading-${budget.id}`} />
-      ) : usageQuery.isError || !usage ? (
-        <div className={styles.usageError}>
-          <Text variant="body-1" color="danger">
-            Не удалось загрузить расход
-          </Text>
-          <Button size="s" view="outlined" onClick={() => void usageQuery.refetch()}>
-            Повторить
-          </Button>
-        </div>
-      ) : (
-        <>
-          <Progress
-            value={Math.min(usage.percent, 100)}
-            theme={usageProgressTheme(usage)}
-            size="s"
-            qa={`budget-progress-${budget.id}`}
-          />
-          <div className={styles.dataRow}>
-            <Text variant="body-2" color="secondary">
-              Потрачено
-            </Text>
-            <Text variant="body-2" className={styles.dataValue}>
-              {formatKopecks(usage.spent)} · {usage.percent}%
-            </Text>
-          </div>
-        </>
-      )}
-
-      {exceeded ? (
-        <div className={styles.thresholdWarning}>
-          <TriangleExclamation width={16} height={16} aria-hidden />
-          <Text variant="body-2">Порог превышен</Text>
+      {vsFact ? (
+        <div className={styles.planFactTableWrap}>
+          <table className={styles.planFactTable}>
+            <thead>
+              <tr>
+                <th>Период</th>
+                <th>План</th>
+                <th>Факт</th>
+                <th>Отклонение</th>
+                <th>%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className={styles.planFactEmpty}>
+                    По плану на период нет данных
+                  </td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.periodStart}>
+                    <td>
+                      {formatDateRu(row.periodStart)} — {formatDateRu(row.periodEnd)}
+                    </td>
+                    <td>{formatKopecks(row.planned)}</td>
+                    <td>{formatKopecks(row.actual)}</td>
+                    <td className={row.variance < 0 ? styles.varianceDanger : undefined}>
+                      {formatKopecks(row.variance)}
+                    </td>
+                    <td>{row.variancePercent === null ? '—' : `${row.variancePercent}%`}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>Итого</td>
+                <td>{formatKopecks(vsFact.planned)}</td>
+                <td>{formatKopecks(vsFact.actual)}</td>
+                <td className={vsFact.variance < 0 ? styles.varianceDanger : undefined}>
+                  {formatKopecks(vsFact.variance)}
+                </td>
+                <td>{vsFact.variancePercent === null ? '—' : `${vsFact.variancePercent}%`}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 

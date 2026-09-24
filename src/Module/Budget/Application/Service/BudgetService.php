@@ -23,8 +23,11 @@ declare(strict_types=1);
 namespace App\Module\Budget\Application\Service;
 
 use App\Module\Budget\Domain\Entity\Budget;
+use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
 use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
+use App\Module\Budget\Domain\Exception\BudgetPlanNotFoundException;
+use App\Module\Budget\Domain\Repository\BudgetPlanRepositoryInterface;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Budget\Domain\ValueObject\BudgetUsage;
@@ -40,6 +43,7 @@ final class BudgetService implements BudgetServiceInterface
 {
     public function __construct(
         private readonly BudgetRepositoryInterface $budgetRepository,
+        private readonly BudgetPlanRepositoryInterface $budgetPlanRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
     ) {
@@ -158,6 +162,165 @@ final class BudgetService implements BudgetServiceInterface
     {
         $budget = $this->getBudget($id);
         $this->budgetRepository->delete($budget);
+    }
+
+    public function getPlan(int $id): array
+    {
+        $budget = $this->getBudget($id);
+
+        return [
+            'planAmount' => $budget->getPlanAmount(),
+            'plans' => $this->budgetPlanRepository->findByBudget($id),
+        ];
+    }
+
+    public function setPlanAmount(int $id, ?int $amount): void
+    {
+        $budget = $this->getBudget($id);
+
+        if ($amount === null) {
+            $budget->changePlanAmount(null);
+        } else {
+            $money = Money::fromKopecks($amount);
+
+            if (!$money->isPositive()) {
+                throw BudgetInvalidLimitException::create($amount);
+            }
+
+            $budget->changePlanAmount($money->toKopecks());
+        }
+
+        $this->budgetRepository->save($budget);
+    }
+
+    public function upsertPlan(
+        int $id,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        int $amount,
+    ): BudgetPlan {
+        $this->getBudget($id);
+
+        $money = Money::fromKopecks($amount);
+
+        if (!$money->isPositive()) {
+            throw BudgetInvalidLimitException::create($amount);
+        }
+
+        $plan = $this->budgetPlanRepository->findByBudgetAndPeriodStart($id, $periodStart);
+
+        if ($plan === null) {
+            $plan = new BudgetPlan($id, $periodStart, $periodEnd, $money->toKopecks());
+        } else {
+            $plan->changePeriod($periodStart, $periodEnd);
+            $plan->changeAmount($money->toKopecks());
+        }
+
+        $this->budgetPlanRepository->save($plan);
+
+        return $plan;
+    }
+
+    public function deletePlan(int $id, int $planId): void
+    {
+        $this->getBudget($id);
+
+        $plan = $this->budgetPlanRepository->findById($planId);
+
+        if ($plan === null || $plan->getBudgetId() !== $id) {
+            throw BudgetPlanNotFoundException::forId($planId);
+        }
+
+        $this->budgetPlanRepository->delete($plan);
+    }
+
+    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $budget = $this->getBudget($id);
+
+        if ($from > $to) {
+            throw new \InvalidArgumentException('From must be less than or equal to to');
+        }
+
+        $categoryId = $budget->getCategory()?->getId();
+        $planAmount = $budget->getPlanAmount();
+
+        $rows = [];
+        $totalPlanned = 0;
+        $totalActual = 0;
+
+        $cursor = DateTimeImmutable::createFromFormat('!Y-m-d', $from->format('Y-m-d'));
+        $cursor = $cursor === false ? $from : $cursor;
+
+        while ($cursor <= $to) {
+            $monthStart = new DateTimeImmutable($cursor->format('Y-m-01'));
+            $monthEnd = new DateTimeImmutable($monthStart->format('Y-m-t'));
+
+            if ($monthEnd > $to) {
+                $monthEnd = $to;
+            }
+
+            $planned = $this->plannedForMonth($id, $monthStart, $monthEnd, $planAmount);
+            $actual = $this->sumExpenses(
+                $this->transactionRepository->findExpensesByPeriod(
+                    $categoryId,
+                    $monthStart,
+                    $monthEnd,
+                ),
+            );
+            $variance = $planned - $actual;
+
+            $rows[] = [
+                'periodStart' => $monthStart->format('Y-m-d'),
+                'periodEnd' => $monthEnd->format('Y-m-d'),
+                'planned' => $planned,
+                'actual' => $actual,
+                'variance' => $variance,
+                'variancePercent' => $planned > 0 ? (int) round($variance / $planned * 100) : null,
+            ];
+
+            $totalPlanned += $planned;
+            $totalActual += $actual;
+
+            $cursor = new DateTimeImmutable($monthStart->format('Y-m-d') . ' +1 month');
+        }
+
+        $variance = $totalPlanned - $totalActual;
+
+        return [
+            'rows' => $rows,
+            'totals' => [
+                'planned' => $totalPlanned,
+                'actual' => $totalActual,
+                'variance' => $variance,
+                'variancePercent' => $totalPlanned > 0 ? (int) round($variance / $totalPlanned * 100) : null,
+            ],
+        ];
+    }
+
+    /**
+     * План на месяц: сумма явных периодических планов, пересекающих месяц,
+     * либо дефолтный месячный план бюджета, если явных планов нет.
+     */
+    private function plannedForMonth(
+        int $budgetId,
+        DateTimeImmutable $monthStart,
+        DateTimeImmutable $monthEnd,
+        ?int $planAmount,
+    ): int {
+        $overlapping = $this->budgetPlanRepository->findOverlapping($budgetId, $monthStart, $monthEnd);
+
+        if ($overlapping !== []) {
+            $total = 0;
+
+            foreach ($overlapping as $plan) {
+                $total += $plan->getAmount();
+            }
+
+            return $total;
+        }
+
+        return $planAmount ?? 0;
     }
 
     private function getBudget(int $id): Budget

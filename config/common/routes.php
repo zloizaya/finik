@@ -36,6 +36,8 @@ use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
+use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
+use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Wallet\Api\Controller\WalletController;
@@ -172,6 +174,18 @@ return [
     Route::delete('/budgets/{id}')
         ->action([BudgetController::class, 'delete'])
         ->name('budget/delete'),
+    Route::get('/budgets/{id}/plan')
+        ->action([BudgetController::class, 'plan'])
+        ->name('budget/plan'),
+    Route::post('/budgets/{id}/plan')
+        ->action([BudgetController::class, 'updatePlan'])
+        ->name('budget/plan/update'),
+    Route::delete('/budgets/{id}/plan/{planId}')
+        ->action([BudgetController::class, 'deletePlan'])
+        ->name('budget/plan/delete'),
+    Route::get('/budgets/{id}/plan-vs-fact')
+        ->action([BudgetController::class, 'planVsFact'])
+        ->name('budget/plan-vs-fact'),
 
     Route::get('/reports/income-statement')
         ->action([ReportController::class, 'incomeStatement'])
@@ -343,6 +357,29 @@ return [
     Route::get('/invoices/{id}/outstanding')
         ->action([InvoiceController::class, 'outstanding'])
         ->name('invoice/outstanding'),
+
+    Route::get('/scheduled-payments')
+        ->action([ScheduledPaymentController::class, 'index'])
+        ->name('scheduled-payment/index'),
+    Route::post('/scheduled-payments')
+        ->action([ScheduledPaymentController::class, 'create'])
+        ->name('scheduled-payment/create'),
+    Route::get('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'view'])
+        ->name('scheduled-payment/view'),
+    Route::patch('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'update'])
+        ->name('scheduled-payment/update'),
+    Route::delete('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'delete'])
+        ->name('scheduled-payment/delete'),
+    Route::post('/scheduled-payments/{id}/mark-paid')
+        ->action([ScheduledPaymentController::class, 'markPaid'])
+        ->name('scheduled-payment/mark-paid'),
+
+    Route::get('/reports/payment-calendar')
+        ->action([PaymentCalendarController::class, 'index'])
+        ->name('payment-calendar/index'),
 
     Group::create(
         '/swagger',

@@ -52,6 +52,10 @@ class Budget
     #[Column(type: 'integer')]
     private int $thresholdPercent;
 
+    /** Плановый лимит по месяцам в копейках (nullable — план не задан). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $planAmount = null;
+
     #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
     private ?Category $category = null;
 
@@ -83,6 +87,16 @@ class Budget
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getPlanAmount(): ?int
+    {
+        return $this->planAmount;
+    }
+
+    public function changePlanAmount(?int $planAmount): void
+    {
+        $this->planAmount = $planAmount;
     }
 
     public function getLimit(): int

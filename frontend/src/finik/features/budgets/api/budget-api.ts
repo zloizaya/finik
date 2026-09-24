@@ -21,9 +21,13 @@ import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import {
   budgetFromApi,
+  budgetPlanInfoFromApi,
   budgetUsageFromApi,
+  planVsFactFromApi,
   type Budget,
+  type BudgetPlanInfo,
   type BudgetUsage,
+  type PlanVsFact,
 } from '../../../entities/budget';
 
 /** GET /budgets */
@@ -105,6 +109,45 @@ export function useDeleteBudgetMutation() {
   return useMutation({
     mutationFn: (id: number) => apiRequest<void>(`/budgets/${id}`, { method: 'DELETE' }),
     onSuccess: () => invalidateBudgetData(queryClient),
+  });
+}
+
+/** GET /budgets/{id}/plan */
+export function useBudgetPlanQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.budgetPlan(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof budgetPlanInfoFromApi>[0]>(`/budgets/${id}/plan`);
+      return budgetPlanInfoFromApi(raw);
+    },
+    enabled: id !== null,
+  });
+}
+
+/** POST /budgets/{id}/plan — задать/очистить дефолтный месячный план. */
+export function useSetBudgetPlanMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, planAmount }: { id: number; planAmount: number | null }) =>
+      apiRequest<void>(`/budgets/${id}/plan`, { method: 'POST', body: { planAmount } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['budget-plan'] });
+      void queryClient.invalidateQueries({ queryKey: qk.budgets });
+    },
+  });
+}
+
+/** GET /budgets/{id}/plan-vs-fact?from=&to= */
+export function usePlanVsFactQuery(id: number | null, from: string, to: string) {
+  return useQuery({
+    queryKey: qk.budgetPlanVsFact(id ?? 0, from, to),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof planVsFactFromApi>[0]>(
+        `/budgets/${id}/plan-vs-fact?from=${from}&to=${to}`,
+      );
+      return planVsFactFromApi(raw);
+    },
+    enabled: id !== null,
   });
 }
 

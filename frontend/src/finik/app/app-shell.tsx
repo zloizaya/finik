@@ -21,6 +21,7 @@
 import type { ReactNode } from 'react';
 import {
   Calculator,
+  Calendar,
   ChartColumn,
   ChartLine,
   FileArrowDown,
@@ -52,6 +53,12 @@ const NAV_ITEMS: NavDefinition[] = [
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder },
   { route: 'transactions', section: 'transactions', title: 'Транзакции', icon: Receipt },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator },
+  {
+    route: 'payment-calendar',
+    section: 'payment-calendar',
+    title: 'Платёжный календарь',
+    icon: Calendar,
+  },
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine },
   { route: 'export', section: 'export', title: 'Экспорт', icon: FileArrowDown },
   { route: 'counterparties', section: 'counterparties', title: 'Контрагенты', icon: Persons },

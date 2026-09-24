@@ -77,6 +77,10 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'budget/update' => 'budget',
         'budget/delete' => 'budget',
         'budget/usage' => 'budget',
+        'budget/plan' => 'budget',
+        'budget/plan/update' => 'budget',
+        'budget/plan/delete' => 'budget',
+        'budget/plan-vs-fact' => 'budget',
     ];
 
     public function __construct(

@@ -35,6 +35,14 @@ export const qk = {
   budgets: ['budgets'] as const,
   budget: (id: number) => ['budget', id] as const,
   budgetUsage: (id: number) => ['budget-usage', id] as const,
+  budgetPlan: (id: number) => ['budget-plan', id] as const,
+  budgetPlanVsFact: (id: number, from: string, to: string) => ['budget-plan-vs-fact', id, from, to] as const,
+
+  scheduledPayments: (filters: { walletId?: number | null; direction?: string | null; status?: string | null; from?: string | null; to?: string | null }) =>
+    ['scheduled-payments', filters] as const,
+  scheduledPayment: (id: number) => ['scheduled-payment', id] as const,
+  paymentCalendar: (from: string, to: string, walletId: number | null) =>
+    ['payment-calendar', from, to, walletId ?? 0] as const,
 
   reports: ['report'] as const,
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
