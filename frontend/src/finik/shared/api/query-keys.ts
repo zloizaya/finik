@@ -18,6 +18,7 @@
 
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
 import type { RecurringRuleFilters } from '@/finik/entities/recurring';
+import type { AuditFilters } from '@/finik/entities/audit';
 
 /** Canonical TanStack Query keys (used for caching and invalidation). */
 export const qk = {
@@ -83,4 +84,8 @@ export const qk = {
   bankProviders: ['bank', 'providers'] as const,
   bankConnections: ['bank', 'connections'] as const,
   bankConnection: (id: number) => ['bank', 'connection', id] as const,
+
+  auditLogs: (filters: AuditFilters) => ['audit', filters] as const,
+  auditLog: (id: number) => ['audit', 'log', id] as const,
+  auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,
 };

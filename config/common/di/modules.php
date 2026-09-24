@@ -21,6 +21,10 @@ declare(strict_types=1);
  */
 
 use App\Environment;
+use App\Module\Audit\Application\Service\AuditService;
+use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
 use App\Module\Auth\Application\Service\AuthService;
 use App\Module\Auth\Application\Service\UserManagementService;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
@@ -97,6 +101,7 @@ use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
 use App\Module\Wallet\Infrastructure\Repository\CycleWalletRepository;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Client\ClientInterface;
@@ -104,6 +109,9 @@ use Psr\Http\Client\ClientInterface;
 /** @var array $params */
 
 return [
+    CurrentUserIdHolder::class => CurrentUserIdHolder::class,
+    AuditRepositoryInterface::class => CycleAuditRepository::class,
+    AuditServiceInterface::class => AuditService::class,
     WalletRepositoryInterface::class => CycleWalletRepository::class,
     WalletServiceInterface::class => WalletService::class,
     CategoryRepositoryInterface::class => CycleCategoryRepository::class,

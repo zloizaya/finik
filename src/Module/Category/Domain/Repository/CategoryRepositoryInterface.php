@@ -29,9 +29,10 @@ interface CategoryRepositoryInterface
     public function findById(int $id): ?Category;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Category>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     /**
      * @return list<Category>
@@ -45,7 +46,11 @@ interface CategoryRepositoryInterface
 
     public function findByNameAndType(string $name, string $type): ?Category;
 
+    public function findWithDeleted(int $id): ?Category;
+
     public function save(Category $category): void;
 
     public function delete(Category $category): void;
+
+    public function restore(Category $category): void;
 }

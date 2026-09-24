@@ -101,6 +101,9 @@ class Counterparty
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
+
     public function __construct(
         ?string $externalId = null,
         ?string $name = null,
@@ -314,5 +317,25 @@ class Counterparty
         $this->syncedAt = $syncedAt;
 
         return $changed;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function markDeleted(): void
+    {
+        $this->deletedAt = new DateTimeImmutable();
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
     }
 }

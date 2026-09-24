@@ -72,7 +72,8 @@ final readonly class BudgetController
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $allowedIds = $request->getAttribute('allowedBudgetIds');
-        $budgets = $this->budgetService->findAll();
+        $includeDeleted = ($request->getQueryParams()['includeDeleted'] ?? '') === 'true';
+        $budgets = $this->budgetService->findAll($includeDeleted);
 
         if (is_array($allowedIds)) {
             /** @var list<Budget> $budgets */
@@ -323,6 +324,31 @@ final readonly class BudgetController
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/budgets/{id}/restore',
+        summary: 'Восстановить бюджет (soft delete)',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Бюджет восстановлен'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->budgetService->restore($id);
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        }
+
+        return $this->view($id);
     }
 
     #[OA\Get(

@@ -35,15 +35,25 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
 
     public function findById(int $id): ?Category
     {
-        $category = $this->repository()->findByPK($id);
+        $category = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $category instanceof Category ? $category : null;
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
+        $select = $this->repository()->select()->orderBy('id', 'ASC');
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
         /** @var list<Category> $categories */
-        $categories = iterator_to_array($this->repository()->findAll([], ['id' => 'ASC']), false);
+        $categories = iterator_to_array($select, false);
 
         return $categories;
     }
@@ -52,7 +62,12 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
     {
         /** @var list<Category> $categories */
         $categories = iterator_to_array(
-            $this->repository()->findAll(['parent_id' => $parentId], ['id' => 'ASC']),
+            $this->repository()
+                ->select()
+                ->where('parent_id', $parentId)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
             false,
         );
 
@@ -63,7 +78,12 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
     {
         /** @var list<Category> $categories */
         $categories = iterator_to_array(
-            $this->repository()->findAll(['parent_id' => null], ['id' => 'ASC']),
+            $this->repository()
+                ->select()
+                ->where('parent_id', null)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
             false,
         );
 
@@ -72,11 +92,24 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
 
     public function findByNameAndType(string $name, string $type): ?Category
     {
-        $category = $this->repository()
-            ->select()
-            ->where('name', $name)
-            ->andWhere('type', $type)
-            ->fetchOne();
+        /** @var list<Category> $categories */
+        $categories = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('name', $name)
+                ->andWhere('type', $type)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $categories[0] ?? null;
+    }
+
+    public function findWithDeleted(int $id): ?Category
+    {
+        $category = $this->repository()->findByPK($id);
 
         return $category instanceof Category ? $category : null;
     }
@@ -88,6 +121,13 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
 
     public function delete(Category $category): void
     {
-        $this->deleteEntity($category);
+        $category->markDeleted();
+        $this->persist($category);
+    }
+
+    public function restore(Category $category): void
+    {
+        $category->restore();
+        $this->persist($category);
     }
 }

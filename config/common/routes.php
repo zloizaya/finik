@@ -23,6 +23,7 @@ declare(strict_types=1);
 use App\Api;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
@@ -85,6 +86,16 @@ return [
         ->action([UserController::class, 'delete'])
         ->name('user/delete'),
 
+    Route::get('/audit')
+        ->action([AuditController::class, 'index'])
+        ->name('audit/index'),
+    Route::get('/audit/{id}')
+        ->action([AuditController::class, 'view'])
+        ->name('audit/view'),
+    Route::get('/audit/entities/{type}/{id}/history')
+        ->action([AuditController::class, 'history'])
+        ->name('audit/history'),
+
     Route::get('/wallets')
         ->action([WalletController::class, 'index'])
         ->name('wallet/index'),
@@ -106,6 +117,9 @@ return [
     Route::methods(['DELETE'], '/wallets/{id}')
         ->action([WalletController::class, 'delete'])
         ->name('wallet/delete'),
+    Route::methods(['POST'], '/wallets/{id}/restore')
+        ->action([WalletController::class, 'restore'])
+        ->name('wallet/restore'),
     Route::get('/wallets/{id}/balance')
         ->action([WalletController::class, 'balance'])
         ->name('wallet/balance'),
@@ -134,6 +148,9 @@ return [
     Route::delete('/categories/{id}')
         ->action([CategoryController::class, 'delete'])
         ->name('category/delete'),
+    Route::methods(['POST'], '/categories/{id}/restore')
+        ->action([CategoryController::class, 'restore'])
+        ->name('category/restore'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])
@@ -156,6 +173,9 @@ return [
     Route::delete('/transactions/{id}')
         ->action([TransactionController::class, 'delete'])
         ->name('transaction/delete'),
+    Route::methods(['POST'], '/transactions/{id}/restore')
+        ->action([TransactionController::class, 'restore'])
+        ->name('transaction/restore'),
 
     Route::get('/budgets')
         ->action([BudgetController::class, 'index'])
@@ -175,6 +195,9 @@ return [
     Route::delete('/budgets/{id}')
         ->action([BudgetController::class, 'delete'])
         ->name('budget/delete'),
+    Route::methods(['POST'], '/budgets/{id}/restore')
+        ->action([BudgetController::class, 'restore'])
+        ->name('budget/restore'),
     Route::get('/budgets/{id}/plan')
         ->action([BudgetController::class, 'plan'])
         ->name('budget/plan'),
@@ -292,6 +315,12 @@ return [
     Route::patch('/counterparties/{id}')
         ->action([CounterpartyController::class, 'update'])
         ->name('counterparty/update'),
+    Route::delete('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'delete'])
+        ->name('counterparty/delete'),
+    Route::methods(['POST'], '/counterparties/{id}/restore')
+        ->action([CounterpartyController::class, 'restore'])
+        ->name('counterparty/restore'),
     Route::get('/counterparties/{id}/transactions')
         ->action([CounterpartyController::class, 'transactions'])
         ->name('counterparty/transactions'),
@@ -314,6 +343,9 @@ return [
     Route::delete('/contracts/{id}')
         ->action([ContractController::class, 'delete'])
         ->name('contract/delete'),
+    Route::methods(['POST'], '/contracts/{id}/restore')
+        ->action([ContractController::class, 'restore'])
+        ->name('contract/restore'),
     Route::post('/contracts/{id}/activate')
         ->action([ContractController::class, 'activate'])
         ->name('contract/activate'),
@@ -343,6 +375,9 @@ return [
     Route::delete('/invoices/{id}')
         ->action([InvoiceController::class, 'delete'])
         ->name('invoice/delete'),
+    Route::methods(['POST'], '/invoices/{id}/restore')
+        ->action([InvoiceController::class, 'restore'])
+        ->name('invoice/restore'),
     Route::post('/invoices/{id}/send')
         ->action([InvoiceController::class, 'send'])
         ->name('invoice/send'),

@@ -29,16 +29,21 @@ interface WalletRepositoryInterface
     public function findById(int $id): ?Wallet;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Wallet>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     /**
      * @return list<Wallet>
      */
     public function findActive(): array;
 
+    public function findWithDeleted(int $id): ?Wallet;
+
     public function save(Wallet $wallet): void;
 
     public function delete(Wallet $wallet): void;
+
+    public function restore(Wallet $wallet): void;
 }

@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Invoice\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -41,10 +43,13 @@ use function array_key_exists;
 
 final readonly class InvoiceService implements InvoiceServiceInterface
 {
+    private const ENTITY_TYPE = 'invoice';
+
     public function __construct(
         private InvoiceRepositoryInterface $invoices,
         private InvoicePaymentRepositoryInterface $payments,
         private TransactionServiceInterface $transactions,
+        private AuditServiceInterface $auditService,
     ) {
     }
 
@@ -61,12 +66,13 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         bool $overdue = false,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
     ): array {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
         }
 
-        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to);
+        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
     }
 
     public function findByCounterparty(int $counterpartyId): array
@@ -110,6 +116,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
         $this->invoices->save($invoice);
 
+        $this->auditService->log(self::ENTITY_TYPE, (string) $invoice->getId(), AuditAction::Create);
+
         return $invoice;
     }
 
@@ -123,6 +131,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         if ($invoice->isSettled()) {
             throw InvoiceCannotBeCancelledException::create();
         }
+
+        $before = $this->snapshot($invoice);
 
         $issuedAt = $invoice->getIssuedAt();
         $dueAt = $invoice->getDueAt();
@@ -171,6 +181,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $this->invoices->save($invoice);
+        $this->auditUpdateWithDiff($invoice, $before);
 
         return $invoice;
     }
@@ -185,8 +196,17 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             throw InvoiceCannotBeCancelledException::create();
         }
 
+        $statusBefore = $invoice->getStatus();
         $invoice->send();
         $this->invoices->save($invoice);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $invoice->getId(),
+            AuditAction::Update,
+            null,
+            ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
+        );
 
         return $invoice;
     }
@@ -202,8 +222,17 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             throw InvoiceCannotBeCancelledException::create();
         }
 
+        $statusBefore = $invoice->getStatus();
         $invoice->cancel();
         $this->invoices->save($invoice);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $invoice->getId(),
+            AuditAction::Update,
+            null,
+            ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
+        );
 
         return $invoice;
     }
@@ -260,8 +289,21 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date);
         $this->payments->save($payment);
 
+        $paidBefore = $invoice->getPaidAmount();
+        $statusBefore = $invoice->getStatus();
         $invoice->registerPayment($amount);
         $this->invoices->save($invoice);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $invoice->getId(),
+            AuditAction::Update,
+            null,
+            [
+                'paidAmount' => ['from' => $paidBefore, 'to' => $invoice->getPaidAmount()],
+                'status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()],
+            ],
+        );
 
         return $payment;
     }
@@ -319,5 +361,57 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $this->invoices->delete($invoice);
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $invoice = $this->invoices->findWithDeleted($id);
+
+        if ($invoice === null) {
+            throw InvoiceNotFoundException::forId($id);
+        }
+
+        $this->invoices->restore($invoice);
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+    }
+
+    /**
+     * @return array<string, scalar|null>
+     */
+    private function snapshot(Invoice $invoice): array
+    {
+        return [
+            'number' => $invoice->getNumber(),
+            'issuedAt' => $invoice->getIssuedAt()->format('Y-m-d'),
+            'dueAt' => $invoice->getDueAt()?->format('Y-m-d'),
+            'amount' => $invoice->getAmount(),
+            'currency' => $invoice->getCurrency(),
+            'counterpartyId' => $invoice->getCounterpartyId(),
+            'contractId' => $invoice->getContractId(),
+            'description' => $invoice->getDescription(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Invoice $invoice, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($invoice));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $invoice->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 }

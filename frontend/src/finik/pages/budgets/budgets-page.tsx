@@ -41,6 +41,8 @@ import {
   useSetBudgetPlanMutation,
 } from '../../features/budgets/api/budget-api';
 import { BudgetFormModal } from '../../features/budgets/ui/budget-form-modal';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import styles from './budgets-page.module.css';
 
 /**
@@ -81,7 +83,8 @@ function BudgetUsageCard({
   const usageQuery = useBudgetUsageQuery(budget.id);
   const usage = usageQuery.data;
   const exceeded = usage?.thresholdExceeded ?? false;
-  const [activeTab, setActiveTab] = useState<'usage' | 'plan-fact'>('usage');
+  const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const [activeTab, setActiveTab] = useState<'usage' | 'plan-fact' | 'history'>('usage');
 
   const items: DropdownMenuItem[] = [
     {
@@ -122,16 +125,26 @@ function BudgetUsageCard({
       <Tabs
         size="m"
         activeTab={activeTab}
-        items={[
-          { id: 'usage', title: 'Использование' },
-          { id: 'plan-fact', title: 'План-факт' },
-        ]}
-        onSelectTab={(id) => setActiveTab(id as 'usage' | 'plan-fact')}
+        items={
+          canViewHistory
+            ? [
+                { id: 'usage', title: 'Использование' },
+                { id: 'plan-fact', title: 'План-факт' },
+                { id: 'history', title: 'История' },
+              ]
+            : [
+                { id: 'usage', title: 'Использование' },
+                { id: 'plan-fact', title: 'План-факт' },
+              ]
+        }
+        onSelectTab={(id) => setActiveTab(id as 'usage' | 'plan-fact' | 'history')}
         className={styles.tabs}
         qa={`budget-tabs-${budget.id}`}
       />
 
-      {activeTab === 'plan-fact' ? (
+      {activeTab === 'history' ? (
+        <AuditHistoryTab entityType="budget" entityId={String(budget.id)} />
+      ) : activeTab === 'plan-fact' ? (
         <PlanFactSection budget={budget} />
       ) : (
         <>

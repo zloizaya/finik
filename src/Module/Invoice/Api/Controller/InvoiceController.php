@@ -77,6 +77,7 @@ final readonly class InvoiceController
             new OA\Parameter(name: 'overdue', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Сначала пометить просроченные, затем вернуть только их'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Список счетов'),
@@ -127,7 +128,11 @@ final readonly class InvoiceController
             return $this->responseFactory->fail('Invalid period.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        $invoices = $this->service->findAll($kind, $status, $counterpartyId, $contractId, $overdue, $from, $to);
+        $includeDeleted = isset($query['includeDeleted'])
+            && is_scalar($query['includeDeleted'])
+            && ($query['includeDeleted'] === '1' || $query['includeDeleted'] === 'true');
+
+        $invoices = $this->service->findAll($kind, $status, $counterpartyId, $contractId, $overdue, $from, $to, $includeDeleted);
 
         return $this->responseFactory->success(
             $invoices,
@@ -539,6 +544,29 @@ final readonly class InvoiceController
         }
 
         return $this->responseFactory->success(['deleted' => true]);
+    }
+
+    #[OA\Post(
+        path: '/invoices/{id}/restore',
+        summary: 'Восстановить счёт (soft delete)',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт восстановлен'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->restore($id);
+        } catch (\App\Module\Invoice\Domain\Exception\InvoiceNotFoundException) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        return $this->responseFactory->success(['restored' => true]);
     }
 
     private function optionalQueryValue(

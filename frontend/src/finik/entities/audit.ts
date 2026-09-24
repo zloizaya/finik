@@ -1,0 +1,80 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+export type AuditAction = 'create' | 'update' | 'delete' | 'restore';
+
+/** Diff of a single field: `{field: {old, new}}` from GET /audit. */
+export interface AuditChange {
+  old: unknown;
+  new: unknown;
+}
+
+/** Запись журнала аудита (GET /audit, GET /audit/{id}). */
+export interface AuditLog {
+  id: number;
+  entityType: string;
+  entityId: string;
+  action: AuditAction;
+  userId: string | null;
+  changes: Record<string, AuditChange>;
+  /** 'Y-m-d H:i:s' (как отдаёт бэкенд). */
+  createdAt: string;
+}
+
+export interface AuditFilters {
+  entityType?: string | null;
+  entityId?: string | null;
+  userId?: string | null;
+  action?: AuditAction | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  create: 'Создание',
+  update: 'Изменение',
+  delete: 'Удаление',
+  restore: 'Восстановление',
+};
+
+export const AUDIT_ACTION_THEMES: Record<AuditAction, 'normal' | 'info' | 'warning' | 'danger' | 'success' | 'utility'> = {
+  create: 'success',
+  update: 'info',
+  delete: 'danger',
+  restore: 'warning',
+};
+
+export function auditLogFromApi(raw: {
+  id: number;
+  entityType: string;
+  entityId: string;
+  action: AuditAction;
+  userId: string | null;
+  changes: Record<string, AuditChange>;
+  createdAt: string;
+}): AuditLog {
+  return {
+    id: raw.id,
+    entityType: raw.entityType,
+    entityId: raw.entityId,
+    action: raw.action,
+    userId: raw.userId,
+    changes: raw.changes ?? {},
+    createdAt: raw.createdAt,
+  };
+}

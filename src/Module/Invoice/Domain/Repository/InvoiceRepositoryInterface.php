@@ -29,6 +29,8 @@ interface InvoiceRepositoryInterface
 {
     public function findById(int $id): ?Invoice;
 
+    public function findWithDeleted(int $id): ?Invoice;
+
     /**
      * @return list<Invoice>
      */
@@ -65,6 +67,7 @@ interface InvoiceRepositoryInterface
         ?int $contractId = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
     ): array;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
@@ -72,5 +75,9 @@ interface InvoiceRepositoryInterface
 
     public function save(Invoice $invoice): void;
 
+    /** Мягкое удаление счёта. */
     public function delete(Invoice $invoice): void;
+
+    /** Восстановление мягко удалённого счёта. */
+    public function restore(Invoice $invoice): void;
 }

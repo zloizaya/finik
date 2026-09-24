@@ -24,6 +24,7 @@ import {
   Book,
   ChevronsCollapseHorizontal,
   ChevronsExpandHorizontal,
+  Eye,
   Gear,
   Person,
   Persons,
@@ -32,19 +33,21 @@ import {
 } from '@gravity-ui/icons';
 import { useLogoutMutation, useMeQuery } from '../features/auth/api/auth-api';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
-import { navigate } from './router';
+import { navigate, type RouteName } from './router';
 import { SWAGGER_URL } from '../shared/config/env';
 import styles from './app.module.css';
 
 /** Menu of the gear button in the top navbar: sections that are NOT in the sidebar. */
 const NAVBAR_SECTIONS: {
   section: Extract<SectionKey, 'settings' | 'users' | 'rbac'>;
+  target: RouteName;
   text: string;
   icon: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
 }[] = [
-  { section: 'settings', text: 'Настройки', icon: Gear },
-  { section: 'rbac', text: 'Роли (RBAC)', icon: ShieldKeyhole },
-  { section: 'users', text: 'Пользователи', icon: Persons },
+  { section: 'settings', target: 'settings', text: 'Настройки', icon: Gear },
+  { section: 'settings', target: 'audit', text: 'Аудит', icon: Eye },
+  { section: 'rbac', target: 'rbac', text: 'Роли (RBAC)', icon: ShieldKeyhole },
+  { section: 'users', target: 'users', text: 'Пользователи', icon: Persons },
 ];
 
 /**
@@ -83,11 +86,11 @@ export function AppNavbar({
   const displayName = [firstName, lastName].filter(Boolean).join(' ') || email || '';
 
   const gearItems = NAVBAR_SECTIONS.filter(({ section }) => grants[section] === true).map(
-    ({ section, text, icon: Icon }) => ({
-      action: () => navigate(section),
+    ({ target, text, icon: Icon }) => ({
+      action: () => navigate(target),
       text,
       iconStart: <Icon width={16} height={16} aria-hidden />,
-      qa: `navbar-${section}`,
+      qa: `navbar-${target}`,
     }),
   );
 

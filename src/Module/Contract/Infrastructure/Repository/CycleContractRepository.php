@@ -39,6 +39,17 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
     public function findById(int $id): ?Contract
     {
+        $contract = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $contract instanceof Contract ? $contract : null;
+    }
+
+    public function findWithDeleted(int $id): ?Contract
+    {
         $contract = $this->repository()->findByPK($id);
 
         return $contract instanceof Contract ? $contract : null;
@@ -48,7 +59,12 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
     {
         /** @var list<Contract> $contracts */
         $contracts = iterator_to_array(
-            $this->repository()->findAll(['counterparty_id' => $counterpartyId], ['id' => 'ASC']),
+            $this->repository()
+                ->select()
+                ->where('counterparty_id', $counterpartyId)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
             false,
         );
 
@@ -62,7 +78,8 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         /** @var list<Contract> $contracts */
         $contracts = $this->repository()
             ->select()
-            ->where('status', 'in', ['active', 'expired'])
+            ->where('deleted_at', null)
+            ->andWhere('status', 'in', ['active', 'expired'])
             ->andWhere('valid_from', '<=', $asOf)
             ->andWhere(
                 static fn(QueryBuilder $q): QueryBuilder => $q->where('valid_to', '>=', $asOf)->orWhere('valid_to', null),
@@ -81,7 +98,8 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         /** @var list<Contract> $contracts */
         $contracts = $this->repository()
             ->select()
-            ->where('status', 'active')
+            ->where('deleted_at', null)
+            ->andWhere('status', 'active')
             ->andWhere('valid_to', '>=', $from)
             ->andWhere('valid_to', '<=', $to)
             ->orderBy('valid_to', 'ASC')
@@ -90,16 +108,18 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         return $contracts;
     }
 
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
     {
-        $select = $this->repository()->select();
+        $select = $includeDeleted
+            ? $this->repository()->select()
+            : $this->repository()->select()->where('deleted_at', null);
 
         if ($counterpartyId !== null) {
-            $select->where('counterparty_id', $counterpartyId);
+            $select->andWhere('counterparty_id', $counterpartyId);
         }
 
         if ($status !== null) {
-            $select->where('status', $status);
+            $select->andWhere('status', $status);
         }
 
         if ($expiringDays !== null) {
@@ -113,7 +133,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         $select->orderBy('id', 'ASC');
 
         /** @var list<Contract> $contracts */
-        $contracts = iterator_to_array($select, false);
+        $contracts = iterator_to_array($select->fetchAll(), false);
 
         return $contracts;
     }
@@ -121,7 +141,8 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool
     {
         $select = $this->repository()->select()
-            ->where('counterparty_id', $counterpartyId)
+            ->where('deleted_at', null)
+            ->andWhere('counterparty_id', $counterpartyId)
             ->andWhere('number', $number);
 
         if ($exceptId !== null) {
@@ -138,6 +159,13 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
     public function delete(Contract $contract): void
     {
-        $this->deleteEntity($contract);
+        $contract->markDeleted();
+        $this->persist($contract);
+    }
+
+    public function restore(Contract $contract): void
+    {
+        $contract->restore();
+        $this->persist($contract);
     }
 }

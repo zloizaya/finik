@@ -101,6 +101,7 @@ final readonly class CounterpartyController
 
         $limit = $this->parseInt($query['limit'] ?? null, self::DEFAULT_LIMIT);
         $offset = $this->parseInt($query['offset'] ?? null, 0);
+        $includeDeleted = ($query['includeDeleted'] ?? '') === 'true';
 
         if ($limit < 1 || $limit > self::MAX_LIMIT || $offset < 0) {
             return $this->responseFactory->fail(
@@ -109,7 +110,7 @@ final readonly class CounterpartyController
             );
         }
 
-        $counterparties = $this->service->search($search, $limit, $offset, $role);
+        $counterparties = $this->service->search($search, $limit, $offset, $role, $includeDeleted);
 
         return $this->responseFactory->success(
             $counterparties,
@@ -310,6 +311,52 @@ final readonly class CounterpartyController
         $updated = $this->service->update($id, $data);
 
         return $this->responseFactory->success($updated, new CounterpartyPresenter());
+    }
+
+    #[OA\Delete(
+        path: '/counterparties/{id}',
+        summary: 'Удалить контрагента (soft delete)',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Контрагент удалён'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->delete($id);
+        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/counterparties/{id}/restore',
+        summary: 'Восстановить контрагента (soft delete)',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Контрагент восстановлен'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->restore($id);
+        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        return $this->view($id);
     }
 
     #[OA\Get(

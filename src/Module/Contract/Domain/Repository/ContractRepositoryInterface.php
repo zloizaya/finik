@@ -28,6 +28,8 @@ interface ContractRepositoryInterface
 {
     public function findById(int $id): ?Contract;
 
+    public function findWithDeleted(int $id): ?Contract;
+
     /**
      * @return list<Contract>
      */
@@ -51,12 +53,16 @@ interface ContractRepositoryInterface
     /**
      * @return list<Contract>
      */
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array;
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
 
     public function save(Contract $contract): void;
 
+    /** Мягкое удаление договора. */
     public function delete(Contract $contract): void;
+
+    /** Восстановление мягко удалённого договора. */
+    public function restore(Contract $contract): void;
 }

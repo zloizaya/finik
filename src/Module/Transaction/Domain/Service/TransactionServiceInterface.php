@@ -30,27 +30,37 @@ interface TransactionServiceInterface
     public function findById(int $id): ?Transaction;
 
     /**
-     * @return list<Transaction>
+     * Возвращает транзакцию, включая мягко удалённые.
      */
-    public function findAll(): array;
+    public function findWithDeleted(int $id): ?Transaction;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByWallet(int $walletId): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return list<Transaction>
+     */
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array;
+
+    /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
     public function findByWalletAndPeriod(
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array;
 
     public function createIncome(
@@ -100,7 +110,12 @@ interface TransactionServiceInterface
     public function changeCategory(int $id, ?int $categoryId): void;
 
     /**
-     * Удаляет транзакцию (перевод — обе записи группы).
+     * Удаляет транзакцию (перевод — обе записи группы, мягкое удаление).
      */
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённую транзакцию (перевод — обе записи группы).
+     */
+    public function restore(int $id): void;
 }

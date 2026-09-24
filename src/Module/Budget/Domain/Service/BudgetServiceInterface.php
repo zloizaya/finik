@@ -40,9 +40,10 @@ interface BudgetServiceInterface
     public function findById(int $id): ?Budget;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Budget>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     public function update(
         int $id,
@@ -102,4 +103,9 @@ interface BudgetServiceInterface
     public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to): array;
 
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённый бюджет.
+     */
+    public function restore(int $id): void;
 }

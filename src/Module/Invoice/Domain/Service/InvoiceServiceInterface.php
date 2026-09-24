@@ -41,6 +41,7 @@ interface InvoiceServiceInterface
         bool $overdue = false,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
     ): array;
 
     /**
@@ -102,5 +103,9 @@ interface InvoiceServiceInterface
      */
     public function overdueDetection(DateTimeImmutable $asOf): int;
 
+    /** Мягкое удаление счёта (запрещено при наличии платежей). */
     public function delete(int $id): void;
+
+    /** Восстановление мягко удалённого счёта. */
+    public function restore(int $id): void;
 }

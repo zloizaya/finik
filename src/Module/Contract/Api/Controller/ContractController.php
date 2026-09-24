@@ -72,6 +72,7 @@ final readonly class ContractController
             new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['draft', 'active', 'expired', 'terminated'])),
             new OA\Parameter(name: 'expiringDays', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Договоры, истекающие в N дней'),
+            new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Список договоров'),
@@ -105,7 +106,11 @@ final readonly class ContractController
             }
         }
 
-        $contracts = $this->service->findAll($counterpartyId, $status, $expiringDays);
+        $includeDeleted = isset($query['includeDeleted'])
+            && is_scalar($query['includeDeleted'])
+            && ($query['includeDeleted'] === '1' || $query['includeDeleted'] === 'true');
+
+        $contracts = $this->service->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
 
         return $this->responseFactory->success(
             $contracts,
@@ -404,5 +409,28 @@ final readonly class ContractController
         $this->service->delete($id);
 
         return $this->responseFactory->success(['deleted' => true]);
+    }
+
+    #[OA\Post(
+        path: '/contracts/{id}/restore',
+        summary: 'Восстановить договор (soft delete)',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Договор восстановлен'),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->restore($id);
+        } catch (\App\Module\Contract\Domain\Exception\ContractNotFoundException) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        return $this->responseFactory->success(['restored' => true]);
     }
 }

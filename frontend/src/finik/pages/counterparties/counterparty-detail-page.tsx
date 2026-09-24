@@ -52,11 +52,13 @@ import { ApiError } from '../../shared/api/http-client';
 import { today, formatDateRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
 import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt';
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
@@ -65,8 +67,16 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'debt', title: 'Задолженность' },
 ];
 
+const HISTORY_TAB_ITEM: TabsItemProps = { id: 'history', title: 'История' };
+
 function isTabId(value: string): value is TabId {
-  return value === 'transactions' || value === 'contracts' || value === 'invoices' || value === 'debt';
+  return (
+    value === 'transactions' ||
+    value === 'contracts' ||
+    value === 'invoices' ||
+    value === 'debt' ||
+    value === 'history'
+  );
 }
 
 const TYPE_META: Record<TransactionType, { label: string; theme: 'success' | 'danger' | 'info' }> = {
@@ -171,6 +181,8 @@ export function CounterpartyDetailPage() {
   const invoicesQuery = useInvoicesQuery({ kind: null, status: null, counterpartyId: id, contractId: null });
 
   const [activeTab, setActiveTab] = useState<TabId>('transactions');
+  const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const visibleTabs = canViewHistory ? [...TAB_ITEMS, HISTORY_TAB_ITEM] : TAB_ITEMS;
 
   const counterparty = counterpartyQuery.data;
 
@@ -362,6 +374,12 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
+  } else if (activeTab === 'history' && id !== null) {
+    tabsContent = tabCard(
+      'История',
+      'counterparty-history',
+      <AuditHistoryTab entityType="counterparty" entityId={String(id)} />,
+    );
   }
 
   let body: React.ReactNode;
@@ -410,7 +428,7 @@ export function CounterpartyDetailPage() {
         <Tabs
           size="m"
           activeTab={activeTab}
-          items={TAB_ITEMS}
+          items={visibleTabs}
           onSelectTab={(tabId) => {
             if (!isTabId(tabId)) return;
             setActiveTab(tabId);
@@ -422,7 +440,7 @@ export function CounterpartyDetailPage() {
         <ContentCard
           className={styles.tableCard}
           ariaLabel={(() => {
-            const title = TAB_ITEMS.find((item) => item.id === activeTab)?.title;
+            const title = visibleTabs.find((item) => item.id === activeTab)?.title;
             return typeof title === 'string' ? title : 'Данные';
           })()}
         >

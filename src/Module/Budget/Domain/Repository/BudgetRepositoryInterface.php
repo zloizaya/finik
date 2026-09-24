@@ -30,9 +30,12 @@ interface BudgetRepositoryInterface
     public function findById(int $id): ?Budget;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Budget>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    public function findWithDeleted(int $id): ?Budget;
 
     /**
      * @return list<Budget>
@@ -47,4 +50,6 @@ interface BudgetRepositoryInterface
     public function save(Budget $budget): void;
 
     public function delete(Budget $budget): void;
+
+    public function restore(Budget $budget): void;
 }

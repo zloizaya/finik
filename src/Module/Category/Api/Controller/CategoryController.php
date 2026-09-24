@@ -74,13 +74,16 @@ final readonly class CategoryController
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $type = $request->getQueryParams()['type'] ?? null;
+        $includeDeleted = ($request->getQueryParams()['includeDeleted'] ?? '') === 'true';
+
+        $allCategories = $this->categoryService->findAll($includeDeleted);
 
         $categories = $type !== null
             ? array_values(array_filter(
-                $this->categoryService->findAll(),
+                $allCategories,
                 static fn($category) => $category->getType() === $type,
             ))
-            : $this->categoryService->findAll();
+            : $allCategories;
 
         return $this->responseFactory->success(
             $categories,
@@ -348,5 +351,30 @@ final readonly class CategoryController
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/categories/{id}/restore',
+        summary: 'Восстановить категорию (soft delete)',
+        tags: ['Category'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID категории'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Категория восстановлена'),
+            new OA\Response(response: 404, description: 'Категория не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->categoryService->restore($id);
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        }
+
+        return $this->view($id);
     }
 }

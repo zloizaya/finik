@@ -502,7 +502,9 @@ final readonly class RecurringController
      */
     private function templateOrEmpty(array $data): array
     {
-        return is_array($data['template'] ?? null) ? $data['template'] : [];
+        $template = $data['template'] ?? null;
+
+        return is_array($template) ? $template : [];
     }
 
     /**

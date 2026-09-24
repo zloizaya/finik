@@ -34,7 +34,7 @@ interface WalletServiceInterface
     /**
      * @return list<Wallet>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     /**
      * @return list<Wallet>
@@ -48,9 +48,14 @@ interface WalletServiceInterface
     public function deactivate(int $id): void;
 
     /**
-     * Удаляет кошелёк. При наличии транзакций выбрасывается исключение.
+     * Мягкое удаление кошелька (soft delete). При наличии транзакций выбрасывается исключение.
      */
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённый кошелёк.
+     */
+    public function restore(int $id): void;
 
     /**
      * Текущий баланс кошелька в копейках (рассчитывается из транзакций).

@@ -47,38 +47,65 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     public function findById(int $id): ?Transaction
     {
+        $transaction = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $transaction instanceof Transaction ? $transaction : null;
+    }
+
+    public function findAll(bool $includeDeleted = false): array
+    {
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        /** @var list<Transaction> $transactions */
+        $transactions = iterator_to_array($select, false);
+
+        return $transactions;
+    }
+
+    public function findWithDeleted(int $id): ?Transaction
+    {
         $transaction = $this->repository()->findByPK($id);
 
         return $transaction instanceof Transaction ? $transaction : null;
     }
 
-    public function findAll(): array
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array
     {
+        $select = $this->repository()
+            ->select()
+            ->where('wallet_id', $walletId);
+
+        if (!$includeDeleted) {
+            $select->andWhere('deleted_at', null);
+        }
+
         /** @var list<Transaction> $transactions */
-        $transactions = iterator_to_array($this->repository()->findAll(), false);
+        $transactions = iterator_to_array($select->fetchAll(), false);
 
         return $transactions;
     }
 
-    public function findByWallet(int $walletId): array
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array
     {
-        /** @var list<Transaction> $transactions */
-        $transactions = iterator_to_array(
-            $this->repository()->findAll(['wallet_id' => $walletId]),
-            false,
-        );
-
-        return $transactions;
-    }
-
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array
-    {
-        /** @var list<Transaction> $transactions */
-        $transactions = $this->repository()
+        $select = $this->repository()
             ->select()
             ->where('date', '>=', $from)
-            ->andWhere('date', '<=', $to)
-            ->fetchAll();
+            ->andWhere('date', '<=', $to);
+
+        if (!$includeDeleted) {
+            $select->andWhere('deleted_at', null);
+        }
+
+        /** @var list<Transaction> $transactions */
+        $transactions = iterator_to_array($select->fetchAll(), false);
 
         return $transactions;
     }
@@ -87,14 +114,20 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array {
-        /** @var list<Transaction> $transactions */
-        $transactions = $this->repository()
+        $select = $this->repository()
             ->select()
             ->where('wallet_id', $walletId)
             ->andWhere('date', '>=', $from)
-            ->andWhere('date', '<=', $to)
-            ->fetchAll();
+            ->andWhere('date', '<=', $to);
+
+        if (!$includeDeleted) {
+            $select->andWhere('deleted_at', null);
+        }
+
+        /** @var list<Transaction> $transactions */
+        $transactions = iterator_to_array($select->fetchAll(), false);
 
         return $transactions;
     }
@@ -102,11 +135,15 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     public function findByWalletUpTo(int $walletId, DateTimeImmutable $asOf): array
     {
         /** @var list<Transaction> $transactions */
-        $transactions = $this->repository()
-            ->select()
-            ->where('wallet_id', $walletId)
-            ->andWhere('date', '<=', $asOf)
-            ->fetchAll();
+        $transactions = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('wallet_id', $walletId)
+                ->andWhere('date', '<=', $asOf)
+                ->andWhere('deleted_at', null)
+                ->fetchAll(),
+            false,
+        );
 
         return $transactions;
     }
@@ -115,7 +152,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     {
         /** @var list<Transaction> $transactions */
         $transactions = iterator_to_array(
-            $this->repository()->findAll(['category_id' => $categoryId]),
+            $this->repository()
+                ->select()
+                ->where('category_id', $categoryId)
+                ->andWhere('deleted_at', null)
+                ->fetchAll(),
             false,
         );
 
@@ -131,7 +172,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             ->select()
             ->where('type', Transaction::TYPE_EXPENSE)
             ->andWhere('date', '>=', $from)
-            ->andWhere('date', '<=', $to);
+            ->andWhere('date', '<=', $to)
+            ->andWhere('deleted_at', null);
 
         if ($categoryId !== null) {
             $select->andWhere('category_id', $categoryId);
@@ -143,13 +185,18 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $transactions;
     }
 
-    public function findByTransferGroup(int $transferGroupId): array
+    public function findByTransferGroup(int $transferGroupId, bool $includeDeleted = false): array
     {
+        $select = $this->repository()
+            ->select()
+            ->where('transfer_group_id', $transferGroupId);
+
+        if (!$includeDeleted) {
+            $select->andWhere('deleted_at', null);
+        }
+
         /** @var list<Transaction> $transactions */
-        $transactions = iterator_to_array(
-            $this->repository()->findAll(['transfer_group_id' => $transferGroupId]),
-            false,
-        );
+        $transactions = iterator_to_array($select->fetchAll(), false);
 
         return $transactions;
     }
@@ -159,6 +206,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         $transactions = $this->repository()
             ->select()
             ->where('counterparty_id', $counterpartyId)
+            ->andWhere('deleted_at', null)
             ->orderBy(['date' => 'ASC'])
             ->fetchAll();
 
@@ -175,7 +223,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
         /** @var list<Transaction> $transactions */
         $transactions = iterator_to_array(
-            $this->repository()->select()->where('id', 'in', $ids)->fetchAll(),
+            $this->repository()
+                ->select()
+                ->where('id', 'in', $ids)
+                ->andWhere('deleted_at', null)
+                ->fetchAll(),
             false,
         );
 
@@ -189,6 +241,13 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     public function delete(Transaction $transaction): void
     {
-        $this->deleteEntity($transaction);
+        $transaction->markDeleted();
+        $this->persist($transaction);
+    }
+
+    public function restore(Transaction $transaction): void
+    {
+        $transaction->restore();
+        $this->persist($transaction);
     }
 }

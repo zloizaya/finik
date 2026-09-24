@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Budget\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
@@ -41,11 +43,14 @@ use DateTimeImmutable;
 
 final class BudgetService implements BudgetServiceInterface
 {
+    private const ENTITY_TYPE = 'budget';
+
     public function __construct(
         private readonly BudgetRepositoryInterface $budgetRepository,
         private readonly BudgetPlanRepositoryInterface $budgetPlanRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -75,6 +80,8 @@ final class BudgetService implements BudgetServiceInterface
         );
         $this->budgetRepository->save($budget);
 
+        $this->auditService->log(self::ENTITY_TYPE, (string) $budget->getId(), AuditAction::Create);
+
         return $budget;
     }
 
@@ -83,9 +90,9 @@ final class BudgetService implements BudgetServiceInterface
         return $this->budgetRepository->findById($id);
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
-        return $this->budgetRepository->findAll();
+        return $this->budgetRepository->findAll($includeDeleted);
     }
 
     public function update(
@@ -98,6 +105,7 @@ final class BudgetService implements BudgetServiceInterface
         bool $replaceCategory = false,
     ): void {
         $budget = $this->getBudget($id);
+        $before = $this->snapshot($budget);
 
         if ($limit !== null) {
             $money = Money::fromKopecks($limit);
@@ -122,13 +130,16 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         $this->budgetRepository->save($budget);
+        $this->auditUpdateWithDiff($budget, $before);
     }
 
     public function changeLimit(int $id, int $newLimit): void
     {
         $budget = $this->getBudget($id);
+        $before = $this->snapshot($budget);
         $budget->changeLimit($newLimit);
         $this->budgetRepository->save($budget);
+        $this->auditUpdateWithDiff($budget, $before);
     }
 
     public function usagePercent(int $id): int
@@ -162,6 +173,19 @@ final class BudgetService implements BudgetServiceInterface
     {
         $budget = $this->getBudget($id);
         $this->budgetRepository->delete($budget);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $budget = $this->budgetRepository->findWithDeleted($id);
+
+        if ($budget === null) {
+            throw BudgetNotFoundException::forId($id);
+        }
+
+        $this->budgetRepository->restore($budget);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
     public function getPlan(int $id): array
@@ -177,6 +201,7 @@ final class BudgetService implements BudgetServiceInterface
     public function setPlanAmount(int $id, ?int $amount): void
     {
         $budget = $this->getBudget($id);
+        $before = $this->snapshot($budget);
 
         if ($amount === null) {
             $budget->changePlanAmount(null);
@@ -191,6 +216,7 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         $this->budgetRepository->save($budget);
+        $this->auditUpdateWithDiff($budget, $before);
     }
 
     public function upsertPlan(
@@ -332,6 +358,41 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         return $budget;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Budget $budget): array
+    {
+        return [
+            'limit' => $budget->getLimit(),
+            'periodStart' => $budget->getPeriodStart()->format('Y-m-d'),
+            'periodEnd' => $budget->getPeriodEnd()->format('Y-m-d'),
+            'thresholdPercent' => $budget->getThresholdPercent(),
+            'categoryId' => $budget->getCategory()?->getId(),
+            'planAmount' => $budget->getPlanAmount(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Budget $budget, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($budget));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $budget->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 
     private function getCategory(int $id): Category

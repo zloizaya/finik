@@ -1,0 +1,93 @@
+.filterField {
+  width: 220px;
+}
+
+.dateFilterField {
+  width: 280px;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.changeRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.changeField {
+  color: var(--g-color-text-secondary);
+  min-width: 120px;
+  font-family: var(--g-font-family-monospace);
+  font-size: 12px;
+}
+
+.changeArrow {
+  color: var(--g-color-text-hint);
+}
+
+.changeValue {
+  color: var(--g-color-text-primary);
+  word-break: break-word;
+}
+
+.emptyOld {
+  color: var(--g-color-text-hint);
+}
+
+.overview {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  word-break: break-word;
+}
+
+.modalStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
+}
+
+.metaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metaLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.metaValue {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+}
+
+.changesCard {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.changesTitle {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+
+.noChanges {
+  color: var(--g-color-text-hint);
+}

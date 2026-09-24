@@ -67,7 +67,8 @@ final readonly class WalletController
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $allowedIds = $request->getAttribute('allowedWalletIds');
-        $wallets = $this->walletService->findAll();
+        $includeDeleted = ($request->getQueryParams()['includeDeleted'] ?? '') === 'true';
+        $wallets = $this->walletService->findAll($includeDeleted);
 
         if (is_array($allowedIds)) {
             /** @var list<Wallet> $wallets */
@@ -281,6 +282,31 @@ final readonly class WalletController
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/wallets/{id}/restore',
+        summary: 'Восстановить кошелёк (soft delete)',
+        tags: ['Wallet'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID кошелька'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Кошелёк восстановлен'),
+            new OA\Response(response: 404, description: 'Кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->walletService->restore($id);
+        } catch (WalletNotFoundException) {
+            return $this->responseFactory->notFound('Wallet not found.');
+        }
+
+        return $this->view($id);
     }
 
     #[OA\Get(

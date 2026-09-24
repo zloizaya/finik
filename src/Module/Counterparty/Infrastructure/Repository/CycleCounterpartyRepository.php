@@ -39,6 +39,17 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
 
     public function findById(int $id): ?Counterparty
     {
+        $counterparty = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findWithDeleted(int $id): ?Counterparty
+    {
         $counterparty = $this->repository()->findByPK($id);
 
         return $counterparty instanceof Counterparty ? $counterparty : null;
@@ -50,7 +61,11 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             return null;
         }
 
-        $counterparty = $this->repository()->findOne(['external_id' => $externalId]);
+        $counterparty = $this->repository()
+            ->select()
+            ->where('external_id', $externalId)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
@@ -61,7 +76,11 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             return null;
         }
 
-        $counterparty = $this->repository()->findOne(['inn' => $inn]);
+        $counterparty = $this->repository()
+            ->select()
+            ->where('inn', $inn)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
@@ -72,7 +91,11 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             return null;
         }
 
-        $counterparty = $this->repository()->findOne(['name' => $name]);
+        $counterparty = $this->repository()
+            ->select()
+            ->where('name', $name)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
@@ -83,10 +106,12 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             return null;
         }
 
-        $counterparty = $this->repository()->findOne([
-            'inn' => $inn,
-            'account_number' => $accountNumber,
-        ]);
+        $counterparty = $this->repository()
+            ->select()
+            ->where('inn', $inn)
+            ->andWhere('account_number', $accountNumber)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
@@ -96,9 +121,25 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         $this->persist($counterparty);
     }
 
-    public function search(string $query, int $limit, int $offset, ?string $role = null): array
+    public function delete(Counterparty $counterparty): void
+    {
+        $counterparty->markDeleted();
+        $this->persist($counterparty);
+    }
+
+    public function restore(Counterparty $counterparty): void
+    {
+        $counterparty->restore();
+        $this->persist($counterparty);
+    }
+
+    public function search(string $query, int $limit, int $offset, ?string $role = null, bool $includeDeleted = false): array
     {
         $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
 
         if ($role === 'customer') {
             $select->where('is_customer', true);

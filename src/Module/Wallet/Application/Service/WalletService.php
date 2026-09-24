@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Wallet\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
@@ -33,9 +35,12 @@ use DateTimeImmutable;
 
 final class WalletService implements WalletServiceInterface
 {
+    private const ENTITY_TYPE = 'wallet';
+
     public function __construct(
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -43,6 +48,8 @@ final class WalletService implements WalletServiceInterface
     {
         $wallet = new Wallet($name, $currency, $isActive);
         $this->walletRepository->save($wallet);
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $wallet->getId(), AuditAction::Create);
 
         return $wallet;
     }
@@ -52,9 +59,9 @@ final class WalletService implements WalletServiceInterface
         return $this->walletRepository->findById($id);
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
-        return $this->walletRepository->findAll();
+        return $this->walletRepository->findAll($includeDeleted);
     }
 
     public function findActive(): array
@@ -65,22 +72,28 @@ final class WalletService implements WalletServiceInterface
     public function rename(int $id, string $newName): void
     {
         $wallet = $this->getWallet($id);
+        $before = $this->snapshot($wallet);
         $wallet->rename($newName);
         $this->walletRepository->save($wallet);
+        $this->auditUpdateWithDiff($wallet, $before);
     }
 
     public function activate(int $id): void
     {
         $wallet = $this->getWallet($id);
+        $before = $this->snapshot($wallet);
         $wallet->activate();
         $this->walletRepository->save($wallet);
+        $this->auditUpdateWithDiff($wallet, $before);
     }
 
     public function deactivate(int $id): void
     {
         $wallet = $this->getWallet($id);
+        $before = $this->snapshot($wallet);
         $wallet->deactivate();
         $this->walletRepository->save($wallet);
+        $this->auditUpdateWithDiff($wallet, $before);
     }
 
     public function delete(int $id): void
@@ -92,6 +105,19 @@ final class WalletService implements WalletServiceInterface
         }
 
         $this->walletRepository->delete($wallet);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $wallet = $this->walletRepository->findWithDeleted($id);
+
+        if ($wallet === null) {
+            throw WalletNotFoundException::forId($id);
+        }
+
+        $this->walletRepository->restore($wallet);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
     public function getBalance(int $id): int
@@ -119,6 +145,33 @@ final class WalletService implements WalletServiceInterface
         }
 
         return $wallet;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Wallet $wallet): array
+    {
+        return [
+            'name' => $wallet->getName(),
+            'currency' => $wallet->getCurrency(),
+            'isActive' => $wallet->isActive(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Wallet $wallet, array $before): void
+    {
+        $after = $this->snapshot($wallet);
+        $changes = $this->auditService->diff($before, $after);
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $wallet->getId(), AuditAction::Update, null, $changes);
     }
 
     /**

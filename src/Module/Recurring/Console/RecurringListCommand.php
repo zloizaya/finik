@@ -69,13 +69,15 @@ final class RecurringListCommand extends Command
 
         foreach ($rules as $rule) {
             $frequency = $rule->getFrequency();
+            $dayOfMonth = $rule->getDayOfMonth();
+            $dayOfWeek = $rule->getDayOfWeek();
             if (in_array($frequency, ['monthly', 'quarterly', 'yearly'], true)) {
-                $schedule = $rule->getDayOfMonth() !== null
-                    ? sprintf('day %d', $rule->getDayOfMonth())
+                $schedule = $dayOfMonth !== null
+                    ? sprintf('day %d', $dayOfMonth)
                     : 'monthday';
             } elseif ($frequency === 'weekly') {
-                $schedule = $rule->getDayOfWeek() !== null
-                    ? sprintf('weekday %d', $rule->getDayOfWeek())
+                $schedule = $dayOfWeek !== null
+                    ? sprintf('weekday %d', $dayOfWeek)
                     : 'every interval week';
             } else {
                 $schedule = 'every day';
@@ -83,7 +85,7 @@ final class RecurringListCommand extends Command
 
             $output->writeln(sprintf(
                 '[%d] %s | %s x%d (%s) | start=%s end=%s next=%s | %s %s | %s',
-                $rule->getId(),
+                (int) $rule->getId(),
                 $rule->getName(),
                 $frequency,
                 $rule->getInterval(),

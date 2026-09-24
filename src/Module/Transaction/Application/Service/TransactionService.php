@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
@@ -41,10 +43,13 @@ use DateTimeImmutable;
 
 final class TransactionService implements TransactionServiceInterface
 {
+    private const ENTITY_TYPE = 'transaction';
+
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -53,27 +58,33 @@ final class TransactionService implements TransactionServiceInterface
         return $this->transactionRepository->findById($id);
     }
 
-    public function findAll(): array
+    public function findWithDeleted(int $id): ?Transaction
     {
-        return $this->transactionRepository->findAll();
+        return $this->transactionRepository->findWithDeleted($id);
     }
 
-    public function findByWallet(int $walletId): array
+    public function findAll(bool $includeDeleted = false): array
     {
-        return $this->transactionRepository->findByWallet($walletId);
+        return $this->transactionRepository->findAll($includeDeleted);
     }
 
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array
     {
-        return $this->transactionRepository->findByPeriod($from, $to);
+        return $this->transactionRepository->findByWallet($walletId, $includeDeleted);
+    }
+
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array
+    {
+        return $this->transactionRepository->findByPeriod($from, $to, $includeDeleted);
     }
 
     public function findByWalletAndPeriod(
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array {
-        return $this->transactionRepository->findByWalletAndPeriod($walletId, $from, $to);
+        return $this->transactionRepository->findByWalletAndPeriod($walletId, $from, $to, $includeDeleted);
     }
 
     public function createIncome(
@@ -164,6 +175,14 @@ final class TransactionService implements TransactionServiceInterface
         $incoming->setTransferGroupId($transferGroupId);
         $this->transactionRepository->save($incoming);
 
+        foreach ([$outgoing, $incoming] as $transfer) {
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                (string) $transfer->getId(),
+                AuditAction::Create,
+            );
+        }
+
         return [$outgoing, $incoming];
     }
 
@@ -177,6 +196,7 @@ final class TransactionService implements TransactionServiceInterface
         $transaction = $this->getTransaction($id);
 
         $this->assertNotTransfer($transaction);
+        $before = $this->snapshot($transaction);
 
         if ($amount !== null) {
             $money = Money::fromKopecks($amount);
@@ -197,6 +217,7 @@ final class TransactionService implements TransactionServiceInterface
         }
 
         $this->transactionRepository->save($transaction);
+        $this->auditUpdateWithDiff($transaction, $before);
     }
 
     public function changeCategory(int $id, ?int $categoryId): void
@@ -209,8 +230,10 @@ final class TransactionService implements TransactionServiceInterface
             ? null
             : $this->getCategoryOfType($transaction->getType(), $categoryId);
 
+        $before = $this->snapshot($transaction);
         $transaction->changeCategory($category);
         $this->transactionRepository->save($transaction);
+        $this->auditUpdateWithDiff($transaction, $before);
     }
 
     public function delete(int $id): void
@@ -224,12 +247,47 @@ final class TransactionService implements TransactionServiceInterface
                 $transferGroupId,
             ) as $groupTransaction) {
                 $this->transactionRepository->delete($groupTransaction);
+                $this->auditService->log(
+                    self::ENTITY_TYPE,
+                    (string) $groupTransaction->getId(),
+                    AuditAction::Delete,
+                );
             }
 
             return;
         }
 
         $this->transactionRepository->delete($transaction);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $transaction = $this->transactionRepository->findWithDeleted($id);
+
+        if ($transaction === null) {
+            throw TransactionNotFoundException::forId($id);
+        }
+
+        $transferGroupId = $transaction->getTransferGroupId();
+
+        if ($transferGroupId !== null) {
+            foreach ($this->transactionRepository->findByTransferGroup($transferGroupId, true) as $groupTransaction) {
+                if (!$groupTransaction->isDeleted()) {
+                    continue;
+                }
+
+                $this->transactionRepository->restore($groupTransaction);
+                $this->auditService->log(
+                    self::ENTITY_TYPE,
+                    (string) $groupTransaction->getId(),
+                    AuditAction::Restore,
+                );
+            }
+        } else {
+            $this->transactionRepository->restore($transaction);
+            $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+        }
     }
 
     private function create(
@@ -260,7 +318,50 @@ final class TransactionService implements TransactionServiceInterface
         );
         $this->transactionRepository->save($transaction);
 
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $transaction->getId(),
+            AuditAction::Create,
+        );
+
         return $transaction;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Transaction $transaction): array
+    {
+        return [
+            'type' => $transaction->getType(),
+            'amount' => $transaction->getAmount(),
+            'date' => $transaction->getDate()->format('Y-m-d'),
+            'walletId' => $transaction->getWallet()->getId(),
+            'categoryId' => $transaction->getCategory()?->getId(),
+            'description' => $transaction->getDescription(),
+            'vatRate' => $transaction->getVatRate(),
+            'counterpartyId' => $transaction->getCounterpartyId(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Transaction $transaction, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($transaction));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $transaction->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 
     private function getTransaction(int $id): Transaction

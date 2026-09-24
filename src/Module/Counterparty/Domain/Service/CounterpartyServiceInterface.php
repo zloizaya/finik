@@ -47,7 +47,7 @@ interface CounterpartyServiceInterface
      *
      * @return list<Counterparty>
      */
-    public function search(string $search, int $limit, int $offset, ?string $role = null): array;
+    public function search(string $search, int $limit, int $offset, ?string $role = null, bool $includeDeleted = false): array;
 
     public function findById(int $id): ?Counterparty;
 
@@ -58,4 +58,14 @@ interface CounterpartyServiceInterface
      * @param array<string, mixed> $fields
      */
     public function update(int $id, array $fields): Counterparty;
+
+    /**
+     * Мягкое удаление контрагента.
+     */
+    public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённого контрагента.
+     */
+    public function restore(int $id): void;
 }

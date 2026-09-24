@@ -28,9 +28,6 @@ use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
 use DateTimeImmutable;
 
-/**
- * @extends AbstractCycleRepository<RecurringRule>
- */
 final class CycleRecurringRuleRepository extends AbstractCycleRepository implements RecurringRuleRepositoryInterface
 {
     protected function entityClass(): string

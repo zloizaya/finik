@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Settings\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Settings\Domain\Entity\Setting;
 use App\Module\Settings\Domain\Enum\SettingKey;
 use App\Module\Settings\Domain\Exception\SettingInvalidValueException;
@@ -36,8 +38,11 @@ use function strtoupper;
 
 final class SettingsService implements SettingsServiceInterface
 {
+    private const ENTITY_TYPE = 'setting';
+
     public function __construct(
         private readonly SettingRepositoryInterface $settingRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -105,6 +110,7 @@ final class SettingsService implements SettingsServiceInterface
         $stored = (string) $value;
 
         $setting = $this->settingRepository->findByKey($settingKey->value);
+        $oldValue = $setting?->getValue() ?? (string) $settingKey->default();
 
         if ($setting === null) {
             $setting = new Setting($settingKey->value, $stored);
@@ -113,6 +119,14 @@ final class SettingsService implements SettingsServiceInterface
         }
 
         $this->settingRepository->save($setting);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            $settingKey->value,
+            AuditAction::Update,
+            null,
+            ['value' => ['from' => $oldValue, 'to' => $stored]],
+        );
     }
 
     public function reset(string $key): void
@@ -123,6 +137,19 @@ final class SettingsService implements SettingsServiceInterface
 
         if ($setting !== null) {
             $this->settingRepository->delete($setting);
+
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                $settingKey->value,
+                AuditAction::Update,
+                null,
+                [
+                    'value' => [
+                        'from' => $setting->getValue(),
+                        'to' => (string) $settingKey->default(),
+                    ],
+                ],
+            );
         }
     }
 

@@ -28,6 +28,8 @@ interface CounterpartyRepositoryInterface
 {
     public function findById(int $id): ?Counterparty;
 
+    public function findWithDeleted(int $id): ?Counterparty;
+
     public function findByExternalId(?string $externalId): ?Counterparty;
 
     public function findByInn(?string $inn): ?Counterparty;
@@ -38,13 +40,18 @@ interface CounterpartyRepositoryInterface
 
     public function save(Counterparty $counterparty): void;
 
+    public function delete(Counterparty $counterparty): void;
+
+    public function restore(Counterparty $counterparty): void;
+
     /**
      * Поиск по наименованию/ИНН/номеру счёта с пагинацией.
      * Роль: 'customer' — только покупатели, 'supplier' — только поставщики.
+     * $includeDeleted — при true включать мягко удалённые.
      *
      * @return list<Counterparty>
      */
-    public function search(string $query, int $limit, int $offset, ?string $role = null): array;
+    public function search(string $query, int $limit, int $offset, ?string $role = null, bool $includeDeleted = false): array;
 
     /**
      * Идемпотентный поиск по реквизитам операции: сначала ИНН, затем точное имя.

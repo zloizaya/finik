@@ -21,6 +21,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
+import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { ArrowLeft, Pencil, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,
@@ -52,6 +54,8 @@ import {
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import {
   currentContractId,
   navigate,
@@ -91,8 +95,17 @@ export function ContractDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [activating, setActivating] = useState(false);
   const [terminating, setTerminating] = useState(false);
+  const [activeTab, setActiveTab] = useState('invoices');
 
   const contract = contractQuery.data;
+  const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+
+  const tabItems: TabsItemProps[] = canViewHistory
+    ? [
+        { id: 'invoices', title: 'Счета' },
+        { id: 'history', title: 'История' },
+      ]
+    : [{ id: 'invoices', title: 'Счета' }];
 
   const invoiceColumns: TableColumnConfig<Invoice>[] = [
     {
@@ -266,8 +279,27 @@ export function ContractDetailPage() {
           </div>
         </ContentCard>
 
-        <ContentCard className={styles.tableCard} ariaLabel="Счета по договору">
-          {invoicesContent}
+        <Tabs
+          size="m"
+          activeTab={activeTab}
+          items={tabItems}
+          onSelectTab={(tabId) => setActiveTab(tabId)}
+          className={styles.tabs}
+          qa="contract-tabs"
+        />
+
+        <ContentCard
+          className={styles.tableCard}
+          ariaLabel={(() => {
+            const title = tabItems.find((item) => item.id === activeTab)?.title;
+            return typeof title === 'string' ? title : 'Данные';
+          })()}
+        >
+          {activeTab === 'history' && id !== null ? (
+            <AuditHistoryTab entityType="contract" entityId={String(id)} />
+          ) : (
+            invoicesContent
+          )}
         </ContentCard>
       </div>
     );

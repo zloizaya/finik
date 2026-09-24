@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Auth\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Auth\Domain\Entity\ApiToken;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
@@ -47,6 +49,7 @@ final class AuthService implements AuthServiceInterface
     public function __construct(
         private readonly UserRepositoryInterface $userRepository,
         private readonly ApiTokenRepositoryInterface $apiTokenRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -137,6 +140,14 @@ final class AuthService implements AuthServiceInterface
             throw UserNotFoundException::forId($userId);
         }
 
+        $before = [
+            'email' => $user->getEmail(),
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ];
+
         $user->changeProfile($firstName, $lastName, $middleName, $phone);
 
         if ($email !== null && $email !== $user->getEmail()) {
@@ -148,6 +159,17 @@ final class AuthService implements AuthServiceInterface
         }
 
         $this->userRepository->save($user);
+
+        $changes = $this->auditService->diff($before, [
+            'email' => $user->getEmail(),
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ]);
+        if ($changes !== []) {
+            $this->auditService->log('user', (string) $user->getId(), AuditAction::Update, null, $changes);
+        }
 
         return $user;
     }

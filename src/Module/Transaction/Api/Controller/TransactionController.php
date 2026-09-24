@@ -151,6 +151,7 @@ final readonly class TransactionController
             'type' => [new In(self::VALID_TYPES, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -161,6 +162,7 @@ final readonly class TransactionController
         $type = $query['type'] ?? null;
         $from = isset($query['from']) ? $this->parseDate((string) $query['from']) : null;
         $to = isset($query['to']) ? $this->parseDate((string) $query['to']) : null;
+        $includeDeleted = ($query['includeDeleted'] ?? '') === 'true';
 
         $allowedWalletIds = $this->allowedWalletIds($request);
         if ($walletId !== null && !$this->isWalletAllowed($allowedWalletIds, $walletId)) {
@@ -171,8 +173,8 @@ final readonly class TransactionController
         }
 
         $transactions = $walletId !== null
-            ? $this->transactionService->findByWallet($walletId)
-            : $this->transactionService->findAll();
+            ? $this->transactionService->findByWallet($walletId, $includeDeleted)
+            : $this->transactionService->findAll($includeDeleted);
 
         if ($from !== null && $to !== null) {
             if ($walletId !== null) {
@@ -180,9 +182,10 @@ final readonly class TransactionController
                     $walletId,
                     $from,
                     $to,
+                    $includeDeleted,
                 );
             } else {
-                $transactions = $this->transactionService->findByPeriod($from, $to);
+                $transactions = $this->transactionService->findByPeriod($from, $to, $includeDeleted);
             }
         }
 
@@ -605,6 +608,42 @@ $forbidden = $this->ensureWalletAllowed(
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/transactions/{id}/restore',
+        summary: 'Восстановить операцию (soft delete)',
+        tags: ['Transaction'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID операции'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Операция восстановлена'),
+            new OA\Response(response: 404, description: 'Операция не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $transaction = $this->transactionService->findWithDeleted($id);
+        if ($transaction !== null) {
+            $forbidden = $this->ensureWalletAllowed(
+                $this->allowedWalletIds($request),
+                (int) $transaction->getWallet()->getId(),
+            );
+            if ($forbidden !== null) {
+                return $forbidden;
+            }
+        }
+
+        try {
+            $this->transactionService->restore($id);
+        } catch (TransactionNotFoundException) {
+            return $this->responseFactory->notFound('Transaction not found.');
+        }
+
+        return $this->view($id, $request);
     }
 
     private function parseDate(string $value): DateTimeImmutable

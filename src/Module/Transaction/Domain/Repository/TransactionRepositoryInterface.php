@@ -30,27 +30,34 @@ interface TransactionRepositoryInterface
     public function findById(int $id): ?Transaction;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    public function findWithDeleted(int $id): ?Transaction;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByWallet(int $walletId): array;
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
     public function findByWalletAndPeriod(
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array;
 
     /**
@@ -81,7 +88,7 @@ interface TransactionRepositoryInterface
      *
      * @return list<Transaction>
      */
-    public function findByTransferGroup(int $transferGroupId): array;
+    public function findByTransferGroup(int $transferGroupId, bool $includeDeleted = false): array;
 
     /**
      * Транзакции, связанные с контрагентом из справочника Sber.
@@ -100,4 +107,6 @@ interface TransactionRepositoryInterface
     public function save(Transaction $transaction): void;
 
     public function delete(Transaction $transaction): void;
+
+    public function restore(Transaction $transaction): void;
 }

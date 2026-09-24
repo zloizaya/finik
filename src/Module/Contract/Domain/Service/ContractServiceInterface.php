@@ -31,7 +31,7 @@ interface ContractServiceInterface
     /**
      * @return list<Contract>
      */
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array;
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
 
     public function findById(int $id): ?Contract;
 
@@ -60,5 +60,9 @@ interface ContractServiceInterface
 
     public function changeStatus(int $id, ContractStatus $status): Contract;
 
+    /** Мягкое удаление договора. */
     public function delete(int $id): void;
+
+    /** Восстановление мягко удалённого договора. */
+    public function restore(int $id): void;
 }

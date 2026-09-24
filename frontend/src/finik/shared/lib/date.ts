@@ -45,6 +45,13 @@ export function formatDateRu(value: string): string {
   return parsed ? parsed.format(UI_DATE_FORMAT) : value;
 }
 
+/** API string (Y-m-d H:i:s) -> UI string (dd.MM.yyyy HH:mm). */
+export function formatDateTimeRu(value: string): string {
+  const [datePart, timePart = ''] = value.split(' ');
+  const formattedDate = formatDateRu(datePart);
+  return timePart.slice(0, 5) ? `${formattedDate} ${timePart.slice(0, 5)}` : formattedDate;
+}
+
 export interface DateRange {
   start: DateTime;
   end: DateTime;

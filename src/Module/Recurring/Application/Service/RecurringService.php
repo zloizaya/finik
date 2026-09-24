@@ -159,7 +159,7 @@ final class RecurringService implements RecurringServiceInterface
             $scheduleChanged = true;
         }
         if (array_key_exists('startDate', $fields)) {
-            $rule->changeStartDate($this->toDate($fields['startDate']));
+            $rule->changeStartDate($this->toDate(new DateTimeImmutable((string) $fields['startDate'])));
             $scheduleChanged = true;
         }
         if (array_key_exists('endDate', $fields)) {
@@ -348,8 +348,9 @@ final class RecurringService implements RecurringServiceInterface
     private function firstOccurrence(RecurringRule $rule): DateTimeImmutable
     {
         $cursor = $this->toDate($rule->getStartDate());
-        if ($rule->getFrequency() === RecurrenceFrequency::WEEKLY->value && $rule->getDayOfWeek() !== null) {
-            $offset = ($rule->getDayOfWeek() - (int) $cursor->format('N') + 7) % 7;
+        $dayOfWeek = $rule->getDayOfWeek();
+        if ($rule->getFrequency() === RecurrenceFrequency::WEEKLY->value && $dayOfWeek !== null) {
+            $offset = ($dayOfWeek - (int) $cursor->format('N') + 7) % 7;
             if ($offset > 0) {
                 $cursor = $this->modifyDays($cursor, $offset);
             }
@@ -410,11 +411,17 @@ final class RecurringService implements RecurringServiceInterface
             ->format('t');
         $day = $anchorDay <= $daysInMonth ? $anchorDay : $daysInMonth;
 
-        return DateTimeImmutable::createFromFormat(
+        $result = DateTimeImmutable::createFromFormat(
             '!Y-m-d',
             sprintf('%04d-%02d-%02d', $year, $month, $day),
             new DateTimeZone('UTC'),
-        ) ?? $cursor;
+        );
+
+        if (!$result instanceof DateTimeImmutable) {
+            throw new RecurringRuleStateException('Cannot advance month date.');
+        }
+
+        return $result;
     }
 
     private function modifyDays(DateTimeImmutable $date, int $days): DateTimeImmutable
@@ -435,9 +442,13 @@ final class RecurringService implements RecurringServiceInterface
             new DateTimeZone('UTC'),
         );
 
-        return $result ?? throw new RecurringRuleStateException(
-            'Cannot normalize date ' . $date->format('Y-m-d') . '.',
-        );
+        if (!$result instanceof DateTimeImmutable) {
+            throw new RecurringRuleStateException(
+                'Cannot normalize date ' . $date->format('Y-m-d') . '.',
+            );
+        }
+
+        return $result;
     }
 
     private function getRequired(int $id): RecurringRule

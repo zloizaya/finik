@@ -35,15 +35,25 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
 
     public function findById(int $id): ?Wallet
     {
-        $wallet = $this->repository()->findByPK($id);
+        $wallet = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $wallet instanceof Wallet ? $wallet : null;
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
+        $select = $this->repository()->select()->orderBy('id', 'ASC');
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
         /** @var list<Wallet> $wallets */
-        $wallets = iterator_to_array($this->repository()->findAll([], ['id' => 'ASC']), false);
+        $wallets = iterator_to_array($select, false);
 
         return $wallets;
     }
@@ -52,11 +62,18 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
     {
         /** @var list<Wallet> $wallets */
         $wallets = iterator_to_array(
-            $this->repository()->findAll(['isActive' => true], ['id' => 'ASC']),
+            $this->repository()->findAll(['isActive' => true, 'deleted_at' => null], ['id' => 'ASC']),
             false,
         );
 
         return $wallets;
+    }
+
+    public function findWithDeleted(int $id): ?Wallet
+    {
+        $wallet = $this->repository()->findByPK($id);
+
+        return $wallet instanceof Wallet ? $wallet : null;
     }
 
     public function save(Wallet $wallet): void
@@ -66,6 +83,13 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
 
     public function delete(Wallet $wallet): void
     {
-        $this->deleteEntity($wallet);
+        $wallet->markDeleted();
+        $this->persist($wallet);
+    }
+
+    public function restore(Wallet $wallet): void
+    {
+        $wallet->restore();
+        $this->persist($wallet);
     }
 }
