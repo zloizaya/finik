@@ -1729,6 +1729,137 @@ Query-параметры:
 
 ---
 
+## 15. Recurring — повторяющиеся операции
+
+Доступ к разделу (`recurring-rule/*`): **admin** и **manager**.
+
+Правило повтора описывает регулярный доход/расход: транзакции создаются вручную
+(`POST /recurring-rules/{id}/run-now`) или автоматически по расписанию (`autoCreate` + консольная
+команда `recurring:run`). Шаблон транзакции хранится в правиле и содержит тип, сумму (копейки),
+кошелёк, категорию, контрагента, описание и ставку НДС.
+
+Поля правила повтора:
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `id` | integer | ID |
+| `name` | string | Название правила |
+| `frequency` | string | `daily` / `weekly` / `monthly` / `quarterly` / `yearly` |
+| `interval` | integer | Каждые N периодов (по умолчанию 1) |
+| `dayOfWeek` | integer \| null | День недели 1..7 (для `weekly`) |
+| `dayOfMonth` | integer \| null | День месяца 1..31 (для `monthly`/`quarterly`/`yearly`) |
+| `startDate` | string `Y-m-d` | Дата первого вхождения |
+| `endDate` | string \| null | Дата окончания (null — бессрочно) |
+| `nextRunAt` | string `Y-m-d` | Дата планового создания следующей транзакции |
+| `template` | object | Шаблон транзакции (см. ниже) |
+| `autoCreate` | boolean | Автосоздание транзакций по расписанию в `recurring:run` |
+| `isActive` | boolean | Правило активно |
+| `createdAt` / `updatedAt` | datetime | Служебные |
+
+Шаблон транзакции `template`:
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `type` | string | `income` / `expense` |
+| `amount` | integer ≥ 1 | Сумма, копейки (положительная) |
+| `walletId` | integer ≥ 1 | Кошелёк |
+| `categoryId` | integer \| null | Категория |
+| `counterpartyId` | integer \| null | Контрагент |
+| `description` | string \| null | Назначение |
+| `vatRate` | integer \| null | Ставка НДС 0..100 |
+
+### GET `/recurring-rules?isActive=&frequency=` — список правил
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `isActive` | string `1`/`0` | Фильтр по активности |
+| `frequency` | string | Фильтр по периодичности |
+
+**Ответ `200`:** массив правил (см. таблицу полей выше).
+
+### GET `/recurring-rules/{id}` — правило по id
+
+**Ошибки:** `404`.
+
+### POST `/recurring-rules` — создать правило
+
+**Тело запроса:**
+```json
+{
+  "name": "Зарплата",
+  "frequency": "monthly",
+  "interval": 1,
+  "dayOfMonth": 5,
+  "startDate": "2026-10-01",
+  "template": {
+    "type": "income",
+    "amount": 15000000,
+    "walletId": 1,
+    "categoryId": 2,
+    "counterpartyId": 12,
+    "description": "Зарплата за месяц",
+    "vatRate": null
+  },
+  "autoCreate": false
+}
+```
+
+| Поле | Тип | Обязательное | Описание |
+|------|-----|--------------|----------|
+| `name` | string ≤ 255 | да | Название |
+| `frequency` | string | да | `daily` / `weekly` / `monthly` / `quarterly` / `yearly` |
+| `interval` | integer 1..365 | нет | Каждые N периодов (по умолчанию 1) |
+| `dayOfWeek` | integer 1..7 | нет | Для `weekly` |
+| `dayOfMonth` | integer 1..31 | нет | Для `monthly`/`quarterly`/`yearly` |
+| `startDate` | date `Y-m-d` | да | Первое вхождение |
+| `endDate` | date `Y-m-d` \| null | нет | Окончание (null — бессрочно) |
+| `template` | object | да | Шаблон (без него — `422`) |
+| `autoCreate` | boolean | нет | По умолчанию `false` |
+| `isActive` | boolean | нет | По умолчанию `true` |
+
+Суммы в `template` — в копейках. `dayOfWeek`/`dayOfMonth` игнорируются для неподходящих частот.
+
+**Ответ `201`:** созданное правило. **Ошибки:** `404` — не найден кошелёк/категория из шаблона;
+`422` — валидация.
+
+### PATCH `/recurring-rules/{id}` — обновить правило
+
+Все поля опциональны (как в `POST`); `endDate: null` (или `''`) снимает ограничение срока,
+`dayOfWeek: null`/`dayOfMonth: null` очищают день. При изменении расписания
+(частота/интервал/дни/даты) `nextRunAt` пересчитывается.
+
+**Ответ `200`:** обновлённое правило. **Ошибки:** `404`; `422` — валидация, `409` — нет.
+
+### DELETE `/recurring-rules/{id}` — удалить правило
+
+Удаляет правило; уже созданные по нему транзакции не затрагиваются.
+
+**Ответ `200`** (без `data`). **Ошибки:** `404`.
+
+### POST `/recurring-rules/{id}/run-now` — создать транзакцию немедленно
+
+**Тело запроса:** опционально `{ "date": "2026-10-05" }` (по умолчанию — сегодня).
+
+Создаёт транзакцию по шаблону датой `date` и сдвигает `nextRunAt` на следующее вхождение после неё.
+
+**Ответ `200`:** обновлённое правило. **Ошибки:** `404` — правило/кошелёк/категория не найдены;
+`422` — валидация даты или невалидный шаблон.
+
+### POST `/recurring-rules/{id}/toggle` — включить/выключить
+
+**Тело запроса:** `{ "isActive": true }` (обязательно).
+
+**Ответ `200`:** обновлённое правило. **Ошибки:** `404`; `422` — поле `isActive` обязательно.
+
+### Консольная команда `recurring:run`
+
+`php ./yii recurring:run [--as-of=YYYY-MM-DD]` — обрабатывает активные правила с `autoCreate=true`
+и `nextRunAt <= as-of` (по умолчанию — сегодня): создаёт транзакции для всех вхождений вплоть до
+as-of включительно, сдвигает `nextRunAt`, деактивирует правила, вышедшие за `endDate`. Повторный
+запуск идемпотентен (повторно не создаёт).
+
+---
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -1744,6 +1875,7 @@ Query-параметры:
 | `budget/*` | ✓ | — | ✓ |
 | `scheduled-payment/*` (плановые платежи + `mark-paid`) | ✓ | — | ✓ |
 | `payment-calendar/index` (`GET /reports/payment-calendar`) | ✓ | — | ✓ |
+| `recurring-rule/*` (повторяющиеся операции) | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
 | `counterparty/index\|view\|transactions` | ✓ | ✓ | ✓ |

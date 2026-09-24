@@ -26,6 +26,8 @@ use App\Module\Bank\Console\BankCorrespondentSyncCommand;
 use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
 use App\Module\Bank\Console\BankStatementSyncCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
+use App\Module\Recurring\Console\RecurringListCommand;
+use App\Module\Recurring\Console\RecurringRunCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -38,4 +40,6 @@ return [
     'bank:statement:sync' => BankStatementSyncCommand::class,
     'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
     'counterparty:clear' => CounterpartyClearCommand::class,
+    'recurring:run' => RecurringRunCommand::class,
+    'recurring:list' => RecurringListCommand::class,
 ];

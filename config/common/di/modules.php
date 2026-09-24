@@ -45,6 +45,10 @@ use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\PaymentSchedule\Infrastructure\Repository\CycleScheduledPaymentRepository;
+use App\Module\Recurring\Application\Service\RecurringService;
+use App\Module\Recurring\Domain\Repository\RecurringRuleRepositoryInterface;
+use App\Module\Recurring\Domain\Service\RecurringServiceInterface;
+use App\Module\Recurring\Infrastructure\Repository\CycleRecurringRuleRepository;
 use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -133,6 +137,8 @@ return [
     InvoiceServiceInterface::class => InvoiceService::class,
     ScheduledPaymentRepositoryInterface::class => CycleScheduledPaymentRepository::class,
     ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
+    RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
+    RecurringServiceInterface::class => RecurringService::class,
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     ClientInterface::class => CurlHttpClient::class,
     BankCredentialService::class => static function (): BankCredentialService {

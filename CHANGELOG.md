@@ -58,6 +58,18 @@
   вкладки «Договоры»/«Счета»/«Задолженность» в карточке контрагента,
   модалки `contract-form-modal`/`invoice-form-modal`/`invoice-payment-modal`,
   виджет «Дебиторка/кредиторка» на дашборде.
+- Модуль платёжного календаря (этап B): плановые платежи
+  (`GET|POST /scheduled-payments`, `GET|PATCH|DELETE /scheduled-payments/{id}`,
+  `POST /scheduled-payments/{id}/mark-paid`) с прогнозом
+  `GET /reports/payment-calendar?from=&to=&walletId=`; план-факт бюджетов
+  (`GET /budgets/{id}/plan|plan-vs-fact`, `POST /budgets/{id}/plan`).
+- Модуль повторяющихся операций (этап C): правило повторов —
+  `GET|POST /recurring-rules`, `GET|PATCH|DELETE /recurring-rules/{id}`,
+  ручной запуск `POST /recurring-rules/{id}/run-now` (создаёт транзакцию),
+  вкл/выкл `POST /recurring-rules/{id}/toggle`; автосоздание по расписанию —
+  консольная команда `recurring:run` (daily/weekly/monthly/quarterly/yearly
+  с интервалом, днём недели/месяца, периодом действия);
+  фронтенд `#/recurring` (список, фильтры, форма правила, запуск/вкл-выкл/удаление).
 
 ### Изменено
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
@@ -74,7 +86,12 @@
   admin. После рефакторинга маршрутов выполнен `admin:sync`.
 - Тесты: полный Api-сьют доведён до **201 tests, 1114 assertions OK**
   (добавлены `ContractCest` 16, `InvoiceCest` 31, расширены `ReportCest` 11,
-  `CounterpartyCest` 11; BankCest — 37 tests / 232 assertions).
+  `CounterpartyCest` 11; BankCest — 37 tests / 232 assertions). Этап C —
+  добавлен `RecurringCest` (23 tests / 101 assertions, прогнан через
+  `--filter Recurring`); полный Api-сьют не прогонялся.
+- Права RBAC (этап C): роли `manager` добавлен префикс `recurring-rule`;
+  accountant — без доступа к повторам. После добавления маршрутов выполнен
+  `admin:sync` («21 items created/updated»).
 
 ### Исправлено
 - `POST /rbac/roles/{name}/assign` назначал роль, не снимая прежних

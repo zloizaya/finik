@@ -24,6 +24,7 @@ import {
   Calendar,
   ChartColumn,
   ChartLine,
+  ClockArrowRotateLeft,
   FileArrowDown,
   FileCheck,
   FileText,
@@ -53,6 +54,12 @@ const NAV_ITEMS: NavDefinition[] = [
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder },
   { route: 'transactions', section: 'transactions', title: 'Транзакции', icon: Receipt },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator },
+  {
+    route: 'recurring',
+    section: 'recurring',
+    title: 'Повторяющиеся операции',
+    icon: ClockArrowRotateLeft,
+  },
   {
     route: 'payment-calendar',
     section: 'payment-calendar',

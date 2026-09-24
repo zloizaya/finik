@@ -38,6 +38,7 @@ use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
 use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
+use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Wallet\Api\Controller\WalletController;
@@ -380,6 +381,28 @@ return [
     Route::get('/reports/payment-calendar')
         ->action([PaymentCalendarController::class, 'index'])
         ->name('payment-calendar/index'),
+
+    Route::get('/recurring-rules')
+        ->action([RecurringController::class, 'index'])
+        ->name('recurring-rule/index'),
+    Route::post('/recurring-rules')
+        ->action([RecurringController::class, 'create'])
+        ->name('recurring-rule/create'),
+    Route::get('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'view'])
+        ->name('recurring-rule/view'),
+    Route::patch('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'update'])
+        ->name('recurring-rule/update'),
+    Route::delete('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'delete'])
+        ->name('recurring-rule/delete'),
+    Route::post('/recurring-rules/{id}/run-now')
+        ->action([RecurringController::class, 'runNow'])
+        ->name('recurring-rule/run-now'),
+    Route::post('/recurring-rules/{id}/toggle')
+        ->action([RecurringController::class, 'toggle'])
+        ->name('recurring-rule/toggle'),
 
     Group::create(
         '/swagger',

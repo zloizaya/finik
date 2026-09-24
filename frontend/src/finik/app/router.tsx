@@ -31,6 +31,7 @@ export type RouteName =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'recurring'
   | 'payment-calendar'
   | 'reports'
   | 'receivables'
@@ -57,6 +58,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   categories: 'categories',
   transactions: 'transactions',
   budgets: 'budgets',
+  recurring: 'recurring',
   'payment-calendar': 'payment-calendar',
   reports: 'reports',
   'reports/receivables': 'receivables',

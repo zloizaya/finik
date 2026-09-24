@@ -75,6 +75,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'budget/index',
     probe: () => apiRequest('/budgets', probeOptions),
   },
+  recurring: {
+    key: 'recurring',
+    routeName: 'recurring-rule/index',
+    probe: () => apiRequest('/recurring-rules', probeOptions),
+  },
   'payment-calendar': {
     key: 'payment-calendar',
     routeName: 'payment-calendar/index',

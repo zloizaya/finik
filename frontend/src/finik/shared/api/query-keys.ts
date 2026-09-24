@@ -17,6 +17,7 @@
  */
 
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
+import type { RecurringRuleFilters } from '@/finik/entities/recurring';
 
 /** Canonical TanStack Query keys (used for caching and invalidation). */
 export const qk = {
@@ -43,6 +44,9 @@ export const qk = {
   scheduledPayment: (id: number) => ['scheduled-payment', id] as const,
   paymentCalendar: (from: string, to: string, walletId: number | null) =>
     ['payment-calendar', from, to, walletId ?? 0] as const,
+
+  recurringRules: (filters: RecurringRuleFilters) => ['recurring-rules', filters] as const,
+  recurringRule: (id: number) => ['recurring-rule', id] as const,
 
   reports: ['report'] as const,
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
