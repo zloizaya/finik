@@ -79,6 +79,11 @@ export const qk = {
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
 
+  currencyRatesAll: ['currency', 'rates'] as const,
+  currencyRates: (params: Record<string, unknown>) => ['currency', 'rates', params] as const,
+  currencyConversion: (from: string | null, to: string | null, date: string | null) =>
+    ['currency', 'conversion', from, to, date] as const,
+
   roles: ['rbac', 'roles'] as const,
   role: (name: string) => ['rbac', 'role', name] as const,
   permissions: ['rbac', 'permissions'] as const,

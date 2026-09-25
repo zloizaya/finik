@@ -64,7 +64,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report'],
+            'route_prefixes' => ['export', 'report', 'currency'],
             'routes' => [
                 'counterparty/index',
                 'counterparty/view',

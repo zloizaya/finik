@@ -29,6 +29,7 @@ use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
+use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletException;
@@ -373,6 +374,8 @@ $forbidden = $this->ensureWalletAllowed(
             'amount' => [new Required(), new Integer(min: 1)],
             'date' => [new Required(), new Date(format: 'php:Y-m-d')],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'toAmount' => [new Integer(min: 1, skipOnEmpty: true)],
+            'rate' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -400,12 +403,19 @@ $forbidden = $this->ensureWalletAllowed(
                 (int) $data['amount'],
                 $this->parseDate((string) $data['date']),
                 isset($data['description']) ? (string) $data['description'] : null,
+                isset($data['toAmount']) ? (int) $data['toAmount'] : null,
+                isset($data['rate']) ? (int) $data['rate'] : null,
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
         } catch (TransactionTransferToSameWalletException) {
             return $this->responseFactory->fail(
                 'Transfer to the same wallet is not allowed.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (TransactionInvalidTransferCurrencyException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }

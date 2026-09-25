@@ -110,12 +110,19 @@ interface TransactionServiceInterface
      *
      * @return list<Transaction> Исходящая и входящая записи (order: [outgoing, incoming]).
      */
+    /**
+     * Перевод между кошельками. Для кошельков в разных валютах обязательны
+     * `toAmount` (сумма в валюте получателя) и `rate` (минорные единицы валюты
+     * получателя на 1 major-единицу валюты отправителя).
+     */
     public function transfer(
         int $fromWalletId,
         int $toWalletId,
         int $amount,
         DateTimeImmutable $date,
         ?string $description = null,
+        ?int $toAmount = null,
+        ?int $rate = null,
     ): array;
 
     /**

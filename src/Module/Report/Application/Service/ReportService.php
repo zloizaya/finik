@@ -25,15 +25,20 @@ namespace App\Module\Report\Application\Service;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceStatus;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
+use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
 use function array_key_exists;
 use function ksort;
+use function round;
+use function strtoupper;
 
 final class ReportService implements ReportServiceInterface
 {
@@ -42,11 +47,22 @@ final class ReportService implements ReportServiceInterface
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly InvoiceRepositoryInterface $invoiceRepository,
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly CurrencyServiceInterface $currencyService,
+        private readonly SettingsServiceInterface $settingsService,
     ) {
     }
 
-    public function incomeStatement(DateTimeImmutable $from, DateTimeImmutable $to): array
-    {
+    /** Минорных единиц в одной major-единице валюты (копейки в рубле). */
+    private const MINOR_UNITS = 100;
+
+    public function incomeStatement(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
+        $rateCache = [];
         $transactions = $this->transactionRepository->findByPeriod($from, $to);
 
         $income = 0;
@@ -55,7 +71,13 @@ final class ReportService implements ReportServiceInterface
         $expenseByCategory = [];
 
         foreach ($transactions as $transaction) {
-            $amount = $transaction->getAmount();
+            $amount = $this->toBase(
+                $transaction->getAmount(),
+                $transaction->getWallet()->getCurrency(),
+                $baseCurrency,
+                $transaction->getDate(),
+                $rateCache,
+            );
 
             if ($transaction->getType() === Transaction::TYPE_INCOME) {
                 $income += $amount;
@@ -71,6 +93,7 @@ final class ReportService implements ReportServiceInterface
                 'from' => $from->format('Y-m-d'),
                 'to' => $to->format('Y-m-d'),
             ],
+            'baseCurrency' => $baseCurrency,
             'income' => $income,
             'expense' => $expense,
             'profit' => $income - $expense,
@@ -79,17 +102,31 @@ final class ReportService implements ReportServiceInterface
         ];
     }
 
-    public function cashFlow(DateTimeImmutable $from, DateTimeImmutable $to): array
-    {
+    public function cashFlow(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
+        $rateCache = [];
         $transactions = $this->transactionRepository->findByPeriod($from, $to);
 
         $operating = 0;
 
         foreach ($transactions as $transaction) {
+            $amount = $this->toBase(
+                $transaction->getAmount(),
+                $transaction->getWallet()->getCurrency(),
+                $baseCurrency,
+                $transaction->getDate(),
+                $rateCache,
+            );
+
             if ($transaction->getType() === Transaction::TYPE_INCOME) {
-                $operating += $transaction->getAmount();
+                $operating += $amount;
             } elseif ($transaction->getType() === Transaction::TYPE_EXPENSE) {
-                $operating -= $transaction->getAmount();
+                $operating -= $amount;
             }
         }
 
@@ -98,6 +135,7 @@ final class ReportService implements ReportServiceInterface
                 'from' => $from->format('Y-m-d'),
                 'to' => $to->format('Y-m-d'),
             ],
+            'baseCurrency' => $baseCurrency,
             'operating' => $operating,
             'investing' => 0,
             'financing' => 0,
@@ -105,31 +143,92 @@ final class ReportService implements ReportServiceInterface
         ];
     }
 
-    public function balanceSheet(DateTimeImmutable $asOf): array
+    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
     {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
+        $rateCache = [];
         $wallets = $this->walletRepository->findAll();
 
         $assets = 0;
+        $historicalCost = 0;
         $walletData = [];
+        $assetsByCurrency = [];
 
         foreach ($wallets as $wallet) {
             $balance = $this->walletBalanceAsOf($wallet, $asOf);
-            $assets += $balance;
+            $currency = $wallet->getCurrency();
+
+            $balanceBase = $this->toBase($balance, $currency, $baseCurrency, $asOf, $rateCache);
+            $cost = $this->walletHistoricalCostAsOf($wallet, $asOf, $baseCurrency, $rateCache);
+            $resolved = $this->resolvedRate($currency, $baseCurrency, $asOf, $rateCache);
+            $rate = $currency === $baseCurrency || $resolved === null ? null : $resolved['rate'];
+
+            $assets += $balanceBase;
+            $historicalCost += $cost;
+            $assetsByCurrency[$currency] = ($assetsByCurrency[$currency] ?? 0) + $balance;
+
             $walletData[] = [
                 'id' => $wallet->getId() ?? 0,
                 'name' => $wallet->getName(),
-                'currency' => $wallet->getCurrency(),
+                'currency' => $currency,
                 'balance' => $balance,
+                'balanceBase' => $balanceBase,
+                'rate' => $rate,
+                'historicalCost' => $cost,
             ];
+        }
+
+        ksort($assetsByCurrency);
+        $byCurrency = [];
+        foreach ($assetsByCurrency as $currency => $amount) {
+            $byCurrency[] = ['currency' => $currency, 'amount' => $amount];
         }
 
         return [
             'asOf' => $asOf->format('Y-m-d'),
+            'baseCurrency' => $baseCurrency,
             'assets' => $assets,
             'liabilities' => 0,
             'equity' => $assets,
+            'assetsByCurrency' => $byCurrency,
+            'exchangeDifference' => $assets - $historicalCost,
             'wallets' => $walletData,
         ];
+    }
+
+    /**
+     * Историческая стоимость остатка кошелька в базовой валюте: каждая операция
+     * пересчитывается по курсу на её дату.
+     *
+     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
+     */
+    private function walletHistoricalCostAsOf(
+        Wallet $wallet,
+        DateTimeImmutable $asOf,
+        string $baseCurrency,
+        array &$rateCache,
+    ): int {
+        $currency = $wallet->getCurrency();
+        $cost = 0;
+
+        foreach ($this->transactionRepository->findByWalletUpTo($wallet->getId() ?? 0, $asOf) as $transaction) {
+            $amount = match ($transaction->getType()) {
+                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
+                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
+                default => 0,
+            };
+
+            $cost += $this->toBase(
+                $amount,
+                $currency,
+                $baseCurrency,
+                $transaction->getDate(),
+                $rateCache,
+            );
+        }
+
+        return $cost;
     }
 
     private function walletBalanceAsOf(Wallet $wallet, DateTimeImmutable $asOf): int
@@ -169,25 +268,26 @@ final class ReportService implements ReportServiceInterface
         $totals[$key]['amount'] += $amount;
     }
 
-    public function receivables(DateTimeImmutable $asOf): array
+    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
     {
-        return $this->buildArAp($asOf, 'receivable');
+        return $this->buildArAp($asOf, 'receivable', $baseCurrency);
     }
 
-    public function payables(DateTimeImmutable $asOf): array
+    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
     {
-        return $this->buildArAp($asOf, 'payable');
+        return $this->buildArAp($asOf, 'payable', $baseCurrency);
     }
 
-    public function agingReport(DateTimeImmutable $asOf, string $kind): array
+    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
     {
-        return $this->buildArAp($asOf, $kind);
+        return $this->buildArAp($asOf, $kind, $baseCurrency);
     }
 
     /**
      * @return array{
      *     asOf: string,
      *     kind: string,
+     *     baseCurrency: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -197,9 +297,15 @@ final class ReportService implements ReportServiceInterface
      *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
      *     }>
      * }
+     *
+     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
      */
-    private function buildArAp(DateTimeImmutable $asOf, string $kind): array
+    private function buildArAp(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
     {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
+        $rateCache = [];
+
         /** @var array<int, array{
          *     counterpartyId: int,
          *     counterpartyName: string,
@@ -223,6 +329,14 @@ final class ReportService implements ReportServiceInterface
             if ($outstanding <= 0) {
                 continue;
             }
+
+            $outstanding = $this->toBase(
+                $outstanding,
+                $invoice->getCurrency(),
+                $baseCurrency,
+                $asOf,
+                $rateCache,
+            );
 
             $counterpartyId = $invoice->getCounterpartyId();
 
@@ -275,9 +389,90 @@ final class ReportService implements ReportServiceInterface
         return [
             'asOf' => $asOf->format('Y-m-d'),
             'kind' => $kind,
+            'baseCurrency' => $baseCurrency,
             'total' => $total,
             'byCounterparty' => $list,
         ];
+    }
+
+    /**
+     * Базовая валюта отчёта: явный параметр или дефолт из настроек (`currency.default`).
+     */
+    private function resolveBaseCurrency(?string $baseCurrency): string
+    {
+        if ($baseCurrency === null || $baseCurrency === '') {
+            return $this->settingsService->getDefaultCurrency();
+        }
+
+        return strtoupper($baseCurrency);
+    }
+
+    /**
+     * Пересчитывает сумму в базовую валюту по курсу на указанную дату.
+     *
+     * Если курс пары задан в обратном направлении (RUB→USD при известном USD→RUB),
+     * сумма пересчитывается по обратной формуле — без потери точности. Курсы
+     * кэшируются в пределах одного построения отчёта (`$rateCache` передаётся
+     * по ссылке, состояние сервиса не изменяется).
+     *
+     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
+     */
+    private function toBase(
+        int $amount,
+        string $currency,
+        string $base,
+        DateTimeImmutable $date,
+        array &$rateCache,
+    ): int {
+        if (strtoupper($currency) === $base) {
+            return $amount;
+        }
+
+        $resolved = $this->resolvedRate($currency, $base, $date, $rateCache);
+        if ($resolved === null) {
+            throw CurrencyRateNotAvailableException::forPair(
+                strtoupper($currency),
+                $base,
+                $date->format('Y-m-d'),
+            );
+        }
+
+        return $resolved['inverted']
+            ? (int) round($amount * self::MINOR_UNITS / $resolved['rate'])
+            : (int) round($amount * $resolved['rate'] / self::MINOR_UNITS);
+    }
+
+    /**
+     * Курс пары для пересчёта: прямой (или кросс-курс), иначе — обратный.
+     *
+     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
+     * @return array{rate: int, inverted: bool}|null
+     */
+    private function resolvedRate(
+        string $from,
+        string $to,
+        DateTimeImmutable $date,
+        array &$rateCache,
+    ): ?array {
+        $key = strtoupper($from) . ':' . $to . ':' . $date->format('Y-m-d');
+
+        if (array_key_exists($key, $rateCache)) {
+            return $rateCache[$key];
+        }
+
+        $direct = $this->currencyService->getRate($from, $to, $date);
+        if ($direct !== null) {
+            return $rateCache[$key] = ['rate' => $direct, 'inverted' => false];
+        }
+
+        $inverse = $this->currencyService->getRate($to, $from, $date);
+        if ($inverse !== null) {
+            return $rateCache[$key] = ['rate' => $inverse, 'inverted' => true];
+        }
+
+        $rateCache[$key] = null;
+
+        return null;
     }
 
     /**

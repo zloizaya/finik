@@ -63,6 +63,10 @@ final readonly class TransactionPresenter implements PresenterInterface
             'counterpartyName' => $counterparty?->getName(),
             'vatRate' => $value->getVatRate(),
             'transferGroupId' => $value->getTransferGroupId(),
+            'currency' => $value->getWallet()->getCurrency(),
+            'toAmount' => $value->getToAmount(),
+            'toCurrency' => $value->getToCurrency(),
+            'rate' => $value->getRate(),
         ];
     }
 }

@@ -55,6 +55,11 @@
    "key": "rbacUserId",
    "value": "",
    "type": "string"
+  },
+  {
+   "key": "currencyRateId",
+   "value": "",
+   "type": "string"
   }
  ],
  "item": [
@@ -1489,6 +1494,10 @@
         {
          "key": "to",
          "value": "2026-09-30"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -1526,6 +1535,10 @@
         {
          "key": "to",
          "value": "2026-09-30"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -1559,6 +1572,10 @@
         {
          "key": "asOf",
          "value": "2026-09-30"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -1592,6 +1609,10 @@
         {
          "key": "asOf",
          "value": "2026-09-23"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -1625,6 +1646,10 @@
         {
          "key": "asOf",
          "value": "2026-09-23"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -1662,6 +1687,10 @@
         {
          "key": "kind",
          "value": "receivable"
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB"
         }
        ]
       },
@@ -3647,6 +3676,244 @@
          "type": "string"
         }
        ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "Currency",
+   "item": [
+    {
+     "name": "List rates",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "USD"
+        },
+        {
+         "key": "to",
+         "value": "RUB"
+        },
+        {
+         "key": "date",
+         "value": ""
+        },
+        {
+         "key": "source",
+         "value": ""
+        },
+        {
+         "key": "page",
+         "value": "1"
+        },
+        {
+         "key": "perPage",
+         "value": "50"
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Get rate",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates/{{currencyRateId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates",
+        "{{currencyRateId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Create rate (upsert)",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"currency\": \"USD\",\n  \"baseCurrency\": \"RUB\",\n  \"rate\": 9500,\n  \"rateDate\": \"2026-09-25\"\n}"
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "const body = pm.response.json();",
+         "if (body.data && body.data.id) {",
+         "    pm.collectionVariables.set('currencyRateId', body.data.id);",
+         "}"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Update rate",
+     "request": {
+      "method": "PATCH",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates/{{currencyRateId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates",
+        "{{currencyRateId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"rate\": 9600,\n  \"rateDate\": \"2026-09-26\"\n}"
+      }
+     }
+    },
+    {
+     "name": "Delete rate",
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates/{{currencyRateId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates",
+        "{{currencyRateId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "Import CBR rates",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/currency/rates/import",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "currency",
+        "rates",
+        "import"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"date\": \"2026-09-25\"\n}"
       }
      }
     }

@@ -32,6 +32,7 @@ interface ReportServiceInterface
      *
      * @return array{
      *     period: array{from: string, to: string},
+     *     baseCurrency: string,
      *     income: int,
      *     expense: int,
      *     profit: int,
@@ -39,7 +40,11 @@ interface ReportServiceInterface
      *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>
      * }
      */
-    public function incomeStatement(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function incomeStatement(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array;
 
     /**
      * Управленческий отчёт о движении денежных средств (Cash Flow) за период.
@@ -48,28 +53,50 @@ interface ReportServiceInterface
      *
      * @return array{
      *     period: array{from: string, to: string},
+     *     baseCurrency: string,
      *     operating: int,
      *     investing: int,
      *     financing: int,
      *     netChange: int
      * }
      */
-    public function cashFlow(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function cashFlow(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array;
 
     /**
      * Управленческий баланс (Balance Sheet) на дату.
      * Активы = сумма остатков по всем кошелькам; обязательства в управленческой
      * модели не ведутся (0); капитал = активы.
      *
+     * При пересчёте в базовую валюту отчёт содержит суммы в ней (`assets`,
+     * `equity`), разбивку активов по валютам (`assetsByCurrency`), оценку
+     * каждого кошелька в базовой валюте (`balanceBase`) и курсовую разницу
+     * (`exchangeDifference`) — разницу между текущей оценкой активов и их
+     * исторической стоимостью (пересчёт каждой операции по курсу на её дату).
+     *
      * @return array{
      *     asOf: string,
+     *     baseCurrency: string,
      *     assets: int,
      *     liabilities: int,
      *     equity: int,
-     *     wallets: list<array{id: int, name: string, currency: string, balance: int}>
+     *     assetsByCurrency: list<array{currency: string, amount: int}>,
+     *     exchangeDifference: int,
+     *     wallets: list<array{
+     *         id: int,
+     *         name: string,
+     *         currency: string,
+     *         balance: int,
+     *         balanceBase: int,
+     *         rate: int|null,
+     *         historicalCost: int
+     *     }>
      * }
      */
-    public function balanceSheet(DateTimeImmutable $asOf): array;
+    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
 
     /**
      * Дебиторка: задолженность контрагентов перед компанией на дату.
@@ -79,6 +106,7 @@ interface ReportServiceInterface
      * @return array{
      *     asOf: string,
      *     kind: string,
+     *     baseCurrency: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -89,7 +117,7 @@ interface ReportServiceInterface
      *     }>
      * }
      */
-    public function receivables(DateTimeImmutable $asOf): array;
+    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
 
     /**
      * Кредиторка: задолженность компании перед контрагентами на дату.
@@ -98,6 +126,7 @@ interface ReportServiceInterface
      * @return array{
      *     asOf: string,
      *     kind: string,
+     *     baseCurrency: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -108,7 +137,7 @@ interface ReportServiceInterface
      *     }>
      * }
      */
-    public function payables(DateTimeImmutable $asOf): array;
+    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
 
     /**
      * Разбивка задолженности ($kind = receivable|payable) по срокам просрочки на дату.
@@ -118,6 +147,7 @@ interface ReportServiceInterface
      * @return array{
      *     asOf: string,
      *     kind: string,
+     *     baseCurrency: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -128,5 +158,5 @@ interface ReportServiceInterface
      *     }>
      * }
      */
-    public function agingReport(DateTimeImmutable $asOf, string $kind): array;
+    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array;
 }

@@ -11,3 +11,12 @@
 .stretch {
   width: 100%;
 }
+
+.crossCurrencyHint,
+.crossCurrencyWarning {
+  color: var(--g-color-text-secondary);
+}
+
+.crossCurrencyWarning {
+  color: var(--g-color-text-warning);
+}

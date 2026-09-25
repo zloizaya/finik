@@ -23,14 +23,18 @@ declare(strict_types=1);
 namespace App\Module\Report\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use DateTimeImmutable;
+
+use function strtoupper;
 use DateTimeZone;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
@@ -70,12 +74,17 @@ final readonly class ReportController
             return $validated;
         }
 
-        return $this->responseFactory->success(
-            $this->reportService->incomeStatement(
+        try {
+            $report = $this->reportService->incomeStatement(
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
-            ),
-        );
+                $this->baseCurrency($data),
+            );
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     #[OA\Get(
@@ -103,12 +112,17 @@ final readonly class ReportController
             return $validated;
         }
 
-        return $this->responseFactory->success(
-            $this->reportService->cashFlow(
+        try {
+            $report = $this->reportService->cashFlow(
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
-            ),
-        );
+                $this->baseCurrency($data),
+            );
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     #[OA\Get(
@@ -117,6 +131,7 @@ final readonly class ReportController
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30'), description: 'Дата (Y-m-d)'),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам'),
@@ -131,15 +146,23 @@ final readonly class ReportController
 
         $result = $this->validator->validate($data, [
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        return $this->responseFactory->success(
-            $this->reportService->balanceSheet($this->parseDate((string) $data['asOf'])),
-        );
+        try {
+            $report = $this->reportService->balanceSheet(
+                $this->parseDate((string) $data['asOf']),
+                $this->baseCurrency($data),
+            );
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     #[OA\Get(
@@ -148,6 +171,7 @@ final readonly class ReportController
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
@@ -164,7 +188,13 @@ final readonly class ReportController
             return $asOf;
         }
 
-        return $this->responseFactory->success($this->reportService->receivables($asOf));
+        try {
+            $report = $this->reportService->receivables($asOf, $this->baseCurrency($request->getQueryParams()));
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     #[OA\Get(
@@ -173,6 +203,7 @@ final readonly class ReportController
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
@@ -189,7 +220,13 @@ final readonly class ReportController
             return $asOf;
         }
 
-        return $this->responseFactory->success($this->reportService->payables($asOf));
+        try {
+            $report = $this->reportService->payables($asOf, $this->baseCurrency($request->getQueryParams()));
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     #[OA\Get(
@@ -198,6 +235,7 @@ final readonly class ReportController
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'kind', in: 'query', required: true, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
         ],
         responses: [
@@ -214,18 +252,24 @@ final readonly class ReportController
         $result = $this->validator->validate($data, [
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
             'kind' => [new Required(), new In(['receivable', 'payable'])],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        return $this->responseFactory->success(
-            $this->reportService->agingReport(
+        try {
+            $report = $this->reportService->agingReport(
                 $this->parseDate((string) $data['asOf']),
                 (string) $data['kind'],
-            ),
-        );
+                $this->baseCurrency($data),
+            );
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
     }
 
     /** @return DateTimeImmutable|ResponseInterface */
@@ -235,6 +279,7 @@ final readonly class ReportController
 
         $result = $this->validator->validate($data, [
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -247,11 +292,28 @@ final readonly class ReportController
     /**
      * @param array<array-key, mixed> $data
      */
+    private function baseCurrency(array $data): ?string
+    {
+        return isset($data['baseCurrency']) ? strtoupper((string) $data['baseCurrency']) : null;
+    }
+
+    private function rateUnavailable(CurrencyRateNotAvailableException $exception): ResponseInterface
+    {
+        return $this->responseFactory->fail(
+            $exception->getMessage(),
+            httpCode: Status::UNPROCESSABLE_ENTITY,
+        );
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
     private function validatePeriod(array $data): ?ResponseInterface
     {
         $result = $this->validator->validate($data, [
             'from' => [new Required(), new Date(format: 'php:Y-m-d')],
             'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {

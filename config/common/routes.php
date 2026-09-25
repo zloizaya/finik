@@ -30,6 +30,7 @@ use App\Module\Bank\Api\Controller\BankProviderController;
 use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
@@ -254,6 +255,25 @@ return [
     Route::delete('/settings/{key}')
         ->action([SettingsController::class, 'delete'])
         ->name('setting/delete'),
+
+    Route::get('/currency/rates')
+        ->action([CurrencyController::class, 'index'])
+        ->name('currency/rates'),
+    Route::get('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'view'])
+        ->name('currency/rates/view'),
+    Route::post('/currency/rates')
+        ->action([CurrencyController::class, 'create'])
+        ->name('currency/rates/create'),
+    Route::patch('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'update'])
+        ->name('currency/rates/update'),
+    Route::delete('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'delete'])
+        ->name('currency/rates/delete'),
+    Route::post('/currency/rates/import')
+        ->action([CurrencyController::class, 'import'])
+        ->name('currency/rates/import'),
 
     Route::get('/rbac/roles')
         ->action([RbacRoleController::class, 'index'])

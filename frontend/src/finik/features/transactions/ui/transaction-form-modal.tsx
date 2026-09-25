@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
@@ -41,6 +41,7 @@ import {
   useUpdateTransactionMutation,
 } from '../api/transaction-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import styles from './transaction-form-modal.module.css';
@@ -161,7 +162,10 @@ export function TransactionFormModal({
 
   const walletOptions = useMemo(
     () =>
-      (walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+      (walletsQuery.data?.items ?? []).map((wallet) => ({
+        value: String(wallet.id),
+        content: `${wallet.name} · ${wallet.currency}`,
+      })),
     [walletsQuery.data],
   );
 
@@ -235,6 +239,13 @@ export function TransactionFormModal({
 
   const dateValue = useMemo(() => (date ? fromApiDate(date) : null), [date]);
 
+  const amountValue = useWatch({ control: form.control, name: 'amount' });
+  const amountKopecks = useMemo(() => parseRublesInput(amountValue), [amountValue]);
+  const walletCurrency = useMemo(
+    () => walletsQuery.data?.items.find((wallet) => String(wallet.id) === walletId)?.currency ?? null,
+    [walletsQuery.data, walletId],
+  );
+
   return (
     <Dialog open={open} onClose={onClose} aria-labelledby="transaction-form-title">
       <Dialog.Header
@@ -296,6 +307,13 @@ export function TransactionFormModal({
               validationState={form.formState.errors.amount ? 'invalid' : undefined}
               errorMessage={form.formState.errors.amount?.message}
               qa="transaction-amount-input"
+            />
+
+            <MoneyWithBase
+              amount={amountKopecks}
+              currency={walletCurrency}
+              date={date || null}
+              qa="transaction-amount-base"
             />
 
             <div className={styles.dateField} data-qa="transaction-date-picker">

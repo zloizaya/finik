@@ -44,6 +44,12 @@ use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Category\Infrastructure\Repository\CycleCategoryRepository;
 use App\Module\Export\Application\Service\ExportService;
+use App\Module\Currency\Application\Service\CurrencyService;
+use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
+use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
+use App\Module\Currency\Infrastructure\Cbr\CbrHttpRatesClient;
+use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
+use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Health\Application\Service\HealthService;
 use App\Module\Health\Domain\Service\HealthServiceInterface;
@@ -91,6 +97,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
+use App\Tests\Support\Helper\CbrRatesStub;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
@@ -150,6 +157,17 @@ return [
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
+    CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
+    CurrencyServiceInterface::class => CurrencyService::class,
+    CbrRatesClientInterface::class => static function (ContainerInterface $container): CbrRatesClientInterface {
+        if (Environment::isTest()) {
+            /** @var CbrRatesClientInterface $stub */
+            $stub = $container->get(CbrRatesStub::class);
+            return $stub;
+        }
+
+        return $container->get(CbrHttpRatesClient::class);
+    },
     HealthServiceInterface::class => static function (
         \Cycle\Database\DatabaseProviderInterface $provider,
     ): HealthService {

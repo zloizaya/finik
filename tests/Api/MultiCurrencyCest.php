@@ -1,0 +1,403 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Tests\Api;
+
+use App\Tests\Support\ApiTester;
+use Codeception\Util\HttpCode;
+
+use function dirname;
+use function exec;
+
+/**
+ * Мультивалютность (Этап F2): переводы между кошельками разных валют
+ * (toAmount/toCurrency/rate в обеих ногах) и отчёты с конвертацией в базовую
+ * валюту, включая обратный курс и курсовую разницу балансового отчёта.
+ */
+final readonly class MultiCurrencyCest
+{
+    public function _before(ApiTester $I): void
+    {
+        $this->clearRates();
+    }
+
+    public function _after(ApiTester $I): void
+    {
+        $this->clearRates();
+    }
+
+    public function transferBetweenCurrenciesStoresBothLegs(ApiTester $I): void
+    {
+        $this->createRate($I, 'USD', 'RUB', 9250, '2026-09-20');
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD F2', 'USD');
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB F2', 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $usdWalletId,
+            'amount' => 20000,
+            'date' => '2026-09-05',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/transactions/transfer', [
+            'fromWalletId' => $usdWalletId,
+            'toWalletId' => $rubWalletId,
+            'amount' => 10000,
+            'toAmount' => 925000,
+            'rate' => 9250,
+            'date' => '2026-09-10',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                [
+                    'walletId' => $usdWalletId,
+                    'currency' => 'USD',
+                    'amount' => -10000,
+                    'toAmount' => 925000,
+                    'toCurrency' => 'RUB',
+                    'rate' => 9250,
+                ],
+                [
+                    'walletId' => $rubWalletId,
+                    'currency' => 'RUB',
+                    'amount' => 925000,
+                    'toAmount' => -10000,
+                    'toCurrency' => 'USD',
+                    'rate' => 9250,
+                ],
+            ],
+        ]);
+
+        $outgoingId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
+        $incomingId = (int) $I->grabDataFromResponseByJsonPath('$.data[1].id')[0];
+        $transferGroupId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].transferGroupId')[0];
+        $I->assertSame(
+            $transferGroupId,
+            (int) $I->grabDataFromResponseByJsonPath('$.data[1].transferGroupId')[0],
+        );
+
+        $I->sendGET("/wallets/{$usdWalletId}/balance");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['balance' => 10000]]);
+
+        $I->sendGET("/wallets/{$rubWalletId}/balance");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['balance' => 925000]]);
+
+        $I->sendDELETE("/transactions/{$outgoingId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET("/transactions/{$incomingId}");
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendDELETE("/transactions/{$incomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    public function transferBetweenCurrenciesRequiresConversionData(ApiTester $I): void
+    {
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD без курса', 'USD');
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB без курса', 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions/transfer', [
+            'fromWalletId' => $usdWalletId,
+            'toWalletId' => $rubWalletId,
+            'amount' => 10000,
+            'date' => '2026-09-10',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET('/transactions?walletId=' . $usdWalletId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'total' => 0]]);
+
+        $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    public function transferBetweenCurrenciesRejectsInconsistentRate(ApiTester $I): void
+    {
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD неверный курс', 'USD');
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB неверный курс', 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions/transfer', [
+            'fromWalletId' => $usdWalletId,
+            'toWalletId' => $rubWalletId,
+            'amount' => 10000,
+            'toAmount' => 925000,
+            'rate' => 10000,
+            'date' => '2026-09-10',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET('/transactions?walletId=' . $usdWalletId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'total' => 0]]);
+
+        $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    public function transferWithinSameCurrencyRejectsConversionData(ApiTester $I): void
+    {
+        $fromWalletId = $this->createWallet($I, 'Кошелёк RUB исходящий F2', 'RUB');
+        $toWalletId = $this->createWallet($I, 'Кошелёк RUB получающий F2', 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions/transfer', [
+            'fromWalletId' => $fromWalletId,
+            'toWalletId' => $toWalletId,
+            'amount' => 10000,
+            'toAmount' => 10000,
+            'rate' => 100,
+            'date' => '2026-09-10',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET('/transactions?walletId=' . $fromWalletId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'total' => 0]]);
+
+        $this->cleanupWallet($I, $fromWalletId);
+        $this->cleanupWallet($I, $toWalletId);
+    }
+
+    public function incomeStatementConvertsToBaseCurrency(ApiTester $I): void
+    {
+        $this->createRate($I, 'USD', 'RUB', 9250, '2026-09-20');
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD P&L F2', 'USD');
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB P&L F2', 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $usdWalletId,
+            'amount' => 20000,
+            'date' => '2026-09-05',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $usdIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $rubWalletId,
+            'amount' => 1850000,
+            'date' => '2026-09-06',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $rubIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'baseCurrency' => 'RUB',
+                'income' => 3700000,
+                'expense' => 0,
+                'profit' => 3700000,
+            ],
+        ]);
+
+        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=USD');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'baseCurrency' => 'USD',
+                'income' => 40000,
+                'profit' => 40000,
+            ],
+        ]);
+
+        $I->sendGET('/reports/cash-flow?from=2026-09-01&to=2026-09-30&baseCurrency=USD');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'baseCurrency' => 'USD',
+                'netChange' => 40000,
+            ],
+        ]);
+
+        $I->sendDELETE("/transactions/{$usdIncomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/transactions/{$rubIncomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    public function balanceSheetReportsExchangeDifference(ApiTester $I): void
+    {
+        $this->createRate($I, 'USD', 'RUB', 9250, '2026-09-05');
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD баланс F2', 'USD');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $usdWalletId,
+            'amount' => 20000,
+            'date' => '2026-09-05',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB баланс F2', 'RUB');
+        $I->sendPOST('/transactions/transfer', [
+            'fromWalletId' => $usdWalletId,
+            'toWalletId' => $rubWalletId,
+            'amount' => 10000,
+            'toAmount' => 925000,
+            'rate' => 9250,
+            'date' => '2026-09-10',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $outgoingId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
+
+        $rateId = $this->createRate($I, 'USD', 'RUB', 9500, '2026-09-20');
+
+        $I->sendGET('/reports/balance-sheet?asOf=2026-09-30');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'asOf' => '2026-09-30',
+                'baseCurrency' => 'RUB',
+                'assetsByCurrency' => [
+                    ['currency' => 'RUB', 'amount' => 925000],
+                    ['currency' => 'USD', 'amount' => 10000],
+                ],
+            ],
+        ]);
+
+        $I->seeResponseContainsJson([
+            'data' => [
+                'wallets' => [
+                    [
+                        'id' => $usdWalletId,
+                        'currency' => 'USD',
+                        'balance' => 10000,
+                        'balanceBase' => 950000,
+                        'rate' => 9500,
+                        'historicalCost' => 925000,
+                    ],
+                ],
+            ],
+        ]);
+        $I->seeResponseContainsJson(['data' => ['assets' => 1875000]]);
+        $I->seeResponseContainsJson(['data' => ['exchangeDifference' => 25000]]);
+        $I->seeResponseContainsJson(['data' => ['equity' => 1875000]]);
+
+        $I->sendDELETE("/transactions/{$outgoingId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/transactions/{$incomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/currency/rates/{$rateId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    public function reportFailsWhenRateUnavailable(ApiTester $I): void
+    {
+        $usdWalletId = $this->createWallet($I, 'Кошелёк USD без курса P&L', 'USD');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $usdWalletId,
+            'amount' => 20000,
+            'date' => '2026-09-05',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET('/reports/balance-sheet?asOf=2026-09-30');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=XX');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendDELETE("/transactions/{$incomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $this->cleanupWallet($I, $usdWalletId);
+    }
+
+    private function createWallet(ApiTester $I, string $name, string $currency): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/wallets', ['name' => $name, 'currency' => $currency]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createRate(
+        ApiTester $I,
+        string $currency,
+        string $baseCurrency,
+        int $rate,
+        string $rateDate,
+    ): int {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/currency/rates', [
+            'currency' => $currency,
+            'baseCurrency' => $baseCurrency,
+            'rate' => $rate,
+            'rateDate' => $rateDate,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function cleanupWallet(ApiTester $I, int $walletId): void
+    {
+        $I->sendDELETE("/wallets/{$walletId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    private function clearRates(): void
+    {
+        exec('php ' . dirname(__DIR__, 2) . '/yii currency:rates:clear 2>&1');
+    }
+}

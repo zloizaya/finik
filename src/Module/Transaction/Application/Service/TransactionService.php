@@ -29,6 +29,7 @@ use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
+use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletException;
@@ -43,9 +44,15 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use DateTimeImmutable;
 
+use function abs;
+use function round;
+
 final class TransactionService implements TransactionServiceInterface
 {
     private const ENTITY_TYPE = 'transaction';
+
+    /** Минорных единиц в одной major-единице валюты (копейки в рубле). */
+    private const MINOR_UNITS = 100;
 
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
@@ -157,6 +164,8 @@ final class TransactionService implements TransactionServiceInterface
         int $amount,
         DateTimeImmutable $date,
         ?string $description = null,
+        ?int $toAmount = null,
+        ?int $rate = null,
     ): array {
         $money = Money::fromKopecks($amount);
 
@@ -168,6 +177,25 @@ final class TransactionService implements TransactionServiceInterface
             throw TransactionTransferToSameWalletException::create($fromWalletId);
         }
 
+        $fromCurrency = $fromWallet->getCurrency();
+        $toCurrency = $toWallet->getCurrency();
+        $isMultiCurrency = $fromCurrency !== $toCurrency;
+
+        if ($isMultiCurrency) {
+            if ($toAmount === null || $rate === null) {
+                throw TransactionInvalidTransferCurrencyException::missingConversion(
+                    $fromCurrency,
+                    $toCurrency,
+                );
+            }
+            $this->assertTransferConversion($money->toKopecks(), $toAmount, $rate);
+            $incomingAmount = $toAmount;
+        } elseif ($toAmount !== null || $rate !== null) {
+            throw TransactionInvalidTransferCurrencyException::unexpectedConversion($fromCurrency);
+        } else {
+            $incomingAmount = $money->toKopecks();
+        }
+
         $outgoing = new Transaction(
             Transaction::TYPE_TRANSFER,
             $money->negate()->toKopecks(),
@@ -175,6 +203,11 @@ final class TransactionService implements TransactionServiceInterface
             $fromWallet,
             null,
             $description,
+            null,
+            null,
+            $toAmount,
+            $isMultiCurrency ? $toCurrency : null,
+            $rate,
         );
         $this->transactionRepository->save($outgoing);
 
@@ -188,11 +221,16 @@ final class TransactionService implements TransactionServiceInterface
 
         $incoming = new Transaction(
             Transaction::TYPE_TRANSFER,
-            $money->toKopecks(),
+            $incomingAmount,
             $date,
             $toWallet,
             null,
             $description,
+            null,
+            null,
+            $money->negate()->toKopecks(),
+            $isMultiCurrency ? $fromCurrency : null,
+            $rate,
         );
         $incoming->setTransferGroupId($transferGroupId);
         $this->transactionRepository->save($incoming);
@@ -395,6 +433,26 @@ final class TransactionService implements TransactionServiceInterface
         }
 
         return $transaction;
+    }
+
+    /**
+     * Проверяет согласованность `toAmount` и `rate`: расхождение допускается
+     * в пределах одной минорной единицы валюты получателя (округление).
+     */
+    private function assertTransferConversion(int $amount, int $toAmount, int $rate): void
+    {
+        if ($toAmount <= 0) {
+            throw TransactionInvalidTransferCurrencyException::invalidToAmount();
+        }
+
+        if ($rate <= 0) {
+            throw TransactionInvalidTransferCurrencyException::invalidRate();
+        }
+
+        $expected = (int) round($amount * $rate / self::MINOR_UNITS);
+        if (abs($expected - $toAmount) > 1) {
+            throw TransactionInvalidTransferCurrencyException::invalidRate();
+        }
     }
 
     private function getWallet(int $id): Wallet

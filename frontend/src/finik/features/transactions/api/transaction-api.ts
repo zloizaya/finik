@@ -100,6 +100,13 @@ export interface CreateTransferPayload {
   toWalletId: number;
   /** Kopecks. */
   amount: number;
+  /**
+   * Сумма в валюте кошелька зачисления, минорные единицы.
+   * Обязательна вместе с `rate`, если валюты кошельков различаются.
+   */
+  toAmount?: number;
+  /** Курс пары в минорных единицах базовой валюты на 1 major-единицу исходной. */
+  rate?: number;
   /** Y-m-d */
   date: string;
   description?: string | null;

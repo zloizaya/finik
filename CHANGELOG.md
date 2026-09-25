@@ -92,6 +92,33 @@
   консольная команда `recurring:run` (daily/weekly/monthly/quarterly/yearly
   с интервалом, днём недели/месяца, периодом действия);
   фронтенд `#/recurring` (список, фильтры, форма правила, запуск/вкл-выкл/удаление).
+- Модуль `Currency` (этап F1): сущность `CurrencyRate` (таблица
+  `currency_rates`: `currency`/`baseCurrency`/`rate`/`rateDate`/`source`,
+  unique по паре и дате, курс — в минорных единицах), сервис
+  `CurrencyServiceInterface` (`getRate`, `convert`, `importCbrRates`,
+  `listRates`), импорт курсов ЦБ РФ через PSR-18; API
+  `GET /currency/rates?from=&to=&date=&source=` (постраничный, при заданных
+  `from`/`to` отдаёт расчётный `conversion`), `GET /currency/rates/{id}`,
+  `POST /currency/rates`, `PATCH|DELETE /currency/rates/{id}`,
+  `POST /currency/rates/import`; консоль `currency:import-cbr`,
+  `currency:rates:clear`; RBAC `currency/*` — admin + accountant.
+- Мультивалютные переводы (этап F2): колонки `transactions.to_amount`,
+  `to_currency`, `rate`; `POST /transactions/transfer` принимает `toAmount`
+  и `rate` (обязательны, когда валюты кошельков различаются; расхождение
+  больше одной минорной единицы — 422, в одной валюте поля запрещены);
+  объект операции отдаёт `currency`, `toAmount`, `toCurrency`, `rate`.
+- Отчёты в базовой валюте (этап F2): query-параметр `?baseCurrency=` у
+  P&L, Cash Flow, балансового отчёта, дебиторки, кредиторки и aging
+  (по умолчанию — настройка `currency.default`); курс берётся на дату
+  операции/остатка, поддержан обратный (кросс-)курс; при отсутствии курса —
+  `422`. Балансовый отчёт возвращает `baseCurrency`, `assetsByCurrency`,
+  `exchangeDifference`, а по каждому кошельку — `balanceBase`, `rate`,
+  `historicalCost`.
+- Фронтенд мультивалютности (этап F3): вкладка «Валюты» в `#/settings`
+  (курсы, кросс-курс, импорт с ЦБ), мультивалютные поля в форме перевода
+  (сумма зачисления и курс, автоподстановка курса, кнопка «Пересчитать по
+  курсу»), подпись суммы в базовой валюте под полем суммы в формах операции
+  и перевода (`MoneyWithBase`), ключи `currencyRates`/`currencyConversion`.
 
 ### Изменено
 - Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
@@ -120,8 +147,27 @@
 - Права RBAC (этап C): роли `manager` добавлен префикс `recurring-rule`;
   accountant — без доступа к повторам. После добавления маршрутов выполнен
   `admin:sync` («21 items created/updated»).
+- Тесты: добавлены `CurrencyCest.php` (23) и `MultiCurrencyCest.php` (7:
+  обе ноги мультивалютного перевода и каскадное удаление, обязательность
+  `toAmount`/`rate`, проверка курса, запрет полей в одной валюте, отчёты в
+  базовой валюте, курсовая разница, 422 при отсутствии курса) — написаны,
+  не прогонялись.
+- Права RBAC (этап F): роль `accountant` получила префикс `currency`; после
+  добавления маршрутов `currency/*` выполнен `admin:sync`.
+- Документация: `TZ.md` — блок статуса этапа F и отметка об отклонении по
+  курсовым разницам (считаются, не хранятся); `API.md` — параметр
+  `baseCurrency` у отчётов, поля `toAmount`/`toCurrency`/`rate` в переводе,
+  раздел 17 «Currency — курсы валют»; Postman-коллекция — папка Currency и
+  параметр `baseCurrency` в отчётах.
 
 ### Исправлено
+- Отчёты могли показать курс не той даты: `ReportService` кэшировал курсы в
+  свойстве сервиса, а FrankenPHP-воркер держит сервисы между запросами —
+  кэш жил дольше одного запроса. Теперь кэш локальный (передаётся по
+  ссылке в `toBase`/`resolvedRate`/`walletHistoricalCostAsOf`/`buildArAp`),
+  сервис не хранит состояние между вызовами. Заодно `resolvedRate()`
+  поддерживает обратную пару курсов (например, USD→RUB через базу), тем же
+  правилом дополнен `CurrencyService::convert`.
 - `POST /rbac/roles/{name}/assign` назначал роль, не снимая прежних
   (пользователь копил роли). Теперь assign ставит роль **единственной**:
   `RbacService::assignRole` снимает все прочие назначения перед присваиванием;
