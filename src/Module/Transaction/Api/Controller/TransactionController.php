@@ -42,6 +42,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
@@ -51,6 +52,7 @@ use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_filter;
+use function array_key_exists;
 use function array_values;
 use function in_array;
 use function is_array;
@@ -243,6 +245,7 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
                     new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1, nullable: true, description: 'ID контрагента из справочника'),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true, description: 'Ставка НДС (%)'),
+                    new OA\Property(property: 'vatIncluded', type: 'boolean', default: true, description: 'НДС включён в сумму операции'),
                 ],
                 type: 'object',
             ),
@@ -269,6 +272,7 @@ $forbidden = $this->ensureWalletAllowed(
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -292,6 +296,7 @@ $forbidden = $this->ensureWalletAllowed(
         $description = isset($data['description']) ? (string) $data['description'] : null;
         $counterpartyId = isset($data['counterpartyId']) ? (int) $data['counterpartyId'] : null;
         $vatRate = isset($data['vatRate']) ? (int) $data['vatRate'] : null;
+        $vatIncluded = isset($data['vatIncluded']) ? (bool) $data['vatIncluded'] : true;
 
         if ($counterpartyId !== null && $this->counterpartyService->findById($counterpartyId) === null) {
             return $this->responseFactory->fail(
@@ -310,6 +315,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $description,
                     $vatRate,
                     $counterpartyId,
+                    $vatIncluded,
                 )
                 : $this->transactionService->createExpense(
                     $walletId,
@@ -319,6 +325,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $description,
                     $vatRate,
                     $counterpartyId,
+                    $vatIncluded,
                 );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -440,6 +447,7 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true),
+                    new OA\Property(property: 'vatIncluded', type: 'boolean', description: 'НДС включён в сумму операции'),
                 ],
                 type: 'object',
             ),
@@ -463,6 +471,7 @@ $forbidden = $this->ensureWalletAllowed(
             'date' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -481,6 +490,7 @@ $forbidden = $this->ensureWalletAllowed(
                 isset($data['date']) ? $this->parseDate((string) $data['date']) : null,
                 isset($data['description']) ? (string) $data['description'] : null,
                 isset($data['vatRate']) ? (int) $data['vatRate'] : null,
+                array_key_exists('vatIncluded', $data) ? (bool) $data['vatIncluded'] : null,
             );
         } catch (TransactionNotFoundException) {
             return $this->responseFactory->notFound('Transaction not found.');

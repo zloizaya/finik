@@ -36,6 +36,7 @@ use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletExcep
 use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
@@ -59,6 +60,7 @@ final class TransactionService implements TransactionServiceInterface
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly VatServiceInterface $vatService,
     ) {
     }
 
@@ -124,6 +126,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -134,6 +137,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             $vatRate,
             $counterpartyId,
+            $vatIncluded,
         );
     }
 
@@ -145,6 +149,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -155,6 +160,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             $vatRate,
             $counterpartyId,
+            $vatIncluded,
         );
     }
 
@@ -252,6 +258,7 @@ final class TransactionService implements TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
+        ?bool $vatIncluded = null,
     ): void {
         $transaction = $this->getTransaction($id);
 
@@ -275,6 +282,12 @@ final class TransactionService implements TransactionServiceInterface
         if ($vatRate !== null) {
             $transaction->setVatRate($vatRate);
         }
+
+        $this->recalculateVat(
+            $transaction,
+            $vatRate ?? $transaction->getVatRate(),
+            $vatIncluded ?? $transaction->isVatIncluded(),
+        );
 
         $this->transactionRepository->save($transaction);
         $this->auditUpdateWithDiff($transaction, $before);
@@ -359,6 +372,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description,
         ?int $vatRate,
         ?int $counterpartyId,
+        bool $vatIncluded = true,
     ): Transaction {
         $money = Money::fromKopecks($amount);
 
@@ -376,6 +390,7 @@ final class TransactionService implements TransactionServiceInterface
             $vatRate,
             $counterpartyId,
         );
+        $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);
 
         $this->auditService->log(
@@ -385,6 +400,23 @@ final class TransactionService implements TransactionServiceInterface
         );
 
         return $transaction;
+    }
+
+    /**
+     * Пересчитывает сумму НДС операции по действующей сумме и ставке.
+     * Без ставки НДС сумма не хранится (null), у переводов ставка всегда null.
+     */
+    private function recalculateVat(Transaction $transaction, ?int $vatRate, bool $vatIncluded): void
+    {
+        $vatAmount = null;
+
+        if ($vatRate !== null) {
+            $vatAmount = $this->vatService
+                ->extractVat(abs($transaction->getAmount()), $vatRate, $vatIncluded)
+                ->getVat();
+        }
+
+        $transaction->setVat($vatIncluded, $vatAmount);
     }
 
     /**
@@ -400,6 +432,8 @@ final class TransactionService implements TransactionServiceInterface
             'categoryId' => $transaction->getCategory()?->getId(),
             'description' => $transaction->getDescription(),
             'vatRate' => $transaction->getVatRate(),
+            'vatIncluded' => $transaction->isVatIncluded(),
+            'vatAmount' => $transaction->getVatAmount(),
             'counterpartyId' => $transaction->getCounterpartyId(),
         ];
     }

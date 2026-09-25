@@ -19,7 +19,14 @@ REST API для системы управленческого финансово
 - [Export — экспорт для 1С](#7-export--экспорт-для-1с)
 - [Settings — настройки](#8-settings--настройки)
 - [Rbac — роли и права](#9-rbac--роли-и-права)
+- [Bank — банковские подключения](#10-bank--банковские-подключения)
+- [Counterparty — контрагенты](#11-counterparty--контрагенты)
+- [Contract — договоры](#12-contract--договоры)
+- [Invoice — счета на оплату (ядро AR/AP)](#13-invoice--счета-на-оплату-ядро-arp)
 - [Payment Schedule — плановые платежи](#14-paymentschedule--плановые-платежи)
+- [Recurring — повторяющиеся операции](#15-recurring--повторяющиеся-операции)
+- [Currency — курсы валют](#17-currency--курсы-валют)
+- [VAT — НДС и счета-фактуры](#18-vat--ндс-и-счета-фактуры)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -558,8 +565,13 @@ Query-параметры (все опциональны):
       "categoryName": "Рестораны",
       "categoryType": "expense",
       "description": "Обед",
-      "counterparty": "ООО Кафе",
+      "counterpartyId": 12,
+      "counterpartyName": "ООО Кафе",
       "vatRate": 22,
+      "vatIncluded": true,
+      "vatAmount": 902,
+      "netAmount": 4098,
+      "grossAmount": 5000,
       "transferGroupId": null
     }
   ]
@@ -580,8 +592,13 @@ Query-параметры (все опциональны):
 | `categoryName` | string \| null | Имя категории |
 | `categoryType` | string \| null | Тип категории |
 | `description` | string \| null | Описание |
-| `counterparty` | string \| null | Контрагент |
+| `counterpartyId` | integer \| null | ID контрагента |
+| `counterpartyName` | string \| null | Название контрагента |
 | `vatRate` | integer \| null | Ставка НДС, % |
+| `vatIncluded` | boolean | `true` — сумма операции включает НДС, `false` — НДС сверху |
+| `vatAmount` | integer \| null | Рассчитанный НДС в копейках (`null`, если ставка не задана) |
+| `netAmount` | integer | Сумма без НДС |
+| `grossAmount` | integer | Сумма с НДС (равна `amount`) |
 | `currency` | string | Валюта кошелька операции (ISO 4217) |
 | `toAmount` | integer \| null | Сумма зачисления в минорных единицах валюты второго кошелька (только у переводов) |
 | `toCurrency` | string \| null | Валюта второго кошелька перевода |
@@ -617,8 +634,14 @@ Query-параметры (все опциональны):
 | `date` | date | да | Дата `Y-m-d` |
 | `categoryId` | integer \| null | нет | Категория (должна соответствовать типу) |
 | `description` | string (до 500) \| null | нет | Описание |
-| `counterparty` | string (до 500) \| null | нет | Контрагент |
+| `counterpartyId` | integer > 0 \| null | нет | ID контрагента из справочника |
 | `vatRate` | integer 0–100 \| null | нет | Ставка НДС, % |
+| `vatIncluded` | boolean | нет | НДС включён в `amount` (по умолчанию `true`) |
+
+Если `vatRate` задан, НДС рассчитывается сервером: при `vatIncluded: true`
+`amount` — сумма **с** НДС, при `false` — сумма **без** НДС (`amount` + НДС).
+Результат возвращается в `vatAmount`, `netAmount`, `grossAmount` и
+пересчитывается при каждом изменении `amount`, `vatRate` или `vatIncluded`.
 
 **Ответ `201`:** созданная операция.
 
@@ -683,10 +706,14 @@ Query-параметры (все опциональны):
   "amount": 6000,
   "date": "2026-09-16",
   "description": "Обед с коллегами",
-  "counterparty": "ООО Кафе",
-  "vatRate": 22
+  "counterpartyId": 12,
+  "vatRate": 22,
+  "vatIncluded": false
 }
 ```
+
+Контрагент и категория через `PATCH` не меняются (см. `/{id}/category`); поля
+НДС обновляются с пересчётом `vatAmount`/`netAmount`/`grossAmount`.
 
 **Ответ `200`:** обновлённая операция.
 
@@ -936,6 +963,8 @@ Query-параметры (все опциональны):
 Доступ по умолчанию: **admin** и **accountant**.
 
 Все отчёты возвращают суммы в копейках. Переводы не участвуют в P&L и Cash Flow (не меняют суммарный остаток).
+
+Книга покупок/продаж НДС (`GET /reports/vat?from=&to=`) описан в разделе [18. VAT](#18-vat--ндс-и-счета-фактуры): она ведётся только в рублях и параметра `baseCurrency` не принимает.
 
 ### Базовая валюта (`baseCurrency`)
 
@@ -2142,6 +2171,185 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 
 ---
 
+## 18. VAT — НДС и счета-фактуры
+
+Доступ по умолчанию: **admin** и **accountant** (`vat-invoice/*` и `report/*`).
+
+### 18.1. НДС в операциях
+
+Расчёт НДС включается передачей `vatRate` (0–100) в `POST /transactions` или
+`PATCH /transactions/{id}`. Признак `vatIncluded` (по умолчанию `true`) задаёт,
+входит ли НДС в `amount`:
+
+| `vatIncluded` | `amount` | Формула НДС |
+|---------------|----------|-------------|
+| `true` | сумма **с** НДС | `amount × rate / (100 + rate)` |
+| `false` | сумма **без** НДС | `amount × rate / 100` |
+
+Округление — целочисленное half-up по минорным единицам (копейкам). Сервер
+возвращает `vatAmount`, `netAmount` (без НДС) и `grossAmount` (с НДС) и
+пересчитывает их при изменении `amount`, `vatRate` или `vatIncluded`. Без
+`vatRate` (`null`) `vatAmount` равен `null`, а `netAmount` = `grossAmount` =
+`amount`. Ставки, отличные от ставки НДС, применяются без проверки по
+настройке `vat.rate` (настройка используется только в UI/экспорте).
+
+### 18.2. Счета-фактуры
+
+Объект счёта-фактуры:
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `id` | integer | ID |
+| `number` | string ≤ 64 | Номер счёта (уникален глобально, в т.ч. у удалённых) |
+| `kind` | string | `sale` (продажа) / `purchase` (покупка) |
+| `status` | string | `draft` / `issued` / `paid` / `cancelled` |
+| `issuedAt` | string `Y-m-d` | Дата выставления |
+| `counterpartyId` | integer | ID контрагента |
+| `counterpartyName` | string | Название контрагента |
+| `contractId` | integer \| null | Договор |
+| `invoiceId` | integer \| null | Счёт на оплату |
+| `netAmount` | integer | Сумма без НДС (копейки) |
+| `vatAmount` | integer | НДС (копейки) |
+| `grossAmount` | integer | Итого с НДС |
+| `vatRate` | integer 0–100 | Ставка НДС, % |
+| `createdAt`, `updatedAt` | string | Дата-время (ISO 8601) |
+
+Суммы хранятся в рублях (валюта счёта фиксирована, параметра `baseCurrency` нет).
+Валюта `vatAmount`/`grossAmount` вычисляется из `netAmount` и `vatRate`; если
+присланные `vatAmount`/`grossAmount` им не соответствуют — `422`.
+
+### GET `/vat-invoices?kind=&status=&counterpartyId=&from=&to=&includeDeleted=&page=&perPage=` — список
+
+**Параметры:** `kind` (`sale|purchase`), `status` (`draft|issued|paid|cancelled`),
+`counterpartyId`, `from`/`to` — фильтр по `issuedAt`, `includeDeleted=true` —
+включая удалённые (soft delete), пагинация как в остальных списках
+(по умолчанию `perPage=50`, максимум 200). Порядок — `id ASC`.
+
+**Ответ `200`:** конверт пагинации `{items, total, page, perPage, pages}`.
+
+**Ошибки:** `422` — невалидный фильтр или параметры пагинации.
+
+### GET `/vat-invoices/{id}` — счёт-фактура по id
+
+**Ответ `200`:** объект счёта-фактуры. **Ошибки:** `404`.
+
+### POST `/vat-invoices` — создать счёт-фактуру
+
+**Тело запроса:**
+
+```json
+{
+  "number": "СФ-000001",
+  "kind": "sale",
+  "issuedAt": "2026-09-20",
+  "counterpartyId": 12,
+  "contractId": 3,
+  "invoiceId": 8,
+  "netAmount": 10000,
+  "vatRate": 22
+}
+```
+
+| Поле | Тип | Обязательное | Описание |
+|------|-----|--------------|----------|
+| `number` | string 1–64 | да | Номер счёта |
+| `kind` | `sale` \| `purchase` | да | Продажа / покупка |
+| `counterpartyId` | integer > 0 | да | Контрагент |
+| `issuedAt` | date | нет | Дата выставления (по умолчанию сегодня) |
+| `netAmount` | integer ≥ 0 | да | Сумма без НДС |
+| `vatRate` | integer 0–100 | да | Ставка НДС |
+| `vatAmount` | integer ≥ 0 | нет | НДС (проверяется против расчёта) |
+| `grossAmount` | integer ≥ 0 | нет | Итого (проверяется против расчёта) |
+| `contractId` | integer > 0 | нет | Договор |
+| `invoiceId` | integer > 0 | нет | Счёт на оплату |
+
+Новый счёт всегда создаётся в статусе `draft`. **Ответ `201`:** объект
+счёта-фактуры.
+
+**Ошибки:** `404` — контрагент/договор/счёт не найден; `409` — номер уже
+занят; `422` — валидация или несогласованные суммы.
+
+### PATCH `/vat-invoices/{id}` — обновить счёт-фактуру
+
+Допустимо только для статусов `draft` и `issued` (для `paid`/`cancelled` — `409`).
+Статус через `PATCH` не меняется. Присланные `vatAmount`/`grossAmount`
+пересчитываются, если не совпадают с `netAmount`/`vatRate` (и наоборот).
+Поля `contractId`/`invoiceId` принимают `null` для снятия связи.
+
+**Ответ `200`:** обновлённый счёт-фактура. **Ошибки:** `404`; `409` — статус
+или занятый номер; `422` — валидация/несогласованные суммы.
+
+### POST `/vat-invoices/{id}/issue` — выставить
+
+`draft → issued`. **Ответ `200`:** счёт-фактура. **Ошибки:** `404`; `409` — счёт
+не в статусе `draft`.
+
+### POST `/vat-invoices/{id}/pay` — отметить оплаченным
+
+`issued → paid`. **Ответ `200`:** счёт-фактура. **Ошибки:** `404`; `409` — счёт
+не в статусе `issued`.
+
+### POST `/vat-invoices/{id}/cancel` — отменить
+
+`draft|issued → cancelled`. **Ответ `200`:** счёт-фактура. **Ошибки:** `404`;
+`409` — счёт уже `cancelled` или `paid`.
+
+### DELETE `/vat-invoices/{id}` — удалить (soft delete)
+
+Доступно из любого статуса; действие фиксируется в `audit_logs`, строка остаётся
+в базе (`deleted_at`). Номер удалённого счёта освобождается только при явном
+восстановлении — уникальный индекс действует и по удалённым строкам.
+
+**Ответ `200`:** `{"deleted": true}`. **Ошибки:** `404`.
+
+### POST `/vat-invoices/{id}/restore` — восстановить удалённый счёт
+
+**Ответ `200`:** `{"restored": true}`. **Ошибки:** `404` — счёт не найден или не
+удалён.
+
+### GET `/reports/vat?from=&to=` — книга покупок/продаж
+
+Параметры `from`/`to` (date, `Y-m-d`, обязательны, `from ≤ to`). Учитываются
+только счета в статусах `issued` и `paid`; `baseCurrency` не принимается —
+книга ведётся в рублях.
+
+**Ответ `200`:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "period": { "from": "2026-09-01", "to": "2026-09-30" },
+    "currency": "RUB",
+    "sales": {
+      "count": 1,
+      "netAmount": 10000,
+      "vatAmount": 2200,
+      "grossAmount": 12200,
+      "byRate": [ { "vatRate": 22, "count": 1, "netAmount": 10000, "vatAmount": 2200, "grossAmount": 12200 } ],
+      "byCounterparty": [
+        { "counterpartyId": 12, "counterpartyName": "ООО Кафе", "count": 1, "netAmount": 10000, "vatAmount": 2200, "grossAmount": 12200 }
+      ]
+    },
+    "purchases": { "...": "те же поля, что у sales" },
+    "payableVat": 7800,
+    "byTransactions": {
+      "sales": { "count": 0, "netAmount": 0, "vatAmount": 0, "grossAmount": 0 },
+      "purchases": { "count": 0, "netAmount": 0, "vatAmount": 0, "grossAmount": 0 }
+    }
+  }
+}
+```
+
+`payableVat` = `purchases.vatAmount − sales.vatAmount` (НДС к уплате). Блок
+`byTransactions` — НДС по операциям (`income` → продажи, `expense` → покупки) с
+заданной ставкой, приведённый в RUB по курсу валюты операции на её дату.
+
+**Ошибки:** `422` — невалидный период, `from > to` или нет курса для перевода
+сумм операции в рубль.
+
+---
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -2162,6 +2370,7 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 | `report/*` | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
 | `currency/*` (курсы валют, импорт ЦБ) | ✓ | ✓ | — |
+| `vat-invoice/*` (счета-фактуры НДС) | ✓ | ✓ | — |
 | `counterparty/index\|view\|transactions` | ✓ | ✓ | ✓ |
 | `counterparty/create` | ✓ | — | — |
 | `counterparty/contracts`, `counterparty/invoices` | ✓ | ✓ | ✓ |

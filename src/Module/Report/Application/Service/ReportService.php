@@ -31,11 +31,15 @@ use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use App\Module\Vat\Domain\Entity\VatInvoice;
+use App\Module\Vat\Domain\Enum\VatInvoiceKind;
+use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
 use function array_key_exists;
+use function array_values;
 use function ksort;
 use function round;
 use function strtoupper;
@@ -49,11 +53,15 @@ final class ReportService implements ReportServiceInterface
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly CurrencyServiceInterface $currencyService,
         private readonly SettingsServiceInterface $settingsService,
+        private readonly VatInvoiceRepositoryInterface $vatInvoiceRepository,
     ) {
     }
 
     /** Минорных единиц в одной major-единице валюты (копейки в рубле). */
     private const MINOR_UNITS = 100;
+
+    /** Валюта книги продаж/покупок (налоговая валюта — рубль). */
+    private const VAT_REPORT_CURRENCY = 'RUB';
 
     public function incomeStatement(
         DateTimeImmutable $from,
@@ -281,6 +289,174 @@ final class ReportService implements ReportServiceInterface
     public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
     {
         return $this->buildArAp($asOf, $kind, $baseCurrency);
+    }
+
+    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $sales = $this->bookTotals(
+            $this->vatInvoiceRepository->findByPeriod($from, $to, VatInvoiceKind::SALE->value),
+        );
+        $purchases = $this->bookTotals(
+            $this->vatInvoiceRepository->findByPeriod($from, $to, VatInvoiceKind::PURCHASE->value),
+        );
+
+        $rateCache = [];
+
+        return [
+            'period' => [
+                'from' => $from->format('Y-m-d'),
+                'to' => $to->format('Y-m-d'),
+            ],
+            'currency' => self::VAT_REPORT_CURRENCY,
+            'sales' => $sales,
+            'purchases' => $purchases,
+            'payableVat' => $purchases['vatAmount'] - $sales['vatAmount'],
+            'byTransactions' => $this->vatByTransactions($from, $to, $rateCache),
+        ];
+    }
+
+    /**
+     * Итоги книги продаж/покупок по счетам-фактурам. В книгу попадают
+     * только статусы issued и paid (черновики и отменённые исключены).
+     *
+     * @param list<VatInvoice> $invoices
+     * @return array{
+     *     count: int,
+     *     netAmount: int,
+     *     vatAmount: int,
+     *     grossAmount: int,
+     *     byRate: list<array{vatRate: int, count: int, netAmount: int, vatAmount: int, grossAmount: int}>,
+     *     byCounterparty: list<array{counterpartyId: int, counterpartyName: string|null, count: int, netAmount: int, vatAmount: int, grossAmount: int}>
+     * }
+     */
+    private function bookTotals(array $invoices): array
+    {
+        $byRate = [];
+        $byCounterparty = [];
+        $count = 0;
+        $netAmount = 0;
+        $vatAmount = 0;
+        $grossAmount = 0;
+
+        foreach ($invoices as $invoice) {
+            if (!$invoice->isBooked()) {
+                continue;
+            }
+
+            $count++;
+            $netAmount += $invoice->getNetAmount();
+            $vatAmount += $invoice->getVatAmount();
+            $grossAmount += $invoice->getGrossAmount();
+
+            $rate = $invoice->getVatRate();
+            if (!array_key_exists($rate, $byRate)) {
+                $byRate[$rate] = [
+                    'vatRate' => $rate,
+                    'count' => 0,
+                    'netAmount' => 0,
+                    'vatAmount' => 0,
+                    'grossAmount' => 0,
+                ];
+            }
+            $byRate[$rate]['count']++;
+            $byRate[$rate]['netAmount'] += $invoice->getNetAmount();
+            $byRate[$rate]['vatAmount'] += $invoice->getVatAmount();
+            $byRate[$rate]['grossAmount'] += $invoice->getGrossAmount();
+
+            $counterpartyId = $invoice->getCounterpartyId();
+            if (!array_key_exists($counterpartyId, $byCounterparty)) {
+                $byCounterparty[$counterpartyId] = [
+                    'counterpartyId' => $counterpartyId,
+                    'counterpartyName' => $this->counterpartyRepository
+                        ->findById($counterpartyId)
+                        ?->getName(),
+                    'count' => 0,
+                    'netAmount' => 0,
+                    'vatAmount' => 0,
+                    'grossAmount' => 0,
+                ];
+            }
+            $byCounterparty[$counterpartyId]['count']++;
+            $byCounterparty[$counterpartyId]['netAmount'] += $invoice->getNetAmount();
+            $byCounterparty[$counterpartyId]['vatAmount'] += $invoice->getVatAmount();
+            $byCounterparty[$counterpartyId]['grossAmount'] += $invoice->getGrossAmount();
+        }
+
+        ksort($byRate);
+        ksort($byCounterparty);
+
+        return [
+            'count' => $count,
+            'netAmount' => $netAmount,
+            'vatAmount' => $vatAmount,
+            'grossAmount' => $grossAmount,
+            'byRate' => array_values($byRate),
+            'byCounterparty' => array_values($byCounterparty),
+        ];
+    }
+
+    /**
+     * Сверка НДС по операциям (income/expense со ставкой НДС) за период,
+     * приведённая к валюте отчёта по курсу на дату операции.
+     *
+     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
+     * @return array{
+     *     sales: array{count: int, netAmount: int, vatAmount: int, grossAmount: int},
+     *     purchases: array{count: int, netAmount: int, vatAmount: int, grossAmount: int}
+     * }
+     */
+    private function vatByTransactions(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        array &$rateCache,
+    ): array {
+        $result = [
+            'sales' => ['count' => 0, 'netAmount' => 0, 'vatAmount' => 0, 'grossAmount' => 0],
+            'purchases' => ['count' => 0, 'netAmount' => 0, 'vatAmount' => 0, 'grossAmount' => 0],
+        ];
+
+        foreach ($this->transactionRepository->findByPeriod($from, $to) as $transaction) {
+            $vatAmount = $transaction->getVatAmount();
+            if ($transaction->getVatRate() === null || $vatAmount === null) {
+                continue;
+            }
+
+            if ($transaction->getType() === Transaction::TYPE_INCOME) {
+                $key = 'sales';
+            } elseif ($transaction->getType() === Transaction::TYPE_EXPENSE) {
+                $key = 'purchases';
+            } else {
+                continue;
+            }
+
+            $date = $transaction->getDate();
+            $currency = $transaction->getWallet()->getCurrency();
+
+            $result[$key]['count']++;
+            $result[$key]['netAmount'] += $this->toBase(
+                $transaction->getNetAmount(),
+                $currency,
+                self::VAT_REPORT_CURRENCY,
+                $date,
+                $rateCache,
+            );
+            $result[$key]['vatAmount'] += $this->toBase(
+                $vatAmount,
+                $currency,
+                self::VAT_REPORT_CURRENCY,
+                $date,
+                $rateCache,
+            );
+            $result[$key]['grossAmount'] += $this->toBase(
+                $transaction->getGrossAmount(),
+                $currency,
+                self::VAT_REPORT_CURRENCY,
+                $date,
+                $rateCache,
+            );
+        }
+
+        return $result;
     }
 
     /**

@@ -106,6 +106,12 @@ use App\Module\Transaction\Application\Service\TransactionService;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Infrastructure\Repository\CycleTransactionRepository;
+use App\Module\Vat\Application\Service\VatInvoiceService;
+use App\Module\Vat\Application\Service\VatService;
+use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
+use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\Vat\Domain\Service\VatServiceInterface;
+use App\Module\Vat\Infrastructure\Repository\CycleVatInvoiceRepository;
 use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
@@ -159,6 +165,9 @@ return [
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
     CurrencyServiceInterface::class => CurrencyService::class,
+    VatServiceInterface::class => VatService::class,
+    VatInvoiceRepositoryInterface::class => CycleVatInvoiceRepository::class,
+    VatInvoiceServiceInterface::class => VatInvoiceService::class,
     CbrRatesClientInterface::class => static function (ContainerInterface $container): CbrRatesClientInterface {
         if (Environment::isTest()) {
             /** @var CbrRatesClientInterface $stub */

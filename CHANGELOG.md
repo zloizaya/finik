@@ -119,6 +119,22 @@
   (сумма зачисления и курс, автоподстановка курса, кнопка «Пересчитать по
   курсу»), подпись суммы в базовой валюте под полем суммы в формах операции
   и перевода (`MoneyWithBase`), ключи `currencyRates`/`currencyConversion`.
+- Расчёт НДС в операциях (этап G1): колонки `transactions.vat_included`
+  (bool, default true) и `transactions.vat_amount` (int, nullable), сервис
+  `VatServiceInterface` (`extractVat(amount, rate, included) → {net, vat, gross}`,
+  `calculateVat(net, rate)`, целочисленное округление half-up), VO `VatBreakdown`;
+  `POST/PATCH /transactions` принимают `vatIncluded`, объект операции отдаёт
+  `vatIncluded`, `vatAmount`, `netAmount`, `grossAmount`; НДС пересчитывается
+  при изменении суммы, ставки или признака «включён/сверху».
+- Счета-фактуры и книга НДС (этап G2): сущность `VatInvoice` (таблица
+  `vat_invoices`, soft delete), статусы draft/issued/paid/cancelled, суммы
+  `netAmount`/`vatAmount`/`grossAmount` + `vatRate` (счёт хранится в рублях);
+  API `GET/POST /vat-invoices` (фильтры `kind`/`status`/`counterpartyId`/`from`/`to`,
+  постранично), `GET/PATCH/DELETE /vat-invoices/{id}`,
+  `POST /vat-invoices/{id}/issue|cancel|pay|restore`, книга покупок/продаж
+  `GET /reports/vat?from=&to=` (`sales`/`purchases` с разбивкой по ставкам и
+  контрагентам, `payableVat`, блок `byTransactions` в RUB по курсу операции);
+  RBAC `vat-invoice/*` и `report/vat` — admin + accountant.
 
 ### Изменено
 - Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
@@ -154,6 +170,17 @@
   не прогонялись.
 - Права RBAC (этап F): роль `accountant` получила префикс `currency`; после
   добавления маршрутов `currency/*` выполнен `admin:sync`.
+- Тесты (этап G): добавлены `tests/Unit/Vat/VatServiceTest.php` (18),
+  `tests/Api/VatCest.php` (8) и `tests/Api/VatInvoiceCest.php` (34) —
+  написаны, не прогонялись (по директиве).
+- Права RBAC (этап G): роль `accountant` получила префикс `vat-invoice`
+  (плюс `report/vat` через `report/*`); после добавления маршрутов выполнен
+  `admin:sync` («30 items created/updated»).
+- Документация: `TZ.md` — блок статуса этапа G с отклонениями (`pay`,
+  soft delete из любого статуса, книга НДС только в RUB, без фронтенда);
+  `API.md` — раздел 18 «VAT — НДС и счета-фактуры», поля НДС в контракте
+  транзакции; Postman-коллекция — папка VAT, поле `vatIncluded` в теле
+  операции.
 - Документация: `TZ.md` — блок статуса этапа F и отметка об отклонении по
   курсовым разницам (считаются, не хранятся); `API.md` — параметр
   `baseCurrency` у отчётов, поля `toAmount`/`toCurrency`/`rate` в переводе,

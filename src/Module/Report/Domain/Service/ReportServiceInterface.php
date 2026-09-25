@@ -159,4 +159,21 @@ interface ReportServiceInterface
      * }
      */
     public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array;
+
+    /**
+     * Книга продаж/покупок по счетам-фактурам за период (статусы issued/paid).
+     * Суммы в рублях (налоговая валюта). Дополнительно — сверка НДС по операциям
+     * (income/expense с заданной ставкой НДС), приведённая к рублям по курсу
+     * на дату операции.
+     *
+     * @return array{
+     *     period: array{from: string, to: string},
+     *     currency: string,
+     *     sales: array<string, mixed>,
+     *     purchases: array<string, mixed>,
+     *     payableVat: int,
+     *     byTransactions: array<string, mixed>
+     * }
+     */
+    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array;
 }

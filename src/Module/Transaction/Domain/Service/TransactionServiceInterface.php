@@ -93,6 +93,7 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction;
 
     public function createExpense(
@@ -103,6 +104,7 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction;
 
     /**
@@ -126,7 +128,9 @@ interface TransactionServiceInterface
     ): array;
 
     /**
-     * Обновляет не-переводную транзакцию: сумму, дату, описание, ставку НДС.
+     * Обновляет не-переводную транзакцию: сумму, дату, описание, ставку НДС и признак
+     * «НДС включён в сумму». При изменении суммы/ставки/признака сумма НДС
+     * пересчитывается автоматически.
      */
     public function update(
         int $id,
@@ -134,6 +138,7 @@ interface TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
+        ?bool $vatIncluded = null,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;

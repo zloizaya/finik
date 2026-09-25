@@ -44,6 +44,7 @@ use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
+use App\Module\Vat\Api\Controller\VatInvoiceController;
 use App\Module\Wallet\Api\Controller\WalletController;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsHtml;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsJson;
@@ -238,6 +239,9 @@ return [
     Route::get('/reports/aging')
         ->action([ReportController::class, 'aging'])
         ->name('report/aging'),
+    Route::get('/reports/vat')
+        ->action([ReportController::class, 'vat'])
+        ->name('report/vat'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])
@@ -421,6 +425,34 @@ return [
     Route::get('/invoices/{id}/outstanding')
         ->action([InvoiceController::class, 'outstanding'])
         ->name('invoice/outstanding'),
+
+    Route::get('/vat-invoices')
+        ->action([VatInvoiceController::class, 'index'])
+        ->name('vat-invoice/index'),
+    Route::post('/vat-invoices')
+        ->action([VatInvoiceController::class, 'create'])
+        ->name('vat-invoice/create'),
+    Route::get('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'view'])
+        ->name('vat-invoice/view'),
+    Route::patch('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'update'])
+        ->name('vat-invoice/update'),
+    Route::delete('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'delete'])
+        ->name('vat-invoice/delete'),
+    Route::post('/vat-invoices/{id}/restore')
+        ->action([VatInvoiceController::class, 'restore'])
+        ->name('vat-invoice/restore'),
+    Route::post('/vat-invoices/{id}/issue')
+        ->action([VatInvoiceController::class, 'issue'])
+        ->name('vat-invoice/issue'),
+    Route::post('/vat-invoices/{id}/cancel')
+        ->action([VatInvoiceController::class, 'cancel'])
+        ->name('vat-invoice/cancel'),
+    Route::post('/vat-invoices/{id}/pay')
+        ->action([VatInvoiceController::class, 'pay'])
+        ->name('vat-invoice/pay'),
 
     Route::get('/scheduled-payments')
         ->action([ScheduledPaymentController::class, 'index'])

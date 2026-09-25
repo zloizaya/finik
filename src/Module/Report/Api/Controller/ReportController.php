@@ -272,6 +272,43 @@ final readonly class ReportController
         return $this->responseFactory->success($report);
     }
 
+    #[OA\Get(
+        path: '/reports/vat',
+        summary: 'Книга продаж/покупок по НДС (счета-фактуры + сверка по операциям)',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям'),
+            new OA\Response(response: 422, description: 'Ошибка валидации или отсутствует курс валюты', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function vat(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $validated = $this->validatePeriod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
+        try {
+            $report = $this->reportService->vatReport(
+                $this->parseDate((string) $data['from']),
+                $this->parseDate((string) $data['to']),
+            );
+        } catch (CurrencyRateNotAvailableException $exception) {
+            return $this->rateUnavailable($exception);
+        }
+
+        return $this->responseFactory->success($report);
+    }
+
     /** @return DateTimeImmutable|ResponseInterface */
     private function requireAsOf(ServerRequestInterface $request): DateTimeImmutable|ResponseInterface
     {

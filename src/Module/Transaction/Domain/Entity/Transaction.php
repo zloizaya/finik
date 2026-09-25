@@ -79,6 +79,14 @@ class Transaction
     #[Column(type: 'integer', nullable: true)]
     private ?int $vatRate = null;
 
+    /** НДС включён в сумму операции (true) или начислен сверх (false). */
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $vatIncluded = true;
+
+    /** Сумма НДС в копейках, вычисляется сервисом при заданной ставке. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $vatAmount = null;
+
     #[BelongsTo(target: Wallet::class, nullable: false, innerKey: 'wallet_id')]
     private Wallet $wallet;
 
@@ -174,6 +182,36 @@ class Transaction
         return $this->vatRate;
     }
 
+    public function isVatIncluded(): bool
+    {
+        return $this->vatIncluded;
+    }
+
+    public function getVatAmount(): ?int
+    {
+        return $this->vatAmount;
+    }
+
+    /** Сумма операции без НДС (при включённом НДС — за вычетом vatAmount). */
+    public function getNetAmount(): int
+    {
+        if ($this->vatAmount === null) {
+            return $this->amount;
+        }
+
+        return $this->vatIncluded ? $this->amount - $this->vatAmount : $this->amount;
+    }
+
+    /** Сумма операции с НДС (при невключённом НДС — с добавлением vatAmount). */
+    public function getGrossAmount(): int
+    {
+        if ($this->vatAmount === null) {
+            return $this->amount;
+        }
+
+        return $this->vatIncluded ? $this->amount : $this->amount + $this->vatAmount;
+    }
+
     public function getWallet(): Wallet
     {
         return $this->wallet;
@@ -212,6 +250,12 @@ class Transaction
     public function setVatRate(?int $vatRate): void
     {
         $this->vatRate = $vatRate;
+    }
+
+    public function setVat(bool $included, ?int $vatAmount): void
+    {
+        $this->vatIncluded = $included;
+        $this->vatAmount = $vatAmount;
     }
 
     public function getTransferGroupId(): ?int

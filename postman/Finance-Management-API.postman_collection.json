@@ -60,6 +60,11 @@
    "key": "currencyRateId",
    "value": "",
    "type": "string"
+  },
+  {
+   "key": "vatInvoiceId",
+   "value": "",
+   "type": "string"
   }
  ],
  "item": [
@@ -949,7 +954,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\"type\": \"income\", \"walletId\": \"{{walletId}}\", \"amount\": 50000, \"date\": \"2026-09-19\", \"categoryId\": \"{{incomeCategoryId}}\", \"description\": \"Зарплата\", \"vatRate\": 22}",
+       "raw": "{\"type\": \"income\", \"walletId\": \"{{walletId}}\", \"amount\": 50000, \"date\": \"2026-09-19\", \"categoryId\": \"{{incomeCategoryId}}\", \"description\": \"Зарплата\", \"vatRate\": 22, \"vatIncluded\": true}",
        "options": {
         "raw": {
          "language": "json"
@@ -996,7 +1001,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\"type\": \"expense\", \"walletId\": \"{{walletId}}\", \"amount\": 15000, \"date\": \"2026-09-19\", \"categoryId\": \"{{categoryId}}\", \"description\": \"Продукты\", \"counterparty\": \"Магазин\", \"vatRate\": 10}",
+       "raw": "{\"type\": \"expense\", \"walletId\": \"{{walletId}}\", \"amount\": 15000, \"date\": \"2026-09-19\", \"categoryId\": \"{{categoryId}}\", \"description\": \"Продукты\", \"counterpartyId\": 1, \"vatRate\": 10, \"vatIncluded\": false}",
        "options": {
         "raw": {
          "language": "json"
@@ -1095,7 +1100,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\"description\": \"Обновлённое описание\", \"counterparty\": \"Поставщик\"}",
+       "raw": "{\"description\": \"Обновлённое описание\", \"vatRate\": 20, \"vatIncluded\": false}",
        "options": {
         "raw": {
          "language": "json"
@@ -3916,6 +3921,412 @@
        "raw": "{\n  \"date\": \"2026-09-25\"\n}"
       }
      }
+    }
+   ]
+  },
+  {
+   "name": "VAT",
+   "item": [
+    {
+     "name": "Vat book (purchases/sales)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/reports/vat?from=2026-09-01&to=2026-09-30",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "reports",
+        "vat?from=2026-09-01&to=2026-09-30"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "List vat invoices",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices?kind=sale&status=issued",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices?kind=sale&status=issued"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Create vat invoice (sale)",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"number\": \"СФ-2026-001\",\n  \"kind\": \"sale\",\n  \"issuedAt\": \"2026-09-20\",\n  \"counterpartyId\": 1,\n  \"contractId\": 1,\n  \"invoiceId\": 1,\n  \"netAmount\": 100000,\n  \"vatRate\": 22\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+         "const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('vatInvoiceId', String(body.data.id));"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "View vat invoice",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Update vat invoice",
+     "request": {
+      "method": "PATCH",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"netAmount\": 120000,\n  \"vatRate\": 20\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Issue vat invoice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}/issue",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}",
+        "issue"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Pay vat invoice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}/pay",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}",
+        "pay"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Cancel vat invoice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}/cancel",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}",
+        "cancel"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Delete vat invoice",
+     "request": {
+      "method": "DELETE",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "name": "Restore vat invoice",
+     "request": {
+      "method": "POST",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/vat-invoices/{{vatInvoiceId}}/restore",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "vat-invoices",
+        "{{vatInvoiceId}}",
+        "restore"
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+        ]
+       }
+      }
+     ]
     }
    ]
   }
