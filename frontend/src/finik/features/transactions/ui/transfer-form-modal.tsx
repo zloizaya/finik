@@ -98,7 +98,7 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
     form.reset({ fromWalletId: '', toWalletId: '', amount: '', date: today(), description: '' });
   }, [open, form]);
 
-  const wallets = useMemo(() => walletsQuery.data ?? [], [walletsQuery.data]);
+  const wallets = useMemo(() => walletsQuery.data?.items ?? [], [walletsQuery.data]);
 
   const walletOptions = useMemo(
     () => wallets.map((wallet) => ({ value: String(wallet.id), content: wallet.name })),

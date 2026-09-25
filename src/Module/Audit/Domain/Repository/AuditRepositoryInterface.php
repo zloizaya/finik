@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Audit\Domain\Repository;
 
 use App\Module\Audit\Domain\Entity\AuditLog;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface AuditRepositoryInterface
@@ -34,6 +36,13 @@ interface AuditRepositoryInterface
      * @return list<AuditLog>
      */
     public function findList(array $criteria = []): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable} $criteria
+     * @return PaginatedResult<AuditLog>
+     */
+    public function findPage(PaginationParams $params, array $criteria = []): PaginatedResult;
 
     /**
      * @return list<AuditLog>

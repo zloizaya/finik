@@ -116,7 +116,7 @@ export function TransactionFormModal({
 
   const walletsQuery = useWalletsQuery();
   const categoriesQuery = useCategoriesQuery(type);
-  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
+  const counterpartiesQuery = useCounterpartiesQuery();
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
 
@@ -161,14 +161,14 @@ export function TransactionFormModal({
 
   const walletOptions = useMemo(
     () =>
-      (walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+      (walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     [walletsQuery.data],
   );
 
   const categoryOptions = useMemo(
     () => [
       { value: '', content: 'Без категории' },
-      ...(categoriesQuery.data ?? []).map((category) => ({
+      ...(categoriesQuery.data?.items ?? []).map((category) => ({
         value: String(category.id),
         content: category.name,
       })),
@@ -179,7 +179,7 @@ export function TransactionFormModal({
   const counterpartyOptions = useMemo(
     () => [
       { value: '', content: 'Без контрагента' },
-      ...(counterpartiesQuery.data ?? []).map((counterparty) => ({
+      ...(counterpartiesQuery.data?.items ?? []).map((counterparty) => ({
         value: String(counterparty.id),
         content: counterparty.name,
       })),

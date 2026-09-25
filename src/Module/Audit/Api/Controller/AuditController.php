@@ -26,10 +26,14 @@ use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Audit\Api\Presenter\AuditLogPresenter;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\ValidatorInterface;
 
 use function array_filter;
 
@@ -38,12 +42,14 @@ final readonly class AuditController
     public function __construct(
         private AuditServiceInterface $auditService,
         private ResponseFactory $responseFactory,
+        private ValidatorInterface $validator,
     ) {
     }
 
     #[OA\Get(
         path: '/audit',
         summary: 'Журнал аудита (список)',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Audit'],
         parameters: [
             new OA\Parameter(name: 'entityType', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Тип сущности (wallet, transaction, …)'),
@@ -52,16 +58,30 @@ final readonly class AuditController
             new OA\Parameter(name: 'action', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['create', 'update', 'delete', 'restore']), description: 'Действие'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата начала (Y-m-d)'),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата конца (Y-m-d)'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список записей аудита'),
+            new OA\Response(response: 200, description: 'Страница журнала аудита', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
+
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'action' => [new In(['create', 'update', 'delete', 'restore'], skipOnEmpty: true)],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
 
         $filters = array_filter([
             'entityType' => isset($query['entityType']) ? (string) $query['entityType'] : null,
@@ -72,11 +92,11 @@ final readonly class AuditController
             'to' => isset($query['to']) ? (string) $query['to'] : null,
         ], static fn(?string $value): bool => $value !== null && $value !== '');
 
-        $logs = $this->auditService->historyList($filters);
+        $logs = $this->auditService->historyPage(PaginationParams::fromQuery($query), $filters);
 
-        return $this->responseFactory->success(
+        return $this->responseFactory->paginated(
             $logs,
-            new CollectionPresenter(new AuditLogPresenter()),
+            new AuditLogPresenter(),
         );
     }
 

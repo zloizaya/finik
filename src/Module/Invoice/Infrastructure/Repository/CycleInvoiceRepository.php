@@ -24,6 +24,9 @@ namespace App\Module\Invoice\Infrastructure\Repository;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\ORM\Select;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use DateTimeImmutable;
 
@@ -126,6 +129,46 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
     ): array {
+        $select = $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
+
+        $select->orderBy('id', 'ASC');
+
+        /** @var list<Invoice> $invoices */
+        $invoices = iterator_to_array($select->fetchAll(), false);
+
+        return $invoices;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->paginate(
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted),
+            ['id' => 'ASC'],
+            $params,
+        );
+    }
+
+    /**
+     * @return Select<Invoice>
+     */
+    private function criteriaSelect(
+        ?string $kind,
+        ?string $status,
+        ?int $counterpartyId,
+        ?int $contractId,
+        ?DateTimeImmutable $from,
+        ?DateTimeImmutable $to,
+        bool $includeDeleted,
+    ): Select {
+        /** @var Select<Invoice> $select */
         $select = $includeDeleted
             ? $this->repository()->select()
             : $this->repository()->select()->where('deleted_at', null);
@@ -149,12 +192,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
             $select->andWhere('issued_at', '<=', $to);
         }
 
-        $select->orderBy('id', 'ASC');
-
-        /** @var list<Invoice> $invoices */
-        $invoices = iterator_to_array($select->fetchAll(), false);
-
-        return $invoices;
+        return $select;
     }
 
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool

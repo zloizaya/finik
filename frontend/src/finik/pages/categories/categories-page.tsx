@@ -40,7 +40,7 @@ import {
 import type { Category, CategoryNode, CategoryType } from '../../entities/category';
 import { buildCategoryTree } from '../../entities/category';
 import {
-  useCategoriesQuery,
+  useAllCategoriesQuery,
   useCreateCategoryMutation,
   useDeleteCategoryMutation,
   useUpdateCategoryMutation,
@@ -120,7 +120,8 @@ export function CategoriesPage() {
   const [moving, setMoving] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
 
-  const categoriesQuery = useCategoriesQuery(typeFilter);
+  // Дерево строится из полного набора категорий: постраничная выдача разорвала бы ветки.
+  const categoriesQuery = useAllCategoriesQuery(typeFilter);
   const createMutation = useCreateCategoryMutation();
   const updateMutation = useUpdateCategoryMutation();
   const deleteMutation = useDeleteCategoryMutation();

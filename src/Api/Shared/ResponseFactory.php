@@ -23,10 +23,12 @@ declare(strict_types=1);
 namespace App\Api\Shared;
 
 use App\Api\Shared\Presenter\AsIsPresenter;
+use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\Presenter\FailPresenter;
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Api\Shared\Presenter\SuccessPresenter;
 use App\Api\Shared\Presenter\ValidationResultPresenter;
+use App\Shared\Api\Pagination\PaginatedResult;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\DataResponse\ResponseFactory\DataResponseFactoryInterface;
 use Yiisoft\Http\Status;
@@ -45,6 +47,28 @@ final readonly class ResponseFactory
         return $this->dataResponseFactory->createResponse(
             (new SuccessPresenter($presenter))->present($data),
         );
+    }
+
+    /**
+     * Постраничный ответ: `data` = `{items, total, page, perPage, pages}`.
+     *
+     * @template T
+     * @param PaginatedResult<T> $result
+     * @param PresenterInterface<T> $itemPresenter
+     */
+    public function paginated(
+        PaginatedResult $result,
+        PresenterInterface $itemPresenter = new AsIsPresenter(),
+    ): ResponseInterface {
+        $items = (new CollectionPresenter($itemPresenter))->present($result->getItems());
+
+        return $this->success([
+            'items' => $items,
+            'total' => $result->getTotal(),
+            'page' => $result->getPage(),
+            'perPage' => $result->getPerPage(),
+            'pages' => $result->getPages(),
+        ]);
     }
 
     public function fail(

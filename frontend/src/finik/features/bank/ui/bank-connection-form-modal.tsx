@@ -72,7 +72,7 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
   const isEdit = connection !== null;
 
   const providers = providersQuery.data ?? [];
-  const wallets = walletsQuery.data ?? [];
+  const wallets = walletsQuery.data?.items ?? [];
 
   const [credentials, setCredentials] = useState<Record<string, string>>({});
 

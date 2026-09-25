@@ -45,6 +45,8 @@ use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Category\Infrastructure\Repository\CycleCategoryRepository;
 use App\Module\Export\Application\Service\ExportService;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
+use App\Module\Health\Application\Service\HealthService;
+use App\Module\Health\Domain\Service\HealthServiceInterface;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
@@ -148,6 +150,15 @@ return [
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
+    HealthServiceInterface::class => static function (
+        \Cycle\Database\DatabaseProviderInterface $provider,
+    ): HealthService {
+        return new HealthService(
+            $provider->database('default'),
+            'migration',
+            dirname(__DIR__, 3) . '/migrations',
+        );
+    },
     ClientInterface::class => CurlHttpClient::class,
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');

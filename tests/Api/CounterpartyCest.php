@@ -108,7 +108,7 @@ final readonly class CounterpartyCest
 
         $I->sendGET('/counterparties?search=' . $inn);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['name' => 'ООО Поиск-' . $suffix]]]);
+        $I->seeResponseContainsJson(['data' => ['items' => [['name' => 'ООО Поиск-' . $suffix]]]]);
         $I->assertCount(1, $this->responseData($I));
     }
 
@@ -260,7 +260,7 @@ final readonly class CounterpartyCest
 
         $I->sendGET('/counterparties');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['name' => 'ООО Список-' . $suffix]]]);
+        $I->seeResponseContainsJson(['data' => ['items' => [['name' => 'ООО Список-' . $suffix]]]]);
     }
 
     public function listRequiresAuthentication(ApiTester $I): void
@@ -275,7 +275,7 @@ final readonly class CounterpartyCest
      */
     private function responseData(ApiTester $I): array
     {
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 }

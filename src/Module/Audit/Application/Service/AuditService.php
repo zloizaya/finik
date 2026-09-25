@@ -26,6 +26,8 @@ use App\Module\Audit\Domain\Entity\AuditLog;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use DateTimeImmutable;
 
@@ -61,6 +63,20 @@ final class AuditService implements AuditServiceInterface
 
     public function historyList(array $filters = []): array
     {
+        return $this->auditRepository->findList($this->toCriteria($filters));
+    }
+
+    public function historyPage(PaginationParams $params, array $filters = []): PaginatedResult
+    {
+        return $this->auditRepository->findPage($params, $this->toCriteria($filters));
+    }
+
+    /**
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string} $filters
+     * @return array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable}
+     */
+    private function toCriteria(array $filters): array
+    {
         $criteria = [];
 
         if (array_key_exists('entityType', $filters) && $filters['entityType'] !== '') {
@@ -82,7 +98,7 @@ final class AuditService implements AuditServiceInterface
             $criteria['to'] = new DateTimeImmutable($filters['to']);
         }
 
-        return $this->auditRepository->findList($criteria);
+        return $criteria;
     }
 
     public function history(string $entityType, string $entityId): array

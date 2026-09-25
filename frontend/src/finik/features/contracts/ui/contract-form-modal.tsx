@@ -130,8 +130,8 @@ export function ContractFormModal({
     }
   }, [open, contract, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
-  const counterparties = counterpartiesQuery.data ?? [];
+  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterparties = counterpartiesQuery.data?.items ?? [];
 
   const amountKopecks = (value: string): Kopecks | null => parseRublesInput(value);
 

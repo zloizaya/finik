@@ -24,7 +24,10 @@ namespace App\Module\Counterparty\Infrastructure\Repository;
 
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 use Cycle\ORM\Select\QueryBuilder;
 
 use function iterator_to_array;
@@ -133,8 +136,13 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         $this->persist($counterparty);
     }
 
-    public function search(string $query, int $limit, int $offset, ?string $role = null, bool $includeDeleted = false): array
-    {
+    public function searchPage(
+        PaginationParams $params,
+        string $query,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        /** @var Select<Counterparty> $select */
         $select = $this->repository()->select();
 
         if (!$includeDeleted) {
@@ -147,20 +155,15 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             $select->where('is_supplier', true);
         }
 
-        $select->where(static function (QueryBuilder $q) use ($query): void {
-            $q->where('name', 'LIKE', '%' . $query . '%')
-                ->orWhere('inn', 'LIKE', '%' . $query . '%')
-                ->orWhere('account_number', 'LIKE', '%' . $query . '%');
-        });
+        if ($query !== '') {
+            $select->where(static function (QueryBuilder $q) use ($query): void {
+                $q->where('name', 'LIKE', '%' . $query . '%')
+                    ->orWhere('inn', 'LIKE', '%' . $query . '%')
+                    ->orWhere('account_number', 'LIKE', '%' . $query . '%');
+            });
+        }
 
-        $select->orderBy('id', 'ASC')
-            ->offset($offset)
-            ->limit($limit);
-
-        /** @var list<Counterparty> $rows */
-        $rows = iterator_to_array($select, false);
-
-        return $rows;
+        return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
     public function resolveForOperation(?string $inn, ?string $name): ?Counterparty

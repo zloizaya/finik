@@ -44,6 +44,8 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
      */
     private const PUBLIC_ROUTES = [
         'app/index',
+        'health/index',
+        'health/ready',
         'auth/token/create',
         'swagger/index',
         'swagger/json',

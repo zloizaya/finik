@@ -24,6 +24,8 @@ namespace App\Module\Audit\Infrastructure\Repository;
 
 use App\Module\Audit\Domain\Entity\AuditLog;
 use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
 use DateTimeImmutable;
@@ -53,6 +55,15 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
         return $logs;
     }
 
+    public function findPage(PaginationParams $params, array $criteria = []): PaginatedResult
+    {
+        return $this->paginate(
+            $this->baseSelect($criteria),
+            ['created_at' => 'DESC', 'id' => 'DESC'],
+            $params,
+        );
+    }
+
     public function findByEntity(string $entityType, string $entityId): array
     {
         $select = $this->repository()
@@ -70,9 +81,11 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
 
     /**
      * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable} $criteria
+     * @return Select<AuditLog>
      */
     private function baseSelect(array $criteria): Select
     {
+        /** @var Select<AuditLog> $select */
         $select = $this->repository()->select();
 
         if (isset($criteria['entityType'])) {

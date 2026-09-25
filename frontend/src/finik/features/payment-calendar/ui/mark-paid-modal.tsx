@@ -62,7 +62,7 @@ export function MarkPaidModal({
 
   const candidates = useMemo(
     () =>
-      (transactionsQuery.data ?? [])
+      (transactionsQuery.data?.items ?? [])
         .filter((tx) => tx.type === expectedType)
         .sort((a, b) => (a.date < b.date ? 1 : -1)),
     [transactionsQuery.data, expectedType],

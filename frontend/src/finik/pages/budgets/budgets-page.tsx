@@ -30,7 +30,15 @@ import { ApiError } from '../../shared/api/http-client';
 import { formatKopecks, parseRublesInput } from '../../shared/lib/money';
 import { API_DATE_FORMAT, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { ConfirmDialog, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import {
+  ConfirmDialog,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SectionLoader,
+} from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import type { Budget, BudgetUsage } from '../../entities/budget';
 import {
   useBudgetPlanQuery,
@@ -350,7 +358,8 @@ function PlanFactSection({ budget }: { budget: Budget }) {
 
 /** Budgets page: card grid with live usage, create/edit dialog, delete confirmation. */
 export function BudgetsPage() {
-  const budgetsQuery = useBudgetsQuery();
+  const paging = usePageState();
+  const budgetsQuery = useBudgetsQuery(paging.params);
   const deleteMutation = useDeleteBudgetMutation();
 
   const [creating, setCreating] = useState(false);
@@ -386,7 +395,7 @@ export function BudgetsPage() {
         onRetry={() => void budgetsQuery.refetch()}
       />
     );
-  } else if (!budgetsQuery.data || budgetsQuery.data.length === 0) {
+  } else if (!budgetsQuery.data || budgetsQuery.data.items.length === 0) {
     content = (
       <EmptyState
         title="Бюджетов пока нет"
@@ -401,16 +410,19 @@ export function BudgetsPage() {
     );
   } else {
     content = (
-      <div className={styles.cardsGrid} aria-label="Бюджеты">
-        {budgetsQuery.data.map((budget) => (
-          <BudgetUsageCard
-            key={budget.id}
-            budget={budget}
-            onEdit={setEditing}
-            onDelete={setDeleting}
-          />
-        ))}
-      </div>
+      <>
+        <div className={styles.cardsGrid} aria-label="Бюджеты">
+          {budgetsQuery.data.items.map((budget) => (
+            <BudgetUsageCard
+              key={budget.id}
+              budget={budget}
+              onEdit={setEditing}
+              onDelete={setDeleting}
+            />
+          ))}
+        </div>
+        <DataPagination page={budgetsQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

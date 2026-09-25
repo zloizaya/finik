@@ -46,7 +46,9 @@ export interface CreateCounterpartyPayload {
 }
 
 export interface CounterpartyListFilters {
-  search: string;
-  limit: number;
-  offset: number;
+  search?: string;
+  /** Фильтр по флагам карточки (GET /counterparties?role=). */
+  role?: 'customer' | 'supplier' | null;
+  page?: number;
+  perPage?: number;
 }

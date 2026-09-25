@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { RangeDatePicker } from '@gravity-ui/date-components';
@@ -30,7 +30,15 @@ import {
   type AuditLog,
 } from '../../../entities/audit';
 import { formatDateTimeRu, fromApiDate, toApiDate } from '../../../shared/lib/date';
-import { ContentCard, EmptyState, ErrorState, FilterBar, SectionLoader } from '../../../shared/ui';
+import {
+  ContentCard,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  SectionLoader,
+} from '../../../shared/ui';
+import { usePageState } from '../../../shared/lib/use-pagination';
 import { useAuditLogsQuery } from '../api/audit-api';
 import { AuditLogModal } from './audit-detail-modal';
 import { summarizeChanges } from './audit-changes';
@@ -95,7 +103,7 @@ const columns: TableColumnConfig<AuditLog>[] = [
   },
 ];
 
-/** Вкладка «Аудит» настроек: GET /audit + фильтры (версия admin). */
+/** Журнал аудита с фильтрами: GET /audit (только admin). */
 export function AuditTab() {
   const [entityType, setEntityType] = useState<string>('');
   const [entityId, setEntityId] = useState<string>('');
@@ -105,6 +113,7 @@ export function AuditTab() {
     from: null,
     to: null,
   });
+  const paging = usePageState();
 
   const filters: AuditFilters = {
     entityType: entityType || null,
@@ -114,7 +123,12 @@ export function AuditTab() {
     from: period.from,
     to: period.to,
   };
-  const logsQuery = useAuditLogsQuery(filters);
+  // Смена любого фильтра возвращает журнал на первую страницу.
+  useEffect(() => {
+    paging.reset();
+  }, [entityType, entityId, userId, action, period.from, period.to, paging.reset]);
+
+  const logsQuery = useAuditLogsQuery({ ...filters, ...paging.params });
   const [detail, setDetail] = useState<AuditLog | null>(null);
 
   const start = period.from ? fromApiDate(period.from) : null;
@@ -128,20 +142,23 @@ export function AuditTab() {
     content = (
       <ErrorState message={logsQuery.error.message} onRetry={() => void logsQuery.refetch()} />
     );
-  } else if (!logsQuery.data || logsQuery.data.length === 0) {
+  } else if (!logsQuery.data || logsQuery.data.items.length === 0) {
     content = (
       <EmptyState title="Записей нет" description="По заданным фильтрам ничего не найдено" />
     );
   } else {
     content = (
-      <Table
-        columns={columns}
-        data={logsQuery.data}
-        onRowClick={setDetail}
-        getRowId={(log) => String(log.id)}
-        width="max"
-        qa="audit-table"
-      />
+      <>
+        <Table
+          columns={columns}
+          data={logsQuery.data.items}
+          onRowClick={setDetail}
+          getRowId={(log) => String(log.id)}
+          width="max"
+          qa="audit-table"
+        />
+        <DataPagination page={logsQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

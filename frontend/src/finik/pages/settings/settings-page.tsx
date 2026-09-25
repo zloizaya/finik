@@ -33,7 +33,6 @@ import {
 } from '../../features/settings/api/settings-api';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
-import { AuditTab } from '../../features/audit/ui/audit-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -89,7 +88,7 @@ function RowActions({
   );
 }
 
-export type SettingsTab = 'system' | 'bank' | 'audit';
+export type SettingsTab = 'system' | 'bank';
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
@@ -108,20 +107,13 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         items={[
           { id: 'system', title: 'Системные' },
           { id: 'bank', title: 'Банки' },
-          { id: 'audit', title: 'Аудит' },
         ]}
         onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
         className={styles.tabs}
         qa="settings-tabs"
       />
 
-      {activeTab === 'bank' ? (
-        <BankConnectionsTab />
-      ) : activeTab === 'audit' ? (
-        <AuditTab />
-      ) : (
-        <SystemSettingsTab />
-      )}
+      {activeTab === 'bank' ? <BankConnectionsTab /> : <SystemSettingsTab />}
     </div>
   );
 }

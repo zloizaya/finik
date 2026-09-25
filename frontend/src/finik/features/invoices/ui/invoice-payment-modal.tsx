@@ -72,7 +72,7 @@ export function InvoicePaymentModal({
 }) {
   const registerMutation = useRegisterPaymentMutation();
   const walletsQuery = useWalletsQuery();
-  const wallets = walletsQuery.data ?? [];
+  const wallets = walletsQuery.data?.items ?? [];
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),

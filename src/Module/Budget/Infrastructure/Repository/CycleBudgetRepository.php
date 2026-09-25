@@ -24,7 +24,10 @@ namespace App\Module\Budget\Infrastructure\Repository;
 
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 use DateTimeImmutable;
 
 final class CycleBudgetRepository extends AbstractCycleRepository implements BudgetRepositoryInterface
@@ -57,6 +60,32 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
         $budgets = iterator_to_array($select, false);
 
         return $budgets;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult {
+        if ($allowedIds !== null && $allowedIds === []) {
+            /** @var PaginatedResult<Budget> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
+        /** @var Select<Budget> $select */
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        if ($allowedIds !== null) {
+            $select->where('id', 'IN', $allowedIds);
+        }
+
+        return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
     public function findWithDeleted(int $id): ?Budget

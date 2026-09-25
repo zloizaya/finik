@@ -25,6 +25,8 @@ namespace App\Module\Budget\Domain\Service;
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\ValueObject\BudgetUsage;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface BudgetServiceInterface
@@ -44,6 +46,17 @@ interface BudgetServiceInterface
      * @return list<Budget>
      */
     public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
+     * @return PaginatedResult<Budget>
+     */
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult;
 
     public function update(
         int $id,

@@ -54,6 +54,7 @@ use function array_values;
 use function in_array;
 use function is_array;
 
+use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 
 final readonly class TransactionController
@@ -127,16 +128,18 @@ final readonly class TransactionController
     #[OA\Get(
         path: '/transactions',
         summary: 'Список операций',
-        description: 'Фильтры: walletId, type (income|expense), from/to (Y-m-d).',
+        description: 'Фильтры: walletId, type (income|expense), from/to (Y-m-d). Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Transaction'],
         parameters: [
             new OA\Parameter(name: 'walletId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense'])),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список операций'),
+            new OA\Response(response: 200, description: 'Страница списка операций', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -147,6 +150,7 @@ final readonly class TransactionController
         $query = $request->getQueryParams();
 
         $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'type' => [new In(self::VALID_TYPES, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
@@ -159,7 +163,7 @@ final readonly class TransactionController
         }
 
         $walletId = isset($query['walletId']) ? (int) $query['walletId'] : null;
-        $type = $query['type'] ?? null;
+        $type = isset($query['type']) ? (string) $query['type'] : null;
         $from = isset($query['from']) ? $this->parseDate((string) $query['from']) : null;
         $to = isset($query['to']) ? $this->parseDate((string) $query['to']) : null;
         $includeDeleted = ($query['includeDeleted'] ?? '') === 'true';
@@ -172,44 +176,19 @@ final readonly class TransactionController
             );
         }
 
-        $transactions = $walletId !== null
-            ? $this->transactionService->findByWallet($walletId, $includeDeleted)
-            : $this->transactionService->findAll($includeDeleted);
+        $transactions = $this->transactionService->findPage(
+            PaginationParams::fromQuery($query),
+            $walletId,
+            $type,
+            $from,
+            $to,
+            $includeDeleted,
+            $allowedWalletIds,
+        );
 
-        if ($from !== null && $to !== null) {
-            if ($walletId !== null) {
-                $transactions = $this->transactionService->findByWalletAndPeriod(
-                    $walletId,
-                    $from,
-                    $to,
-                    $includeDeleted,
-                );
-            } else {
-                $transactions = $this->transactionService->findByPeriod($from, $to, $includeDeleted);
-            }
-        }
-
-        if ($type !== null) {
-            $transactions = array_values(array_filter(
-                $transactions,
-                static fn(Transaction $transaction): bool => $transaction->getType() === $type,
-            ));
-        }
-
-        if (is_array($allowedWalletIds)) {
-            $transactions = array_values(array_filter(
-                $transactions,
-                static fn(Transaction $transaction): bool => in_array(
-                    $transaction->getWallet()->getId(),
-                    $allowedWalletIds,
-                    true,
-                ),
-            ));
-        }
-
-        return $this->responseFactory->success(
+        return $this->responseFactory->paginated(
             $transactions,
-            new CollectionPresenter($this->transactionPresenter),
+            $this->transactionPresenter,
         );
     }
 

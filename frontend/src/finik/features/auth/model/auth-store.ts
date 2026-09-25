@@ -33,6 +33,7 @@ export type SectionKey =
   | 'reports'
   | 'export'
   | 'settings'
+  | 'audit'
   | 'rbac'
   | 'users'
   | 'counterparties'
@@ -64,6 +65,7 @@ const emptyGrants: Grants = {
   reports: undefined,
   export: undefined,
   settings: undefined,
+  audit: undefined,
   rbac: undefined,
   users: undefined,
   counterparties: undefined,

@@ -26,11 +26,11 @@ use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Budget\Api\Presenter\BudgetPlanPresenter;
 use App\Module\Budget\Api\Presenter\BudgetPresenter;
-use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
 use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Http\Message\ResponseInterface;
@@ -38,14 +38,15 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
-use function array_filter;
 use function array_key_exists;
+use function array_map;
 use function array_values;
-use function in_array;
+use function intval;
 use function is_array;
 
 use OpenApi\Attributes as OA;
@@ -62,31 +63,41 @@ final readonly class BudgetController
     #[OA\Get(
         path: '/budgets',
         summary: 'Список бюджетов',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
+        ],
         responses: [
-            new OA\Response(response: 200, description: 'Список бюджетов'),
+            new OA\Response(response: 200, description: 'Страница списка бюджетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $allowedIds = $request->getAttribute('allowedBudgetIds');
-        $includeDeleted = ($request->getQueryParams()['includeDeleted'] ?? '') === 'true';
-        $budgets = $this->budgetService->findAll($includeDeleted);
+        $query = $request->getQueryParams();
 
-        if (is_array($allowedIds)) {
-            /** @var list<Budget> $budgets */
-            $budgets = array_values(array_filter(
-                $budgets,
-                static fn(Budget $budget): bool => in_array($budget->getId(), $allowedIds, true),
-            ));
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        return $this->responseFactory->success(
-            $budgets,
-            new CollectionPresenter(new BudgetPresenter()),
+        $allowedIds = $request->getAttribute('allowedBudgetIds');
+
+        $page = $this->budgetService->findPage(
+            PaginationParams::fromQuery($query),
+            ($query['includeDeleted'] ?? '') === 'true',
+            is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
         );
+
+        return $this->responseFactory->paginated($page, new BudgetPresenter());
     }
 
     #[OA\Get(

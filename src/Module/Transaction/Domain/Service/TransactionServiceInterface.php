@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Domain\Service;
 
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface TransactionServiceInterface
@@ -39,6 +41,26 @@ interface TransactionServiceInterface
      * @return list<Transaction>
      */
     public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param int|null $walletId
+     * @param string|null $type income|expense
+     * @param DateTimeImmutable|null $from
+     * @param DateTimeImmutable|null $to
+     * @param bool $includeDeleted
+     * @param list<int>|null $allowedWalletIds null = без ограничения по кошелькам, [] = ни одного
+     * @return PaginatedResult<Transaction>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?int $walletId = null,
+        ?string $type = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+        array|null $allowedWalletIds = null,
+    ): PaginatedResult;
 
     /**
      * @param bool $includeDeleted при true — с удалёнными (soft delete)

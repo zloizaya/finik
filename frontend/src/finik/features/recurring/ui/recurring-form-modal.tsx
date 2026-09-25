@@ -157,10 +157,10 @@ export function RecurringFormModal({
 
   const frequency = form.watch('frequency');
   const type = form.watch('type');
-  const categories = categoriesQuery.data ?? [];
+  const categories = categoriesQuery.data?.items ?? [];
 
   const walletOptions = useMemo(
-    () => (walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+    () => (walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     [walletsQuery.data],
   );
 
@@ -174,12 +174,12 @@ export function RecurringFormModal({
     [categories, type],
   );
 
-  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
+  const counterpartiesQuery = useCounterpartiesQuery();
 
   const counterpartyOptions = useMemo(
     () => [
       { value: '', content: 'Без контрагента' },
-      ...(counterpartiesQuery.data ?? []).map((counterparty) => ({
+      ...(counterpartiesQuery.data?.items ?? []).map((counterparty) => ({
         value: String(counterparty.id),
         content: counterparty.name,
       })),

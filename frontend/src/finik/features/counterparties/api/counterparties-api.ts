@@ -17,8 +17,9 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, buildQuery } from '../../../shared/api/http-client';
+import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { transactionFromApi, type Transaction } from '../../../entities/transaction';
 import type {
   Counterparty,
@@ -26,18 +27,18 @@ import type {
   CreateCounterpartyPayload,
 } from '../../../entities/counterparty';
 
-/** GET /counterparties?search=&limit=&offset= */
-export function useCounterpartiesQuery(filters: CounterpartyListFilters) {
+/** GET /counterparties?search=&role=&page=&perPage= */
+export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}) {
   return useQuery({
     queryKey: qk.counterparties(filters),
     queryFn: () =>
-      apiRequest<Counterparty[]>(
-        `/counterparties${buildQuery({
-          search: filters.search,
-          limit: filters.limit,
-          offset: filters.offset,
-        })}`,
-      ),
+      apiRequest<PaginatedResponse<Counterparty>>('/counterparties', {
+        params: withPagination(
+          { search: filters.search, role: filters.role },
+          filters.page,
+          filters.perPage ?? MAX_PER_PAGE,
+        ),
+      }),
     placeholderData: (previous) => previous,
   });
 }

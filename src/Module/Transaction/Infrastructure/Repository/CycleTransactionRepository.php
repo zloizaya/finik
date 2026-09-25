@@ -25,7 +25,10 @@ namespace App\Module\Transaction\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
@@ -68,6 +71,47 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         $transactions = iterator_to_array($select, false);
 
         return $transactions;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?int $walletId = null,
+        ?string $type = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+        array|null $allowedWalletIds = null,
+    ): PaginatedResult {
+        if ($allowedWalletIds !== null && $allowedWalletIds === []) {
+            /** @var PaginatedResult<Transaction> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
+        /** @var Select<Transaction> $select */
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+        if ($walletId !== null) {
+            $select->andWhere('wallet_id', $walletId);
+        }
+        if ($type !== null) {
+            $select->andWhere('type', $type);
+        }
+        if ($from !== null) {
+            $select->andWhere('date', '>=', $from);
+        }
+        if ($to !== null) {
+            $select->andWhere('date', '<=', $to);
+        }
+        if ($allowedWalletIds !== null) {
+            $select->andWhere('wallet_id', 'IN', $allowedWalletIds);
+        }
+
+        return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);
     }
 
     public function findWithDeleted(int $id): ?Transaction

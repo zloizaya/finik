@@ -17,8 +17,9 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, buildQuery } from '../../../shared/api/http-client';
+import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import type { Invoice } from '../../../entities/invoice';
 import { invoiceFromApi } from '../../../entities/invoice';
 import {
@@ -28,19 +29,26 @@ import {
   type CreateContractPayload,
 } from '../../../entities/contract';
 
-/** GET /contracts?counterpartyId=&status=&expiringDays= */
+/** GET /contracts?counterpartyId=&status=&expiringDays=&page=&perPage= */
 export function useContractsQuery(filters: ContractListFilters) {
   return useQuery({
     queryKey: qk.contracts(filters),
     queryFn: async () => {
-      const raw = await apiRequest<Parameters<typeof contractFromApi>[0][]>(
-        `/contracts${buildQuery({
-          counterpartyId: filters.counterpartyId ?? null,
-          status: filters.status ?? null,
-          expiringDays: filters.expiringDays ?? null,
-        })}`,
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof contractFromApi>[0]>>(
+        '/contracts',
+        {
+          params: withPagination(
+            {
+              counterpartyId: filters.counterpartyId,
+              status: filters.status,
+              expiringDays: filters.expiringDays,
+            },
+            filters.page,
+            filters.perPage ?? MAX_PER_PAGE,
+          ),
+        },
       );
-      return raw.map(contractFromApi);
+      return { ...raw, items: raw.items.map(contractFromApi) };
     },
     placeholderData: (previous) => previous,
   });

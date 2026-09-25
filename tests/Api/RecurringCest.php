@@ -394,10 +394,10 @@ final readonly class RecurringCest
         $I->sendGET('/transactions', ['walletId' => $walletId]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
-            'data' => [['date' => '2026-09-28', 'amount' => 70000, 'type' => 'expense']],
+            'data' => ['items' => [['date' => '2026-09-28', 'amount' => 70000, 'type' => 'expense']]],
         ]);
 
-        $txId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
+        $txId = (int) $I->grabDataFromResponseByJsonPath('$.data.items[0].id')[0];
         $I->sendDELETE("/transactions/{$txId}");
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->sendDELETE("/recurring-rules/{$id}");
@@ -454,9 +454,9 @@ final readonly class RecurringCest
 
         $I->sendGET('/transactions', ['walletId' => $walletId]);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->assertEquals(6, count($I->grabDataFromResponseByJsonPath('$.data[*].id')));
+        $I->assertEquals(6, count($I->grabDataFromResponseByJsonPath('$.data.items[*].id')));
 
-        $txIds = $I->grabDataFromResponseByJsonPath('$.data[*].id');
+        $txIds = $I->grabDataFromResponseByJsonPath('$.data.items[*].id');
         foreach ($txIds as $txId) {
             $I->sendDELETE("/transactions/{$txId}");
             $I->seeResponseCodeIs(HttpCode::OK);
@@ -494,9 +494,9 @@ final readonly class RecurringCest
 
         $I->sendGET('/transactions', ['walletId' => $walletId]);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->assertEquals(4, count($I->grabDataFromResponseByJsonPath('$.data[*].id')));
+        $I->assertEquals(4, count($I->grabDataFromResponseByJsonPath('$.data.items[*].id')));
 
-        $txIds = $I->grabDataFromResponseByJsonPath('$.data[*].id');
+        $txIds = $I->grabDataFromResponseByJsonPath('$.data.items[*].id');
         foreach ($txIds as $txId) {
             $I->sendDELETE("/transactions/{$txId}");
             $I->seeResponseCodeIs(HttpCode::OK);

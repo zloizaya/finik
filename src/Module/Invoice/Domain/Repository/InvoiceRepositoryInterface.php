@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Invoice\Domain\Repository;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface InvoiceRepositoryInterface
@@ -69,6 +71,23 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
     ): array;
+
+    /**
+     * Постраничный срез списка счетов с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Invoice>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;

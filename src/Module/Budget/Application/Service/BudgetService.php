@@ -38,6 +38,8 @@ use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use DateTimeImmutable;
 
@@ -93,6 +95,14 @@ final class BudgetService implements BudgetServiceInterface
     public function findAll(bool $includeDeleted = false): array
     {
         return $this->budgetRepository->findAll($includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult {
+        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds);
     }
 
     public function update(

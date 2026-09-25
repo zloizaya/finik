@@ -434,9 +434,9 @@ final readonly class RbacCest
 
         $I->sendGET('/wallets');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseJsonMatchesJsonPath('$.data[0].id');
-        $I->seeResponseContainsJson(['data' => [['id' => $walletA]]]);
-        $I->dontSeeResponseJsonMatchesJsonPath('$.data[?(@.id==' . $walletB . ')]');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].id');
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $walletA]]]]);
+        $I->dontSeeResponseJsonMatchesJsonPath('$.data.items[?(@.id==' . $walletB . ')]');
 
         $I->sendGET('/wallets/' . $walletB . '/balance');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);

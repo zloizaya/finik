@@ -32,6 +32,8 @@ use App\Module\Contract\Domain\Exception\ContractNotFoundException;
 use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 use function array_key_exists;
@@ -50,6 +52,22 @@ final class ContractService implements ContractServiceInterface
     public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
     {
         return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->contractRepository->findPage(
+            $params,
+            $counterpartyId,
+            $status,
+            $expiringDays,
+            $includeDeleted,
+        );
     }
 
     public function findById(int $id): ?Contract

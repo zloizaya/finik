@@ -24,6 +24,8 @@ namespace App\Module\Invoice\Domain\Service;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface InvoiceServiceInterface
@@ -43,6 +45,24 @@ interface InvoiceServiceInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
     ): array;
+
+    /**
+     * Постраничный счёт с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Invoice>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        bool $overdue = false,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /**
      * @return list<Invoice>

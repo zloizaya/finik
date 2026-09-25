@@ -128,10 +128,10 @@ final readonly class BankCest
 
     private function deleteWalletTransactions(ApiTester $I, int $walletId): void
     {
-        $I->sendGET("/transactions?walletId={$walletId}");
+        $I->sendGET("/transactions?walletId={$walletId}&perPage=200");
         $I->seeResponseCodeIs(HttpCode::OK);
 
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         if ($matches === [] || !is_array($matches[0])) {
             return;
         }
@@ -476,10 +476,18 @@ final readonly class BankCest
 
         $I->sendGET('/transactions?walletId=' . $ids['walletId']);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterpartyName' => 'ООО Ромашка']]]);
-        $I->seeResponseContainsJson(['data' => [['type' => 'expense', 'counterpartyName' => 'ИП Иванов']]]);
-        $I->seeResponseContainsJson(['data' => [['type' => 'income', 'counterpartyName' => 'ООО Покупатель']]]);
-        $I->seeResponseContainsJson(['data' => [['description' => 'Оплата аренды за сентябрь']]]);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['type' => 'expense', 'counterpartyName' => 'ООО Ромашка']]],
+        ]);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['type' => 'expense', 'counterpartyName' => 'ИП Иванов']]],
+        ]);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['type' => 'income', 'counterpartyName' => 'ООО Покупатель']]],
+        ]);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['description' => 'Оплата аренды за сентябрь']]],
+        ]);
 
         $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
     }
@@ -694,7 +702,7 @@ final readonly class BankCest
 
         $I->sendGET('/counterparties?search=' . $inn);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['name' => 'ООО Новое имя']]]);
+        $I->seeResponseContainsJson(['data' => ['items' => [['name' => 'ООО Новое имя']]]]);
 
         $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
     }
@@ -822,7 +830,7 @@ final readonly class BankCest
 
         $I->sendGET('/counterparties?search=' . $inn);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $correspondentId = (int) ($I->grabDataFromResponseByJsonPath('$.data[0].id')[0] ?? 0);
+        $correspondentId = (int) ($I->grabDataFromResponseByJsonPath('$.data.items[0].id')[0] ?? 0);
         $I->assertGreaterThan(0, $correspondentId);
 
         $this->sync($I, $ids['connectionId']);
@@ -859,7 +867,7 @@ final readonly class BankCest
 
     private function transactionsCount(ApiTester $I): int
     {
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? count($matches[0]) : 0;
     }
 
@@ -868,7 +876,7 @@ final readonly class BankCest
      */
     private function responseData(ApiTester $I): array
     {
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 }

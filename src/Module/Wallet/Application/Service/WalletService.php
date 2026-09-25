@@ -31,6 +31,8 @@ use App\Module\Wallet\Domain\Exception\WalletHasTransactionsException;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 final class WalletService implements WalletServiceInterface
@@ -62,6 +64,14 @@ final class WalletService implements WalletServiceInterface
     public function findAll(bool $includeDeleted = false): array
     {
         return $this->walletRepository->findAll($includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult {
+        return $this->walletRepository->findPage($params, $includeDeleted, $allowedIds);
     }
 
     public function findActive(): array

@@ -68,6 +68,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   payables: 'payables',
   export: 'export',
   settings: 'settings',
+  audit: 'audit',
+  // legacy path from the time Аудит was a settings tab — keep it working
   'settings/audit': 'audit',
   rbac: 'rbac',
   users: 'users',

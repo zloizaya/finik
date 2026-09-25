@@ -63,6 +63,28 @@
   `POST /scheduled-payments/{id}/mark-paid`) с прогнозом
   `GET /reports/payment-calendar?from=&to=&walletId=`; план-факт бюджетов
   (`GET /budgets/{id}/plan|plan-vs-fact`, `POST /budgets/{id}/plan`).
+- Постраничные ответы (этап E1): контракт `PaginatedResult<T>`
+  (`src/Shared/Api/Pagination/`) и `ResponseFactory::paginated()`; конверт
+  `{items, total, page, perPage, pages}` для `GET /wallets`, `/categories`,
+  `/transactions`, `/budgets`, `/counterparties`, `/contracts`, `/invoices`,
+  `/audit` с query-параметрами `?page=1&perPage=50` (`perPage` 1..200, дефолт 50,
+  неверные значения — 422). Фронтенд: `DataPagination` (Gravity `Pagination` +
+  «Найдено: N»), хук `usePageState`, обёртки `withPagination`/`fetchAllPages`;
+  страницы кошельков, контрагентов, операций, договоров, счетов, бюджетов,
+  аудита и детализации контрагента — с пагинацией и сбросом на 1-ю страницу
+  при смене фильтров; дерево категорий и агрегации дашборда грузят все страницы.
+- Миграция индексов производительности (этап E2):
+  `0_default_add_performance_indexes` — `transactions (date, type)`,
+  `(wallet_id, date)`, `(category_id, date)`, `(counterparty_id, date)`,
+  `(transfer_group_id)`; `invoices (status, due_at)`, `(counterparty_id, status)`;
+  `scheduled_payments (due_date, status)`. Индексы `audit_logs` и
+  `recurring_rules` уже созданы предыдущими миграциями — не дублируются.
+  `EXPLAIN ANALYZE` на наборе 60k транзакций / 10k счетов / 10k плановых /
+  50k audit: index/bitmap scan, seq scan на больших таблицах нет.
+- Healthcheck-эндпоинты (этап E3): `GET /health` (liveness: статус процесса,
+  БД, timestamp) и `GET /ready` (readiness: БД + применённые миграции,
+  `applied`/`total`/`latest`), оба публичные; `503`, если БД недоступна или
+  есть неприменённые миграции. Модуль `src/Module/Health/`.
 - Модуль повторяющихся операций (этап C): правило повторов —
   `GET|POST /recurring-rules`, `GET|PATCH|DELETE /recurring-rules/{id}`,
   ручной запуск `POST /recurring-rules/{id}/run-now` (создаёт транзакцию),
@@ -72,6 +94,12 @@
   фронтенд `#/recurring` (список, фильтры, форма правила, запуск/вкл-выкл/удаление).
 
 ### Изменено
+- Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
+  вложенные списочные эндпоинты) и `HealthCest.php` (3) — написаны, не
+  прогонялись; 7 существующих Cest приведены к новому контракту пагинации.
+- Документация: `API.md` — раздел «Пагинация» в общих сведениях, отметки о
+  постраничности у списочных эндпоинтов, раздел 16 «System — healthcheck»;
+  Postman-коллекция — папка System пополнена запросами Health/Ready.
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
   `0_default_create_initial_schema` + `0_default_create_rbac_tables` вместо
   накопленных diff-миграций. Схема БД не изменилась.

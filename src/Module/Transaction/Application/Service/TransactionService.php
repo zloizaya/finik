@@ -38,6 +38,8 @@ use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use DateTimeImmutable;
 
@@ -66,6 +68,26 @@ final class TransactionService implements TransactionServiceInterface
     public function findAll(bool $includeDeleted = false): array
     {
         return $this->transactionRepository->findAll($includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?int $walletId = null,
+        ?string $type = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+        array|null $allowedWalletIds = null,
+    ): PaginatedResult {
+        return $this->transactionRepository->findPage(
+            $params,
+            $walletId,
+            $type,
+            $from,
+            $to,
+            $includeDeleted,
+            $allowedWalletIds,
+        );
     }
 
     public function findByWallet(int $walletId, bool $includeDeleted = false): array

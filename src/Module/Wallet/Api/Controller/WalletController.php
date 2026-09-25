@@ -22,27 +22,27 @@ declare(strict_types=1);
 
 namespace App\Module\Wallet\Api\Controller;
 
-use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Wallet\Api\Presenter\WalletPresenter;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletHasTransactionsException;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
-use function array_filter;
+use function array_map;
 use function array_values;
-use function in_array;
+use function intval;
 use function is_array;
 
 final readonly class WalletController
@@ -57,31 +57,42 @@ final readonly class WalletController
     #[OA\Get(
         path: '/wallets',
         summary: 'Список кошельков',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Wallet'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
+        ],
         responses: [
-            new OA\Response(response: 200, description: 'Список кошельков'),
+            new OA\Response(response: 200, description: 'Страница списка кошельков', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $allowedIds = $request->getAttribute('allowedWalletIds');
-        $includeDeleted = ($request->getQueryParams()['includeDeleted'] ?? '') === 'true';
-        $wallets = $this->walletService->findAll($includeDeleted);
+        $query = $request->getQueryParams();
 
-        if (is_array($allowedIds)) {
-            /** @var list<Wallet> $wallets */
-            $wallets = array_values(array_filter(
-                $wallets,
-                static fn(Wallet $wallet): bool => in_array($wallet->getId(), $allowedIds, true),
-            ));
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        return $this->responseFactory->success(
-            $wallets,
-            new CollectionPresenter(new WalletPresenter()),
+        $includeDeleted = ($query['includeDeleted'] ?? '') === 'true';
+        $allowedIds = $request->getAttribute('allowedWalletIds');
+
+        $page = $this->walletService->findPage(
+            PaginationParams::fromQuery($query),
+            $includeDeleted,
+            is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
         );
+
+        return $this->responseFactory->paginated($page, new WalletPresenter());
     }
 
     #[OA\Get(

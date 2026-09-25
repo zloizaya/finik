@@ -45,7 +45,10 @@ import {
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
 import { useBudgetsQuery, useBudgetUsageQuery } from '../../features/budgets/api/budget-api';
-import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
+import {
+  useAllTransactionsQuery,
+  useTransactionsQuery,
+} from '../../features/transactions/api/transaction-api';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
@@ -245,7 +248,8 @@ function ArApSection() {
 /* --- 3. График «Доходы и расходы по месяцам» --- */
 
 function MonthlyChartSection() {
-  const transactionsQuery = useTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
+  // Агрегация считается по полному набору операций, поэтому все страницы подгружаются.
+  const transactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
   const months = useMemo(() => lastMonthsRanges(MONTHS_COUNT), []);
 
   // Единый запрос транзакций агрегируется на клиенте по месяцам (date.slice(0, 7)).
@@ -327,15 +331,13 @@ function AmountCell({ transaction }: { transaction: Transaction }) {
 }
 
 function RecentTransactionsSection() {
-  const transactionsQuery = useTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
+  // Бэкенд сортирует операции по дате убывающе — достаточно первой страницы.
+  const transactionsQuery = useTransactionsQuery({
+    ...EMPTY_TRANSACTION_FILTERS,
+    perPage: RECENT_TRANSACTIONS_LIMIT,
+  });
 
-  const recent = useMemo<Transaction[] | null>(() => {
-    const all = transactionsQuery.data;
-    if (!all) return null;
-    return [...all]
-      .sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1))
-      .slice(0, RECENT_TRANSACTIONS_LIMIT);
-  }, [transactionsQuery.data]);
+  const recent = transactionsQuery.data?.items ?? null;
 
   // В uikit 7.49 колонка задаётся через TableColumnConfig: id/name/template/align (поля accessor нет).
   const columns: TableColumnConfig<Transaction>[] = [
@@ -461,7 +463,7 @@ function BudgetsSection() {
   const budgetsQuery = useBudgetsQuery();
 
   // Блок самодостаточен: без бюджетов или при ошибке списка страница не ломается.
-  if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.length === 0)) {
+  if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.items.length === 0)) {
     return null;
   }
 
@@ -475,7 +477,7 @@ function BudgetsSection() {
   } else if (budgetsQuery.data) {
     content = (
       <div className={styles.budgetRow}>
-        {budgetsQuery.data.map((budget) => (
+        {budgetsQuery.data.items.map((budget) => (
           <BudgetCard key={budget.id} budget={budget} />
         ))}
       </div>

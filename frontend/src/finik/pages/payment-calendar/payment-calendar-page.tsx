@@ -118,7 +118,7 @@ export function PaymentCalendarPage() {
   const walletOptions: SelectOption[] = useMemo(
     () => [
       { value: 'all', content: 'Все кошельки' },
-      ...(walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+      ...(walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     ],
     [walletsQuery.data],
   );

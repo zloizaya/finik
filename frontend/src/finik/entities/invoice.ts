@@ -48,6 +48,8 @@ export interface InvoiceListFilters {
   counterpartyId?: number | null;
   contractId?: number | null;
   overdue?: boolean;
+  page?: number;
+  perPage?: number;
 }
 
 export interface CreateInvoicePayload {

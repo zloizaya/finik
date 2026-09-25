@@ -31,6 +31,7 @@ use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Export\Api\Controller\ExportController;
+use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -56,6 +57,13 @@ use Yiisoft\Swagger\Action\SwaggerUi;
 
 return [
     Route::get('/')->action(Api\IndexAction::class)->name('app/index'),
+
+    Route::get('/health')
+        ->action([HealthController::class, 'health'])
+        ->name('health/index'),
+    Route::get('/ready')
+        ->action([HealthController::class, 'ready'])
+        ->name('health/ready'),
 
     Route::post('/auth/tokens')
         ->action([AuthController::class, 'login'])

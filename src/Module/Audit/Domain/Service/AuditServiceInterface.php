@@ -24,6 +24,8 @@ namespace App\Module\Audit\Domain\Service;
 
 use App\Module\Audit\Domain\Entity\AuditLog;
 use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface AuditServiceInterface
@@ -44,6 +46,15 @@ interface AuditServiceInterface
      * @return list<AuditLog>
      */
     public function historyList(array $filters = []): array;
+
+    /**
+     * Постраничный журнал аудита с теми же фильтрами, что и historyList().
+     *
+     * @param PaginationParams $params
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string} $filters
+     * @return PaginatedResult<AuditLog>
+     */
+    public function historyPage(PaginationParams $params, array $filters = []): PaginatedResult;
 
     /**
      * @return list<AuditLog>

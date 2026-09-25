@@ -163,7 +163,7 @@ function CreateCategoryForm({
 
   const parentOptions = useMemo<SelectOption[]>(() => {
     // Same type only: the API forbids mixing types in one branch.
-    const sameType = (parentsQuery.data ?? []).filter(
+    const sameType = (parentsQuery.data?.items ?? []).filter(
       (category) => category.type === selectedType,
     );
     const options: SelectOption[] = [

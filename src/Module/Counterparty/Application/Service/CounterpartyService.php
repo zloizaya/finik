@@ -28,6 +28,8 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 use function trim;
 
@@ -81,9 +83,13 @@ final class CounterpartyService implements CounterpartyServiceInterface
         return $counterparty;
     }
 
-    public function search(string $search, int $limit, int $offset, ?string $role = null, bool $includeDeleted = false): array
-    {
-        return $this->counterpartyRepository->search($search, $limit, $offset, $role, $includeDeleted);
+    public function searchPage(
+        PaginationParams $params,
+        string $search,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->counterpartyRepository->searchPage($params, $search, $role, $includeDeleted);
     }
 
     public function findById(int $id): ?Counterparty

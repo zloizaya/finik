@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
@@ -36,12 +36,14 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
+  DataPagination,
   EmptyState,
   ErrorState,
   FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import {
   useCancelInvoiceMutation,
   useDeleteInvoiceMutation,
@@ -97,14 +99,26 @@ export function InvoicesPage() {
   const [sending, setSending] = useState<Invoice | null>(null);
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const [paying, setPaying] = useState<Invoice | null>(null);
+  const paging = usePageState();
 
-  const invoicesQuery = useInvoicesQuery({ kind, status, counterpartyId: null, contractId: null });
+  useEffect(() => {
+    paging.reset();
+  }, [kind, status, paging.reset]);
+
+  const invoicesQuery = useInvoicesQuery({
+    kind,
+    status,
+    counterpartyId: null,
+    contractId: null,
+    ...paging.params,
+  });
   const deleteMutation = useDeleteInvoiceMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
 
+  /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
   const visibleInvoices = useMemo(() => {
-    const all = invoicesQuery.data ?? [];
+    const all = invoicesQuery.data?.items ?? [];
     const query = search.trim().toLowerCase();
     const filtered = query
       ? all.filter(
@@ -240,14 +254,17 @@ export function InvoicesPage() {
     );
   } else {
     content = (
-      <Table
-        columns={columns}
-        data={visibleInvoices}
-        onRowClick={(invoice) => navigateToInvoice(invoice.id)}
-        getRowId={(invoice) => String(invoice.id)}
-        width="max"
-        qa="invoices-table"
-      />
+      <>
+        <Table
+          columns={columns}
+          data={visibleInvoices}
+          onRowClick={(invoice) => navigateToInvoice(invoice.id)}
+          getRowId={(invoice) => String(invoice.id)}
+          width="max"
+          qa="invoices-table"
+        />
+        <DataPagination page={invoicesQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

@@ -33,6 +33,7 @@ use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -48,8 +49,6 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use function is_array;
-use function is_scalar;
-use function trim;
 
 final readonly class ContractController
 {
@@ -67,54 +66,48 @@ final readonly class ContractController
     #[OA\Get(
         path: '/contracts',
         summary: 'Список договоров',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Contract'],
         parameters: [
             new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['draft', 'active', 'expired', 'terminated'])),
             new OA\Parameter(name: 'expiringDays', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Договоры, истекающие в N дней'),
             new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список договоров'),
+            new OA\Response(response: 200, description: 'Страница списка договоров', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
 
-        $counterpartyId = null;
-        if (isset($query['counterpartyId']) && is_scalar($query['counterpartyId']) && trim((string) $query['counterpartyId']) !== '') {
-            $counterpartyId = (int) $query['counterpartyId'];
-            if ($counterpartyId < 1) {
-                return $this->responseFactory->fail('Invalid counterpartyId.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
+            'expiringDays' => [new Integer(min: 1, max: 3650, skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        $status = null;
-        if (isset($query['status']) && is_scalar($query['status']) && trim((string) $query['status']) !== '') {
-            $status = (string) $query['status'];
-            if (!in_array($status, self::STATUS_LIST, true)) {
-                return $this->responseFactory->fail('Invalid status.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
+        $page = $this->service->findPage(
+            PaginationParams::fromQuery($query),
+            isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
+            isset($query['status']) ? (string) $query['status'] : null,
+            isset($query['expiringDays']) ? (int) $query['expiringDays'] : null,
+            ($query['includeDeleted'] ?? '') === 'true' || ($query['includeDeleted'] ?? '') === '1',
+        );
 
-        $expiringDays = null;
-        if (isset($query['expiringDays']) && is_scalar($query['expiringDays']) && trim((string) $query['expiringDays']) !== '') {
-            $expiringDays = (int) $query['expiringDays'];
-            if ($expiringDays < 1 || $expiringDays > 3650) {
-                return $this->responseFactory->fail('Invalid expiringDays.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
-
-        $includeDeleted = isset($query['includeDeleted'])
-            && is_scalar($query['includeDeleted'])
-            && ($query['includeDeleted'] === '1' || $query['includeDeleted'] === 'true');
-
-        $contracts = $this->service->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
-
-        return $this->responseFactory->success(
-            $contracts,
-            new CollectionPresenter(new ContractPresenter($this->counterpartyRepository)),
+        return $this->responseFactory->paginated(
+            $page,
+            new ContractPresenter($this->counterpartyRepository),
         );
     }
 

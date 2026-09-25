@@ -22,10 +22,15 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Repository;
 
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
+use Cycle\ORM\Select;
 use Cycle\ORM\Select\Repository as SelectRepository;
 use RuntimeException;
+
+use function iterator_to_array;
 
 /**
  * Базовый репозиторий для работы с сущностями через Cycle ORM.
@@ -68,5 +73,40 @@ abstract class AbstractCycleRepository
     protected function deleteEntity(object $entity): void
     {
         $this->entityManager->delete($entity)->run();
+    }
+
+    /**
+     * Считает общее количество строк выборки и возвращает срез страницы.
+     *
+     * COUNT выполняется до применения LIMIT/OFFSET, иначе `total` отражал бы
+     * размер страницы, а не выборки. Пустой `$order` оставляет порядок БД —
+     * для списков всегда передавай явную сортировку (см. правило репозиториев).
+     *
+     * @template T of object
+     * @param Select<T> $select
+     * @param array<non-empty-string, 'ASC'|'DESC'> $order
+     * @return PaginatedResult<T>
+     */
+    protected function paginate(Select $select, array $order, PaginationParams $params): PaginatedResult
+    {
+        $total = $select->count();
+
+        if ($total === 0) {
+            /** @var PaginatedResult<T> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
+        foreach ($order as $column => $direction) {
+            $select->orderBy($column, $direction);
+        }
+
+        $select->limit($params->perPage)->offset($params->offset());
+
+        /** @var list<T> $items */
+        $items = iterator_to_array($select->fetchAll(), false);
+
+        return new PaginatedResult($items, $total, $params->page, $params->perPage);
     }
 }

@@ -33,6 +33,8 @@ use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
+use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -48,8 +50,6 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use function is_array;
-use function is_scalar;
-use function trim;
 
 final readonly class InvoiceController
 {
@@ -68,6 +68,7 @@ final readonly class InvoiceController
     #[OA\Get(
         path: '/invoices',
         summary: 'Список счетов',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Invoice'],
         parameters: [
             new OA\Parameter(name: 'kind', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
@@ -78,65 +79,57 @@ final readonly class InvoiceController
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список счетов'),
+            new OA\Response(response: 200, description: 'Страница списка счетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
 
-        $kind = $this->optionalQueryValue($query, 'kind', self::KIND_LIST, 'Invalid kind.');
-        if ($kind instanceof ResponseInterface) {
-            return $kind;
-        }
-        $status = $this->optionalQueryValue($query, 'status', self::STATUS_LIST, 'Invalid status.');
-        if ($status instanceof ResponseInterface) {
-            return $status;
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'kind' => [new In(self::KIND_LIST, skipOnEmpty: true)],
+            'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'overdue' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        $counterpartyId = null;
-        if (isset($query['counterpartyId']) && is_scalar($query['counterpartyId']) && trim((string) $query['counterpartyId']) !== '') {
-            $counterpartyId = (int) $query['counterpartyId'];
-            if ($counterpartyId < 1) {
-                return $this->responseFactory->fail('Invalid counterpartyId.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
-
-        $contractId = null;
-        if (isset($query['contractId']) && is_scalar($query['contractId']) && trim((string) $query['contractId']) !== '') {
-            $contractId = (int) $query['contractId'];
-            if ($contractId < 1) {
-                return $this->responseFactory->fail('Invalid contractId.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
-
-        $overdue = isset($query['overdue'])
-            && is_scalar($query['overdue'])
-            && ($query['overdue'] === '1' || $query['overdue'] === 'true');
-
-        $from = null;
-        if (isset($query['from']) && is_scalar($query['from']) && trim((string) $query['from']) !== '') {
-            $from = new \DateTimeImmutable((string) $query['from']);
-        }
-        $to = null;
-        if (isset($query['to']) && is_scalar($query['to']) && trim((string) $query['to']) !== '') {
-            $to = new \DateTimeImmutable((string) $query['to']);
-        }
+        $from = isset($query['from']) ? new DateTimeImmutable((string) $query['from']) : null;
+        $to = isset($query['to']) ? new DateTimeImmutable((string) $query['to']) : null;
         if ($from !== null && $to !== null && $from > $to) {
             return $this->responseFactory->fail('Invalid period.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        $includeDeleted = isset($query['includeDeleted'])
-            && is_scalar($query['includeDeleted'])
-            && ($query['includeDeleted'] === '1' || $query['includeDeleted'] === 'true');
+        $isTruthy = static fn (string $key): bool => ($query[$key] ?? '') === 'true' || ($query[$key] ?? '') === '1';
 
-        $invoices = $this->service->findAll($kind, $status, $counterpartyId, $contractId, $overdue, $from, $to, $includeDeleted);
+        $invoices = $this->service->findPage(
+            PaginationParams::fromQuery($query),
+            isset($query['kind']) ? (string) $query['kind'] : null,
+            isset($query['status']) ? (string) $query['status'] : null,
+            isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
+            isset($query['contractId']) ? (int) $query['contractId'] : null,
+            $isTruthy('overdue'),
+            $from,
+            $to,
+            $isTruthy('includeDeleted'),
+        );
 
-        return $this->responseFactory->success(
+        return $this->responseFactory->paginated(
             $invoices,
-            new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
+            new InvoicePresenter($this->counterpartyRepository),
         );
     }
 
@@ -569,21 +562,4 @@ final readonly class InvoiceController
         return $this->responseFactory->success(['restored' => true]);
     }
 
-    private function optionalQueryValue(
-        array $query,
-        string $key,
-        array $allowed,
-        string $error,
-    ): ResponseInterface|null|string {
-        if (!isset($query[$key]) || !is_scalar($query[$key]) || trim((string) $query[$key]) === '') {
-            return null;
-        }
-
-        $value = (string) $query[$key];
-        if (!in_array($value, $allowed, true)) {
-            return $this->responseFactory->fail($error, httpCode: Status::UNPROCESSABLE_ENTITY);
-        }
-
-        return $value;
-    }
 }

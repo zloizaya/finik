@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Contract\Domain\Repository;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface ContractRepositoryInterface
 {
@@ -54,6 +56,20 @@ interface ContractRepositoryInterface
      * @return list<Contract>
      */
     public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
+
+    /**
+     * Постраничный срез списка договоров с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Contract>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;

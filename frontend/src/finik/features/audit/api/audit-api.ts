@@ -17,26 +17,36 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { apiRequest, buildQuery } from '../../../shared/api/http-client';
+import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { auditLogFromApi, type AuditFilters, type AuditLog } from '../../../entities/audit';
 
-/** GET /audit?entityType=&entityId=&userId=&from=&to=&action= */
-export function useAuditLogsQuery(filters: AuditFilters) {
+export type AuditLogPageQuery = AuditFilters & { page?: number; perPage?: number };
+
+/** GET /audit?entityType=&entityId=&userId=&from=&to=&action=&page=&perPage= */
+export function useAuditLogsQuery(filters: AuditLogPageQuery) {
   return useQuery({
     queryKey: qk.auditLogs(filters),
     queryFn: async () => {
-      const raw = await apiRequest<Parameters<typeof auditLogFromApi>[0][]>(
-        `/audit${buildQuery({
-          entityType: filters.entityType ?? null,
-          entityId: filters.entityId ?? null,
-          userId: filters.userId ?? null,
-          action: filters.action ?? null,
-          from: filters.from ?? null,
-          to: filters.to ?? null,
-        })}`,
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof auditLogFromApi>[0]>>(
+        '/audit',
+        {
+          params: withPagination(
+            {
+              entityType: filters.entityType ?? null,
+              entityId: filters.entityId ?? null,
+              userId: filters.userId ?? null,
+              action: filters.action ?? null,
+              from: filters.from ?? null,
+              to: filters.to ?? null,
+            },
+            filters.page,
+            filters.perPage ?? MAX_PER_PAGE,
+          ),
+        },
       );
-      return raw.map(auditLogFromApi);
+      return { ...raw, items: raw.items.map(auditLogFromApi) };
     },
     placeholderData: (previous) => previous,
   });

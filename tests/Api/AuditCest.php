@@ -42,17 +42,19 @@ final readonly class AuditCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => [
-                [
-                    'entityType' => 'wallet',
-                    'entityId' => (string) $walletId,
-                    'action' => 'create',
-                    'changes' => [],
+                'items' => [
+                    [
+                        'entityType' => 'wallet',
+                        'entityId' => (string) $walletId,
+                        'action' => 'create',
+                        'changes' => [],
+                    ],
                 ],
             ],
         ]);
-        $I->seeResponseJsonMatchesJsonPath('$.data[0].id');
-        $I->seeResponseJsonMatchesJsonPath('$.data[0].userId');
-        $I->seeResponseJsonMatchesJsonPath('$.data[0].createdAt');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].id');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].userId');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].createdAt');
 
         $this->deleteWallet($I, $walletId);
     }
@@ -126,7 +128,7 @@ final readonly class AuditCest
     {
         $I->sendGET('/audit/entities/wallet/999999999/history');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => []]);
+        $I->seeResponseContainsJson(['data' => ['items' => [], 'total' => 0]]);
     }
 
     public function getByIdReturnsRecord(ApiTester $I): void
@@ -135,7 +137,7 @@ final readonly class AuditCest
 
         $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&action=create');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $auditId = (int) ($I->grabDataFromResponseByJsonPath('$.data[0].id')[0] ?? 0);
+        $auditId = (int) ($I->grabDataFromResponseByJsonPath('$.data.items[0].id')[0] ?? 0);
         $I->assertGreaterThan(0, $auditId);
 
         $I->sendGET('/audit/' . $auditId);
@@ -162,7 +164,7 @@ final readonly class AuditCest
 
         $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&action=update');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $rows = $this->responseData($I);
+        $rows = $this->pageItems($I);
         $I->assertNotEmpty($rows);
         foreach ($rows as $row) {
             $I->assertSame('update', $row['action']);
@@ -170,7 +172,7 @@ final readonly class AuditCest
 
         $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&action=create');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->assertCount(1, $this->responseData($I));
+        $I->assertCount(1, $this->pageItems($I));
 
         $this->deleteWallet($I, $walletId);
     }
@@ -181,7 +183,7 @@ final readonly class AuditCest
 
         $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&from=2000-01-01&to=2100-01-01');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['entityId' => (string) $walletId]]]);
+        $I->seeResponseContainsJson(['data' => ['items' => [['entityId' => (string) $walletId]]]]);
 
         $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&from=2000-01-01&to=2000-01-02');
         $I->seeResponseCodeIs(HttpCode::OK);
@@ -231,7 +233,9 @@ final readonly class AuditCest
     {
         $I->sendGET('/audit');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseJsonMatchesJsonPath('$.data[*]');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[*]');
+        $I->seeResponseJsonMatchesJsonPath('$.data.total');
+        $I->seeResponseJsonMatchesJsonPath('$.data.pages');
         $I->seeResponseContainsJson(['status' => 'success']);
     }
 
@@ -254,11 +258,24 @@ final readonly class AuditCest
     }
 
     /**
+     * Список из вложенного эндпоинта истории (плоский массив в `data`).
+     *
      * @return array<int, mixed>
      */
     private function responseData(ApiTester $I): array
     {
         $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        return is_array($matches[0] ?? null) ? $matches[0] : [];
+    }
+
+    /**
+     * Страница корневого списка `/audit` (`data.items`).
+     *
+     * @return array<int, mixed>
+     */
+    private function pageItems(ApiTester $I): array
+    {
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 }

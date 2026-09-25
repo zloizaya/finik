@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Category\Domain\Repository;
 
 use App\Module\Category\Domain\Entity\Category;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface CategoryRepositoryInterface
 {
@@ -33,6 +35,18 @@ interface CategoryRepositoryInterface
      * @return list<Category>
      */
     public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param string|null $type фильтр по типу (income|expense)
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return PaginatedResult<Category>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /**
      * @return list<Category>

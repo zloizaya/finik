@@ -38,6 +38,7 @@ import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-
 import { ReportsPage } from '../pages/reports/reports-page';
 import { ExportPage } from '../pages/export/export-page';
 import { SettingsPage } from '../pages/settings/settings-page';
+import { AuditPage } from '../pages/audit/audit-page';
 import { RbacPage } from '../pages/rbac/rbac-page';
 import { UsersPage } from '../pages/users/users-page';
 import { ProfilePage } from '../pages/profile/profile-page';
@@ -66,7 +67,7 @@ const ROUTE_SECTION: Record<
   payables: 'reports',
   export: 'export',
   settings: 'settings',
-  audit: 'settings',
+  audit: 'audit',
   rbac: 'rbac',
   users: 'users',
   counterparties: 'counterparties',
@@ -93,7 +94,7 @@ const ROUTE_PAGE: Record<
   payables: () => <ReportsPage key="payables" initialTab="payables" />,
   export: () => <ExportPage />,
   settings: () => <SettingsPage key="settings" />,
-  audit: () => <SettingsPage key="audit" initialTab="audit" />,
+  audit: () => <AuditPage />,
   rbac: () => <RbacPage />,
   users: () => <UsersPage />,
   counterparties: () => <CounterpartiesPage />,

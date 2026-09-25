@@ -32,6 +32,8 @@ use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 final class CategoryService implements CategoryServiceInterface
 {
@@ -63,6 +65,14 @@ final class CategoryService implements CategoryServiceInterface
     public function findAll(bool $includeDeleted = false): array
     {
         return $this->categoryRepository->findAll($includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->categoryRepository->findPage($params, $type, $includeDeleted);
     }
 
     public function findById(int $id): ?Category

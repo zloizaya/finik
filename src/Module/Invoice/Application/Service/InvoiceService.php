@@ -37,6 +37,8 @@ use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 use function array_key_exists;
@@ -73,6 +75,33 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        bool $overdue = false,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        if ($overdue) {
+            $this->overdueDetection(new DateTimeImmutable('today'));
+        }
+
+        return $this->invoices->findPage(
+            $params,
+            $kind,
+            $status,
+            $counterpartyId,
+            $contractId,
+            $from,
+            $to,
+            $includeDeleted,
+        );
     }
 
     public function findByCounterparty(int $counterpartyId): array

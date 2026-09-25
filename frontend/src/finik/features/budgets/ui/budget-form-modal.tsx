@@ -174,7 +174,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
   const categoryOptions = useMemo(
     () => [
       { value: '', content: 'Все расходы' },
-      ...(categoriesQuery.data ?? []).map((category) => ({
+      ...(categoriesQuery.data?.items ?? []).map((category) => ({
         value: String(category.id),
         content: category.name,
       })),

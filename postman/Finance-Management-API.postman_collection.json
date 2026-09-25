@@ -178,6 +178,38 @@
        ]
       }
      }
+    },
+    {
+     "name": "Health (публичный)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/health",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "health"
+       ]
+      }
+     }
+    },
+    {
+     "name": "Ready (публичный)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/ready",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "ready"
+       ]
+      }
+     }
     }
    ]
   },

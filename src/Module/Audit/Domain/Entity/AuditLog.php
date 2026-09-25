@@ -45,7 +45,7 @@ class AuditLog
     private ?string $userId = null;
 
     /** @var array<string, mixed> */
-    #[Column(type: 'json')]
+    #[Column(type: 'json', typecast: 'json')]
     private array $changes;
 
     #[Column(type: 'datetime')]

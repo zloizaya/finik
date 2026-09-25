@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Budget\Domain\Repository;
 
 use App\Module\Budget\Domain\Entity\Budget;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface BudgetRepositoryInterface
@@ -34,6 +36,18 @@ interface BudgetRepositoryInterface
      * @return list<Budget>
      */
     public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
+     * @return PaginatedResult<Budget>
+     */
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Budget;
 

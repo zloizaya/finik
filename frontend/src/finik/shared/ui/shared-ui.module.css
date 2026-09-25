@@ -168,3 +168,18 @@
     flex: 1 1 100%;
   }
 }
+
+/* DataPagination: «Найдено: N» + контролы Gravity Pagination. */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+  margin-top: var(--g-spacing-4);
+}
+
+.paginationTotal {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}

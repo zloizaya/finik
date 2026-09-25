@@ -97,7 +97,7 @@ export function PaymentFormModal({
 
   const walletOptions = [
     { value: '', content: 'Без кошелька' },
-    ...(walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+    ...(walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
   ];
 
   const submit = form.handleSubmit(async (values) => {

@@ -59,6 +59,8 @@ export interface ContractListFilters {
   counterpartyId?: number | null;
   status?: ContractStatus | null;
   expiringDays?: number | null;
+  page?: number;
+  perPage?: number;
 }
 
 export interface CreateContractPayload {

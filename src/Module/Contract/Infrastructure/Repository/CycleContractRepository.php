@@ -24,7 +24,10 @@ namespace App\Module\Contract\Infrastructure\Repository;
 
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 use Cycle\ORM\Select\QueryBuilder;
 use DateTimeImmutable;
 
@@ -110,6 +113,40 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
     public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
     {
+        $select = $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted);
+
+        $select->orderBy('id', 'ASC');
+
+        /** @var list<Contract> $contracts */
+        $contracts = iterator_to_array($select->fetchAll(), false);
+
+        return $contracts;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->paginate(
+            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted),
+            ['id' => 'ASC'],
+            $params,
+        );
+    }
+
+    /**
+     * @return Select<Contract>
+     */
+    private function criteriaSelect(
+        ?int $counterpartyId,
+        ?string $status,
+        ?int $expiringDays,
+        bool $includeDeleted,
+    ): Select {
+        /** @var Select<Contract> $select */
         $select = $includeDeleted
             ? $this->repository()->select()
             : $this->repository()->select()->where('deleted_at', null);
@@ -130,12 +167,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
                 ->andWhere('valid_to', '<=', $to);
         }
 
-        $select->orderBy('id', 'ASC');
-
-        /** @var list<Contract> $contracts */
-        $contracts = iterator_to_array($select->fetchAll(), false);
-
-        return $contracts;
+        return $select;
     }
 
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool

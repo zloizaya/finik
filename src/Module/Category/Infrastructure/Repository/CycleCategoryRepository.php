@@ -24,7 +24,10 @@ namespace App\Module\Category\Infrastructure\Repository;
 
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 
 final class CycleCategoryRepository extends AbstractCycleRepository implements CategoryRepositoryInterface
 {
@@ -56,6 +59,25 @@ final class CycleCategoryRepository extends AbstractCycleRepository implements C
         $categories = iterator_to_array($select, false);
 
         return $categories;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        /** @var Select<Category> $select */
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        if ($type !== null) {
+            $select->where('type', $type);
+        }
+
+        return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
     public function findChildren(int $parentId): array

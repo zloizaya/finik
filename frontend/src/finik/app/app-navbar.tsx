@@ -39,13 +39,13 @@ import styles from './app.module.css';
 
 /** Menu of the gear button in the top navbar: sections that are NOT in the sidebar. */
 const NAVBAR_SECTIONS: {
-  section: Extract<SectionKey, 'settings' | 'users' | 'rbac'>;
+  section: Extract<SectionKey, 'settings' | 'audit' | 'users' | 'rbac'>;
   target: RouteName;
   text: string;
   icon: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
 }[] = [
   { section: 'settings', target: 'settings', text: 'Настройки', icon: Gear },
-  { section: 'settings', target: 'audit', text: 'Аудит', icon: Eye },
+  { section: 'audit', target: 'audit', text: 'Аудит', icon: Eye },
   { section: 'rbac', target: 'rbac', text: 'Роли (RBAC)', icon: ShieldKeyhole },
   { section: 'users', target: 'users', text: 'Пользователи', icon: Persons },
 ];

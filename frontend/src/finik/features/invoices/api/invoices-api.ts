@@ -17,8 +17,9 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, buildQuery } from '../../../shared/api/http-client';
+import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import {
   invoiceFromApi,
   invoicePaymentFromApi,
@@ -29,21 +30,28 @@ import {
   type RegisterPaymentPayload,
 } from '../../../entities/invoice';
 
-/** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue= */
+/** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue=&page=&perPage= */
 export function useInvoicesQuery(filters: InvoiceListFilters) {
   return useQuery({
     queryKey: qk.invoices(filters),
     queryFn: async () => {
-      const raw = await apiRequest<Parameters<typeof invoiceFromApi>[0][]>(
-        `/invoices${buildQuery({
-          kind: filters.kind ?? null,
-          status: filters.status ?? null,
-          counterpartyId: filters.counterpartyId ?? null,
-          contractId: filters.contractId ?? null,
-          overdue: filters.overdue ? '1' : undefined,
-        })}`,
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof invoiceFromApi>[0]>>(
+        '/invoices',
+        {
+          params: withPagination(
+            {
+              kind: filters.kind ?? null,
+              status: filters.status ?? null,
+              counterpartyId: filters.counterpartyId ?? null,
+              contractId: filters.contractId ?? null,
+              overdue: filters.overdue ? '1' : undefined,
+            },
+            filters.page,
+            filters.perPage ?? MAX_PER_PAGE,
+          ),
+        },
       );
-      return raw.map(invoiceFromApi);
+      return { ...raw, items: raw.items.map(invoiceFromApi) };
     },
     placeholderData: (previous) => previous,
   });

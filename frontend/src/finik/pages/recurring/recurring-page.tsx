@@ -191,7 +191,7 @@ export function RecurringPage() {
 
   const walletName = useMemo(() => {
     const map = new Map<number, string>();
-    for (const wallet of walletsQuery.data ?? []) {
+    for (const wallet of walletsQuery.data?.items ?? []) {
       map.set(wallet.id, wallet.name);
     }
     return (id: number): string => map.get(id) ?? `#${id}`;
