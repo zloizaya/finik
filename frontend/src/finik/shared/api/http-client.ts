@@ -146,6 +146,63 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   return envelope.data as T;
 }
 
+export interface UploadOptions {
+  params?: Record<string, QueryValue>;
+  signal?: AbortSignal;
+}
+
+/**
+ * Sends a multipart/form-data request (POST /attachments).
+ * Content-Type is intentionally omitted: the browser adds the multipart boundary itself.
+ */
+export async function apiUpload<T>(path: string, formData: FormData, options: UploadOptions = {}): Promise<T> {
+  const { params, signal } = options;
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = readToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}${params ? buildQuery(params) : ''}`, {
+      method: 'POST',
+      headers,
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError(0, 'Не удалось подключиться к серверу API. Проверьте, что бэкенд запущен.');
+  }
+
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new ApiError(401, 'Сессия истекла. Войдите заново.');
+  }
+  if (response.status === 403) {
+    notifyForbidden();
+    throw new ApiError(403, 'Доступ запрещён: у вашей роли нет права на эту операцию.');
+  }
+
+  let envelope: ApiEnvelope<T>;
+  try {
+    envelope = (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    throw new ApiError(response.status, `Некорректный ответ сервера (HTTP ${response.status}).`);
+  }
+
+  if (!response.ok || envelope.status === 'failed') {
+    const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;
+    throw new ApiError(
+      response.status,
+      failed.error_message ?? `Ошибка загрузки файла (HTTP ${response.status}).`,
+      failed.error_data ?? {},
+    );
+  }
+
+  return envelope.data as T;
+}
+
 export interface DownloadResult {
   blob: Blob;
   filename: string;
@@ -165,19 +222,33 @@ function filenameFromDisposition(header: string | null): string | null {
   return plain ? plain[1] : null;
 }
 
+export interface DownloadOptions {
+  /** Used when the response has no Content-Disposition filename (e.g. PDF endpoints). */
+  fallbackFilename?: string;
+  /** Do not dispatch the global 403 event (RBAC probes). */
+  silentForbidden?: boolean;
+  signal?: AbortSignal;
+}
+
 /**
- * Downloads a binary/CSV response (GET /export) preserving auth.
- * Filename is taken from Content-Disposition.
+ * Downloads a binary/CSV/PDF response preserving auth.
+ * Filename is taken from Content-Disposition, falling back to `fallbackFilename`.
  */
-export async function apiDownload(path: string, params: Record<string, QueryValue>): Promise<DownloadResult> {
+export async function apiDownload(
+  path: string,
+  params: Record<string, QueryValue> = {},
+  options: DownloadOptions = {},
+): Promise<DownloadResult> {
+  const { fallbackFilename = 'export', silentForbidden = false, signal } = options;
   const headers: Record<string, string> = { Accept: '*/*' };
   const token = readToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, { method: 'GET', headers });
-  } catch {
+    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, { method: 'GET', headers, signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Не удалось подключиться к серверу API. Проверьте, что бэкенд запущен.');
   }
 
@@ -186,7 +257,7 @@ export async function apiDownload(path: string, params: Record<string, QueryValu
     throw new ApiError(401, 'Сессия истекла. Войдите заново.');
   }
   if (response.status === 403) {
-    notifyForbidden();
+    if (!silentForbidden) notifyForbidden();
     throw new ApiError(403, 'Доступ запрещён: у вашей роли нет права на эту операцию.');
   }
 
@@ -207,6 +278,6 @@ export async function apiDownload(path: string, params: Record<string, QueryValu
   const blob = await response.blob();
   return {
     blob,
-    filename: filenameFromDisposition(response.headers.get('Content-Disposition')) ?? 'export',
+    filename: filenameFromDisposition(response.headers.get('Content-Disposition')) ?? fallbackFilename,
   };
 }

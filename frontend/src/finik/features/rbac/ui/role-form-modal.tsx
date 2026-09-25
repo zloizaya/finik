@@ -62,7 +62,7 @@ export interface RoleFormModalProps {
 /** Create/edit role dialog: name (create), description, permission checklist and wallet/budget scopes. */
 export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit }: RoleFormModalProps) {
   const isCreate = mode === 'create';
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const budgetsQuery = useBudgetsQuery();
 
   const {

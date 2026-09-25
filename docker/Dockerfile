@@ -23,6 +23,10 @@ RUN install-php-extensions \
 
 ENV LC_ALL=C.UTF-8
 
+RUN mkdir -p /data/attachments
+
+COPY docker/php/99-finik.ini /usr/local/etc/php/conf.d/99-finik.ini
+
 #
 # Development
 #
@@ -44,8 +48,8 @@ RUN \
     useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
 	# Add additional capability to bind to port 80 and 443
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
-	# Give write access to /data/caddy and /config/caddy
-	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+	# Give write access to /data/caddy, /data/attachments and /config/caddy
+	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 USER ${USER_NAME}
 
 COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
@@ -71,7 +75,7 @@ RUN \
 	groupadd --gid ${GROUP_ID} ${GROUP_NAME}; \
     useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
-	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
 USER ${USER_NAME}

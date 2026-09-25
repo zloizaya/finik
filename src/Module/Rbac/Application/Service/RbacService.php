@@ -79,11 +79,16 @@ final class RbacService implements RbacServiceInterface
                 'invoice/view',
                 'invoice/payments-list',
                 'invoice/outstanding',
+                'invoice/pdf',
+                'invoice/act-pdf',
+                'contract/pdf',
+                'attachment/index',
+                'attachment/view',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'attachment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

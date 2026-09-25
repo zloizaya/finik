@@ -41,6 +41,17 @@ Report → Income statement / Cash flow / Balance sheet
 Export → Export
 ```
 
+### Вложения и печатные формы
+
+Папка **Attachment**: `List attachments` (фильтры `entityType`/`entityId`),
+`Upload attachment` (multipart: `file`, `entityType`, `entityId` — id владельца
+сохраняется в `attachmentId`), `Download attachment` (отдаёт сам файл),
+`Delete attachment`. Тип файла определяется по содержимому, лимит — 10 МБ.
+
+PDF-запросы добавлены в соответствующие папки: **Contract → Contract PDF**,
+**Invoice → Invoice PDF / Invoice act PDF**, **VAT → VAT invoice PDF**
+(зависимы от `contractId`/`invoiceId`/`vatInvoiceId`).
+
 ### Пользователи RBAC
 
 | Роль | Email | Пароль |

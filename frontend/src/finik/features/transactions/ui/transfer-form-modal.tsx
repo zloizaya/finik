@@ -92,7 +92,7 @@ export interface TransferFormModalProps {
 
 /** Transfer dialog: POST /transactions/transfer — creates a transfer group (two rows). */
 export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const createTransferMutation = useCreateTransferMutation();
 
   const form = useForm<TransferFormValues>({

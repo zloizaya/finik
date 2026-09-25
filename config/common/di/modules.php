@@ -53,6 +53,8 @@ use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Health\Application\Service\HealthService;
 use App\Module\Health\Domain\Service\HealthServiceInterface;
+use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
@@ -81,6 +83,14 @@ use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceRepository;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contract\Infrastructure\Repository\CycleContractRepository;
+use App\Module\Attachment\Application\Service\AttachmentService;
+use App\Module\Attachment\Application\Service\RepositoryAttachmentTargetResolver;
+use App\Module\Attachment\Domain\Repository\AttachmentRepositoryInterface;
+use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
+use App\Module\Attachment\Domain\Service\AttachmentTargetResolverInterface;
+use App\Module\Attachment\Domain\Service\StorageInterface;
+use App\Module\Attachment\Infrastructure\Repository\CycleAttachmentRepository;
+use App\Module\Attachment\Infrastructure\Storage\LocalStorage;
 use App\Module\Bank\Application\Service\BankConnectionService;
 use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
 use App\Module\Bank\Application\Service\BankCredentialService;
@@ -120,6 +130,7 @@ use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Client\ClientInterface;
+use Yiisoft\View\View;
 
 /** @var array $params */
 
@@ -162,6 +173,19 @@ return [
     ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
+    PdfGeneratorInterface::class => static function (): PdfGeneratorInterface {
+        $resources = dirname(__DIR__, 3) . '/resources';
+
+        return new DompdfPdfGenerator(new View($resources), $resources);
+    },
+    AttachmentRepositoryInterface::class => CycleAttachmentRepository::class,
+    AttachmentServiceInterface::class => AttachmentService::class,
+    AttachmentTargetResolverInterface::class => RepositoryAttachmentTargetResolver::class,
+    StorageInterface::class => static function (): StorageInterface {
+        $path = getenv('ATTACHMENT_STORAGE_PATH');
+
+        return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
+    },
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
     CurrencyServiceInterface::class => CurrencyService::class,

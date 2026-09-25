@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
@@ -49,6 +49,7 @@ import {
   useTerminateContractMutation,
 } from '../../features/contracts/api/contracts-api';
 import { ContractFormModal } from '../../features/contracts/ui/contract-form-modal';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToContract } from '../../app/router';
 import styles from './contracts-page.module.css';
 
@@ -58,12 +59,14 @@ function RowActions({
   onDelete,
   onActivate,
   onTerminate,
+  onDownloadPdf,
 }: {
   contract: Contract;
   onEdit: (contract: Contract) => void;
   onDelete: (contract: Contract) => void;
   onActivate: (contract: Contract) => void;
   onTerminate: (contract: Contract) => void;
+  onDownloadPdf: (contract: Contract) => void;
 }) {
   const items: DropdownMenuItem[] = [];
   if (contract.status !== 'active') {
@@ -73,6 +76,11 @@ function RowActions({
     items.push({ action: () => onTerminate(contract), text: 'Расторгнуть' });
   }
   items.push(
+    {
+      action: () => onDownloadPdf(contract),
+      text: 'Скачать PDF',
+      iconStart: <FileArrowDown width={16} height={16} />,
+    },
     { action: () => onEdit(contract), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
     { action: () => onDelete(contract), text: 'Удалить', theme: 'danger', iconStart: <TrashBin width={16} height={16} /> },
   );
@@ -102,6 +110,7 @@ export function ContractsPage() {
     ...paging.params,
   });
   const deleteMutation = useDeleteContractMutation();
+  const pdfMutation = useDownloadPdfMutation();
   const activateMutation = useActivateContractMutation();
   const terminateMutation = useTerminateContractMutation();
 
@@ -154,6 +163,7 @@ export function ContractsPage() {
           onDelete={setDeleting}
           onActivate={setActivating}
           onTerminate={setTerminating}
+          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'contract', id: target.id, number: target.number })}
         />
       ),
     },

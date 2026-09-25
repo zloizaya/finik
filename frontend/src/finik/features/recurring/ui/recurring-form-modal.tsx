@@ -141,7 +141,7 @@ export function RecurringFormModal({
   const isEdit = mode === 'edit';
   const createMutation = useCreateRecurringRuleMutation();
   const updateMutation = useUpdateRecurringRuleMutation();
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(undefined);
 
   const form = useForm<RecurringFormValues>({

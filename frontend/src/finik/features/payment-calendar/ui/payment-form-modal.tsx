@@ -82,7 +82,7 @@ export function PaymentFormModal({
   const isEdit = mode === 'edit';
   const createMutation = useCreateScheduledPaymentMutation();
   const updateMutation = useUpdateScheduledPaymentMutation();
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),

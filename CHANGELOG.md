@@ -135,6 +135,30 @@
   `GET /reports/vat?from=&to=` (`sales`/`purchases` с разбивкой по ставкам и
   контрагентам, `payableVat`, блок `byTransactions` в RUB по курсу операции);
   RBAC `vat-invoice/*` и `report/vat` — admin + accountant.
+- Вложения (этап H1): модуль `src/Module/Attachment/` — сущность `Attachment`
+  (таблица `attachments`: `entity_type`, `entity_id`, `file_name`, `mime_type`,
+  `size`, `storage_path`, `uploaded_by`), хранилище за контрактом
+  `StorageInterface` (`LocalStorage`, корень — `ATTACHMENT_STORAGE_PATH`,
+  по умолчанию `/data/attachments`, в Docker — volume `attachment_data`),
+  определение типа файла по содержимому (`finfo`, не по расширению), белый
+  список MIME (pdf, изображения, csv/txt/xml, zip, doc/docx/xls/xlsx) и лимит
+  10 МБ; API `GET /attachments` (фильтры `entityType`/`entityId`, постранично),
+  `POST /attachments` (multipart), `GET /attachments/{id}` (скачивание файла),
+  `DELETE /attachments/{id}`; типы владельцев: `transaction`, `invoice`,
+  `vat-invoice`, `contract`, `counterparty`; загрузка/удаление — admin и
+  manager, просмотр и скачивание — также accountant; аудит загрузок и
+  удалений.
+- Печатные формы (этап H2): генерация PDF на сервере (`src/Module/Pdf/`,
+  Dompdf + шаблоны `resources/templates/pdf/`) — счёт на оплату
+  `GET /invoices/{id}/pdf`, акт выполненных работ `GET /invoices/{id}/act/pdf`,
+  договор `GET /contracts/{id}/pdf`, счёт-фактура `GET /vat-invoices/{id}/pdf`;
+  ответ — `application/pdf` с `Content-Disposition`, скачивание в браузере
+  идёт через fetch с заголовком авторизации.
+- Фронтенд вложений и PDF (этап H3): вкладка «Вложения» в карточках счёта,
+  договора, контрагента и счёта-фактуры (drag-and-drop зона, лимит 10 МБ,
+  размер файла, скачивание, удаление), кнопки «PDF»/«Акт PDF» в карточках
+  счёта и договора, `GET /auth/me` отдаёт `roles` для определения прав
+  владения документами.
 
 ### Изменено
 - Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
@@ -143,6 +167,11 @@
 - Документация: `API.md` — раздел «Пагинация» в общих сведениях, отметки о
   постраничности у списочных эндпоинтов, раздел 16 «System — healthcheck»;
   Postman-коллекция — папка System пополнена запросами Health/Ready.
+- Документация: `API.md` — раздел 19 «Attachment — вложения и печатные формы
+  (PDF)», поле `roles` в контракте `GET /auth/me`, строки в таблице доступов
+  по ролям; `.env.example` и `README.md` — переменная `ATTACHMENT_STORAGE_PATH`;
+  Postman-коллекция — папка Attachment (загрузка, список, скачивание,
+  удаление) и PDF-запросы.
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
   `0_default_create_initial_schema` + `0_default_create_rbac_tables` вместо
   накопленных diff-миграций. Схема БД не изменилась.
@@ -210,6 +239,20 @@
 - `make test` / `make codecept` падали с `unknown shorthand flag: 'e'`:
   флаги `-e APP_ENV/APP_DEBUG/APP_C3` передавались в `docker compose`, а не в
   `docker compose run` (см. «Изменено» — фикс гонки RunProcess).
+- Вложения удалённого документа оставались в базе и на диске: в таблице
+  `attachments` владелец хранится строками (`entity_type`/`entity_id`), внешнего
+  ключа нет, поэтому удаление контрагента/счёта/договора через API не уносит
+  их файлы. Каскадное удаление — кандидат следующих этапов; сейчас сироты
+  чистятся через `DELETE /attachments/{id}` (в `_after` тестов добавлена
+  уборка вложений).
+- Закрытая диалоговая форма запрашивала справочник кошельков даже без
+  открытия: модалки оплаты счёта, операции, перевода, планового платежа,
+  банковского подключения, повторяющейся операции и роли выполняли
+  `GET /wallets` безусловно. У пользователя без права `wallet/*` (например,
+  у бухгалтера на странице счёта) запрос возвращал `403`, и приложение
+  уводило его со страницы на экран «Доступ запрещён». Теперь справочник
+  запрашивается только при открытой модалке (`useWalletsQuery(..., { enabled:
+  open })`).
 
 ## [0.1.0] — 2026-09-21
 

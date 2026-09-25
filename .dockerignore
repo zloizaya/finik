@@ -4,6 +4,7 @@
 # except:
 
 !/docker/**/Caddyfile
+!/docker/php
 !/config
 !/migrations
 !/public

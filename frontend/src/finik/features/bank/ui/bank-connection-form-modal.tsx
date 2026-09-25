@@ -67,7 +67,7 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
   const createMutation = useCreateBankConnectionMutation();
   const updateMutation = useUpdateBankConnectionMutation();
   const providersQuery = useBankProvidersQuery();
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
 
   const isEdit = connection !== null;
 

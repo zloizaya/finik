@@ -115,7 +115,7 @@ export function TransactionFormModal({
 }: TransactionFormModalProps) {
   const isEdit = mode === 'edit' && transaction !== null && transaction !== undefined;
 
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery();
   const createMutation = useCreateTransactionMutation();

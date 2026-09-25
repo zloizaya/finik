@@ -33,9 +33,11 @@ use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -50,6 +52,7 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use function is_array;
+use function strlen;
 
 final readonly class InvoiceController
 {
@@ -62,6 +65,8 @@ final readonly class InvoiceController
         private ContractServiceInterface $contractService,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private ResponseFactoryInterface $psrResponseFactory,
+        private PdfGeneratorInterface $pdfGenerator,
     ) {
     }
 
@@ -509,6 +514,73 @@ final readonly class InvoiceController
         }
 
         return $this->responseFactory->success(['outstanding' => $outstanding]);
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}/pdf',
+        summary: 'Скачать счёт в PDF',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+
+        return $this->pdfResponse(
+            $this->pdfGenerator->invoice($invoice, $counterparty?->getName()),
+            'invoice_' . $invoice->getNumber() . '.pdf',
+        );
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}/act/pdf',
+        summary: 'Скачать акт выполненных работ по счёту в PDF',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function actPdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+
+        return $this->pdfResponse(
+            $this->pdfGenerator->act($invoice, $counterparty?->getName()),
+            'act_' . $invoice->getNumber() . '.pdf',
+        );
+    }
+
+    private function pdfResponse(string $contents, string $fileName): ResponseInterface
+    {
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($contents);
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Length', (string) strlen($contents))
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $fileName . '"');
     }
 
     #[OA\Delete(

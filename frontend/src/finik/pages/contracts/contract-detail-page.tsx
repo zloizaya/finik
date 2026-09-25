@@ -23,7 +23,7 @@ import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
-import { ArrowLeft, Pencil, TrashBin } from '@gravity-ui/icons';
+import { ArrowLeft, FileArrowDown, Pencil, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
@@ -56,6 +56,8 @@ import {
 } from '../../shared/ui';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
+import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   currentContractId,
   navigate,
@@ -96,16 +98,16 @@ export function ContractDetailPage() {
   const [activating, setActivating] = useState(false);
   const [terminating, setTerminating] = useState(false);
   const [activeTab, setActiveTab] = useState('invoices');
+  const pdfMutation = useDownloadPdfMutation();
 
   const contract = contractQuery.data;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
 
-  const tabItems: TabsItemProps[] = canViewHistory
-    ? [
-        { id: 'invoices', title: 'Счета' },
-        { id: 'history', title: 'История' },
-      ]
-    : [{ id: 'invoices', title: 'Счета' }];
+  const tabItems: TabsItemProps[] = [
+    { id: 'invoices', title: 'Счета' },
+    { id: 'attachments', title: 'Вложения' },
+    ...(canViewHistory ? [{ id: 'history' as const, title: 'История' }] : []),
+  ];
 
   const invoiceColumns: TableColumnConfig<Invoice>[] = [
     {
@@ -297,9 +299,9 @@ export function ContractDetailPage() {
         >
           {activeTab === 'history' && id !== null ? (
             <AuditHistoryTab entityType="contract" entityId={String(id)} />
-          ) : (
-            invoicesContent
-          )}
+          ) : null}
+          {activeTab === 'attachments' ? <RoleAwareAttachmentsPanel entityType="contract" entityId={id} /> : null}
+          {activeTab === 'invoices' ? invoicesContent : null}
         </ContentCard>
       </div>
     );
@@ -319,6 +321,18 @@ export function ContractDetailPage() {
       ) : null}
       {contract ? (
         <>
+          <Button
+            view="outlined"
+            loading={pdfMutation.isPending}
+            onClick={() => {
+              if (!contract) return;
+              pdfMutation.mutate({ kind: 'contract', id: contract.id, number: contract.number });
+            }}
+            qa="contract-pdf-button"
+          >
+            <FileArrowDown width={16} height={16} aria-hidden />
+            PDF
+          </Button>
           <Button view="outlined" onClick={() => setEditing(true)} qa="contract-edit-button">
             <Pencil width={16} height={16} aria-hidden />
             Изменить

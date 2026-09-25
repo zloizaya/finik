@@ -33,8 +33,10 @@ use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -48,6 +50,7 @@ use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function strlen;
 use function is_array;
 
 final readonly class ContractController
@@ -58,6 +61,8 @@ final readonly class ContractController
         private InvoiceServiceInterface $invoiceService,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private ResponseFactoryInterface $psrResponseFactory,
+        private PdfGeneratorInterface $pdfGenerator,
     ) {
     }
 
@@ -379,6 +384,36 @@ final readonly class ContractController
             $this->invoiceService->findByContract($id),
             new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
         );
+    }
+
+    #[OA\Get(
+        path: '/contracts/{id}/pdf',
+        summary: 'Скачать договор в PDF',
+        tags: ['Contract'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $contract = $this->service->findById($id);
+
+        if ($contract === null) {
+            return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($contract->getCounterpartyId());
+
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($this->pdfGenerator->contract($contract, $counterparty?->getName()));
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Disposition', 'attachment; filename="contract_' . $contract->getNumber() . '.pdf"');
     }
 
     #[OA\Delete(

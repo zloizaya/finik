@@ -32,9 +32,11 @@ use App\Module\Vat\Domain\Exception\VatInvoiceInvalidTransitionException;
 use App\Module\Vat\Domain\Exception\VatInvoiceNotFoundException;
 use App\Module\Vat\Domain\Exception\VatInvoiceNumberAlreadyExistsException;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -49,6 +51,7 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function is_array;
 use function is_numeric;
+use function strlen;
 
 final readonly class VatInvoiceController
 {
@@ -62,6 +65,8 @@ final readonly class VatInvoiceController
         private InvoiceServiceInterface $invoiceService,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private ResponseFactoryInterface $psrResponseFactory,
+        private PdfGeneratorInterface $pdfGenerator,
     ) {
     }
 
@@ -440,6 +445,36 @@ final readonly class VatInvoiceController
         }
 
         return $this->responseFactory->success(['deleted' => true]);
+    }
+
+    #[OA\Get(
+        path: '/vat-invoices/{id}/pdf',
+        summary: 'Скачать счёт-фактуру в PDF',
+        tags: ['Vat'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Счёт-фактура не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Vat invoice not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($this->pdfGenerator->vatInvoice($invoice, $counterparty?->getName()));
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Disposition', 'attachment; filename="vat_invoice_' . $invoice->getNumber() . '.pdf"');
     }
 
     #[OA\Post(

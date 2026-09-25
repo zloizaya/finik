@@ -62,17 +62,19 @@ import {
 import { usePageState } from '../../shared/lib/use-pagination';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
+import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'history';
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
   { id: 'contracts', title: 'Договоры' },
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
+  { id: 'attachments', title: 'Вложения' },
 ];
 
 const HISTORY_TAB_ITEM: TabsItemProps = { id: 'history', title: 'История' };
@@ -83,6 +85,7 @@ function isTabId(value: string): value is TabId {
     value === 'contracts' ||
     value === 'invoices' ||
     value === 'debt' ||
+    value === 'attachments' ||
     value === 'history'
   );
 }
@@ -401,6 +404,12 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
+  } else if (activeTab === 'attachments') {
+    tabsContent = tabCard(
+      'Вложения',
+      'counterparty-attachments',
+      <RoleAwareAttachmentsPanel entityType="counterparty" entityId={id} />,
+    );
   } else if (activeTab === 'history' && id !== null) {
     tabsContent = tabCard(
       'История',

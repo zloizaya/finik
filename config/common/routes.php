@@ -24,6 +24,7 @@ use App\Api;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
+use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
@@ -161,6 +162,19 @@ return [
     Route::methods(['POST'], '/categories/{id}/restore')
         ->action([CategoryController::class, 'restore'])
         ->name('category/restore'),
+
+    Route::get('/attachments')
+        ->action([AttachmentController::class, 'index'])
+        ->name('attachment/index'),
+    Route::get('/attachments/{id}')
+        ->action([AttachmentController::class, 'view'])
+        ->name('attachment/view'),
+    Route::post('/attachments')
+        ->action([AttachmentController::class, 'upload'])
+        ->name('attachment/create'),
+    Route::delete('/attachments/{id}')
+        ->action([AttachmentController::class, 'delete'])
+        ->name('attachment/delete'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])
@@ -366,6 +380,9 @@ return [
     Route::post('/contracts')
         ->action([ContractController::class, 'create'])
         ->name('contract/create'),
+    Route::get('/contracts/{id}/pdf')
+        ->action([ContractController::class, 'pdf'])
+        ->name('contract/pdf'),
     Route::get('/contracts/{id}')
         ->action([ContractController::class, 'view'])
         ->name('contract/view'),
@@ -426,12 +443,21 @@ return [
         ->action([InvoiceController::class, 'outstanding'])
         ->name('invoice/outstanding'),
 
+    Route::get('/invoices/{id}/pdf')
+        ->action([InvoiceController::class, 'pdf'])
+        ->name('invoice/pdf'),
+    Route::get('/invoices/{id}/act/pdf')
+        ->action([InvoiceController::class, 'actPdf'])
+        ->name('invoice/act-pdf'),
     Route::get('/vat-invoices')
         ->action([VatInvoiceController::class, 'index'])
         ->name('vat-invoice/index'),
     Route::post('/vat-invoices')
         ->action([VatInvoiceController::class, 'create'])
         ->name('vat-invoice/create'),
+    Route::get('/vat-invoices/{id}/pdf')
+        ->action([VatInvoiceController::class, 'pdf'])
+        ->name('vat-invoice/pdf'),
     Route::get('/vat-invoices/{id}')
         ->action([VatInvoiceController::class, 'view'])
         ->name('vat-invoice/view'),

@@ -27,6 +27,7 @@ REST API для системы управленческого финансово
 - [Recurring — повторяющиеся операции](#15-recurring--повторяющиеся-операции)
 - [Currency — курсы валют](#17-currency--курсы-валют)
 - [VAT — НДС и счета-фактуры](#18-vat--ндс-и-счета-фактуры)
+- [Attachment — вложения и печатные формы (PDF)](#19-attachment--вложения-и-печатные-формы-pdf)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -197,11 +198,12 @@ Query-параметры (опциональны, применяются вме�
   "status": "success",
   "data": {
     "userId": "1",
+    "email": "admin@finik.local",
     "firstName": "Иван",
     "lastName": "Иванов",
     "middleName": "Иванович",
-    "email": "admin@finik.local",
-    "phone": "+7 900 123-45-67"
+    "phone": "+7 900 123-45-67",
+    "roles": ["admin"]
   }
 }
 ```
@@ -209,6 +211,10 @@ Query-параметры (опциональны, применяются вме�
 - `userId` — строка (используется при назначении ролей в RBAC).
 - `email` — идентификатор учётной записи (не может быть пустым).
 - `firstName`/`lastName`/`middleName`/`phone` — поля профиля, `null` если не заполнены.
+- `roles` — массив имён ролей пользователя (модель «одна роль на пользователя»,
+  поэтому обычно один элемент). Фронтенд использует список, чтобы показывать
+  элементы управления владения документами (вложения) только админу и менеджеру:
+  бухгалтер видит вложения и скачивает файлы, но не может их загружать/удалять.
 
 **Ошибки:** `401` — нет токена; `404` — пользователь не найден.
 
@@ -2350,6 +2356,107 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 
 ---
 
+## 19. Attachment — вложения и печатные формы (PDF)
+
+Вложения (скан-копия счёта, акт, платёжка) прикрепляются к операциям, счетам,
+счетам-фактурам, договорам и контрагентам. Файлы хранятся на локальном диске
+сервиса, метаданные — в таблице `attachments`. Отдельно реализована генерация
+печатных форм (PDF) без загрузки файлов.
+
+**Поддерживаемые типы файлов** (определяются по содержимому через `finfo`,
+не по расширению): `pdf`, `png`, `jpg`, `gif`, `webp`, `heic`, `csv`, `txt`,
+`xml`, `zip`, `doc`, `xls`, `docx`, `xlsx`. Лимит — **10 МБ**.
+
+**Типы владельцев** (`entityType`): `transaction`, `invoice`, `vat-invoice`,
+`contract`, `counterparty`.
+
+**Права:** загрузка и удаление — `admin` и `manager` (префикс `attachment`);
+просмотр списка и скачивание — также у `accountant`.
+
+### GET `/attachments?entityType=&entityId=&page=&perPage=` — список вложений
+
+Параметры фильтрации необязательны (без них — все вложения).
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [
+      {
+        "id": "12",
+        "entityType": "invoice",
+        "entityId": "42",
+        "fileName": "счёт №42.pdf",
+        "mimeType": "application/pdf",
+        "size": 128344,
+        "uploadedBy": "1",
+        "createdAt": "2026-09-25T15:10:13+00:00",
+        "downloadUrl": "/attachments/12"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "perPage": 50,
+    "pages": 1
+  }
+}
+```
+
+**Ошибки:** `422` — невалидные фильтры (`entityType` вне списка, `entityId` не число).
+
+### POST `/attachments` — загрузить вложение
+
+`multipart/form-data`: `file` (файл), `entityType` (строка), `entityId` (строка или
+число — id владельца).
+
+```bash
+curl -X POST http://localhost:8080/attachments \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "entityType=invoice" -F "entityId=42" \
+  -F "file=@invoice.pdf"
+```
+
+**Ответ `201`:** объект вложения (формат как в списке).
+
+**Ошибки:** `404` — владелец (`entityType`+`entityId`) не найден; `413` — файл
+больше 10 МБ; `422` — не передан файл / неподдерживаемый тип / невалидный
+`entityType`.
+
+> `entityId` в ответе — строка (совместимо с `counterpartyId` в других разделах).
+
+### GET `/attachments/{id}` — скачать файл
+
+Возвращает бинарное содержимое с заголовками `Content-Type` (MIME файла),
+`Content-Length` и `Content-Disposition: attachment; filename="<fileName>"`.
+Ответ **не** обёрнут в JSON.
+
+**Ошибки:** `404` — вложение не найдено или файл отсутствует в хранилище.
+
+### DELETE `/attachments/{id}` — удалить вложение
+
+Удаляет запись и файл с диска. Возвращает `200` с `{ "deleted": true }`.
+
+**Ошибки:** `404` — вложение не найдено.
+
+### 19.1. Печатные формы (PDF)
+
+Генерация выполняется на сервере (Dompdf + HTML-шаблоны
+`resources/templates/pdf/`). Ответ — PDF с `Content-Disposition: attachment`;
+скачивание в браузере выполняется через fetch с заголовком авторизации
+(обычная ссылка `<a href>` вернёт 401).
+
+| Эндпоинт | Документ | Имя файла | Права |
+|----------|----------|-----------|-------|
+| `GET /contracts/{id}/pdf` | Договор | `contract_<number>.pdf` | admin, manager; accountant — `contract/view` |
+| `GET /invoices/{id}/pdf` | Счёт на оплату | `invoice_<number>.pdf` | admin, manager; accountant — `invoice/view` |
+| `GET /invoices/{id}/act/pdf` | Акт выполненных работ (по счёту) | `act_<number>.pdf` | admin, manager; accountant — `invoice/act-pdf` |
+| `GET /vat-invoices/{id}/pdf` | Счёт-фактура (УФД/УПД) | `vat_invoice_<number>.pdf` | admin, accountant |
+
+**Ошибки:** `404` — документ не найден; `403` — нет права на просмотр документа.
+
+---
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -2382,4 +2489,8 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 | прочие `bank/*` (подключения, синхронизация) | ✓ | — | — |
 | `settings/*` | ✓ | — | — |
 | `user/*` (CRUD пользователей: `GET/POST /users`, `GET/PATCH/DELETE /users/{id}`) | ✓ | — | — |
+| `attachment/index` (список), `attachment/view` (скачивание) | ✓ | ✓ | ✓ |
+| `attachment/create` (загрузка), `attachment/delete` | ✓ | — | ✓ |
+| `GET /contracts/{id}/pdf`, `GET /invoices/{id}/pdf`, `GET /invoices/{id}/act/pdf` | ✓ | ✓ | ✓ |
+| `GET /vat-invoices/{id}/pdf` | ✓ | ✓ | — |
 | `rbac/*` | ✓ | — | — |
