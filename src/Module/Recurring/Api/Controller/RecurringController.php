@@ -340,6 +340,13 @@ final readonly class RecurringController
         return $this->responseFactory->success();
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/recurring-rules/{id}/run-now',
         summary: 'Создать транзакцию по шаблону правила немедленно',

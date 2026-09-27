@@ -28,6 +28,10 @@ use App\Module\Bank\Console\BankStatementSyncCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencyRatesClearCommand;
+use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
+use App\Module\Job\Console\QueueListenCommand;
+use App\Module\Job\Console\QueuePurgeCommand;
+use App\Module\Job\Console\QueueRunCommand;
 use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
@@ -50,4 +54,8 @@ return [
     'recurring:list' => RecurringListCommand::class,
     'notification:process' => NotificationProcessCommand::class,
     'notification:scan' => NotificationScanCommand::class,
+    'queue:listen' => QueueListenCommand::class,
+    'queue:run' => QueueRunCommand::class,
+    'queue:purge' => QueuePurgeCommand::class,
+    'idempotency:purge' => IdempotencyPurgeCommand::class,
 ];

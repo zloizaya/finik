@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Domain\Service;
 
+use App\Module\Bank\Domain\Exception\BankInvalidPeriodException;
 use DateTimeImmutable;
 
 interface BankStatementSyncServiceInterface
@@ -38,4 +39,12 @@ interface BankStatementSyncServiceInterface
      * @return list<array{connectionId: int, result: BankStatementSyncResult}>
      */
     public function syncAllActive(DateTimeImmutable $from, DateTimeImmutable $to): array;
+
+    /**
+     * Проверка периода синхронизации без её выполнения — нужна при постановке
+     * задачи в очередь, чтобы нелепый период отсекался сразу, а не падал в воркере.
+     *
+     * @throws BankInvalidPeriodException
+     */
+    public function validatePeriod(DateTimeImmutable $from, DateTimeImmutable $to): void;
 }

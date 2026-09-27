@@ -6,6 +6,39 @@
 ## [Unreleased]
 
 ### Добавлено
+- Модуль `Categorization` — правила автокатегоризации импортируемых банковских
+  операций. Условия по полям `description` (синоним `purpose`) и `counterpartyInn`
+  с операторами `contains`, `equals`, `startsWith`, `regex`; сравнение
+  регистронезависимое, UTF-8. Правила сортируются по `priority`/`id`, тип
+  категории должен совпадать с типом операции. API: `GET/POST /categorization-rules`,
+  `GET/PATCH/DELETE /categorization-rules/{id}`, dry-run `POST /categorization-rules/test`
+  (без сохранения). Категория подставляется в `BankStatementSyncService` при импорте
+  выписки. Миграция `0_default_create_categorization_rules`.
+  Права: `categorization-rule/*` — admin и manager.
+- Модуль `Job` — собственная фоновая очередь задач на Cycle ORM (таблица `jobs`,
+  без внешних зависимостей: `yiisoft/queue` отклонён из-за отсутствия стабильного
+  API). Типы задач: `bank:statement:sync`, `recurring:run`, `notification:process`,
+  `pdf:generate`, `currency:import-cbr`, `invoice:overdue-detection`. Статусы
+  `pending`/`running`/`done`/`failed`, атомарное резервирование через
+  `SELECT ... FOR UPDATE` в транзакции, повторы с экспоненциальной задержкой
+  (1, 2, 4, 8 … минут, максимум час) до `maxAttempts` (по умолчанию 3).
+  API (только admin): `GET /jobs`, `GET /jobs/{id}` с фильтрами `type`/`status`
+  (список через запятую). Консоль: `queue:listen` (`--limit`, `--type`, `--sleep`,
+  `--watch`), `queue:run <id>`, `queue:purge [--older-than=30]`.
+  Миграция `0_default_create_jobs`.
+- Асинхронный режим синхронизации выписки: `POST /bank/statements/sync` с
+  опциональным `"async": true` ставит задачу `bank:statement:sync` и отвечает `202`
+  с описанием задачи; по умолчанию поведение не изменилось (синхронно).
+- Модуль `Idempotency` — защита повторных POST-запросов по заголовку
+  `Idempotency-Key`. Поддержан на `POST /transactions`,
+  `POST /transactions/transfer`, `POST /invoices`, `POST /invoices/{id}/payments`,
+  `POST /bank/statements/sync` (в т.ч. `"async": true` — повтор возвращает ту же
+  задачу, а не ставит вторую) и `POST /recurring-rules/{id}/run-now`. Повтор с тем
+  же ключом и телом возвращает сохранённый ответ с заголовком
+  `Idempotency-Replayed: true` и не выполняет операцию второй раз; тот же ключ с
+  другим телом — `409`; параллельный повтор — `409`; ответы с кодом ≥ 400 и
+  внутренние ошибки освобождают ключ. Срок жизни ключа — 24 часа, очистка —
+  `idempotency:purge`. Миграция `0_default_create_idempotency_keys`.
 - Файлы open-source-ready: `SECURITY.md`, `CHANGELOG.md`.
 - Тесты бюджета больше не зависят от id категорий из сидов: категории
   создаются и подчищаются через API (`tests/Api/BudgetCest.php`).
@@ -185,6 +218,19 @@
   навбаре, пункт «Правила уведомлений» в меню шестерёнки (admin).
 
 ### Изменено
+- `POST /bank/statements/sync` с `"async": true`: существование подключения и
+  корректность периода проверяются **до** постановки задачи в очередь
+  (`404` / `422`) — ранее задача принималась и падала в воркере на каждой
+  попытке. Для этого `BankStatementSyncServiceInterface` получил
+  публичный `validatePeriod()`.
+- Тесты модулей `Categorization` (`tests/Api/CategorizationCest.php`, 10) и
+  очереди задач (`tests/Api/JobCest.php`, 11) — написаны; прогон отложен
+  (общая БД, долгий прогон сьюта).
+- Документация: `API.md` §21 «Categorization» приведён в соответствие с
+  реализацией (одно условие `condition` объектом вместо массива `conditions`,
+  поля `priority`/`categoryType`, `type` в dry-run опционален, промах — это
+  `{"matched": false}` без прочих полей); Postman-коллекция — тела запросов
+  Categorization (create/update/dry-run) приведены к реальному контракту.
 - Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
   вложенные списочные эндпоинты) и `HealthCest.php` (3) — написаны, не
   прогонялись; 7 существующих Cest приведены к новому контракту пагинации.

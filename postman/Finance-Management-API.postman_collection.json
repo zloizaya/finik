@@ -80,6 +80,26 @@
             "key": "notificationId",
             "value": "",
             "type": "string"
+        },
+        {
+            "key": "jobId",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "categorizationRuleId",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "bankConnectionId",
+            "value": "",
+            "type": "string"
+        },
+        {
+            "key": "idempotencyKey",
+            "value": "idem-demo-0001",
+            "type": "string"
         }
     ],
     "item": [
@@ -947,7 +967,13 @@
                     "name": "Create transaction (income)",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/transactions",
                             "host": [
@@ -975,7 +1001,8 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     },
                     "event": [
                         {
@@ -994,7 +1021,13 @@
                     "name": "Create transaction (expense)",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/transactions",
                             "host": [
@@ -1022,14 +1055,21 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     }
                 },
                 {
                     "name": "Transfer between wallets",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/transactions/transfer",
                             "host": [
@@ -1058,7 +1098,8 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     }
                 },
                 {
@@ -2302,6 +2343,11 @@
                                 "key": "Authorization",
                                 "value": "Bearer {{token}}",
                                 "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
                             }
                         ],
                         "url": {
@@ -2323,9 +2369,63 @@
                                     "language": "json"
                                 }
                             }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
+                    },
+                    "description": "POST /bank/statements/sync (синхронно, по умолчанию) — только admin."
+                },
+                {
+                    "name": "Statements: синхронизация выписки (async -> 202 + jobId)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/bank/statements/sync",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "bank",
+                                "statements",
+                                "sync"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"connectionId\": {{bankConnectionId}},\n  \"from\": \"2026-09-01\",\n  \"to\": \"2026-09-30\",\n  \"async\": true\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "POST /bank/statements/sync с \"async\": true — задача ставится в фоновую очередь (POST /bank/statements/sync), ответ 202 с описанием задачи. Выполняет queue:listen. Только admin. Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
                         }
                     },
-                    "description": "POST /bank/statements/sync — только admin."
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 202\", () => pm.response.to.have.status(202));\nconst body = pm.response.json();\nif (body && body.data && body.data.id) {\n    pm.collectionVariables.set(\"jobId\", body.data.id);\n}\n"
+                            }
+                        }
+                    ]
                 },
                 {
                     "name": "Correspondents: синхронизация контрагентов",
@@ -3264,7 +3364,13 @@
                     "name": "Run now",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/recurring-rules/{{recurringRuleId}}/run-now",
                             "host": [
@@ -3294,7 +3400,8 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     }
                 },
                 {
@@ -3446,7 +3553,13 @@
                     "name": "Create invoice (receivable)",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/invoices",
                             "host": [
@@ -3474,7 +3587,8 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     },
                     "event": [
                         {
@@ -3577,14 +3691,21 @@
                                     "type": "string"
                                 }
                             ]
-                        }
+                        },
+                        "description": ""
                     }
                 },
                 {
                     "name": "Add payment",
                     "request": {
                         "method": "POST",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/invoices/{{invoiceId}}/payments",
                             "host": [
@@ -3614,7 +3735,8 @@
                                     "language": "json"
                                 }
                             }
-                        }
+                        },
+                        "description": "Ключ идемпотентности — переменная коллекции `idempotencyKey` (тест ниже обновляет её на новый ключ после успешного ответа). Повторите запрос вручную: ответ вернётся тот же, но с `Idempotency-Replayed: true`, а операция не создастся второй раз."
                     }
                 },
                 {
@@ -3698,7 +3820,8 @@
                                     "type": "string"
                                 }
                             ]
-                        }
+                        },
+                        "description": ""
                     }
                 },
                 {
@@ -5124,6 +5247,705 @@
                             "script": {
                                 "type": "text/javascript",
                                 "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Job Queue",
+            "item": [
+                {
+                    "name": "Jobs: список задач",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/jobs?page=1&perPage=50",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "jobs"
+                            ],
+                            "query": [
+                                {
+                                    "key": "type",
+                                    "value": ""
+                                },
+                                {
+                                    "key": "status",
+                                    "value": "pending,running,done,failed"
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "perPage",
+                                    "value": "50"
+                                }
+                            ]
+                        },
+                        "description": "Фильтры: type и status (можно перечислить через запятую). Только admin.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Job: задача по id",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/jobs/{{jobId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "jobs",
+                                "{{jobId}}"
+                            ]
+                        },
+                        "description": "404, если задачи нет. Только admin.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Categorization",
+            "item": [
+                {
+                    "name": "Rules: список правил",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules?page=1&perPage=50",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules"
+                            ],
+                            "query": [
+                                {
+                                    "key": "isActive",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "perPage",
+                                    "value": "50"
+                                }
+                            ]
+                        },
+                        "description": "Фильтры: isActive, categoryId, counterpartyId. admin, manager.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Rule: правило по id",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules/{{categorizationRuleId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules",
+                                "{{categorizationRuleId}}"
+                            ]
+                        },
+                        "description": "admin, manager.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Rule: создать правило",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"priority\": 10,\n  \"condition\": { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренд\" },\n  \"categoryId\": {{categoryId}},\n  \"isActive\": true\n}\n",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Условия по полям description/purpose/counterpartyInn, операторы contains|equals|startsWith|regex. admin, manager.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 201\", () => pm.response.to.have.status(201));\nconst body = pm.response.json();\nif (body && body.data && body.data.id) {\n    pm.collectionVariables.set(\"categorizationRuleId\", body.data.id);\n}\n"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Rule: изменить правило",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules/{{categorizationRuleId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules",
+                                "{{categorizationRuleId}}"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"priority\": 20,\n  \"condition\": { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренда\" },\n  \"isActive\": false\n}\n",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Хотя бы одно поле; conditions заменяются целиком.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Rules: dry-run подбор категории (без сохранения)",
+                    "request": {
+                        "method": "POST",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules/test",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules",
+                                "test"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"description\": \"Оплата аренды офиса за сентябрь\",\n  \"counterpartyInn\": \"7707083893\",\n  \"type\": \"expense\"\n}\n",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "type обязателен (income|expense); возвращает matched и найденную категорию.",
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Rule: удалить правило",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/categorization-rules/{{categorizationRuleId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "categorization-rules",
+                                "{{categorizationRuleId}}"
+                            ]
+                        },
+                        "description": null,
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        }
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "Idempotency",
+            "description": "Заголовок `Idempotency-Key` защищает создающие POST-запросы от повторного выполнения. Повтор с тем же ключом и тем же телом возвращает сохранённый ответ с `Idempotency-Replayed: true` и НЕ выполняет операцию второй раз; тот же ключ с другим телом — 409; ответ с кодом >= 400 освобождает ключ; ключ живёт 24 часа. Поддержано на: POST /transactions, POST /transactions/transfer, POST /invoices, POST /invoices/{id}/payments, POST /bank/statements/sync (в т.ч. async), POST /recurring-rules/{id}/run-now. Подробно — API.md, раздел 23.",
+            "item": [
+                {
+                    "name": "Key: создать операцию (ключ из переменной коллекции)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 150000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Первый запрос с ключом: выполняется, в ответе `Idempotency-Replayed: false`. Тест ниже сохраняет ключ в переменную `idempotencyKey` для повторов."
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 201\", () => pm.response.to.have.status(201));\nconst replayed = pm.response.headers.get(\"Idempotency-Replayed\");\npm.test(\"Не повтор (replayed=false)\", () => pm.expect(replayed).to.eql(\"false\"));\npm.collectionVariables.set(\"transactionId\", pm.response.json().data.id);\nif (replayed !== \"true\") {\n    pm.collectionVariables.set(\"idempotencyKey\", \"idem-\" + Date.now());\n}"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Key: тот же ключ и то же тело -> replay",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 150000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Запустите после предыдущего запроса, не меняя `idempotencyKey`: ответ совпадёт байт-в-байт, в заголовке `Idempotency-Replayed: true`, а в базе будет одна операция."
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 201\", () => pm.response.to.have.status(201));\npm.test(\"Повтор отдан из сохранённого ответа\", () => pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.eql(\"true\"));\npm.test(\"Тот же id операции\", () => pm.expect(String(pm.response.json().data.id)).to.eql(String(pm.collectionVariables.get(\"transactionId\"))));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Key: тот же ключ, другое тело -> 409",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{idempotencyKey}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 160000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "409 Idempotency key has already been used with a different request body."
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 409\", () => pm.response.to.have.status(409));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Key: слишком короткий -> 422",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "short",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 150000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Ключ короче 8 символов: 422, в error_data — idempotencyKey."
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Key: недопустимые символы -> 422",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            },
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "ключ с пробелом",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 150000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Допустимы только A-Z, a-z, 0-9 и символы . _ : -"
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Без ключа: два одинаковых запроса -> две операции",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/transactions",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "transactions"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"type\": \"income\",\n  \"walletId\": \"{{walletId}}\",\n  \"amount\": 150000,\n  \"date\": \"2026-09-19\",\n  \"description\": \"Идемпотентность\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Без заголовка идемпотентности нет: повтор выполняется как обычный запрос."
+                    },
+                    "auth": {
+                        "type": "bearer",
+                        "bearer": [
+                            {
+                                "key": "token",
+                                "value": "{{token}}",
+                                "type": "string"
+                            }
+                        ]
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": "pm.test(\"Status 201\", () => pm.response.to.have.status(201));\npm.test(\"Без заголовка replay\", () => pm.expect(pm.response.headers.get(\"Idempotency-Replayed\")).to.be.null);"
                             }
                         }
                     ]

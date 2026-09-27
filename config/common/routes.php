@@ -29,7 +29,9 @@ use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
 use App\Module\Bank\Api\Controller\BankStatementController;
+use App\Module\Idempotency\Api\Middleware\IdempotencyMiddleware;
 use App\Module\Budget\Api\Controller\BudgetController;
+use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -38,6 +40,7 @@ use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
+use App\Module\Job\Api\Controller\JobController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
@@ -185,9 +188,11 @@ return [
         ->action([TransactionController::class, 'view'])
         ->name('transaction/view'),
     Route::post('/transactions')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TransactionController::class, 'create'])
         ->name('transaction/create'),
     Route::post('/transactions/transfer')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TransactionController::class, 'transfer'])
         ->name('transaction/transfer'),
     Route::patch('/transactions/{id}')
@@ -345,6 +350,7 @@ return [
         ->action([BankConnectionController::class, 'test'])
         ->name('bank/connections/test'),
     Route::post('/bank/statements/sync')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BankStatementController::class, 'sync'])
         ->name('bank/statements/sync'),
     Route::post('/bank/correspondents/sync')
@@ -415,6 +421,7 @@ return [
         ->action([InvoiceController::class, 'index'])
         ->name('invoice/index'),
     Route::post('/invoices')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'create'])
         ->name('invoice/create'),
     Route::get('/invoices/{id}')
@@ -436,6 +443,7 @@ return [
         ->action([InvoiceController::class, 'cancel'])
         ->name('invoice/cancel'),
     Route::post('/invoices/{id}/payments')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'payments'])
         ->name('invoice/payments'),
     Route::get('/invoices/{id}/payments')
@@ -521,6 +529,7 @@ return [
         ->action([RecurringController::class, 'delete'])
         ->name('recurring-rule/delete'),
     Route::post('/recurring-rules/{id}/run-now')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RecurringController::class, 'runNow'])
         ->name('recurring-rule/run-now'),
     Route::post('/recurring-rules/{id}/toggle')
@@ -564,6 +573,32 @@ return [
     Route::delete('/notification-rules/{id}')
         ->action([NotificationRuleController::class, 'delete'])
         ->name('notification-rule/delete'),
+
+    Route::get('/categorization-rules')
+        ->action([CategorizationRuleController::class, 'index'])
+        ->name('categorization-rule/index'),
+    Route::post('/categorization-rules')
+        ->action([CategorizationRuleController::class, 'create'])
+        ->name('categorization-rule/create'),
+    Route::post('/categorization-rules/test')
+        ->action([CategorizationRuleController::class, 'test'])
+        ->name('categorization-rule/test'),
+    Route::get('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'view'])
+        ->name('categorization-rule/view'),
+    Route::patch('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'update'])
+        ->name('categorization-rule/update'),
+    Route::delete('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'delete'])
+        ->name('categorization-rule/delete'),
+
+    Route::get('/jobs')
+        ->action([JobController::class, 'index'])
+        ->name('job/index'),
+    Route::get('/jobs/{id}')
+        ->action([JobController::class, 'view'])
+        ->name('job/view'),
 
     Group::create(
         '/swagger',

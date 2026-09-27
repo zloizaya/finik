@@ -39,6 +39,10 @@ use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetPlanRepository;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetRepository;
+use App\Module\Categorization\Application\Service\CategorizationService;
+use App\Module\Categorization\Domain\Repository\CategorizationRuleRepositoryInterface;
+use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Infrastructure\Repository\CycleCategorizationRuleRepository;
 use App\Module\Category\Application\Service\CategoryService;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
@@ -193,6 +197,8 @@ return [
     InvoiceServiceInterface::class => InvoiceService::class,
     ScheduledPaymentRepositoryInterface::class => CycleScheduledPaymentRepository::class,
     ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
+    CategorizationRuleRepositoryInterface::class => CycleCategorizationRuleRepository::class,
+    CategorizationServiceInterface::class => CategorizationService::class,
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     PdfGeneratorInterface::class => static function (): PdfGeneratorInterface {

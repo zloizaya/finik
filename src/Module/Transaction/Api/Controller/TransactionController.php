@@ -228,6 +228,13 @@ $forbidden = $this->ensureWalletAllowed(
         return $this->responseFactory->success($transaction, $this->transactionPresenter);
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/transactions',
         summary: 'Создать операцию (доход/расход)',
@@ -343,6 +350,13 @@ $forbidden = $this->ensureWalletAllowed(
             ->withStatus(Status::CREATED);
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/transactions/transfer',
         summary: 'Перевод между кошельками',

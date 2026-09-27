@@ -152,6 +152,27 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make yii bank:correspondent:sync <connectionId>` | Синхронизация контрагентов подключения |
 | `make yii notification:process [--limit=100]` | Доставить накопившиеся уведомления (статус `pending`) по каналам |
 | `make yii notification:scan [--as-of=YYYY-MM-DD] [--contract-days=30] [--skip-balances]` | Породить события «договор скоро истекает» и «остаток кошелька ниже порога» (запускать по cron ежедневно) |
+| `make yii queue:listen [--limit=50] [--type=<типы через запятую>] [--sleep=5] [--watch]` | Обработать задачи фоновой очереди (см. [Job Queue](API.md#22-job-queue--фоновая-очередь-задач)) |
+| `make yii queue:run <id>` | Выполнить конкретную задачу очереди |
+| `make yii queue:purge [--older-than=30]` | Удалить завершённые задачи очереди старше N дней |
+| `make yii idempotency:purge` | Удалить истёкшие ключи идемпотентности (см. [Idempotency](API.md#23-idempotency--защита-от-повторных-запросов)) |
+
+Воркер очереди в продакшене запускается постоянно (systemd/supervisor):
+
+```
+make yii queue:listen --watch --sleep 5
+```
+
+Очередь хранится в собственной таблице `jobs` (модуль `src/Module/Job`, без внешних
+зависимостей): типы задач — `bank:statement:sync`, `recurring:run`,
+`notification:process`, `pdf:generate`, `currency:import-cbr`,
+`invoice:overdue-detection`. Синхронизация выписки может быть поставлена в очередь
+через API: `POST /bank/statements/sync` с `"async": true`.
+
+Повторные POST-запросы защищены заголовком `Idempotency-Key` (модуль
+`src/Module/Idempotency`): повтор с тем же ключом и телом возвращает сохранённый
+ответ с `Idempotency-Replayed: true` и не выполняет операцию второй раз; тот же
+ключ с другим телом — `409`. Ключ живёт 24 часа, очистка — `idempotency:purge`.
 
 ## Структура проекта
 
@@ -171,6 +192,9 @@ src/                        # бэкенд (PHP)
 │   ├── Vat/                # Расчёт НДС, счета-фактуры, книга покупок/продаж
 │   ├── Attachment/         # Вложения к операциям, счетам, договорам, контрагентам
 │   ├── Pdf/                # Генерация печатных форм (Dompdf)
+│   ├── Job/                # Фоновая очередь задач (таблица jobs, воркер queue:listen)
+│   ├── Categorization/     # Правила автокатегоризации импортируемых операций
+│   ├── Idempotency/        # Идемпотентность POST-запросов (заголовок Idempotency-Key)
 │   └── Rbac/               # Роли и права
 ├── Api/                    # Общие презентеры, фабрика ответов
 ├── Console/                # Консольные команды
