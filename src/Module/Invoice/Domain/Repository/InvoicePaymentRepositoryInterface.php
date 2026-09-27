@@ -34,6 +34,13 @@ interface InvoicePaymentRepositoryInterface
     public function findByInvoice(int $invoiceId): array;
 
     /**
+     * Платежи, созданные операцией (нужно при удалении операции).
+     *
+     * @return list<InvoicePayment>
+     */
+    public function findByTransaction(int $transactionId): array;
+
+    /**
      * @return list<int>
      */
     public function findTransactionIdsByInvoice(int $invoiceId): array;

@@ -40,8 +40,10 @@ use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Domain\Money\Money;
+use App\Shared\Event\BusinessEvent;
 use DateTimeImmutable;
 use InvalidArgumentException;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 use function sprintf;
@@ -53,6 +55,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         private readonly TransactionRepositoryInterface $transactions,
         private readonly WalletRepositoryInterface $wallets,
         private readonly CategoryRepositoryInterface $categories,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -319,6 +322,28 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $payment->markOverdue();
             $this->scheduledPayments->save($payment);
             $count++;
+
+            // Событие только при переходе в overdue (planned/partially_paid),
+            // иначе повторный прог cron рассылал бы одно и то же уведомление.
+            if ($status !== ScheduledPaymentStatus::OVERDUE->value) {
+                $this->eventDispatcher->dispatch(new BusinessEvent(
+                    'scheduled.due',
+                    [
+                        'paymentId' => $payment->getId(),
+                        'description' => $payment->getDescription(),
+                        'direction' => $payment->getDirection(),
+                        'amount' => $payment->getAmount(),
+                        'outstanding' => $payment->getOutstanding(),
+                        'currency' => $payment->getCurrency(),
+                        'dueAt' => $payment->getDueDate()->format('Y-m-d'),
+                        'walletId' => $payment->getWalletId(),
+                        'counterpartyId' => $payment->getCounterpartyId(),
+                        'invoiceId' => $payment->getInvoiceId(),
+                        'overdue' => '1',
+                    ],
+                    'payment:' . (string) $payment->getId(),
+                ));
+            }
         }
 
         return $count;

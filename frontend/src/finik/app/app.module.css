@@ -41,6 +41,27 @@
   min-width: 0;
 }
 
+.bellWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--g-color-base-danger);
+  color: var(--g-color-text-brand-contrast);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
 .profileName {
   display: inline-block;
   max-width: 240px;
@@ -102,7 +123,28 @@
     gap: var(--g-spacing-1);
   }
 
-  .profileName {
+  .bellWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--g-color-base-danger);
+  color: var(--g-color-text-brand-contrast);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.profileName {
     display: none;
   }
 

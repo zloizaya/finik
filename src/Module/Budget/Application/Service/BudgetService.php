@@ -41,7 +41,9 @@ use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
+use App\Shared\Event\BusinessEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 final class BudgetService implements BudgetServiceInterface
 {
@@ -53,6 +55,7 @@ final class BudgetService implements BudgetServiceInterface
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -171,12 +174,32 @@ final class BudgetService implements BudgetServiceInterface
 
         $limit = $budget->getLimit();
 
-        return new BudgetUsage(
+        $usage = new BudgetUsage(
             $spent,
             $limit,
             $limit > 0 ? (int) round($spent / $limit * 100) : 0,
             $budget->getThresholdPercent(),
         );
+
+        // Событие публикуется из read-path (`GET /budgets/{id}/usage`), поэтому
+        // повторы гасит троттлинг в NotificationService (ключ по id бюджета).
+        if ($usage->isThresholdExceeded()) {
+            $this->eventDispatcher->dispatch(new BusinessEvent(
+                'budget.threshold',
+                [
+                    'budgetId' => $budget->getId(),
+                    'budgetName' => $budget->getCategory()?->getName(),
+                    'categoryId' => $budget->getCategory()?->getId(),
+                    'percent' => $usage->getPercent(),
+                    'thresholdPercent' => $usage->getThresholdPercent(),
+                    'limit' => $usage->getLimit(),
+                    'spent' => $usage->getSpent(),
+                ],
+                'budget:' . (string) $budget->getId(),
+            ));
+        }
+
+        return $usage;
     }
 
     public function delete(int $id): void

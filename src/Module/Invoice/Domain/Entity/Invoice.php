@@ -246,6 +246,27 @@ class Invoice
         }
     }
 
+    /**
+     * Откат платежа: операция, оплатившая счёт, удалена — счёт должен
+     * вернуться в неоплаченное состояние, иначе он навсегда остался бы
+     * оплаченным (а счёт с платежами удалить нельзя).
+     */
+    public function reversePayment(int $paymentAmount): void
+    {
+        $this->paidAmount = max(0, $this->paidAmount - $paymentAmount);
+
+        if ($this->paidAmount >= $this->amount) {
+            $this->status = InvoiceStatus::PAID->value;
+        } elseif ($this->paidAmount > 0) {
+            $this->status = InvoiceStatus::PARTIALLY_PAID->value;
+        } elseif (
+            $this->status === InvoiceStatus::PAID->value
+            || $this->status === InvoiceStatus::PARTIALLY_PAID->value
+        ) {
+            $this->status = InvoiceStatus::SENT->value;
+        }
+    }
+
     public function getOutstanding(): int
     {
         return $this->amount - $this->paidAmount;

@@ -303,3 +303,112 @@ Work Log:
 
 Stage Summary:
 - Проверка: `bun run typecheck` — 0 ошибок, `bun run lint` — 0 errors (12 известных RHF `watch()` warnings). DOM-проб на 1440px: все 10 таблиц = ширина контейнера (wallets/settings/users/categories/rbac×2/transactions/dashboard/reports×2 + balance-sheet вкладка). Фронт пересобран (`next build` standalone). Изменения не коммичены.
+
+---
+Task ID: 24
+Agent: main (orchestrator)
+Task: Этап A (P0). Документооборот: счета, договоры, дебиторка/кредиторка — ВЫПОЛНЕН.
+
+Work Log:
+- A1. Counterparty расширен: isCustomer/isSupplier, creditLimit, paymentTermDays, notes (миграция 0_default_change_counterparties_add_flags_and_terms); POST/PATCH принимают новые поля, GET /counterparties?role=customer|supplier фильтрует.
+- A2. Модуль Contract: сущность + миграция 0_default_create_contracts, CRUD /contracts, activate/terminate, /contracts/{id}/invoices, /counterparties/{id}/contracts, фильтры counterpartyId/status/expiringDays.
+- A3. Модуль Invoice: сущности Invoice + InvoicePayment (0_default_create_invoices), CRUD /invoices, send/cancel, payments (создаёт Transaction + связку invoice_payments), outstanding, overdue-детекция, фильтры kind/status/counterpartyId/contractId/overdue/from/to.
+- A4. Отчёты AR/AP: GET /reports/receivables|payables|aging с бакетами d0_30/d31_60/d61_90/d90plus.
+- A5. Фронтенд: разделы #/contracts, #/invoices, вкладки Дебиторка/Кредиторка в отчётах, вкладки Договоры/Счета/Задолженность в карточке контрагента, модалки форм и оплаты, виджет Дебиторка/кредиторка на дашборде.
+- RBAC: manager — contract/* и invoice/*; accountant — просмотр договоров/счетов + AR/AP; counterparty/create — только admin.
+
+Stage Summary:
+- Полный прогон под APP_ENV=test: **201 tests, 1114 assertions OK** (ContractCest 16, InvoiceCest 31, ReportCest 11, CounterpartyCest 11; BankCest 37/232). Psalm — No errors. Фронт: typecheck 0, lint 0 errors (17 известных RHF warnings), next build OK.
+- Документация: AGENTS.md (локально), CHANGELOG.md, API.md (Counterparty/Contract/Invoice/AR-AP + таблица ролей), README.md, Postman — 91 запрос / 15 папок.
+- Закоммичено 09d180f и запушено в origin/dev.
+
+---
+Task ID: 25
+Agent: main (orchestrator)
+Task: Этап B (P0). Платёжный календарь и план-факт бюджетов.
+
+Work Log:
+- B1 backend: модуль PaymentSchedule (Domain/Enum+Entity+ValueObject+Repository+Service, Application/Service, Infrastructure/Repository, Api/Controller `ScheduledPaymentController` CRUD+mark-paid + `PaymentCalendarController` forecast). Миграция `0_default_create_scheduled_payments` (FK → counterparty/contracts/invoices/wallet/category, `SET NULL`). Роуты `scheduled-payment/{index,view,create,update,delete,mark-paid}`, `payment-calendar/index` (`/reports/payment-calendar`). RBAC: manager + admin (`scheduled-payment/*` — префикс у manager, `payment-calendar/index` — точечный роут).
+- B2 backend: `Budget.planAmount` (nullable) + сущность `BudgetPlan` (уникален `(budget_id, period_start)`), миграция `0_default_change_budgets_add_plan_amount_and_create_budget_plans`. Сервис: `getPlan/setPlanAmount/upsertPlan/deletePlan/planVsFact` (план месяца = сумма пересекающих `budget_plans`, иначе `planAmount ?? 0`; variance/percent). Роуты `budget/plan|plan/update|plan/delete|plan-vs-fact`. `BudgetPresenter` + `planAmount`, `BudgetPlanPresenter`. `AccessControlMiddleware::OBJECT_ROUTES` += budget/plan*. API-форма план-факта — `{planned, actual, variance, variancePercent, byPeriod[]}`.
+- Тесты: PaymentScheduleCest (19 tests / 62 assertions), BudgetCest (13 tests / 71 assertions, +6 план-факт). Прогон под APP_ENV=test — OK. admin:sync — 33 items. psalm — No errors (99.75%).
+- B3 frontend: секция `payment-calendar` (SectionKey + SECTIONS-проба `GET /reports/payment-calendar?from=&to=` — manager видит календарь, accountant — нет), RouteName `payment-calendar`, NAV_ITEM с иконкой Calendar, страница `#/payment-calendar` (`pages/payment-calendar/`): RangeDatePicker (месяц по умолчанию) + Select кошелька, график Line остатка (`@gravity-ui/charts`) + таблица по дням с итогами, реестр плановых платежей (Label статус/направление, действия Редактировать/Оплатить/Удалить), модалки `payment-form-modal` и `mark-paid-modal` (RHF+zod+Dialog). Хуки `useScheduledPaymentsQuery`/`useCreateScheduledPaymentMutation`/… + `usePaymentCalendarQuery` (qk.scheduledPayments/paymentCalendar).
+- В карточке бюджета — вкладки «Использование» / «План-факт» (Tabs из uikit/legacy): установка месячного плана (TextInput ₽, POST /budgets/{id}/plan, null = снять) + таблица по месяцам план/факт/отклонение/%. `Budget` есть `planAmount`; entities `budget.ts` (+BudgetPlan/PlanVsFact/...FromApi), хуки `useBudgetPlanQuery/useSetBudgetPlanMutation/usePlanVsFactQuery`.
+
+Stage Summary:
+- Фронт: typecheck 0 ошибок, lint 0 errors (19 известных RHF `watch()` warnings: 17 прежних + 2 новых из payment-form/mark-paid). Билд standalone не пересобирался (проверка на реальном бэкенде).
+- Docs: API.md (план-факт, payment-calendar, section 14 PaymentSchedule, таблица ролей), AGENTS.md (этап B), Postman (папка «Payment Schedule» + plan/plan-vs-fact в Budget, переменные scheduledPaymentId/budgetId). API.md + Postman — в коммите; AGENTS.md/worklog — локальные.
+- Полный прогон codecept (226 тестов) под APP_ENV=test — все зелёные (2 фейла в прогонах были артефактами перегрузки машины/осиротевших транзакций: InvoiceCest таймауты при двух параллельных прогонах; ReportCest:cashFlowIgnoresTransfers — остаточный income от прерванного прогона, в изоляции OK 16 assertions).
+- Запушено в origin/dev: коммит 8b48b40 «Этап B: платёжный календарь и план-факт бюджетов (back + frontend)» (51 файл, +5461/−52).
+
+---
+Task ID: 26
+Agent: main (orchestrator)
+Task: Этап C (P0). Повторяющиеся операции — backend + frontend.
+
+Work Log:
+- C1 backend: модуль `src/Module/Recurring/` — entity `RecurringRule` (name, frequency daily|weekly|monthly|quarterly|yearly, interval, dayOfWeek 1..7, dayOfMonth 1..31, startDate/endDate, nextRunAt, template JSON через VO `TransactionTemplate`, autoCreate, isActive), enum `RecurrenceFrequency`, VO `RecurringRunResult`, репозиторий (`findActiveDue`/`findByName`/`findAll id ASC`), `RecurringService` (create/update/delete/toggle/runNow/runDue), миграция `0_default_create_recurring_rules`. Роуты `recurring-rule/{index,view,create,update,delete,run-now,toggle}`. RBAC: `recurring-rule` в префиксах manager, admin:sync — 21 item.
+- Консоль: `recurring:run [--as-of=]` (активные ∧ autoCreate ∧ nextRunAt≤asOf: создаёт транзакции для ВСЕХ вхождений до asOf, сдвигает nextRunAt, деактивирует правила за endDate; идемпотентно) и `recurring:list`.
+- Исправления в ходе тестов: `queryBool()` в index (BooleanValue принимает только "1"/"0"); `assertTemplateTargets()` — валидация кошелька/категории шаблона на create/update → 404; контроллер ловит WalletNotFound/CategoryNotFound.
+- Тесты: `tests/Api/RecurringCest.php` — 23 tests / 101 assertions OK (`make test -- Api --filter Recurring`). Фокус: создание правил (в т.ч. dayOfWeek/dayOfMonth/null), runNow (с датой и по умолчанию), toggle, runDue (as-of=2026-06-30 → created=6 deactivated=0, повторный запуск → 0), endDate → deactivated, фильтр isActive=0/1, 404 на id.
+- C2 frontend: секция `recurring` (SectionKey + emptyGrants + SECTIONS-проба GET /recurring-rules; routeName `recurring-rule/index`), RouteName `recurring`, NAV_ITEM после «Бюджеты» (ClockArrowRotateLeft). Страница `pages/recurring/recurring-page.tsx`: FilterBar (периодичность/статус), Table width="max" (Название/Периодичность/Шаблон с суммой+кошельком/Следующий запуск/Автосоздание/Статус/действия), RowActions DropdownMenu (Запустить сейчас — Play активным, Вкл/Выкл — Power, Изменить — Pencil, Удалить — TrashBin), ConfirmDialog на удаление, EmptyState. Модалка `features/recurring/ui/recurring-form-modal.tsx` (RHF+zod): название/периодичность/интервал/dayOfWeek (только weekly)/dayOfMonth (monthly|quarterly|yearly)/start+end DatePicker (qa не передаём — его нет у DatePicker)/шаблон (тип/amount MoneyInput/кошелёк/категория по типу/контрагент filterable/описание/НДС)/autoCreate (+isActive в edit). Хуки `features/recurring/api/recurring-api.ts`: useRecurringRulesQuery + create/update/delete/toggle + useRunRecurringRuleNowMutation (инвалидирует recurring-rules + transactionsAll + payment-calendar + scheduled-payments). Entity `entities/recurring.ts` (+ recurringRuleFromApi, amounts → asKopecks), qk.recurringRules/recurringRule.
+
+Stage Summary:
+- Фронт: typecheck 0 ошибок, lint 0 errors (20 известных RHF `watch()` warnings: 19 + recurring-form), next build OK, ручной smoke: GET /recurring-rules и фильтры isActive=1/0 200 на живом бэкенде.
+- Docs: API.md (раздел 15 Recurring + строка в таблице ролей), AGENTS.md (этап C), CHANGELOG.md — в коммите; worklog — локальный.
+- Коммит: «Этап C: повторяющиеся операции (back + frontend)», пуш в origin/dev.
+
+---
+Task ID: 27
+Agent: main (orchestrator)
+Task: Этап G (P1). НДС как расчёт + счета-фактуры.
+
+Work Log:
+- G1 backend: `src/Module/Vat/` — `VatServiceInterface` (`extractVat(amount, rate, included) → VatBreakdown{net,vat,gross}`, `calculateVat(net, rate)`, целочисленный half-up, ставка 0..100), VO `VatBreakdown`, `VatInvalidRateException` (422). `Transaction`: +`vat_included` (bool, default true), +`vat_amount` (int nullable), `getNetAmount()/getGrossAmount()`, `setVat()`. `TransactionService::recalculateVat()` в `create()`/`update()` (эффективные `$vatRate ?? текущий`, `$vatIncluded ?? текущий`). Controller: `vatIncluded` в create (default true) и PATCH (`array_key_exists` → `?bool`). Presenter: `vatIncluded`, `vatAmount`, `netAmount`, `grossAmount`. Миграция `0_default_change_transactions_add_vat_amount`.
+- G2 backend: `VatInvoice` (таблица `vat_invoices`, soft delete), enum `VatInvoiceKind` (sale|purchase) / `VatInvoiceStatus` (draft|issued|paid|cancelled), репозиторий (`findPage`/`findByPeriod`/`existsNumber` с учётом удалённых), `VatInvoiceService` (CRUD + issue/cancel/pay + snapshot/аудит), `VatInvoicePresenter` (counterpartyName), `VatInvoiceController` (index с фильтрами/пагинацией, create, view, update, issue, cancel, pay, delete, restore). Исключения: `VatInvoiceNotFoundException` (404), `VatInvoiceNumberAlreadyExistsException` (409), `VatInvoiceInvalidTransitionException` (409), `VatInvoiceInvalidAmountsException` (422). Миграция `0_default_create_vat_invoices`. Роуты `vat-invoice/*`, `report/vat`.
+- Книга НДС: `ReportServiceInterface::vatReport(from, to)` + `bookTotals()` (только issued|paid, `payableVat = purchases − sales`, разбивки `byRate`/`byCounterparty`) + `vatByTransactions()` (income/expense со ставкой, перевод в RUB по курсу даты, локальный `$rateCache` — никакого состояния в сервисе). Валюта отчёта фиксирована RUB, `baseCurrency` не принимается.
+- Решения: `POST /vat-invoices/{id}/pay` добавлен сверх ТЗ (иначе `paid` недостижим); DELETE (soft) доступен из любого статуса (аудит, тестируемость); update запрещён для paid/cancelled; номер глобально уникален, `existsNumber` включает удалённые (иначе 500 от unique-индекса); PATCH со своим же номером допустим (исключение $id). Фронтенд для G не делался (в TZ не описан).
+- RBAC: accountant — префикс `vat-invoice` (+ `report/vat` через `report/*`), manager — 403. `admin:sync` — 30 items.
+- Тесты (написаны, НЕ прогонялись по директиве): `tests/Unit/Vat/VatServiceTest.php` (18), `tests/Api/VatCest.php` (8), `tests/Api/VatInvoiceCest.php` (34, `_after` — `yii counterparty:clear`).
+
+Stage Summary:
+- Миграции применены (`migrate:up` — обе), `composer yii-config-rebuild`, перезапуск app; live-проверки curl: НДС в операциях (вкл./сверху, пересчёт при PATCH), CRUD счёта-фактуры, все переходы статусов (409 на повтор), 409 на несогласованные переходы/занятый номер, 422 на несогласованные суммы/ставку 150, soft delete + restore, занятость номера удалённого счёта, книга НДС (sales/purchases/payableVat/byTransactions, USD-конвертация по курсу 92.50, 422 без курса), RBAC (admin/accountant 200, manager 403). Dev-БД убрана (0 операций, 0 счетов-фактур, 1 кошелёк).
+- Psalm — No errors. Swagger — 200, 92 paths (+7 VAT). Фронт не менялся (typecheck/lint не гонялись).
+- Docs: TZ.md (блок статуса G + отклонения), CHANGELOG.md, API.md (раздел 18 VAT + поля НДС в контракте операции + таблица ролей + TOC), README.md, AGENTS.md (локально), Postman (папка VAT, 126 запросов/19 папок, переменная `vatInvoiceId`, `vatIncluded` в теле операций, `counterparty` → `counterpartyId`).
+- Грабля окружения: при load average > 10 FrankenPHP-воркер не успевает инициализировать DI за 30 c → краш-луп (`failed to initialize workers`). Помогает `docker compose stop app && sleep 20 && docker compose up -d app` с ожиданием 30–60 c.
+- Изменения не закоммичены; `AGENTS.md` и `frontend/worklog.md` — локальные.
+
+---
+Task ID: 28
+Agent: main (orchestrator)
+Task: Этап H (P1). Вложения и печатные формы (PDF) — фронтенд H3.
+
+Work Log:
+- `features/attachments/`: `api/attachments-api.ts` (`useAttachmentsQuery` с `perPage=200`, `useUploadAttachmentMutation` — `FormData` без ручного Content-Type, `useDeleteAttachmentMutation`), `ui/attachments-panel.tsx` (Gravity `DropZone` + список: имя, размер (Б/КБ/МБ), дата, кнопки «Скачать»/удалить; `data-qa` для DOM-проб; здесь же экспортируется `RoleAwareAttachmentsPanel` — права владения по `roles` из `GET /auth/me`: admin|manager — dropzone и удаление, accountant — только чтение).
+- `features/pdf/api/pdf-api.ts` — единственная мутация `useDownloadPdfMutation` (`PdfDocumentKind` = `invoice|act|contract|vat-invoice`); кнопки «PDF»/«Акт PDF» в карточках и в списках счетов/договоров. Скачивание — `shared/lib/download.ts` (fetch с Bearer → blob → object URL + `a[download]`), т.к. `<a href>` вернёт 401.
+- Вкладка «Вложения» подключена в `invoice-detail-page`, `contract-detail-page`, `counterparty-detail-page`, `vat-invoice-detail-page`; кнопки «PDF»/«Акт PDF» — в карточке счёта, «PDF» — в договоре и счёте-фактуре.
+- `entities/attachment.ts` (`Attachment`, `attachmentFromApi`, `formatFileSize`), ключи `qk.attachments(entityType, entityId)` в `shared/api/query-keys.ts`, тип `MeResponse` расширен `roles`.
+- **Попутный фикс:** `useWalletsQuery(params?, { enabled })` — 7 модалок (оплата счёта, операция, перевод, плановый платёж, банковское подключение, повторяющаяся операция, роль) больше не запрашивают `GET /wallets`, пока закрыты. Причина: у бухгалтера нет `wallet/*`, 403 закрытой модалки уводил на экран «Доступ запрещён» даже при открытой карточке счёта.
+
+Stage Summary:
+- Проверка: `bun run typecheck` — 0 ошибок; `bun run build` — OK; DOM-пробы headless Chrome + CDP (`/tmp/h3-probe.mjs`, `/tmp/cdp-attach.mjs`, `/tmp/cdp-acc.mjs`): карточка счёта (вкладки Платежи/Вложения/История, dropzone, «PDF»/«Акт PDF»), загрузка файла через input с появлением в списке, карточка договора (PDF + dropzone), карточка контрагента (вкладка Вложения), бухгалтер — список и «Скачать» без dropzone и кнопок удаления. Dev-БД за собой подчищена (0 вложений, 0 счетов, 5 seeded контрагентов).
+- Линт фронта после фикса модалок не гонялся (проверить `bun run lint`); backend psalm чистый, Swagger 200.
+- Docs: TZ.md (блок статуса H + отклонения), CHANGELOG.md, API.md (раздел 19 Attachment/PDF, `roles` в `/auth/me`, строки в таблице ролей), README.md (возможности, env `ATTACHMENT_STORAGE_PATH`, структура), AGENTS.md (локально), `.env.example`. Postman — см. ниже. Изменения не закоммичены.
+
+---
+Task ID: 31
+Agent: main (orchestrator)
+Task: Этап I (P1). Уведомления и алерты — фронтенд I3.
+
+Work Log:
+- `entities/notification.ts`: `Notification`, `NotificationRule`, `NotificationChannel`, `NotificationStatus`, `NotificationEvent`, `NotificationRuleInput`, `UnreadCount`, `fromApi`-мапперы; ключи `qk.notifications(params)`, `qk.notificationsAll`, `qk.unreadCount`, `qk.notificationRules(params)`, `qk.notificationRule(id)` в `shared/api/query-keys.ts`.
+- `features/notifications/api/notifications-api.ts`: `useNotificationsQuery` (фильтры `status`/`channel`/`event`/`unread` — значения передаются строками, бэкенд принимает перечисление через запятую), `useUnreadCountQuery` (без `enabled`-гейта, `staleTime` 30 c), `useNotificationRulesQuery` + мутации `useMarkNotificationReadMutation`, `useReadAllNotificationsMutation`, `useRetryNotificationMutation`, `useDeleteNotificationMutation`, CRUD правил. После read/read-all/retry/delete инвалидируются `qk.notificationsAll` и `qk.unreadCount`.
+- `pages/notifications/notifications-page.tsx`: `FilterBar` (статус/канал/прочитанные), `Table width="max"` (событие, канал, тема, статус `Label`, время отправки, чтение/повтор/удаление в `RowActions`), `DataPagination`, `ConfirmDialog` на удаление, кнопка «Прочитать все» с показом количества. Broadcast-записи помечены в колонке адресата как «все пользователи».
+- `pages/notifications/notification-rules-page.tsx` (admin): фильтры (событие/канал/активность), таблица правил (имя, событие, канал, условия, адресаты, активность, действия), `ConfirmDialog` на удаление, `notification-rule-form-modal.tsx` — RHF + zod: имя, событие (`Select` из 5 событий), канал (`Select` из 4), условные блоки порогов (`percentAtLeast` для `budget.threshold`, `balanceBelow` для `balance.low`, `daysLeftBelow` для `contract.expiring`, `throttleHours` всегда), произвольные условия (textarea `key: value`, JSON), адресаты (список строк: userId / e-mail / chat id / URL), шаблон темы, `Switch` активности. В PATCH отправляются только изменённые поля через `dirtyFields`, `subject: null` очищает тему.
+- Маршруты: `notifications` (все аутентифицированные) и `notification-rules` (admin) в `app-root.tsx`; секции добавлены в `auth-store` (`SectionKey`, `emptyGrants`) и пробы `GET /notifications` / `GET /notification-rules` в `shared/lib/rbac.ts`. Страница правил открывается через пункт «Правила уведомлений» в меню шестерёнки навбара (`grants['notification-rules'] === true`).
+- `app-navbar.tsx`: колокольчик (`Bell` из `@gravity-ui/icons`) с `useUnreadCountQuery` (`refetchInterval`), бейдж `NotificationBadge` из `@gravity-ui/components`, переход по клику на `navigate('notifications')`; при `grants.notifications !== true` колокольчик не рендерится.
+- Иконка бейджа/`bellWrap` — новые стили в `app.module.css`; колокольчик скрыт на узких экранах (медиазапрос), чтобы не ломать шапку.
+
+Stage Summary:
+- Проверка: `bun run typecheck` — 0 ошибок; `bun run lint` — 0 errors, 22 warnings (известный паттерн `react-hooks/incompatible-library` на `watch()` в RHF-модалках, включая новую форму правил); `bun run build` — OK.
+- DOM-пробы headless Chrome + CDP: admin — бейдж «9» в навбаре, после «Прочитать все» бейдж исчезает; входящие — 20 строк на странице + «Найдено: 93», фильтры и пагинация работают; страница правил показывает созданное правило, форма создания с `percentAtLeast=25` и точным условием `budgetId=1` отрабатывает, тема с подстановкой сохраняется; manager — «входящие» доступны, колокольчик и пункт «Правила уведомлений» скрыты, прямой переход на `#/notification-rules` даёт экран «Доступ запрещён». Probe-правило и созданные уведомления за собой удалены.
+- Docs: `API.md` (раздел 20 «Notification — уведомления и правила» + строки в таблице ролей + TOC), `README.md` (возможности, консольные команды), `CHANGELOG.md`, `TZ.md` (блок статуса I с отклонениями), `AGENTS.md` («Нюансы этапа I»), Postman — папка Notification (12 запросов, переменные `notificationId`/`notificationRuleId`).

@@ -19,6 +19,7 @@
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
 import type { RecurringRuleFilters } from '@/finik/entities/recurring';
 import type { AuditFilters } from '@/finik/entities/audit';
+import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
 
 /** Параметры постраничной выдачи списочных эндпоинтов (E1). */
 export interface PageParams {
@@ -58,6 +59,13 @@ export const qk = {
 
   recurringRules: (filters: RecurringRuleFilters) => ['recurring-rules', filters] as const,
   recurringRule: (id: number) => ['recurring-rule', id] as const,
+
+  notifications: (filters: NotificationFilters) => ['notifications', filters] as const,
+  notification: (id: number) => ['notification', id] as const,
+  notificationUnread: ['notifications', 'unread-count'] as const,
+  notificationRules: (filters: NotificationRuleFilters) =>
+    ['notification-rules', filters] as const,
+  notificationRule: (id: number) => ['notification-rule', id] as const,
 
   reports: ['report'] as const,
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,

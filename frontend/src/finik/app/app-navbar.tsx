@@ -21,6 +21,9 @@
 import { Button, DropdownMenu } from '@gravity-ui/uikit';
 import {
   Bars,
+  Bell,
+  BellFill,
+  BellSlash,
   Book,
   ChevronsCollapseHorizontal,
   ChevronsExpandHorizontal,
@@ -32,6 +35,7 @@ import {
   Xmark,
 } from '@gravity-ui/icons';
 import { useLogoutMutation, useMeQuery } from '../features/auth/api/auth-api';
+import { useUnreadNotificationsCountQuery } from '../features/notifications/api/notifications-api';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { navigate, type RouteName } from './router';
 import { SWAGGER_URL } from '../shared/config/env';
@@ -39,13 +43,14 @@ import styles from './app.module.css';
 
 /** Menu of the gear button in the top navbar: sections that are NOT in the sidebar. */
 const NAVBAR_SECTIONS: {
-  section: Extract<SectionKey, 'settings' | 'audit' | 'users' | 'rbac'>;
+  section: Extract<SectionKey, 'settings' | 'audit' | 'users' | 'rbac' | 'notification-rules'>;
   target: RouteName;
   text: string;
   icon: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
 }[] = [
   { section: 'settings', target: 'settings', text: 'Настройки', icon: Gear },
   { section: 'audit', target: 'audit', text: 'Аудит', icon: Eye },
+  { section: 'notification-rules', target: 'notification-rules', text: 'Правила уведомлений', icon: Bell },
   { section: 'rbac', target: 'rbac', text: 'Роли (RBAC)', icon: ShieldKeyhole },
   { section: 'users', target: 'users', text: 'Пользователи', icon: Persons },
 ];
@@ -78,8 +83,12 @@ export function AppNavbar({
   onToggleSidebar?: () => void;
 }) {
   const grants = useAuthStore((s) => s.grants);
+  const token = useAuthStore((s) => s.token);
   const meQuery = useMeQuery(true);
   const logout = useLogoutMutation();
+  // the bell is shown to every authenticated user, so the badge is polled while a session is alive
+  const unreadQuery = useUnreadNotificationsCountQuery(token !== null);
+  const unread = unreadQuery.data ?? 0;
 
   // GET /auth/me payload: prefer the full name, fall back to the email.
   const { firstName = null, lastName = null, email = null } = meQuery.data ?? {};
@@ -153,6 +162,29 @@ export function AppNavbar({
         ) : null}
       </div>
       <div className={styles.navbarRight}>
+        <Button
+          view="flat"
+          size="m"
+          title={unread > 0 ? `Уведомления (непрочитанных: ${unread})` : 'Уведомления'}
+          onClick={() => navigate('notifications')}
+          aria-label={
+            unread > 0 ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'
+          }
+          qa="navbar-notifications"
+        >
+          <span className={styles.bellWrap}>
+            {unread > 0 ? (
+              <BellFill width={16} height={16} aria-hidden />
+            ) : (
+              <BellSlash width={16} height={16} aria-hidden />
+            )}
+            {unread > 0 ? (
+              <span className={styles.badge} data-qa="navbar-notifications-badge">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            ) : null}
+          </span>
+        </Button>
         <Button
           view="flat"
           size="m"

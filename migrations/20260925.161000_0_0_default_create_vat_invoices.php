@@ -25,7 +25,7 @@ namespace App\Migration;
 use Cycle\Migrations\Migration;
 
 /**
- * Счета-фактуры (Этап G2): реестр НДС по продажам (`kind = sale`) и покупкам
+ * Счета-фактуры: реестр НДС по продажам (`kind = sale`) и покупкам
  * (`kind = purchase`). Суммы — в минорных единицах (копейках), валюта — рубль.
  * `counterparty_id`/`contract_id`/`invoice_id` — справочные ссылки без
  * Cycle-relation, как и в остальных модулях.

@@ -3,12 +3,21 @@ extensions:
   enabled:
     - Codeception\Extension\RunProcess:
         0: composer serve
-        sleep: 30
+        # Ожидание старта `yii serve`: на нагруженном хосте composer не успевал
+        # поднять встроенный сервер за 30 c — тесты стартовали раньше, чем
+        # порт 8080 принимал соединения (cURL error 7).
+        sleep: 60
 modules:
   enabled:
     - REST:
         url: http://127.0.0.1:8080
         depends: PhpBrowser
+        # На нагруженном хосте единичные POST-запросы (создание операции,
+        # контрагента) укладывались в 30+ секунд — стандартный таймаут Guzzle
+        # давал ложные «ConnectException: cURL error 28».
+        curl:
+            timeout: 120
+            connect_timeout: 30
     - App\Tests\Support\Helper\Auth:
         depends: REST
     - Asserts:

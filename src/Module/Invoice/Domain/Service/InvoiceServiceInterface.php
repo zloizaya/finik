@@ -123,6 +123,15 @@ interface InvoiceServiceInterface
      */
     public function overdueDetection(DateTimeImmutable $asOf): int;
 
+    /**
+     * Отвязать платежи по счёту от удалённой операции: сумма оплаты
+     * возвращается в остаток счёта, статус пересчитывается.
+     *
+     * Вызывается модулем Transaction через событие `transaction.deleted`
+     * (счёт с платежами удалить нельзя, иначе оплата «залипала» бы навсегда).
+     */
+    public function detachPaymentsByTransaction(int $transactionId): void;
+
     /** Мягкое удаление счёта (запрещено при наличии платежей). */
     public function delete(int $id): void;
 

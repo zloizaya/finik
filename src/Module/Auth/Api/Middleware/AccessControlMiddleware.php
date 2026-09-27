@@ -60,6 +60,15 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'auth/me',
         'auth/me/update',
         'auth/token/revoke',
+        // Личный inbox: уведомления фильтруются по userId в самом запросе,
+        // поэтому грант на маршрут не нужен.
+        'notification/index',
+        'notification/view',
+        'notification/read',
+        'notification/read-all',
+        'notification/unread-count',
+        'notification/retry',
+        'notification/delete',
     ];
 
     /**

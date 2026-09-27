@@ -24,6 +24,7 @@ namespace App\Module\Invoice\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -39,7 +40,9 @@ use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 
@@ -52,6 +55,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private InvoicePaymentRepositoryInterface $payments,
         private TransactionServiceInterface $transactions,
         private AuditServiceInterface $auditService,
+        private CounterpartyRepositoryInterface $counterparties,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -352,6 +357,34 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         return $invoice->getOutstanding();
     }
 
+    public function detachPaymentsByTransaction(int $transactionId): void
+    {
+        foreach ($this->payments->findByTransaction($transactionId) as $payment) {
+            $invoice = $this->invoices->findById($payment->getInvoiceId());
+            $this->payments->delete($payment);
+
+            if ($invoice === null) {
+                continue;
+            }
+
+            $paidBefore = $invoice->getPaidAmount();
+            $statusBefore = $invoice->getStatus();
+            $invoice->reversePayment($payment->getAmount());
+            $this->invoices->save($invoice);
+
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                (string) $invoice->getId(),
+                AuditAction::Update,
+                null,
+                [
+                    'paidAmount' => ['from' => $paidBefore, 'to' => $invoice->getPaidAmount()],
+                    'status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()],
+                ],
+            );
+        }
+    }
+
     public function overdueDetection(DateTimeImmutable $asOf): int
     {
         $count = 0;
@@ -373,6 +406,28 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $invoice->markOverdue();
             $this->invoices->save($invoice);
             $count++;
+
+            // Событие только при фактическом переходе в overdue: статус OVERDUE
+            // тоже попадает в выборку, повторно уведомлять о нём не нужно.
+            if ($status !== InvoiceStatus::OVERDUE->value) {
+                $this->eventDispatcher->dispatch(new BusinessEvent(
+                    'invoice.overdue',
+                    [
+                        'invoiceId' => $invoice->getId(),
+                        'invoiceNumber' => $invoice->getNumber(),
+                        'kind' => $invoice->getKind(),
+                        'status' => $invoice->getStatus(),
+                        'dueAt' => $dueAt->format('Y-m-d'),
+                        'outstanding' => $invoice->getOutstanding(),
+                        'amount' => $invoice->getAmount(),
+                        'currency' => $invoice->getCurrency(),
+                        'counterpartyId' => $invoice->getCounterpartyId(),
+                        'counterpartyName' => $this->counterparties
+                            ->findById($invoice->getCounterpartyId())?->getName(),
+                    ],
+                    'invoice:' . (string) $invoice->getId(),
+                ));
+            }
         }
 
         return $count;

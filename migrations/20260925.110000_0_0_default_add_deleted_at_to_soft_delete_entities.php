@@ -25,7 +25,7 @@ namespace App\Migration;
 use Cycle\Migrations\Migration;
 
 /**
- * Soft delete (deleted_at) для 7 управленческих сущностей (Этап D2).
+ * Soft delete (deleted_at) для 7 управленческих сущностей.
  */
 class OrmDefaultAddDeletedAtToSoftDeleteEntities extends Migration
 {

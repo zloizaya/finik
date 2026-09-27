@@ -375,11 +375,14 @@ final readonly class BudgetCest
 
     public function planVariancePercentComputed(ApiTester $I): void
     {
+        // Период 2019 года намеренно «пустой»: сценарий проверяет процент
+        // отклонения при нулевом факте, а общая тестовая БД содержит операции
+        // за текущий месяц (иначе тест зависит от чужих fixtures).
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/budgets', [
             'limit' => 1000000,
-            'periodStart' => '2026-09-01',
-            'periodEnd' => '2026-09-30',
+            'periodStart' => '2019-01-01',
+            'periodEnd' => '2019-01-31',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
@@ -387,7 +390,7 @@ final readonly class BudgetCest
         $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 200000]);
         $I->seeResponseCodeIs(HttpCode::OK);
 
-        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact", ['from' => '2026-09-01', 'to' => '2026-09-30']);
+        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact", ['from' => '2019-01-01', 'to' => '2019-01-31']);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',

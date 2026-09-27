@@ -34,6 +34,8 @@ import { CategoriesPage } from '../pages/categories/categories-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
 import { RecurringPage } from '../pages/recurring/recurring-page';
+import { NotificationsPage } from '../pages/notifications/notifications-page';
+import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
 import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
 import { ReportsPage } from '../pages/reports/reports-page';
 import { ExportPage } from '../pages/export/export-page';
@@ -61,6 +63,8 @@ const ROUTE_SECTION: Record<
   transactions: 'transactions',
   budgets: 'budgets',
   recurring: 'recurring',
+  notifications: 'notifications',
+  'notification-rules': 'notification-rules',
   'payment-calendar': 'payment-calendar',
   reports: 'reports',
   receivables: 'reports',
@@ -88,6 +92,8 @@ const ROUTE_PAGE: Record<
   transactions: () => <TransactionsPage />,
   budgets: () => <BudgetsPage />,
   recurring: () => <RecurringPage />,
+  notifications: () => <NotificationsPage />,
+  'notification-rules': () => <NotificationRulesPage />,
   'payment-calendar': () => <PaymentCalendarPage />,
   reports: () => <ReportsPage key="reports" />,
   receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,

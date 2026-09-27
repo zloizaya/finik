@@ -53,6 +53,23 @@ use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Health\Application\Service\HealthService;
 use App\Module\Health\Domain\Service\HealthServiceInterface;
+use App\Module\Notification\Application\Channel\EmailChannel;
+use App\Module\Notification\Application\Channel\InAppChannel;
+use App\Module\Notification\Application\Channel\TelegramChannel;
+use App\Module\Notification\Application\Channel\WebhookChannel;
+use App\Module\Notification\Application\Service\NotificationMessageFactory;
+use App\Module\Notification\Application\Service\NotificationProcessor;
+use App\Module\Notification\Application\Service\NotificationRuleService;
+use App\Module\Notification\Application\Service\NotificationScanService;
+use App\Module\Notification\Application\Service\NotificationService;
+use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
+use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterface;
+use App\Module\Notification\Domain\Service\NotificationProcessorInterface;
+use App\Module\Notification\Domain\Service\NotificationRuleServiceInterface;
+use App\Module\Notification\Domain\Service\NotificationScanServiceInterface;
+use App\Module\Notification\Domain\Service\NotificationServiceInterface;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
 use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
@@ -130,6 +147,11 @@ use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\Transport;
 use Yiisoft\View\View;
 
 /** @var array $params */
@@ -177,6 +199,72 @@ return [
         $resources = dirname(__DIR__, 3) . '/resources';
 
         return new DompdfPdfGenerator(new View($resources), $resources);
+    },
+    NotificationRepositoryInterface::class => CycleNotificationRepository::class,
+    NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,
+    NotificationServiceInterface::class => NotificationService::class,
+    NotificationRuleServiceInterface::class => NotificationRuleService::class,
+    NotificationScanServiceInterface::class => NotificationScanService::class,
+    NotificationMessageFactory::class => NotificationMessageFactory::class,
+    MailerInterface::class => static function (): MailerInterface {
+        $dsn = getenv('MAILER_DSN');
+        $dsn = $dsn === false || trim($dsn) === '' ? 'null://null' : $dsn;
+
+        return new Mailer(Transport::fromDsn($dsn));
+    },
+    EmailChannel::class => static function (ContainerInterface $container): EmailChannel {
+        /** @var MailerInterface $mailer */
+        $mailer = $container->get(MailerInterface::class);
+        $from = getenv('MAILER_FROM_ADDRESS');
+
+        return new EmailChannel(
+            $mailer,
+            $from === false || trim($from) === '' ? 'finik@localhost' : $from,
+        );
+    },
+    TelegramChannel::class => static function (ContainerInterface $container): TelegramChannel {
+        /** @var ClientInterface $client */
+        $client = $container->get(ClientInterface::class);
+        /** @var RequestFactoryInterface $requestFactory */
+        $requestFactory = $container->get(RequestFactoryInterface::class);
+        /** @var StreamFactoryInterface $streamFactory */
+        $streamFactory = $container->get(StreamFactoryInterface::class);
+        $token = getenv('TELEGRAM_BOT_TOKEN');
+
+        return new TelegramChannel(
+            $client,
+            $requestFactory,
+            $streamFactory,
+            $token === false ? '' : $token,
+        );
+    },
+    WebhookChannel::class => static function (ContainerInterface $container): WebhookChannel {
+        /** @var ClientInterface $client */
+        $client = $container->get(ClientInterface::class);
+        /** @var RequestFactoryInterface $requestFactory */
+        $requestFactory = $container->get(RequestFactoryInterface::class);
+        /** @var StreamFactoryInterface $streamFactory */
+        $streamFactory = $container->get(StreamFactoryInterface::class);
+        $url = getenv('NOTIFICATION_WEBHOOK_URL');
+
+        return new WebhookChannel(
+            $client,
+            $requestFactory,
+            $streamFactory,
+            $url === false ? '' : $url,
+        );
+    },
+    InAppChannel::class => InAppChannel::class,
+    NotificationProcessorInterface::class => static function (ContainerInterface $container): NotificationProcessorInterface {
+        /** @var NotificationRepositoryInterface $notifications */
+        $notifications = $container->get(NotificationRepositoryInterface::class);
+
+        return new NotificationProcessor($notifications, [
+            $container->get(InAppChannel::class),
+            $container->get(EmailChannel::class),
+            $container->get(TelegramChannel::class),
+            $container->get(WebhookChannel::class),
+        ]);
     },
     AttachmentRepositoryInterface::class => CycleAttachmentRepository::class,
     AttachmentServiceInterface::class => AttachmentService::class,

@@ -43,7 +43,10 @@ use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\TransactionEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function abs;
 use function round;
@@ -61,6 +64,7 @@ final class TransactionService implements TransactionServiceInterface
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
         private readonly VatServiceInterface $vatService,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -325,6 +329,7 @@ final class TransactionService implements TransactionServiceInterface
                     (string) $groupTransaction->getId(),
                     AuditAction::Delete,
                 );
+                $this->publishDeleted($groupTransaction, transfer: true);
             }
 
             return;
@@ -332,6 +337,27 @@ final class TransactionService implements TransactionServiceInterface
 
         $this->transactionRepository->delete($transaction);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->publishDeleted($transaction);
+    }
+
+    /**
+     * Публикация удаления операции: модуль Invoice на неё подписывается и
+     * отвязывает платёж по счёту (счёт с платежами удалить нельзя).
+     */
+    private function publishDeleted(Transaction $transaction, bool $transfer = false): void
+    {
+        $id = $transaction->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                TransactionEvent::DELETED,
+                ['transactionId' => $id, 'type' => $transaction->getType(), 'transfer' => $transfer],
+                'transaction:' . $id,
+            ),
+        );
     }
 
     public function restore(int $id): void

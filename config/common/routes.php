@@ -40,6 +40,8 @@ use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
+use App\Module\Notification\Api\Controller\NotificationController;
+use App\Module\Notification\Api\Controller\NotificationRuleController;
 use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
 use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
@@ -524,6 +526,44 @@ return [
     Route::post('/recurring-rules/{id}/toggle')
         ->action([RecurringController::class, 'toggle'])
         ->name('recurring-rule/toggle'),
+
+    Route::get('/notifications')
+        ->action([NotificationController::class, 'index'])
+        ->name('notification/index'),
+    Route::post('/notifications/read-all')
+        ->action([NotificationController::class, 'readAll'])
+        ->name('notification/read-all'),
+    Route::get('/notifications/unread-count')
+        ->action([NotificationController::class, 'unreadCount'])
+        ->name('notification/unread-count'),
+    Route::get('/notifications/{id}')
+        ->action([NotificationController::class, 'view'])
+        ->name('notification/view'),
+    Route::post('/notifications/{id}/read')
+        ->action([NotificationController::class, 'read'])
+        ->name('notification/read'),
+    Route::post('/notifications/{id}/retry')
+        ->action([NotificationController::class, 'retry'])
+        ->name('notification/retry'),
+    Route::delete('/notifications/{id}')
+        ->action([NotificationController::class, 'delete'])
+        ->name('notification/delete'),
+
+    Route::get('/notification-rules')
+        ->action([NotificationRuleController::class, 'index'])
+        ->name('notification-rule/index'),
+    Route::post('/notification-rules')
+        ->action([NotificationRuleController::class, 'create'])
+        ->name('notification-rule/create'),
+    Route::get('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'view'])
+        ->name('notification-rule/view'),
+    Route::patch('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'update'])
+        ->name('notification-rule/update'),
+    Route::delete('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'delete'])
+        ->name('notification-rule/delete'),
 
     Group::create(
         '/swagger',

@@ -80,6 +80,18 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'recurring-rule/index',
     probe: () => apiRequest('/recurring-rules', probeOptions),
   },
+  notifications: {
+    key: 'notifications',
+    routeName: 'notification/index',
+    // the inbox is available to every authenticated user
+    probe: () => apiRequest('/notifications?perPage=1', probeOptions),
+  },
+  'notification-rules': {
+    key: 'notification-rules',
+    routeName: 'notification-rule/index',
+    // rules are admin-only: 403 for the other roles
+    probe: () => apiRequest('/notification-rules?perPage=1', probeOptions),
+  },
   'payment-calendar': {
     key: 'payment-calendar',
     routeName: 'payment-calendar/index',

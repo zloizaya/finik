@@ -49,7 +49,7 @@ return [
         'di-providers' => [],
         'di-providers-console' => '$di-providers',
         'di-providers-web' => '$di-providers',
-        'events' => [],
+        'events' => 'common/events/*.php',
         'events-console' => '$events',
         'events-web' => '$events',
         'bootstrap' => [],

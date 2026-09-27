@@ -159,6 +159,30 @@
   размер файла, скачивание, удаление), кнопки «PDF»/«Акт PDF» в карточках
   счёта и договора, `GET /auth/me` отдаёт `roles` для определения прав
   владения документами.
+- Модуль `Notification` (этап I): сущности `Notification` (таблица
+  `notifications`: `user_id` nullable = broadcast, `channel`, `event`, `subject`,
+  `body`, `status` `pending|sent|failed`, `sent_at`, `error`, `payload` jsonb,
+  `read_at`) и `NotificationRule` (таблица `notification_rules`: `name`, `event`,
+  `channel`, `conditions` jsonb, `recipients` jsonb, `subject`, `is_active`),
+  каналы доставки `in_app`/email (`symfony/mailer`)/Telegram/webhook, выборка
+  правил по событию с точным сопоставлением контекста и служебными условиями
+  `percentAtLeast`/`balanceBelow`/`daysLeftBelow`/`throttleHours`, шаблоны темы
+  `{placeholder}`; API: `GET /notifications` (фильтры `status`/`channel`/`event`/
+  `unread`, постранично), `GET /notifications/unread-count`,
+  `GET /notifications/{id}`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`, `POST /notifications/{id}/retry`,
+  `DELETE /notifications/{id}`, CRUD правил `GET/POST /notification-rules`,
+  `GET/PATCH/DELETE /notification-rules/{id}`; консоль `notification:process`
+  (доставка `pending`) и `notification:scan` (события `contract.expiring` и
+  `balance.low`); RBAC: `notification/*` — все аутентифицированные,
+  `notification-rule/*` — только admin; события `budget.threshold`,
+  `invoice.overdue`, `scheduled.due` порождаются прикладным кодом.
+- Фронтенд уведомлений (этап I3): входящие `#/notifications` (фильтры по
+  статусу/каналу/прочитанным, постранично, «прочитать», «прочитать все»,
+  повтор доставки и удаление), админские правила `#/notification-rules`
+  (CRUD, фильтры, переключатель активности, форма с выбором события, канала,
+  порогов, адресатов и шаблона темы), колокольчик с бейджем непрочитанного в
+  навбаре, пункт «Правила уведомлений» в меню шестерёнки (admin).
 
 ### Изменено
 - Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
@@ -197,6 +221,14 @@
   `toAmount`/`rate`, проверка курса, запрет полей в одной валюте, отчёты в
   базовой валюте, курсовая разница, 422 при отсутствии курса) — написаны,
   не прогонялись.
+- События этапа I: `budget.threshold` порождается в `BudgetService` при
+  превышении порога, `invoice.overdue` — в `InvoiceService::overdueDetection`
+  (детектируется при `GET /invoices?overdue=true`), `scheduled.due` — в
+  `ScheduledPaymentService::overdueDetection` (при чтении списка платежей, то
+  есть при наступлении просрочки, несмотря на название события);
+  `contract.expiring` и `balance.low` порождает `notification:scan`.
+- Права RBAC (этап I): после добавления маршрутов `notification/*` и
+  `notification-rule/*` выполнен `admin:sync` (24 items).
 - Права RBAC (этап F): роль `accountant` получила префикс `currency`; после
   добавления маршрутов `currency/*` выполнен `admin:sync`.
 - Тесты (этап G): добавлены `tests/Unit/Vat/VatServiceTest.php` (18),
@@ -217,6 +249,41 @@
   параметр `baseCurrency` в отчётах.
 
 ### Исправлено
+- Удаление операции, оплатившей счёт, больше не оставляет счёт «залипшим»
+  оплаченным: платёж отвязывается, `paidAmount` и статус счёта
+  пересчитываются (`paid` → `partially_paid`/`sent`), и счёт снова можно
+  удалить. Связь идёт через событие `transaction.deleted`
+  (`config/common/events/invoice.php`, слушатель
+  `InvoicePaymentListener`) — прямой зависимости Transaction → Invoice нет,
+  поэтому не возникает цикла сервисов (Invoice и так создаёт операции оплаты
+  через контракт Transaction). Регрессия ловила 6 падений `InvoiceCest`
+  (`409 Invoice cannot be cancelled in its current status.`), добавлен тест
+  `deletingPaymentTransactionReleasesInvoice`.
+  Обратного восстановления связи при `POST /transactions/{id}/restore` нет —
+  платёж по счёту регистрируется заново (ограничение зафиксировано в TZ/API).
+- `BudgetCest: planVariancePercentComputed` больше не зависит от чужих
+  fixtures: сценарий нулевого факта переведён на пустой период 2019 года
+  (общая тестовая БД содержит операции за текущий месяц).
+- Ложные падения API-сьююта на нагруженном хосте: Docker Desktop — одна
+  LinuxKit-VM на 4 vCPU / ~3 ГБ RAM, своп хоста выбирается до конца; при
+  работающих `app` и `frontend` простые POST-запросы уходили за 30 с (реальное
+  время — 0,13 с) и давали `cURL error 28`, а `RunProcess` не успевал поднять
+  `yii serve` (`cURL error 7`). В `tests/Api.suite.yml` подняты таймауты REST
+  (`timeout: 120`) и ожидание старта сервера (`sleep: 30 → 60`); прогонять
+  backend-тесты стоит при остановленных `app`/`frontend` (тесты поднимают
+  собственный `composer serve`).
+- FrankenPHP-воркер держал устаревшие ORM-объекты между запросами: после
+  обработки события сущность уведомления могла прийти в уже удалённом/изменённом
+  состоянии. В местах, где это проявлялось, добавлен точечный `refreshHeap()`.
+- Уведомления и правила принимали одиночные значения в фильтрах `status`,
+  `channel`, `event`, хотя OpenAPI описывал перечисление: перечисление через
+  запятую (`?status=sent,failed`, `?event=budget.threshold,invoice.overdue`)
+  теперь работает и там, где раньше возвращалось `422`/пустой список;
+  неизвестное значение по-прежнему даёт `422` с указанием индекса
+  (например, `status.0`).
+- Тема уведомления не могла быть пустой: nullable-колонка `subject` и очистка
+  темы в `PATCH /notification-rules/{id}` (`subject: null` возвращает тему по
+  умолчанию).
 - Отчёты могли показать курс не той даты: `ReportService` кэшировал курсы в
   свойстве сервиса, а FrankenPHP-воркер держит сервисы между запросами —
   кэш жил дольше одного запроса. Теперь кэш локальный (передаётся по

@@ -28,6 +28,8 @@ use App\Module\Bank\Console\BankStatementSyncCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencyRatesClearCommand;
+use App\Module\Notification\Console\NotificationProcessCommand;
+use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
 
@@ -46,4 +48,6 @@ return [
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
     'recurring:run' => RecurringRunCommand::class,
     'recurring:list' => RecurringListCommand::class,
+    'notification:process' => NotificationProcessCommand::class,
+    'notification:scan' => NotificationScanCommand::class,
 ];
