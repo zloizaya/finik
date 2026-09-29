@@ -25,9 +25,13 @@ namespace App\Tests\Api;
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 
+use function array_column;
+use function array_values;
 use function dirname;
 use function exec;
+use function is_array;
 use function json_decode;
+use function sort;
 
 /**
  * Мультивалютность (Этап F2): переводы между кошельками разных валют
@@ -364,35 +368,144 @@ final readonly class MultiCurrencyCest
         $this->cleanupWallet($I, $rubWalletId);
     }
 
-    public function reportFailsWhenRateUnavailable(ApiTester $I): void
+    public function reportWarnsWhenRateUnavailable(ApiTester $I): void
     {
+        // Период 2031-04 свободен от операций других сценариев: агрегаты отчёта
+        // глобальные, поэтому итоги здесь можно проверять точно.
         $usdWalletId = $this->createWallet($I, 'Кошелёк USD без курса P&L', 'USD');
+        $rubWalletId = $this->createWallet($I, 'Кошелёк RUB P&L без курса', 'RUB');
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/transactions', [
             'type' => 'income',
             'walletId' => $usdWalletId,
             'amount' => 20000,
-            'date' => '2026-09-05',
+            'date' => '2031-04-05',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
-        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=RUB');
-        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
-        $I->seeResponseContainsJson(['status' => 'failed']);
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $rubWalletId,
+            'amount' => 50000,
+            'date' => '2031-04-06',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $rubIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
-        $I->sendGET('/reports/balance-sheet?asOf=2026-09-30');
-        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
-        $I->seeResponseContainsJson(['status' => 'failed']);
+        // Отчёт считается по доступным курсам: непересчитанная сумма не входит
+        // в итог, но перечислена в warnings.
+        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'baseCurrency' => 'RUB',
+                'income' => 50000,
+                'profit' => 50000,
+            ],
+        ]);
+        $I->assertSame(
+            [
+                [
+                    'code' => 'currency_rate_unavailable',
+                    'currency' => 'USD',
+                    'baseCurrency' => 'RUB',
+                    'date' => '2031-04-05',
+                    'amount' => 20000,
+                    'itemsCount' => 1,
+                    'truncated' => false,
+                ],
+            ],
+            $this->warnings($I),
+        );
 
-        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=XX');
-        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
-        $I->seeResponseContainsJson(['status' => 'failed']);
+        $I->sendGET('/reports/cash-flow?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['netChange' => 50000]]);
+        $I->assertSame('USD', $this->warnings($I)[0]['currency'] ?? null);
+
+        // Балансовый отчёт: остаток кошелька в базовой валюте нулевой, курсовая
+        // разница не считается (null), пропуск — в warnings.
+        $I->sendGET('/reports/balance-sheet?asOf=2031-04-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $data = json_decode($I->grabResponse(), true);
+        $I->assertIsArray($data);
+        $I->assertNull($data['data']['exchangeDifference']);
+        $I->assertSame(
+            ['balance' => 20000, 'balanceBase' => 0],
+            $this->walletRow($I, $usdWalletId),
+        );
+        $I->assertNotEmpty($this->warnings($I));
+
+        // Базовая валюта в корректном формате, но курсов к ней нет: отчёт 200
+        // с предупреждениями по каждой незакрытой паре, а не 422.
+        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=ZZZ');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $currencies = array_column($this->warnings($I), 'currency');
+        sort($currencies);
+        $I->assertSame(['RUB', 'USD'], $currencies);
+
+        // С курсом предупреждений нет, сумма попадает в итог.
+        $this->createRate($I, 'USD', 'RUB', 9250, '2031-04-01');
+        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => ['income' => 1900000, 'profit' => 1900000, 'warnings' => []],
+        ]);
+
+        $I->sendGET('/reports/balance-sheet?asOf=2031-04-30&baseCurrency=RUB');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $data = json_decode($I->grabResponse(), true);
+        $I->assertIsArray($data);
+        $I->assertIsInt($data['data']['exchangeDifference']);
+        $I->assertSame(1850000, $this->walletRow($I, $usdWalletId)['balanceBase'] ?? null);
+        $I->assertSame([], $this->warnings($I));
 
         $I->sendDELETE("/transactions/{$incomeId}");
         $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/transactions/{$rubIncomeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
         $this->cleanupWallet($I, $usdWalletId);
+        $this->cleanupWallet($I, $rubWalletId);
+    }
+
+    /**
+     * Строка кошелька в последнем балансовом отчёте: остаток в исходной валюте
+     * и в базовой.
+     *
+     * @return array{balance: int, balanceBase: int}
+     */
+    private function walletRow(ApiTester $I, int $walletId): array
+    {
+        $decoded = json_decode($I->grabResponse(), true);
+        foreach (is_array($decoded) ? ($decoded['data']['wallets'] ?? []) : [] as $wallet) {
+            if ((int) $wallet['id'] === $walletId) {
+                return ['balance' => (int) $wallet['balance'], 'balanceBase' => (int) $wallet['balanceBase']];
+            }
+        }
+
+        return ['balance' => -1, 'balanceBase' => -1];
+    }
+
+    /**
+     * Предупреждения текущего ответа: список `warnings` из `data`.
+     *
+     * @return list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}>
+     */
+    private function warnings(ApiTester $I): array
+    {
+        $decoded = json_decode($I->grabResponse(), true);
+        if (!is_array($decoded) || !isset($decoded['data']['warnings'])) {
+            return [];
+        }
+
+        /** @var list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}> $warnings */
+        $warnings = array_values($decoded['data']['warnings']);
+
+        return $warnings;
     }
 
     private function createWallet(ApiTester $I, string $name, string $currency): int

@@ -36,7 +36,15 @@ import {
   today,
 } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
-import { EmptyState, ErrorState, FilterBar, PageHeader, SectionLoader, StatRow } from '../../shared/ui';
+import {
+  EmptyState,
+  ErrorState,
+  FilterBar,
+  PageHeader,
+  ReportWarnings,
+  SectionLoader,
+  StatRow,
+} from '../../shared/ui';
 import type {
   ArApCounterpartyRow,
   ArApKind,
@@ -187,6 +195,8 @@ function PnlSection({ from, to }: PeriodRange) {
         </div>
       </Card>
 
+      <ReportWarnings warnings={data.warnings} qa="pnl-report-warnings" />
+
       <div className={styles.tablesGrid}>
         <SplitTableCard
           title="Доходы по категориям"
@@ -221,34 +231,38 @@ function CashFlowSection({ from, to }: PeriodRange) {
   const flowTone = (amount: number): 'success' | 'danger' => (amount >= 0 ? 'success' : 'danger');
 
   return (
-    <Card view="raised" className={styles.paddedCard}>
-      <CardTitle>Итоги за период</CardTitle>
-      <CardCaption>
-        {formatDateRu(data.period.from)} — {formatDateRu(data.period.to)}
-      </CardCaption>
-      <div className={styles.statList} data-qa="cash-flow-list">
-        <StatRow
-          label="Операционная деятельность"
-          value={formatKopecks(data.operating)}
-          tone={flowTone(data.operating)}
-        />
-        <StatRow
-          label="Инвестиционная деятельность"
-          value={formatKopecks(data.investing)}
-          tone={flowTone(data.investing)}
-        />
-        <StatRow
-          label="Финансовая деятельность"
-          value={formatKopecks(data.financing)}
-          tone={flowTone(data.financing)}
-        />
-        <StatRow
-          label="Итого изменение"
-          value={formatKopecks(data.netChange)}
-          tone={flowTone(data.netChange)}
-        />
-      </div>
-    </Card>
+    <div className={styles.section}>
+      <Card view="raised" className={styles.paddedCard}>
+        <CardTitle>Итоги за период</CardTitle>
+        <CardCaption>
+          {formatDateRu(data.period.from)} — {formatDateRu(data.period.to)}
+        </CardCaption>
+        <div className={styles.statList} data-qa="cash-flow-list">
+          <StatRow
+            label="Операционная деятельность"
+            value={formatKopecks(data.operating)}
+            tone={flowTone(data.operating)}
+          />
+          <StatRow
+            label="Инвестиционная деятельность"
+            value={formatKopecks(data.investing)}
+            tone={flowTone(data.investing)}
+          />
+          <StatRow
+            label="Финансовая деятельность"
+            value={formatKopecks(data.financing)}
+            tone={flowTone(data.financing)}
+          />
+          <StatRow
+            label="Итого изменение"
+            value={formatKopecks(data.netChange)}
+            tone={flowTone(data.netChange)}
+          />
+        </div>
+      </Card>
+
+      <ReportWarnings warnings={data.warnings} qa="cash-flow-report-warnings" />
+    </div>
   );
 }
 
@@ -299,6 +313,8 @@ function BalanceSection({ asOf }: { asOf: string }) {
           <StatRow label="Капитал" value={formatKopecks(data.equity)} />
         </div>
       </Card>
+
+      <ReportWarnings warnings={data.warnings} qa="balance-report-warnings" />
 
       <Card view="raised" className={styles.tableCard}>
         <div className={styles.tableCardHeader}>
@@ -412,6 +428,8 @@ function ArApSection({ kind }: { kind: ArApKind }) {
           <StatRow label="Итого" value={query.data ? formatKopecks(query.data.total) : '—'} tone={kind === 'receivable' ? 'success' : 'danger'} />
         </div>
       </Card>
+
+      <ReportWarnings warnings={query.data?.warnings ?? []} qa={`arap-report-warnings-${kind}`} />
 
       <Card view="raised" className={styles.tableCard}>
         <div className={styles.tableCardHeader}>

@@ -214,7 +214,11 @@ final readonly class CurrencyController
                     ?? new DateTimeImmutable('today', new DateTimeZone('UTC')),
             );
         } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                $exception->toErrorData(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
         }
 
         $presented = (new CurrencyRatePresenter())->present($rate);
@@ -267,7 +271,11 @@ final readonly class CurrencyController
         } catch (CurrencyRateNotFoundException) {
             return $this->responseFactory->notFound('Currency rate not found.');
         } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                $exception->toErrorData(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
         }
 
         return $this->responseFactory->success((new CurrencyRatePresenter())->present($rate));

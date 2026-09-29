@@ -25,8 +25,12 @@ export interface ApiSuccessEnvelope<T> {
 export interface ApiFailedEnvelope {
   status: 'failed';
   error_message: string;
-  /** Validation errors: field -> list of messages (only for 422). */
-  error_data?: Record<string, string[]>;
+  /**
+   * Либо ошибки валидации (field -> список сообщений, только для 422),
+   * либо структурированные детали бизнес-ошибки — объект с полем `code`
+   * (например, отсутствующий курс валюты). Различается по наличию `code`.
+   */
+  error_data?: Record<string, unknown>;
 }
 
 export type ApiEnvelope<T> = ApiSuccessEnvelope<T> | ApiFailedEnvelope;

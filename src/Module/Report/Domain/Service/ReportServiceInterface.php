@@ -24,6 +24,16 @@ namespace App\Module\Report\Domain\Service;
 
 use DateTimeImmutable;
 
+/**
+ * Управленческие отчёты в базовой валюте.
+ *
+ * Отчёт всегда считается по тем курсам, которые есть в базе: если курс пары
+ * на нужную дату отсутствует, сумма не входит в итоги (в агрегат идёт 0), а сам
+ * пропуск перечисляется в `warnings` ответа — сгруппированный по паре валют и
+ * дате. Так отчёт не «падает» из-за одного кошелька в валюте без курса, но и
+ * недобор сумм остаётся виден. По этой же причине `exchangeDifference`
+ * балансового отчёта возвращается как `null`, если непересчитанные позиции есть.
+ */
 interface ReportServiceInterface
 {
     /**
@@ -37,7 +47,16 @@ interface ReportServiceInterface
      *     expense: int,
      *     profit: int,
      *     incomeByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
-     *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>
+     *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function incomeStatement(
@@ -57,7 +76,16 @@ interface ReportServiceInterface
      *     operating: int,
      *     investing: int,
      *     financing: int,
-     *     netChange: int
+     *     netChange: int,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function cashFlow(
@@ -76,6 +104,9 @@ interface ReportServiceInterface
      * каждого кошелька в базовой валюте (`balanceBase`) и курсовую разницу
      * (`exchangeDifference`) — разницу между текущей оценкой активов и их
      * исторической стоимостью (пересчёт каждой операции по курсу на её дату).
+     * Если часть активов не пересчитана (см. `warnings`), `exchangeDifference`
+     * возвращается как `null`: сравнивать неполную текущую оценку с неполной
+     * исторической стоимостью бессмысленно.
      *
      * @return array{
      *     asOf: string,
@@ -84,7 +115,7 @@ interface ReportServiceInterface
      *     liabilities: int,
      *     equity: int,
      *     assetsByCurrency: list<array{currency: string, amount: int}>,
-     *     exchangeDifference: int,
+     *     exchangeDifference: int|null,
      *     wallets: list<array{
      *         id: int,
      *         name: string,
@@ -93,7 +124,16 @@ interface ReportServiceInterface
      *         balanceBase: int,
      *         rate: int|null,
      *         historicalCost: int
-     *     }>
+     *     }>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
@@ -114,7 +154,16 @@ interface ReportServiceInterface
      *         amount: int,
      *         overdueAmount: int,
      *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
-     *     }>
+     *     }>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
@@ -134,7 +183,16 @@ interface ReportServiceInterface
      *         amount: int,
      *         overdueAmount: int,
      *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
-     *     }>
+     *     }>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
@@ -155,7 +213,16 @@ interface ReportServiceInterface
      *         amount: int,
      *         overdueAmount: int,
      *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
-     *     }>
+     *     }>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array;
@@ -172,7 +239,16 @@ interface ReportServiceInterface
      *     sales: array<string, mixed>,
      *     purchases: array<string, mixed>,
      *     payableVat: int,
-     *     byTransactions: array<string, mixed>
+     *     byTransactions: array<string, mixed>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
+     *     }>,
      * }
      */
     public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array;

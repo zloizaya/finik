@@ -31,8 +31,55 @@ use Yiisoft\ErrorHandler\Exception\UserException;
 #[UserException]
 final class CurrencyRateNotAvailableException extends \RuntimeException
 {
+    /** Машиночитаемый код для фронта: не хватает курса конвертации. */
+    public const CODE = 'currency_rate_unavailable';
+
+    private function __construct(
+        string $message,
+        private readonly string $from,
+        private readonly string $to,
+        private readonly string $date,
+    ) {
+        parent::__construct($message);
+    }
+
     public static function forPair(string $from, string $to, string $date): self
     {
-        return new self("No currency rate available to convert {$from} to {$to} on {$date}.");
+        return new self(
+            "No currency rate available to convert {$from} to {$to} on {$date}.",
+            $from,
+            $to,
+            $date,
+        );
+    }
+
+    public function getFrom(): string
+    {
+        return $this->from;
+    }
+
+    public function getTo(): string
+    {
+        return $this->to;
+    }
+
+    public function getDate(): string
+    {
+        return $this->date;
+    }
+
+    /**
+     * Структурированные детали ошибки для ответа API (`error_data`).
+     *
+     * @return array{code: string, from: string, to: string, date: string}
+     */
+    public function toErrorData(): array
+    {
+        return [
+            'code' => self::CODE,
+            'from' => $this->from,
+            'to' => $this->to,
+            'date' => $this->date,
+        ];
     }
 }

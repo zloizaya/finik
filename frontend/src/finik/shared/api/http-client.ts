@@ -18,6 +18,7 @@
 
 import { API_BASE } from '../config/env';
 import type { ApiEnvelope } from './types';
+import { formatDateRu } from '../lib/date';
 import { AUTH_TOKEN_STORAGE_KEY } from '@/finik/features/auth/model/auth-store';
 
 /** Domain error of the Finik API with HTTP status and field validation data. */
@@ -25,17 +26,74 @@ export class ApiError extends Error {
   readonly status: number;
   /** error_data from 422: field -> messages. */
   readonly errorData: Record<string, string[]>;
+  /** Структурированные детали бизнес-ошибки (объект с полем `code`), напр. отсутствующий курс. */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, message: string, errorData: Record<string, string[]> = {}) {
+  constructor(
+    status: number,
+    message: string,
+    errorData: Record<string, string[]> = {},
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.errorData = errorData;
+    this.details = details;
   }
 
   get isValidationError(): boolean {
     return this.status === 422;
   }
+}
+
+/** Код бизнес-ошибки «нет курса валюты» (см. CurrencyRateNotAvailableException::CODE). */
+export const MISSING_CURRENCY_RATE_CODE = 'currency_rate_unavailable';
+
+/** Пара и дата, для которых не нашлось курса конвертации. */
+export interface MissingCurrencyRate {
+  from: string;
+  to: string;
+  date: string;
+}
+
+function isDetailsPayload(payload: Record<string, unknown> | undefined): boolean {
+  return payload !== undefined && typeof payload['code'] === 'string';
+}
+
+function readRate(payload: Record<string, unknown>): MissingCurrencyRate | null {
+  const { from, to, date } = payload;
+  if (typeof from !== 'string' || typeof to !== 'string' || typeof date !== 'string') return null;
+  return { from, to, date };
+}
+
+/** Курс, которого не хватило, если ошибка именно об этом. */
+export function missingCurrencyRate(error: unknown): MissingCurrencyRate | null {
+  if (!(error instanceof ApiError) || error.details['code'] !== MISSING_CURRENCY_RATE_CODE) return null;
+  return readRate(error.details);
+}
+
+/** Понятное пользователю объяснение вместо технического текста бэкенда. */
+function humanMessage(details: Record<string, unknown>, fallback: string): string {
+  if (details['code'] === MISSING_CURRENCY_RATE_CODE) {
+    const rate = readRate(details);
+    if (rate) {
+      return `Нет курса ${rate.from} → ${rate.to} на ${formatDateRu(rate.date)}. Добавьте курс в разделе «Настройки → Валюты» — без него отчёты в базовой валюте не рассчитываются.`;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Разбирает конверт ошибки в ApiError: `error_data` с полем `code` считается
+ * структурированными деталями бизнес-ошибки, иначе — ошибками валидации формы.
+ */
+function toApiError(status: number, failed: Extract<ApiEnvelope<unknown>, { status: 'failed' }>, fallback: string): ApiError {
+  const payload = failed.error_data ?? {};
+  if (isDetailsPayload(payload)) {
+    return new ApiError(status, humanMessage(payload, fallback), {}, payload);
+  }
+  return new ApiError(status, humanMessage({}, fallback), payload as Record<string, string[]>);
 }
 
 /** Fired when the API answers 401: session is cleared, user must re-login. */
@@ -136,10 +194,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok || envelope.status === 'failed') {
     const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;
-    throw new ApiError(
+    throw toApiError(
       response.status,
+      failed,
       failed.error_message ?? `Ошибка запроса (HTTP ${response.status}).`,
-      failed.error_data ?? {},
     );
   }
 
@@ -193,10 +251,10 @@ export async function apiUpload<T>(path: string, formData: FormData, options: Up
 
   if (!response.ok || envelope.status === 'failed') {
     const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;
-    throw new ApiError(
+    throw toApiError(
       response.status,
+      failed,
       failed.error_message ?? `Ошибка загрузки файла (HTTP ${response.status}).`,
-      failed.error_data ?? {},
     );
   }
 
@@ -267,7 +325,7 @@ export async function apiDownload(
     try {
       const envelope = (await response.json()) as ApiEnvelope<unknown>;
       if (envelope.status === 'failed') {
-        throw new ApiError(response.status, envelope.error_message, envelope.error_data ?? {});
+        throw toApiError(response.status, envelope, envelope.error_message);
       }
     } catch (error) {
       if (error instanceof ApiError) throw error;

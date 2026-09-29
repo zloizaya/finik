@@ -25,11 +25,11 @@ namespace App\Module\Report\Application\Service;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceStatus;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
-use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Module\Vat\Domain\Enum\VatInvoiceKind;
@@ -71,6 +71,7 @@ final class ReportService implements ReportServiceInterface
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
         $rateCache = [];
+        $warnings = new ReportWarningCollector();
         $transactions = $this->transactionRepository->findByPeriod($from, $to);
 
         $income = 0;
@@ -79,18 +80,26 @@ final class ReportService implements ReportServiceInterface
         $expenseByCategory = [];
 
         foreach ($transactions as $transaction) {
+            $type = $transaction->getType();
+            if ($type !== Transaction::TYPE_INCOME && $type !== Transaction::TYPE_EXPENSE) {
+                // Переводы между своими кошельками в расчёт не входят — конвертировать
+                // их незачем (иначе в `warnings` попадали бы суммы, на отчёт не влияющие).
+                continue;
+            }
+
             $amount = $this->toBase(
                 $transaction->getAmount(),
                 $transaction->getWallet()->getCurrency(),
                 $baseCurrency,
                 $transaction->getDate(),
                 $rateCache,
+                $warnings,
             );
 
-            if ($transaction->getType() === Transaction::TYPE_INCOME) {
+            if ($type === Transaction::TYPE_INCOME) {
                 $income += $amount;
                 $this->addToCategoryTotals($incomeByCategory, $transaction, $amount);
-            } elseif ($transaction->getType() === Transaction::TYPE_EXPENSE) {
+            } else {
                 $expense += $amount;
                 $this->addToCategoryTotals($expenseByCategory, $transaction, $amount);
             }
@@ -107,6 +116,7 @@ final class ReportService implements ReportServiceInterface
             'profit' => $income - $expense,
             'incomeByCategory' => array_values($incomeByCategory),
             'expenseByCategory' => array_values($expenseByCategory),
+            'warnings' => $warnings->toArray(),
         ];
     }
 
@@ -118,22 +128,30 @@ final class ReportService implements ReportServiceInterface
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
         $rateCache = [];
+        $warnings = new ReportWarningCollector();
         $transactions = $this->transactionRepository->findByPeriod($from, $to);
 
         $operating = 0;
 
         foreach ($transactions as $transaction) {
+            $type = $transaction->getType();
+            if ($type !== Transaction::TYPE_INCOME && $type !== Transaction::TYPE_EXPENSE) {
+                // Переводы не меняют суммарный остаток — в расчёт не входят.
+                continue;
+            }
+
             $amount = $this->toBase(
                 $transaction->getAmount(),
                 $transaction->getWallet()->getCurrency(),
                 $baseCurrency,
                 $transaction->getDate(),
                 $rateCache,
+                $warnings,
             );
 
-            if ($transaction->getType() === Transaction::TYPE_INCOME) {
+            if ($type === Transaction::TYPE_INCOME) {
                 $operating += $amount;
-            } elseif ($transaction->getType() === Transaction::TYPE_EXPENSE) {
+            } else {
                 $operating -= $amount;
             }
         }
@@ -148,6 +166,7 @@ final class ReportService implements ReportServiceInterface
             'investing' => 0,
             'financing' => 0,
             'netChange' => $operating,
+            'warnings' => $warnings->toArray(),
         ];
     }
 
@@ -156,6 +175,7 @@ final class ReportService implements ReportServiceInterface
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
         $rateCache = [];
+        $warnings = new ReportWarningCollector();
         $wallets = $this->walletRepository->findAll();
 
         $assets = 0;
@@ -167,8 +187,8 @@ final class ReportService implements ReportServiceInterface
             $balance = $this->walletBalanceAsOf($wallet, $asOf);
             $currency = $wallet->getCurrency();
 
-            $balanceBase = $this->toBase($balance, $currency, $baseCurrency, $asOf, $rateCache);
-            $cost = $this->walletHistoricalCostAsOf($wallet, $asOf, $baseCurrency, $rateCache);
+            $balanceBase = $this->toBase($balance, $currency, $baseCurrency, $asOf, $rateCache, $warnings);
+            $cost = $this->walletHistoricalCostAsOf($wallet, $asOf, $baseCurrency, $rateCache, $warnings);
             $resolved = $this->resolvedRate($currency, $baseCurrency, $asOf, $rateCache);
             $rate = $currency === $baseCurrency || $resolved === null ? null : $resolved['rate'];
 
@@ -200,8 +220,12 @@ final class ReportService implements ReportServiceInterface
             'liabilities' => 0,
             'equity' => $assets,
             'assetsByCurrency' => $byCurrency,
-            'exchangeDifference' => $assets - $historicalCost,
+            // Курсовая разница не считается, если часть активов не пересчитана:
+            // сравнивать неполную текущую оценку с неполной исторической стоимостью
+            // бессмысленно — вернём null и предупреждение в `warnings`.
+            'exchangeDifference' => $warnings->isEmpty() ? $assets - $historicalCost : null,
             'wallets' => $walletData,
+            'warnings' => $warnings->toArray(),
         ];
     }
 
@@ -216,6 +240,7 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $asOf,
         string $baseCurrency,
         array &$rateCache,
+        ReportWarningCollector $warnings,
     ): int {
         $currency = $wallet->getCurrency();
         $cost = 0;
@@ -233,6 +258,7 @@ final class ReportService implements ReportServiceInterface
                 $baseCurrency,
                 $transaction->getDate(),
                 $rateCache,
+                $warnings,
             );
         }
 
@@ -301,6 +327,7 @@ final class ReportService implements ReportServiceInterface
         );
 
         $rateCache = [];
+        $warnings = new ReportWarningCollector();
 
         return [
             'period' => [
@@ -311,7 +338,8 @@ final class ReportService implements ReportServiceInterface
             'sales' => $sales,
             'purchases' => $purchases,
             'payableVat' => $purchases['vatAmount'] - $sales['vatAmount'],
-            'byTransactions' => $this->vatByTransactions($from, $to, $rateCache),
+            'byTransactions' => $this->vatByTransactions($from, $to, $rateCache, $warnings),
+            'warnings' => $warnings->toArray(),
         ];
     }
 
@@ -409,6 +437,7 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         array &$rateCache,
+        ReportWarningCollector $warnings,
     ): array {
         $result = [
             'sales' => ['count' => 0, 'netAmount' => 0, 'vatAmount' => 0, 'grossAmount' => 0],
@@ -439,13 +468,17 @@ final class ReportService implements ReportServiceInterface
                 self::VAT_REPORT_CURRENCY,
                 $date,
                 $rateCache,
+                $warnings,
             );
+            // Нетто/НДС/брутто — три поля одной операции: считаем позицию один раз.
             $result[$key]['vatAmount'] += $this->toBase(
                 $vatAmount,
                 $currency,
                 self::VAT_REPORT_CURRENCY,
                 $date,
                 $rateCache,
+                $warnings,
+                0,
             );
             $result[$key]['grossAmount'] += $this->toBase(
                 $transaction->getGrossAmount(),
@@ -453,6 +486,8 @@ final class ReportService implements ReportServiceInterface
                 self::VAT_REPORT_CURRENCY,
                 $date,
                 $rateCache,
+                $warnings,
+                0,
             );
         }
 
@@ -471,6 +506,15 @@ final class ReportService implements ReportServiceInterface
      *         amount: int,
      *         overdueAmount: int,
      *         buckets: array{d0_30: int, d31_60: int, d61_90: int, d90plus: int}
+     *     }>,
+     *     warnings: list<array{
+     *         code: string,
+     *         currency: string,
+     *         baseCurrency: string,
+     *         date: string,
+     *         amount: int,
+     *         itemsCount: int,
+     *         truncated: bool
      *     }>
      * }
      *
@@ -481,6 +525,7 @@ final class ReportService implements ReportServiceInterface
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
         $rateCache = [];
+        $warnings = new ReportWarningCollector();
 
         /** @var array<int, array{
          *     counterpartyId: int,
@@ -512,6 +557,7 @@ final class ReportService implements ReportServiceInterface
                 $baseCurrency,
                 $asOf,
                 $rateCache,
+                $warnings,
             );
 
             $counterpartyId = $invoice->getCounterpartyId();
@@ -568,6 +614,7 @@ final class ReportService implements ReportServiceInterface
             'baseCurrency' => $baseCurrency,
             'total' => $total,
             'byCounterparty' => $list,
+            'warnings' => $warnings->toArray(),
         ];
     }
 
@@ -591,6 +638,10 @@ final class ReportService implements ReportServiceInterface
      * кэшируются в пределах одного построения отчёта (`$rateCache` передаётся
      * по ссылке, состояние сервиса не изменяется).
      *
+     * Если курса нет, сумма не входит в итог (возвращается 0), а факт
+     * пропуска фиксируется в `$warnings` — отчёт остаётся рабочим, но
+     * недобор сумм виден в `warnings` ответа.
+     *
      * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
      */
     private function toBase(
@@ -599,6 +650,8 @@ final class ReportService implements ReportServiceInterface
         string $base,
         DateTimeImmutable $date,
         array &$rateCache,
+        ReportWarningCollector $warnings,
+        int $itemsCount = 1,
     ): int {
         if (strtoupper($currency) === $base) {
             return $amount;
@@ -606,11 +659,9 @@ final class ReportService implements ReportServiceInterface
 
         $resolved = $this->resolvedRate($currency, $base, $date, $rateCache);
         if ($resolved === null) {
-            throw CurrencyRateNotAvailableException::forPair(
-                strtoupper($currency),
-                $base,
-                $date->format('Y-m-d'),
-            );
+            $warnings->add($currency, $base, $date, $amount, $itemsCount);
+
+            return 0;
         }
 
         return $resolved['inverted']

@@ -23,7 +23,6 @@ declare(strict_types=1);
 namespace App\Module\Report\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
-use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use DateTimeImmutable;
 
@@ -58,7 +57,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Доходы/расходы/прибыль с разбивкой по категориям'),
+            new OA\Response(response: 200, description: 'Доходы/расходы/прибыль с разбивкой по категориям. Непересчитанные суммы исключены из итогов и перечислены в warnings'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -74,15 +73,11 @@ final readonly class ReportController
             return $validated;
         }
 
-        try {
             $report = $this->reportService->incomeStatement(
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
                 $this->baseCurrency($data),
             );
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
 
         return $this->responseFactory->success($report);
     }
@@ -96,7 +91,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Операционная деятельность, netChange'),
+            new OA\Response(response: 200, description: 'Операционная деятельность, netChange. Непересчитанные суммы исключены и перечислены в warnings'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -112,15 +107,11 @@ final readonly class ReportController
             return $validated;
         }
 
-        try {
             $report = $this->reportService->cashFlow(
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
                 $this->baseCurrency($data),
             );
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
 
         return $this->responseFactory->success($report);
     }
@@ -134,7 +125,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам'),
+            new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам. Непересчитанные суммы исключены и перечислены в warnings; при непустых warnings exchangeDifference = null'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -153,14 +144,10 @@ final readonly class ReportController
             return $this->responseFactory->failValidation($result);
         }
 
-        try {
             $report = $this->reportService->balanceSheet(
                 $this->parseDate((string) $data['asOf']),
                 $this->baseCurrency($data),
             );
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
 
         return $this->responseFactory->success($report);
     }
@@ -174,7 +161,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
+            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -188,11 +175,7 @@ final readonly class ReportController
             return $asOf;
         }
 
-        try {
-            $report = $this->reportService->receivables($asOf, $this->baseCurrency($request->getQueryParams()));
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
+        $report = $this->reportService->receivables($asOf, $this->baseCurrency($request->getQueryParams()));
 
         return $this->responseFactory->success($report);
     }
@@ -206,7 +189,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам'),
+            new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -220,11 +203,7 @@ final readonly class ReportController
             return $asOf;
         }
 
-        try {
-            $report = $this->reportService->payables($asOf, $this->baseCurrency($request->getQueryParams()));
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
+        $report = $this->reportService->payables($asOf, $this->baseCurrency($request->getQueryParams()));
 
         return $this->responseFactory->success($report);
     }
@@ -239,7 +218,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'kind', in: 'query', required: true, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus'),
+            new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus. Непересчитанные суммы исключены и перечислены в warnings'),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -259,15 +238,11 @@ final readonly class ReportController
             return $this->responseFactory->failValidation($result);
         }
 
-        try {
-            $report = $this->reportService->agingReport(
-                $this->parseDate((string) $data['asOf']),
-                (string) $data['kind'],
-                $this->baseCurrency($data),
-            );
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
+        $report = $this->reportService->agingReport(
+            $this->parseDate((string) $data['asOf']),
+            (string) $data['kind'],
+            $this->baseCurrency($data),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -281,8 +256,8 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям'),
-            new OA\Response(response: 422, description: 'Ошибка валидации или отсутствует курс валюты', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям. Непересчитанные суммы исключены и перечислены в warnings'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
@@ -297,14 +272,10 @@ final readonly class ReportController
             return $validated;
         }
 
-        try {
-            $report = $this->reportService->vatReport(
-                $this->parseDate((string) $data['from']),
-                $this->parseDate((string) $data['to']),
-            );
-        } catch (CurrencyRateNotAvailableException $exception) {
-            return $this->rateUnavailable($exception);
-        }
+        $report = $this->reportService->vatReport(
+            $this->parseDate((string) $data['from']),
+            $this->parseDate((string) $data['to']),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -332,14 +303,6 @@ final readonly class ReportController
     private function baseCurrency(array $data): ?string
     {
         return isset($data['baseCurrency']) ? strtoupper((string) $data['baseCurrency']) : null;
-    }
-
-    private function rateUnavailable(CurrencyRateNotAvailableException $exception): ResponseInterface
-    {
-        return $this->responseFactory->fail(
-            $exception->getMessage(),
-            httpCode: Status::UNPROCESSABLE_ENTITY,
-        );
     }
 
     /**

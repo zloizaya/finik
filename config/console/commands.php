@@ -27,6 +27,7 @@ use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
 use App\Module\Bank\Console\BankStatementSyncCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
+use App\Module\Currency\Console\CurrencySeedCommand;
 use App\Module\Currency\Console\CurrencyRatesClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Job\Console\QueueListenCommand;
@@ -49,6 +50,7 @@ return [
     'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
     'counterparty:clear' => CounterpartyClearCommand::class,
     'currency:import-cbr' => CurrencyImportCbrCommand::class,
+    'currency:seed' => CurrencySeedCommand::class,
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
     'recurring:run' => RecurringRunCommand::class,
     'recurring:list' => RecurringListCommand::class,

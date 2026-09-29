@@ -29,6 +29,68 @@ export interface CategorySplit {
   amount: Kopecks;
 }
 
+/**
+ * Непересчитанная сумма: курс пары на нужную дату в базе отсутствует, поэтому
+ * сумма не вошла в итог отчёта (отчёт считается по доступным курсам).
+ */
+export interface ReportWarning {
+  code: string;
+  currency: string;
+  baseCurrency: string;
+  date: string;
+  amount: Kopecks;
+  itemsCount: number;
+  truncated: boolean;
+}
+
+interface ReportWarningRaw {
+  code: string;
+  currency: string;
+  baseCurrency: string;
+  date: string;
+  amount: number;
+  itemsCount: number;
+  truncated: boolean;
+}
+
+/** Бэкенд всегда отдаёт warnings, но пустой список допустим и в старых ответах. */
+export function warningsFromApi(raw: ReportWarningRaw[] | undefined | null): ReportWarning[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((w) => ({
+    code: w.code,
+    currency: w.currency,
+    baseCurrency: w.baseCurrency,
+    date: w.date,
+    amount: asKopecks(w.amount),
+    itemsCount: w.itemsCount,
+    truncated: Boolean(w.truncated),
+  }));
+}
+
+/**
+ * Объединение предупреждений нескольких отчётов дашборда: одна строка на пару
+ * валют и дату, суммы и количество позиций складываются.
+ */
+export function mergeReportWarnings(...lists: ReportWarning[][]): ReportWarning[] {
+  const merged = new Map<string, ReportWarning>();
+
+  for (const list of lists) {
+    for (const w of list) {
+      const key = `${w.currency}|${w.baseCurrency}|${w.date}`;
+      const existing = merged.get(key);
+      if (existing) {
+        existing.amount = asKopecks(existing.amount + w.amount);
+        existing.itemsCount += w.itemsCount;
+        existing.truncated = existing.truncated || w.truncated;
+      } else {
+        merged.set(key, { ...w });
+      }
+    }
+  }
+
+  return [...merged.values()].sort((a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency));
+}
+
 /** GET /reports/income-statement */
 export interface IncomeStatement {
   period: ReportPeriod;
@@ -37,6 +99,7 @@ export interface IncomeStatement {
   profit: Kopecks;
   incomeByCategory: CategorySplit[];
   expenseByCategory: CategorySplit[];
+  warnings: ReportWarning[];
 }
 
 /** GET /reports/cash-flow */
@@ -46,6 +109,7 @@ export interface CashFlow {
   investing: Kopecks;
   financing: Kopecks;
   netChange: Kopecks;
+  warnings: ReportWarning[];
 }
 
 /** GET /reports/balance-sheet */
@@ -55,6 +119,7 @@ export interface BalanceSheet {
   liabilities: Kopecks;
   equity: Kopecks;
   wallets: BalanceSheetWallet[];
+  warnings: ReportWarning[];
 }
 
 export interface BalanceSheetWallet {
@@ -89,6 +154,7 @@ export interface ArApReport {
   kind: ArApKind;
   total: Kopecks;
   byCounterparty: ArApCounterpartyRow[];
+  warnings: ReportWarning[];
 }
 
 export function arApFromApi(raw: {
@@ -102,6 +168,7 @@ export function arApFromApi(raw: {
     overdueAmount: number;
     buckets: { d0_30: number; d31_60: number; d61_90: number; d90plus: number };
   }[];
+  warnings?: ReportWarningRaw[];
 }): ArApReport {
   return {
     asOf: raw.asOf,
@@ -119,6 +186,7 @@ export function arApFromApi(raw: {
         d90plus: asKopecks(row.buckets.d90plus),
       },
     })),
+    warnings: warningsFromApi(raw.warnings),
   };
 }
 
@@ -133,6 +201,7 @@ export function incomeStatementFromApi(raw: {
   profit: number;
   incomeByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   expenseByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
+  warnings?: ReportWarningRaw[];
 }): IncomeStatement {
   return {
     period: raw.period,
@@ -141,6 +210,7 @@ export function incomeStatementFromApi(raw: {
     profit: asKopecks(raw.profit),
     incomeByCategory: raw.incomeByCategory.map(splitFromApi),
     expenseByCategory: raw.expenseByCategory.map(splitFromApi),
+    warnings: warningsFromApi(raw.warnings),
   };
 }
 
@@ -150,6 +220,7 @@ export function cashFlowFromApi(raw: {
   investing: number;
   financing: number;
   netChange: number;
+  warnings?: ReportWarningRaw[];
 }): CashFlow {
   return {
     period: raw.period,
@@ -157,6 +228,7 @@ export function cashFlowFromApi(raw: {
     investing: asKopecks(raw.investing),
     financing: asKopecks(raw.financing),
     netChange: asKopecks(raw.netChange),
+    warnings: warningsFromApi(raw.warnings),
   };
 }
 
@@ -166,6 +238,7 @@ export function balanceSheetFromApi(raw: {
   liabilities: number;
   equity: number;
   wallets: { id: number; name: string; currency: string; balance: number }[];
+  warnings?: ReportWarningRaw[];
 }): BalanceSheet {
   return {
     asOf: raw.asOf,
@@ -178,5 +251,6 @@ export function balanceSheetFromApi(raw: {
       currency: w.currency,
       balance: asKopecks(w.balance),
     })),
+    warnings: warningsFromApi(raw.warnings),
   };
 }

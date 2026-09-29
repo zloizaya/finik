@@ -119,3 +119,19 @@ span.statValue {
 .budgetCardExceeded {
   --g-card-border-color: var(--g-color-line-danger);
 }
+
+/* --- Баннер «не хватает курса валюты» --- */
+.rateNotice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--g-color-line-warning);
+  background: var(--g-color-base-warning);
+  border-radius: var(--g-border-radius-m);
+}
+
+.rateNoticeText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
