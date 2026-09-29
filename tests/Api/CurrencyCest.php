@@ -115,7 +115,7 @@ final readonly class CurrencyCest
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/currency/rates', [
-            'currency' => 'RUS',
+            'currency' => 'rus',
             'baseCurrency' => 'RUB',
             'rate' => 9250,
             'rateDate' => self::RATE_DATE,

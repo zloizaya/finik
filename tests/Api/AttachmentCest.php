@@ -56,12 +56,21 @@ final class AttachmentCest
     /** @var list<string> */
     private array $tempFiles = [];
 
+    /**
+     * Заголовки REST-модуля живут между тестами, а сьют шуффлится: без нормализации
+     * тест наследует `Content-Type: application/json` от любого прошлого JSON-теста,
+     * и multipart-тело уходит с JSON-заголовком (сервер его не разбирает).
+     */
+    public function _before(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+    }
+
     public function uploadPdfToCounterpartySucceeds(ApiTester $I): void
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'Договор.pdf', 'application/pdf')],
         );
@@ -82,8 +91,7 @@ final class AttachmentCest
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file((string) base64_decode(self::PNG_BASE64), 'logo.png', 'image/png')],
         );
@@ -102,8 +110,7 @@ final class AttachmentCest
     {
         $transactionId = $this->createTransaction($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'transaction', 'entityId' => $transactionId],
             ['file' => $this->file(self::PDF_CONTENT, 'чек.pdf', 'application/pdf')],
         );
@@ -119,8 +126,7 @@ final class AttachmentCest
 
     public function uploadForUnknownEntityReturnsNotFound(ApiTester $I): void
     {
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => '99999999'],
             ['file' => $this->file(self::PDF_CONTENT, 'doc.pdf', 'application/pdf')],
         );
@@ -130,8 +136,7 @@ final class AttachmentCest
 
     public function uploadWithUnknownEntityTypeFails(ApiTester $I): void
     {
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'wallet', 'entityId' => '1'],
             ['file' => $this->file(self::PDF_CONTENT, 'doc.pdf', 'application/pdf')],
         );
@@ -152,8 +157,7 @@ final class AttachmentCest
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file("\x4d\x5a\x90\x00payload", 'virus.exe', 'application/octet-stream')],
         );
@@ -165,12 +169,11 @@ final class AttachmentCest
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->createTempFile('large.txt', str_repeat('a', self::LARGE_FILE_SIZE))],
         );
-        $I->seeResponseCodeIs(HttpCode::CONTENT_TOO_LARGE);
+        $I->seeResponseCodeIs(HttpCode::REQUEST_ENTITY_TOO_LARGE);
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
@@ -179,15 +182,13 @@ final class AttachmentCest
         $counterpartyId = $this->createCounterparty($I);
         $otherCounterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'first.pdf', 'application/pdf')],
         );
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $otherCounterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'second.pdf', 'application/pdf')],
         );
@@ -222,8 +223,7 @@ final class AttachmentCest
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'скачанный.pdf', 'application/pdf')],
         );
@@ -233,7 +233,9 @@ final class AttachmentCest
         $I->sendGET('/attachments/' . $id);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="скачанный.pdf"; filename*=UTF-8\'\'скачанный.pdf');
+        // `filename*` по RFC 6266 percent-экранируется, поэтому кириллица приходит
+        // закодированной (`rawurlencode`), а ASCII-вариант `filename` — как есть.
+        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="скачанный.pdf"; filename*=UTF-8\'\'' . rawurlencode('скачанный.pdf'));
         $I->assertStringStartsWith('%PDF-', (string) $I->grabResponse());
     }
 
@@ -248,8 +250,7 @@ final class AttachmentCest
     {
         $counterpartyId = $this->createCounterparty($I);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'temp.pdf', 'application/pdf')],
         );
@@ -278,8 +279,7 @@ final class AttachmentCest
         $I->sendGET('/attachments');
         $I->seeResponseCodeIs(HttpCode::OK);
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => '1'],
             ['file' => $this->file(self::PDF_CONTENT, 'doc.pdf', 'application/pdf')],
         );
@@ -288,11 +288,12 @@ final class AttachmentCest
 
     public function uploadAllowedForManager(ApiTester $I): void
     {
-        $I->amBearerAuthenticated($this->loginAs($I, 'manager@finik.local', 'mng123'));
+        // `counterparty/create` доступно только admin, поэтому контрагента заводим
+        // до переключения на менеджера (иначе фикстура упала бы с 403).
         $counterpartyId = $this->createCounterparty($I);
+        $I->amBearerAuthenticated($this->loginAs($I, 'manager@finik.local', 'mng123'));
 
-        $I->sendPOST(
-            '/attachments',
+        $this->upload($I,
             ['entityType' => 'counterparty', 'entityId' => $counterpartyId],
             ['file' => $this->file(self::PDF_CONTENT, 'manager.pdf', 'application/pdf')],
         );
@@ -324,6 +325,20 @@ final class AttachmentCest
     /**
      * @return array{name: string, type: string, error: int, size: int, tmp_name: string}
      */
+    /**
+     * multipart-загрузка файла: сбрасываем `Content-Type`, чтобы клиент собрал
+     * запрос с boundary, и возвращаем JSON-заголовок для следующих запросов.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $files
+     */
+    private function upload(ApiTester $I, array $data, array $files): void
+    {
+        $I->deleteHeader('Content-Type');
+        $I->sendPOST('/attachments', $data, $files);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+    }
+
     private function file(string $contents, string $name, string $type): array
     {
         $path = $this->createTempFile($name, $contents);

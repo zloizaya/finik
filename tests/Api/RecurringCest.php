@@ -446,10 +446,10 @@ final readonly class RecurringCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
-        $output = $this->runRecurring($I, '2026-06-30');
+        $output = $this->runRecurring($I, '2026-06-30', $id);
         $I->assertStringContainsString('due=1 created=6 deactivated=0', $output);
 
-        $output = $this->runRecurring($I, '2026-06-30');
+        $output = $this->runRecurring($I, '2026-06-30', $id);
         $I->assertStringContainsString('due=0 created=0 deactivated=0', $output);
 
         $I->sendGET('/transactions', ['walletId' => $walletId]);
@@ -485,7 +485,7 @@ final readonly class RecurringCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
-        $output = $this->runRecurring($I, '2026-04-01');
+        $output = $this->runRecurring($I, '2026-04-01', $id);
         $I->assertStringContainsString('due=1 created=4 deactivated=1', $output);
 
         $I->sendGET("/recurring-rules/{$id}");
@@ -515,10 +515,18 @@ final readonly class RecurringCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
-    private function runRecurring(ApiTester $I, string $asOf): string
+    /**
+     * Прогон ограничен одним правилом: общая тестовая БД содержит повторы
+     * от других сценариев, а счётчики команды суммируются по всем правилам.
+     */
+    private function runRecurring(ApiTester $I, string $asOf, int $ruleId): string
     {
         $output = [];
-        exec('php ' . dirname(__DIR__, 2) . '/yii recurring:run --as-of=' . $asOf . ' 2>&1', $output);
+        exec(
+            'php ' . dirname(__DIR__, 2) . '/yii recurring:run --as-of=' . $asOf
+            . ' --rule=' . $ruleId . ' 2>&1',
+            $output,
+        );
         return implode("\n", $output);
     }
 }

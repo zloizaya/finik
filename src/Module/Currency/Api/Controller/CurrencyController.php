@@ -55,6 +55,11 @@ use function strtoupper;
  */
 final readonly class CurrencyController
 {
+    /**
+     * Код валюты — три заглавные латинские буквы (ISO 4217).
+     */
+    private const ISO_4217_PATTERN = '/^[A-Z]{3}$/';
+
     public function __construct(
         private CurrencyServiceInterface $currencyService,
         private ResponseFactory $responseFactory,
@@ -190,8 +195,8 @@ final readonly class CurrencyController
         $data = is_array($request->getParsedBody()) ? $request->getParsedBody() : [];
 
         $result = $this->validator->validate($data, [
-            'currency' => [new Required(), new StringValue(), new Length(exactly: 3)],
-            'baseCurrency' => [new Required(), new StringValue(), new Length(exactly: 3)],
+            'currency' => [new Required(), new StringValue(), new Regex(self::ISO_4217_PATTERN), new Length(exactly: 3)],
+            'baseCurrency' => [new Required(), new StringValue(), new Regex(self::ISO_4217_PATTERN), new Length(exactly: 3)],
             'rate' => [new Required(), new Integer(min: 1)],
             'rateDate' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
         ]);

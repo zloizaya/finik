@@ -22,5 +22,5 @@ declare(strict_types=1);
 
 return [
     'name' => 'Finance API',
-    'version' => '1.0',
+    'version' => '1.8',
 ];

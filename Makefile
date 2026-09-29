@@ -37,6 +37,10 @@ export COMPOSE_PROJECT_NAME=${STACK_NAME}
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.yaml
 DOCKER_COMPOSE_TEST := docker compose -f docker-compose.yaml
 TEST_ENV := -e APP_ENV=test -e APP_DEBUG=false -e APP_C3=true
+# Тесты гоняются на отдельной БД: общая с dev-БД база копит остатки прошлых
+# прогонов (сироты от упавших сценариев) и ломает агрегаты отчётов.
+TEST_DB ?= finance_test
+TEST_ENV_DB := -e POSTGRES_DB=$(TEST_DB)
 
 #
 # Development
@@ -103,17 +107,18 @@ endif
 
 ifeq ($(PRIMARY_GOAL),test)
 test: ## Run tests.
-	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) app ./vendor/bin/codecept run $(CLI_ARGS)
+	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app sh tests/prepare-db.sh
+	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept run $(CLI_ARGS)
 endif
 
 ifeq ($(PRIMARY_GOAL),test-coverage)
 test-coverage: ## Run tests with coverage.
-	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) app ./vendor/bin/codecept run --coverage --coverage-html --disable-coverage-php
+	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept run --coverage --coverage-html --disable-coverage-php
 endif
 
 ifeq ($(PRIMARY_GOAL),codecept)
 codecept: ## Run Codeception.
-	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) app ./vendor/bin/codecept $(CLI_ARGS)
+	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept $(CLI_ARGS)
 endif
 
 ifeq ($(PRIMARY_GOAL),psalm)

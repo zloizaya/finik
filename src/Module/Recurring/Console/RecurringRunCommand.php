@@ -30,7 +30,11 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function ctype_digit;
+use function explode;
+use function is_array;
 use function sprintf;
+use function trim;
 
 /**
  * Обработка правил повторов: создаёт транзакции по шаблону для всех правил
@@ -56,6 +60,12 @@ final class RecurringRunCommand extends Command
             InputOption::VALUE_REQUIRED,
             'Process dates up to this date (Y-m-d, default: today)',
         );
+        $this->addOption(
+            'rule',
+            null,
+            InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY,
+            'Process only these rule ids (repeatable or comma-separated)',
+        );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -71,7 +81,15 @@ final class RecurringRunCommand extends Command
             $asOf = $parsed;
         }
 
-        $result = $this->recurringService->runDue($asOf);
+        /** @var array<array-key, mixed> $ruleOption */
+        $ruleOption = is_array($input->getOption('rule')) ? $input->getOption('rule') : [];
+        $ruleIds = $this->parseRuleIds($ruleOption);
+        if ($ruleIds === []) {
+            $output->writeln('<error>Invalid --rule value. Expected rule id(s) as integers.</error>');
+            return Command::FAILURE;
+        }
+
+        $result = $this->recurringService->runDue($asOf, $ruleIds);
 
         $output->writeln(sprintf(
             'Recurring rules processed up to %s: due=%d created=%d deactivated=%d',
@@ -82,5 +100,29 @@ final class RecurringRunCommand extends Command
         ));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @param array<mixed> $option
+     *
+     * @return list<int>|null null — фильтр не задан (обработать все правила).
+     */
+    private function parseRuleIds(array $option): ?array
+    {
+        $ids = [];
+        foreach ($option as $value) {
+            foreach (explode(',', (string) $value) as $part) {
+                $part = trim($part);
+                if ($part === '') {
+                    continue;
+                }
+                if (!ctype_digit($part)) {
+                    return [];
+                }
+                $ids[] = (int) $part;
+            }
+        }
+
+        return $ids === [] ? null : $ids;
     }
 }

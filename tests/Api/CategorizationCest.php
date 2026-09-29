@@ -193,6 +193,8 @@ final readonly class CategorizationCest
         $ruleId = $this->createRule($I, $categoryId, 10, $rent['value'], true);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
+        $before = $this->ruleCount($I);
+
         $I->sendPOST('/categorization-rules/test', [
             'description' => $rent['description'],
             'type' => 'expense',
@@ -204,9 +206,8 @@ final readonly class CategorizationCest
             'data' => ['matched' => true, 'ruleId' => $ruleId, 'categoryId' => $categoryId],
         ]);
 
-        // Ничего не сохранилось: список правил не изменился.
-        $I->sendGET('/categorization-rules/test');
-        $I->seeResponseCodeIs(HttpCode::METHOD_NOT_ALLOWED);
+        // Ничего не сохранилось: количество правил не изменилось (dry-run только читает).
+        $I->assertSame($before, $this->ruleCount($I));
 
         $I->sendPOST('/categorization-rules/test', ['description' => 'Покупка кофе', 'type' => 'expense']);
         $I->seeResponseCodeIs(HttpCode::OK);
@@ -344,6 +345,14 @@ final readonly class CategorizationCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function ruleCount(ApiTester $I): int
+    {
+        $I->sendGET('/categorization-rules?perPage=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0];
     }
 
     private function deleteRule(ApiTester $I, int $ruleId): void

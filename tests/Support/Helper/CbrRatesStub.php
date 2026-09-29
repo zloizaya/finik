@@ -107,7 +107,17 @@ final class CbrRatesStub implements CbrRatesClientInterface
         }
 
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) || !array_key_exists(0, $decoded)) {
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        // Пустой массив в конфиге — это осознанный «ЦБ недоступен» (fetch() бросит 502),
+        // а не «конфига нет»: default-набор отдавать нельзя.
+        if ($decoded === []) {
+            return [];
+        }
+
+        if (!array_key_exists(0, $decoded)) {
             return null;
         }
 

@@ -205,10 +205,16 @@ final class RecurringService implements RecurringServiceInterface
         return $rule;
     }
 
-    public function runDue(DateTimeImmutable $asOf): RecurringRunResult
+    public function runDue(DateTimeImmutable $asOf, ?array $onlyRuleIds = null): RecurringRunResult
     {
         $date = $this->toDate($asOf);
         $rules = $this->recurringRuleRepository->findDue($date);
+        if ($onlyRuleIds !== null) {
+            $rules = array_values(array_filter(
+                $rules,
+                static fn(RecurringRule $rule): bool => in_array($rule->getId(), $onlyRuleIds, true),
+            ));
+        }
         $deactivated = 0;
         $created = 0;
 

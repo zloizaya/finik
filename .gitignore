@@ -36,3 +36,5 @@ AGENTS.md
 frontend/worklog.md
 TZ.md
 AUDIT.md
+# Персистентный кэш opcache тестового прогона (tests/php-conf.d).
+/var/

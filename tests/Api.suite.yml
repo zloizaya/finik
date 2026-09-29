@@ -2,11 +2,15 @@ actor: ApiTester
 extensions:
   enabled:
     - Codeception\Extension\RunProcess:
-        0: composer serve
-        # Ожидание старта `yii serve`: на нагруженном хосте composer не успевал
-        # поднять встроенный сервер за 30 c — тесты стартовали раньше, чем
-        # порт 8080 принимал соединения (cURL error 7).
-        sleep: 60
+        # Тестовый сервер — FrankenPHP в worker-режиме, тот же, что в
+        # docker/dev/Caddyfile (см. tests/serve.sh): запрос ~20 мс вместо ~5 c
+        # у `composer serve`, и тесты идут по пути исполнения реального трафика.
+        0: sh /app/tests/serve.sh
+        # RunProcess не умеет ждать готовности порта, поэтому пауза должна
+        # покрывать худший случай: FrankenPHP с одним воркером поднимается
+        # ~10 c, на совсем нагруженном хосте — дольше. Скрипт выше дополнительно
+        # дожидается готовности и пишет в лог, если сервер не поднялся.
+        sleep: 30
 modules:
   enabled:
     - REST:

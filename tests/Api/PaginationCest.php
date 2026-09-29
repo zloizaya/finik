@@ -43,7 +43,8 @@ final readonly class PaginationCest
      */
     private function assertPage(ApiTester $I, string $url, int $page, int $perPage): array
     {
-        $I->sendGET($url . '?page=' . $page . '&perPage=' . $perPage);
+        $separator = str_contains($url, '?') ? '&' : '?';
+        $I->sendGET($url . $separator . 'page=' . $page . '&perPage=' . $perPage);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseIsJson();
         $I->seeResponseContainsJson(['status' => 'success']);
@@ -105,7 +106,9 @@ final readonly class PaginationCest
         $maxPage = $this->pageData($I);
         $I->assertSame(self::PER_PAGE_MAX, $maxPage['perPage']);
 
-        $I->sendGET($endpoint . '?page=' . ($maxPage['pages'] + 10) . '&perPage=1');
+        // Номер страницы считаем для того же perPage, иначе «за последней» может
+        // оказаться валидная страница (perPage=1 даёт в 200 раз больше страниц).
+        $I->sendGET($endpoint . '?page=' . ($maxPage['pages'] + 10) . '&perPage=' . self::PER_PAGE_MAX);
         $I->seeResponseCodeIs(HttpCode::OK);
         $empty = $this->pageData($I);
         $I->assertSame([], $empty['items']);
@@ -258,11 +261,11 @@ final readonly class PaginationCest
             $ids[] = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
         }
 
-        $filtered = $this->assertPage($I, '/counterparties?search=PG-' . $suffix, 1, 2);
+        $filtered = $this->assertPage($I, '/counterparties?search=' . $suffix, 1, 2);
         $I->assertSame(3, $filtered['total']);
         $I->assertSame(2, count($filtered['items']));
 
-        $second = $this->assertPage($I, '/counterparties?search=PG-' . $suffix, 2, 2);
+        $second = $this->assertPage($I, '/counterparties?search=' . $suffix, 2, 2);
         $I->assertSame(3, $second['total']);
         $I->assertCount(1, $second['items']);
 

@@ -27,6 +27,7 @@ use Codeception\Util\HttpCode;
 
 use function dirname;
 use function exec;
+use function json_decode;
 
 /**
  * Мультивалютность (Этап F2): переводы между кошельками разных валют
@@ -196,7 +197,11 @@ final readonly class MultiCurrencyCest
 
     public function incomeStatementConvertsToBaseCurrency(ApiTester $I): void
     {
-        $this->createRate($I, 'USD', 'RUB', 9250, '2026-09-20');
+        // Период 2031-03 свободен от операций других сценариев (балансовый отчёт
+        // использует 2031-02, чтобы упавший тест не ломал соседний): агрегаты отчёта
+        // глобальные, а курс операции берётся на дату операции, поэтому курс
+        // должен быть не позже самой ранней операции периода.
+        $this->createRate($I, 'USD', 'RUB', 9250, '2031-03-01');
         $usdWalletId = $this->createWallet($I, 'Кошелёк USD P&L F2', 'USD');
         $rubWalletId = $this->createWallet($I, 'Кошелёк RUB P&L F2', 'RUB');
 
@@ -205,7 +210,7 @@ final readonly class MultiCurrencyCest
             'type' => 'income',
             'walletId' => $usdWalletId,
             'amount' => 20000,
-            'date' => '2026-09-05',
+            'date' => '2031-03-05',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $usdIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
@@ -214,12 +219,12 @@ final readonly class MultiCurrencyCest
             'type' => 'income',
             'walletId' => $rubWalletId,
             'amount' => 1850000,
-            'date' => '2026-09-06',
+            'date' => '2031-03-06',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $rubIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
-        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=RUB');
+        $I->sendGET('/reports/income-statement?from=2031-03-01&to=2031-03-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
@@ -231,7 +236,7 @@ final readonly class MultiCurrencyCest
             ],
         ]);
 
-        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=USD');
+        $I->sendGET('/reports/income-statement?from=2031-03-01&to=2031-03-31&baseCurrency=USD');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
@@ -242,7 +247,7 @@ final readonly class MultiCurrencyCest
             ],
         ]);
 
-        $I->sendGET('/reports/cash-flow?from=2026-09-01&to=2026-09-30&baseCurrency=USD');
+        $I->sendGET('/reports/cash-flow?from=2031-03-01&to=2031-03-31&baseCurrency=USD');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
@@ -262,7 +267,9 @@ final readonly class MultiCurrencyCest
 
     public function balanceSheetReportsExchangeDifference(ApiTester $I): void
     {
-        $this->createRate($I, 'USD', 'RUB', 9250, '2026-09-05');
+        // Период 2031-02 свободен от чужих операций, а курсы датированы так, чтобы
+        // покрыть и дату операции, и дату отчёта.
+        $this->createRate($I, 'USD', 'RUB', 9250, '2031-02-01');
         $usdWalletId = $this->createWallet($I, 'Кошелёк USD баланс F2', 'USD');
 
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -270,7 +277,7 @@ final readonly class MultiCurrencyCest
             'type' => 'income',
             'walletId' => $usdWalletId,
             'amount' => 20000,
-            'date' => '2026-09-05',
+            'date' => '2031-02-05',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
@@ -282,29 +289,23 @@ final readonly class MultiCurrencyCest
             'amount' => 10000,
             'toAmount' => 925000,
             'rate' => 9250,
-            'date' => '2026-09-10',
+            'date' => '2031-02-10',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $outgoingId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
 
-        $rateId = $this->createRate($I, 'USD', 'RUB', 9500, '2026-09-20');
+        $rateId = $this->createRate($I, 'USD', 'RUB', 9500, '2031-02-20');
 
-        $I->sendGET('/reports/balance-sheet?asOf=2026-09-30');
+        $I->sendGET('/reports/balance-sheet?asOf=2031-02-28');
         $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Отчёт агрегирует ВСЕ кошельки, поэтому точные суммы зависят от чужих
+        // данных: проверяем кошелёк сценария и самосогласованность отчёта.
         $I->seeResponseContainsJson([
             'status' => 'success',
             'data' => [
-                'asOf' => '2026-09-30',
+                'asOf' => '2031-02-28',
                 'baseCurrency' => 'RUB',
-                'assetsByCurrency' => [
-                    ['currency' => 'RUB', 'amount' => 925000],
-                    ['currency' => 'USD', 'amount' => 10000],
-                ],
-            ],
-        ]);
-
-        $I->seeResponseContainsJson([
-            'data' => [
                 'wallets' => [
                     [
                         'id' => $usdWalletId,
@@ -314,12 +315,44 @@ final readonly class MultiCurrencyCest
                         'rate' => 9500,
                         'historicalCost' => 925000,
                     ],
+                    ['id' => $rubWalletId, 'currency' => 'RUB', 'balance' => 925000],
                 ],
             ],
         ]);
-        $I->seeResponseContainsJson(['data' => ['assets' => 1875000]]);
-        $I->seeResponseContainsJson(['data' => ['exchangeDifference' => 25000]]);
-        $I->seeResponseContainsJson(['data' => ['equity' => 1875000]]);
+
+        $data = json_decode((string) $I->grabResponse(), true);
+        $I->assertIsArray($data);
+        $assets = (int) $data['data']['assets'];
+        $equity = (int) $data['data']['equity'];
+        $exchangeDifference = (int) $data['data']['exchangeDifference'];
+        $balanceBaseSum = 0;
+        $historicalCostSum = 0;
+        $byCurrency = [];
+        foreach ($data['data']['wallets'] as $wallet) {
+            $balanceBaseSum += (int) $wallet['balanceBase'];
+            $historicalCostSum += (int) $wallet['historicalCost'];
+            $currency = (string) $wallet['currency'];
+            $byCurrency[$currency] = ($byCurrency[$currency] ?? 0) + (int) $wallet['balance'];
+        }
+
+        // assets = Σ balanceBase; equity = assets (обязательств нет);
+        // exchangeDifference = assets − Σ historicalCost.
+        $I->assertSame($balanceBaseSum, $assets);
+        $I->assertSame($assets, $equity);
+        $I->assertSame($assets - $historicalCostSum, $exchangeDifference);
+
+        // assetsByCurrency совпадает с суммой остатков кошельков по валютам.
+        $reported = [];
+        foreach ($data['data']['assetsByCurrency'] as $row) {
+            $reported[(string) $row['currency']] = (int) $row['amount'];
+        }
+        foreach ($byCurrency as $currency => $amount) {
+            $I->assertSame($amount, $reported[$currency] ?? null, 'assetsByCurrency.' . $currency);
+        }
+        // Курсовая разница кошелька сценария (10 000 USD по 95,00 против
+        // исторических 92,50) уже проверена полями balanceBase/historicalCost выше;
+        // глобальный exchangeDifference дополнительно включает чужие кошельки,
+        // поэтому он проверяется только на самосогласованность выше.
 
         $I->sendDELETE("/transactions/{$outgoingId}");
         $I->seeResponseCodeIs(HttpCode::OK);

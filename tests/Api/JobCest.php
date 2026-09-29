@@ -260,7 +260,7 @@ final readonly class JobCest
         $walletId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
 
         $I->sendPOST('/bank/connections', [
-            'providerCode' => 'stub',
+            'providerCode' => 'sber',
             'walletId' => $walletId,
             'externalAccountNumber' => substr(bin2hex(random_bytes(10)), 0, 20),
             'displayName' => 'Очередь задач',

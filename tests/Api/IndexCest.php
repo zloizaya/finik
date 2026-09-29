@@ -37,9 +37,12 @@ final readonly class IndexCest
                 'status' => 'success',
                 'data' => [
                     'name' => 'Finance API',
-                    'version' => '1.0',
                 ],
             ],
         );
+        // Версия берётся из config/common/application.php и меняется с релизом —
+        // проверяем формат, а не зашитое значение.
+        $version = $I->grabDataFromResponseByJsonPath('$.data.version')[0] ?? '';
+        $I->assertMatchesRegularExpression('/^\d+\.\d+/', (string) $version);
     }
 }

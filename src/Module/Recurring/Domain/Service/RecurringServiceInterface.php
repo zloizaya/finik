@@ -75,6 +75,9 @@ interface RecurringServiceInterface
      * Обработка активных правил с autoCreate=true и nextRunAt <= asOf:
      * создаёт транзакции по шаблону для всех вхождений, обновляет nextRunAt,
      * правила, вышедшие за endDate, деактивирует. Повторный запуск не дублирует.
+     *
+     * @param list<int>|null $onlyRuleIds Ограничить обработку перечисленными id
+     *                                     (null — обработать все подходящие правила).
      */
-    public function runDue(DateTimeImmutable $asOf): RecurringRunResult;
+    public function runDue(DateTimeImmutable $asOf, ?array $onlyRuleIds = null): RecurringRunResult;
 }
