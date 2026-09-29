@@ -41,6 +41,8 @@ export interface MeResponse {
   lastName: string | null;
   middleName: string | null;
   phone: string | null;
+  /** Assigned RBAC roles (e.g. ['admin']). Used to gate write actions in the UI. */
+  roles: string[];
 }
 
 /** PATCH /auth/me — profile fields optional; empty string clears the value. Email cannot be cleared. */

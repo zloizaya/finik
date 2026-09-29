@@ -26,17 +26,23 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
 use App\Module\Bank\Domain\Exception\BankConnectionNotFoundException;
 use App\Module\Bank\Domain\Exception\BankInvalidPeriodException;
+use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
+use App\Module\Job\Api\Presenter\JobPresenter;
+use App\Module\Job\Domain\Enum\JobType;
+use App\Module\Job\Domain\Service\JobServiceInterface;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
+use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
+use function array_key_exists;
 use function is_array;
 
 /**
@@ -46,11 +52,20 @@ final readonly class BankStatementController
 {
     public function __construct(
         private BankStatementSyncServiceInterface $syncService,
+        private JobServiceInterface $jobService,
+        private BankConnectionServiceInterface $connectionService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/bank/statements/sync',
         summary: 'Синхронизация выписки банка за период',
@@ -63,12 +78,14 @@ final readonly class BankStatementController
                     new OA\Property(property: 'connectionId', type: 'integer', description: 'ID банковского подключения'),
                     new OA\Property(property: 'from', type: 'string', example: '2026-09-01', description: 'Дата начала (Y-m-d)'),
                     new OA\Property(property: 'to', type: 'string', example: '2026-09-30', description: 'Дата окончания (Y-m-d)'),
+                    new OA\Property(property: 'async', type: 'boolean', example: false, description: 'Поставить в очередь и вернуть jobId вместо синхронного выполнения'),
                 ],
                 type: 'object',
             ),
         ),
         responses: [
             new OA\Response(response: 200, description: 'Результат синхронизации'),
+            new OA\Response(response: 202, description: 'Задача поставлена в очередь (async: true)'),
             new OA\Response(response: 401, description: 'Ошибка аутентификации у провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Подключение не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации/периода', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -83,6 +100,7 @@ final readonly class BankStatementController
             'connectionId' => [new Required(), new Integer(min: 1)],
             'from' => [new Required(), new Date(format: 'php:Y-m-d')],
             'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'async' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -91,6 +109,33 @@ final readonly class BankStatementController
 
         $from = $this->parseDate((string) $data['from']);
         $to = $this->parseDate((string) $data['to']);
+
+        if (array_key_exists('async', $data) && $data['async'] === true) {
+            // Подключение проверяем до постановки в очередь, иначе задача
+            // была бы принята и падала бы на каждой попытке.
+            if ($this->connectionService->findById((int) $data['connectionId']) === null) {
+                return $this->responseFactory->notFound('Bank connection not found.');
+            }
+
+            try {
+                $this->syncService->validatePeriod($from, $to);
+            } catch (BankInvalidPeriodException $e) {
+                return $this->responseFactory->fail(
+                    $e->getMessage(),
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+
+            $job = $this->jobService->enqueue(JobType::BankStatementSync, [
+                'connectionId' => (int) $data['connectionId'],
+                'from' => $from->format('Y-m-d'),
+                'to' => $to->format('Y-m-d'),
+            ]);
+
+            return $this->responseFactory
+                ->success($job, new JobPresenter())
+                ->withStatus(Status::ACCEPTED);
+        }
 
         try {
             $syncResult = $this->syncService->syncConnection(

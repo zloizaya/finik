@@ -111,3 +111,6 @@
 .link:hover {
   color: var(--g-color-text-link-hover);
 }
+.tabs {
+  align-self: flex-start;
+}

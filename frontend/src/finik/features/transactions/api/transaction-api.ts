@@ -19,18 +19,43 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
+import { fetchAllPages, MAX_PER_PAGE, type PaginatedResponse } from '../../../shared/api/pagination';
 import { transactionFromApi, type Transaction, type TransactionType } from '../../../entities/transaction';
 import { toApiParams, type TransactionFilters } from '../../../entities/transaction-filters';
 
-/** GET /transactions with API.md filters (from/to only when both present). */
-export function useTransactionsQuery(filters: TransactionFilters) {
+export type TransactionPageQuery = TransactionFilters & { page?: number; perPage?: number };
+
+/** GET /transactions with API.md filters (from/to only when both present) + page/perPage. */
+export function useTransactionsQuery(filters: TransactionPageQuery) {
   return useQuery({
     queryKey: qk.transactions(filters),
     queryFn: async () => {
-      const raw = await apiRequest<unknown[]>('/transactions', {
-        params: toApiParams(filters),
-      });
-      return (raw as Parameters<typeof transactionFromApi>[0][]).map(transactionFromApi);
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof transactionFromApi>[0]>>(
+        '/transactions',
+        {
+          params: {
+            ...toApiParams(filters),
+            page: filters.page ?? 1,
+            perPage: filters.perPage ?? MAX_PER_PAGE,
+          },
+        },
+      );
+      return { ...raw, items: raw.items.map(transactionFromApi) };
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** GET /transactions — все страницы сразу (агрегации дашборда считают по полному набору). */
+export function useAllTransactionsQuery(filters: TransactionFilters) {
+  return useQuery({
+    queryKey: [...qk.transactionsAll, 'all-pages', filters],
+    queryFn: async () => {
+      const raw = await fetchAllPages<Parameters<typeof transactionFromApi>[0]>(
+        '/transactions',
+        toApiParams(filters),
+      );
+      return raw.map(transactionFromApi);
     },
   });
 }
@@ -75,6 +100,13 @@ export interface CreateTransferPayload {
   toWalletId: number;
   /** Kopecks. */
   amount: number;
+  /**
+   * Сумма в валюте кошелька зачисления, минорные единицы.
+   * Обязательна вместе с `rate`, если валюты кошельков различаются.
+   */
+  toAmount?: number;
+  /** Курс пары в минорных единицах базовой валюты на 1 major-единицу исходной. */
+  rate?: number;
   /** Y-m-d */
   date: string;
   description?: string | null;

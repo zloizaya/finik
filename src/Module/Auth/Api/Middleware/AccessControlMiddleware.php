@@ -44,6 +44,8 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
      */
     private const PUBLIC_ROUTES = [
         'app/index',
+        'health/index',
+        'health/ready',
         'auth/token/create',
         'swagger/index',
         'swagger/json',
@@ -58,6 +60,15 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'auth/me',
         'auth/me/update',
         'auth/token/revoke',
+        // Личный inbox: уведомления фильтруются по userId в самом запросе,
+        // поэтому грант на маршрут не нужен.
+        'notification/index',
+        'notification/view',
+        'notification/read',
+        'notification/read-all',
+        'notification/unread-count',
+        'notification/retry',
+        'notification/delete',
     ];
 
     /**
@@ -72,11 +83,17 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'wallet/activate' => 'wallet',
         'wallet/deactivate' => 'wallet',
         'wallet/delete' => 'wallet',
+        'wallet/restore' => 'wallet',
         'wallet/balance' => 'wallet',
         'budget/view' => 'budget',
         'budget/update' => 'budget',
         'budget/delete' => 'budget',
+        'budget/restore' => 'budget',
         'budget/usage' => 'budget',
+        'budget/plan' => 'budget',
+        'budget/plan/update' => 'budget',
+        'budget/plan/delete' => 'budget',
+        'budget/plan-vs-fact' => 'budget',
     ];
 
     public function __construct(

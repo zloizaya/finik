@@ -1,0 +1,449 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\PaymentSchedule\Application\Service;
+
+use App\Module\Category\Domain\Entity\Category;
+use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\PaymentSchedule\Domain\Entity\ScheduledPayment;
+use App\Module\PaymentSchedule\Domain\Enum\ScheduledPaymentDirection;
+use App\Module\PaymentSchedule\Domain\Enum\ScheduledPaymentStatus;
+use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentNotFoundException;
+use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentStateException;
+use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
+use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\PaymentSchedule\Domain\ValueObject\CashFlowForecastDay;
+use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
+use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Entity\Wallet;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
+use App\Shared\Domain\Money\Money;
+use App\Shared\Event\BusinessEvent;
+use DateTimeImmutable;
+use InvalidArgumentException;
+use Psr\EventDispatcher\EventDispatcherInterface;
+
+use function array_key_exists;
+use function sprintf;
+
+final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
+{
+    public function __construct(
+        private readonly ScheduledPaymentRepositoryInterface $scheduledPayments,
+        private readonly TransactionRepositoryInterface $transactions,
+        private readonly WalletRepositoryInterface $wallets,
+        private readonly CategoryRepositoryInterface $categories,
+        private readonly EventDispatcherInterface $eventDispatcher,
+    ) {
+    }
+
+    public function findAll(
+        ?int $walletId = null,
+        ?string $direction = null,
+        ?string $status = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+    ): array {
+        $this->overdueDetection(new DateTimeImmutable('today'));
+
+        return $this->scheduledPayments->findAll($walletId, $direction, $status, $from, $to);
+    }
+
+    public function findById(int $id): ?ScheduledPayment
+    {
+        return $this->scheduledPayments->findById($id);
+    }
+
+    public function create(
+        DateTimeImmutable $dueDate,
+        int $amount,
+        string $direction,
+        string $currency = 'RUB',
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        ?int $invoiceId = null,
+        ?int $walletId = null,
+        ?int $categoryId = null,
+        ?string $description = null,
+    ): ScheduledPayment {
+        $this->assertDirection($direction);
+        $this->assertPositiveAmount($amount);
+        $this->assertCurrency($currency);
+        if ($walletId !== null) {
+            $this->getWallet($walletId);
+        }
+        if ($categoryId !== null) {
+            $this->getCategory($categoryId);
+        }
+
+        $payment = new ScheduledPayment(
+            $dueDate,
+            $amount,
+            $direction,
+            $currency,
+            $counterpartyId,
+            $contractId,
+            $invoiceId,
+            $walletId,
+            $categoryId,
+            $description,
+        );
+        $this->scheduledPayments->save($payment);
+
+        return $payment;
+    }
+
+    public function update(int $id, array $fields): ScheduledPayment
+    {
+        $payment = $this->getPayment($id);
+
+        if (array_key_exists('cancel', $fields) && (bool) $fields['cancel'] === true) {
+            if ($payment->isClosed()) {
+                throw ScheduledPaymentStateException::forMessage('Scheduled payment is already closed.');
+            }
+            $payment->cancel();
+            $this->scheduledPayments->save($payment);
+
+            return $payment;
+        }
+
+        $dueDate = $payment->getDueDate();
+        $amount = $payment->getAmount();
+        $direction = $payment->getDirection();
+        $currency = $payment->getCurrency();
+        $counterpartyId = $payment->getCounterpartyId();
+        $contractId = $payment->getContractId();
+        $invoiceId = $payment->getInvoiceId();
+        $walletId = $payment->getWalletId();
+        $categoryId = $payment->getCategoryId();
+        $description = $payment->getDescription();
+
+        if (array_key_exists('dueDate', $fields) && $fields['dueDate'] !== null && $fields['dueDate'] !== '') {
+            $dueDate = new DateTimeImmutable((string) $fields['dueDate']);
+        }
+        if (array_key_exists('amount', $fields) && $fields['amount'] !== null && $fields['amount'] !== '') {
+            $amount = (int) $fields['amount'];
+            $this->assertPositiveAmount($amount);
+        }
+        if (array_key_exists('direction', $fields) && $fields['direction'] !== null && $fields['direction'] !== '') {
+            $direction = (string) $fields['direction'];
+            $this->assertDirection($direction);
+        }
+        if (array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== '') {
+            $currency = (string) $fields['currency'];
+            $this->assertCurrency($currency);
+        }
+
+        if (array_key_exists('walletId', $fields)) {
+            $walletId = $this->nullableIntField($fields['walletId']);
+            if ($walletId !== null) {
+                $this->getWallet($walletId);
+            }
+        }
+        if (array_key_exists('categoryId', $fields)) {
+            $categoryId = $this->nullableIntField($fields['categoryId']);
+            if ($categoryId !== null) {
+                $this->getCategory($categoryId);
+            }
+        }
+        if (array_key_exists('counterpartyId', $fields)) {
+            $counterpartyId = $this->nullableIntField($fields['counterpartyId']);
+        }
+        if (array_key_exists('contractId', $fields)) {
+            $contractId = $this->nullableIntField($fields['contractId']);
+        }
+        if (array_key_exists('invoiceId', $fields)) {
+            $invoiceId = $this->nullableIntField($fields['invoiceId']);
+        }
+        if (array_key_exists('description', $fields)) {
+            $description = $fields['description'] !== null && $fields['description'] !== ''
+                ? (string) $fields['description']
+                : null;
+        }
+
+        if ($amount < $payment->getPaidAmount()) {
+            throw ScheduledPaymentStateException::forMessage(
+                'Amount must not be less than already paid amount.',
+            );
+        }
+
+        $payment->changeDetails(
+            $dueDate,
+            $amount,
+            $direction,
+            $currency,
+            $counterpartyId,
+            $contractId,
+            $invoiceId,
+            $walletId,
+            $categoryId,
+            $description,
+        );
+        $this->scheduledPayments->save($payment);
+
+        return $payment;
+    }
+
+    public function markPaid(int $scheduledId, int $transactionId, int $amount): ScheduledPayment
+    {
+        $payment = $this->getPayment($scheduledId);
+
+        if ($payment->getStatus() === ScheduledPaymentStatus::CANCELLED->value) {
+            throw ScheduledPaymentStateException::forMessage('Cannot pay a cancelled scheduled payment.');
+        }
+        if ($payment->getStatus() === ScheduledPaymentStatus::PAID->value) {
+            throw ScheduledPaymentStateException::forMessage('Scheduled payment is already paid.');
+        }
+        if ($amount <= 0) {
+            throw new InvalidArgumentException('Payment amount must be positive.');
+        }
+
+        $transaction = $this->transactions->findById($transactionId);
+        if ($transaction === null) {
+            throw TransactionNotFoundException::forId($transactionId);
+        }
+
+        $expectedType = $payment->getDirection() === ScheduledPaymentDirection::IN->value
+            ? Transaction::TYPE_INCOME
+            : Transaction::TYPE_EXPENSE;
+        if ($transaction->getType() !== $expectedType) {
+            throw ScheduledPaymentStateException::forMessage(sprintf(
+                'Transaction type must be "%s" for this payment direction.',
+                $expectedType,
+            ));
+        }
+
+        if ($amount > $payment->getOutstanding()) {
+            throw ScheduledPaymentStateException::forMessage(
+                'Payment amount exceeds outstanding balance.',
+            );
+        }
+
+        $payment->registerPayment($amount);
+        $this->scheduledPayments->save($payment);
+
+        return $payment;
+    }
+
+    public function delete(int $id): void
+    {
+        $this->scheduledPayments->delete($this->getPayment($id));
+    }
+
+    public function getForecast(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+    ): array {
+        if ($from > $to) {
+            throw new InvalidArgumentException('From must be less than or equal to to.');
+        }
+        if ($walletId !== null) {
+            $this->getWallet($walletId);
+        }
+
+        $this->overdueDetection(new DateTimeImmutable('today'));
+
+        $openingBalance = $this->openingBalance($from, $walletId);
+        $payments = $this->scheduledPayments->findForForecast($from, $to, $walletId);
+
+        /** @var array<string, list<ScheduledPayment>> $byDate */
+        $byDate = [];
+        foreach ($payments as $payment) {
+            if ($payment->isClosed()) {
+                continue;
+            }
+            $byDate[$payment->getDueDate()->format('Y-m-d')][] = $payment;
+        }
+
+        $rows = [];
+        $cursor = $from;
+        $balance = $openingBalance;
+
+        while ($cursor <= $to) {
+            $key = $cursor->format('Y-m-d');
+            $inflow = 0;
+            $outflow = 0;
+            foreach ($byDate[$key] ?? [] as $payment) {
+                $outstanding = $payment->getOutstanding();
+                if ($payment->getDirection() === ScheduledPaymentDirection::IN->value) {
+                    $inflow += $outstanding;
+                } else {
+                    $outflow += $outstanding;
+                }
+            }
+
+            $rows[] = new CashFlowForecastDay($key, $balance, $inflow, $outflow, $balance + $inflow - $outflow);
+            $balance = $balance + $inflow - $outflow;
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        return $rows;
+    }
+
+    public function overdueDetection(DateTimeImmutable $asOf): int
+    {
+        $count = 0;
+
+        foreach ($this->scheduledPayments->findAll() as $payment) {
+            $status = $payment->getStatus();
+            if ($status !== ScheduledPaymentStatus::PLANNED->value
+                && $status !== ScheduledPaymentStatus::PARTIALLY_PAID->value
+                && $status !== ScheduledPaymentStatus::OVERDUE->value
+            ) {
+                continue;
+            }
+            if ($payment->getDueDate() >= $asOf) {
+                continue;
+            }
+
+            $payment->markOverdue();
+            $this->scheduledPayments->save($payment);
+            $count++;
+
+            // Событие только при переходе в overdue (planned/partially_paid),
+            // иначе повторный прог cron рассылал бы одно и то же уведомление.
+            if ($status !== ScheduledPaymentStatus::OVERDUE->value) {
+                $this->eventDispatcher->dispatch(new BusinessEvent(
+                    'scheduled.due',
+                    [
+                        'paymentId' => $payment->getId(),
+                        'description' => $payment->getDescription(),
+                        'direction' => $payment->getDirection(),
+                        'amount' => $payment->getAmount(),
+                        'outstanding' => $payment->getOutstanding(),
+                        'currency' => $payment->getCurrency(),
+                        'dueAt' => $payment->getDueDate()->format('Y-m-d'),
+                        'walletId' => $payment->getWalletId(),
+                        'counterpartyId' => $payment->getCounterpartyId(),
+                        'invoiceId' => $payment->getInvoiceId(),
+                        'overdue' => '1',
+                    ],
+                    'payment:' . (string) $payment->getId(),
+                ));
+            }
+        }
+
+        return $count;
+    }
+
+    private function getPayment(int $id): ScheduledPayment
+    {
+        $payment = $this->scheduledPayments->findById($id);
+
+        if ($payment === null) {
+            throw ScheduledPaymentNotFoundException::forId($id);
+        }
+
+        return $payment;
+    }
+
+    private function getWallet(int $id): Wallet
+    {
+        $wallet = $this->wallets->findById($id);
+
+        if ($wallet === null) {
+            throw WalletNotFoundException::forId($id);
+        }
+
+        return $wallet;
+    }
+
+    private function getCategory(int $id): Category
+    {
+        $category = $this->categories->findById($id);
+
+        if ($category === null) {
+            throw CategoryNotFoundException::forId($id);
+        }
+
+        return $category;
+    }
+
+    private function assertDirection(string $direction): void
+    {
+        if (ScheduledPaymentDirection::tryFrom($direction) === null) {
+            throw new InvalidArgumentException('Direction must be "in" or "out".');
+        }
+    }
+
+    private function assertPositiveAmount(int $amount): void
+    {
+        if (!Money::fromKopecks($amount)->isPositive()) {
+            throw new InvalidArgumentException('Amount must be positive.');
+        }
+    }
+
+    private function assertCurrency(string $currency): void
+    {
+        if ($currency === '' || strlen($currency) !== 3) {
+            throw new InvalidArgumentException('Currency must be a 3-letter code.');
+        }
+    }
+
+    private function nullableIntField(mixed $value): ?int
+    {
+        return $value === null || $value === '' ? null : (int) $value;
+    }
+
+    /**
+     * Остаток по кошельку (или по всем кошелькам) на день перед $from.
+     */
+    private function openingBalance(DateTimeImmutable $from, ?int $walletId): int
+    {
+        $asOf = $from->modify('-1 day');
+
+        if ($walletId !== null) {
+            return $this->sumTransactions($this->transactions->findByWalletUpTo($walletId, $asOf));
+        }
+
+        $total = 0;
+        foreach ($this->wallets->findAll() as $wallet) {
+            /** @var int $id */
+            $id = $wallet->getId();
+            $total += $this->sumTransactions($this->transactions->findByWalletUpTo($id, $asOf));
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param list<Transaction> $transactions
+     */
+    private function sumTransactions(array $transactions): int
+    {
+        $total = 0;
+
+        foreach ($transactions as $transaction) {
+            $total += match ($transaction->getType()) {
+                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
+                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
+                default => 0,
+            };
+        }
+
+        return $total;
+    }
+}

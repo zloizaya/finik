@@ -24,12 +24,13 @@ namespace App\Module\Budget\Api\Controller;
 
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Budget\Api\Presenter\BudgetPlanPresenter;
 use App\Module\Budget\Api\Presenter\BudgetPresenter;
-use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
 use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psr\Http\Message\ResponseInterface;
@@ -37,13 +38,15 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
-use function array_filter;
+use function array_key_exists;
+use function array_map;
 use function array_values;
-use function in_array;
+use function intval;
 use function is_array;
 
 use OpenApi\Attributes as OA;
@@ -60,30 +63,41 @@ final readonly class BudgetController
     #[OA\Get(
         path: '/budgets',
         summary: 'Список бюджетов',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
+        ],
         responses: [
-            new OA\Response(response: 200, description: 'Список бюджетов'),
+            new OA\Response(response: 200, description: 'Страница списка бюджетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $allowedIds = $request->getAttribute('allowedBudgetIds');
-        $budgets = $this->budgetService->findAll();
+        $query = $request->getQueryParams();
 
-        if (is_array($allowedIds)) {
-            /** @var list<Budget> $budgets */
-            $budgets = array_values(array_filter(
-                $budgets,
-                static fn(Budget $budget): bool => in_array($budget->getId(), $allowedIds, true),
-            ));
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        return $this->responseFactory->success(
-            $budgets,
-            new CollectionPresenter(new BudgetPresenter()),
+        $allowedIds = $request->getAttribute('allowedBudgetIds');
+
+        $page = $this->budgetService->findPage(
+            PaginationParams::fromQuery($query),
+            ($query['includeDeleted'] ?? '') === 'true',
+            is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
         );
+
+        return $this->responseFactory->paginated($page, new BudgetPresenter());
     }
 
     #[OA\Get(
@@ -321,6 +335,173 @@ final readonly class BudgetController
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/budgets/{id}/restore',
+        summary: 'Восстановить бюджет (soft delete)',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Бюджет восстановлен'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->budgetService->restore($id);
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        }
+
+        return $this->view($id);
+    }
+
+    #[OA\Get(
+        path: '/budgets/{id}/plan',
+        summary: 'План бюджета: дефолтный месячный план и периодические планы',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'План бюджета: {planAmount, plans}'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function plan(#[RouteArgument] int $id): ResponseInterface
+    {
+        $plan = $this->budgetService->getPlan($id);
+
+        return $this->responseFactory->success([
+            'planAmount' => $plan['planAmount'],
+            'plans' => (new CollectionPresenter(new BudgetPlanPresenter()))->present($plan['plans']),
+        ]);
+    }
+
+    #[OA\Post(
+        path: '/budgets/{id}/plan',
+        summary: 'Задать дефолтный месячный план бюджета (или очистить)',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['planAmount'],
+                properties: [
+                    new OA\Property(property: 'planAmount', type: 'integer', minimum: 1, nullable: true, description: 'Месячный план в копейках; null — очистить'),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'План обновлён'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или неположительный план', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function updatePlan(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'planAmount' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $hasPlanAmount = array_key_exists('planAmount', $data);
+
+        if (!$hasPlanAmount) {
+            return $this->responseFactory->fail(
+                'planAmount is required (null to clear).',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        try {
+            $this->budgetService->setPlanAmount(
+                $id,
+                $data['planAmount'] === null ? null : (int) $data['planAmount'],
+            );
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        } catch (BudgetInvalidLimitException) {
+            return $this->responseFactory->fail(
+                'Plan amount must be positive.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    #[OA\Get(
+        path: '/budgets/{id}/plan-vs-fact',
+        summary: 'План-факт по месяцам',
+        tags: ['Budget'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01'), description: 'Начало периода (Y-m-d)'),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-12-31'), description: 'Конец периода (Y-m-d)'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'План-факт: rows по месяцам + totals'),
+            new OA\Response(response: 404, description: 'Бюджет не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или from > to', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function planVsFact(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'from' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $plan = $this->budgetService->planVsFact(
+                $id,
+                $this->parseDate((string) $data['from']),
+                $this->parseDate((string) $data['to']),
+            );
+        } catch (BudgetNotFoundException) {
+            return $this->responseFactory->notFound('Budget not found.');
+        } catch (\InvalidArgumentException) {
+            return $this->responseFactory->fail(
+                'From must be less than or equal to to.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory->success([
+            'planned' => $plan['totals']['planned'],
+            'actual' => $plan['totals']['actual'],
+            'variance' => $plan['totals']['variance'],
+            'variancePercent' => $plan['totals']['variancePercent'],
+            'byPeriod' => $plan['rows'],
+        ]);
     }
 
     private function parseDate(string $value): DateTimeImmutable

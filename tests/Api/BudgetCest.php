@@ -222,4 +222,185 @@ final readonly class BudgetCest
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
+
+    public function planVsFactReturnsVariance(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/categories', ['name' => 'План-факт категория', 'type' => 'expense']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $categoryId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/wallets', ['name' => 'Кошелёк план-факт', 'currency' => 'RUB']);
+        $walletId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2026-09-01',
+            'periodEnd' => '2026-10-31',
+            'categoryId' => $categoryId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 200000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+
+        $I->sendPOST('/transactions', [
+            'type' => 'expense',
+            'walletId' => $walletId,
+            'amount' => 50000,
+            'date' => '2026-09-10',
+            'categoryId' => $categoryId,
+        ]);
+        $txId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact", ['from' => '2026-09-01', 'to' => '2026-10-31']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'planned' => 400000,
+                'actual' => 50000,
+                'variance' => 350000,
+                'byPeriod' => [
+                    0 => ['periodStart' => '2026-09-01', 'planned' => 200000, 'actual' => 50000],
+                    1 => ['periodStart' => '2026-10-01', 'planned' => 200000, 'actual' => 0],
+                ],
+            ],
+        ]);
+
+        $I->sendDELETE("/transactions/{$txId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/categories/{$categoryId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/wallets/{$walletId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function planVsFactValidationFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2026-09-01',
+            'periodEnd' => '2026-09-30',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact", ['from' => '2026-09-30', 'to' => '2026-09-01']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact");
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function setPlanAndGetPlan(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2026-09-01',
+            'periodEnd' => '2026-09-30',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 200000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/budgets/{$budgetId}/plan");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => ['planAmount' => 200000, 'plans' => []],
+        ]);
+
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function setPlanToNullClearsIt(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2026-09-01',
+            'periodEnd' => '2026-09-30',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 200000]);
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET("/budgets/{$budgetId}/plan");
+        $I->seeResponseContainsJson(['data' => ['planAmount' => null]]);
+
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function setPlanValidationFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2026-09-01',
+            'periodEnd' => '2026-09-30',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 0]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function planVariancePercentComputed(ApiTester $I): void
+    {
+        // Период 2019 года намеренно «пустой»: сценарий проверяет процент
+        // отклонения при нулевом факте, а общая тестовая БД содержит операции
+        // за текущий месяц (иначе тест зависит от чужих fixtures).
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/budgets', [
+            'limit' => 1000000,
+            'periodStart' => '2019-01-01',
+            'periodEnd' => '2019-01-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $budgetId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/budgets/{$budgetId}/plan", ['planAmount' => 200000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/budgets/{$budgetId}/plan-vs-fact", ['from' => '2019-01-01', 'to' => '2019-01-31']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'variancePercent' => 100,
+                'byPeriod' => [0 => ['variancePercent' => 100]],
+            ],
+        ]);
+
+        $I->sendDELETE("/budgets/{$budgetId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
 }

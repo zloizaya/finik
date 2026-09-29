@@ -1,0 +1,41 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  align-items: flex-start;
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-inline-start: 3px solid var(--g-color-base-warning);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-warning-light);
+}
+
+.text {
+  color: var(--g-color-text-secondary);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin: 0;
+  padding-inline-start: var(--g-spacing-4);
+}

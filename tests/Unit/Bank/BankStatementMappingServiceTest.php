@@ -28,9 +28,14 @@ use App\Module\Bank\Domain\Service\BankOperationDto;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
 use ReflectionProperty;
+
+use function array_filter;
+use function array_values;
 
 final class BankStatementMappingServiceTest extends Unit
 {
@@ -153,6 +158,11 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findWithDeleted(int $id): ?Counterparty
+    {
+        return $this->findById($id);
+    }
+
     public function findByExternalId(?string $externalId): ?Counterparty
     {
         foreach ($this->known as $counterparty) {
@@ -208,9 +218,28 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         $this->known[] = $counterparty;
     }
 
-    public function search(string $query, int $limit, int $offset): array
+    /**
+     * @return PaginatedResult<Counterparty>
+     */
+    public function searchPage(
+        PaginationParams $params,
+        string $query,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return PaginatedResult::empty($params->page, $params->perPage);
+    }
+
+    public function delete(Counterparty $counterparty): void
     {
-        return [];
+        $this->known = array_values(
+            array_filter($this->known, static fn (Counterparty $item): bool => $item !== $counterparty),
+        );
+    }
+
+    public function restore(Counterparty $counterparty): void
+    {
+        // Мягкое удаление в фейке не моделируется.
     }
 
     public function resolveForOperation(?string $inn, ?string $name): ?Counterparty

@@ -23,21 +23,34 @@ declare(strict_types=1);
 use App\Api;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Audit\Api\Controller\AuditController;
+use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
 use App\Module\Bank\Api\Controller\BankStatementController;
+use App\Module\Idempotency\Api\Middleware\IdempotencyMiddleware;
 use App\Module\Budget\Api\Controller\BudgetController;
+use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Export\Api\Controller\ExportController;
+use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
+use App\Module\Job\Api\Controller\JobController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
+use App\Module\Notification\Api\Controller\NotificationController;
+use App\Module\Notification\Api\Controller\NotificationRuleController;
+use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
+use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
+use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
+use App\Module\Vat\Api\Controller\VatInvoiceController;
 use App\Module\Wallet\Api\Controller\WalletController;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsHtml;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsJson;
@@ -52,6 +65,13 @@ use Yiisoft\Swagger\Action\SwaggerUi;
 
 return [
     Route::get('/')->action(Api\IndexAction::class)->name('app/index'),
+
+    Route::get('/health')
+        ->action([HealthController::class, 'health'])
+        ->name('health/index'),
+    Route::get('/ready')
+        ->action([HealthController::class, 'ready'])
+        ->name('health/ready'),
 
     Route::post('/auth/tokens')
         ->action([AuthController::class, 'login'])
@@ -82,6 +102,16 @@ return [
         ->action([UserController::class, 'delete'])
         ->name('user/delete'),
 
+    Route::get('/audit')
+        ->action([AuditController::class, 'index'])
+        ->name('audit/index'),
+    Route::get('/audit/{id}')
+        ->action([AuditController::class, 'view'])
+        ->name('audit/view'),
+    Route::get('/audit/entities/{type}/{id}/history')
+        ->action([AuditController::class, 'history'])
+        ->name('audit/history'),
+
     Route::get('/wallets')
         ->action([WalletController::class, 'index'])
         ->name('wallet/index'),
@@ -103,6 +133,9 @@ return [
     Route::methods(['DELETE'], '/wallets/{id}')
         ->action([WalletController::class, 'delete'])
         ->name('wallet/delete'),
+    Route::methods(['POST'], '/wallets/{id}/restore')
+        ->action([WalletController::class, 'restore'])
+        ->name('wallet/restore'),
     Route::get('/wallets/{id}/balance')
         ->action([WalletController::class, 'balance'])
         ->name('wallet/balance'),
@@ -131,6 +164,22 @@ return [
     Route::delete('/categories/{id}')
         ->action([CategoryController::class, 'delete'])
         ->name('category/delete'),
+    Route::methods(['POST'], '/categories/{id}/restore')
+        ->action([CategoryController::class, 'restore'])
+        ->name('category/restore'),
+
+    Route::get('/attachments')
+        ->action([AttachmentController::class, 'index'])
+        ->name('attachment/index'),
+    Route::get('/attachments/{id}')
+        ->action([AttachmentController::class, 'view'])
+        ->name('attachment/view'),
+    Route::post('/attachments')
+        ->action([AttachmentController::class, 'upload'])
+        ->name('attachment/create'),
+    Route::delete('/attachments/{id}')
+        ->action([AttachmentController::class, 'delete'])
+        ->name('attachment/delete'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])
@@ -139,9 +188,11 @@ return [
         ->action([TransactionController::class, 'view'])
         ->name('transaction/view'),
     Route::post('/transactions')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TransactionController::class, 'create'])
         ->name('transaction/create'),
     Route::post('/transactions/transfer')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TransactionController::class, 'transfer'])
         ->name('transaction/transfer'),
     Route::patch('/transactions/{id}')
@@ -153,6 +204,9 @@ return [
     Route::delete('/transactions/{id}')
         ->action([TransactionController::class, 'delete'])
         ->name('transaction/delete'),
+    Route::methods(['POST'], '/transactions/{id}/restore')
+        ->action([TransactionController::class, 'restore'])
+        ->name('transaction/restore'),
 
     Route::get('/budgets')
         ->action([BudgetController::class, 'index'])
@@ -172,6 +226,21 @@ return [
     Route::delete('/budgets/{id}')
         ->action([BudgetController::class, 'delete'])
         ->name('budget/delete'),
+    Route::methods(['POST'], '/budgets/{id}/restore')
+        ->action([BudgetController::class, 'restore'])
+        ->name('budget/restore'),
+    Route::get('/budgets/{id}/plan')
+        ->action([BudgetController::class, 'plan'])
+        ->name('budget/plan'),
+    Route::post('/budgets/{id}/plan')
+        ->action([BudgetController::class, 'updatePlan'])
+        ->name('budget/plan/update'),
+    Route::delete('/budgets/{id}/plan/{planId}')
+        ->action([BudgetController::class, 'deletePlan'])
+        ->name('budget/plan/delete'),
+    Route::get('/budgets/{id}/plan-vs-fact')
+        ->action([BudgetController::class, 'planVsFact'])
+        ->name('budget/plan-vs-fact'),
 
     Route::get('/reports/income-statement')
         ->action([ReportController::class, 'incomeStatement'])
@@ -191,6 +260,9 @@ return [
     Route::get('/reports/aging')
         ->action([ReportController::class, 'aging'])
         ->name('report/aging'),
+    Route::get('/reports/vat')
+        ->action([ReportController::class, 'vat'])
+        ->name('report/vat'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])
@@ -208,6 +280,25 @@ return [
     Route::delete('/settings/{key}')
         ->action([SettingsController::class, 'delete'])
         ->name('setting/delete'),
+
+    Route::get('/currency/rates')
+        ->action([CurrencyController::class, 'index'])
+        ->name('currency/rates'),
+    Route::get('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'view'])
+        ->name('currency/rates/view'),
+    Route::post('/currency/rates')
+        ->action([CurrencyController::class, 'create'])
+        ->name('currency/rates/create'),
+    Route::patch('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'update'])
+        ->name('currency/rates/update'),
+    Route::delete('/currency/rates/{id}')
+        ->action([CurrencyController::class, 'delete'])
+        ->name('currency/rates/delete'),
+    Route::post('/currency/rates/import')
+        ->action([CurrencyController::class, 'import'])
+        ->name('currency/rates/import'),
 
     Route::get('/rbac/roles')
         ->action([RbacRoleController::class, 'index'])
@@ -259,6 +350,7 @@ return [
         ->action([BankConnectionController::class, 'test'])
         ->name('bank/connections/test'),
     Route::post('/bank/statements/sync')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BankStatementController::class, 'sync'])
         ->name('bank/statements/sync'),
     Route::post('/bank/correspondents/sync')
@@ -277,6 +369,12 @@ return [
     Route::patch('/counterparties/{id}')
         ->action([CounterpartyController::class, 'update'])
         ->name('counterparty/update'),
+    Route::delete('/counterparties/{id}')
+        ->action([CounterpartyController::class, 'delete'])
+        ->name('counterparty/delete'),
+    Route::methods(['POST'], '/counterparties/{id}/restore')
+        ->action([CounterpartyController::class, 'restore'])
+        ->name('counterparty/restore'),
     Route::get('/counterparties/{id}/transactions')
         ->action([CounterpartyController::class, 'transactions'])
         ->name('counterparty/transactions'),
@@ -290,6 +388,9 @@ return [
     Route::post('/contracts')
         ->action([ContractController::class, 'create'])
         ->name('contract/create'),
+    Route::get('/contracts/{id}/pdf')
+        ->action([ContractController::class, 'pdf'])
+        ->name('contract/pdf'),
     Route::get('/contracts/{id}')
         ->action([ContractController::class, 'view'])
         ->name('contract/view'),
@@ -299,6 +400,9 @@ return [
     Route::delete('/contracts/{id}')
         ->action([ContractController::class, 'delete'])
         ->name('contract/delete'),
+    Route::methods(['POST'], '/contracts/{id}/restore')
+        ->action([ContractController::class, 'restore'])
+        ->name('contract/restore'),
     Route::post('/contracts/{id}/activate')
         ->action([ContractController::class, 'activate'])
         ->name('contract/activate'),
@@ -317,6 +421,7 @@ return [
         ->action([InvoiceController::class, 'index'])
         ->name('invoice/index'),
     Route::post('/invoices')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'create'])
         ->name('invoice/create'),
     Route::get('/invoices/{id}')
@@ -328,6 +433,9 @@ return [
     Route::delete('/invoices/{id}')
         ->action([InvoiceController::class, 'delete'])
         ->name('invoice/delete'),
+    Route::methods(['POST'], '/invoices/{id}/restore')
+        ->action([InvoiceController::class, 'restore'])
+        ->name('invoice/restore'),
     Route::post('/invoices/{id}/send')
         ->action([InvoiceController::class, 'send'])
         ->name('invoice/send'),
@@ -335,6 +443,7 @@ return [
         ->action([InvoiceController::class, 'cancel'])
         ->name('invoice/cancel'),
     Route::post('/invoices/{id}/payments')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'payments'])
         ->name('invoice/payments'),
     Route::get('/invoices/{id}/payments')
@@ -343,6 +452,153 @@ return [
     Route::get('/invoices/{id}/outstanding')
         ->action([InvoiceController::class, 'outstanding'])
         ->name('invoice/outstanding'),
+
+    Route::get('/invoices/{id}/pdf')
+        ->action([InvoiceController::class, 'pdf'])
+        ->name('invoice/pdf'),
+    Route::get('/invoices/{id}/act/pdf')
+        ->action([InvoiceController::class, 'actPdf'])
+        ->name('invoice/act-pdf'),
+    Route::get('/vat-invoices')
+        ->action([VatInvoiceController::class, 'index'])
+        ->name('vat-invoice/index'),
+    Route::post('/vat-invoices')
+        ->action([VatInvoiceController::class, 'create'])
+        ->name('vat-invoice/create'),
+    Route::get('/vat-invoices/{id}/pdf')
+        ->action([VatInvoiceController::class, 'pdf'])
+        ->name('vat-invoice/pdf'),
+    Route::get('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'view'])
+        ->name('vat-invoice/view'),
+    Route::patch('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'update'])
+        ->name('vat-invoice/update'),
+    Route::delete('/vat-invoices/{id}')
+        ->action([VatInvoiceController::class, 'delete'])
+        ->name('vat-invoice/delete'),
+    Route::post('/vat-invoices/{id}/restore')
+        ->action([VatInvoiceController::class, 'restore'])
+        ->name('vat-invoice/restore'),
+    Route::post('/vat-invoices/{id}/issue')
+        ->action([VatInvoiceController::class, 'issue'])
+        ->name('vat-invoice/issue'),
+    Route::post('/vat-invoices/{id}/cancel')
+        ->action([VatInvoiceController::class, 'cancel'])
+        ->name('vat-invoice/cancel'),
+    Route::post('/vat-invoices/{id}/pay')
+        ->action([VatInvoiceController::class, 'pay'])
+        ->name('vat-invoice/pay'),
+
+    Route::get('/scheduled-payments')
+        ->action([ScheduledPaymentController::class, 'index'])
+        ->name('scheduled-payment/index'),
+    Route::post('/scheduled-payments')
+        ->action([ScheduledPaymentController::class, 'create'])
+        ->name('scheduled-payment/create'),
+    Route::get('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'view'])
+        ->name('scheduled-payment/view'),
+    Route::patch('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'update'])
+        ->name('scheduled-payment/update'),
+    Route::delete('/scheduled-payments/{id}')
+        ->action([ScheduledPaymentController::class, 'delete'])
+        ->name('scheduled-payment/delete'),
+    Route::post('/scheduled-payments/{id}/mark-paid')
+        ->action([ScheduledPaymentController::class, 'markPaid'])
+        ->name('scheduled-payment/mark-paid'),
+
+    Route::get('/reports/payment-calendar')
+        ->action([PaymentCalendarController::class, 'index'])
+        ->name('payment-calendar/index'),
+
+    Route::get('/recurring-rules')
+        ->action([RecurringController::class, 'index'])
+        ->name('recurring-rule/index'),
+    Route::post('/recurring-rules')
+        ->action([RecurringController::class, 'create'])
+        ->name('recurring-rule/create'),
+    Route::get('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'view'])
+        ->name('recurring-rule/view'),
+    Route::patch('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'update'])
+        ->name('recurring-rule/update'),
+    Route::delete('/recurring-rules/{id}')
+        ->action([RecurringController::class, 'delete'])
+        ->name('recurring-rule/delete'),
+    Route::post('/recurring-rules/{id}/run-now')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([RecurringController::class, 'runNow'])
+        ->name('recurring-rule/run-now'),
+    Route::post('/recurring-rules/{id}/toggle')
+        ->action([RecurringController::class, 'toggle'])
+        ->name('recurring-rule/toggle'),
+
+    Route::get('/notifications')
+        ->action([NotificationController::class, 'index'])
+        ->name('notification/index'),
+    Route::post('/notifications/read-all')
+        ->action([NotificationController::class, 'readAll'])
+        ->name('notification/read-all'),
+    Route::get('/notifications/unread-count')
+        ->action([NotificationController::class, 'unreadCount'])
+        ->name('notification/unread-count'),
+    Route::get('/notifications/{id}')
+        ->action([NotificationController::class, 'view'])
+        ->name('notification/view'),
+    Route::post('/notifications/{id}/read')
+        ->action([NotificationController::class, 'read'])
+        ->name('notification/read'),
+    Route::post('/notifications/{id}/retry')
+        ->action([NotificationController::class, 'retry'])
+        ->name('notification/retry'),
+    Route::delete('/notifications/{id}')
+        ->action([NotificationController::class, 'delete'])
+        ->name('notification/delete'),
+
+    Route::get('/notification-rules')
+        ->action([NotificationRuleController::class, 'index'])
+        ->name('notification-rule/index'),
+    Route::post('/notification-rules')
+        ->action([NotificationRuleController::class, 'create'])
+        ->name('notification-rule/create'),
+    Route::get('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'view'])
+        ->name('notification-rule/view'),
+    Route::patch('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'update'])
+        ->name('notification-rule/update'),
+    Route::delete('/notification-rules/{id}')
+        ->action([NotificationRuleController::class, 'delete'])
+        ->name('notification-rule/delete'),
+
+    Route::get('/categorization-rules')
+        ->action([CategorizationRuleController::class, 'index'])
+        ->name('categorization-rule/index'),
+    Route::post('/categorization-rules')
+        ->action([CategorizationRuleController::class, 'create'])
+        ->name('categorization-rule/create'),
+    Route::post('/categorization-rules/test')
+        ->action([CategorizationRuleController::class, 'test'])
+        ->name('categorization-rule/test'),
+    Route::get('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'view'])
+        ->name('categorization-rule/view'),
+    Route::patch('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'update'])
+        ->name('categorization-rule/update'),
+    Route::delete('/categorization-rules/{id}')
+        ->action([CategorizationRuleController::class, 'delete'])
+        ->name('categorization-rule/delete'),
+
+    Route::get('/jobs')
+        ->action([JobController::class, 'index'])
+        ->name('job/index'),
+    Route::get('/jobs/{id}')
+        ->action([JobController::class, 'view'])
+        ->name('job/view'),
 
     Group::create(
         '/swagger',

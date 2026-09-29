@@ -22,17 +22,24 @@ declare(strict_types=1);
 
 namespace App\Module\Counterparty\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 use function trim;
 
 final class CounterpartyService implements CounterpartyServiceInterface
 {
+    private const ENTITY_TYPE = 'counterparty';
+
     public function __construct(
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -71,12 +78,18 @@ final class CounterpartyService implements CounterpartyServiceInterface
         );
         $this->counterpartyRepository->save($counterparty);
 
+        $this->auditService->log(self::ENTITY_TYPE, (string) $counterparty->getId(), AuditAction::Create);
+
         return $counterparty;
     }
 
-    public function search(string $search, int $limit, int $offset, ?string $role = null): array
-    {
-        return $this->counterpartyRepository->search($search, $limit, $offset, $role);
+    public function searchPage(
+        PaginationParams $params,
+        string $search,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->counterpartyRepository->searchPage($params, $search, $role, $includeDeleted);
     }
 
     public function findById(int $id): ?Counterparty
@@ -91,6 +104,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
         if ($counterparty === null) {
             throw CounterpartyNotFoundException::forId($id);
         }
+
+        $before = $this->snapshot($counterparty);
 
         $setters = [
             'name' => 'changeName',
@@ -121,8 +136,75 @@ final class CounterpartyService implements CounterpartyServiceInterface
         }
 
         $this->counterpartyRepository->save($counterparty);
+        $this->auditUpdateWithDiff($counterparty, $before);
 
         return $counterparty;
+    }
+
+    public function delete(int $id): void
+    {
+        $counterparty = $this->counterpartyRepository->findById($id);
+
+        if ($counterparty === null) {
+            throw CounterpartyNotFoundException::forId($id);
+        }
+
+        $this->counterpartyRepository->delete($counterparty);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $counterparty = $this->counterpartyRepository->findWithDeleted($id);
+
+        if ($counterparty === null) {
+            throw CounterpartyNotFoundException::forId($id);
+        }
+
+        $this->counterpartyRepository->restore($counterparty);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Counterparty $counterparty): array
+    {
+        return [
+            'name' => $counterparty->getName(),
+            'inn' => $counterparty->getInn(),
+            'kpp' => $counterparty->getKpp(),
+            'ogrn' => $counterparty->getOgrn(),
+            'accountNumber' => $counterparty->getAccountNumber(),
+            'bankName' => $counterparty->getBankName(),
+            'bik' => $counterparty->getBik(),
+            'correspondentAccount' => $counterparty->getCorrespondentAccount(),
+            'isCustomer' => $counterparty->isCustomer(),
+            'isSupplier' => $counterparty->isSupplier(),
+            'creditLimit' => $counterparty->getCreditLimit(),
+            'paymentTermDays' => $counterparty->getPaymentTermDays(),
+            'notes' => $counterparty->getNotes(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Counterparty $counterparty, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($counterparty));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $counterparty->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 
     private function nullableOrNull(?string $value): ?string

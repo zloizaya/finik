@@ -33,6 +33,7 @@ import {
 } from '../../features/settings/api/settings-api';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
+import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -88,15 +89,17 @@ function RowActions({
   );
 }
 
+export type SettingsTab = 'system' | 'bank' | 'currency';
+
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
-export function SettingsPage() {
-  const [activeTab, setActiveTab] = useState('system');
+export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   return (
     <div className={styles.page}>
       <PageHeader
         title="Настройки"
-        subtitle="Параметры приложения и подключения к банковским счетам"
+        subtitle="Параметры приложения, подключения к банкам и курсы валют"
       />
 
       <Tabs
@@ -105,13 +108,16 @@ export function SettingsPage() {
         items={[
           { id: 'system', title: 'Системные' },
           { id: 'bank', title: 'Банки' },
+          { id: 'currency', title: 'Валюты' },
         ]}
-        onSelectTab={setActiveTab}
+        onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
         className={styles.tabs}
         qa="settings-tabs"
       />
 
-      {activeTab === 'bank' ? <BankConnectionsTab /> : <SystemSettingsTab />}
+      {activeTab === 'bank' && <BankConnectionsTab />}
+      {activeTab === 'currency' && <CurrencyRatesTab />}
+      {activeTab === 'system' && <SystemSettingsTab />}
     </div>
   );
 }

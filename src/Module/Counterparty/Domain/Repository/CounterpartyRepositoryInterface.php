@@ -23,10 +23,14 @@ declare(strict_types=1);
 namespace App\Module\Counterparty\Domain\Repository;
 
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface CounterpartyRepositoryInterface
 {
     public function findById(int $id): ?Counterparty;
+
+    public function findWithDeleted(int $id): ?Counterparty;
 
     public function findByExternalId(?string $externalId): ?Counterparty;
 
@@ -38,13 +42,25 @@ interface CounterpartyRepositoryInterface
 
     public function save(Counterparty $counterparty): void;
 
+    public function delete(Counterparty $counterparty): void;
+
+    public function restore(Counterparty $counterparty): void;
+
     /**
-     * Поиск по наименованию/ИНН/номеру счёта с пагинацией.
+     * Постраничный поиск по наименованию/ИНН/номеру счёта.
      * Роль: 'customer' — только покупатели, 'supplier' — только поставщики.
+     * Пустой $query — без текстового фильтра.
      *
-     * @return list<Counterparty>
+     * @param PaginationParams $params
+     * @param bool $includeDeleted при true включать мягко удалённые
+     * @return PaginatedResult<Counterparty>
      */
-    public function search(string $query, int $limit, int $offset, ?string $role = null): array;
+    public function searchPage(
+        PaginationParams $params,
+        string $query,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /**
      * Идемпотентный поиск по реквизитам операции: сначала ИНН, затем точное имя.

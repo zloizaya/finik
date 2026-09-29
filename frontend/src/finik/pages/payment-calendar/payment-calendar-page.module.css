@@ -1,0 +1,80 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+}
+
+.stretch {
+  width: 320px;
+}
+
+.sectionCard {
+  padding: var(--g-spacing-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.totalsRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  padding: var(--g-spacing-2) 0;
+}
+
+.chartContainer {
+  height: 260px;
+  margin: var(--g-spacing-2) 0;
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.forecastTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.forecastTable th,
+.forecastTable td {
+  padding: var(--g-spacing-2);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.forecastTable th {
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+}
+
+.negative {
+  color: var(--g-color-text-danger);
+  font-weight: 600;
+}
+
+.descriptionCell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.actionsCell {
+  text-align: right;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+}

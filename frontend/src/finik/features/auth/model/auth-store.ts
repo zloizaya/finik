@@ -28,9 +28,14 @@ export type SectionKey =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'recurring'
+  | 'notifications'
+  | 'notification-rules'
+  | 'payment-calendar'
   | 'reports'
   | 'export'
   | 'settings'
+  | 'audit'
   | 'rbac'
   | 'users'
   | 'counterparties'
@@ -57,9 +62,14 @@ const emptyGrants: Grants = {
   categories: undefined,
   transactions: undefined,
   budgets: undefined,
+  recurring: undefined,
+  notifications: undefined,
+  'notification-rules': undefined,
+  'payment-calendar': undefined,
   reports: undefined,
   export: undefined,
   settings: undefined,
+  audit: undefined,
   rbac: undefined,
   users: undefined,
   counterparties: undefined,

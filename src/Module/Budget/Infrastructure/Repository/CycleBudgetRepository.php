@@ -24,7 +24,10 @@ namespace App\Module\Budget\Infrastructure\Repository;
 
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 use DateTimeImmutable;
 
 final class CycleBudgetRepository extends AbstractCycleRepository implements BudgetRepositoryInterface
@@ -36,31 +39,77 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
 
     public function findById(int $id): ?Budget
     {
+        $budget = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $budget instanceof Budget ? $budget : null;
+    }
+
+    public function findAll(bool $includeDeleted = false): array
+    {
+        $select = $this->repository()->select()->orderBy('id', 'ASC');
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        /** @var list<Budget> $budgets */
+        $budgets = iterator_to_array($select, false);
+
+        return $budgets;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult {
+        if ($allowedIds !== null && $allowedIds === []) {
+            /** @var PaginatedResult<Budget> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
+        /** @var Select<Budget> $select */
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        if ($allowedIds !== null) {
+            $select->where('id', 'IN', $allowedIds);
+        }
+
+        return $this->paginate($select, ['id' => 'ASC'], $params);
+    }
+
+    public function findWithDeleted(int $id): ?Budget
+    {
         $budget = $this->repository()->findByPK($id);
 
         return $budget instanceof Budget ? $budget : null;
     }
 
-    public function findAll(): array
-    {
-        /** @var list<Budget> $budgets */
-        $budgets = iterator_to_array($this->repository()->findAll([], ['id' => 'ASC']), false);
-
-        return $budgets;
-    }
-
     public function findByCategory(?int $categoryId): array
     {
         if ($categoryId === null) {
+            $select = $this->repository()->select()->where('category_id', null);
+            $select->andWhere('deleted_at', null);
+
             /** @var list<Budget> $budgets */
-            $budgets = $this->repository()->select()->where('category_id', null)->fetchAll();
+            $budgets = $select->fetchAll();
 
             return $budgets;
         }
 
         /** @var list<Budget> $budgets */
         $budgets = iterator_to_array(
-            $this->repository()->findAll(['category_id' => $categoryId]),
+            $this->repository()->findAll(['category_id' => $categoryId, 'deleted_at' => null]),
             false,
         );
 
@@ -74,6 +123,7 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
             ->select()
             ->where('period_start', '<=', $to)
             ->andWhere('period_end', '>=', $from)
+            ->andWhere('deleted_at', null)
             ->fetchAll();
 
         return $budgets;
@@ -86,6 +136,13 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
 
     public function delete(Budget $budget): void
     {
-        $this->deleteEntity($budget);
+        $budget->markDeleted();
+        $this->persist($budget);
+    }
+
+    public function restore(Budget $budget): void
+    {
+        $budget->restore();
+        $this->persist($budget);
     }
 }

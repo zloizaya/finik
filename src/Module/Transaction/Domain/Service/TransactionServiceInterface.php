@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Domain\Service;
 
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface TransactionServiceInterface
@@ -30,27 +32,57 @@ interface TransactionServiceInterface
     public function findById(int $id): ?Transaction;
 
     /**
-     * @return list<Transaction>
+     * Возвращает транзакцию, включая мягко удалённые.
      */
-    public function findAll(): array;
+    public function findWithDeleted(int $id): ?Transaction;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByWallet(int $walletId): array;
+    public function findAll(bool $includeDeleted = false): array;
 
     /**
+     * @param PaginationParams $params
+     * @param int|null $walletId
+     * @param string|null $type income|expense
+     * @param DateTimeImmutable|null $from
+     * @param DateTimeImmutable|null $to
+     * @param bool $includeDeleted
+     * @param list<int>|null $allowedWalletIds null = без ограничения по кошелькам, [] = ни одного
+     * @return PaginatedResult<Transaction>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?int $walletId = null,
+        ?string $type = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+        array|null $allowedWalletIds = null,
+    ): PaginatedResult;
+
+    /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return list<Transaction>
+     */
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array;
+
+    /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */
     public function findByWalletAndPeriod(
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array;
 
     public function createIncome(
@@ -61,6 +93,7 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction;
 
     public function createExpense(
@@ -71,6 +104,7 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction;
 
     /**
@@ -78,16 +112,25 @@ interface TransactionServiceInterface
      *
      * @return list<Transaction> Исходящая и входящая записи (order: [outgoing, incoming]).
      */
+    /**
+     * Перевод между кошельками. Для кошельков в разных валютах обязательны
+     * `toAmount` (сумма в валюте получателя) и `rate` (минорные единицы валюты
+     * получателя на 1 major-единицу валюты отправителя).
+     */
     public function transfer(
         int $fromWalletId,
         int $toWalletId,
         int $amount,
         DateTimeImmutable $date,
         ?string $description = null,
+        ?int $toAmount = null,
+        ?int $rate = null,
     ): array;
 
     /**
-     * Обновляет не-переводную транзакцию: сумму, дату, описание, ставку НДС.
+     * Обновляет не-переводную транзакцию: сумму, дату, описание, ставку НДС и признак
+     * «НДС включён в сумму». При изменении суммы/ставки/признака сумма НДС
+     * пересчитывается автоматически.
      */
     public function update(
         int $id,
@@ -95,12 +138,18 @@ interface TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
+        ?bool $vatIncluded = null,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;
 
     /**
-     * Удаляет транзакцию (перевод — обе записи группы).
+     * Удаляет транзакцию (перевод — обе записи группы, мягкое удаление).
      */
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённую транзакцию (перевод — обе записи группы).
+     */
+    public function restore(int $id): void;
 }

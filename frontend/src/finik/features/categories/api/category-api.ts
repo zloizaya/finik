@@ -18,17 +18,31 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
+import { qk, type PageParams } from '../../../shared/api/query-keys';
+import {
+  fetchAllPages,
+  MAX_PER_PAGE,
+  withPagination,
+  type PaginatedResponse,
+} from '../../../shared/api/pagination';
 import type { Category, CategoryType } from '../../../entities/category';
 
-/** GET /categories?type= */
-export function useCategoriesQuery(type?: CategoryType) {
+/** GET /categories?type= — постранично; без параметров справочник запрашивает максимум записей. */
+export function useCategoriesQuery(type?: CategoryType, params?: PageParams) {
   return useQuery({
-    queryKey: [...qk.categories, type ?? 'all'],
+    queryKey: [...qk.categories, type ?? 'all', params ?? 'all'],
     queryFn: () =>
-      apiRequest<Category[]>('/categories', {
-        params: type ? { type } : undefined,
+      apiRequest<PaginatedResponse<Category>>('/categories', {
+        params: withPagination({ type }, params?.page, params?.perPage ?? MAX_PER_PAGE),
       }),
+  });
+}
+
+/** GET /categories — все страницы сразу (дерево категорий требует полного набора). */
+export function useAllCategoriesQuery(type?: CategoryType) {
+  return useQuery({
+    queryKey: [...qk.categories, type ?? 'all', 'all-pages'],
+    queryFn: () => fetchAllPages<Category>('/categories', { type }),
   });
 }
 

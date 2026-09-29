@@ -26,6 +26,17 @@ use App\Module\Bank\Console\BankCorrespondentSyncCommand;
 use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
 use App\Module\Bank\Console\BankStatementSyncCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
+use App\Module\Currency\Console\CurrencyImportCbrCommand;
+use App\Module\Currency\Console\CurrencySeedCommand;
+use App\Module\Currency\Console\CurrencyRatesClearCommand;
+use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
+use App\Module\Job\Console\QueueListenCommand;
+use App\Module\Job\Console\QueuePurgeCommand;
+use App\Module\Job\Console\QueueRunCommand;
+use App\Module\Notification\Console\NotificationProcessCommand;
+use App\Module\Notification\Console\NotificationScanCommand;
+use App\Module\Recurring\Console\RecurringListCommand;
+use App\Module\Recurring\Console\RecurringRunCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -38,4 +49,15 @@ return [
     'bank:statement:sync' => BankStatementSyncCommand::class,
     'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
     'counterparty:clear' => CounterpartyClearCommand::class,
+    'currency:import-cbr' => CurrencyImportCbrCommand::class,
+    'currency:seed' => CurrencySeedCommand::class,
+    'currency:rates:clear' => CurrencyRatesClearCommand::class,
+    'recurring:run' => RecurringRunCommand::class,
+    'recurring:list' => RecurringListCommand::class,
+    'notification:process' => NotificationProcessCommand::class,
+    'notification:scan' => NotificationScanCommand::class,
+    'queue:listen' => QueueListenCommand::class,
+    'queue:run' => QueueRunCommand::class,
+    'queue:purge' => QueuePurgeCommand::class,
+    'idempotency:purge' => IdempotencyPurgeCommand::class,
 ];

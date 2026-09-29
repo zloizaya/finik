@@ -44,6 +44,7 @@ final readonly class BudgetPresenter implements PresenterInterface
             'periodStart' => $value->getPeriodStart()->format('Y-m-d'),
             'periodEnd' => $value->getPeriodEnd()->format('Y-m-d'),
             'thresholdPercent' => $value->getThresholdPercent(),
+            'planAmount' => $value->getPlanAmount(),
             'categoryId' => $category?->getId(),
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),

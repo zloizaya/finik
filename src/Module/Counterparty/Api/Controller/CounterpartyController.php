@@ -33,12 +33,14 @@ use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
@@ -49,9 +51,6 @@ use function is_scalar;
 
 final readonly class CounterpartyController
 {
-    private const DEFAULT_LIMIT = 100;
-    private const MAX_LIMIT = 1000;
-
     public function __construct(
         private CounterpartyServiceInterface $service,
         private ContractServiceInterface $contractService,
@@ -67,15 +66,16 @@ final readonly class CounterpartyController
     #[OA\Get(
         path: '/counterparties',
         summary: 'Список контрагентов',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Counterparty'],
         parameters: [
             new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Поиск по name/inn/account_number'),
             new OA\Parameter(name: 'role', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['customer', 'supplier']), description: 'Фильтр по роли: customer — покупатели, supplier — поставщики'),
-            new OA\Parameter(name: 'limit', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 100), description: 'Лимит (макс. 1000)'),
-            new OA\Parameter(name: 'offset', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 0), description: 'Смещение'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список контрагентов'),
+            new OA\Response(response: 200, description: 'Страница списка контрагентов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации query', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -83,37 +83,31 @@ final readonly class CounterpartyController
     {
         $query = $request->getQueryParams();
 
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'role' => [new In(['customer', 'supplier'], skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
         $search = '';
         if (isset($query['search']) && is_scalar($query['search']) && trim((string) $query['search']) !== '') {
             $search = trim((string) $query['search']);
         }
 
-        $role = null;
-        if (isset($query['role']) && is_scalar($query['role'])) {
-            $role = (string) $query['role'];
-            if (!\in_array($role, ['customer', 'supplier'], true)) {
-                return $this->responseFactory->fail(
-                    'Invalid role filter.',
-                    httpCode: Status::UNPROCESSABLE_ENTITY,
-                );
-            }
-        }
+        $page = $this->service->searchPage(
+            PaginationParams::fromQuery($query),
+            $search,
+            isset($query['role']) ? (string) $query['role'] : null,
+            ($query['includeDeleted'] ?? '') === 'true',
+        );
 
-        $limit = $this->parseInt($query['limit'] ?? null, self::DEFAULT_LIMIT);
-        $offset = $this->parseInt($query['offset'] ?? null, 0);
-
-        if ($limit < 1 || $limit > self::MAX_LIMIT || $offset < 0) {
-            return $this->responseFactory->fail(
-                'Invalid pagination parameters.',
-                httpCode: Status::UNPROCESSABLE_ENTITY,
-            );
-        }
-
-        $counterparties = $this->service->search($search, $limit, $offset, $role);
-
-        return $this->responseFactory->success(
-            $counterparties,
-            new CollectionPresenter(new CounterpartyPresenter()),
+        return $this->responseFactory->paginated(
+            $page,
+            new CounterpartyPresenter(),
         );
     }
 
@@ -312,6 +306,52 @@ final readonly class CounterpartyController
         return $this->responseFactory->success($updated, new CounterpartyPresenter());
     }
 
+    #[OA\Delete(
+        path: '/counterparties/{id}',
+        summary: 'Удалить контрагента (soft delete)',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Контрагент удалён'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->delete($id);
+        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/counterparties/{id}/restore',
+        summary: 'Восстановить контрагента (soft delete)',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Контрагент восстановлен'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->restore($id);
+        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        return $this->view($id);
+    }
+
     #[OA\Get(
         path: '/counterparties/{id}/transactions',
         summary: 'Транзакции, связанные с контрагентом',
@@ -394,14 +434,5 @@ final readonly class CounterpartyController
             $invoices,
             new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
         );
-    }
-
-    private function parseInt(mixed $value, int $default): int
-    {
-        if ($value === null || $value === '') {
-            return $default;
-        }
-
-        return is_scalar($value) && (string) (int) $value === (string) $value ? (int) $value : -1;
     }
 }

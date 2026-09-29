@@ -65,7 +65,73 @@
 .thresholdWarning {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--g-spacing-2);
+  color: var(--g-color-text-danger);
+  margin-top: var(--g-spacing-2);
+}
+
+.cardLabel {
+  margin-bottom: var(--g-spacing-2);
+}
+
+.tabs {
+  margin-bottom: var(--g-spacing-3);
+}
+
+.planFact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.planEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.planEditorRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.planInput {
+  width: 200px;
+}
+
+.planFactTableWrap {
+  overflow-x: auto;
+}
+
+.planFactTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.planFactTable th,
+.planFactTable td {
+  padding: var(--g-spacing-2);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  font-size: 13px;
+  text-align: left;
+}
+
+.planFactTable tfoot td {
+  font-weight: 600;
+}
+
+.planFactTable th {
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.planFactEmpty {
+  color: var(--g-color-text-secondary);
+}
+
+.varianceDanger {
   color: var(--g-color-text-danger);
 }
 

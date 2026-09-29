@@ -52,6 +52,10 @@ class Budget
     #[Column(type: 'integer')]
     private int $thresholdPercent;
 
+    /** Плановый лимит по месяцам в копейках (nullable — план не задан). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $planAmount = null;
+
     #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
     private ?Category $category = null;
 
@@ -60,6 +64,9 @@ class Budget
 
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
+
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
 
     public function __construct(
         int $limit,
@@ -83,6 +90,16 @@ class Budget
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getPlanAmount(): ?int
+    {
+        return $this->planAmount;
+    }
+
+    public function changePlanAmount(?int $planAmount): void
+    {
+        $this->planAmount = $planAmount;
     }
 
     public function getLimit(): int
@@ -133,5 +150,25 @@ class Budget
     public function getCategory(): ?Category
     {
         return $this->category;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function markDeleted(): void
+    {
+        $this->deletedAt = new DateTimeImmutable();
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
     }
 }

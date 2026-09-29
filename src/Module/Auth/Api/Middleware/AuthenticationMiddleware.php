@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Auth\Api\Middleware;
 
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -38,11 +39,14 @@ final readonly class AuthenticationMiddleware implements MiddlewareInterface
 {
     public function __construct(
         private AuthServiceInterface $authService,
+        private CurrentUserIdHolder $currentUserIdHolder,
     ) {
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
+        $this->currentUserIdHolder->set(null);
+
         $token = $this->extractBearerToken($request);
 
         if ($token === null) {
@@ -53,6 +57,8 @@ final readonly class AuthenticationMiddleware implements MiddlewareInterface
         if ($user === null) {
             return $handler->handle($request);
         }
+
+        $this->currentUserIdHolder->set($user->getId());
 
         return $handler->handle($request->withAttribute('userId', (string) $user->getId()));
     }

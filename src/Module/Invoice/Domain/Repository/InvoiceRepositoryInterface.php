@@ -23,11 +23,15 @@ declare(strict_types=1);
 namespace App\Module\Invoice\Domain\Repository;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface InvoiceRepositoryInterface
 {
     public function findById(int $id): ?Invoice;
+
+    public function findWithDeleted(int $id): ?Invoice;
 
     /**
      * @return list<Invoice>
@@ -65,12 +69,34 @@ interface InvoiceRepositoryInterface
         ?int $contractId = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
     ): array;
+
+    /**
+     * Постраничный срез списка счетов с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Invoice>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
 
     public function save(Invoice $invoice): void;
 
+    /** Мягкое удаление счёта. */
     public function delete(Invoice $invoice): void;
+
+    /** Восстановление мягко удалённого счёта. */
+    public function restore(Invoice $invoice): void;
 }

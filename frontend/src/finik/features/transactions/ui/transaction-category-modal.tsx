@@ -85,7 +85,7 @@ export function TransactionCategoryModal({
   const categoryOptions = useMemo(
     () => [
       { value: '', content: 'Без категории' },
-      ...(categoriesQuery.data ?? []).map((category) => ({
+      ...(categoriesQuery.data?.items ?? []).map((category) => ({
         value: String(category.id),
         content: category.name,
       })),

@@ -31,11 +31,16 @@ export type RouteName =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'recurring'
+  | 'notifications'
+  | 'notification-rules'
+  | 'payment-calendar'
   | 'reports'
   | 'receivables'
   | 'payables'
   | 'export'
   | 'settings'
+  | 'audit'
   | 'rbac'
   | 'users'
   | 'counterparties'
@@ -56,6 +61,10 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   categories: 'categories',
   transactions: 'transactions',
   budgets: 'budgets',
+  recurring: 'recurring',
+  notifications: 'notifications',
+  'notification-rules': 'notification-rules',
+  'payment-calendar': 'payment-calendar',
   reports: 'reports',
   'reports/receivables': 'receivables',
   'reports/payables': 'payables',
@@ -63,6 +72,9 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   payables: 'payables',
   export: 'export',
   settings: 'settings',
+  audit: 'audit',
+  // legacy path from the time Аудит was a settings tab — keep it working
+  'settings/audit': 'audit',
   rbac: 'rbac',
   users: 'users',
   counterparties: 'counterparties',

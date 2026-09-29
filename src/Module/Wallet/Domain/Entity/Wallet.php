@@ -52,6 +52,9 @@ class Wallet
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
+
     /** @var list<object> */
     #[HasMany(target: 'App\\Module\\Transaction\\Domain\\Entity\\Transaction', innerKey: 'id', outerKey: 'wallet_id')]
     private array $transactions = [];
@@ -97,5 +100,25 @@ class Wallet
     public function deactivate(): void
     {
         $this->isActive = false;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function markDeleted(): void
+    {
+        $this->deletedAt = new DateTimeImmutable();
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
     }
 }

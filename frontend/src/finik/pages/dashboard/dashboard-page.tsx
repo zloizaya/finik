@@ -24,7 +24,7 @@ import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
 import { dateTime } from '@gravity-ui/date-utils';
-import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { ContentCard, EmptyState, ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
 import {
   formatKopecks,
   formatSignedKopecks,
@@ -39,14 +39,19 @@ import {
   today,
 } from '../../shared/lib/date';
 import { navigate, navigateToArAp } from '../../app/router';
+import { missingCurrencyRate } from '../../shared/api/http-client';
 import {
   useArApQuery,
   useBalanceSheetQuery,
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
 import { useBudgetsQuery, useBudgetUsageQuery } from '../../features/budgets/api/budget-api';
-import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
+import {
+  useAllTransactionsQuery,
+  useTransactionsQuery,
+} from '../../features/transactions/api/transaction-api';
 import { useAuthStore } from '../../features/auth/model/auth-store';
+import { mergeReportWarnings, type ReportWarning } from '../../entities/report';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
 import type { Transaction, TransactionType } from '../../entities/transaction';
@@ -245,7 +250,8 @@ function ArApSection() {
 /* --- 3. График «Доходы и расходы по месяцам» --- */
 
 function MonthlyChartSection() {
-  const transactionsQuery = useTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
+  // Агрегация считается по полному набору операций, поэтому все страницы подгружаются.
+  const transactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
   const months = useMemo(() => lastMonthsRanges(MONTHS_COUNT), []);
 
   // Единый запрос транзакций агрегируется на клиенте по месяцам (date.slice(0, 7)).
@@ -327,15 +333,13 @@ function AmountCell({ transaction }: { transaction: Transaction }) {
 }
 
 function RecentTransactionsSection() {
-  const transactionsQuery = useTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
+  // Бэкенд сортирует операции по дате убывающе — достаточно первой страницы.
+  const transactionsQuery = useTransactionsQuery({
+    ...EMPTY_TRANSACTION_FILTERS,
+    perPage: RECENT_TRANSACTIONS_LIMIT,
+  });
 
-  const recent = useMemo<Transaction[] | null>(() => {
-    const all = transactionsQuery.data;
-    if (!all) return null;
-    return [...all]
-      .sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1))
-      .slice(0, RECENT_TRANSACTIONS_LIMIT);
-  }, [transactionsQuery.data]);
+  const recent = transactionsQuery.data?.items ?? null;
 
   // В uikit 7.49 колонка задаётся через TableColumnConfig: id/name/template/align (поля accessor нет).
   const columns: TableColumnConfig<Transaction>[] = [
@@ -461,7 +465,7 @@ function BudgetsSection() {
   const budgetsQuery = useBudgetsQuery();
 
   // Блок самодостаточен: без бюджетов или при ошибке списка страница не ломается.
-  if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.length === 0)) {
+  if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.items.length === 0)) {
     return null;
   }
 
@@ -475,7 +479,7 @@ function BudgetsSection() {
   } else if (budgetsQuery.data) {
     content = (
       <div className={styles.budgetRow}>
-        {budgetsQuery.data.map((budget) => (
+        {budgetsQuery.data.items.map((budget) => (
           <BudgetCard key={budget.id} budget={budget} />
         ))}
       </div>
@@ -497,10 +501,51 @@ function BudgetsSection() {
 /* --- Страница --- */
 
 /** Dashboard: месячные показатели, график доходов/расходов, последние транзакции, бюджеты. */
+/**
+ * Непересчитанные суммы в показателях: отчёт всегда считается по доступным
+ * курсам, но если курса нет, цифры занижены — предупреждение обязано быть видно.
+ * Показываем объединённый список из P&L и балансового отчёта; сами запросы уже
+ * выполняются карточками, дополнительных обращений к API нет (TanStack Query
+ * дедуплицирует по ключу). Ветка с ошибкой оставлена как страховка на случай,
+ * если бэкенд ответит 422 (например, конвертация в переводе).
+ */
+function MissingRateNotice() {
+  const { from, to } = currentMonthRange();
+  const pnl = useIncomeStatementQuery(from, to);
+  const assets = useBalanceSheetQuery(today());
+  const warnings = useMemo(
+    () => mergeReportWarnings(pnl.data?.warnings ?? [], assets.data?.warnings ?? []),
+    [pnl.data?.warnings, assets.data?.warnings],
+  );
+
+  // Страховка на случай, если бэкенд всё же ответил ошибкой о курсе
+  // (например, отчёт перевода), — тогда список строим из error_data.
+  const rate = missingCurrencyRate(pnl.error) ?? missingCurrencyRate(assets.error);
+
+  if (warnings.length > 0) {
+    return <ReportWarnings warnings={warnings} qa="dashboard-missing-rate" />;
+  }
+
+  if (!rate) return null;
+
+  return (
+    <div className={styles.rateNotice} data-qa="dashboard-missing-rate">
+      <Text variant="body-2" className={styles.rateNoticeText}>
+        Показатели в базовой валюте недоступны: нет курса {rate.from} → {rate.to} на{' '}
+        {formatDateRu(rate.date)}. Добавьте курс валюты в разделе «Настройки → Валюты».
+      </Text>
+      <Button view="outlined-info" size="s" onClick={() => navigate('settings')} qa="dashboard-missing-rate-fix">
+        Перейти к валютам
+      </Button>
+    </div>
+  );
+}
+
 export function DashboardPage() {
   return (
     <div className={styles.page}>
       <PageHeader title="Дашборд" subtitle="Сводка за текущий месяц" />
+      <MissingRateNotice />
       <div className={styles.statGrid}>
         <IncomeStatCard />
         <ExpenseStatCard />

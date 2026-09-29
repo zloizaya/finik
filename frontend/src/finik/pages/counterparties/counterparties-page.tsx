@@ -19,16 +19,22 @@
 import { useEffect, useState } from 'react';
 import { Button, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { ArrowLeft, ArrowRight, Plus } from '@gravity-ui/icons';
+import { Plus } from '@gravity-ui/icons';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
 import { CounterpartyFormModal } from '../../features/counterparties/ui/counterparty-form-modal';
 import { navigateToCounterparty } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
-import { ContentCard, EmptyState, ErrorState, FilterBar, PageHeader, SectionLoader } from '../../shared/ui';
+import {
+  ContentCard,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SectionLoader,
+} from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import type { Counterparty } from '../../entities/counterparty';
 import styles from './counterparties-page.module.css';
-
-const PAGE_SIZE = 25;
 
 /** Debounces a rapidly-typing search input into a stable query value. */
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -44,12 +50,15 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 export function CounterpartiesPage() {
   const [inputValue, setInputValue] = useState('');
   const search = useDebouncedValue(inputValue.trim(), 300);
-  const [offset, setOffset] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
+  const paging = usePageState(25);
 
-  const counterpartiesQuery = useCounterpartiesQuery({ search, limit: PAGE_SIZE, offset });
+  // Смена поискового запроса всегда возвращает на первую страницу.
+  useEffect(() => {
+    paging.reset();
+  }, [search, paging.reset]);
 
-  const hasNext = (counterpartiesQuery.data?.length ?? 0) === PAGE_SIZE;
+  const counterpartiesQuery = useCounterpartiesQuery({ search, ...paging.params });
 
   const columns: TableColumnConfig<Counterparty>[] = [
     {
@@ -94,7 +103,7 @@ export function CounterpartiesPage() {
         onRetry={() => void counterpartiesQuery.refetch()}
       />
     );
-  } else if (!counterpartiesQuery.data || counterpartiesQuery.data.length === 0) {
+  } else if (!counterpartiesQuery.data || counterpartiesQuery.data.items.length === 0) {
     content = (
       <EmptyState
         title={search ? 'Ничего не найдено' : 'Контрагентов пока нет'}
@@ -105,14 +114,17 @@ export function CounterpartiesPage() {
     );
   } else {
     content = (
-      <Table
-        columns={columns}
-        data={counterpartiesQuery.data}
-        onRowClick={(counterparty) => open(counterparty)}
-        getRowId={(counterparty) => String(counterparty.id)}
-        width="max"
-        qa="counterparties-table"
-      />
+      <>
+        <Table
+          columns={columns}
+          data={counterpartiesQuery.data.items}
+          onRowClick={(counterparty) => open(counterparty)}
+          getRowId={(counterparty) => String(counterparty.id)}
+          width="max"
+          qa="counterparties-table"
+        />
+        <DataPagination page={counterpartiesQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 
@@ -142,22 +154,6 @@ export function CounterpartiesPage() {
       <ContentCard className={styles.tableCard} ariaLabel="Список контрагентов">
         {content}
       </ContentCard>
-
-      {counterpartiesQuery.data && counterpartiesQuery.data.length > 0 ? (
-        <FilterBar>
-          <Button
-            disabled={offset === 0}
-            onClick={() => setOffset((value) => Math.max(0, value - PAGE_SIZE))}
-          >
-            <ArrowLeft width={16} height={16} aria-hidden />
-            Назад
-          </Button>
-          <Button view="outlined" disabled={!hasNext} onClick={() => setOffset((value) => value + PAGE_SIZE)}>
-            Далее
-            <ArrowRight width={16} height={16} aria-hidden />
-          </Button>
-        </FilterBar>
-      ) : null}
 
       <CounterpartyFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>

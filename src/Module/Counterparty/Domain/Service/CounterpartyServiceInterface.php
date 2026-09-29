@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Counterparty\Domain\Service;
 
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface CounterpartyServiceInterface
 {
@@ -47,7 +49,19 @@ interface CounterpartyServiceInterface
      *
      * @return list<Counterparty>
      */
-    public function search(string $search, int $limit, int $offset, ?string $role = null): array;
+    /**
+     * @param PaginationParams $params
+     * @param string $search подстрока поиска (пустая строка — без фильтра)
+     * @param string|null $role customer|supplier|null
+     * @param bool $includeDeleted
+     * @return PaginatedResult<Counterparty>
+     */
+    public function searchPage(
+        PaginationParams $params,
+        string $search,
+        ?string $role = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     public function findById(int $id): ?Counterparty;
 
@@ -58,4 +72,14 @@ interface CounterpartyServiceInterface
      * @param array<string, mixed> $fields
      */
     public function update(int $id, array $fields): Counterparty;
+
+    /**
+     * Мягкое удаление контрагента.
+     */
+    public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённого контрагента.
+     */
+    public function restore(int $id): void;
 }

@@ -75,6 +75,9 @@ class Contract
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
+
     public function __construct(
         string $number,
         int $counterpartyId,
@@ -204,5 +207,25 @@ class Contract
     public function isTerminated(): bool
     {
         return $this->status === ContractStatus::TERMINATED->value;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function markDeleted(): void
+    {
+        $this->deletedAt = new DateTimeImmutable();
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
     }
 }

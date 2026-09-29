@@ -23,15 +23,30 @@ declare(strict_types=1);
 namespace App\Module\Category\Domain\Repository;
 
 use App\Module\Category\Domain\Entity\Category;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface CategoryRepositoryInterface
 {
     public function findById(int $id): ?Category;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Category>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param string|null $type фильтр по типу (income|expense)
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return PaginatedResult<Category>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /**
      * @return list<Category>
@@ -45,7 +60,11 @@ interface CategoryRepositoryInterface
 
     public function findByNameAndType(string $name, string $type): ?Category;
 
+    public function findWithDeleted(int $id): ?Category;
+
     public function save(Category $category): void;
 
     public function delete(Category $category): void;
+
+    public function restore(Category $category): void;
 }

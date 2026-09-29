@@ -43,7 +43,7 @@ final readonly class ReportCest
             $walletId,
             'income',
             120000,
-            '2026-09-05',
+            '2031-02-05',
             $incomeCategoryId,
         );
         $expenseId = $this->createTransaction(
@@ -51,7 +51,7 @@ final readonly class ReportCest
             $walletId,
             'expense',
             40000,
-            '2026-09-10',
+            '2031-02-10',
             $expenseCategoryId,
         );
         $outsideId = $this->createTransaction(
@@ -59,16 +59,18 @@ final readonly class ReportCest
             $walletId,
             'income',
             99000,
-            '2026-08-20',
+            '2031-01-31',
             $incomeCategoryId,
         );
 
-        $I->sendGET('/reports/income-statement?from=2026-09-01&to=2026-09-30');
+        // Отчётные агрегаты глобальные, поэтому каждый отчётный сценарий берёт
+        // свой месяц (2031-02 / 2031-03 / 2031-04), а не общий с остальными.
+        $I->sendGET('/reports/income-statement?from=2031-02-01&to=2031-02-28');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
             'data' => [
-                'period' => ['from' => '2026-09-01', 'to' => '2026-09-30'],
+                'period' => ['from' => '2031-02-01', 'to' => '2031-02-28'],
                 'income' => 120000,
                 'expense' => 40000,
                 'profit' => 80000,
@@ -101,7 +103,7 @@ final readonly class ReportCest
             $fromWalletId,
             'income',
             50000,
-            '2026-09-05',
+            '2031-03-05',
             $incomeCategoryId,
         );
         $expenseId = $this->createTransaction(
@@ -109,21 +111,21 @@ final readonly class ReportCest
             $fromWalletId,
             'expense',
             20000,
-            '2026-09-10',
+            '2031-03-10',
             $expenseCategoryId,
         );
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/transactions/transfer', [
             'amount' => 10000,
-            'date' => '2026-09-12',
+            'date' => '2031-03-12',
             'fromWalletId' => $fromWalletId,
             'toWalletId' => $toWalletId,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $transferId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
 
-        $I->sendGET('/reports/cash-flow?from=2026-09-01&to=2026-09-30');
+        $I->sendGET('/reports/cash-flow?from=2031-03-01&to=2031-03-31');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => ['operating' => 30000, 'investing' => 0, 'financing' => 0, 'netChange' => 30000],
@@ -152,7 +154,7 @@ final readonly class ReportCest
             $walletId,
             'income',
             150000,
-            '2026-09-05',
+            '2031-04-05',
             $incomeCategoryId,
         );
         $expenseId = $this->createTransaction(
@@ -160,7 +162,7 @@ final readonly class ReportCest
             $walletId,
             'expense',
             45000,
-            '2026-09-10',
+            '2031-04-10',
             $expenseCategoryId,
         );
         $afterDateId = $this->createTransaction(
@@ -168,16 +170,16 @@ final readonly class ReportCest
             $walletId,
             'income',
             33000,
-            '2026-10-01',
+            '2031-05-01',
             $incomeCategoryId,
         );
 
-        $I->sendGET('/reports/balance-sheet?asOf=2026-09-30');
+        $I->sendGET('/reports/balance-sheet?asOf=2031-04-30');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
             'data' => [
-                'asOf' => '2026-09-30',
+                'asOf' => '2031-04-30',
                 'liabilities' => 0,
                 'wallets' => [
                     ['name' => 'Баланс кошелёк', 'currency' => 'RUB', 'balance' => 105000],

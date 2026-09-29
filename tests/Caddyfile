@@ -1,0 +1,30 @@
+# Finik — Caddyfile для тестового прогона Codeception.
+#
+# Отличие от docker/dev/Caddyfile — нет `watch /app/**/*.php`. Воркер FrankenPHP
+# обязан выйти на frankenphp_handle_request() за 30 c, а обход дерева /app
+# (в бинд-монте есть frontend/node_modules) занимает дольше, и воркер падал с
+# «failed to initialize workers: ... has not reached frankenphp_handle_request()».
+# Обновления кода при прогоне тестов watch'ем не нужны: opcache включён с
+# validate_timestamps, поэтому правки PHP подхватываются сами.
+
+{
+	skip_install_trust
+
+	frankenphp {
+	}
+}
+
+{$SERVER_NAME::80} {
+	encode zstd br gzip
+	php_server {
+		root /app/public
+		worker {
+			# Один воркер вместо восьми по числу CPU: холодный старт на
+			# нагруженном хосте иначе не укладывается в лимит инициализации
+			# Caddy (30 c) — «failed to initialize workers».
+			num 1
+			match *
+			file /app/worker.php
+		}
+	}
+}

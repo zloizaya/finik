@@ -28,7 +28,7 @@ import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { Category, CategoryNode } from '../../../entities/category';
 import { buildCategoryTree, collectDescendantIds } from '../../../entities/category';
-import { useCategoriesQuery, useMoveCategoryMutation } from '../api/category-api';
+import { useAllCategoriesQuery, useMoveCategoryMutation } from '../api/category-api';
 import styles from './category-move-modal.module.css';
 
 const moveSchema = z.object({
@@ -59,7 +59,7 @@ export function CategoryMoveModal({ category, open, onClose }: CategoryMoveModal
 
 /** Mounted only while the dialog is open (Dialog renders children on demand). */
 function MoveCategoryForm({ category, onClose }: { category: Category; onClose: () => void }) {
-  const allQuery = useCategoriesQuery();
+  const allQuery = useAllCategoriesQuery();
   const moveMutation = useMoveCategoryMutation();
 
   const form = useForm<MoveFormValues>({

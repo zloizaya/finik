@@ -21,6 +21,10 @@ declare(strict_types=1);
  */
 
 use App\Environment;
+use App\Module\Audit\Application\Service\AuditService;
+use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
 use App\Module\Auth\Application\Service\AuthService;
 use App\Module\Auth\Application\Service\UserManagementService;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
@@ -30,15 +34,56 @@ use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
 use App\Module\Auth\Infrastructure\Repository\CycleApiTokenRepository;
 use App\Module\Auth\Infrastructure\Repository\CycleUserRepository;
 use App\Module\Budget\Application\Service\BudgetService;
+use App\Module\Budget\Domain\Repository\BudgetPlanRepositoryInterface;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
+use App\Module\Budget\Infrastructure\Repository\CycleBudgetPlanRepository;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetRepository;
+use App\Module\Categorization\Application\Service\CategorizationService;
+use App\Module\Categorization\Domain\Repository\CategorizationRuleRepositoryInterface;
+use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Infrastructure\Repository\CycleCategorizationRuleRepository;
 use App\Module\Category\Application\Service\CategoryService;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Category\Infrastructure\Repository\CycleCategoryRepository;
 use App\Module\Export\Application\Service\ExportService;
+use App\Module\Currency\Application\Service\CurrencyService;
+use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
+use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
+use App\Module\Currency\Infrastructure\Cbr\CbrHttpRatesClient;
+use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
+use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
+use App\Module\Health\Application\Service\HealthService;
+use App\Module\Health\Domain\Service\HealthServiceInterface;
+use App\Module\Notification\Application\Channel\EmailChannel;
+use App\Module\Notification\Application\Channel\InAppChannel;
+use App\Module\Notification\Application\Channel\TelegramChannel;
+use App\Module\Notification\Application\Channel\WebhookChannel;
+use App\Module\Notification\Application\Service\NotificationMessageFactory;
+use App\Module\Notification\Application\Service\NotificationProcessor;
+use App\Module\Notification\Application\Service\NotificationRuleService;
+use App\Module\Notification\Application\Service\NotificationScanService;
+use App\Module\Notification\Application\Service\NotificationService;
+use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
+use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterface;
+use App\Module\Notification\Domain\Service\NotificationProcessorInterface;
+use App\Module\Notification\Domain\Service\NotificationRuleServiceInterface;
+use App\Module\Notification\Domain\Service\NotificationScanServiceInterface;
+use App\Module\Notification\Domain\Service\NotificationServiceInterface;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
+use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
+use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
+use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\PaymentSchedule\Infrastructure\Repository\CycleScheduledPaymentRepository;
+use App\Module\Recurring\Application\Service\RecurringService;
+use App\Module\Recurring\Domain\Repository\RecurringRuleRepositoryInterface;
+use App\Module\Recurring\Domain\Service\RecurringServiceInterface;
+use App\Module\Recurring\Infrastructure\Repository\CycleRecurringRuleRepository;
 use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -59,6 +104,14 @@ use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceRepository;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contract\Infrastructure\Repository\CycleContractRepository;
+use App\Module\Attachment\Application\Service\AttachmentService;
+use App\Module\Attachment\Application\Service\RepositoryAttachmentTargetResolver;
+use App\Module\Attachment\Domain\Repository\AttachmentRepositoryInterface;
+use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
+use App\Module\Attachment\Domain\Service\AttachmentTargetResolverInterface;
+use App\Module\Attachment\Domain\Service\StorageInterface;
+use App\Module\Attachment\Infrastructure\Repository\CycleAttachmentRepository;
+use App\Module\Attachment\Infrastructure\Storage\LocalStorage;
 use App\Module\Bank\Application\Service\BankConnectionService;
 use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
 use App\Module\Bank\Application\Service\BankCredentialService;
@@ -75,6 +128,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
+use App\Tests\Support\Helper\CbrRatesStub;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
@@ -83,17 +137,33 @@ use App\Module\Transaction\Application\Service\TransactionService;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Infrastructure\Repository\CycleTransactionRepository;
+use App\Module\Vat\Application\Service\VatInvoiceService;
+use App\Module\Vat\Application\Service\VatService;
+use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
+use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\Vat\Domain\Service\VatServiceInterface;
+use App\Module\Vat\Infrastructure\Repository\CycleVatInvoiceRepository;
 use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
 use App\Module\Wallet\Infrastructure\Repository\CycleWalletRepository;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+use Symfony\Component\Mailer\Mailer;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mailer\Transport;
+use Yiisoft\View\View;
 
 /** @var array $params */
 
 return [
+    CurrentUserIdHolder::class => CurrentUserIdHolder::class,
+    AuditRepositoryInterface::class => CycleAuditRepository::class,
+    AuditServiceInterface::class => AuditService::class,
     WalletRepositoryInterface::class => CycleWalletRepository::class,
     WalletServiceInterface::class => WalletService::class,
     CategoryRepositoryInterface::class => CycleCategoryRepository::class,
@@ -125,6 +195,115 @@ return [
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,
+    ScheduledPaymentRepositoryInterface::class => CycleScheduledPaymentRepository::class,
+    ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
+    CategorizationRuleRepositoryInterface::class => CycleCategorizationRuleRepository::class,
+    CategorizationServiceInterface::class => CategorizationService::class,
+    RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
+    RecurringServiceInterface::class => RecurringService::class,
+    PdfGeneratorInterface::class => static function (): PdfGeneratorInterface {
+        $resources = dirname(__DIR__, 3) . '/resources';
+
+        return new DompdfPdfGenerator(new View($resources), $resources);
+    },
+    NotificationRepositoryInterface::class => CycleNotificationRepository::class,
+    NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,
+    NotificationServiceInterface::class => NotificationService::class,
+    NotificationRuleServiceInterface::class => NotificationRuleService::class,
+    NotificationScanServiceInterface::class => NotificationScanService::class,
+    NotificationMessageFactory::class => NotificationMessageFactory::class,
+    MailerInterface::class => static function (): MailerInterface {
+        $dsn = getenv('MAILER_DSN');
+        $dsn = $dsn === false || trim($dsn) === '' ? 'null://null' : $dsn;
+
+        return new Mailer(Transport::fromDsn($dsn));
+    },
+    EmailChannel::class => static function (ContainerInterface $container): EmailChannel {
+        /** @var MailerInterface $mailer */
+        $mailer = $container->get(MailerInterface::class);
+        $from = getenv('MAILER_FROM_ADDRESS');
+
+        return new EmailChannel(
+            $mailer,
+            $from === false || trim($from) === '' ? 'finik@localhost' : $from,
+        );
+    },
+    TelegramChannel::class => static function (ContainerInterface $container): TelegramChannel {
+        /** @var ClientInterface $client */
+        $client = $container->get(ClientInterface::class);
+        /** @var RequestFactoryInterface $requestFactory */
+        $requestFactory = $container->get(RequestFactoryInterface::class);
+        /** @var StreamFactoryInterface $streamFactory */
+        $streamFactory = $container->get(StreamFactoryInterface::class);
+        $token = getenv('TELEGRAM_BOT_TOKEN');
+
+        return new TelegramChannel(
+            $client,
+            $requestFactory,
+            $streamFactory,
+            $token === false ? '' : $token,
+        );
+    },
+    WebhookChannel::class => static function (ContainerInterface $container): WebhookChannel {
+        /** @var ClientInterface $client */
+        $client = $container->get(ClientInterface::class);
+        /** @var RequestFactoryInterface $requestFactory */
+        $requestFactory = $container->get(RequestFactoryInterface::class);
+        /** @var StreamFactoryInterface $streamFactory */
+        $streamFactory = $container->get(StreamFactoryInterface::class);
+        $url = getenv('NOTIFICATION_WEBHOOK_URL');
+
+        return new WebhookChannel(
+            $client,
+            $requestFactory,
+            $streamFactory,
+            $url === false ? '' : $url,
+        );
+    },
+    InAppChannel::class => InAppChannel::class,
+    NotificationProcessorInterface::class => static function (ContainerInterface $container): NotificationProcessorInterface {
+        /** @var NotificationRepositoryInterface $notifications */
+        $notifications = $container->get(NotificationRepositoryInterface::class);
+
+        return new NotificationProcessor($notifications, [
+            $container->get(InAppChannel::class),
+            $container->get(EmailChannel::class),
+            $container->get(TelegramChannel::class),
+            $container->get(WebhookChannel::class),
+        ]);
+    },
+    AttachmentRepositoryInterface::class => CycleAttachmentRepository::class,
+    AttachmentServiceInterface::class => AttachmentService::class,
+    AttachmentTargetResolverInterface::class => RepositoryAttachmentTargetResolver::class,
+    StorageInterface::class => static function (): StorageInterface {
+        $path = getenv('ATTACHMENT_STORAGE_PATH');
+
+        return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
+    },
+    BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
+    CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
+    CurrencyServiceInterface::class => CurrencyService::class,
+    VatServiceInterface::class => VatService::class,
+    VatInvoiceRepositoryInterface::class => CycleVatInvoiceRepository::class,
+    VatInvoiceServiceInterface::class => VatInvoiceService::class,
+    CbrRatesClientInterface::class => static function (ContainerInterface $container): CbrRatesClientInterface {
+        if (Environment::isTest()) {
+            /** @var CbrRatesClientInterface $stub */
+            $stub = $container->get(CbrRatesStub::class);
+            return $stub;
+        }
+
+        return $container->get(CbrHttpRatesClient::class);
+    },
+    HealthServiceInterface::class => static function (
+        \Cycle\Database\DatabaseProviderInterface $provider,
+    ): HealthService {
+        return new HealthService(
+            $provider->database('default'),
+            'migration',
+            dirname(__DIR__, 3) . '/migrations',
+        );
+    },
     ClientInterface::class => CurlHttpClient::class,
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');

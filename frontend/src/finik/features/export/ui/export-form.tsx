@@ -32,6 +32,7 @@ import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { SETTING_KEYS } from '../../../entities/setting';
 import { downloadExport } from '../api/export-api';
+import { triggerBlobDownload } from '../../../shared/lib/download';
 import type { ExportParams } from '../api/export-api';
 import { useSettingsQuery } from '../../settings/api/settings-api';
 import styles from './export-form.module.css';
@@ -57,18 +58,6 @@ const exportFormSchema = z
   );
 
 type ExportFormValues = z.infer<typeof exportFormSchema>;
-
-/** Triggers a browser download of the exported blob without inline styles. */
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
 
 /** Export form: period + format, GET /export via blob download. */
 export function ExportForm() {

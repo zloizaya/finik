@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
@@ -32,12 +32,14 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
+  DataPagination,
   EmptyState,
   ErrorState,
   FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { TransactionKindFilter } from '../../entities/transaction-filters';
@@ -118,6 +120,7 @@ export function TransactionsPage() {
     to: null,
   });
   const [search, setSearch] = useState('');
+  const paging = usePageState();
 
   const [creating, setCreating] = useState<null | 'income' | 'expense'>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -130,12 +133,17 @@ export function TransactionsPage() {
     [walletId, kind, period],
   );
 
-  const transactionsQuery = useTransactionsQuery(apiFilters);
+  // Любой фильтр возвращает на первую страницу, иначе выдача может оказаться пустой.
+  useEffect(() => {
+    paging.reset();
+  }, [walletId, kind, period.from, period.to, paging.reset]);
+
+  const transactionsQuery = useTransactionsQuery({ ...apiFilters, ...paging.params });
 
   const walletOptions = useMemo(
     () => [
       { value: 'all', content: 'Все кошельки' },
-      ...(walletsQuery.data ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+      ...(walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     ],
     [walletsQuery.data],
   );
@@ -155,9 +163,9 @@ export function TransactionsPage() {
     setPeriod({ from: toApiDate(value.start), to: toApiDate(value.end) });
   };
 
-  /** Client-side search + sorting: date desc, then id desc. */
+  /** Client-side search внутри текущей страницы: date desc, then id desc. */
   const visibleTransactions = useMemo(() => {
-    const all = transactionsQuery.data ?? [];
+    const all = transactionsQuery.data?.items ?? [];
     const query = search.trim().toLowerCase();
     const filtered = query
       ? all.filter(
@@ -315,7 +323,10 @@ export function TransactionsPage() {
     );
   } else {
     content = (
-      <Table columns={columns} data={visibleTransactions} qa="transactions-table" width="max" />
+      <>
+        <Table columns={columns} data={visibleTransactions} qa="transactions-table" width="max" />
+        <DataPagination page={transactionsQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

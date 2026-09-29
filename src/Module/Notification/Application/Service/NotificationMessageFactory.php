@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Notification\Application\Service;
+
+use App\Module\Notification\Domain\Enum\NotificationEvent;
+use App\Shared\Domain\Money\MoneyFormatter;
+use App\Shared\Event\BusinessEvent;
+use DateTimeImmutable;
+
+use function strtr;
+
+/**
+ * Формирование текста уведомления по бизнес-событию.
+ *
+ * Тема правила может переопределить заголовок шаблоном с плейсхолдерами
+ * (`{budgetName}`, `{percent}` …) — неизвестные плейсхолдеры заменяются
+ * на пустую строку, чтобы письмо не содержало сырых фигурных скобок.
+ */
+final class NotificationMessageFactory
+{
+    /**
+     * @return array{subject: string, body: string}
+     */
+    public function build(BusinessEvent $event, ?string $subjectTemplate = null): array
+    {
+        $name = $event->getName();
+        $default = match (NotificationEvent::tryFrom($name)) {
+            NotificationEvent::BUDGET_THRESHOLD => $this->budgetThreshold($event),
+            NotificationEvent::INVOICE_OVERDUE => $this->invoiceOverdue($event),
+            NotificationEvent::BALANCE_LOW => $this->balanceLow($event),
+            NotificationEvent::SCHEDULED_DUE => $this->scheduledDue($event),
+            NotificationEvent::CONTRACT_EXPIRING => $this->contractExpiring($event),
+            default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
+        };
+
+        $subject = $subjectTemplate === null
+            ? $default['subject']
+            : $this->render($event, $subjectTemplate);
+
+        return ['subject' => $subject, 'body' => $default['body']];
+    }
+
+    /**
+     * Подстановка `{key}` → значение из контекста события.
+     */
+    public function render(BusinessEvent $event, string $template): string
+    {
+        $replacements = [];
+        foreach ($event->getContext() as $key => $value) {
+            $replacements['{' . $key . '}'] = $value === null ? '' : (string) $value;
+        }
+
+        return strtr($template, $replacements);
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function budgetThreshold(BusinessEvent $event): array
+    {
+        $name = $event->getString('budgetName') ?? (string) ($event->getInt('budgetId') ?? '');
+        $percent = $event->getString('percent') ?? '—';
+        $threshold = $event->getString('thresholdPercent') ?? '—';
+        $spent = MoneyFormatter::format(
+            $event->getInt('spent') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+
+        return [
+            'subject' => "Бюджет «{$name}»: превышен порог расхода",
+            'body' => "Бюджет «{$name}»: израсходовано {$spent} ({$percent}% от лимита).\n"
+                . "Порог оповещения — {$threshold}%.\n"
+                . 'Бюджет: #' . (string) ($event->getInt('budgetId') ?? '?') . '.',
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function invoiceOverdue(BusinessEvent $event): array
+    {
+        $number = $event->getString('invoiceNumber') ?? (string) ($event->getInt('invoiceId') ?? '');
+        $counterparty = $event->getString('counterpartyName');
+        $kind = $event->getString('kind') === 'payable' ? 'к оплате' : 'к получению';
+        $amount = MoneyFormatter::format(
+            $event->getInt('outstanding') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+        $dueAt = $event->getString('dueAt');
+
+        return [
+            'subject' => "Счёт №{$number} просрочен",
+            'body' => "Счёт №{$number} ({$kind}) просрочен."
+                . ($counterparty === null ? '' : " Контрагент: {$counterparty}.")
+                . ($dueAt === null ? '' : " Срок оплаты: {$dueAt}.")
+                . " Остаток: {$amount}.",
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function balanceLow(BusinessEvent $event): array
+    {
+        $wallet = $event->getString('walletName') ?? (string) ($event->getInt('walletId') ?? '');
+        $balance = MoneyFormatter::format(
+            $event->getInt('balance') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+        // Порог приходит из условий правила (`balanceBelow`) — в контексте
+        // события его нет: событие «низкий остаток» само порог не знает.
+        $threshold = MoneyFormatter::format(
+            $event->getInt('balanceBelow') ?? $event->getInt('threshold') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+
+        return [
+            'subject' => "Низкий остаток по кошельку «{$wallet}»",
+            'body' => "Остаток кошелька «{$wallet}»: {$balance} — ниже порога {$threshold}.",
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function scheduledDue(BusinessEvent $event): array
+    {
+        $description = $event->getString('description') ?? (string) ($event->getInt('paymentId') ?? '');
+        $amount = MoneyFormatter::format(
+            $event->getInt('amount') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+        $dueAt = $event->getString('dueAt');
+        $direction = $event->getString('direction') === 'out' ? 'расход' : 'доход';
+
+        return [
+            'subject' => 'Наступил срок планового платежа',
+            'body' => "Плановый платёж «{$description}» на {$amount} ({$direction})"
+                . ($dueAt === null ? '' : " должен быть проведён {$dueAt}.")
+                . ($event->getString('overdue') === '1' ? ' Срок прошёл — платёж просрочен.' : ''),
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function contractExpiring(BusinessEvent $event): array
+    {
+        $number = $event->getString('contractNumber') ?? (string) ($event->getInt('contractId') ?? '');
+        $counterparty = $event->getString('counterpartyName');
+        $validTo = $event->getString('validTo');
+        $days = $event->getString('daysLeft') ?? '—';
+
+        return [
+            'subject' => "Договор №{$number} истекает",
+            'body' => "Договор №{$number}"
+                . ($counterparty === null ? '' : " ({$counterparty})")
+                . ($validTo === null ? '' : " действует до {$validTo}")
+                . ", осталось дней: {$days}.",
+        ];
+    }
+
+    private function fallbackBody(BusinessEvent $event): string
+    {
+        $context = [];
+        foreach ($event->getContext() as $key => $value) {
+            $context[] = $key . ': ' . ($value === null ? '—' : (string) $value);
+        }
+
+        return $context === []
+            ? 'Событие: ' . $event->getName() . '.'
+            : "Событие: {$event->getName()}\n" . implode("\n", $context);
+    }
+
+    /**
+     * Дата события для текста (Y-m-d) — используется в уведомлениях о сроках.
+     */
+    public static function formatDate(?DateTimeImmutable $date): ?string
+    {
+        return $date?->format('Y-m-d');
+    }
+}

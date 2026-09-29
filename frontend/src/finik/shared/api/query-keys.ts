@@ -17,24 +17,55 @@
  */
 
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
+import type { RecurringRuleFilters } from '@/finik/entities/recurring';
+import type { AuditFilters } from '@/finik/entities/audit';
+import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
+
+/** Параметры постраничной выдачи списочных эндпоинтов (E1). */
+export interface PageParams {
+  page: number;
+  perPage: number;
+}
 
 /** Canonical TanStack Query keys (used for caching and invalidation). */
 export const qk = {
   authMe: ['auth', 'me'] as const,
 
   wallets: ['wallets'] as const,
+  walletList: (params: PageParams) => ['wallets', params] as const,
   wallet: (id: number) => ['wallet', id] as const,
   walletBalance: (id: number) => ['wallet-balance', id] as const,
 
   categories: ['categories'] as const,
+  categoryList: (params: PageParams & { type?: string | null }) => ['categories', params] as const,
   category: (id: number) => ['category', id] as const,
 
-  transactions: (filters: TransactionFilters) => ['transactions', filters] as const,
+  transactions: (filters: TransactionFilters & { page?: number; perPage?: number }) =>
+    ['transactions', filters] as const,
   transactionsAll: ['transactions'] as const,
 
   budgets: ['budgets'] as const,
+  budgetList: (params: PageParams) => ['budgets', params] as const,
   budget: (id: number) => ['budget', id] as const,
   budgetUsage: (id: number) => ['budget-usage', id] as const,
+  budgetPlan: (id: number) => ['budget-plan', id] as const,
+  budgetPlanVsFact: (id: number, from: string, to: string) => ['budget-plan-vs-fact', id, from, to] as const,
+
+  scheduledPayments: (filters: { walletId?: number | null; direction?: string | null; status?: string | null; from?: string | null; to?: string | null }) =>
+    ['scheduled-payments', filters] as const,
+  scheduledPayment: (id: number) => ['scheduled-payment', id] as const,
+  paymentCalendar: (from: string, to: string, walletId: number | null) =>
+    ['payment-calendar', from, to, walletId ?? 0] as const,
+
+  recurringRules: (filters: RecurringRuleFilters) => ['recurring-rules', filters] as const,
+  recurringRule: (id: number) => ['recurring-rule', id] as const,
+
+  notifications: (filters: NotificationFilters) => ['notifications', filters] as const,
+  notification: (id: number) => ['notification', id] as const,
+  notificationUnread: ['notifications', 'unread-count'] as const,
+  notificationRules: (filters: NotificationRuleFilters) =>
+    ['notification-rules', filters] as const,
+  notificationRule: (id: number) => ['notification-rule', id] as const,
 
   reports: ['report'] as const,
   incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
@@ -43,18 +74,23 @@ export const qk = {
   receivables: (asOf: string) => ['report', 'receivables', asOf] as const,
   payables: (asOf: string) => ['report', 'payables', asOf] as const,
 
-  contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null }) =>
+  contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,
   contract: (id: number) => ['contract', id] as const,
   contractInvoices: (id: number) => ['contract-invoices', id] as const,
 
-  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; overdue?: boolean }) =>
+  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; contractId?: number | null; overdue?: boolean; page?: number; perPage?: number }) =>
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
 
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
+
+  currencyRatesAll: ['currency', 'rates'] as const,
+  currencyRates: (params: Record<string, unknown>) => ['currency', 'rates', params] as const,
+  currencyConversion: (from: string | null, to: string | null, date: string | null) =>
+    ['currency', 'conversion', from, to, date] as const,
 
   roles: ['rbac', 'roles'] as const,
   role: (name: string) => ['rbac', 'role', name] as const,
@@ -63,12 +99,22 @@ export const qk = {
   users: ['users'] as const,
   user: (id: string) => ['user', id] as const,
 
-  counterparties: (filters: { search: string; limit: number; offset: number }) =>
-    ['counterparties', filters] as const,
+  counterparties: (filters: {
+    search?: string;
+    role?: string | null;
+    page?: number;
+    perPage?: number;
+  }) => ['counterparties', filters] as const,
   counterparty: (id: number) => ['counterparty', id] as const,
   counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
 
   bankProviders: ['bank', 'providers'] as const,
   bankConnections: ['bank', 'connections'] as const,
   bankConnection: (id: number) => ['bank', 'connection', id] as const,
+
+  attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
+
+  auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
+  auditLog: (id: number) => ['audit', 'log', id] as const,
+  auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,
 };

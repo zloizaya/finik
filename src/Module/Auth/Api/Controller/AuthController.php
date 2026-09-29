@@ -29,6 +29,7 @@ use App\Module\Auth\Domain\Exception\TokenNotFoundException;
 use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -50,6 +51,7 @@ final readonly class AuthController
 {
     public function __construct(
         private AuthServiceInterface $authService,
+        private RbacServiceInterface $rbacService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -185,6 +187,12 @@ final readonly class AuthController
                                 new OA\Property(property: 'lastName', type: 'string', nullable: true),
                                 new OA\Property(property: 'middleName', type: 'string', nullable: true),
                                 new OA\Property(property: 'phone', type: 'string', nullable: true),
+                                new OA\Property(
+                                    property: 'roles',
+                                    type: 'array',
+                                    description: 'Назначенные роли',
+                                    items: new OA\Items(type: 'string'),
+                                ),
                             ],
                             type: 'object',
                         ),
@@ -193,7 +201,6 @@ final readonly class AuthController
                 ),
             ),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-            new OA\Response(response: 404, description: 'Пользователь не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function me(ServerRequestInterface $request): ResponseInterface
@@ -316,13 +323,16 @@ final readonly class AuthController
 
     private function profileData(User $user): array
     {
+        $userId = (string) $user->getId();
+
         return [
-            'userId' => (string) $user->getId(),
+            'userId' => $userId,
             'email' => $user->getEmail(),
             'firstName' => $user->getFirstName(),
             'lastName' => $user->getLastName(),
             'middleName' => $user->getMiddleName(),
             'phone' => $user->getPhone(),
+            'roles' => $this->rbacService->getRolesByUser($userId),
         ];
     }
 

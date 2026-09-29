@@ -18,6 +18,7 @@
 
 import { API_BASE } from '../config/env';
 import type { ApiEnvelope } from './types';
+import { formatDateRu } from '../lib/date';
 import { AUTH_TOKEN_STORAGE_KEY } from '@/finik/features/auth/model/auth-store';
 
 /** Domain error of the Finik API with HTTP status and field validation data. */
@@ -25,17 +26,74 @@ export class ApiError extends Error {
   readonly status: number;
   /** error_data from 422: field -> messages. */
   readonly errorData: Record<string, string[]>;
+  /** Структурированные детали бизнес-ошибки (объект с полем `code`), напр. отсутствующий курс. */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, message: string, errorData: Record<string, string[]> = {}) {
+  constructor(
+    status: number,
+    message: string,
+    errorData: Record<string, string[]> = {},
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.errorData = errorData;
+    this.details = details;
   }
 
   get isValidationError(): boolean {
     return this.status === 422;
   }
+}
+
+/** Код бизнес-ошибки «нет курса валюты» (см. CurrencyRateNotAvailableException::CODE). */
+export const MISSING_CURRENCY_RATE_CODE = 'currency_rate_unavailable';
+
+/** Пара и дата, для которых не нашлось курса конвертации. */
+export interface MissingCurrencyRate {
+  from: string;
+  to: string;
+  date: string;
+}
+
+function isDetailsPayload(payload: Record<string, unknown> | undefined): boolean {
+  return payload !== undefined && typeof payload['code'] === 'string';
+}
+
+function readRate(payload: Record<string, unknown>): MissingCurrencyRate | null {
+  const { from, to, date } = payload;
+  if (typeof from !== 'string' || typeof to !== 'string' || typeof date !== 'string') return null;
+  return { from, to, date };
+}
+
+/** Курс, которого не хватило, если ошибка именно об этом. */
+export function missingCurrencyRate(error: unknown): MissingCurrencyRate | null {
+  if (!(error instanceof ApiError) || error.details['code'] !== MISSING_CURRENCY_RATE_CODE) return null;
+  return readRate(error.details);
+}
+
+/** Понятное пользователю объяснение вместо технического текста бэкенда. */
+function humanMessage(details: Record<string, unknown>, fallback: string): string {
+  if (details['code'] === MISSING_CURRENCY_RATE_CODE) {
+    const rate = readRate(details);
+    if (rate) {
+      return `Нет курса ${rate.from} → ${rate.to} на ${formatDateRu(rate.date)}. Добавьте курс в разделе «Настройки → Валюты» — без него отчёты в базовой валюте не рассчитываются.`;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Разбирает конверт ошибки в ApiError: `error_data` с полем `code` считается
+ * структурированными деталями бизнес-ошибки, иначе — ошибками валидации формы.
+ */
+function toApiError(status: number, failed: Extract<ApiEnvelope<unknown>, { status: 'failed' }>, fallback: string): ApiError {
+  const payload = failed.error_data ?? {};
+  if (isDetailsPayload(payload)) {
+    return new ApiError(status, humanMessage(payload, fallback), {}, payload);
+  }
+  return new ApiError(status, humanMessage({}, fallback), payload as Record<string, string[]>);
 }
 
 /** Fired when the API answers 401: session is cleared, user must re-login. */
@@ -136,10 +194,67 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!response.ok || envelope.status === 'failed') {
     const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;
-    throw new ApiError(
+    throw toApiError(
       response.status,
+      failed,
       failed.error_message ?? `Ошибка запроса (HTTP ${response.status}).`,
-      failed.error_data ?? {},
+    );
+  }
+
+  return envelope.data as T;
+}
+
+export interface UploadOptions {
+  params?: Record<string, QueryValue>;
+  signal?: AbortSignal;
+}
+
+/**
+ * Sends a multipart/form-data request (POST /attachments).
+ * Content-Type is intentionally omitted: the browser adds the multipart boundary itself.
+ */
+export async function apiUpload<T>(path: string, formData: FormData, options: UploadOptions = {}): Promise<T> {
+  const { params, signal } = options;
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = readToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}${params ? buildQuery(params) : ''}`, {
+      method: 'POST',
+      headers,
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiError(0, 'Не удалось подключиться к серверу API. Проверьте, что бэкенд запущен.');
+  }
+
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new ApiError(401, 'Сессия истекла. Войдите заново.');
+  }
+  if (response.status === 403) {
+    notifyForbidden();
+    throw new ApiError(403, 'Доступ запрещён: у вашей роли нет права на эту операцию.');
+  }
+
+  let envelope: ApiEnvelope<T>;
+  try {
+    envelope = (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    throw new ApiError(response.status, `Некорректный ответ сервера (HTTP ${response.status}).`);
+  }
+
+  if (!response.ok || envelope.status === 'failed') {
+    const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;
+    throw toApiError(
+      response.status,
+      failed,
+      failed.error_message ?? `Ошибка загрузки файла (HTTP ${response.status}).`,
     );
   }
 
@@ -165,19 +280,33 @@ function filenameFromDisposition(header: string | null): string | null {
   return plain ? plain[1] : null;
 }
 
+export interface DownloadOptions {
+  /** Used when the response has no Content-Disposition filename (e.g. PDF endpoints). */
+  fallbackFilename?: string;
+  /** Do not dispatch the global 403 event (RBAC probes). */
+  silentForbidden?: boolean;
+  signal?: AbortSignal;
+}
+
 /**
- * Downloads a binary/CSV response (GET /export) preserving auth.
- * Filename is taken from Content-Disposition.
+ * Downloads a binary/CSV/PDF response preserving auth.
+ * Filename is taken from Content-Disposition, falling back to `fallbackFilename`.
  */
-export async function apiDownload(path: string, params: Record<string, QueryValue>): Promise<DownloadResult> {
+export async function apiDownload(
+  path: string,
+  params: Record<string, QueryValue> = {},
+  options: DownloadOptions = {},
+): Promise<DownloadResult> {
+  const { fallbackFilename = 'export', silentForbidden = false, signal } = options;
   const headers: Record<string, string> = { Accept: '*/*' };
   const token = readToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, { method: 'GET', headers });
-  } catch {
+    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, { method: 'GET', headers, signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Не удалось подключиться к серверу API. Проверьте, что бэкенд запущен.');
   }
 
@@ -186,7 +315,7 @@ export async function apiDownload(path: string, params: Record<string, QueryValu
     throw new ApiError(401, 'Сессия истекла. Войдите заново.');
   }
   if (response.status === 403) {
-    notifyForbidden();
+    if (!silentForbidden) notifyForbidden();
     throw new ApiError(403, 'Доступ запрещён: у вашей роли нет права на эту операцию.');
   }
 
@@ -196,7 +325,7 @@ export async function apiDownload(path: string, params: Record<string, QueryValu
     try {
       const envelope = (await response.json()) as ApiEnvelope<unknown>;
       if (envelope.status === 'failed') {
-        throw new ApiError(response.status, envelope.error_message, envelope.error_data ?? {});
+        throw toApiError(response.status, envelope, envelope.error_message);
       }
     } catch (error) {
       if (error instanceof ApiError) throw error;
@@ -207,6 +336,6 @@ export async function apiDownload(path: string, params: Record<string, QueryValu
   const blob = await response.blob();
   return {
     blob,
-    filename: filenameFromDisposition(response.headers.get('Content-Disposition')) ?? 'export',
+    filename: filenameFromDisposition(response.headers.get('Content-Disposition')) ?? fallbackFilename,
   };
 }

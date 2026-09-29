@@ -36,6 +36,7 @@ use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankOperationDto;
 use App\Module\Bank\Domain\Service\BankStatementSyncResult;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
+use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use Cycle\Database\DatabaseInterface;
@@ -68,6 +69,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         private readonly BankProviderRegistry $providerRegistry,
         private readonly BankConnectionServiceInterface $connectionService,
         private readonly BankStatementMappingService $mappingService,
+        private readonly CategorizationServiceInterface $categorizationService,
         private readonly TransactionServiceInterface $transactionService,
         private readonly DatabaseInterface $database,
         private readonly LoggerInterface $logger,
@@ -212,6 +214,10 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         $mapped->getCounterpartyId(),
                     );
 
+                // Категория проставляется автоматически по правилам категоризации
+                // (у импортированной операции она всегда пустая).
+                $this->categorizationService->apply($transaction);
+
                 $transactionId = $transaction->getId();
                 if ($transactionId === null) {
                     throw new RuntimeException('Failed to persist imported transaction.');
@@ -222,6 +228,11 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                 );
             },
         );
+    }
+
+    public function validatePeriod(DateTimeImmutable $from, DateTimeImmutable $to): void
+    {
+        $this->assertValidPeriod($from, $to);
     }
 
     private function assertValidPeriod(DateTimeImmutable $from, DateTimeImmutable $to): void

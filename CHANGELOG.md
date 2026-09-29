@@ -6,6 +6,39 @@
 ## [Unreleased]
 
 ### Добавлено
+- Модуль `Categorization` — правила автокатегоризации импортируемых банковских
+  операций. Условия по полям `description` (синоним `purpose`) и `counterpartyInn`
+  с операторами `contains`, `equals`, `startsWith`, `regex`; сравнение
+  регистронезависимое, UTF-8. Правила сортируются по `priority`/`id`, тип
+  категории должен совпадать с типом операции. API: `GET/POST /categorization-rules`,
+  `GET/PATCH/DELETE /categorization-rules/{id}`, dry-run `POST /categorization-rules/test`
+  (без сохранения). Категория подставляется в `BankStatementSyncService` при импорте
+  выписки. Миграция `0_default_create_categorization_rules`.
+  Права: `categorization-rule/*` — admin и manager.
+- Модуль `Job` — собственная фоновая очередь задач на Cycle ORM (таблица `jobs`,
+  без внешних зависимостей: `yiisoft/queue` отклонён из-за отсутствия стабильного
+  API). Типы задач: `bank:statement:sync`, `recurring:run`, `notification:process`,
+  `pdf:generate`, `currency:import-cbr`, `invoice:overdue-detection`. Статусы
+  `pending`/`running`/`done`/`failed`, атомарное резервирование через
+  `SELECT ... FOR UPDATE` в транзакции, повторы с экспоненциальной задержкой
+  (1, 2, 4, 8 … минут, максимум час) до `maxAttempts` (по умолчанию 3).
+  API (только admin): `GET /jobs`, `GET /jobs/{id}` с фильтрами `type`/`status`
+  (список через запятую). Консоль: `queue:listen` (`--limit`, `--type`, `--sleep`,
+  `--watch`), `queue:run <id>`, `queue:purge [--older-than=30]`.
+  Миграция `0_default_create_jobs`.
+- Асинхронный режим синхронизации выписки: `POST /bank/statements/sync` с
+  опциональным `"async": true` ставит задачу `bank:statement:sync` и отвечает `202`
+  с описанием задачи; по умолчанию поведение не изменилось (синхронно).
+- Модуль `Idempotency` — защита повторных POST-запросов по заголовку
+  `Idempotency-Key`. Поддержан на `POST /transactions`,
+  `POST /transactions/transfer`, `POST /invoices`, `POST /invoices/{id}/payments`,
+  `POST /bank/statements/sync` (в т.ч. `"async": true` — повтор возвращает ту же
+  задачу, а не ставит вторую) и `POST /recurring-rules/{id}/run-now`. Повтор с тем
+  же ключом и телом возвращает сохранённый ответ с заголовком
+  `Idempotency-Replayed: true` и не выполняет операцию второй раз; тот же ключ с
+  другим телом — `409`; параллельный повтор — `409`; ответы с кодом ≥ 400 и
+  внутренние ошибки освобождают ключ. Срок жизни ключа — 24 часа, очистка —
+  `idempotency:purge`. Миграция `0_default_create_idempotency_keys`.
 - Файлы open-source-ready: `SECURITY.md`, `CHANGELOG.md`.
 - Тесты бюджета больше не зависят от id категорий из сидов: категории
   создаются и подчищаются через API (`tests/Api/BudgetCest.php`).
@@ -58,8 +91,167 @@
   вкладки «Договоры»/«Счета»/«Задолженность» в карточке контрагента,
   модалки `contract-form-modal`/`invoice-form-modal`/`invoice-payment-modal`,
   виджет «Дебиторка/кредиторка» на дашборде.
+- Модуль платёжного календаря (этап B): плановые платежи
+  (`GET|POST /scheduled-payments`, `GET|PATCH|DELETE /scheduled-payments/{id}`,
+  `POST /scheduled-payments/{id}/mark-paid`) с прогнозом
+  `GET /reports/payment-calendar?from=&to=&walletId=`; план-факт бюджетов
+  (`GET /budgets/{id}/plan|plan-vs-fact`, `POST /budgets/{id}/plan`).
+- Постраничные ответы (этап E1): контракт `PaginatedResult<T>`
+  (`src/Shared/Api/Pagination/`) и `ResponseFactory::paginated()`; конверт
+  `{items, total, page, perPage, pages}` для `GET /wallets`, `/categories`,
+  `/transactions`, `/budgets`, `/counterparties`, `/contracts`, `/invoices`,
+  `/audit` с query-параметрами `?page=1&perPage=50` (`perPage` 1..200, дефолт 50,
+  неверные значения — 422). Фронтенд: `DataPagination` (Gravity `Pagination` +
+  «Найдено: N»), хук `usePageState`, обёртки `withPagination`/`fetchAllPages`;
+  страницы кошельков, контрагентов, операций, договоров, счетов, бюджетов,
+  аудита и детализации контрагента — с пагинацией и сбросом на 1-ю страницу
+  при смене фильтров; дерево категорий и агрегации дашборда грузят все страницы.
+- Миграция индексов производительности (этап E2):
+  `0_default_add_performance_indexes` — `transactions (date, type)`,
+  `(wallet_id, date)`, `(category_id, date)`, `(counterparty_id, date)`,
+  `(transfer_group_id)`; `invoices (status, due_at)`, `(counterparty_id, status)`;
+  `scheduled_payments (due_date, status)`. Индексы `audit_logs` и
+  `recurring_rules` уже созданы предыдущими миграциями — не дублируются.
+  `EXPLAIN ANALYZE` на наборе 60k транзакций / 10k счетов / 10k плановых /
+  50k audit: index/bitmap scan, seq scan на больших таблицах нет.
+- Healthcheck-эндпоинты (этап E3): `GET /health` (liveness: статус процесса,
+  БД, timestamp) и `GET /ready` (readiness: БД + применённые миграции,
+  `applied`/`total`/`latest`), оба публичные; `503`, если БД недоступна или
+  есть неприменённые миграции. Модуль `src/Module/Health/`.
+- Модуль повторяющихся операций (этап C): правило повторов —
+  `GET|POST /recurring-rules`, `GET|PATCH|DELETE /recurring-rules/{id}`,
+  ручной запуск `POST /recurring-rules/{id}/run-now` (создаёт транзакцию),
+  вкл/выкл `POST /recurring-rules/{id}/toggle`; автосоздание по расписанию —
+  консольная команда `recurring:run` (daily/weekly/monthly/quarterly/yearly
+  с интервалом, днём недели/месяца, периодом действия);
+  фронтенд `#/recurring` (список, фильтры, форма правила, запуск/вкл-выкл/удаление).
+- Модуль `Currency` (этап F1): сущность `CurrencyRate` (таблица
+  `currency_rates`: `currency`/`baseCurrency`/`rate`/`rateDate`/`source`,
+  unique по паре и дате, курс — в минорных единицах), сервис
+  `CurrencyServiceInterface` (`getRate`, `convert`, `importCbrRates`,
+  `listRates`), импорт курсов ЦБ РФ через PSR-18; API
+  `GET /currency/rates?from=&to=&date=&source=` (постраничный, при заданных
+  `from`/`to` отдаёт расчётный `conversion`), `GET /currency/rates/{id}`,
+  `POST /currency/rates`, `PATCH|DELETE /currency/rates/{id}`,
+  `POST /currency/rates/import`; консоль `currency:import-cbr`,
+  `currency:rates:clear`; RBAC `currency/*` — admin + accountant.
+- Мультивалютные переводы (этап F2): колонки `transactions.to_amount`,
+  `to_currency`, `rate`; `POST /transactions/transfer` принимает `toAmount`
+  и `rate` (обязательны, когда валюты кошельков различаются; расхождение
+  больше одной минорной единицы — 422, в одной валюте поля запрещены);
+  объект операции отдаёт `currency`, `toAmount`, `toCurrency`, `rate`.
+- Отчёты в базовой валюте (этап F2): query-параметр `?baseCurrency=` у
+  P&L, Cash Flow, балансового отчёта, дебиторки, кредиторки и aging
+  (по умолчанию — настройка `currency.default`); курс берётся на дату
+  операции/остатка, поддержан обратный (кросс-)курс; отсутствующий курс не
+  ломает отчёт — сумма исключается из итогов и попадает в `warnings`
+  (см. «Исправлено»). Балансовый отчёт возвращает `baseCurrency`, `assetsByCurrency`,
+  `exchangeDifference`, а по каждому кошельку — `balanceBase`, `rate`,
+  `historicalCost`.
+- Фронтенд мультивалютности (этап F3): вкладка «Валюты» в `#/settings`
+  (курсы, кросс-курс, импорт с ЦБ), мультивалютные поля в форме перевода
+  (сумма зачисления и курс, автоподстановка курса, кнопка «Пересчитать по
+  курсу»), подпись суммы в базовой валюте под полем суммы в формах операции
+  и перевода (`MoneyWithBase`), ключи `currencyRates`/`currencyConversion`.
+- Расчёт НДС в операциях (этап G1): колонки `transactions.vat_included`
+  (bool, default true) и `transactions.vat_amount` (int, nullable), сервис
+  `VatServiceInterface` (`extractVat(amount, rate, included) → {net, vat, gross}`,
+  `calculateVat(net, rate)`, целочисленное округление half-up), VO `VatBreakdown`;
+  `POST/PATCH /transactions` принимают `vatIncluded`, объект операции отдаёт
+  `vatIncluded`, `vatAmount`, `netAmount`, `grossAmount`; НДС пересчитывается
+  при изменении суммы, ставки или признака «включён/сверху».
+- Счета-фактуры и книга НДС (этап G2): сущность `VatInvoice` (таблица
+  `vat_invoices`, soft delete), статусы draft/issued/paid/cancelled, суммы
+  `netAmount`/`vatAmount`/`grossAmount` + `vatRate` (счёт хранится в рублях);
+  API `GET/POST /vat-invoices` (фильтры `kind`/`status`/`counterpartyId`/`from`/`to`,
+  постранично), `GET/PATCH/DELETE /vat-invoices/{id}`,
+  `POST /vat-invoices/{id}/issue|cancel|pay|restore`, книга покупок/продаж
+  `GET /reports/vat?from=&to=` (`sales`/`purchases` с разбивкой по ставкам и
+  контрагентам, `payableVat`, блок `byTransactions` в RUB по курсу операции);
+  RBAC `vat-invoice/*` и `report/vat` — admin + accountant.
+- Вложения (этап H1): модуль `src/Module/Attachment/` — сущность `Attachment`
+  (таблица `attachments`: `entity_type`, `entity_id`, `file_name`, `mime_type`,
+  `size`, `storage_path`, `uploaded_by`), хранилище за контрактом
+  `StorageInterface` (`LocalStorage`, корень — `ATTACHMENT_STORAGE_PATH`,
+  по умолчанию `/data/attachments`, в Docker — volume `attachment_data`),
+  определение типа файла по содержимому (`finfo`, не по расширению), белый
+  список MIME (pdf, изображения, csv/txt/xml, zip, doc/docx/xls/xlsx) и лимит
+  10 МБ; API `GET /attachments` (фильтры `entityType`/`entityId`, постранично),
+  `POST /attachments` (multipart), `GET /attachments/{id}` (скачивание файла),
+  `DELETE /attachments/{id}`; типы владельцев: `transaction`, `invoice`,
+  `vat-invoice`, `contract`, `counterparty`; загрузка/удаление — admin и
+  manager, просмотр и скачивание — также accountant; аудит загрузок и
+  удалений.
+- Печатные формы (этап H2): генерация PDF на сервере (`src/Module/Pdf/`,
+  Dompdf + шаблоны `resources/templates/pdf/`) — счёт на оплату
+  `GET /invoices/{id}/pdf`, акт выполненных работ `GET /invoices/{id}/act/pdf`,
+  договор `GET /contracts/{id}/pdf`, счёт-фактура `GET /vat-invoices/{id}/pdf`;
+  ответ — `application/pdf` с `Content-Disposition`, скачивание в браузере
+  идёт через fetch с заголовком авторизации.
+- Фронтенд вложений и PDF (этап H3): вкладка «Вложения» в карточках счёта,
+  договора, контрагента и счёта-фактуры (drag-and-drop зона, лимит 10 МБ,
+  размер файла, скачивание, удаление), кнопки «PDF»/«Акт PDF» в карточках
+  счёта и договора, `GET /auth/me` отдаёт `roles` для определения прав
+  владения документами.
+- Модуль `Notification` (этап I): сущности `Notification` (таблица
+  `notifications`: `user_id` nullable = broadcast, `channel`, `event`, `subject`,
+  `body`, `status` `pending|sent|failed`, `sent_at`, `error`, `payload` jsonb,
+  `read_at`) и `NotificationRule` (таблица `notification_rules`: `name`, `event`,
+  `channel`, `conditions` jsonb, `recipients` jsonb, `subject`, `is_active`),
+  каналы доставки `in_app`/email (`symfony/mailer`)/Telegram/webhook, выборка
+  правил по событию с точным сопоставлением контекста и служебными условиями
+  `percentAtLeast`/`balanceBelow`/`daysLeftBelow`/`throttleHours`, шаблоны темы
+  `{placeholder}`; API: `GET /notifications` (фильтры `status`/`channel`/`event`/
+  `unread`, постранично), `GET /notifications/unread-count`,
+  `GET /notifications/{id}`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`, `POST /notifications/{id}/retry`,
+  `DELETE /notifications/{id}`, CRUD правил `GET/POST /notification-rules`,
+  `GET/PATCH/DELETE /notification-rules/{id}`; консоль `notification:process`
+  (доставка `pending`) и `notification:scan` (события `contract.expiring` и
+  `balance.low`); RBAC: `notification/*` — все аутентифицированные,
+  `notification-rule/*` — только admin; события `budget.threshold`,
+  `invoice.overdue`, `scheduled.due` порождаются прикладным кодом.
+- Фронтенд уведомлений (этап I3): входящие `#/notifications` (фильтры по
+  статусу/каналу/прочитанным, постранично, «прочитать», «прочитать все»,
+  повтор доставки и удаление), админские правила `#/notification-rules`
+  (CRUD, фильтры, переключатель активности, форма с выбором события, канала,
+  порогов, адресатов и шаблона темы), колокольчик с бейджем непрочитанного в
+  навбаре, пункт «Правила уведомлений» в меню шестерёнки (admin).
+
+- `db:seed` дополнен демо-договорами и демо-счетами: три договора
+  (`Д-2026-001`…`Д-2026-003`, из них два активных) и четыре счёта
+  (`С-2026-001`…`С-2026-004`: три исходящих/входящих со статусом `sent`,
+  один черновик, один заведомо просроченный и один без договора). Данные
+  идемпотентны (существование проверяется по номеру и контрагенту), даты
+  считаются относительно дня запуска, поэтому демо-стенд не «стареет».
+  Сиды создаются через `ContractService`/`InvoiceService` — с валидацией и
+  аудитом, как при работе через API.
 
 ### Изменено
+- `POST /bank/statements/sync` с `"async": true`: существование подключения и
+  корректность периода проверяются **до** постановки задачи в очередь
+  (`404` / `422`) — ранее задача принималась и падала в воркере на каждой
+  попытке. Для этого `BankStatementSyncServiceInterface` получил
+  публичный `validatePeriod()`.
+- Тесты модулей `Categorization` (`tests/Api/CategorizationCest.php`, 10) и
+  очереди задач (`tests/Api/JobCest.php`, 11) — написаны; прогон отложен
+  (общая БД, долгий прогон сьюта).
+- Документация: `API.md` §21 «Categorization» приведён в соответствие с
+  реализацией (одно условие `condition` объектом вместо массива `conditions`,
+  поля `priority`/`categoryType`, `type` в dry-run опционален, промах — это
+  `{"matched": false}` без прочих полей); Postman-коллекция — тела запросов
+  Categorization (create/update/dry-run) приведены к реальному контракту.
+- Тесты: добавлены `PaginationCest.php` (границы `page`/`perPage`, фильтры,
+  вложенные списочные эндпоинты) и `HealthCest.php` (3) — написаны, не
+  прогонялись; 7 существующих Cest приведены к новому контракту пагинации.
+- Документация: `API.md` — раздел «Пагинация» в общих сведениях, отметки о
+  постраничности у списочных эндпоинтов, раздел 16 «System — healthcheck»;
+  Postman-коллекция — папка System пополнена запросами Health/Ready.
+- Документация: `API.md` — раздел 19 «Attachment — вложения и печатные формы
+  (PDF)», поле `roles` в контракте `GET /auth/me`, строки в таблице доступов
+  по ролям; `.env.example` и `README.md` — переменная `ATTACHMENT_STORAGE_PATH`;
+  Postman-коллекция — папка Attachment (загрузка, список, скачивание,
+  удаление) и PDF-запросы.
 - Сброс истории миграций, единая начальная миграция (проект до 1.0):
   `0_default_create_initial_schema` + `0_default_create_rbac_tables` вместо
   накопленных diff-миграций. Схема БД не изменилась.
@@ -74,9 +266,112 @@
   admin. После рефакторинга маршрутов выполнен `admin:sync`.
 - Тесты: полный Api-сьют доведён до **201 tests, 1114 assertions OK**
   (добавлены `ContractCest` 16, `InvoiceCest` 31, расширены `ReportCest` 11,
-  `CounterpartyCest` 11; BankCest — 37 tests / 232 assertions).
+  `CounterpartyCest` 11; BankCest — 37 tests / 232 assertions). Этап C —
+  добавлен `RecurringCest` (23 tests / 101 assertions, прогнан через
+  `--filter Recurring`); полный Api-сьют не прогонялся.
+- Права RBAC (этап C): роли `manager` добавлен префикс `recurring-rule`;
+  accountant — без доступа к повторам. После добавления маршрутов выполнен
+  `admin:sync` («21 items created/updated»).
+- Тесты: добавлены `CurrencyCest.php` (23) и `MultiCurrencyCest.php` (7:
+  обе ноги мультивалютного перевода и каскадное удаление, обязательность
+  `toAmount`/`rate`, проверка курса, запрет полей в одной валюте, отчёты в
+  базовой валюте, курсовая разница, 422 при отсутствии курса) — написаны,
+  не прогонялись.
+- События этапа I: `budget.threshold` порождается в `BudgetService` при
+  превышении порога, `invoice.overdue` — в `InvoiceService::overdueDetection`
+  (детектируется при `GET /invoices?overdue=true`), `scheduled.due` — в
+  `ScheduledPaymentService::overdueDetection` (при чтении списка платежей, то
+  есть при наступлении просрочки, несмотря на название события);
+  `contract.expiring` и `balance.low` порождает `notification:scan`.
+- Права RBAC (этап I): после добавления маршрутов `notification/*` и
+  `notification-rule/*` выполнен `admin:sync` (24 items).
+- Права RBAC (этап F): роль `accountant` получила префикс `currency`; после
+  добавления маршрутов `currency/*` выполнен `admin:sync`.
+- Тесты (этап G): добавлены `tests/Unit/Vat/VatServiceTest.php` (18),
+  `tests/Api/VatCest.php` (8) и `tests/Api/VatInvoiceCest.php` (34) —
+  написаны, не прогонялись (по директиве).
+- Права RBAC (этап G): роль `accountant` получила префикс `vat-invoice`
+  (плюс `report/vat` через `report/*`); после добавления маршрутов выполнен
+  `admin:sync` («30 items created/updated»).
+- Документация: `TZ.md` — блок статуса этапа G с отклонениями (`pay`,
+  soft delete из любого статуса, книга НДС только в RUB, без фронтенда);
+  `API.md` — раздел 18 «VAT — НДС и счета-фактуры», поля НДС в контракте
+  транзакции; Postman-коллекция — папка VAT, поле `vatIncluded` в теле
+  операции.
+- Документация: `TZ.md` — блок статуса этапа F и отметка об отклонении по
+  курсовым разницам (считаются, не хранятся); `API.md` — параметр
+  `baseCurrency` у отчётов, поля `toAmount`/`toCurrency`/`rate` в переводе,
+  раздел 17 «Currency — курсы валют»; Postman-коллекция — папка Currency и
+  параметр `baseCurrency` в отчётах.
 
 ### Исправлено
+
+- Юнит-сьют Codeception не запускался вовсе (фатальная ошибка при загрузке
+  `tests/Unit/Bank/BankStatementMappingServiceTest.php`): стаб
+  `FakeCounterpartyRepository` не реализовывал методы, появившиеся после
+  введения мягкого удаления контрагентов (`findWithDeleted`, `delete`,
+  `restore`), и всё ещё объявлял старый `search()` вместо `searchPage()`.
+  Добавлена реализация, теперь `make test -- Unit` проходит
+  (`68 tests, 126 assertions`), включая новый `ReportWarningCollectorTest`.
+- Отчёты падали с `422 currency_rate_unavailable`, если в базе нет курса валюты
+  на дату операции: из-за одного кошелька в валюте без курса становились
+  недоступны P&L, Cash Flow, балансовый отчёт, дебиторка/кредиторка/aging и
+  книга НДС, а вместе с ними — дашборд. Теперь отчёт всегда строится по
+  доступным курсам: непересчитанная сумма не входит в итоги, а пропуск
+  перечисляется в новом поле `warnings[]` (`code`, `currency`, `baseCurrency`,
+  `date`, `amount` в исходной валюте, `itemsCount`, `truncated`; группировка по
+  паре валют и дате, максимум 50 записей). Курсовая разница балансового отчёта
+  при непустых `warnings` возвращается как `null` — сравнивать неполные суммы
+  бессмысленно; остатки непересчитанных кошельков видны в `assetsByCurrency`.
+  Строгая ошибка `422` сохранена там, где сумму вводит пользователь:
+  конвертация при переводе между кошельками и предпросмотр в
+  `GET /currency/rates?from=&to=&date=`. Фронтенд показывает предупреждения
+  списком на дашборде и в каждом разделе отчётов.
+- Команда `php ./yii currency:seed [from] [to] [--step=7]` — массовый импорт
+  курсов ЦБ РФ за диапазон дат (по умолчанию последние 6 месяцев с шагом неделя).
+  Нужна, если в базе уже есть операции в валюте, отличной от базовой.
+- Удаление операции, оплатившей счёт, больше не оставляет счёт «залипшим»
+  оплаченным: платёж отвязывается, `paidAmount` и статус счёта
+  пересчитываются (`paid` → `partially_paid`/`sent`), и счёт снова можно
+  удалить. Связь идёт через событие `transaction.deleted`
+  (`config/common/events/invoice.php`, слушатель
+  `InvoicePaymentListener`) — прямой зависимости Transaction → Invoice нет,
+  поэтому не возникает цикла сервисов (Invoice и так создаёт операции оплаты
+  через контракт Transaction). Регрессия ловила 6 падений `InvoiceCest`
+  (`409 Invoice cannot be cancelled in its current status.`), добавлен тест
+  `deletingPaymentTransactionReleasesInvoice`.
+  Обратного восстановления связи при `POST /transactions/{id}/restore` нет —
+  платёж по счёту регистрируется заново (ограничение зафиксировано в TZ/API).
+- `BudgetCest: planVariancePercentComputed` больше не зависит от чужих
+  fixtures: сценарий нулевого факта переведён на пустой период 2019 года
+  (общая тестовая БД содержит операции за текущий месяц).
+- Ложные падения API-сьююта на нагруженном хосте: Docker Desktop — одна
+  LinuxKit-VM на 4 vCPU / ~3 ГБ RAM, своп хоста выбирается до конца; при
+  работающих `app` и `frontend` простые POST-запросы уходили за 30 с (реальное
+  время — 0,13 с) и давали `cURL error 28`, а `RunProcess` не успевал поднять
+  `yii serve` (`cURL error 7`). В `tests/Api.suite.yml` подняты таймауты REST
+  (`timeout: 120`) и ожидание старта сервера (`sleep: 30 → 60`); прогонять
+  backend-тесты стоит при остановленных `app`/`frontend` (тесты поднимают
+  собственный `composer serve`).
+- FrankenPHP-воркер держал устаревшие ORM-объекты между запросами: после
+  обработки события сущность уведомления могла прийти в уже удалённом/изменённом
+  состоянии. В местах, где это проявлялось, добавлен точечный `refreshHeap()`.
+- Уведомления и правила принимали одиночные значения в фильтрах `status`,
+  `channel`, `event`, хотя OpenAPI описывал перечисление: перечисление через
+  запятую (`?status=sent,failed`, `?event=budget.threshold,invoice.overdue`)
+  теперь работает и там, где раньше возвращалось `422`/пустой список;
+  неизвестное значение по-прежнему даёт `422` с указанием индекса
+  (например, `status.0`).
+- Тема уведомления не могла быть пустой: nullable-колонка `subject` и очистка
+  темы в `PATCH /notification-rules/{id}` (`subject: null` возвращает тему по
+  умолчанию).
+- Отчёты могли показать курс не той даты: `ReportService` кэшировал курсы в
+  свойстве сервиса, а FrankenPHP-воркер держит сервисы между запросами —
+  кэш жил дольше одного запроса. Теперь кэш локальный (передаётся по
+  ссылке в `toBase`/`resolvedRate`/`walletHistoricalCostAsOf`/`buildArAp`),
+  сервис не хранит состояние между вызовами. Заодно `resolvedRate()`
+  поддерживает обратную пару курсов (например, USD→RUB через базу), тем же
+  правилом дополнен `CurrencyService::convert`.
 - `POST /rbac/roles/{name}/assign` назначал роль, не снимая прежних
   (пользователь копил роли). Теперь assign ставит роль **единственной**:
   `RbacService::assignRole` снимает все прочие назначения перед присваиванием;
@@ -92,6 +387,20 @@
 - `make test` / `make codecept` падали с `unknown shorthand flag: 'e'`:
   флаги `-e APP_ENV/APP_DEBUG/APP_C3` передавались в `docker compose`, а не в
   `docker compose run` (см. «Изменено» — фикс гонки RunProcess).
+- Вложения удалённого документа оставались в базе и на диске: в таблице
+  `attachments` владелец хранится строками (`entity_type`/`entity_id`), внешнего
+  ключа нет, поэтому удаление контрагента/счёта/договора через API не уносит
+  их файлы. Каскадное удаление — кандидат следующих этапов; сейчас сироты
+  чистятся через `DELETE /attachments/{id}` (в `_after` тестов добавлена
+  уборка вложений).
+- Закрытая диалоговая форма запрашивала справочник кошельков даже без
+  открытия: модалки оплаты счёта, операции, перевода, планового платежа,
+  банковского подключения, повторяющейся операции и роли выполняли
+  `GET /wallets` безусловно. У пользователя без права `wallet/*` (например,
+  у бухгалтера на странице счёта) запрос возвращал `403`, и приложение
+  уводило его со страницы на экран «Доступ запрещён». Теперь справочник
+  запрашивается только при открытой модалке (`useWalletsQuery(..., { enabled:
+  open })`).
 
 ## [0.1.0] — 2026-09-21
 

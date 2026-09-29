@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Wallet\Domain\Service;
 
 use App\Module\Wallet\Domain\Entity\Wallet;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface WalletServiceInterface
@@ -34,7 +36,18 @@ interface WalletServiceInterface
     /**
      * @return list<Wallet>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
+     * @return PaginatedResult<Wallet>
+     */
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult;
 
     /**
      * @return list<Wallet>
@@ -48,9 +61,14 @@ interface WalletServiceInterface
     public function deactivate(int $id): void;
 
     /**
-     * Удаляет кошелёк. При наличии транзакций выбрасывается исключение.
+     * Мягкое удаление кошелька (soft delete). При наличии транзакций выбрасывается исключение.
      */
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённый кошелёк.
+     */
+    public function restore(int $id): void;
 
     /**
      * Текущий баланс кошелька в копейках (рассчитывается из транзакций).

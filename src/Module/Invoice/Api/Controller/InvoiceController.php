@@ -33,7 +33,11 @@ use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Shared\Api\Pagination\PaginationParams;
+use DateTimeImmutable;
 use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -48,8 +52,7 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use function is_array;
-use function is_scalar;
-use function trim;
+use function strlen;
 
 final readonly class InvoiceController
 {
@@ -62,79 +65,86 @@ final readonly class InvoiceController
         private ContractServiceInterface $contractService,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private ResponseFactoryInterface $psrResponseFactory,
+        private PdfGeneratorInterface $pdfGenerator,
     ) {
     }
 
     #[OA\Get(
         path: '/invoices',
         summary: 'Список счетов',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Invoice'],
         parameters: [
             new OA\Parameter(name: 'kind', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['draft', 'sent', 'partially_paid', 'paid', 'overdue', 'cancelled'])),
             new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'contractId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
-            new OA\Parameter(name: 'overdue', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Сначала пометить просроченные, затем вернуть только их'),
+            new OA\Parameter(name: 'overdue', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Пометить просроченные счета (детекция); сам список не фильтруется'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список счетов'),
+            new OA\Response(response: 200, description: 'Страница списка счетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
 
-        $kind = $this->optionalQueryValue($query, 'kind', self::KIND_LIST, 'Invalid kind.');
-        if ($kind instanceof ResponseInterface) {
-            return $kind;
-        }
-        $status = $this->optionalQueryValue($query, 'status', self::STATUS_LIST, 'Invalid status.');
-        if ($status instanceof ResponseInterface) {
-            return $status;
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'kind' => [new In(self::KIND_LIST, skipOnEmpty: true)],
+            'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'overdue' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
         }
 
-        $counterpartyId = null;
-        if (isset($query['counterpartyId']) && is_scalar($query['counterpartyId']) && trim((string) $query['counterpartyId']) !== '') {
-            $counterpartyId = (int) $query['counterpartyId'];
-            if ($counterpartyId < 1) {
-                return $this->responseFactory->fail('Invalid counterpartyId.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
-
-        $contractId = null;
-        if (isset($query['contractId']) && is_scalar($query['contractId']) && trim((string) $query['contractId']) !== '') {
-            $contractId = (int) $query['contractId'];
-            if ($contractId < 1) {
-                return $this->responseFactory->fail('Invalid contractId.', httpCode: Status::UNPROCESSABLE_ENTITY);
-            }
-        }
-
-        $overdue = isset($query['overdue'])
-            && is_scalar($query['overdue'])
-            && ($query['overdue'] === '1' || $query['overdue'] === 'true');
-
-        $from = null;
-        if (isset($query['from']) && is_scalar($query['from']) && trim((string) $query['from']) !== '') {
-            $from = new \DateTimeImmutable((string) $query['from']);
-        }
-        $to = null;
-        if (isset($query['to']) && is_scalar($query['to']) && trim((string) $query['to']) !== '') {
-            $to = new \DateTimeImmutable((string) $query['to']);
-        }
+        $from = isset($query['from']) ? new DateTimeImmutable((string) $query['from']) : null;
+        $to = isset($query['to']) ? new DateTimeImmutable((string) $query['to']) : null;
         if ($from !== null && $to !== null && $from > $to) {
             return $this->responseFactory->fail('Invalid period.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        $invoices = $this->service->findAll($kind, $status, $counterpartyId, $contractId, $overdue, $from, $to);
+        $isTruthy = static fn (string $key): bool => ($query[$key] ?? '') === 'true' || ($query[$key] ?? '') === '1';
 
-        return $this->responseFactory->success(
+        $invoices = $this->service->findPage(
+            PaginationParams::fromQuery($query),
+            isset($query['kind']) ? (string) $query['kind'] : null,
+            isset($query['status']) ? (string) $query['status'] : null,
+            isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
+            isset($query['contractId']) ? (int) $query['contractId'] : null,
+            $isTruthy('overdue'),
+            $from,
+            $to,
+            $isTruthy('includeDeleted'),
+        );
+
+        return $this->responseFactory->paginated(
             $invoices,
-            new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
+            new InvoicePresenter($this->counterpartyRepository),
         );
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/invoices',
         summary: 'Создать счёт',
@@ -400,6 +410,13 @@ final readonly class InvoiceController
         return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
     }
 
+    #[OA\Parameter(
+        name: 'Idempotency-Key',
+        in: 'header',
+        required: false,
+        description: 'Ключ идемпотентности: 8..255 символов (A-Z, a-z, 0-9, `.`, `_`, `:`, `-`). Повтор запроса с тем же ключом и тем же телом возвращает сохранённый ответ и НЕ выполняет операцию повторно; в ответе будет заголовок `Idempotency-Replayed`. Срок жизни ключа — 24 часа.',
+        schema: new OA\Schema(type: 'string', minLength: 8, maxLength: 255),
+    )]
     #[OA\Post(
         path: '/invoices/{id}/payments',
         summary: 'Зарегистрировать платёж по счёту',
@@ -513,6 +530,73 @@ final readonly class InvoiceController
         return $this->responseFactory->success(['outstanding' => $outstanding]);
     }
 
+    #[OA\Get(
+        path: '/invoices/{id}/pdf',
+        summary: 'Скачать счёт в PDF',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+
+        return $this->pdfResponse(
+            $this->pdfGenerator->invoice($invoice, $counterparty?->getName()),
+            'invoice_' . $invoice->getNumber() . '.pdf',
+        );
+    }
+
+    #[OA\Get(
+        path: '/invoices/{id}/act/pdf',
+        summary: 'Скачать акт выполненных работ по счёту в PDF',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function actPdf(#[RouteArgument] int $id): ResponseInterface
+    {
+        $invoice = $this->service->findById($id);
+
+        if ($invoice === null) {
+            return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+
+        return $this->pdfResponse(
+            $this->pdfGenerator->act($invoice, $counterparty?->getName()),
+            'act_' . $invoice->getNumber() . '.pdf',
+        );
+    }
+
+    private function pdfResponse(string $contents, string $fileName): ResponseInterface
+    {
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($contents);
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Length', (string) strlen($contents))
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $fileName . '"');
+    }
+
     #[OA\Delete(
         path: '/invoices/{id}',
         summary: 'Удалить счёт',
@@ -541,21 +625,27 @@ final readonly class InvoiceController
         return $this->responseFactory->success(['deleted' => true]);
     }
 
-    private function optionalQueryValue(
-        array $query,
-        string $key,
-        array $allowed,
-        string $error,
-    ): ResponseInterface|null|string {
-        if (!isset($query[$key]) || !is_scalar($query[$key]) || trim((string) $query[$key]) === '') {
-            return null;
+    #[OA\Post(
+        path: '/invoices/{id}/restore',
+        summary: 'Восстановить счёт (soft delete)',
+        tags: ['Invoice'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Счёт восстановлен'),
+            new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->restore($id);
+        } catch (\App\Module\Invoice\Domain\Exception\InvoiceNotFoundException) {
+            return $this->responseFactory->notFound('Invoice not found.');
         }
 
-        $value = (string) $query[$key];
-        if (!in_array($value, $allowed, true)) {
-            return $this->responseFactory->fail($error, httpCode: Status::UNPROCESSABLE_ENTITY);
-        }
-
-        return $value;
+        return $this->responseFactory->success(['restored' => true]);
     }
+
 }

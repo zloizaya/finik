@@ -22,29 +22,49 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
+use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletException;
 use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\TransactionEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
+
+use function abs;
+use function round;
 
 final class TransactionService implements TransactionServiceInterface
 {
+    private const ENTITY_TYPE = 'transaction';
+
+    /** Минорных единиц в одной major-единице валюты (копейки в рубле). */
+    private const MINOR_UNITS = 100;
+
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
+        private readonly AuditServiceInterface $auditService,
+        private readonly VatServiceInterface $vatService,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -53,27 +73,53 @@ final class TransactionService implements TransactionServiceInterface
         return $this->transactionRepository->findById($id);
     }
 
-    public function findAll(): array
+    public function findWithDeleted(int $id): ?Transaction
     {
-        return $this->transactionRepository->findAll();
+        return $this->transactionRepository->findWithDeleted($id);
     }
 
-    public function findByWallet(int $walletId): array
+    public function findAll(bool $includeDeleted = false): array
     {
-        return $this->transactionRepository->findByWallet($walletId);
+        return $this->transactionRepository->findAll($includeDeleted);
     }
 
-    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function findPage(
+        PaginationParams $params,
+        ?int $walletId = null,
+        ?string $type = null,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+        array|null $allowedWalletIds = null,
+    ): PaginatedResult {
+        return $this->transactionRepository->findPage(
+            $params,
+            $walletId,
+            $type,
+            $from,
+            $to,
+            $includeDeleted,
+            $allowedWalletIds,
+        );
+    }
+
+    public function findByWallet(int $walletId, bool $includeDeleted = false): array
     {
-        return $this->transactionRepository->findByPeriod($from, $to);
+        return $this->transactionRepository->findByWallet($walletId, $includeDeleted);
+    }
+
+    public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array
+    {
+        return $this->transactionRepository->findByPeriod($from, $to, $includeDeleted);
     }
 
     public function findByWalletAndPeriod(
         int $walletId,
         DateTimeImmutable $from,
         DateTimeImmutable $to,
+        bool $includeDeleted = false,
     ): array {
-        return $this->transactionRepository->findByWalletAndPeriod($walletId, $from, $to);
+        return $this->transactionRepository->findByWalletAndPeriod($walletId, $from, $to, $includeDeleted);
     }
 
     public function createIncome(
@@ -84,6 +130,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -94,6 +141,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             $vatRate,
             $counterpartyId,
+            $vatIncluded,
         );
     }
 
@@ -105,6 +153,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        bool $vatIncluded = true,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -115,6 +164,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             $vatRate,
             $counterpartyId,
+            $vatIncluded,
         );
     }
 
@@ -124,6 +174,8 @@ final class TransactionService implements TransactionServiceInterface
         int $amount,
         DateTimeImmutable $date,
         ?string $description = null,
+        ?int $toAmount = null,
+        ?int $rate = null,
     ): array {
         $money = Money::fromKopecks($amount);
 
@@ -135,6 +187,25 @@ final class TransactionService implements TransactionServiceInterface
             throw TransactionTransferToSameWalletException::create($fromWalletId);
         }
 
+        $fromCurrency = $fromWallet->getCurrency();
+        $toCurrency = $toWallet->getCurrency();
+        $isMultiCurrency = $fromCurrency !== $toCurrency;
+
+        if ($isMultiCurrency) {
+            if ($toAmount === null || $rate === null) {
+                throw TransactionInvalidTransferCurrencyException::missingConversion(
+                    $fromCurrency,
+                    $toCurrency,
+                );
+            }
+            $this->assertTransferConversion($money->toKopecks(), $toAmount, $rate);
+            $incomingAmount = $toAmount;
+        } elseif ($toAmount !== null || $rate !== null) {
+            throw TransactionInvalidTransferCurrencyException::unexpectedConversion($fromCurrency);
+        } else {
+            $incomingAmount = $money->toKopecks();
+        }
+
         $outgoing = new Transaction(
             Transaction::TYPE_TRANSFER,
             $money->negate()->toKopecks(),
@@ -142,6 +213,11 @@ final class TransactionService implements TransactionServiceInterface
             $fromWallet,
             null,
             $description,
+            null,
+            null,
+            $toAmount,
+            $isMultiCurrency ? $toCurrency : null,
+            $rate,
         );
         $this->transactionRepository->save($outgoing);
 
@@ -155,14 +231,27 @@ final class TransactionService implements TransactionServiceInterface
 
         $incoming = new Transaction(
             Transaction::TYPE_TRANSFER,
-            $money->toKopecks(),
+            $incomingAmount,
             $date,
             $toWallet,
             null,
             $description,
+            null,
+            null,
+            $money->negate()->toKopecks(),
+            $isMultiCurrency ? $fromCurrency : null,
+            $rate,
         );
         $incoming->setTransferGroupId($transferGroupId);
         $this->transactionRepository->save($incoming);
+
+        foreach ([$outgoing, $incoming] as $transfer) {
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                (string) $transfer->getId(),
+                AuditAction::Create,
+            );
+        }
 
         return [$outgoing, $incoming];
     }
@@ -173,10 +262,12 @@ final class TransactionService implements TransactionServiceInterface
         ?DateTimeImmutable $date = null,
         ?string $description = null,
         ?int $vatRate = null,
+        ?bool $vatIncluded = null,
     ): void {
         $transaction = $this->getTransaction($id);
 
         $this->assertNotTransfer($transaction);
+        $before = $this->snapshot($transaction);
 
         if ($amount !== null) {
             $money = Money::fromKopecks($amount);
@@ -196,7 +287,14 @@ final class TransactionService implements TransactionServiceInterface
             $transaction->setVatRate($vatRate);
         }
 
+        $this->recalculateVat(
+            $transaction,
+            $vatRate ?? $transaction->getVatRate(),
+            $vatIncluded ?? $transaction->isVatIncluded(),
+        );
+
         $this->transactionRepository->save($transaction);
+        $this->auditUpdateWithDiff($transaction, $before);
     }
 
     public function changeCategory(int $id, ?int $categoryId): void
@@ -209,8 +307,10 @@ final class TransactionService implements TransactionServiceInterface
             ? null
             : $this->getCategoryOfType($transaction->getType(), $categoryId);
 
+        $before = $this->snapshot($transaction);
         $transaction->changeCategory($category);
         $this->transactionRepository->save($transaction);
+        $this->auditUpdateWithDiff($transaction, $before);
     }
 
     public function delete(int $id): void
@@ -224,12 +324,69 @@ final class TransactionService implements TransactionServiceInterface
                 $transferGroupId,
             ) as $groupTransaction) {
                 $this->transactionRepository->delete($groupTransaction);
+                $this->auditService->log(
+                    self::ENTITY_TYPE,
+                    (string) $groupTransaction->getId(),
+                    AuditAction::Delete,
+                );
+                $this->publishDeleted($groupTransaction, transfer: true);
             }
 
             return;
         }
 
         $this->transactionRepository->delete($transaction);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->publishDeleted($transaction);
+    }
+
+    /**
+     * Публикация удаления операции: модуль Invoice на неё подписывается и
+     * отвязывает платёж по счёту (счёт с платежами удалить нельзя).
+     */
+    private function publishDeleted(Transaction $transaction, bool $transfer = false): void
+    {
+        $id = $transaction->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                TransactionEvent::DELETED,
+                ['transactionId' => $id, 'type' => $transaction->getType(), 'transfer' => $transfer],
+                'transaction:' . $id,
+            ),
+        );
+    }
+
+    public function restore(int $id): void
+    {
+        $transaction = $this->transactionRepository->findWithDeleted($id);
+
+        if ($transaction === null) {
+            throw TransactionNotFoundException::forId($id);
+        }
+
+        $transferGroupId = $transaction->getTransferGroupId();
+
+        if ($transferGroupId !== null) {
+            foreach ($this->transactionRepository->findByTransferGroup($transferGroupId, true) as $groupTransaction) {
+                if (!$groupTransaction->isDeleted()) {
+                    continue;
+                }
+
+                $this->transactionRepository->restore($groupTransaction);
+                $this->auditService->log(
+                    self::ENTITY_TYPE,
+                    (string) $groupTransaction->getId(),
+                    AuditAction::Restore,
+                );
+            }
+        } else {
+            $this->transactionRepository->restore($transaction);
+            $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+        }
     }
 
     private function create(
@@ -241,6 +398,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description,
         ?int $vatRate,
         ?int $counterpartyId,
+        bool $vatIncluded = true,
     ): Transaction {
         $money = Money::fromKopecks($amount);
 
@@ -258,9 +416,72 @@ final class TransactionService implements TransactionServiceInterface
             $vatRate,
             $counterpartyId,
         );
+        $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);
 
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $transaction->getId(),
+            AuditAction::Create,
+        );
+
         return $transaction;
+    }
+
+    /**
+     * Пересчитывает сумму НДС операции по действующей сумме и ставке.
+     * Без ставки НДС сумма не хранится (null), у переводов ставка всегда null.
+     */
+    private function recalculateVat(Transaction $transaction, ?int $vatRate, bool $vatIncluded): void
+    {
+        $vatAmount = null;
+
+        if ($vatRate !== null) {
+            $vatAmount = $this->vatService
+                ->extractVat(abs($transaction->getAmount()), $vatRate, $vatIncluded)
+                ->getVat();
+        }
+
+        $transaction->setVat($vatIncluded, $vatAmount);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Transaction $transaction): array
+    {
+        return [
+            'type' => $transaction->getType(),
+            'amount' => $transaction->getAmount(),
+            'date' => $transaction->getDate()->format('Y-m-d'),
+            'walletId' => $transaction->getWallet()->getId(),
+            'categoryId' => $transaction->getCategory()?->getId(),
+            'description' => $transaction->getDescription(),
+            'vatRate' => $transaction->getVatRate(),
+            'vatIncluded' => $transaction->isVatIncluded(),
+            'vatAmount' => $transaction->getVatAmount(),
+            'counterpartyId' => $transaction->getCounterpartyId(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Transaction $transaction, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($transaction));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $transaction->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 
     private function getTransaction(int $id): Transaction
@@ -272,6 +493,26 @@ final class TransactionService implements TransactionServiceInterface
         }
 
         return $transaction;
+    }
+
+    /**
+     * Проверяет согласованность `toAmount` и `rate`: расхождение допускается
+     * в пределах одной минорной единицы валюты получателя (округление).
+     */
+    private function assertTransferConversion(int $amount, int $toAmount, int $rate): void
+    {
+        if ($toAmount <= 0) {
+            throw TransactionInvalidTransferCurrencyException::invalidToAmount();
+        }
+
+        if ($rate <= 0) {
+            throw TransactionInvalidTransferCurrencyException::invalidRate();
+        }
+
+        $expected = (int) round($amount * $rate / self::MINOR_UNITS);
+        if (abs($expected - $toAmount) > 1) {
+            throw TransactionInvalidTransferCurrencyException::invalidRate();
+        }
     }
 
     private function getWallet(int $id): Wallet

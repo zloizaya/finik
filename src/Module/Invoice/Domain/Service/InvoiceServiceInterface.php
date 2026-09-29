@@ -24,6 +24,8 @@ namespace App\Module\Invoice\Domain\Service;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface InvoiceServiceInterface
@@ -41,7 +43,26 @@ interface InvoiceServiceInterface
         bool $overdue = false,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
     ): array;
+
+    /**
+     * Постраничный счёт с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Invoice>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $kind = null,
+        ?string $status = null,
+        ?int $counterpartyId = null,
+        ?int $contractId = null,
+        bool $overdue = false,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /**
      * @return list<Invoice>
@@ -102,5 +123,18 @@ interface InvoiceServiceInterface
      */
     public function overdueDetection(DateTimeImmutable $asOf): int;
 
+    /**
+     * Отвязать платежи по счёту от удалённой операции: сумма оплаты
+     * возвращается в остаток счёта, статус пересчитывается.
+     *
+     * Вызывается модулем Transaction через событие `transaction.deleted`
+     * (счёт с платежами удалить нельзя, иначе оплата «залипала» бы навсегда).
+     */
+    public function detachPaymentsByTransaction(int $transactionId): void;
+
+    /** Мягкое удаление счёта (запрещено при наличии платежей). */
     public function delete(int $id): void;
+
+    /** Восстановление мягко удалённого счёта. */
+    public function restore(int $id): void;
 }

@@ -18,10 +18,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
@@ -34,12 +34,14 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
+  DataPagination,
   EmptyState,
   ErrorState,
   FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import {
   useActivateContractMutation,
   useContractsQuery,
@@ -47,6 +49,7 @@ import {
   useTerminateContractMutation,
 } from '../../features/contracts/api/contracts-api';
 import { ContractFormModal } from '../../features/contracts/ui/contract-form-modal';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToContract } from '../../app/router';
 import styles from './contracts-page.module.css';
 
@@ -56,12 +59,14 @@ function RowActions({
   onDelete,
   onActivate,
   onTerminate,
+  onDownloadPdf,
 }: {
   contract: Contract;
   onEdit: (contract: Contract) => void;
   onDelete: (contract: Contract) => void;
   onActivate: (contract: Contract) => void;
   onTerminate: (contract: Contract) => void;
+  onDownloadPdf: (contract: Contract) => void;
 }) {
   const items: DropdownMenuItem[] = [];
   if (contract.status !== 'active') {
@@ -71,6 +76,11 @@ function RowActions({
     items.push({ action: () => onTerminate(contract), text: 'Расторгнуть' });
   }
   items.push(
+    {
+      action: () => onDownloadPdf(contract),
+      text: 'Скачать PDF',
+      iconStart: <FileArrowDown width={16} height={16} />,
+    },
     { action: () => onEdit(contract), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
     { action: () => onDelete(contract), text: 'Удалить', theme: 'danger', iconStart: <TrashBin width={16} height={16} /> },
   );
@@ -87,14 +97,26 @@ export function ContractsPage() {
   const [deleting, setDeleting] = useState<Contract | null>(null);
   const [activating, setActivating] = useState<Contract | null>(null);
   const [terminating, setTerminating] = useState<Contract | null>(null);
+  const paging = usePageState();
 
-  const contractsQuery = useContractsQuery({ counterpartyId: null, status, expiringDays: null });
+  useEffect(() => {
+    paging.reset();
+  }, [status, paging.reset]);
+
+  const contractsQuery = useContractsQuery({
+    counterpartyId: null,
+    status,
+    expiringDays: null,
+    ...paging.params,
+  });
   const deleteMutation = useDeleteContractMutation();
+  const pdfMutation = useDownloadPdfMutation();
   const activateMutation = useActivateContractMutation();
   const terminateMutation = useTerminateContractMutation();
 
+  /** Поиск по текущей странице: сортировка по номеру идёт по данным страницы. */
   const visibleContracts = useMemo(() => {
-    const all = contractsQuery.data ?? [];
+    const all = contractsQuery.data?.items ?? [];
     const query = search.trim().toLowerCase();
     const filtered = query
       ? all.filter(
@@ -141,6 +163,7 @@ export function ContractsPage() {
           onDelete={setDeleting}
           onActivate={setActivating}
           onTerminate={setTerminating}
+          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'contract', id: target.id, number: target.number })}
         />
       ),
     },
@@ -215,14 +238,17 @@ export function ContractsPage() {
     );
   } else {
     content = (
-      <Table
-        columns={columns}
-        data={visibleContracts}
-        onRowClick={(contract) => navigateToContract(contract.id)}
-        getRowId={(contract) => String(contract.id)}
-        width="max"
-        qa="contracts-table"
-      />
+      <>
+        <Table
+          columns={columns}
+          data={visibleContracts}
+          onRowClick={(contract) => navigateToContract(contract.id)}
+          getRowId={(contract) => String(contract.id)}
+          width="max"
+          qa="contracts-table"
+        />
+        <DataPagination page={contractsQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

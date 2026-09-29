@@ -24,7 +24,10 @@ namespace App\Module\Wallet\Infrastructure\Repository;
 
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select;
 
 final class CycleWalletRepository extends AbstractCycleRepository implements WalletRepositoryInterface
 {
@@ -35,28 +38,71 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
 
     public function findById(int $id): ?Wallet
     {
-        $wallet = $this->repository()->findByPK($id);
+        $wallet = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
 
         return $wallet instanceof Wallet ? $wallet : null;
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
+        $select = $this->repository()->select()->orderBy('id', 'ASC');
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
         /** @var list<Wallet> $wallets */
-        $wallets = iterator_to_array($this->repository()->findAll([], ['id' => 'ASC']), false);
+        $wallets = iterator_to_array($select, false);
 
         return $wallets;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult {
+        if ($allowedIds !== null && $allowedIds === []) {
+            /** @var PaginatedResult<Wallet> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
+        /** @var Select<Wallet> $select */
+        $select = $this->repository()->select();
+
+        if (!$includeDeleted) {
+            $select->where('deleted_at', null);
+        }
+
+        if ($allowedIds !== null) {
+            $select->where('id', 'IN', $allowedIds);
+        }
+
+        return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
     public function findActive(): array
     {
         /** @var list<Wallet> $wallets */
         $wallets = iterator_to_array(
-            $this->repository()->findAll(['isActive' => true], ['id' => 'ASC']),
+            $this->repository()->findAll(['isActive' => true, 'deleted_at' => null], ['id' => 'ASC']),
             false,
         );
 
         return $wallets;
+    }
+
+    public function findWithDeleted(int $id): ?Wallet
+    {
+        $wallet = $this->repository()->findByPK($id);
+
+        return $wallet instanceof Wallet ? $wallet : null;
     }
 
     public function save(Wallet $wallet): void
@@ -66,6 +112,13 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
 
     public function delete(Wallet $wallet): void
     {
-        $this->deleteEntity($wallet);
+        $wallet->markDeleted();
+        $this->persist($wallet);
+    }
+
+    public function restore(Wallet $wallet): void
+    {
+        $wallet->restore();
+        $this->persist($wallet);
     }
 }

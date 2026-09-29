@@ -51,22 +51,43 @@ import {
 import { ApiError } from '../../shared/api/http-client';
 import { today, formatDateRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
-import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import {
+  ContentCard,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SectionLoader,
+} from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
+import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt';
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
   { id: 'contracts', title: 'Договоры' },
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
+  { id: 'attachments', title: 'Вложения' },
 ];
 
+const HISTORY_TAB_ITEM: TabsItemProps = { id: 'history', title: 'История' };
+
 function isTabId(value: string): value is TabId {
-  return value === 'transactions' || value === 'contracts' || value === 'invoices' || value === 'debt';
+  return (
+    value === 'transactions' ||
+    value === 'contracts' ||
+    value === 'invoices' ||
+    value === 'debt' ||
+    value === 'attachments' ||
+    value === 'history'
+  );
 }
 
 const TYPE_META: Record<TransactionType, { label: string; theme: 'success' | 'danger' | 'info' }> = {
@@ -167,10 +188,25 @@ export function CounterpartyDetailPage() {
 
   const counterpartyQuery = useCounterpartyQuery(id);
   const transactionsQuery = useCounterpartyTransactionsQuery(id);
-  const contractsQuery = useContractsQuery({ counterpartyId: id, status: null, expiringDays: null });
-  const invoicesQuery = useInvoicesQuery({ kind: null, status: null, counterpartyId: id, contractId: null });
+  const contractsPaging = usePageState();
+  const invoicesPaging = usePageState();
+  const contractsQuery = useContractsQuery({
+    counterpartyId: id,
+    status: null,
+    expiringDays: null,
+    ...contractsPaging.params,
+  });
+  const invoicesQuery = useInvoicesQuery({
+    kind: null,
+    status: null,
+    counterpartyId: id,
+    contractId: null,
+    ...invoicesPaging.params,
+  });
 
   const [activeTab, setActiveTab] = useState<TabId>('transactions');
+  const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const visibleTabs = canViewHistory ? [...TAB_ITEMS, HISTORY_TAB_ITEM] : TAB_ITEMS;
 
   const counterparty = counterpartyQuery.data;
 
@@ -324,18 +360,21 @@ export function CounterpartyDetailPage() {
       content = (
         <ErrorState message={contractsQuery.error.message} onRetry={() => void contractsQuery.refetch()} />
       );
-    } else if (!contractsQuery.data || contractsQuery.data.length === 0) {
+    } else if (!contractsQuery.data || contractsQuery.data.items.length === 0) {
       content = <EmptyState title="Договоров пока нет" description="С контрагентом не заключено договоров" />;
     } else {
       content = (
-        <Table
-          columns={contractColumns}
-          data={contractsQuery.data}
-          onRowClick={(contract) => navigateToContract(contract.id)}
-          getRowId={(contract) => String(contract.id)}
-          width="max"
-          qa="counterparty-contracts-table"
-        />
+        <>
+          <Table
+            columns={contractColumns}
+            data={contractsQuery.data.items}
+            onRowClick={(contract) => navigateToContract(contract.id)}
+            getRowId={(contract) => String(contract.id)}
+            width="max"
+            qa="counterparty-contracts-table"
+          />
+          <DataPagination page={contractsQuery.data} onPageChange={contractsPaging.onPageChange} />
+        </>
       );
     }
     tabsContent = tabCard('Договоры', 'counterparty-contracts', content);
@@ -347,21 +386,36 @@ export function CounterpartyDetailPage() {
       content = (
         <ErrorState message={invoicesQuery.error.message} onRetry={() => void invoicesQuery.refetch()} />
       );
-    } else if (!invoicesQuery.data || invoicesQuery.data.length === 0) {
+    } else if (!invoicesQuery.data || invoicesQuery.data.items.length === 0) {
       content = <EmptyState title="Счетов пока нет" description="По контрагенту счета не выставлялись" />;
     } else {
       content = (
-        <Table
-          columns={invoiceColumns}
-          data={invoicesQuery.data}
-          onRowClick={(invoice) => navigateToInvoice(invoice.id)}
-          getRowId={(invoice) => String(invoice.id)}
-          width="max"
-          qa="counterparty-invoices-table"
-        />
+        <>
+          <Table
+            columns={invoiceColumns}
+            data={invoicesQuery.data.items}
+            onRowClick={(invoice) => navigateToInvoice(invoice.id)}
+            getRowId={(invoice) => String(invoice.id)}
+            width="max"
+            qa="counterparty-invoices-table"
+          />
+          <DataPagination page={invoicesQuery.data} onPageChange={invoicesPaging.onPageChange} />
+        </>
       );
     }
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
+  } else if (activeTab === 'attachments') {
+    tabsContent = tabCard(
+      'Вложения',
+      'counterparty-attachments',
+      <RoleAwareAttachmentsPanel entityType="counterparty" entityId={id} />,
+    );
+  } else if (activeTab === 'history' && id !== null) {
+    tabsContent = tabCard(
+      'История',
+      'counterparty-history',
+      <AuditHistoryTab entityType="counterparty" entityId={String(id)} />,
+    );
   }
 
   let body: React.ReactNode;
@@ -410,7 +464,7 @@ export function CounterpartyDetailPage() {
         <Tabs
           size="m"
           activeTab={activeTab}
-          items={TAB_ITEMS}
+          items={visibleTabs}
           onSelectTab={(tabId) => {
             if (!isTabId(tabId)) return;
             setActiveTab(tabId);
@@ -422,7 +476,7 @@ export function CounterpartyDetailPage() {
         <ContentCard
           className={styles.tableCard}
           ariaLabel={(() => {
-            const title = TAB_ITEMS.find((item) => item.id === activeTab)?.title;
+            const title = visibleTabs.find((item) => item.id === activeTab)?.title;
             return typeof title === 'string' ? title : 'Данные';
           })()}
         >

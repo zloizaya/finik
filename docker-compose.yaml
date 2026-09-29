@@ -35,6 +35,7 @@ services:
     volumes:
       - .:/app
       - runtime:/app/runtime
+      - attachment_data:/data/attachments
       - caddy_data:/data
       - caddy_config:/config
     tty: true
@@ -77,6 +78,7 @@ services:
 
 volumes:
   runtime:
+  attachment_data:
   db_data:
   caddy_data:
   caddy_config:

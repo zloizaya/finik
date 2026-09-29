@@ -19,4 +19,6 @@
 export { PageHeader, FilterBar, SectionLoader, EmptyState, ErrorState, ContentCard, StatRow } from './shared-ui';
 export { MoneyInput, moneyErrorOrNull } from './money-input';
 export { ConfirmDialog } from './confirm-dialog';
+export { DataPagination } from './data-pagination';
+export { ReportWarnings } from './report-warnings';
 export type { ConfirmDialogProps } from './confirm-dialog';

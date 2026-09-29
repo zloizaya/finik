@@ -18,14 +18,21 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
+import { qk, type PageParams } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { walletBalanceFromApi, type Wallet } from '../../../entities/wallet';
 
-/** GET /wallets */
-export function useWalletsQuery() {
+/** GET /wallets — постранично; без параметров справочник запрашивает максимум записей. */
+export function useWalletsQuery(params?: PageParams, options?: { enabled?: boolean }) {
   return useQuery({
-    queryKey: qk.wallets,
-    queryFn: () => apiRequest<Wallet[]>('/wallets'),
+    queryKey: qk.walletList(params ?? { page: 1, perPage: MAX_PER_PAGE }),
+    queryFn: () =>
+      apiRequest<PaginatedResponse<Wallet>>('/wallets', {
+        params: withPagination({}, params?.page, params?.perPage),
+      }),
+    // modals fetch lazily: a closed dialog must not trigger a request the
+    // current role may not be allowed to make (403 -> global forbidden page)
+    enabled: options?.enabled ?? true,
   });
 }
 

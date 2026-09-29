@@ -23,22 +23,43 @@ declare(strict_types=1);
 namespace App\Module\Wallet\Domain\Repository;
 
 use App\Module\Wallet\Domain\Entity\Wallet;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface WalletRepositoryInterface
 {
     public function findById(int $id): ?Wallet;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Wallet>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * Постраничный срез списка кошельков.
+     *
+     * @param PaginationParams $params
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
+     * @return PaginatedResult<Wallet>
+     */
+    public function findPage(
+        PaginationParams $params,
+        bool $includeDeleted = false,
+        ?array $allowedIds = null,
+    ): PaginatedResult;
 
     /**
      * @return list<Wallet>
      */
     public function findActive(): array;
 
+    public function findWithDeleted(int $id): ?Wallet;
+
     public function save(Wallet $wallet): void;
 
     public function delete(Wallet $wallet): void;
+
+    public function restore(Wallet $wallet): void;
 }

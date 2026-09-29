@@ -57,9 +57,35 @@ class Transaction
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $description = null;
 
+    /**
+     * Сумма в минорных единицах валюты второй стороны перевода
+     * (мультивалютный перевод; `null` — перевод в одной валюте).
+     */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $toAmount = null;
+
+    /** Валюта второй стороны перевода (ISO 4217). */
+    #[Column(type: 'string(3)', nullable: true)]
+    private ?string $toCurrency = null;
+
+    /**
+     * Применённый курс перевода: минорные единицы валюты получателя
+     * на 1 major-единицу валюты отправителя.
+     */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $rate = null;
+
     /** Ставка НДС в процентах, применима к расходам/доходам. */
     #[Column(type: 'integer', nullable: true)]
     private ?int $vatRate = null;
+
+    /** НДС включён в сумму операции (true) или начислен сверх (false). */
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $vatIncluded = true;
+
+    /** Сумма НДС в копейках, вычисляется сервисом при заданной ставке. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $vatAmount = null;
 
     #[BelongsTo(target: Wallet::class, nullable: false, innerKey: 'wallet_id')]
     private Wallet $wallet;
@@ -81,6 +107,9 @@ class Transaction
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $deletedAt = null;
+
     public function __construct(
         string $type,
         int $amount,
@@ -90,6 +119,9 @@ class Transaction
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        ?int $toAmount = null,
+        ?string $toCurrency = null,
+        ?int $rate = null,
     ) {
         $this->type = $type;
         $this->amount = $amount;
@@ -99,6 +131,9 @@ class Transaction
         $this->description = $description;
         $this->vatRate = $vatRate;
         $this->counterpartyId = $counterpartyId;
+        $this->toAmount = $toAmount;
+        $this->toCurrency = $toCurrency;
+        $this->rate = $rate;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -117,6 +152,21 @@ class Transaction
         return $this->amount;
     }
 
+    public function getToAmount(): ?int
+    {
+        return $this->toAmount;
+    }
+
+    public function getToCurrency(): ?string
+    {
+        return $this->toCurrency;
+    }
+
+    public function getRate(): ?int
+    {
+        return $this->rate;
+    }
+
     public function getDate(): DateTimeImmutable
     {
         return $this->date;
@@ -130,6 +180,36 @@ class Transaction
     public function getVatRate(): ?int
     {
         return $this->vatRate;
+    }
+
+    public function isVatIncluded(): bool
+    {
+        return $this->vatIncluded;
+    }
+
+    public function getVatAmount(): ?int
+    {
+        return $this->vatAmount;
+    }
+
+    /** Сумма операции без НДС (при включённом НДС — за вычетом vatAmount). */
+    public function getNetAmount(): int
+    {
+        if ($this->vatAmount === null) {
+            return $this->amount;
+        }
+
+        return $this->vatIncluded ? $this->amount - $this->vatAmount : $this->amount;
+    }
+
+    /** Сумма операции с НДС (при невключённом НДС — с добавлением vatAmount). */
+    public function getGrossAmount(): int
+    {
+        if ($this->vatAmount === null) {
+            return $this->amount;
+        }
+
+        return $this->vatIncluded ? $this->amount : $this->amount + $this->vatAmount;
     }
 
     public function getWallet(): Wallet
@@ -172,6 +252,12 @@ class Transaction
         $this->vatRate = $vatRate;
     }
 
+    public function setVat(bool $included, ?int $vatAmount): void
+    {
+        $this->vatIncluded = $included;
+        $this->vatAmount = $vatAmount;
+    }
+
     public function getTransferGroupId(): ?int
     {
         return $this->transferGroupId;
@@ -180,5 +266,25 @@ class Transaction
     public function setTransferGroupId(int $transferGroupId): void
     {
         $this->transferGroupId = $transferGroupId;
+    }
+
+    public function getDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deletedAt !== null;
+    }
+
+    public function markDeleted(): void
+    {
+        $this->deletedAt = new DateTimeImmutable();
+    }
+
+    public function restore(): void
+    {
+        $this->deletedAt = null;
     }
 }

@@ -31,6 +31,7 @@ use App\Module\Category\Domain\Exception\CategoryInvalidMoveException;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Shared\Api\Pagination\PaginationParams;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -60,31 +61,43 @@ final readonly class CategoryController
     #[OA\Get(
         path: '/categories',
         summary: 'Список категорий',
-        description: 'Фильтрация по типу через query-параметр type=income|expense.',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}. Фильтрация по типу через query-параметр type=income|expense.',
         tags: ['Category'],
         parameters: [
             new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense']), description: 'Тип категории'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Список категорий'),
+            new OA\Response(response: 200, description: 'Страница списка категорий', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $type = $request->getQueryParams()['type'] ?? null;
+        $query = $request->getQueryParams();
 
-        $categories = $type !== null
-            ? array_values(array_filter(
-                $this->categoryService->findAll(),
-                static fn($category) => $category->getType() === $type,
-            ))
-            : $this->categoryService->findAll();
+        $result = $this->validator->validate($query, [
+            ...PaginationParams::rules(),
+            'type' => [new In(['income', 'expense'], skipOnEmpty: true)],
+            'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+        ]);
 
-        return $this->responseFactory->success(
-            $categories,
-            new CollectionPresenter(new CategoryPresenter(withParent: true)),
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $page = $this->categoryService->findPage(
+            PaginationParams::fromQuery($query),
+            isset($query['type']) ? (string) $query['type'] : null,
+            ($query['includeDeleted'] ?? '') === 'true',
+        );
+
+        return $this->responseFactory->paginated(
+            $page,
+            new CategoryPresenter(withParent: true),
         );
     }
 
@@ -348,5 +361,30 @@ final readonly class CategoryController
         }
 
         return $this->responseFactory->success();
+    }
+
+    #[OA\Post(
+        path: '/categories/{id}/restore',
+        summary: 'Восстановить категорию (soft delete)',
+        tags: ['Category'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID категории'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Категория восстановлена'),
+            new OA\Response(response: 404, description: 'Категория не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function restore(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->categoryService->restore($id);
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        }
+
+        return $this->view($id);
     }
 }

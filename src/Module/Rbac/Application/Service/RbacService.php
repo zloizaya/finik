@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Rbac\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Rbac\Domain\Entity\RoleObjectScope;
 use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
 use App\Module\Rbac\Domain\Exception\RoleAlreadyExistsException;
@@ -49,6 +51,7 @@ use function str_starts_with;
 
 final class RbacService implements RbacServiceInterface
 {
+    private const ENTITY_TYPE = 'rbac_role';
     /**
      * Роли по умолчанию: имя => настройки.
      * `route_prefixes` — префиксы маршрутов (пустой массив — все маршруты),
@@ -61,7 +64,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report'],
+            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice'],
             'routes' => [
                 'counterparty/index',
                 'counterparty/view',
@@ -76,11 +79,16 @@ final class RbacService implements RbacServiceInterface
                 'invoice/view',
                 'invoice/payments-list',
                 'invoice/outstanding',
+                'invoice/pdf',
+                'invoice/act-pdf',
+                'contract/pdf',
+                'attachment/index',
+                'attachment/view',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -88,6 +96,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'contract/invoices',
+                'payment-calendar/index',
             ],
         ],
     ];
@@ -100,6 +109,7 @@ final class RbacService implements RbacServiceInterface
         private readonly RouteCollectionInterface $routeCollection,
         private readonly ItemsStorageInterface $itemsStorage,
         private readonly RoleObjectScopeRepositoryInterface $scopeRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -191,6 +201,8 @@ final class RbacService implements RbacServiceInterface
         /** @var array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool} $role */
         $role = $this->getRole($name);
 
+        $this->auditService->log(self::ENTITY_TYPE, $name, AuditAction::Create);
+
         return $role;
     }
 
@@ -205,6 +217,8 @@ final class RbacService implements RbacServiceInterface
         if ($role === null) {
             throw RoleNotFoundException::forName($name);
         }
+
+        $before = $this->roleSnapshot($name);
 
         if ($description !== null) {
             $role = $role->withDescription($description);
@@ -223,6 +237,11 @@ final class RbacService implements RbacServiceInterface
 
         /** @var array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool} $updated */
         $updated = $this->getRole($name);
+
+        $changes = $this->auditService->diff($before, $this->roleSnapshot($name));
+        if ($changes !== []) {
+            $this->auditService->log(self::ENTITY_TYPE, $name, AuditAction::Update, null, $changes);
+        }
 
         return $updated;
     }
@@ -243,6 +262,8 @@ final class RbacService implements RbacServiceInterface
 
         $this->manager->removeRole($name);
         $this->scopeRepository->deleteByRole($name);
+
+        $this->auditService->log(self::ENTITY_TYPE, $name, AuditAction::Delete);
     }
 
     public function getPermissionNames(): array
@@ -272,6 +293,14 @@ final class RbacService implements RbacServiceInterface
         }
 
         $this->manager->assign($roleName, $userId);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            $roleName,
+            AuditAction::Update,
+            null,
+            ['user' => ['old' => '', 'new' => $userId]],
+        );
     }
 
     public function revokeRole(string $roleName, string $userId): void
@@ -284,6 +313,14 @@ final class RbacService implements RbacServiceInterface
             throw AssignmentNotFoundException::forRole($roleName, $userId);
         }
         $this->manager->revoke($roleName, $userId);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            $roleName,
+            AuditAction::Update,
+            null,
+            ['user' => ['old' => $userId, 'new' => '']],
+        );
     }
 
     public function getRolesByUser(string $userId): array
@@ -438,6 +475,24 @@ final class RbacService implements RbacServiceInterface
             'budgetIds' => $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_BUDGET),
             'userCount' => count($this->manager->getUserIdsByRoleName($name)),
             'system' => isset(self::DEFAULT_ROLES[$name]),
+        ];
+    }
+
+    /**
+     * @return array{description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>}
+     */
+    private function roleSnapshot(string $name): array
+    {
+        $role = $this->manager->getRole($name);
+        if ($role === null) {
+            return ['description' => '', 'permissions' => [], 'walletIds' => [], 'budgetIds' => []];
+        }
+
+        return [
+            'description' => $role->getDescription(),
+            'permissions' => $this->getPermissionsByRole($name),
+            'walletIds' => $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_WALLET),
+            'budgetIds' => $this->scopeRepository->findResourceIds($name, RoleObjectScope::RESOURCE_TYPE_BUDGET),
         ];
     }
 }

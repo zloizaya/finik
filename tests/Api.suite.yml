@@ -2,13 +2,26 @@ actor: ApiTester
 extensions:
   enabled:
     - Codeception\Extension\RunProcess:
-        0: composer serve
+        # Тестовый сервер — FrankenPHP в worker-режиме, тот же, что в
+        # docker/dev/Caddyfile (см. tests/serve.sh): запрос ~20 мс вместо ~5 c
+        # у `composer serve`, и тесты идут по пути исполнения реального трафика.
+        0: sh /app/tests/serve.sh
+        # RunProcess не умеет ждать готовности порта, поэтому пауза должна
+        # покрывать худший случай: FrankenPHP с одним воркером поднимается
+        # ~10 c, на совсем нагруженном хосте — дольше. Скрипт выше дополнительно
+        # дожидается готовности и пишет в лог, если сервер не поднялся.
         sleep: 30
 modules:
   enabled:
     - REST:
         url: http://127.0.0.1:8080
         depends: PhpBrowser
+        # На нагруженном хосте единичные POST-запросы (создание операции,
+        # контрагента) укладывались в 30+ секунд — стандартный таймаут Guzzle
+        # давал ложные «ConnectException: cURL error 28».
+        curl:
+            timeout: 120
+            connect_timeout: 30
     - App\Tests\Support\Helper\Auth:
         depends: REST
     - Asserts:

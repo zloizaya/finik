@@ -23,15 +23,30 @@ declare(strict_types=1);
 namespace App\Module\Category\Domain\Service;
 
 use App\Module\Category\Domain\Entity\Category;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface CategoryServiceInterface
 {
     public function create(string $name, string $type, ?int $parentId = null): Category;
 
     /**
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Category>
      */
-    public function findAll(): array;
+    public function findAll(bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @param string|null $type фильтр по типу (income|expense)
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return PaginatedResult<Category>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     public function findById(int $id): ?Category;
 
@@ -50,7 +65,12 @@ interface CategoryServiceInterface
     public function move(int $id, ?int $parentId): void;
 
     /**
-     * Удаляет категорию. При наличии дочерних категорий или транзакций выбрасывается исключение.
+     * Удаляет категорию (мягкое удаление). При наличии дочерних категорий или транзакций выбрасывается исключение.
      */
     public function delete(int $id): void;
+
+    /**
+     * Восстанавливает мягко удалённую категорию.
+     */
+    public function restore(int $id): void;
 }

@@ -24,6 +24,8 @@ namespace App\Module\Contract\Domain\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Enum\ContractStatus;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 interface ContractServiceInterface
@@ -31,7 +33,19 @@ interface ContractServiceInterface
     /**
      * @return list<Contract>
      */
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array;
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
+
+    /**
+     * @param PaginationParams $params
+     * @return PaginatedResult<Contract>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     public function findById(int $id): ?Contract;
 
@@ -60,5 +74,9 @@ interface ContractServiceInterface
 
     public function changeStatus(int $id, ContractStatus $status): Contract;
 
+    /** Мягкое удаление договора. */
     public function delete(int $id): void;
+
+    /** Восстановление мягко удалённого договора. */
+    public function restore(int $id): void;
 }

@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Contract\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Enum\ContractStatus;
 use App\Module\Contract\Domain\Exception\ContractCannotBeTerminatedException;
@@ -30,6 +32,8 @@ use App\Module\Contract\Domain\Exception\ContractNotFoundException;
 use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 use function array_key_exists;
@@ -37,14 +41,33 @@ use function in_array;
 
 final class ContractService implements ContractServiceInterface
 {
+    private const ENTITY_TYPE = 'contract';
+
     public function __construct(
         private readonly ContractRepositoryInterface $contractRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
     {
-        return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays);
+        return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->contractRepository->findPage(
+            $params,
+            $counterpartyId,
+            $status,
+            $expiringDays,
+            $includeDeleted,
+        );
     }
 
     public function findById(int $id): ?Contract
@@ -89,12 +112,16 @@ final class ContractService implements ContractServiceInterface
         );
         $this->contractRepository->save($contract);
 
+        $this->auditService->log(self::ENTITY_TYPE, (string) $contract->getId(), AuditAction::Create);
+
         return $contract;
     }
 
     public function update(int $id, array $fields): Contract
     {
         $contract = $this->requireContract($id);
+
+        $before = $this->snapshot($contract);
 
         if (array_key_exists('number', $fields)) {
             $number = trim((string) $fields['number']);
@@ -145,6 +172,7 @@ final class ContractService implements ContractServiceInterface
 
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
         $this->contractRepository->save($contract);
+        $this->auditUpdateWithDiff($contract, $before);
 
         return $contract;
     }
@@ -160,6 +188,14 @@ final class ContractService implements ContractServiceInterface
         $contract->activate();
         $this->contractRepository->save($contract);
 
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $contract->getId(),
+            AuditAction::Update,
+            null,
+            ['status' => ['from' => ContractStatus::DRAFT->value, 'to' => ContractStatus::ACTIVE->value]],
+        );
+
         return $contract;
     }
 
@@ -171,8 +207,17 @@ final class ContractService implements ContractServiceInterface
             throw ContractCannotBeTerminatedException::create();
         }
 
+        $statusBefore = $contract->getStatus();
         $contract->terminate();
         $this->contractRepository->save($contract);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $contract->getId(),
+            AuditAction::Update,
+            null,
+            ['status' => ['from' => $statusBefore, 'to' => ContractStatus::TERMINATED->value]],
+        );
 
         return $contract;
     }
@@ -181,8 +226,17 @@ final class ContractService implements ContractServiceInterface
     {
         $contract = $this->requireContract($id);
 
+        $statusBefore = $contract->getStatus();
         $contract->changeStatus($status);
         $this->contractRepository->save($contract);
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $contract->getId(),
+            AuditAction::Update,
+            null,
+            ['status' => ['from' => $statusBefore, 'to' => $status->value]],
+        );
 
         return $contract;
     }
@@ -191,6 +245,21 @@ final class ContractService implements ContractServiceInterface
     {
         $contract = $this->requireContract($id);
         $this->contractRepository->delete($contract);
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $contract = $this->contractRepository->findWithDeleted($id);
+
+        if ($contract === null) {
+            throw ContractNotFoundException::forId($id);
+        }
+
+        $this->contractRepository->restore($contract);
+
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
     private function assertValidPeriod(DateTimeImmutable $validFrom, ?DateTimeImmutable $validTo): void
@@ -231,5 +300,41 @@ final class ContractService implements ContractServiceInterface
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, scalar|null>
+     */
+    private function snapshot(Contract $contract): array
+    {
+        return [
+            'number' => $contract->getNumber(),
+            'validFrom' => $contract->getValidFrom()->format('Y-m-d'),
+            'validTo' => $contract->getValidTo()?->format('Y-m-d'),
+            'amount' => $contract->getAmount(),
+            'currency' => $contract->getCurrency(),
+            'subject' => $contract->getSubject(),
+            'description' => $contract->getDescription(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Contract $contract, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($contract));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $contract->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 }

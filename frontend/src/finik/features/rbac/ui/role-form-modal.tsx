@@ -62,7 +62,7 @@ export interface RoleFormModalProps {
 /** Create/edit role dialog: name (create), description, permission checklist and wallet/budget scopes. */
 export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit }: RoleFormModalProps) {
   const isCreate = mode === 'create';
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const budgetsQuery = useBudgetsQuery();
 
   const {
@@ -192,9 +192,9 @@ export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit
               </Text>
               {walletsQuery.isLoading ? (
                 <Text color="secondary">Загрузка кошельков…</Text>
-              ) : walletsQuery.data?.length ? (
+              ) : walletsQuery.data?.items.length ? (
                 <div className={styles.permissionGrid}>
-                  {walletsQuery.data.map((wallet) => (
+                  {walletsQuery.data.items.map((wallet) => (
                     <Checkbox
                       key={wallet.id}
                       checked={selectedWalletIds.includes(wallet.id)}
@@ -218,9 +218,9 @@ export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit
               </Text>
               {budgetsQuery.isLoading ? (
                 <Text color="secondary">Загрузка бюджетов…</Text>
-              ) : budgetsQuery.data?.length ? (
+              ) : budgetsQuery.data?.items.length ? (
                 <div className={styles.permissionGrid}>
-                  {budgetsQuery.data.map((budget) => (
+                  {budgetsQuery.data.items.map((budget) => (
                     <Checkbox
                       key={budget.id}
                       checked={selectedBudgetIds.includes(budget.id)}

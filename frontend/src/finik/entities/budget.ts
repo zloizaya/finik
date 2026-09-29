@@ -27,6 +27,8 @@ export interface Budget {
   /** Y-m-d */
   periodEnd: string;
   thresholdPercent: number;
+  /** Дефолтный месячный план в копейках или null. */
+  planAmount: Kopecks | null;
   categoryId: number | null;
   categoryName: string | null;
   categoryType: string | null;
@@ -38,6 +40,7 @@ export function budgetFromApi(raw: {
   periodStart: string;
   periodEnd: string;
   thresholdPercent: number;
+  planAmount: number | null;
   categoryId: number | null;
   categoryName: string | null;
   categoryType: string | null;
@@ -48,9 +51,99 @@ export function budgetFromApi(raw: {
     periodStart: raw.periodStart,
     periodEnd: raw.periodEnd,
     thresholdPercent: raw.thresholdPercent,
+    planAmount: raw.planAmount === null ? null : asKopecks(raw.planAmount),
     categoryId: raw.categoryId,
     categoryName: raw.categoryName,
     categoryType: raw.categoryType,
+  };
+}
+
+/** Периодический план бюджета (GET /budgets/{id}/plan). */
+export interface BudgetPlan {
+  id: number;
+  budgetId: number;
+  /** Y-m-d */
+  periodStart: string;
+  /** Y-m-d */
+  periodEnd: string;
+  amount: Kopecks;
+}
+
+/** Полный план бюджета: дефолтный месячный + периодические планы. */
+export interface BudgetPlanInfo {
+  planAmount: Kopecks | null;
+  plans: BudgetPlan[];
+}
+
+export function budgetPlanInfoFromApi(raw: {
+  planAmount: number | null;
+  plans: Array<{
+    id: number;
+    budgetId: number;
+    periodStart: string;
+    periodEnd: string;
+    amount: number;
+  }>;
+}): BudgetPlanInfo {
+  return {
+    planAmount: raw.planAmount === null ? null : asKopecks(raw.planAmount),
+    plans: raw.plans.map((plan) => ({
+      id: plan.id,
+      budgetId: plan.budgetId,
+      periodStart: plan.periodStart,
+      periodEnd: plan.periodEnd,
+      amount: asKopecks(plan.amount),
+    })),
+  };
+}
+
+/** План-факт бюджета по месяцам (GET /budgets/{id}/plan-vs-fact). */
+export interface PlanVsFactRow {
+  /** Y-m-d */
+  periodStart: string;
+  /** Y-m-d */
+  periodEnd: string;
+  planned: Kopecks;
+  actual: Kopecks;
+  variance: Kopecks;
+  variancePercent: number | null;
+}
+
+export interface PlanVsFact {
+  planned: Kopecks;
+  actual: Kopecks;
+  variance: Kopecks;
+  variancePercent: number | null;
+  byPeriod: PlanVsFactRow[];
+}
+
+export function planVsFactFromApi(raw: {
+  planned: number;
+  actual: number;
+  variance: number;
+  variancePercent: number | null;
+  byPeriod: Array<{
+    periodStart: string;
+    periodEnd: string;
+    planned: number;
+    actual: number;
+    variance: number;
+    variancePercent: number | null;
+  }>;
+}): PlanVsFact {
+  return {
+    planned: asKopecks(raw.planned),
+    actual: asKopecks(raw.actual),
+    variance: asKopecks(raw.variance),
+    variancePercent: raw.variancePercent,
+    byPeriod: raw.byPeriod.map((row) => ({
+      periodStart: row.periodStart,
+      periodEnd: row.periodEnd,
+      planned: asKopecks(row.planned),
+      actual: asKopecks(row.actual),
+      variance: asKopecks(row.variance),
+      variancePercent: row.variancePercent,
+    })),
   };
 }
 

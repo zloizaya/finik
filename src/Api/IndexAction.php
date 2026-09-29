@@ -62,6 +62,32 @@ use Psr\Http\Message\ResponseInterface;
         new OA\Property(property: 'data', type: 'object'),
     ],
 )]
+#[OA\Schema(
+    schema: 'PaginatedResponse',
+    type: 'object',
+    required: ['status', 'data'],
+    description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
+    properties: [
+        new OA\Property(property: 'status', type: 'string', example: 'success'),
+        new OA\Property(
+            property: 'data',
+            type: 'object',
+            required: ['items', 'total', 'page', 'perPage', 'pages'],
+            properties: [
+                new OA\Property(
+                    property: 'items',
+                    type: 'array',
+                    description: 'Элементы текущей страницы.',
+                    items: new OA\Items(type: 'object', additionalProperties: true),
+                ),
+                new OA\Property(property: 'total', type: 'integer', example: 137, description: 'Всего записей по фильтру.'),
+                new OA\Property(property: 'page', type: 'integer', example: 1, description: 'Номер страницы (с 1).'),
+                new OA\Property(property: 'perPage', type: 'integer', example: 50, description: 'Размер страницы (1..200).'),
+                new OA\Property(property: 'pages', type: 'integer', example: 3, description: 'Количество страниц.'),
+            ],
+        ),
+    ],
+)]
 final class IndexAction
 {
     #[OA\Get(

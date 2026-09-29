@@ -71,8 +71,8 @@ export function InvoicePaymentModal({
   onClose: () => void;
 }) {
   const registerMutation = useRegisterPaymentMutation();
-  const walletsQuery = useWalletsQuery();
-  const wallets = walletsQuery.data ?? [];
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
+  const wallets = walletsQuery.data?.items ?? [];
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),

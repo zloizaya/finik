@@ -132,13 +132,13 @@ export function InvoiceFormModal({
     }
   }, [open, invoice, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery({ search: '', limit: 1000, offset: 0 });
-  const counterparties = counterpartiesQuery.data ?? [];
+  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterparties = counterpartiesQuery.data?.items ?? [];
 
   const selectedCounterparty = form.watch('counterpartyId');
   const selectedCounterpartyId = selectedCounterparty ? Number(selectedCounterparty) : null;
   const contractsQuery = useContractsQuery({ counterpartyId: selectedCounterpartyId, status: null, expiringDays: null });
-  const contracts = contractsQuery.data ?? [];
+  const contracts = contractsQuery.data?.items ?? [];
 
   const submit = form.handleSubmit(async (values) => {
     const amount = parseRublesInput(values.amount);

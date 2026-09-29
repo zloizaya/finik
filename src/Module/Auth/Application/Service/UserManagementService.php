@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Auth\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Exception\CannotDeleteSelfException;
 use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
@@ -35,10 +37,13 @@ use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 
 final class UserManagementService implements UserManagementServiceInterface
 {
+    private const ENTITY_TYPE = 'user';
+
     public function __construct(
         private readonly AuthServiceInterface $authService,
         private readonly RbacServiceInterface $rbacService,
         private readonly UserRepositoryInterface $userRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -84,6 +89,10 @@ final class UserManagementService implements UserManagementServiceInterface
             $this->rbacService->assignRole($role, (string) $userId);
         }
 
+        /** @var int $userId */
+        $userId = $user->getId();
+        $this->auditService->log(self::ENTITY_TYPE, (string) $userId, AuditAction::Create);
+
         return $this->summary($user);
     }
 
@@ -103,6 +112,8 @@ final class UserManagementService implements UserManagementServiceInterface
         }
 
         $this->ensureRoleExists($role);
+
+        $before = $this->userSnapshot($user);
 
         $user->changeProfile($firstName, $lastName, $middleName, $phone);
 
@@ -124,6 +135,13 @@ final class UserManagementService implements UserManagementServiceInterface
             $this->replaceRoles((string) $user->getId(), $role);
         }
 
+        $changes = $this->auditService->diff($before, $this->userSnapshot($user));
+        if ($changes !== []) {
+            /** @var int $userId */
+            $userId = $user->getId();
+            $this->auditService->log(self::ENTITY_TYPE, (string) $userId, AuditAction::Update, null, $changes);
+        }
+
         return $this->summary($user);
     }
 
@@ -140,6 +158,8 @@ final class UserManagementService implements UserManagementServiceInterface
 
         $this->revokeAllRoles($userId);
         $this->userRepository->delete($user);
+
+        $this->auditService->log(self::ENTITY_TYPE, $userId, AuditAction::Delete);
     }
 
     /**
@@ -178,6 +198,26 @@ final class UserManagementService implements UserManagementServiceInterface
                 // гонка: роль снята раньше — не критично
             }
         }
+    }
+
+    /**
+     * @return array{
+     *     email: string,
+     *     firstName: string|null,
+     *     lastName: string|null,
+     *     middleName: string|null,
+     *     phone: string|null,
+     * }
+     */
+    private function userSnapshot(User $user): array
+    {
+        return [
+            'email' => $user->getEmail(),
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ];
     }
 
     /**

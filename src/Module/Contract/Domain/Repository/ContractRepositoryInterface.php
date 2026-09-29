@@ -23,10 +23,14 @@ declare(strict_types=1);
 namespace App\Module\Contract\Domain\Repository;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface ContractRepositoryInterface
 {
     public function findById(int $id): ?Contract;
+
+    public function findWithDeleted(int $id): ?Contract;
 
     /**
      * @return list<Contract>
@@ -51,12 +55,30 @@ interface ContractRepositoryInterface
     /**
      * @return list<Contract>
      */
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null): array;
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
+
+    /**
+     * Постраничный срез списка договоров с теми же фильтрами, что и findAll().
+     *
+     * @param PaginationParams $params
+     * @return PaginatedResult<Contract>
+     */
+    public function findPage(
+        PaginationParams $params,
+        ?int $counterpartyId = null,
+        ?string $status = null,
+        ?int $expiringDays = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
 
     public function save(Contract $contract): void;
 
+    /** Мягкое удаление договора. */
     public function delete(Contract $contract): void;
+
+    /** Восстановление мягко удалённого договора. */
+    public function restore(Contract $contract): void;
 }

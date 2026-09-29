@@ -18,15 +18,15 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo } from 'react';
-import { useForm } from 'react-hook-form';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Dialog, Select, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
-import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
+import { asKopecks, kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { fromApiDate, toApiDate, today } from '../../../shared/lib/date';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
@@ -34,10 +34,14 @@ import { MoneyInput } from '../../../shared/ui';
 import { useCreateTransferMutation } from '../api/transaction-api';
 import type { CreateTransferPayload } from '../api/transaction-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { useCurrencyConversionQuery } from '../../currency/api/currency-api';
+import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import styles from './transfer-form-modal.module.css';
 
 const MAX_DESCRIPTION_LENGTH = 500;
 const AMOUNT_HINT = 'Введите сумму в рублях, например 1500 или 1500,50';
+const TO_AMOUNT_HINT = 'Укажите сумму зачисления в валюте кошелька получателя';
+const RATE_HINT = 'Укажите курс, например 92,50 за 1 единицу исходной валюты';
 
 const transferSchema = z
   .object({
@@ -49,6 +53,8 @@ const transferSchema = z
       .min(1, 'Введите сумму')
       .refine((value) => parseRublesInput(value) !== null, AMOUNT_HINT),
     date: z.string().min(1, 'Укажите дату'),
+    toAmount: z.string(),
+    rate: z.string(),
     description: z
       .string()
       .max(MAX_DESCRIPTION_LENGTH, `Не больше ${MAX_DESCRIPTION_LENGTH} символов`),
@@ -59,6 +65,13 @@ const transferSchema = z
   });
 
 type TransferFormValues = z.infer<typeof transferSchema>;
+
+/** Минорные единицы → строка поля ввода: 925000 -> "9250,00". */
+function kopecksToInput(kopecks: number): string {
+  return kopecksToRubles(asKopecks(kopecks))
+    .toFixed(2)
+    .replace('.', ',');
+}
 
 /** Applies 422 error_data; falls back to the toWalletId field (e.g. transfer to the same wallet). */
 function reportSubmitError(error: unknown, setError: UseFormSetError<TransferFormValues>): void {
@@ -79,7 +92,7 @@ export interface TransferFormModalProps {
 
 /** Transfer dialog: POST /transactions/transfer — creates a transfer group (two rows). */
 export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
-  const walletsQuery = useWalletsQuery();
+  const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const createTransferMutation = useCreateTransferMutation();
 
   const form = useForm<TransferFormValues>({
@@ -88,6 +101,8 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
       fromWalletId: '',
       toWalletId: '',
       amount: '',
+      toAmount: '',
+      rate: '',
       date: today(),
       description: '',
     },
@@ -95,21 +110,94 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
 
   useEffect(() => {
     if (!open) return;
-    form.reset({ fromWalletId: '', toWalletId: '', amount: '', date: today(), description: '' });
+    form.reset({
+      fromWalletId: '',
+      toWalletId: '',
+      amount: '',
+      toAmount: '',
+      rate: '',
+      date: today(),
+      description: '',
+    });
   }, [open, form]);
 
-  const wallets = useMemo(() => walletsQuery.data ?? [], [walletsQuery.data]);
+  const fromWalletId = form.watch('fromWalletId');
+  const toWalletId = form.watch('toWalletId');
+  const date = form.watch('date');
+  const amountValue = useWatch({ control: form.control, name: 'amount' });
+
+  const wallets = useMemo(() => walletsQuery.data?.items ?? [], [walletsQuery.data]);
+  const amountKopecks = useMemo(() => parseRublesInput(amountValue), [amountValue]);
 
   const walletOptions = useMemo(
-    () => wallets.map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
+    () => wallets.map((wallet) => ({ value: String(wallet.id), content: `${wallet.name} · ${wallet.currency}` })),
     [wallets],
   );
+
+  const fromWallet = useMemo(
+    () => wallets.find((wallet) => String(wallet.id) === fromWalletId) ?? null,
+    [wallets, fromWalletId],
+  );
+  const toWallet = useMemo(
+    () => wallets.find((wallet) => String(wallet.id) === toWalletId) ?? null,
+    [wallets, toWalletId],
+  );
+  const isCrossCurrency = Boolean(
+    fromWallet && toWallet && fromWallet.id !== toWallet.id && fromWallet.currency !== toWallet.currency,
+  );
+  const conversionQuery = useCurrencyConversionQuery(
+    isCrossCurrency ? fromWallet?.currency ?? null : null,
+    isCrossCurrency ? toWallet?.currency ?? null : null,
+    date || null,
+  );
+  const crossRate = conversionQuery.data?.conversion?.rate ?? null;
+
+  const fillByRate = useCallback(() => {
+    if (crossRate === null) return;
+    // курс известен всегда, сумма зачисления — только если уже введена сумма списания
+    if (amountKopecks !== null) {
+      form.setValue('toAmount', kopecksToInput(Math.round((amountKopecks * crossRate) / 100)), {
+        shouldValidate: true,
+      });
+    }
+    form.setValue('rate', kopecksToInput(crossRate), { shouldValidate: true });
+  }, [crossRate, amountKopecks, form]);
+
+  // автозаполнение суммы зачисления и курса, пока пользователь не правил их вручную
+  useEffect(() => {
+    if (!isCrossCurrency) {
+      form.setValue('toAmount', '');
+      form.setValue('rate', '');
+      return;
+    }
+    if (crossRate === null) return;
+    if (!form.getFieldState('toAmount').isDirty && !form.getFieldState('rate').isDirty) {
+      fillByRate();
+    }
+  }, [isCrossCurrency, crossRate, fillByRate, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const parsed = parseRublesInput(values.amount);
     if (parsed === null) {
       form.setError('amount', { type: 'manual', message: AMOUNT_HINT });
       return;
+    }
+
+    let toAmount: number | undefined;
+    let rate: number | undefined;
+    if (isCrossCurrency) {
+      const parsedToAmount = parseRublesInput(values.toAmount);
+      const parsedRate = parseRublesInput(values.rate);
+      if (parsedToAmount === null || parsedToAmount <= 0) {
+        form.setError('toAmount', { type: 'manual', message: TO_AMOUNT_HINT });
+        return;
+      }
+      if (parsedRate === null || parsedRate <= 0) {
+        form.setError('rate', { type: 'manual', message: RATE_HINT });
+        return;
+      }
+      toAmount = asKopecks(parsedToAmount);
+      rate = asKopecks(parsedRate);
     }
     // parseRublesInput already returns integer kopecks — no further conversion
     const amount = asKopecks(parsed);
@@ -120,6 +208,8 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
         fromWalletId: Number(values.fromWalletId),
         toWalletId: Number(values.toWalletId),
         amount,
+        ...(toAmount !== undefined ? { toAmount } : {}),
+        ...(rate !== undefined ? { rate } : {}),
         date: values.date,
         description: description === '' ? null : description,
       };
@@ -133,9 +223,6 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
     }
   });
 
-  const fromWalletId = form.watch('fromWalletId');
-  const toWalletId = form.watch('toWalletId');
-  const date = form.watch('date');
   const dateValue = useMemo(() => (date ? fromApiDate(date) : null), [date]);
 
   return (
@@ -185,6 +272,60 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
               errorMessage={form.formState.errors.amount?.message}
               qa="transfer-amount-input"
             />
+
+            <MoneyWithBase
+              amount={amountKopecks}
+              currency={fromWallet?.currency ?? null}
+              date={date || null}
+              qa="transfer-amount-base"
+            />
+
+            {isCrossCurrency && (
+              <>
+                <span className={styles.crossCurrencyHint} data-qa="transfer-cross-currency">
+                  Валюты кошельков различаются: укажите сумму зачисления и курс
+                </span>
+
+                <MoneyInput
+                  label={`Сумма зачисления (${toWallet?.currency ?? ''})`}
+                  placeholder="0,00"
+                  value={form.watch('toAmount')}
+                  onUpdate={(value) => form.setValue('toAmount', value, { shouldValidate: true })}
+                  validationState={form.formState.errors.toAmount ? 'invalid' : undefined}
+                  errorMessage={form.formState.errors.toAmount?.message ?? undefined}
+                  endContent={<span aria-hidden>{toWallet?.currency}</span>}
+                  qa="transfer-to-amount-input"
+                />
+
+                <MoneyInput
+                  label={`Курс за 1 ${fromWallet?.currency ?? ''}`}
+                  placeholder="92,50"
+                  value={form.watch('rate')}
+                  onUpdate={(value) => form.setValue('rate', value, { shouldValidate: true })}
+                  validationState={form.formState.errors.rate ? 'invalid' : undefined}
+                  errorMessage={form.formState.errors.rate?.message ?? undefined}
+                  endContent={<span aria-hidden>{toWallet?.currency}</span>}
+                  qa="transfer-rate-input"
+                />
+
+                {crossRate !== null ? (
+                  <Button
+                    view="flat"
+                    size="s"
+                    onClick={fillByRate}
+                    disabled={amountKopecks === null || crossRate === null}
+                    qa="transfer-fill-by-rate"
+                  >
+                    Пересчитать по курсу
+                  </Button>
+                ) : (
+                  <span className={styles.crossCurrencyWarning} data-qa="transfer-rate-missing">
+                    Курс {fromWallet?.currency}/{toWallet?.currency} на дату перевода не найден —
+                    укажите его вручную или добавьте в разделе «Настройки → Валюты»
+                  </span>
+                )}
+              </>
+            )}
 
             <div className={styles.dateField} data-qa="transfer-date-picker">
               <DatePicker

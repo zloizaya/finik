@@ -320,7 +320,7 @@ final readonly class ContractCest
      */
     private function responseData(ApiTester $I): array
     {
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 

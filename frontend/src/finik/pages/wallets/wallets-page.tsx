@@ -21,9 +21,18 @@ import { Button, DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../shared/api/http-client';
+import { usePageState } from '../../shared/lib/use-pagination';
 import { formatKopecks } from '../../shared/lib/money';
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import {
+  ConfirmDialog,
+  ContentCard,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  SectionLoader,
+} from '../../shared/ui';
 import type { Wallet } from '../../entities/wallet';
 import {
   useActivateWalletMutation,
@@ -84,7 +93,8 @@ function RowActions({
 
 /** Wallets page: GET /wallets, POST /wallets, PATCH, activate/deactivate, DELETE, balance. */
 export function WalletsPage() {
-  const walletsQuery = useWalletsQuery();
+  const paging = usePageState();
+  const walletsQuery = useWalletsQuery(paging.params);
   const createMutation = useCreateWalletMutation();
   const updateMutation = useUpdateWalletMutation();
   const deleteMutation = useDeleteWalletMutation();
@@ -180,7 +190,7 @@ export function WalletsPage() {
         onRetry={() => void walletsQuery.refetch()}
       />
     );
-  } else if (!walletsQuery.data || walletsQuery.data.length === 0) {
+  } else if (!walletsQuery.data || walletsQuery.data.items.length === 0) {
     content = (
       <EmptyState
         title="Кошельков пока нет"
@@ -194,7 +204,12 @@ export function WalletsPage() {
       />
     );
   } else {
-    content = <Table columns={columns} data={walletsQuery.data} qa="wallets-table" width="max" />;
+    content = (
+      <>
+        <Table columns={columns} data={walletsQuery.data.items} qa="wallets-table" width="max" />
+        <DataPagination page={walletsQuery.data} onPageChange={paging.onPageChange} />
+      </>
+    );
   }
 
   return (

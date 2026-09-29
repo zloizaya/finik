@@ -654,12 +654,43 @@ final readonly class InvoiceCest
         $this->cleanupInvoice($I, $invoiceId, $walletId, [$txId]);
     }
 
+    public function deletingPaymentTransactionReleasesInvoice(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент Отвязка-' . $suffix);
+        $walletId = $this->createWallet($I);
+        $invoiceId = $this->createInvoice($I, $suffix, $counterpartyId, 'receivable', 1000000);
+
+        $I->sendPOST("/invoices/{$invoiceId}/send");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $txId = $this->registerPayment($I, $invoiceId, 1000000, $walletId);
+
+        // Удаление операции, оплатившей счёт, должно отвязать платёж
+        // и вернуть счёту неоплаченное состояние (иначе счёт с платежом
+        // нельзя удалить — 409, а оплата «залипает» навсегда).
+        $I->sendDELETE("/transactions/{$txId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/invoices/{$invoiceId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['status' => 'sent', 'paidAmount' => 0, 'outstanding' => 1000000],
+        ]);
+
+        $I->sendGET("/invoices/{$invoiceId}/payments");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => []]);
+
+        $this->cleanupInvoice($I, $invoiceId, $walletId);
+    }
+
     /**
      * @return array<int, mixed>
      */
     private function responseData(ApiTester $I): array
     {
-        $matches = $I->grabDataFromResponseByJsonPath('$.data');
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 

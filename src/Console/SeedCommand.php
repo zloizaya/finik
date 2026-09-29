@@ -24,8 +24,14 @@ namespace App\Console;
 
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Invoice\Domain\Enum\InvoiceKind;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use DateTimeImmutable;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -33,13 +39,17 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
     name: 'db:seed',
-    description: 'Seed default categories and counterparties',
+    description: 'Seed default categories, counterparties, contracts and invoices',
 )]
 final class SeedCommand extends Command
 {
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly ContractServiceInterface $contractService,
+        private readonly InvoiceServiceInterface $invoiceService,
+        private readonly ContractRepositoryInterface $contractRepository,
+        private readonly InvoiceRepositoryInterface $invoiceRepository,
     ) {
         parent::__construct();
     }
@@ -82,6 +92,14 @@ final class SeedCommand extends Command
 
         $output->writeln(\sprintf('Seed counterparties: %d created', $counterpartyCreated));
 
+        $contractCreated = $this->seedContracts();
+
+        $output->writeln(\sprintf('Seed contracts: %d created', $contractCreated));
+
+        $invoiceCreated = $this->seedInvoices();
+
+        $output->writeln(\sprintf('Seed invoices: %d created', $invoiceCreated));
+
         return Command::SUCCESS;
     }
 
@@ -118,5 +136,176 @@ final class SeedCommand extends Command
         }
 
         return $created;
+    }
+
+    private function seedContracts(): int
+    {
+        $today = new DateTimeImmutable('today');
+
+        $contracts = [
+            [
+                'number' => 'Д-2026-001',
+                'inn' => '7701234567',
+                'signedAt' => '-8 months',
+                'validFrom' => '-8 months',
+                'validTo' => '+4 months',
+                'amount' => 120000000,
+                'subject' => 'Поставка офисной мебели',
+                'active' => true,
+            ],
+            [
+                'number' => 'Д-2026-002',
+                'inn' => '7736050003',
+                'signedAt' => '-6 months',
+                'validFrom' => '-6 months',
+                'validTo' => '+6 months',
+                'amount' => 500000000,
+                'subject' => 'Аренда складских помещений',
+                'active' => true,
+            ],
+            [
+                'number' => 'Д-2026-003',
+                'inn' => '5003123456',
+                'signedAt' => '-2 months',
+                'validFrom' => '-2 months',
+                'validTo' => null,
+                'amount' => 35000000,
+                'subject' => 'Сервисное обслуживание оборудования',
+                'active' => false,
+            ],
+        ];
+
+        $created = 0;
+
+        foreach ($contracts as $item) {
+            $counterpartyId = $this->counterpartyRepository->findByInn($item['inn'])?->getId();
+            if ($counterpartyId === null) {
+                continue;
+            }
+
+            if ($this->contractRepository->existsNumber($counterpartyId, $item['number'])) {
+                continue;
+            }
+
+            $contract = $this->contractService->create(
+                $item['number'],
+                $counterpartyId,
+                $today->modify($item['signedAt']),
+                $today->modify($item['validFrom']),
+                $item['validTo'] === null ? null : $today->modify($item['validTo']),
+                $item['amount'],
+                'RUB',
+                $item['subject'],
+                null,
+            );
+
+            if ($item['active']) {
+                $this->contractService->activate((int) $contract->getId());
+            }
+
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedInvoices(): int
+    {
+        $today = new DateTimeImmutable('today');
+
+        $invoices = [
+            [
+                'number' => 'С-2026-001',
+                'inn' => '7701234567',
+                'contract' => 'Д-2026-001',
+                'kind' => InvoiceKind::RECEIVABLE,
+                'issuedAt' => '-30 days',
+                'dueAt' => '-5 days',
+                'amount' => 25000000,
+                'description' => 'Оплата за поставленную мебель',
+                'send' => true,
+            ],
+            [
+                'number' => 'С-2026-002',
+                'inn' => '7736050003',
+                'contract' => 'Д-2026-002',
+                'kind' => InvoiceKind::RECEIVABLE,
+                'issuedAt' => '-12 days',
+                'dueAt' => '+18 days',
+                'amount' => 120000000,
+                'description' => 'Аренда склада за квартал',
+                'send' => true,
+            ],
+            [
+                'number' => 'С-2026-003',
+                'inn' => '5003123456',
+                'contract' => 'Д-2026-003',
+                'kind' => InvoiceKind::PAYABLE,
+                'issuedAt' => '-18 days',
+                'dueAt' => '+12 days',
+                'amount' => 4500000,
+                'description' => 'Обслуживание оборудования',
+                'send' => true,
+            ],
+            [
+                'number' => 'С-2026-004',
+                'inn' => '5006123456',
+                'contract' => null,
+                'kind' => InvoiceKind::RECEIVABLE,
+                'issuedAt' => '-3 days',
+                'dueAt' => '+27 days',
+                'amount' => 8900000,
+                'description' => 'Поставка стройматериалов',
+                'send' => false,
+            ],
+        ];
+
+        $created = 0;
+
+        foreach ($invoices as $item) {
+            $counterpartyId = $this->counterpartyRepository->findByInn($item['inn'])?->getId();
+            if ($counterpartyId === null) {
+                continue;
+            }
+
+            if ($this->invoiceRepository->existsNumber($counterpartyId, $item['number'])) {
+                continue;
+            }
+
+            $contractId = $item['contract'] === null
+                ? null
+                : $this->findContractId($counterpartyId, $item['contract']);
+
+            $invoice = $this->invoiceService->create(
+                $item['number'],
+                $counterpartyId,
+                $item['kind']->value,
+                $today->modify($item['issuedAt']),
+                $item['amount'],
+                $today->modify($item['dueAt']),
+                $contractId,
+                'RUB',
+                $item['description'],
+            );
+
+            if ($item['send']) {
+                $this->invoiceService->send((int) $invoice->getId());
+            }
+
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function findContractId(int $counterpartyId, string $number): ?int
+    {
+        foreach ($this->contractRepository->findByCounterparty($counterpartyId) as $contract) {
+            if ($contract->getNumber() === $number) {
+                return $contract->getId();
+            }
+        }
+
+        return null;
     }
 }

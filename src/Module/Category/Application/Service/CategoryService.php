@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Category\Application\Service;
 
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryHasChildrenException;
 use App\Module\Category\Domain\Exception\CategoryHasTransactionsException;
@@ -30,12 +32,17 @@ use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Category\Domain\Service\CategoryServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 final class CategoryService implements CategoryServiceInterface
 {
+    private const ENTITY_TYPE = 'category';
+
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
+        private readonly AuditServiceInterface $auditService,
     ) {
     }
 
@@ -50,12 +57,22 @@ final class CategoryService implements CategoryServiceInterface
         $category = new Category($name, $type, $parent);
         $this->categoryRepository->save($category);
 
+        $this->auditService->log(self::ENTITY_TYPE, (string) $category->getId(), AuditAction::Create);
+
         return $category;
     }
 
-    public function findAll(): array
+    public function findAll(bool $includeDeleted = false): array
     {
-        return $this->categoryRepository->findAll();
+        return $this->categoryRepository->findAll($includeDeleted);
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        return $this->categoryRepository->findPage($params, $type, $includeDeleted);
     }
 
     public function findById(int $id): ?Category
@@ -76,8 +93,10 @@ final class CategoryService implements CategoryServiceInterface
     public function rename(int $id, string $newName): void
     {
         $category = $this->getCategory($id);
+        $before = $this->snapshot($category);
         $category->rename($newName);
         $this->categoryRepository->save($category);
+        $this->auditUpdateWithDiff($category, $before);
     }
 
     public function move(int $id, ?int $parentId): void
@@ -93,8 +112,10 @@ final class CategoryService implements CategoryServiceInterface
             throw CategoryInvalidMoveException::toDescendant($id, $parentId);
         }
 
+        $before = $this->snapshot($category);
         $category->moveTo($parent);
         $this->categoryRepository->save($category);
+        $this->auditUpdateWithDiff($category, $before);
     }
 
     public function delete(int $id): void
@@ -110,6 +131,19 @@ final class CategoryService implements CategoryServiceInterface
         }
 
         $this->categoryRepository->delete($category);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function restore(int $id): void
+    {
+        $category = $this->categoryRepository->findWithDeleted($id);
+
+        if ($category === null) {
+            throw CategoryNotFoundException::forId($id);
+        }
+
+        $this->categoryRepository->restore($category);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
     private function getCategory(int $id): Category
@@ -121,6 +155,38 @@ final class CategoryService implements CategoryServiceInterface
         }
 
         return $category;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function snapshot(Category $category): array
+    {
+        return [
+            'name' => $category->getName(),
+            'type' => $category->getType(),
+            'parentId' => $category->getParent()?->getId(),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function auditUpdateWithDiff(Category $category, array $before): void
+    {
+        $changes = $this->auditService->diff($before, $this->snapshot($category));
+
+        if ($changes === []) {
+            return;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $category->getId(),
+            AuditAction::Update,
+            null,
+            $changes,
+        );
     }
 
     private function isDescendant(int $ancestorId, int $candidateId): bool

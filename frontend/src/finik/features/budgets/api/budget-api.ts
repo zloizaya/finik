@@ -18,21 +18,30 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
+import { qk, type PageParams } from '../../../shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import {
   budgetFromApi,
+  budgetPlanInfoFromApi,
   budgetUsageFromApi,
+  planVsFactFromApi,
   type Budget,
+  type BudgetPlanInfo,
   type BudgetUsage,
+  type PlanVsFact,
 } from '../../../entities/budget';
 
-/** GET /budgets */
-export function useBudgetsQuery() {
+/** GET /budgets — постранично; без параметров справочник запрашивает максимум записей. */
+export function useBudgetsQuery(params?: PageParams) {
   return useQuery({
-    queryKey: qk.budgets,
+    queryKey: qk.budgetList(params ?? { page: 1, perPage: MAX_PER_PAGE }),
     queryFn: async () => {
-      const raw = await apiRequest<Parameters<typeof budgetFromApi>[0][]>('/budgets');
-      return raw.map(budgetFromApi);
+      const raw = await apiRequest<
+        PaginatedResponse<Parameters<typeof budgetFromApi>[0]>
+      >('/budgets', {
+        params: withPagination({}, params?.page, params?.perPage ?? MAX_PER_PAGE),
+      });
+      return { ...raw, items: raw.items.map(budgetFromApi) };
     },
   });
 }
@@ -105,6 +114,45 @@ export function useDeleteBudgetMutation() {
   return useMutation({
     mutationFn: (id: number) => apiRequest<void>(`/budgets/${id}`, { method: 'DELETE' }),
     onSuccess: () => invalidateBudgetData(queryClient),
+  });
+}
+
+/** GET /budgets/{id}/plan */
+export function useBudgetPlanQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.budgetPlan(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof budgetPlanInfoFromApi>[0]>(`/budgets/${id}/plan`);
+      return budgetPlanInfoFromApi(raw);
+    },
+    enabled: id !== null,
+  });
+}
+
+/** POST /budgets/{id}/plan — задать/очистить дефолтный месячный план. */
+export function useSetBudgetPlanMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, planAmount }: { id: number; planAmount: number | null }) =>
+      apiRequest<void>(`/budgets/${id}/plan`, { method: 'POST', body: { planAmount } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['budget-plan'] });
+      void queryClient.invalidateQueries({ queryKey: qk.budgets });
+    },
+  });
+}
+
+/** GET /budgets/{id}/plan-vs-fact?from=&to= */
+export function usePlanVsFactQuery(id: number | null, from: string, to: string) {
+  return useQuery({
+    queryKey: qk.budgetPlanVsFact(id ?? 0, from, to),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof planVsFactFromApi>[0]>(
+        `/budgets/${id}/plan-vs-fact?from=${from}&to=${to}`,
+      );
+      return planVsFactFromApi(raw);
+    },
+    enabled: id !== null,
   });
 }
 

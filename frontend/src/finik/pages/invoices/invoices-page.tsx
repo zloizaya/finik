@@ -18,10 +18,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
@@ -36,12 +36,14 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
+  DataPagination,
   EmptyState,
   ErrorState,
   FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import {
   useCancelInvoiceMutation,
   useDeleteInvoiceMutation,
@@ -50,6 +52,7 @@ import {
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToInvoice } from '../../app/router';
 import styles from './invoices-page.module.css';
 
@@ -60,6 +63,8 @@ function RowActions({
   onSend,
   onCancel,
   onPayment,
+  onDownloadPdf,
+  onDownloadAct,
 }: {
   invoice: Invoice;
   onEdit: (invoice: Invoice) => void;
@@ -67,6 +72,8 @@ function RowActions({
   onSend: (invoice: Invoice) => void;
   onCancel: (invoice: Invoice) => void;
   onPayment: (invoice: Invoice) => void;
+  onDownloadPdf: (invoice: Invoice) => void;
+  onDownloadAct: (invoice: Invoice) => void;
 }) {
   const items: DropdownMenuItem[] = [];
   if (invoice.status === 'draft') {
@@ -79,6 +86,16 @@ function RowActions({
     items.push({ action: () => onCancel(invoice), text: 'Отменить' });
   }
   items.push(
+    {
+      action: () => onDownloadPdf(invoice),
+      text: 'Скачать PDF',
+      iconStart: <FileArrowDown width={16} height={16} />,
+    },
+    {
+      action: () => onDownloadAct(invoice),
+      text: 'Скачать акт (PDF)',
+      iconStart: <FileArrowDown width={16} height={16} />,
+    },
     { action: () => onEdit(invoice), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
     { action: () => onDelete(invoice), text: 'Удалить', theme: 'danger', iconStart: <TrashBin width={16} height={16} /> },
   );
@@ -97,14 +114,27 @@ export function InvoicesPage() {
   const [sending, setSending] = useState<Invoice | null>(null);
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const [paying, setPaying] = useState<Invoice | null>(null);
+  const paging = usePageState();
 
-  const invoicesQuery = useInvoicesQuery({ kind, status, counterpartyId: null, contractId: null });
+  useEffect(() => {
+    paging.reset();
+  }, [kind, status, paging.reset]);
+
+  const invoicesQuery = useInvoicesQuery({
+    kind,
+    status,
+    counterpartyId: null,
+    contractId: null,
+    ...paging.params,
+  });
   const deleteMutation = useDeleteInvoiceMutation();
+  const pdfMutation = useDownloadPdfMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
 
+  /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
   const visibleInvoices = useMemo(() => {
-    const all = invoicesQuery.data ?? [];
+    const all = invoicesQuery.data?.items ?? [];
     const query = search.trim().toLowerCase();
     const filtered = query
       ? all.filter(
@@ -166,6 +196,8 @@ export function InvoicesPage() {
           onSend={setSending}
           onCancel={setCancelling}
           onPayment={setPaying}
+          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
+          onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
         />
       ),
     },
@@ -240,14 +272,17 @@ export function InvoicesPage() {
     );
   } else {
     content = (
-      <Table
-        columns={columns}
-        data={visibleInvoices}
-        onRowClick={(invoice) => navigateToInvoice(invoice.id)}
-        getRowId={(invoice) => String(invoice.id)}
-        width="max"
-        qa="invoices-table"
-      />
+      <>
+        <Table
+          columns={columns}
+          data={visibleInvoices}
+          onRowClick={(invoice) => navigateToInvoice(invoice.id)}
+          getRowId={(invoice) => String(invoice.id)}
+          width="max"
+          qa="invoices-table"
+        />
+        <DataPagination page={invoicesQuery.data} onPageChange={paging.onPageChange} />
+      </>
     );
   }
 

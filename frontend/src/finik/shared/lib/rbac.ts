@@ -58,22 +58,46 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
   wallets: {
     key: 'wallets',
     routeName: 'wallet/index',
-    probe: () => apiRequest('/wallets', probeOptions),
+    probe: () => apiRequest('/wallets?perPage=1', probeOptions),
   },
   categories: {
     key: 'categories',
     routeName: 'category/index',
-    probe: () => apiRequest('/categories', probeOptions),
+    probe: () => apiRequest('/categories?perPage=1', probeOptions),
   },
   transactions: {
     key: 'transactions',
     routeName: 'transaction/index',
-    probe: () => apiRequest('/transactions', probeOptions),
+    probe: () => apiRequest('/transactions?perPage=1', probeOptions),
   },
   budgets: {
     key: 'budgets',
     routeName: 'budget/index',
-    probe: () => apiRequest('/budgets', probeOptions),
+    probe: () => apiRequest('/budgets?perPage=1', probeOptions),
+  },
+  recurring: {
+    key: 'recurring',
+    routeName: 'recurring-rule/index',
+    probe: () => apiRequest('/recurring-rules', probeOptions),
+  },
+  notifications: {
+    key: 'notifications',
+    routeName: 'notification/index',
+    // the inbox is available to every authenticated user
+    probe: () => apiRequest('/notifications?perPage=1', probeOptions),
+  },
+  'notification-rules': {
+    key: 'notification-rules',
+    routeName: 'notification-rule/index',
+    // rules are admin-only: 403 for the other roles
+    probe: () => apiRequest('/notification-rules?perPage=1', probeOptions),
+  },
+  'payment-calendar': {
+    key: 'payment-calendar',
+    routeName: 'payment-calendar/index',
+    // the calendar is available to roles without report/* (manager);
+    // invalid range returns 422 when RBAC allows the route, 403 otherwise
+    probe: () => apiRequest(`/reports/payment-calendar?${REPORT_PROBE_RANGE}`, probeOptions),
   },
   reports: {
     key: 'reports',
@@ -91,6 +115,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'settings/index',
     probe: () => apiRequest('/settings', probeOptions),
   },
+  audit: {
+    key: 'audit',
+    routeName: 'audit/index',
+    probe: () => apiRequest('/audit?perPage=1', probeOptions),
+  },
   rbac: {
     key: 'rbac',
     routeName: 'rbac/roles',
@@ -104,17 +133,17 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
   counterparties: {
     key: 'counterparties',
     routeName: 'counterparty/index',
-    probe: () => apiRequest('/counterparties', probeOptions),
+    probe: () => apiRequest('/counterparties?perPage=1', probeOptions),
   },
   contracts: {
     key: 'contracts',
     routeName: 'contract/index',
-    probe: () => apiRequest('/contracts', probeOptions),
+    probe: () => apiRequest('/contracts?perPage=1', probeOptions),
   },
   invoices: {
     key: 'invoices',
     routeName: 'invoice/index',
-    probe: () => apiRequest('/invoices', probeOptions),
+    probe: () => apiRequest('/invoices?perPage=1', probeOptions),
   },
 };
 
