@@ -50,6 +50,12 @@ import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
 import { InvoicesPage } from '../pages/invoices/invoices-page';
 import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
+import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
+import { ProductsPage } from '../pages/inventory/products-page';
+import { WarehousesPage } from '../pages/inventory/warehouses-page';
+import { StockPage } from '../pages/inventory/stock-page';
+import { EmployeesPage } from '../pages/payroll/employees-page';
+import { PayrollPage } from '../pages/payroll/payroll-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -80,6 +86,12 @@ const ROUTE_SECTION: Record<
   contract: 'contracts',
   invoices: 'invoices',
   invoice: 'invoices',
+  'fixed-assets': 'fixed-assets',
+  employees: 'employees',
+  payroll: 'payroll',
+  products: 'products',
+  warehouses: 'warehouses',
+  stock: 'stock',
 };
 
 const ROUTE_PAGE: Record<
@@ -109,6 +121,12 @@ const ROUTE_PAGE: Record<
   contract: () => <ContractDetailPage />,
   invoices: () => <InvoicesPage />,
   invoice: () => <InvoiceDetailPage />,
+  'fixed-assets': () => <FixedAssetsPage />,
+  employees: () => <EmployeesPage />,
+  payroll: () => <PayrollPage />,
+  products: () => <ProductsPage />,
+  warehouses: () => <WarehousesPage />,
+  stock: () => <StockPage />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

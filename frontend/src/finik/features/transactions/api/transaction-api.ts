@@ -26,9 +26,10 @@ import { toApiParams, type TransactionFilters } from '../../../entities/transact
 export type TransactionPageQuery = TransactionFilters & { page?: number; perPage?: number };
 
 /** GET /transactions with API.md filters (from/to only when both present) + page/perPage. */
-export function useTransactionsQuery(filters: TransactionPageQuery) {
+export function useTransactionsQuery(filters: TransactionPageQuery, enabled = true) {
   return useQuery({
     queryKey: qk.transactions(filters),
+    enabled,
     queryFn: async () => {
       const raw = await apiRequest<PaginatedResponse<Parameters<typeof transactionFromApi>[0]>>(
         '/transactions',
@@ -47,9 +48,10 @@ export function useTransactionsQuery(filters: TransactionPageQuery) {
 }
 
 /** GET /transactions — все страницы сразу (агрегации дашборда считают по полному набору). */
-export function useAllTransactionsQuery(filters: TransactionFilters) {
+export function useAllTransactionsQuery(filters: TransactionFilters, enabled = true) {
   return useQuery({
     queryKey: [...qk.transactionsAll, 'all-pages', filters],
+    enabled,
     queryFn: async () => {
       const raw = await fetchAllPages<Parameters<typeof transactionFromApi>[0]>(
         '/transactions',

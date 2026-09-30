@@ -32,9 +32,10 @@ import {
 } from '../../../entities/budget';
 
 /** GET /budgets — постранично; без параметров справочник запрашивает максимум записей. */
-export function useBudgetsQuery(params?: PageParams) {
+export function useBudgetsQuery(params?: PageParams, enabled = true) {
   return useQuery({
     queryKey: qk.budgetList(params ?? { page: 1, perPage: MAX_PER_PAGE }),
+    enabled,
     queryFn: async () => {
       const raw = await apiRequest<
         PaginatedResponse<Parameters<typeof budgetFromApi>[0]>

@@ -50,7 +50,7 @@ import {
   useAllTransactionsQuery,
   useTransactionsQuery,
 } from '../../features/transactions/api/transaction-api';
-import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useAuthStore, type SectionKey } from '../../features/auth/model/auth-store';
 import { mergeReportWarnings, type ReportWarning } from '../../entities/report';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
@@ -80,6 +80,15 @@ const TYPE_LABEL_THEMES: Record<TransactionType, 'success' | 'danger' | 'info'> 
  * из-за чего парсится «сейчас» — поэтому здесь корректный объектный вызов
  * dateTime({input, format}) (см. worklog, задача 4-e).
  */
+/**
+ * Грант секции: `undefined` — ещё идут пробы RBAC, `false` — доступа нет.
+ * Запросы виджетов запускаются только при `true`, иначе глобальный обработчик
+ * 403 уводил бы со страницы при каждом входе в приложение.
+ */
+function useSectionGrant(section: SectionKey): boolean {
+  return useAuthStore((s) => s.grants[section]) === true;
+}
+
 function formatDateRu(value: string): string {
   const parsed = dateTime({ input: value, format: API_DATE_FORMAT });
   return parsed.isValid() ? parsed.format(UI_DATE_FORMAT) : value;
@@ -142,8 +151,9 @@ function toStatCardState(
 
 /** Доходы за текущий месяц (P&L). Запрос дублируется в трёх карточках — TanStack Query дедуплицирует его. */
 function IncomeStatCard() {
+  const reportsGrant = useSectionGrant('reports');
   const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to);
+  const query = useIncomeStatementQuery(from, to, reportsGrant);
   return (
     <StatCard
       qa="dashboard-stat-income"
@@ -155,8 +165,9 @@ function IncomeStatCard() {
 
 /** Расходы за текущий месяц (P&L). */
 function ExpenseStatCard() {
+  const reportsGrant = useSectionGrant('reports');
   const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to);
+  const query = useIncomeStatementQuery(from, to, reportsGrant);
   return (
     <StatCard
       qa="dashboard-stat-expense"
@@ -168,8 +179,9 @@ function ExpenseStatCard() {
 
 /** Прибыль за текущий месяц (P&L): зелёная при >= 0, красная при < 0. */
 function ProfitStatCard() {
+  const reportsGrant = useSectionGrant('reports');
   const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to);
+  const query = useIncomeStatementQuery(from, to, reportsGrant);
   return (
     <StatCard
       qa="dashboard-stat-profit"
@@ -186,7 +198,8 @@ function ProfitStatCard() {
 
 /** Активы на сегодня (балансовый отчёт). */
 function AssetsStatCard() {
-  const query = useBalanceSheetQuery(today());
+  const reportsGrant = useSectionGrant('reports');
+  const query = useBalanceSheetQuery(today(), reportsGrant);
   return (
     <StatCard
       qa="dashboard-stat-assets"
@@ -250,8 +263,9 @@ function ArApSection() {
 /* --- 3. График «Доходы и расходы по месяцам» --- */
 
 function MonthlyChartSection() {
+  const transactionsGrant = useSectionGrant('transactions');
   // Агрегация считается по полному набору операций, поэтому все страницы подгружаются.
-  const transactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS);
+  const transactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS, transactionsGrant);
   const months = useMemo(() => lastMonthsRanges(MONTHS_COUNT), []);
 
   // Единый запрос транзакций агрегируется на клиенте по месяцам (date.slice(0, 7)).
@@ -308,6 +322,9 @@ function MonthlyChartSection() {
     );
   }
 
+  // без доступа к операциям блок не рендерим вовсе
+  if (!transactionsGrant) return null;
+
   return (
     <ContentCard className={styles.sectionCard}>
       <div className={styles.sectionBody}>
@@ -333,11 +350,15 @@ function AmountCell({ transaction }: { transaction: Transaction }) {
 }
 
 function RecentTransactionsSection() {
+  const transactionsGrant = useSectionGrant('transactions');
   // Бэкенд сортирует операции по дате убывающе — достаточно первой страницы.
-  const transactionsQuery = useTransactionsQuery({
-    ...EMPTY_TRANSACTION_FILTERS,
-    perPage: RECENT_TRANSACTIONS_LIMIT,
-  });
+  const transactionsQuery = useTransactionsQuery(
+    {
+      ...EMPTY_TRANSACTION_FILTERS,
+      perPage: RECENT_TRANSACTIONS_LIMIT,
+    },
+    transactionsGrant,
+  );
 
   const recent = transactionsQuery.data?.items ?? null;
 
@@ -402,6 +423,9 @@ function RecentTransactionsSection() {
     );
   }
 
+  // без доступа к операциям блок не рендерим вовсе
+  if (!transactionsGrant) return null;
+
   return (
     <ContentCard className={styles.sectionCard}>
       <div className={styles.sectionBody} data-qa="dashboard-recent-transactions">
@@ -462,7 +486,8 @@ function BudgetCard({ budget }: { budget: Budget }) {
 }
 
 function BudgetsSection() {
-  const budgetsQuery = useBudgetsQuery();
+  const budgetsGrant = useSectionGrant('budgets');
+  const budgetsQuery = useBudgetsQuery(undefined, budgetsGrant);
 
   // Блок самодостаточен: без бюджетов или при ошибке списка страница не ломается.
   if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.items.length === 0)) {
@@ -488,6 +513,9 @@ function BudgetsSection() {
     content = null;
   }
 
+  // без доступа к бюджетам блок не рендерим вовсе
+  if (!budgetsGrant) return null;
+
   return (
     <ContentCard className={styles.sectionCard}>
       <div className={styles.sectionBody} data-qa="dashboard-budgets">
@@ -510,9 +538,10 @@ function BudgetsSection() {
  * если бэкенд ответит 422 (например, конвертация в переводе).
  */
 function MissingRateNotice() {
+  const reportsGrant = useSectionGrant('reports');
   const { from, to } = currentMonthRange();
-  const pnl = useIncomeStatementQuery(from, to);
-  const assets = useBalanceSheetQuery(today());
+  const pnl = useIncomeStatementQuery(from, to, reportsGrant);
+  const assets = useBalanceSheetQuery(today(), reportsGrant);
   const warnings = useMemo(
     () => mergeReportWarnings(pnl.data?.warnings ?? [], assets.data?.warnings ?? []),
     [pnl.data?.warnings, assets.data?.warnings],
@@ -542,16 +571,24 @@ function MissingRateNotice() {
 }
 
 export function DashboardPage() {
+  // Показатели месяца строятся по P&L и балансовому отчёту: без доступа к отчётам
+  // блок целиком скрывается (иначе карточки показывали бы «Недоступно»).
+  const reportsGrant = useSectionGrant('reports');
+
   return (
     <div className={styles.page}>
       <PageHeader title="Дашборд" subtitle="Сводка за текущий месяц" />
-      <MissingRateNotice />
-      <div className={styles.statGrid}>
-        <IncomeStatCard />
-        <ExpenseStatCard />
-        <ProfitStatCard />
-        <AssetsStatCard />
-      </div>
+      {reportsGrant && (
+        <>
+          <MissingRateNotice />
+          <div className={styles.statGrid}>
+            <IncomeStatCard />
+            <ExpenseStatCard />
+            <ProfitStatCard />
+            <AssetsStatCard />
+          </div>
+        </>
+      )}
       <ArApSection />
       <MonthlyChartSection />
       <BudgetsSection />

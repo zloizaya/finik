@@ -254,3 +254,73 @@ export function balanceSheetFromApi(raw: {
     warnings: warningsFromApi(raw.warnings),
   };
 }
+
+/** Раздел «по сотрудникам» отчёта по ФОТ (GET /reports/payroll). */
+export interface PayrollReportRow {
+  employeeId: number;
+  employeeName: string;
+  gross: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  net: Kopecks;
+  payments: number;
+}
+
+export interface PayrollReport {
+  /** Y-m-d */
+  from: string;
+  /** Y-m-d */
+  to: string;
+  baseCurrency: string;
+  paymentsCount: number;
+  paidCount: number;
+  calculatedCount: number;
+  gross: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  net: Kopecks;
+  totalCost: Kopecks;
+  byEmployee: PayrollReportRow[];
+  warnings: ReportWarning[];
+}
+
+export function payrollReportFromApi(raw: {
+  from: string;
+  to: string;
+  baseCurrency: string;
+  paymentsCount: number;
+  paidCount: number;
+  calculatedCount: number;
+  gross: number;
+  ndfl: number;
+  contributions: number;
+  net: number;
+  totalCost: number;
+  byEmployee: {
+    employeeId: number;
+    employeeName: string;
+    gross: number;
+    ndfl: number;
+    contributions: number;
+    net: number;
+    payments: number;
+  }[];
+  warnings?: ReportWarningRaw[];
+}): PayrollReport {
+  return {
+    ...raw,
+    gross: asKopecks(raw.gross),
+    ndfl: asKopecks(raw.ndfl),
+    contributions: asKopecks(raw.contributions),
+    net: asKopecks(raw.net),
+    totalCost: asKopecks(raw.totalCost),
+    byEmployee: raw.byEmployee.map((row) => ({
+      ...row,
+      gross: asKopecks(row.gross),
+      ndfl: asKopecks(row.ndfl),
+      contributions: asKopecks(row.contributions),
+      net: asKopecks(row.net),
+    })),
+    warnings: warningsFromApi(raw.warnings),
+  };
+}

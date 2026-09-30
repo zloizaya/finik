@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Inventory\Api\Controller;
+
+use App\Api\Shared\ResponseFactory;
+use App\Module\Inventory\Api\Presenter\ProductPresenter;
+use App\Module\Inventory\Domain\Exception\ProductHasMovementsException;
+use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
+use App\Module\Inventory\Domain\Exception\ProductSkuAlreadyExistsException;
+use App\Module\Inventory\Domain\Service\ProductServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
+use InvalidArgumentException;
+use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_key_exists;
+
+final readonly class ProductController
+{
+    public function __construct(
+        private ProductServiceInterface $service,
+        private ValidatorInterface $validator,
+        private ResponseFactory $responseFactory,
+    ) {
+    }
+
+    #[OA\Get(
+        path: '/products',
+        summary: 'Список товаров',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
+        tags: ['Inventory'],
+        parameters: [
+            new OA\Parameter(name: 'isActive', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Фильтр по активности (true|false|1|0)'),
+            new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Поиск по артикулу и наименованию (без учёта регистра)'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Страница списка товаров'),
+            new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $params = PaginationParams::fromQuery($request->getQueryParams());
+        $query = $request->getQueryParams();
+
+        $result = $this->validator->validate($query, [
+            'isActive' => [new BooleanValue(skipOnEmpty: true)],
+            'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $page = $this->service->findPage(
+            $params,
+            self::boolOrNull($query, 'isActive'),
+            self::stringOrNull($query, 'search'),
+        );
+
+        return $this->responseFactory->paginated($page, new ProductPresenter());
+    }
+
+    #[OA\Post(
+        path: '/products',
+        summary: 'Добавить товар',
+        tags: ['Inventory'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'sku', type: 'string', example: 'TV-001'),
+                new OA\Property(property: 'name', type: 'string', example: 'Телевизор 55"'),
+                new OA\Property(property: 'unit', type: 'string', example: 'шт', description: 'Единица измерения (по умолчанию шт)'),
+                new OA\Property(property: 'costPrice', type: 'integer', description: 'Себестоимость в копейках', example: 4500000),
+                new OA\Property(property: 'salePrice', type: 'integer', description: 'Цена продажи в копейках', example: 6990000),
+                new OA\Property(property: 'vatRate', type: 'integer', description: 'Ставка НДС, % (null — без НДС)', example: 20),
+                new OA\Property(property: 'isActive', type: 'boolean', example: true),
+            ]),
+        ),
+        responses: [
+            new OA\Response(response: 201, description: 'Товар создан'),
+            new OA\Response(response: 409, description: 'Артикул уже занят', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $this->body($request);
+
+        $result = $this->validator->validate($data, [
+            'sku' => [new Required(), new StringValue(), new Length(min: 1, max: 64)],
+            'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
+            'unit' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 16, skipOnEmpty: true)],
+            'costPrice' => [new Integer(min: 0, skipOnEmpty: true)],
+            'salePrice' => [new Integer(min: 0, skipOnEmpty: true)],
+            'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'isActive' => [new BooleanValue(skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $product = $this->service->create(
+                (string) $data['sku'],
+                (string) $data['name'],
+                (string) ($data['unit'] ?? 'шт'),
+                isset($data['costPrice']) ? (int) $data['costPrice'] : 0,
+                isset($data['salePrice']) ? (int) $data['salePrice'] : 0,
+                isset($data['vatRate']) ? (int) $data['vatRate'] : null,
+            );
+
+            // Новый товар по умолчанию активен; явный isActive=false снимает активность.
+            if (self::boolOrNull($data, 'isActive') === false) {
+                $product = $this->service->deactivate($product->getId() ?? 0);
+            }
+        } catch (ProductSkuAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->responseFactory
+            ->success($product, new ProductPresenter())
+            ->withStatus(Status::CREATED);
+    }
+
+    #[OA\Get(
+        path: '/products/{id}',
+        summary: 'Карточка товара',
+        tags: ['Inventory'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        responses: [
+            new OA\Response(response: 200, description: 'Данные товара'),
+            new OA\Response(response: 404, description: 'Товар не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function view(#[RouteArgument] int $id): ResponseInterface
+    {
+        $product = $this->service->findById($id);
+
+        if ($product === null) {
+            return $this->responseFactory->notFound(ProductNotFoundException::forId($id)->getMessage());
+        }
+
+        return $this->responseFactory->success($product, new ProductPresenter());
+    }
+
+    #[OA\Patch(
+        path: '/products/{id}',
+        summary: 'Изменить товар',
+        description: 'Хотя бы одно поле. vatRate: null — снять НДС; isActive — переключение активности.',
+        tags: ['Inventory'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'sku', type: 'string'),
+                new OA\Property(property: 'name', type: 'string'),
+                new OA\Property(property: 'unit', type: 'string'),
+                new OA\Property(property: 'costPrice', type: 'integer'),
+                new OA\Property(property: 'salePrice', type: 'integer'),
+                new OA\Property(property: 'vatRate', type: 'integer', description: 'null — без НДС'),
+                new OA\Property(property: 'isActive', type: 'boolean'),
+            ]),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Товар обновлён'),
+            new OA\Response(response: 404, description: 'Товар не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Артикул уже занят', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        $data = $this->body($request);
+
+        $rules = [];
+        if (array_key_exists('sku', $data)) {
+            $rules['sku'] = [new StringValue(), new Length(min: 1, max: 64)];
+        }
+
+        if (array_key_exists('name', $data)) {
+            $rules['name'] = [new StringValue(), new Length(min: 1, max: 255)];
+        }
+
+        if (array_key_exists('unit', $data)) {
+            $rules['unit'] = [new StringValue(), new Length(min: 1, max: 16)];
+        }
+
+        if (array_key_exists('costPrice', $data)) {
+            $rules['costPrice'] = [new Integer(min: 0)];
+        }
+
+        if (array_key_exists('salePrice', $data)) {
+            $rules['salePrice'] = [new Integer(min: 0)];
+        }
+
+        // null/'' = снять НДС — правило обязано существовать по array_key_exists(),
+        // иначе очистка молча терялась бы; skipOnEmpty пропускает пустое значение.
+        if (array_key_exists('vatRate', $data)) {
+            $rules['vatRate'] = [new Integer(min: 0, max: 100, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('isActive', $data)) {
+            $rules['isActive'] = [new BooleanValue()];
+        }
+
+        if ($rules === []) {
+            return $this->responseFactory->fail('No fields to update.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        $result = $this->validator->validate($data, $rules);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        /** @var array<string, mixed> $fields */
+        $fields = $data;
+
+        try {
+            $product = $this->service->update($id, $fields);
+        } catch (ProductNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (ProductSkuAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->responseFactory->success($product, new ProductPresenter());
+    }
+
+    #[OA\Delete(
+        path: '/products/{id}',
+        summary: 'Удалить товар',
+        description: 'Невозможно, если по товару есть складские движения (409).',
+        tags: ['Inventory'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        responses: [
+            new OA\Response(response: 200, description: 'Товар удалён'),
+            new OA\Response(response: 404, description: 'Товар не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'По товару есть движения', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function delete(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $this->service->delete($id);
+        } catch (ProductNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (ProductHasMovementsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        }
+
+        return $this->responseFactory->success();
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function body(ServerRequestInterface $request): array
+    {
+        /** @var array<array-key, mixed> $data */
+        $data = $request->getParsedBody();
+
+        return $data;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private static function stringOrNull(array $data, string $key): ?string
+    {
+        return isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private static function boolOrNull(array $data, string $key): ?bool
+    {
+        if (!isset($data[$key]) || $data[$key] === '') {
+            return null;
+        }
+
+        return filter_var($data[$key], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+    }
+}

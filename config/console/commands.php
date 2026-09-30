@@ -29,6 +29,10 @@ use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencySeedCommand;
 use App\Module\Currency\Console\CurrencyRatesClearCommand;
+use App\Module\FixedAsset\Console\AssetDepreciateCommand;
+use App\Module\FixedAsset\Console\AssetClearCommand;
+use App\Module\Inventory\Console\InventoryClearCommand;
+use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
@@ -50,6 +54,10 @@ return [
     'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
     'counterparty:clear' => CounterpartyClearCommand::class,
     'currency:import-cbr' => CurrencyImportCbrCommand::class,
+    'asset:depreciate' => AssetDepreciateCommand::class,
+    'asset:clear' => AssetClearCommand::class,
+    'payroll:clear' => PayrollClearCommand::class,
+    'inventory:clear' => InventoryClearCommand::class,
     'currency:seed' => CurrencySeedCommand::class,
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
     'recurring:run' => RecurringRunCommand::class,

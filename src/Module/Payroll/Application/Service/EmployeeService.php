@@ -1,0 +1,200 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Payroll\Application\Service;
+
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Enum\EmployeeStatus;
+use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
+use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
+use DateTimeImmutable;
+
+use function array_key_exists;
+use function is_string;
+
+final class EmployeeService implements EmployeeServiceInterface
+{
+    private const ENTITY_TYPE = 'employee';
+
+    public function __construct(
+        private readonly EmployeeRepositoryInterface $employeeRepository,
+        private readonly PayrollPaymentRepositoryInterface $paymentRepository,
+        private readonly SettingsServiceInterface $settingsService,
+        private readonly AuditServiceInterface $auditService,
+    ) {
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $status = null,
+        ?string $search = null,
+    ): PaginatedResult {
+        return $this->employeeRepository->findPage($params, $status, $search);
+    }
+
+    public function findAll(?string $status = null, ?string $search = null): array
+    {
+        return $this->employeeRepository->findAll($status, $search);
+    }
+
+    public function findById(int $id): ?Employee
+    {
+        return $this->employeeRepository->findById($id);
+    }
+
+    public function create(
+        string $fullName,
+        string $position,
+        DateTimeImmutable $hireDate,
+        int $salary,
+        ?string $currency,
+        ?int $paymentDay,
+    ): Employee {
+        $employee = new Employee(
+            $fullName,
+            $position,
+            $hireDate,
+            $salary,
+            $currency ?? $this->settingsService->getDefaultCurrency(),
+            $paymentDay ?? 10,
+        );
+
+        $this->employeeRepository->save($employee);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $employee->getId(),
+            AuditAction::Create,
+            null,
+            ['fullName' => $employee->getFullName(), 'position' => $employee->getPosition()],
+        );
+
+        return $employee;
+    }
+
+    public function update(int $id, array $fields): Employee
+    {
+        $employee = $this->findOrFail($id);
+
+        $employee->changeProfile(
+            self::stringField($fields, 'fullName'),
+            self::stringField($fields, 'position'),
+            self::intField($fields, 'salary'),
+            self::stringField($fields, 'currency'),
+            self::intField($fields, 'paymentDay'),
+        );
+
+        if (array_key_exists('hireDate', $fields) && $fields['hireDate'] !== null) {
+            $employee->changeHireDate(self::date($fields['hireDate']));
+        }
+
+        if (array_key_exists('status', $fields) && is_string($fields['status'])) {
+            $status = EmployeeStatus::tryFrom($fields['status']);
+
+            if ($status !== null && $status !== EmployeeStatus::TERMINATED) {
+                $employee->changeStatus($status);
+            }
+        }
+
+        $this->employeeRepository->save($employee);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $employee->getId(),
+            AuditAction::Update,
+            null,
+            ['fields' => array_keys($fields)],
+        );
+
+        return $employee;
+    }
+
+    public function terminate(int $id, DateTimeImmutable $terminationDate): Employee
+    {
+        $employee = $this->findOrFail($id);
+        $employee->terminate($terminationDate);
+
+        $this->employeeRepository->save($employee);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $employee->getId(),
+            AuditAction::Update,
+            null,
+            [
+                'status' => ['from' => $employee->getStatus(), 'to' => EmployeeStatus::TERMINATED->value],
+                'terminationDate' => $terminationDate->format('Y-m-d'),
+            ],
+        );
+
+        return $employee;
+    }
+
+    public function delete(int $id): void
+    {
+        $employee = $this->findOrFail($id);
+
+        if ($this->paymentRepository->hasPayments($id)) {
+            throw EmployeeHasPaymentsException::create();
+        }
+
+        $this->employeeRepository->delete($employee);
+        $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+    }
+
+    public function findOrFail(int $id): Employee
+    {
+        $employee = $this->employeeRepository->findById($id);
+
+        if ($employee === null) {
+            throw EmployeeNotFoundException::forId($id);
+        }
+
+        return $employee;
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private static function stringField(array $fields, string $key): ?string
+    {
+        return array_key_exists($key, $fields) && is_string($fields[$key]) ? $fields[$key] : null;
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private static function intField(array $fields, string $key): ?int
+    {
+        return array_key_exists($key, $fields) ? (int) $fields[$key] : null;
+    }
+
+    private static function date(mixed $value): DateTimeImmutable
+    {
+        return new DateTimeImmutable((string) $value, new \DateTimeZone('UTC'));
+    }
+}

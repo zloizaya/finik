@@ -1,0 +1,260 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { apiRequest } from '../../../shared/api/http-client';
+import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import { qk } from '../../../shared/api/query-keys';
+import {
+  inventoryValuationFromApi,
+  productFromApi,
+  stockMovementFromApi,
+  type CreateProductPayload,
+  type CreateStockMovementPayload,
+  type CreateWarehousePayload,
+  type InventoryValuation,
+  type Product,
+  type ProductFilters,
+  type StockBalance,
+  type StockMovement,
+  type StockMovementFilters,
+  type Warehouse,
+  type WarehouseFilters,
+} from '../../../entities/inventory';
+
+/** GET /products?search=&isActive= */
+export function useProductsQuery(filters: ProductFilters = {}, page?: number, perPage?: number) {
+  return useQuery({
+    queryKey: qk.productList({ ...filters, page, perPage }),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof productFromApi>[0]>>(
+        '/products',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(productFromApi),
+      };
+    },
+  });
+}
+
+/** Справочник товаров для выпадающих списков (без пагинации на стороне UI). */
+export function useAllProductsQuery(params: { isActive?: boolean } = {}, enabled = true) {
+  return useQuery({
+    queryKey: qk.products,
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof productFromApi>[0]>>(
+        '/products',
+        { params: withPagination({ isActive: params.isActive }, undefined, 200) },
+      );
+      return raw.items.map(productFromApi);
+    },
+    enabled,
+  });
+}
+
+/** POST /products */
+export function useCreateProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateProductPayload) =>
+      apiRequest<Product>('/products', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** PATCH /products/{id} */
+export function useUpdateProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Record<string, unknown> }) =>
+      apiRequest<Product>(`/products/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** DELETE /products/{id} */
+export function useDeleteProductMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/products/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** GET /warehouses?search= */
+export function useWarehousesQuery(
+  filters: WarehouseFilters = {},
+  page?: number,
+  perPage?: number,
+) {
+  return useQuery({
+    queryKey: qk.warehouseList({ ...filters, page, perPage }),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Warehouse>>('/warehouses', {
+        params: withPagination(cleanFilters(filters), page, perPage),
+      });
+      return raw;
+    },
+  });
+}
+
+/** Справочник складов для выпадающих списков. */
+export function useAllWarehousesQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.warehouses,
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Warehouse>>('/warehouses', {
+        params: { page: 1, perPage: 200 },
+      });
+      return raw.items;
+    },
+    enabled,
+  });
+}
+
+/** POST /warehouses */
+export function useCreateWarehouseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateWarehousePayload) =>
+      apiRequest<Warehouse>('/warehouses', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** PATCH /warehouses/{id} */
+export function useUpdateWarehouseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Record<string, unknown> }) =>
+      apiRequest<Warehouse>(`/warehouses/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** DELETE /warehouses/{id} */
+export function useDeleteWarehouseMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/warehouses/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** GET /stock-movements?productId=&warehouseId=&type=&from=&to= */
+export function useStockMovementsQuery(
+  filters: StockMovementFilters = {},
+  page?: number,
+  perPage?: number,
+) {
+  return useQuery({
+    queryKey: qk.stockMovementList({ ...filters, page, perPage }),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof stockMovementFromApi>[0]>>(
+        '/stock-movements',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(stockMovementFromApi),
+      };
+    },
+  });
+}
+
+/** POST /stock-movements */
+export function useCreateStockMovementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateStockMovementPayload) =>
+      apiRequest<StockMovement>('/stock-movements', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** PATCH /stock-movements/{id} */
+export function useUpdateStockMovementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Partial<CreateStockMovementPayload> }) =>
+      apiRequest<StockMovement>(`/stock-movements/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** DELETE /stock-movements/{id} */
+export function useDeleteStockMovementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/stock-movements/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** GET /stock/balances?warehouseId=&asOf= */
+export function useStockBalancesQuery(
+  warehouseId: number | null,
+  asOf: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.stockBalances(warehouseId, asOf),
+    queryFn: async () =>
+      apiRequest<StockBalance[]>('/stock/balances', {
+        params: { warehouseId: warehouseId ?? undefined, asOf: asOf ?? undefined },
+      }),
+    enabled,
+  });
+}
+
+/** GET /reports/inventory-valuation?asOf=&warehouseId= */
+export function useInventoryValuationQuery(
+  asOf: string,
+  warehouseId: number | null = null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.inventoryValuation(warehouseId, asOf),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof inventoryValuationFromApi>[0]>(
+        '/reports/inventory-valuation',
+        { params: { asOf, warehouseId: warehouseId ?? undefined } },
+      );
+      return inventoryValuationFromApi(raw) as InventoryValuation;
+    },
+    enabled,
+  });
+}
+
+function cleanFilters(filters: object): Record<string, string | number | boolean | undefined> {
+  return Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && value !== ''),
+  );
+}
+
+function invalidateInventory(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: qk.products });
+  void queryClient.invalidateQueries({ queryKey: qk.warehouses });
+  void queryClient.invalidateQueries({ queryKey: qk.stockMovements });
+  void queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
+}

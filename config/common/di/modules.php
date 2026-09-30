@@ -57,6 +57,13 @@ use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Health\Application\Service\HealthService;
 use App\Module\Health\Domain\Service\HealthServiceInterface;
+use App\Module\FixedAsset\Application\Service\FixedAssetService;
+use App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface;
+use App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface;
+use App\Module\FixedAsset\Domain\Service\DepreciationCalculator;
+use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
+use App\Module\FixedAsset\Infrastructure\Repository\CycleDepreciationEntryRepository;
+use App\Module\FixedAsset\Infrastructure\Repository\CycleFixedAssetRepository;
 use App\Module\Notification\Application\Channel\EmailChannel;
 use App\Module\Notification\Application\Channel\InAppChannel;
 use App\Module\Notification\Application\Channel\TelegramChannel;
@@ -98,6 +105,28 @@ use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
+use App\Module\Inventory\Application\Service\ProductService;
+use App\Module\Inventory\Application\Service\StockService;
+use App\Module\Inventory\Application\Service\WarehouseService;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
+use App\Module\Inventory\Domain\Service\InventoryValuationCalculator;
+use App\Module\Inventory\Domain\Service\ProductServiceInterface;
+use App\Module\Inventory\Domain\Service\StockServiceInterface;
+use App\Module\Inventory\Domain\Service\WarehouseServiceInterface;
+use App\Module\Inventory\Infrastructure\Repository\CycleProductRepository;
+use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
+use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
+use App\Module\Payroll\Application\Service\EmployeeService;
+use App\Module\Payroll\Application\Service\PayrollService;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollCalculator;
+use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
@@ -192,6 +221,22 @@ return [
     CounterpartyServiceInterface::class => CounterpartyService::class,
     ContractRepositoryInterface::class => CycleContractRepository::class,
     ContractServiceInterface::class => ContractService::class,
+    FixedAssetRepositoryInterface::class => CycleFixedAssetRepository::class,
+    DepreciationEntryRepositoryInterface::class => CycleDepreciationEntryRepository::class,
+    DepreciationCalculator::class => DepreciationCalculator::class,
+    FixedAssetServiceInterface::class => FixedAssetService::class,
+    EmployeeRepositoryInterface::class => CycleEmployeeRepository::class,
+    PayrollPaymentRepositoryInterface::class => CyclePayrollPaymentRepository::class,
+    PayrollCalculator::class => PayrollCalculator::class,
+    ProductRepositoryInterface::class => CycleProductRepository::class,
+    WarehouseRepositoryInterface::class => CycleWarehouseRepository::class,
+    StockMovementRepositoryInterface::class => CycleStockMovementRepository::class,
+    ProductServiceInterface::class => ProductService::class,
+    WarehouseServiceInterface::class => WarehouseService::class,
+    InventoryValuationCalculator::class => InventoryValuationCalculator::class,
+    StockServiceInterface::class => StockService::class,
+    EmployeeServiceInterface::class => EmployeeService::class,
+    PayrollServiceInterface::class => PayrollService::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,

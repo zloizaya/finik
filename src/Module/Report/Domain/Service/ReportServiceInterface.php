@@ -96,8 +96,11 @@ interface ReportServiceInterface
 
     /**
      * Управленческий баланс (Balance Sheet) на дату.
-     * Активы = сумма остатков по всем кошелькам; обязательства в управленческой
-     * модели не ведутся (0); капитал = активы.
+     * Активы = сумма остатков по всем кошелькам + балансовая стоимость ОС
+     * (`fixedAssets`: первоначальная стоимость минус амортизация на дату отчёта,
+     * но не ниже остаточной); обязательства в управленческой модели не ведутся
+     * (0); капитал = активы. Валюты у карточек ОС нет, учёт ведётся в валюте
+     * баланса, поэтому ОС не влияют на курсовую разницу.
      *
      * При пересчёте в базовую валюту отчёт содержит суммы в ней (`assets`,
      * `equity`), разбивку активов по валютам (`assetsByCurrency`), оценку
@@ -124,6 +127,17 @@ interface ReportServiceInterface
      *         balanceBase: int,
      *         rate: int|null,
      *         historicalCost: int
+     *     }>,
+     *     fixedAssets: list<array{
+     *         id: int,
+     *         name: string,
+     *         inventoryNumber: string,
+     *         acquiredAt: string,
+     *         status: string,
+     *         initialCost: int,
+     *         residualValue: int,
+     *         accumulatedDepreciation: int,
+     *         bookValue: int
      *     }>,
      *     warnings: list<array{
      *         code: string,
@@ -226,6 +240,19 @@ interface ReportServiceInterface
      * }
      */
     public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array;
+
+    /**
+     * Отчёт по ФОТ за период: gross (начислено), НДФЛ, страховые взносы работодателя,
+     * net (к выплате), плюс разбивка по сотрудникам. Начисления в статусе cancelled
+     * исключаются; период начисления пересекается с [from, to].
+     *
+     * @return array<string, mixed>
+     */
+    public function payrollReport(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array;
 
     /**
      * Книга продаж/покупок по счетам-фактурам за период (статусы issued/paid).

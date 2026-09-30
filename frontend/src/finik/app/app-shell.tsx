@@ -20,17 +20,22 @@
 
 import type { ReactNode } from 'react';
 import {
+  Box,
+  Briefcase,
   Calculator,
   Calendar,
   ChartColumn,
   ChartLine,
   ClockArrowRotateLeft,
+  Cube,
   FileArrowDown,
   FileCheck,
   FileText,
   Folder,
+  Layers,
   Persons,
   Receipt,
+  Person,
   Wallet,
 } from '@gravity-ui/icons';
 import { AsideHeader, type AsideHeaderItem } from '@gravity-ui/navigation';
@@ -71,6 +76,12 @@ const NAV_ITEMS: NavDefinition[] = [
   { route: 'counterparties', section: 'counterparties', title: 'Контрагенты', icon: Persons },
   { route: 'contracts', section: 'contracts', title: 'Договоры', icon: FileCheck },
   { route: 'invoices', section: 'invoices', title: 'Счета', icon: FileText },
+  { route: 'fixed-assets', section: 'fixed-assets', title: 'Основные средства', icon: Cube },
+  { route: 'products', section: 'products', title: 'Товары', icon: Box },
+  { route: 'warehouses', section: 'warehouses', title: 'Склады', icon: Cube },
+  { route: 'stock', section: 'stock', title: 'Складские остатки', icon: Layers },
+  { route: 'employees', section: 'employees', title: 'Сотрудники', icon: Person },
+  { route: 'payroll', section: 'payroll', title: 'Зарплата', icon: Briefcase },
 ];
 
 /**

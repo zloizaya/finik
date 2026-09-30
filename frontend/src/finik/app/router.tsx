@@ -49,6 +49,12 @@ export type RouteName =
   | 'contract'
   | 'invoices'
   | 'invoice'
+  | 'fixed-assets'
+  | 'employees'
+  | 'payroll'
+  | 'products'
+  | 'warehouses'
+  | 'stock'
   | 'profile'
   | 'forbidden'
   | 'not-found'
@@ -80,6 +86,12 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   counterparties: 'counterparties',
   contracts: 'contracts',
   invoices: 'invoices',
+  'fixed-assets': 'fixed-assets',
+  employees: 'employees',
+  payroll: 'payroll',
+  products: 'products',
+  warehouses: 'warehouses',
+  stock: 'stock',
   profile: 'profile',
   forbidden: 'forbidden',
   'not-found': 'not-found',

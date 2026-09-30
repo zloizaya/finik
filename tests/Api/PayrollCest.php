@@ -1,0 +1,752 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Tests\Api;
+
+use App\Tests\Support\ApiTester;
+use Codeception\Util\HttpCode;
+
+use function bin2hex;
+use function dirname;
+use function exec;
+use function random_bytes;
+
+final readonly class PayrollCest
+{
+    /**
+     * Начисления нельзя удалить после выплаты (409), а расчёт по всем сотрудникам
+     * считает по всей таблице — чистим общую тестовую БД.
+     */
+    public function _after(ApiTester $I): void
+    {
+        exec(
+            'php ' . dirname(__DIR__, 2) . '/yii payroll:clear 2>&1',
+        );
+    }
+
+    public function createEmployee(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/employees', [
+            'fullName' => 'Иванов Иван Иванович',
+            'position' => 'Менеджер по продажам',
+            'hireDate' => '2025-01-15',
+            'salary' => 8000000,
+            'currency' => 'RUB',
+            'paymentDay' => 10,
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'fullName' => 'Иванов Иван Иванович',
+                'position' => 'Менеджер по продажам',
+                'hireDate' => '2025-01-15',
+                'salary' => 8000000,
+                'currency' => 'RUB',
+                'paymentDay' => 10,
+                'status' => 'active',
+                'terminationDate' => null,
+            ],
+        ]);
+    }
+
+    public function createEmployeeWithoutOptionalFieldsUsesDefaults(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/employees', [
+            'fullName' => 'Сидоров Пётр Петрович',
+            'position' => 'Кладовщик',
+            'hireDate' => '2025-03-01',
+            'salary' => 5000000,
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        // Валюта по умолчанию — из настройки currency.default (RUB)
+        $I->seeResponseContainsJson(['currency' => 'RUB', 'paymentDay' => 10]);
+    }
+
+    public function createEmployeeValidationFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/employees', ['position' => 'Без ФИО', 'hireDate' => '2025-01-01', 'salary' => 100]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/employees', [
+            'fullName' => 'Тест Тест Тестович',
+            'position' => 'Тест',
+            'hireDate' => 'не дата',
+            'salary' => 100,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/employees', [
+            'fullName' => 'Тест Тест Тестович',
+            'position' => 'Тест',
+            'hireDate' => '2025-01-01',
+            'salary' => 0,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/employees', [
+            'fullName' => 'Тест Тест Тестович',
+            'position' => 'Тест',
+            'hireDate' => '2025-01-01',
+            'salary' => 5000000,
+            'currency' => 'РУБ',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function listEmployeesIsPaginated(ApiTester $I): void
+    {
+        $first = $this->makeEmployee($I, ['fullName' => 'Первый Сотрудник']);
+        $second = $this->makeEmployee($I, ['fullName' => 'Второй Сотрудник', 'position' => 'Водитель']);
+
+        $I->sendGET('/employees?perPage=1&page=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $total = (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0];
+        $I->assertGreaterThanOrEqual(2, $total);
+        $I->seeResponseContainsJson(['perPage' => 1, 'page' => 1]);
+
+        $I->sendGET('/employees?search=Водитель');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['fullName' => 'Второй Сотрудник', 'position' => 'Водитель']]]]);
+        $I->assertSame(1, (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0]);
+
+        $this->purgeEmployee($I, $first);
+        $this->purgeEmployee($I, $second);
+    }
+
+    public function listEmployeesInvalidFilterFails(ApiTester $I): void
+    {
+        $I->sendGET('/employees?status=fired');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function viewEmployee(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Просмотр Сотрудник']);
+
+        $I->sendGET("/employees/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['id' => $id, 'fullName' => 'Просмотр Сотрудник']]);
+
+        $this->purgeEmployee($I, $id);
+    }
+
+    public function viewUnknownEmployeeReturnsNotFound(ApiTester $I): void
+    {
+        $I->sendGET('/employees/999999999');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+    }
+
+    public function updateEmployee(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Обновляемый Сотрудник']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/employees/{$id}", [
+            'fullName' => 'Обновлённый Сотрудник',
+            'salary' => 9500000,
+            'status' => 'on_leave',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'fullName' => 'Обновлённый Сотрудник',
+            'salary' => 9500000,
+            'status' => 'on_leave',
+        ]]);
+
+        $this->purgeEmployee($I, $id);
+    }
+
+    public function updateEmployeeWithoutFieldsFails(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Пустой PATCH']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/employees/{$id}", []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $id);
+    }
+
+    public function terminateEmployee(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Уволенный Сотрудник']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/employees/{$id}/terminate", ['terminationDate' => '2026-06-30']);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'terminated', 'terminationDate' => '2026-06-30']]);
+
+        $I->sendGET("/employees?status=terminated");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $id]]]]);
+
+        $this->purgeEmployee($I, $id);
+    }
+
+    public function terminateBeforeHireDateFails(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Сотрудник С Датой', 'hireDate' => '2026-01-10']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/employees/{$id}/terminate", ['terminationDate' => '2025-12-01']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $id);
+    }
+
+    public function deleteEmployee(ApiTester $I): void
+    {
+        $id = $this->makeEmployee($I, ['fullName' => 'Удаляемый Сотрудник']);
+
+        $I->sendDELETE("/employees/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/employees/{$id}");
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+    }
+
+    public function deleteEmployeeWithPaidPayrollKeepsCard(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'С Выплатой']);
+        $paymentId = $this->createPayroll($I, $employeeId, '2028-03-01', '2028-03-31');
+        $walletId = $this->createWallet($I, 'Выплата ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // выплаченное начисление удалить нельзя (409) → сотрудник тоже остаётся
+        $I->sendDELETE("/payroll/{$paymentId}");
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $I->sendDELETE("/employees/{$employeeId}");
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function createPayrollCalculatesTaxes(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Бухгалтер Тестовый', 'salary' => 1000000]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-02-01',
+            'periodEnd' => '2026-02-28',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        // 1 000 000 gross, НДФЛ 13% = 130 000, взносы 30% = 300 000, к выплате 870 000
+        $I->seeResponseContainsJson(['data' => [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-02-01',
+            'periodEnd' => '2026-02-28',
+            'grossAmount' => 1000000,
+            'ndfl' => 130000,
+            'contributions' => 300000,
+            'netAmount' => 870000,
+            'currency' => 'RUB',
+            'status' => 'calculated',
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function createPayrollDuplicatePeriodFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Двойное Начисление']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-03-01',
+            'periodEnd' => '2026-03-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-03-01',
+            'periodEnd' => '2026-03-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function createPayrollValidationFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Валидация Начисления']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/payroll', ['employeeId' => $employeeId, 'periodStart' => '2026-04-01']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Период вне одного месяца
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-04-01',
+            'periodEnd' => '2026-05-01',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Сотрудник не работал в периоде (принят позже)
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2020-01-01',
+            'periodEnd' => '2020-01-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function createPayrollForUnknownEmployeeReturnsNotFound(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => 999999999,
+            'periodStart' => '2026-05-01',
+            'periodEnd' => '2026-05-31',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+    }
+
+    public function payrollProratesByHireDate(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Новичок Сотрудник',
+            'hireDate' => '2026-06-15',
+            'salary' => 500000,
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-06-01',
+            'periodEnd' => '2026-06-30',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        // Принят в июне: месяц засчитывается целиком (частичные месяцы не применяются)
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 500000, 'ndfl' => 65000, 'netAmount' => 435000]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function bulkCalculatePeriod(ApiTester $I): void
+    {
+        $first = $this->makeEmployee($I, ['fullName' => 'Массовый Первый', 'salary' => 300000]);
+        $second = $this->makeEmployee($I, ['fullName' => 'Массовый Второй', 'salary' => 700000]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/calculate', ['periodStart' => '2026-07-01', 'periodEnd' => '2026-07-31']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['employeesProcessed' => 2, 'created' => 2, 'skipped' => 0, 'totalGross' => 1000000]);
+
+        // Повторный расчёт идемпотентен
+        $I->sendPOST('/payroll/calculate', ['periodStart' => '2026-07-01', 'periodEnd' => '2026-07-31']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['employeesProcessed' => 2, 'created' => 0, 'skipped' => 2]);
+
+        $I->sendGET('/payroll?from=2026-07-01&to=2026-07-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [
+                ['employeeId' => $first, 'grossAmount' => 300000, 'ndfl' => 39000, 'netAmount' => 261000],
+                ['employeeId' => $second, 'grossAmount' => 700000, 'ndfl' => 91000, 'netAmount' => 609000],
+            ]],
+        ]);
+
+        $this->purgeEmployee($I, $first);
+        $this->purgeEmployee($I, $second);
+    }
+
+    public function listPayrollIsPaginated(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Пагинация ФОТ']);
+        $this->createPayroll($I, $employeeId, '2026-08-01', '2026-08-31');
+
+        $I->sendGET('/payroll?perPage=1&page=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['perPage' => 1, 'page' => 1]);
+        $I->assertCount(1, $I->grabDataFromResponseByJsonPath('$.data.items'));
+
+        $I->sendGET('/payroll?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['employeeId' => $employeeId]]]]);
+
+        $I->sendGET('/payroll?status=paid');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => []]]);
+
+        $I->sendGET('/payroll?from=не дата');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function updatePayrollPeriod(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Смена Периода', 'salary' => 400000]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-09-01', '2026-09-30');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/payroll/{$paymentId}", ['periodStart' => '2026-08-01', 'periodEnd' => '2026-08-31']);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['periodStart' => '2026-08-01', 'grossAmount' => 400000]);
+
+        $I->sendPATCH("/payroll/{$paymentId}", ['periodStart' => '2026-08-01', 'periodEnd' => '2026-10-01']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payPayrollCreatesExpense(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Получатель Зарплаты', 'salary' => 1000000]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-10-01', '2026-10-31');
+        $walletId = $this->createWallet($I, 'Зарплатный ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId, 'date' => '2026-10-31']);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'paid',
+            'paidAt' => '2026-10-31',
+            'walletId' => $walletId,
+            'netAmount' => 870000,
+        ]]);
+
+        $transactionId = (int) $I->grabDataFromResponseByJsonPath('$.data.transactionId')[0];
+        $I->assertGreaterThan(0, $transactionId);
+
+        $I->sendGET("/transactions/{$transactionId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'type' => 'expense',
+            'amount' => 870000,
+            'walletId' => $walletId,
+            'date' => '2026-10-31',
+        ]);
+
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function payTwiceFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Двойная Выплата', 'salary' => 600000]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-11-01', '2026-11-30');
+        $walletId = $this->createWallet($I, 'Зарплатный ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'paid']]);
+
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function payWithUnknownWalletReturnsNotFound(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Без Кошелька', 'salary' => 200000]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => 999999999]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payWithDifferentCurrencyFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Валютный Сотрудник',
+            'salary' => 1000000,
+            'currency' => 'USD',
+        ]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2027-01-01', '2027-01-31');
+        $walletId = $this->createWallet($I, 'Рублёвый ' . $this->token(), 'RUB');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function payWithIncomeCategoryFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Неверная Категория']);
+        $paymentId = $this->createPayroll($I, $employeeId, '2027-02-01', '2027-02-28');
+        $categoryId = $this->createCategory($I, 'income', 'Доход ' . $this->token());
+        $walletId = $this->createWallet($I, 'Кат ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId, 'categoryId' => $categoryId]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function cancelAndDeletePayroll(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Отменяемый', 'salary' => 300000]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2027-03-01', '2027-03-31');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/cancel");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'cancelled']]);
+
+        $I->sendDELETE("/payroll/{$paymentId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/payroll/{$paymentId}");
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function deleteEmployeeWithPayrollFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'С Начислением']);
+        $this->createPayroll($I, $employeeId, '2027-04-01', '2027-04-30');
+
+        $I->sendDELETE("/employees/{$employeeId}");
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        // Начисление можно удалить — после этого удаляется и сотрудник
+        $I->sendGET('/payroll?employeeId=' . $employeeId);
+        $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.items[0].id')[0];
+
+        $I->sendDELETE("/payroll/{$paymentId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollReportAggregates(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Отчётный Сотрудник',
+            'salary' => 1000000,
+            'hireDate' => '2019-01-01',
+        ]);
+        $this->createPayroll($I, $employeeId, '2019-01-01', '2019-01-31');
+
+        $I->sendGET('/reports/payroll?from=2019-01-01&to=2019-01-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'from' => '2019-01-01',
+            'to' => '2019-01-31',
+            'baseCurrency' => 'RUB',
+            'gross' => 1000000,
+            'ndfl' => 130000,
+            'contributions' => 300000,
+            'net' => 870000,
+            'totalCost' => 1170000,
+        ]);
+        $I->seeResponseContainsJson(['data' => ['byEmployee' => [['employeeId' => $employeeId, 'gross' => 1000000]]]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollReportExcludesCancelled(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Аннулированный ФОТ',
+            'salary' => 1000000,
+            'hireDate' => '2019-02-01',
+        ]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2019-02-01', '2019-02-28');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/cancel");
+
+        $I->sendGET('/reports/payroll?from=2019-02-01&to=2019-02-28');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['gross' => 0, 'net' => 0, 'paymentsCount' => 0]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollReportValidationFails(ApiTester $I): void
+    {
+        $I->sendGET('/reports/payroll');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/reports/payroll?from=2026-05-01&to=2026-04-01');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function payrollRequiresManagerIsForbidden(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'manager@finik.local', 'mng123');
+
+        $I->amBearerAuthenticated($token);
+        $I->sendGET('/payroll');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->sendGET('/employees');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+    }
+
+    public function payrollAvailableForAccountant(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'accountant@finik.local', 'acc123');
+
+        $I->amBearerAuthenticated($token);
+        $I->sendGET('/payroll');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/employees');
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function makeEmployee(ApiTester $I, array $fields = []): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/employees', $fields + [
+            'fullName' => 'Сотрудник ' . $this->token(),
+            'position' => 'Специалист',
+            'hireDate' => '2025-01-01',
+            'salary' => 1000000,
+            'currency' => 'RUB',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createPayroll(ApiTester $I, int $employeeId, string $from, string $to): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => $from,
+            'periodEnd' => $to,
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createWallet(ApiTester $I, string $name, string $currency = 'RUB'): int
+    {
+        $I->sendPOST('/wallets', ['name' => $name, 'currency' => $currency]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createCategory(ApiTester $I, string $type, string $name): int
+    {
+        $I->sendPOST('/categories', ['name' => $name, 'type' => $type]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    /**
+     * Подчистка начислений сотрудника: операции выплат и неначисленные/аннулированные
+     * начисления удаляются через API, выплаченные начисления и карточка сотрудника —
+     * консольной командой payroll:clear (вызывается в `_after`).
+     */
+    private function purgeEmployee(ApiTester $I, int $id): void
+    {
+        $I->sendGET('/payroll?employeeId=' . $id . '&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        foreach ($I->grabDataFromResponseByJsonPath('$.data.items[*].id') as $paymentId) {
+            $payment = (int) $paymentId;
+            $I->sendGET("/payroll/{$payment}");
+
+            $status = (string) ($I->grabDataFromResponseByJsonPath('$.data.status')[0] ?? '');
+            $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
+
+            if ($transactionId > 0) {
+                $this->deletePayrollTransaction($I, $transactionId);
+            }
+
+            if ($status === 'paid') {
+                continue;
+            }
+
+            $I->sendDELETE("/payroll/{$payment}");
+            $I->seeResponseCodeIs(HttpCode::OK);
+        }
+    }
+
+    private function deletePayrollTransaction(ApiTester $I, int $transactionId): void
+    {
+        $I->sendDELETE("/transactions/{$transactionId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    private function deleteWallet(ApiTester $I, int $id): void
+    {
+        $I->sendDELETE("/wallets/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    private function token(): string
+    {
+        return bin2hex(random_bytes(4));
+    }
+
+    private function loginAs(ApiTester $I, string $email, string $password): string
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => $password]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+    }
+}

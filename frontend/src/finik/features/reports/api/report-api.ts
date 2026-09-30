@@ -24,11 +24,13 @@ import {
   balanceSheetFromApi,
   cashFlowFromApi,
   incomeStatementFromApi,
+  payrollReportFromApi,
   type ArApKind,
   type ArApReport,
   type BalanceSheet,
   type CashFlow,
   type IncomeStatement,
+  type PayrollReport,
 } from '../../../entities/report';
 
 /** GET /reports/income-statement?from=&to= */
@@ -110,6 +112,21 @@ export function useArApQuery(kind: ArApKind, asOf: string, enabled = true) {
       const path = kind === 'receivable' ? '/reports/receivables' : '/reports/payables';
       const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>(path, { params: { asOf } });
       return arApFromApi(raw) as ArApReport;
+    },
+    enabled,
+  });
+}
+
+/** GET /reports/payroll?from=&to= */
+export function usePayrollReportQuery(from: string, to: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollReport(from, to),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollReportFromApi>[0]>(
+        '/reports/payroll',
+        { params: { from, to } },
+      );
+      return payrollReportFromApi(raw) as PayrollReport;
     },
     enabled,
   });
