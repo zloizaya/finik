@@ -27,6 +27,17 @@ use Codeception\Util\HttpCode;
 
 final readonly class ReportCest
 {
+    /**
+     * Отчёты агрегируют по всей БД, а сиды (`db:seed`) добавляют контрагентов со
+     * счетами. `_after` чистит справочник после каждого теста, но без `_before`
+     * первый тест прогоня видел бы сидовые данные — а порядок тестов случайный
+     * (`shuffle: true`), и суммы жёстко зашиты в проверках.
+     */
+    public function _before(ApiTester $I): void
+    {
+        exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
+    }
+
     public function _after(ApiTester $I): void
     {
         exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');

@@ -130,6 +130,37 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'user/index',
     probe: () => apiRequest('/users', probeOptions),
   },
+  'fixed-assets': {
+    key: 'fixed-assets',
+    routeName: 'fixed-asset/index',
+    probe: () => apiRequest('/fixed-assets?perPage=1', probeOptions),
+  },
+  employees: {
+    key: 'employees',
+    routeName: 'employee/index',
+    probe: () => apiRequest('/employees?perPage=1', probeOptions),
+  },
+  payroll: {
+    key: 'payroll',
+    routeName: 'payroll/index',
+    probe: () => apiRequest('/payroll?perPage=1', probeOptions),
+  },
+  products: {
+    key: 'products',
+    routeName: 'product/index',
+    probe: () => apiRequest('/products?perPage=1', probeOptions),
+  },
+  warehouses: {
+    key: 'warehouses',
+    routeName: 'warehouse/index',
+    probe: () => apiRequest('/warehouses?perPage=1', probeOptions),
+  },
+  stock: {
+    key: 'stock',
+    // the section is guarded by the movements list permission
+    routeName: 'stock/movement-index',
+    probe: () => apiRequest('/stock-movements?perPage=1', probeOptions),
+  },
   counterparties: {
     key: 'counterparties',
     routeName: 'counterparty/index',

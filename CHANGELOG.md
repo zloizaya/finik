@@ -6,6 +6,71 @@
 ## [Unreleased]
 
 ### Добавлено
+- Модуль `Inventory` — товары, склады и складские движения (этап K3). Номенклатура
+  (`products`: SKU уникален глобально, наименование, единица измерения, себестоимость
+  и цена продажи в копейках, ставка НДС, активность) и склады (`warehouses`:
+  наименование уникально, адрес). Движения (`stock_movements`: тип
+  `in|out|adjustment`, количество, входная цена, дата, связь с операцией); остаток не
+  хранится и считается из движений. Приход без входной цены берёт себестоимость
+  товара (при нулевой — `422`); расход и отрицательная инвентаризация сверяются с
+  остатком на дату операции, а правка и удаление движения проверяются по всем датам,
+  чтобы остаток нигде не ушёл в минус. Оценка запасов — скользящая средняя отдельно
+  по паре «товар + склад» (`GET /reports/inventory-valuation`, параметры `asOf` и
+  `warehouseId`). API: `GET/POST /products`, `GET/PATCH/DELETE /products/{id}`,
+  `GET/POST /warehouses`, `GET/PATCH/DELETE /warehouses/{id}`,
+  `GET/POST /stock-movements`, `GET/PATCH/DELETE /stock-movements/{id}`,
+  `GET /stock/balances`. Консоль: `inventory:clear` (тестовая очистка). Миграция
+  `0_default_create_inventory`. Права: `product/*`, `warehouse/*`, `stock/*` —
+  admin и manager.
+- Тесты `tests/Unit/Inventory/InventoryValuationCalculatorTest.php` (11) и
+  `tests/Api/InventoryCest.php` (55): CRUD товаров и складов, дубли SKU и наименований,
+  нормализация пробелов, приём/расход/инвентаризация, нехватка остатка (в т.ч. при
+  списании задним числом), правка и удаление движения с проверкой остатка по всем
+  датам, оценка скользящей средней, пагинация и фильтры, RBAC.
+- Модуль `Payroll` — сотрудники и ФОТ (этап K2). Сущности `Employee`
+  (`employees`: ФИО, должность, дата приёма, дата увольнения, оклад в копейках,
+  валюта, день выплаты, статус `active|on_leave|terminated`) и `PayrollPayment`
+  (`payroll_payments`: период начисления, `gross_amount`/`ndfl`/`contributions`/
+  `net_amount` в копейках, валюта, статус `calculated|paid|cancelled`, `paid_at`,
+  FK на кошельк/операцию, уникальность `(employee_id, period_start, period_end)`).
+  Расчёт: период начисления должен лежать в пределах одного календарного месяца,
+  месяцы считаются по периоду работы (частичные месяцы не применяются), НДФЛ 13 % и
+  взносы работодателя 30 % округляются half-up, `net = gross − ndfl`. Выплата
+  (`POST /payroll/{id}/pay`) создаёт расходную операцию на `net_amount` (валюта
+  кошелька должна совпадать с валютой начисления) и переводит начисление в `paid`.
+  Массовый расчёт `POST /payroll/calculate` идемпотентен. API: `GET/POST /employees`,
+  `GET/PATCH/DELETE /employees/{id}`, `POST /employees/{id}/terminate`,
+  `GET/POST /payroll`, `GET/PATCH/DELETE /payroll/{id}`,
+  `POST /payroll/{id}/pay`, `POST /payroll/{id}/cancel`, `POST /payroll/calculate`,
+  отчёт `GET /reports/payroll` (пересечение периодов, `cancelled` исключены,
+  пересчёт в базовую валюту по курсу на `period_end`, `warnings` при отсутствии
+  курса). Консоль: `payroll:clear` (тестовая очистка). Миграции
+  `0_default_create_employees`, `0_default_create_payroll_payments`.
+  Права: `employee/*` и `payroll/*` — admin и accountant.
+- Тесты `tests/Unit/Payroll/PayrollCalculatorTest.php` (6) и
+  `tests/Api/PayrollCest.php` (33): CRUD сотрудников, увольнение, расчёт налогов,
+  дубли периодов, массовый расчёт и его идемпотентность, выплата с созданием
+  операции, валютные ограничения, аннулирование, ограничения удаления, отчёт по ФОТ,
+  RBAC (manager — 403, accountant — 200).
+- Модуль `FixedAsset` — основные средства и амортизация (этап K1). Карточки ОС
+  (`fixed_assets`: наименование, инвентарный номер, дата постановки, первоначальная
+  и остаточная стоимость в копейках, срок полезного использования, метод
+  `linear|reducing_balance`, статус `active|disposed`, привязка к кошельку и
+  категории) и проводки амортизации помесячно (`asset_depreciation_entries`,
+  уникальность `(asset_id, period_start)` — защита от повторного начисления).
+  Начисление по календарным месяцам от месяца постановки, сумма месяца
+  ограничена остаточной стоимостью; операция идемпотентна. API:
+  `GET/POST /fixed-assets`, `GET/PATCH/DELETE /fixed-assets/{id}`,
+  `POST /fixed-assets/{id}/restore`, `POST /fixed-assets/{id}/dispose`,
+  `POST /fixed-assets/{id}/depreciate`, `POST /fixed-assets/depreciate`,
+  `GET /fixed-assets/{id}/depreciation`. Консоль: `asset:depreciate [--as-of=]`
+  (cron), `asset:clear` (тестовая очистка). ОС включены в активы балансового отчёта
+  по балансовой стоимости на дату отчёта + блок `fixedAssets` в ответе.
+  Миграция `0_default_create_fixed_assets`. Права: `fixed-asset/*` — admin,
+  accountant и manager.
+- Тесты `tests/Api/FixedAssetCest.php` (27): CRUD, пагинация и фильтры, списание,
+  оба метода амортизации, ограничение остаточной стоимостью, идемпотентность,
+  консольная команда, ОС в балансовом отчёте, RBAC (401 без токена).
 - Модуль `Categorization` — правила автокатегоризации импортируемых банковских
   операций. Условия по полям `description` (синоним `purpose`) и `counterpartyInn`
   с операторами `contains`, `equals`, `startsWith`, `regex`; сравнение
@@ -40,6 +105,10 @@
   внутренние ошибки освобождают ключ. Срок жизни ключа — 24 часа, очистка —
   `idempotency:purge`. Миграция `0_default_create_idempotency_keys`.
 - Файлы open-source-ready: `SECURITY.md`, `CHANGELOG.md`.
+- Тест `ReportCest` больше не зависит от порядка запуска: добавлен `_before` с
+  очисткой справочника контрагентов. Раньше при одиночном прогоне сьюта (порядок
+  тестов случаен из-за `shuffle: true`) первый тест видел сидовые счета и
+  проверки с жёстко зашитыми суммами падали.
 - Тесты бюджета больше не зависят от id категорий из сидов: категории
   создаются и подчищаются через API (`tests/Api/BudgetCest.php`).
 - Функциональный тест главной страницы актуализирован под имя приложения

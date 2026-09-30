@@ -64,7 +64,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice'],
+            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll'],
             'routes' => [
                 'counterparty/index',
                 'counterparty/view',
@@ -88,7 +88,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'fixed-asset', 'product', 'warehouse', 'stock'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

@@ -1,0 +1,184 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+import { asKopecks, type Kopecks } from '../shared/lib/money';
+
+export type EmployeeStatus = 'active' | 'on_leave' | 'terminated';
+export type PayrollPaymentStatus = 'calculated' | 'paid' | 'cancelled';
+
+export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = {
+  active: 'Работает',
+  on_leave: 'В отпуске',
+  terminated: 'Уволен',
+};
+
+export const PAYROLL_STATUS_LABEL: Record<PayrollPaymentStatus, string> = {
+  calculated: 'Начислено',
+  paid: 'Выплачено',
+  cancelled: 'Аннулировано',
+};
+
+/** Employee entity (GET /employees). */
+export interface Employee {
+  id: number;
+  fullName: string;
+  position: string;
+  /** Y-m-d */
+  hireDate: string;
+  /** Y-m-d, null — работает */
+  terminationDate: string | null;
+  salary: Kopecks;
+  currency: string;
+  paymentDay: number;
+  status: EmployeeStatus;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+interface RawEmployee {
+  id: number;
+  fullName: string;
+  position: string;
+  hireDate: string;
+  terminationDate: string | null;
+  salary: number;
+  currency: string;
+  paymentDay: number;
+  status: string;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export function employeeFromApi(raw: RawEmployee): Employee {
+  return {
+    ...raw,
+    salary: asKopecks(raw.salary),
+    status: raw.status as EmployeeStatus,
+  };
+}
+
+export interface EmployeeFilters {
+  search?: string;
+  status?: EmployeeStatus | null;
+}
+
+/** Тело POST /employees. Оклад — в копейках. */
+export interface CreateEmployeePayload {
+  fullName: string;
+  position: string;
+  /** Y-m-d */
+  hireDate: string;
+  salary: number;
+  currency?: string;
+  paymentDay?: number;
+  status?: 'active' | 'on_leave';
+}
+
+/** PayrollPayment entity (GET /payroll). */
+export interface PayrollPayment {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  /** Y-m-d */
+  periodStart: string;
+  /** Y-m-d */
+  periodEnd: string;
+  grossAmount: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  netAmount: Kopecks;
+  currency: string;
+  status: PayrollPaymentStatus;
+  /** Y-m-d, null — не выплачено */
+  paidAt: string | null;
+  walletId: number | null;
+  walletName: string | null;
+  transactionId: number | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+interface RawPayrollPayment {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  periodStart: string;
+  periodEnd: string;
+  grossAmount: number;
+  ndfl: number;
+  contributions: number;
+  netAmount: number;
+  currency: string;
+  status: string;
+  paidAt: string | null;
+  walletId: number | null;
+  walletName: string | null;
+  transactionId: number | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
+  return {
+    ...raw,
+    grossAmount: asKopecks(raw.grossAmount),
+    ndfl: asKopecks(raw.ndfl),
+    contributions: asKopecks(raw.contributions),
+    netAmount: asKopecks(raw.netAmount),
+    status: raw.status as PayrollPaymentStatus,
+  };
+}
+
+export interface PayrollFilters {
+  employeeId?: number | null;
+  status?: PayrollPaymentStatus | null;
+  /** Y-m-d */
+  from?: string | null;
+  to?: string | null;
+}
+
+/** Тело POST /payroll. Суммы — в копейках. */
+export interface CreatePayrollPayload {
+  employeeId: number;
+  /** Y-m-d */
+  periodStart: string;
+  /** Y-m-d */
+  periodEnd: string;
+}
+
+/** Ответ POST /payroll/calculate. */
+export interface PayrollRunResult {
+  created: number;
+  skipped: number;
+  failed: number;
+  gross: Kopecks;
+  net: Kopecks;
+  errors: string[];
+}
+
+/** Раздел отчёта по ФОТ (GET /reports/payroll → byEmployee). */
+export interface PayrollReportRow {
+  employeeId: number;
+  employeeName: string;
+  gross: number;
+  ndfl: number;
+  contributions: number;
+  net: number;
+  payments: number;
+}

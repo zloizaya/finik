@@ -25,6 +25,9 @@ namespace App\Module\Report\Application\Service;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceStatus;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
@@ -54,6 +57,9 @@ final class ReportService implements ReportServiceInterface
         private readonly CurrencyServiceInterface $currencyService,
         private readonly SettingsServiceInterface $settingsService,
         private readonly VatInvoiceRepositoryInterface $vatInvoiceRepository,
+        private readonly FixedAssetRepositoryInterface $fixedAssetRepository,
+        private readonly DepreciationEntryRepositoryInterface $depreciationEntryRepository,
+        private readonly PayrollPaymentRepositoryInterface $payrollPaymentRepository,
     ) {
     }
 
@@ -207,6 +213,36 @@ final class ReportService implements ReportServiceInterface
             ];
         }
 
+        $fixedAssetData = [];
+        $fixedAssetBookValue = 0;
+        $accumulatedByAsset = $this->depreciationEntryRepository->sumByAssets(null, $asOf);
+
+        foreach ($this->fixedAssetRepository->findAll() as $asset) {
+            $id = $asset->getId() ?? 0;
+            // Накопленная амортизация берётся из проводок на дату отчёта: текущее
+            // значение карточки для исторического `asOf` не подходит.
+            $accumulated = $accumulatedByAsset[$id]['amount'] ?? 0;
+            $bookValue = $asset->getBookValueAsOf($asOf, $accumulated);
+
+            $fixedAssetBookValue += $bookValue;
+            $fixedAssetData[] = [
+                'id' => $id,
+                'name' => $asset->getName(),
+                'inventoryNumber' => $asset->getInventoryNumber(),
+                'acquiredAt' => $asset->getAcquiredAt()->format('Y-m-d'),
+                'status' => $asset->getStatus(),
+                'initialCost' => $asset->getInitialCost(),
+                'residualValue' => $asset->getResidualValue(),
+                'accumulatedDepreciation' => $accumulated,
+                'bookValue' => $bookValue,
+            ];
+        }
+
+        // ОС учитываются в базовой валюте: валюты у карточки нет (учёт ведётся
+        // в валюте баланса), поэтому ни конвертации, ни влияния на курсовую
+        // разницу — историческая стоимость совпадает с текущей.
+        $assets += $fixedAssetBookValue;
+
         ksort($assetsByCurrency);
         $byCurrency = [];
         foreach ($assetsByCurrency as $currency => $amount) {
@@ -225,6 +261,7 @@ final class ReportService implements ReportServiceInterface
             // бессмысленно — вернём null и предупреждение в `warnings`.
             'exchangeDifference' => $warnings->isEmpty() ? $assets - $historicalCost : null,
             'wallets' => $walletData,
+            'fixedAssets' => $fixedAssetData,
             'warnings' => $warnings->toArray(),
         ];
     }
@@ -700,6 +737,95 @@ final class ReportService implements ReportServiceInterface
         $rateCache[$key] = null;
 
         return null;
+    }
+
+    /**
+     * Отчёт по ФОТ за период: начислено (gross), НДФЛ, страховые взносы, к выплате (net).
+     *
+     * В расчёт попадают начисления, период которых пересекается с [from, to] (статус
+     * cancelled исключается). Суммы приводятся к базовой валюте по курсу на дату
+     * окончания периода начисления; при отсутствии курса сумма не входит в итог,
+     * а пропуск попадает в `warnings`.
+     */
+    public function payrollReport(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+    ): array {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        /** @var array<string, array{rate: int, inverted: bool}|null> $rateCache */
+        $rateCache = [];
+        $warnings = new ReportWarningCollector();
+
+        $gross = 0;
+        $ndfl = 0;
+        $contributions = 0;
+        $net = 0;
+        $paid = 0;
+        $calculated = 0;
+        $byEmployee = [];
+
+        foreach ($this->payrollPaymentRepository->findOverlapping($from, $to) as $payment) {
+            if ($payment->isCancelled()) {
+                continue;
+            }
+
+            $employee = $payment->getEmployee();
+            $employeeId = (int) $employee->getId();
+            $currency = $payment->getCurrency();
+            $date = $payment->getPeriodEnd();
+
+            $grossBase = $this->toBase($payment->getGrossAmount(), $currency, $baseCurrency, $date, $rateCache, $warnings);
+            $ndflBase = $this->toBase($payment->getNdfl(), $currency, $baseCurrency, $date, $rateCache, $warnings, 0);
+            $contributionsBase = $this->toBase($payment->getContributions(), $currency, $baseCurrency, $date, $rateCache, $warnings, 0);
+            $netBase = $this->toBase($payment->getNetAmount(), $currency, $baseCurrency, $date, $rateCache, $warnings, 0);
+
+            $gross += $grossBase;
+            $ndfl += $ndflBase;
+            $contributions += $contributionsBase;
+            $net += $netBase;
+            $payment->isPaid() ? $paid++ : $calculated++;
+
+            if (!isset($byEmployee[$employeeId])) {
+                $byEmployee[$employeeId] = [
+                    'employeeId' => $employeeId,
+                    'employeeName' => $employee->getFullName(),
+                    'position' => $employee->getPosition(),
+                    'gross' => 0,
+                    'ndfl' => 0,
+                    'contributions' => 0,
+                    'net' => 0,
+                    'payments' => 0,
+                ];
+            }
+
+            $byEmployee[$employeeId]['gross'] += $grossBase;
+            $byEmployee[$employeeId]['ndfl'] += $ndflBase;
+            $byEmployee[$employeeId]['contributions'] += $contributionsBase;
+            $byEmployee[$employeeId]['net'] += $netBase;
+            $byEmployee[$employeeId]['payments']++;
+        }
+
+        uasort(
+            $byEmployee,
+            static fn (array $a, array $b): int => $b['gross'] <=> $a['gross'] ?: $a['employeeName'] <=> $b['employeeName'],
+        );
+
+        return [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+            'baseCurrency' => $baseCurrency,
+            'paymentsCount' => $paid + $calculated,
+            'paidCount' => $paid,
+            'calculatedCount' => $calculated,
+            'gross' => $gross,
+            'ndfl' => $ndfl,
+            'contributions' => $contributions,
+            'net' => $net,
+            'totalCost' => $net + $contributions,
+            'byEmployee' => array_values($byEmployee),
+            'warnings' => $warnings->toArray(),
+        ];
     }
 
     /**

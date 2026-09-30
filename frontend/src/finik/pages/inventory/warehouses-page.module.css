@@ -1,0 +1,20 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.synced {
+  white-space: nowrap;
+  color: var(--g-color-text-secondary);
+}

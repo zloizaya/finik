@@ -1,0 +1,185 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useForm } from 'react-hook-form';
+import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
+import { z } from 'zod';
+import { Checkbox, Dialog, TextInput } from '@gravity-ui/uikit';
+import { ApiError } from '../../../shared/api/http-client';
+import { applyServerErrors } from '../../../shared/lib/form';
+import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
+import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
+import { useCreateProductMutation, useUpdateProductMutation } from '../api/inventory-api';
+import type { CreateProductPayload, Product } from '../../../entities/inventory';
+import styles from './product-form-modal.module.css';
+
+const schema = z.object({
+  sku: z.string().trim().min(1, 'Введите артикул').max(64, 'Не больше 64 символов'),
+  name: z.string().trim().min(1, 'Введите наименование').max(255, 'Не больше 255 символов'),
+  unit: z.string().trim().max(32, 'Не больше 32 символов'),
+  costPrice: z.string(),
+  salePrice: z.string(),
+  vatRate: z.string(),
+  isActive: z.boolean(),
+});
+
+type ProductFormValues = z.infer<typeof schema>;
+
+export interface ProductFormModalProps {
+  open: boolean;
+  product?: Product | null;
+  onClose: () => void;
+}
+
+/** Create/edit product dialog: POST /products, PATCH /products/{id}. */
+export function ProductFormModal({ open, product, onClose }: ProductFormModalProps) {
+  const isEdit = product !== undefined && product !== null;
+  const createMutation = useCreateProductMutation();
+  const updateMutation = useUpdateProductMutation();
+
+  const form = useForm<ProductFormValues>({
+    resolver: standardSchemaResolver(schema),
+    defaultValues: {
+      sku: product?.sku ?? '',
+      name: product?.name ?? '',
+      unit: product?.unit ?? 'шт',
+      costPrice: product ? kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',') : '',
+      salePrice: product ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',') : '',
+      vatRate:
+        product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
+      isActive: product?.isActive ?? true,
+    },
+  });
+
+  const submit = form.handleSubmit(async (values) => {
+    const payload = {
+      sku: values.sku,
+      name: values.name,
+      unit: values.unit === '' ? 'шт' : values.unit,
+      costPrice: parseRublesInput(values.costPrice) ?? 0,
+      salePrice: parseRublesInput(values.salePrice) ?? 0,
+      vatRate: values.vatRate.trim() === '' ? null : Number(values.vatRate.replace(',', '.')),
+      isActive: values.isActive,
+    };
+
+    try {
+      if (isEdit && product) {
+        await updateMutation.mutateAsync({ id: product.id, payload });
+        notifySuccess('Товар сохранён', values.name);
+      } else {
+        await createMutation.mutateAsync(payload as unknown as CreateProductPayload);
+        notifySuccess('Товар создан', values.name);
+      }
+      onClose();
+    } catch (error) {
+      if (error instanceof ApiError && error.isValidationError) {
+        applyServerErrors(error, form.setError);
+        return;
+      }
+      notifyError(
+        isEdit ? 'Не удалось сохранить товар' : 'Не удалось создать товар',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  });
+
+  const fieldProps = (field: 'sku' | 'name' | 'unit' | 'vatRate') => ({
+    value: form.watch(field),
+    onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
+    validationState: form.formState.errors[field] ? ('invalid' as const) : undefined,
+    errorMessage: form.formState.errors[field]?.message,
+  });
+
+  const moneyField = (field: 'costPrice' | 'salePrice') => (
+    <div className={styles.field}>
+      <span className={styles.label}>{field === 'costPrice' ? 'Себестоимость' : 'Цена продажи'}</span>
+      <MoneyInput
+        value={form.watch(field)}
+        onUpdate={(value) => form.setValue(field, value, { shouldValidate: true })}
+        errorMessage={moneyErrorOrNull(form.watch(field)) ?? undefined}
+        qa={field === 'costPrice' ? 'product-cost-price-input' : 'product-sale-price-input'}
+      />
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onClose={onClose} qa="product-form-dialog" size="l">
+      <Dialog.Header
+        caption={
+          isEdit && product
+            ? `Товар ${product.sku} · ${product.name}`
+            : 'Новый товар'
+        }
+      />
+      <Dialog.Body>
+        <form onSubmit={submit} noValidate aria-label="Форма товара">
+          <div className={styles.stack}>
+            <div className={styles.grid}>
+              <TextInput
+                label="Артикул"
+                placeholder="SKU-001"
+                {...fieldProps('sku')}
+                qa="product-sku-input"
+              />
+              <TextInput
+                label="Единица измерения"
+                placeholder="шт"
+                {...fieldProps('unit')}
+                qa="product-unit-input"
+              />
+            </div>
+            <TextInput
+              label="Наименование"
+              placeholder="Бумага А4 80 г/м²"
+              {...fieldProps('name')}
+              qa="product-name-input"
+            />
+            <div className={styles.grid}>
+              {moneyField('costPrice')}
+              {moneyField('salePrice')}
+              <TextInput
+                label="Ставка НДС, %"
+                placeholder="22"
+                {...fieldProps('vatRate')}
+                qa="product-vat-rate-input"
+              />
+            </div>
+            <Checkbox
+              checked={form.watch('isActive')}
+              onUpdate={(checked) => form.setValue('isActive', checked)}
+              qa="product-is-active-checkbox"
+            >
+              Товар активен
+            </Checkbox>
+          </div>
+        </form>
+      </Dialog.Body>
+      <Dialog.Footer
+        onClickButtonCancel={onClose}
+        onClickButtonApply={() => void submit()}
+        textButtonCancel="Отмена"
+        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
+        loading={form.formState.isSubmitting}
+        propsButtonApply={{ view: 'action', qa: 'product-submit' }}
+      />
+    </Dialog>
+  );
+}

@@ -40,7 +40,13 @@ export type SectionKey =
   | 'users'
   | 'counterparties'
   | 'contracts'
-  | 'invoices';
+  | 'invoices'
+  | 'fixed-assets'
+  | 'employees'
+  | 'payroll'
+  | 'products'
+  | 'warehouses'
+  | 'stock';
 
 export type Grants = Record<SectionKey, boolean | undefined>;
 
@@ -75,6 +81,12 @@ const emptyGrants: Grants = {
   counterparties: undefined,
   contracts: undefined,
   invoices: undefined,
+  'fixed-assets': undefined,
+  employees: undefined,
+  payroll: undefined,
+  products: undefined,
+  warehouses: undefined,
+  stock: undefined,
 };
 
 export function readStoredToken(): string | null {

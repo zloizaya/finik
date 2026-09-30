@@ -20,6 +20,9 @@ import type { TransactionFilters } from '@/finik/entities/transaction-filters';
 import type { RecurringRuleFilters } from '@/finik/entities/recurring';
 import type { AuditFilters } from '@/finik/entities/audit';
 import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
+import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
+import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
+import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
 
 /** Параметры постраничной выдачи списочных эндпоинтов (E1). */
 export interface PageParams {
@@ -83,6 +86,42 @@ export const qk = {
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
+
+  fixedAssets: ['fixed-assets'] as const,
+  fixedAssetList: (filters: FixedAssetFilters & { page?: number; perPage?: number }) =>
+    ['fixed-assets', filters] as const,
+  fixedAsset: (id: number) => ['fixed-asset', id] as const,
+  fixedAssetDepreciation: (id: number) => ['fixed-asset', id, 'depreciation'] as const,
+
+  employees: ['employees'] as const,
+  employeeList: (filters: EmployeeFilters & { page?: number; perPage?: number }) =>
+    ['employees', filters] as const,
+  employee: (id: number) => ['employee', id] as const,
+
+  payroll: ['payroll'] as const,
+  payrollList: (filters: PayrollFilters & { page?: number; perPage?: number }) =>
+    ['payroll', filters] as const,
+  payrollPayment: (id: number) => ['payroll-payment', id] as const,
+  payrollReport: (from: string, to: string) => ['report', 'payroll', from, to] as const,
+
+  products: ['products'] as const,
+  productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>
+    ['products', filters] as const,
+  product: (id: number) => ['product', id] as const,
+
+  warehouses: ['warehouses'] as const,
+  warehouseList: (filters: WarehouseFilters & { page?: number; perPage?: number }) =>
+    ['warehouses', filters] as const,
+  warehouse: (id: number) => ['warehouse', id] as const,
+
+  stockMovements: ['stock-movements'] as const,
+  stockMovementList: (filters: StockMovementFilters & { page?: number; perPage?: number }) =>
+    ['stock-movements', filters] as const,
+  stockMovement: (id: number) => ['stock-movement', id] as const,
+  stockBalances: (warehouseId: number | null, asOf: string | null) =>
+    ['stock-balances', warehouseId ?? 0, asOf ?? ''] as const,
+  inventoryValuation: (warehouseId: number | null, asOf: string | null) =>
+    ['inventory-valuation', warehouseId ?? 0, asOf ?? ''] as const,
 
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,

@@ -36,6 +36,13 @@ use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
+use App\Module\FixedAsset\Api\Controller\FixedAssetController;
+use App\Module\Inventory\Api\Controller\InventoryReportController;
+use App\Module\Inventory\Api\Controller\ProductController;
+use App\Module\Inventory\Api\Controller\StockController;
+use App\Module\Inventory\Api\Controller\WarehouseController;
+use App\Module\Payroll\Api\Controller\EmployeeController;
+use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -263,6 +270,9 @@ return [
     Route::get('/reports/vat')
         ->action([ReportController::class, 'vat'])
         ->name('report/vat'),
+    Route::get('/reports/payroll')
+        ->action([ReportController::class, 'payroll'])
+        ->name('report/payroll'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])
@@ -599,6 +609,135 @@ return [
     Route::get('/jobs/{id}')
         ->action([JobController::class, 'view'])
         ->name('job/view'),
+
+    Route::post('/fixed-assets/depreciate')
+        ->action([FixedAssetController::class, 'depreciateAll'])
+        ->name('fixed-asset/depreciate-all'),
+    Route::get('/fixed-assets')
+        ->action([FixedAssetController::class, 'index'])
+        ->name('fixed-asset/index'),
+    Route::post('/fixed-assets')
+        ->action([FixedAssetController::class, 'create'])
+        ->name('fixed-asset/create'),
+    Route::get('/fixed-assets/{id}')
+        ->action([FixedAssetController::class, 'view'])
+        ->name('fixed-asset/view'),
+    Route::patch('/fixed-assets/{id}')
+        ->action([FixedAssetController::class, 'update'])
+        ->name('fixed-asset/update'),
+    Route::delete('/fixed-assets/{id}')
+        ->action([FixedAssetController::class, 'delete'])
+        ->name('fixed-asset/delete'),
+    Route::methods(['POST'], '/fixed-assets/{id}/restore')
+        ->action([FixedAssetController::class, 'restore'])
+        ->name('fixed-asset/restore'),
+    Route::post('/fixed-assets/{id}/dispose')
+        ->action([FixedAssetController::class, 'dispose'])
+        ->name('fixed-asset/dispose'),
+    Route::post('/fixed-assets/{id}/depreciate')
+        ->action([FixedAssetController::class, 'depreciate'])
+        ->name('fixed-asset/depreciate'),
+    Route::get('/fixed-assets/{id}/depreciation')
+        ->action([FixedAssetController::class, 'depreciation'])
+        ->name('fixed-asset/depreciation'),
+
+    Route::get('/employees')
+        ->action([EmployeeController::class, 'index'])
+        ->name('employee/index'),
+    Route::post('/employees')
+        ->action([EmployeeController::class, 'create'])
+        ->name('employee/create'),
+    Route::get('/employees/{id}')
+        ->action([EmployeeController::class, 'view'])
+        ->name('employee/view'),
+    Route::patch('/employees/{id}')
+        ->action([EmployeeController::class, 'update'])
+        ->name('employee/update'),
+    Route::delete('/employees/{id}')
+        ->action([EmployeeController::class, 'delete'])
+        ->name('employee/delete'),
+    Route::post('/employees/{id}/terminate')
+        ->action([EmployeeController::class, 'terminate'])
+        ->name('employee/terminate'),
+
+    Route::post('/payroll/calculate')
+        ->action([PayrollController::class, 'calculate'])
+        ->name('payroll/calculate'),
+    Route::get('/payroll')
+        ->action([PayrollController::class, 'index'])
+        ->name('payroll/index'),
+    Route::post('/payroll')
+        ->action([PayrollController::class, 'create'])
+        ->name('payroll/create'),
+    Route::get('/payroll/{id}')
+        ->action([PayrollController::class, 'view'])
+        ->name('payroll/view'),
+    Route::patch('/payroll/{id}')
+        ->action([PayrollController::class, 'update'])
+        ->name('payroll/update'),
+    Route::delete('/payroll/{id}')
+        ->action([PayrollController::class, 'delete'])
+        ->name('payroll/delete'),
+    Route::post('/payroll/{id}/pay')
+        ->action([PayrollController::class, 'pay'])
+        ->name('payroll/pay'),
+    Route::post('/payroll/{id}/cancel')
+        ->action([PayrollController::class, 'cancel'])
+        ->name('payroll/cancel'),
+
+    Route::get('/products')
+        ->action([ProductController::class, 'index'])
+        ->name('product/index'),
+    Route::post('/products')
+        ->action([ProductController::class, 'create'])
+        ->name('product/create'),
+    Route::get('/products/{id}')
+        ->action([ProductController::class, 'view'])
+        ->name('product/view'),
+    Route::patch('/products/{id}')
+        ->action([ProductController::class, 'update'])
+        ->name('product/update'),
+    Route::delete('/products/{id}')
+        ->action([ProductController::class, 'delete'])
+        ->name('product/delete'),
+
+    Route::get('/warehouses')
+        ->action([WarehouseController::class, 'index'])
+        ->name('warehouse/index'),
+    Route::post('/warehouses')
+        ->action([WarehouseController::class, 'create'])
+        ->name('warehouse/create'),
+    Route::get('/warehouses/{id}')
+        ->action([WarehouseController::class, 'view'])
+        ->name('warehouse/view'),
+    Route::patch('/warehouses/{id}')
+        ->action([WarehouseController::class, 'update'])
+        ->name('warehouse/update'),
+    Route::delete('/warehouses/{id}')
+        ->action([WarehouseController::class, 'delete'])
+        ->name('warehouse/delete'),
+
+    Route::get('/stock-movements')
+        ->action([StockController::class, 'index'])
+        ->name('stock/movement-index'),
+    Route::post('/stock-movements')
+        ->action([StockController::class, 'create'])
+        ->name('stock/movement-create'),
+    Route::get('/stock-movements/{id}')
+        ->action([StockController::class, 'view'])
+        ->name('stock/movement-view'),
+    Route::patch('/stock-movements/{id}')
+        ->action([StockController::class, 'update'])
+        ->name('stock/movement-update'),
+    Route::delete('/stock-movements/{id}')
+        ->action([StockController::class, 'delete'])
+        ->name('stock/movement-delete'),
+    Route::get('/stock/balances')
+        ->action([StockController::class, 'balances'])
+        ->name('stock/balances'),
+    Route::get('/reports/inventory-valuation')
+        ->action([InventoryReportController::class, 'valuation'])
+        ->name('stock/inventory-valuation'),
 
     Group::create(
         '/swagger',

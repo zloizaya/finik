@@ -280,6 +280,43 @@ final readonly class ReportController
         return $this->responseFactory->success($report);
     }
 
+    #[OA\Get(
+        path: '/reports/payroll',
+        summary: 'Отчёт по ФОТ: начисления, НДФЛ, страховые взносы, суммы к выплате',
+        description: 'Учитываются начисления, период которых пересекается с [from, to] (статус cancelled исключается). '
+            . 'Суммы пересчитываются в базовую валюту по курсу на дату окончания периода начисления.',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итоги по ФОТ и разбивка по сотрудникам. Непересчитанные суммы исключены и перечислены в warnings'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function payroll(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $validated = $this->validatePeriod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
+        $report = $this->reportService->payrollReport(
+            $this->parseDate((string) $data['from']),
+            $this->parseDate((string) $data['to']),
+            $this->baseCurrency($data),
+        );
+
+        return $this->responseFactory->success($report);
+    }
+
     /** @return DateTimeImmutable|ResponseInterface */
     private function requireAsOf(ServerRequestInterface $request): DateTimeImmutable|ResponseInterface
     {
