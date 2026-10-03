@@ -288,7 +288,7 @@ final readonly class ContractCest
             'counterpartyId' => $counterpartyId,
             'signedAt' => '2026-01-10',
             'validFrom' => '2026-01-10',
-            'validTo' => '2026-09-30',
+            'validTo' => (new \DateTimeImmutable('today'))->modify('+15 days')->format('Y-m-d'),
             'subject' => 'Истекающий',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
