@@ -45,9 +45,10 @@ final readonly class VatService implements VatServiceInterface
         }
 
         if ($included) {
-            $vat = $this->halfUp($amount * $rate, self::MINOR_UNITS + $rate);
+            $net = (int) round($amount * 100.0 / (100.0 + $rate));
+            $vat = $amount - $net;
 
-            return new VatBreakdown($amount - $vat, $vat, $amount);
+            return new VatBreakdown($net, $vat, $amount);
         }
 
         $vat = $this->calculateVat($amount, $rate);

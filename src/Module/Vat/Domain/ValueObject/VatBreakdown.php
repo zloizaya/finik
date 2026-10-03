@@ -29,9 +29,9 @@ namespace App\Module\Vat\Domain\ValueObject;
 final readonly class VatBreakdown
 {
     public function __construct(
-        private int $net,
-        private int $vat,
-        private int $gross,
+        public readonly int $net,
+        public readonly int $vat,
+        public readonly int $gross,
     ) {}
 
     /** Сумма без НДС. */
