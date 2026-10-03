@@ -372,4 +372,13 @@ return [
 
         return new BankProviderRegistry(...$providers);
     },
+
+    // Tax
+    App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxProfileRepository::class,
+    App\Module\Tax\Application\Service\TaxServiceInterface::class => App\Module\Tax\Application\Service\TaxService::class,
+
+    // Approval
+    App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface::class => App\Module\Approval\Infrastructure\Repository\CycleApprovalRequestRepository::class,
+    App\Module\Approval\Domain\Repository\ApprovalRuleRepositoryInterface::class => App\Module\Approval\Infrastructure\Repository\CycleApprovalRuleRepository::class,
+    App\Module\Approval\Application\Service\ApprovalServiceInterface::class => App\Module\Approval\Application\Service\ApprovalService::class,
 ];

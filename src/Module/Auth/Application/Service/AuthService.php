@@ -65,7 +65,12 @@ final class AuthService implements AuthServiceInterface
         $userId = $user->getId();
         $token = bin2hex(random_bytes(32));
 
-        $this->apiTokenRepository->save(new ApiToken($token, $userId));
+        $expiresAt = null;
+        $ttl = (int) (getenv('API_TOKEN_TTL_DAYS') ?: 30);
+        if ($ttl > 0) {
+            $expiresAt = new \DateTimeImmutable('+' . $ttl . ' days');
+        }
+        $this->apiTokenRepository->save(new ApiToken($token, $userId, $expiresAt));
 
         return $token;
     }

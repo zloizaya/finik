@@ -45,4 +45,36 @@ final readonly class Money
     {
         return new self(-1 * $this->kopecks);
     }
+
+    public static function fromRubles(float|int $rubles): self
+    {
+        $kopecks = (int) round(((float) $rubles) * 100);
+        return new self($kopecks);
+    }
+
+    public function add(self $other): self
+    {
+        return new self($this->kopecks + $other->kopecks);
+    }
+
+    public function subtract(self $other): self
+    {
+        return new self($this->kopecks - $other->kopecks);
+    }
+
+    public function toRublesString(): string
+    {
+        $sign = $this->kopecks < 0 ? '-' : '';
+        $abs = abs($this->kopecks);
+        $rub = intdiv($abs, 100);
+        $kop = str_pad((string) ($abs % 100), 2, '0', STR_PAD_LEFT);
+        return $sign . $rub . '.' . $kop;
+    }
+
+
+    public function getAmount(): int
+    {
+        return $this->kopecks;
+    }
+
 }
