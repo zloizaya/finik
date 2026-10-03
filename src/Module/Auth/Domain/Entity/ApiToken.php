@@ -37,10 +37,14 @@ class ApiToken
     #[Column(type: 'integer')]
     private int $userId;
 
-    public function __construct(string $token, int $userId)
+    #[Column(type: 'datetime', nullable: true)]
+    private ?\DateTimeImmutable $expiresAt = null;
+
+    public function __construct(string $token, int $userId, ?\DateTimeImmutable $expiresAt = null)
     {
         $this->token = $token;
         $this->userId = $userId;
+        $this->expiresAt = $expiresAt;
     }
 
     public function getId(): ?int
@@ -56,5 +60,19 @@ class ApiToken
     public function getUserId(): int
     {
         return $this->userId;
+    }
+
+    public function getExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->expiresAt;
+    }
+
+    public function isExpired(?\DateTimeImmutable $now = null): bool
+    {
+        if ($this->expiresAt === null) {
+            return false;
+        }
+        $now = $now ?? new \DateTimeImmutable();
+        return $this->expiresAt < $now;
     }
 }
