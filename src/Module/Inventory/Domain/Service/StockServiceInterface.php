@@ -34,6 +34,7 @@ use App\Module\Inventory\Domain\ValueObject\InventoryValuation;
 use App\Module\Inventory\Domain\ValueObject\StockBalance;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use DateTimeImmutable;
 
 interface StockServiceInterface
@@ -106,6 +107,9 @@ interface StockServiceInterface
      *
      * @throws ProductNotFoundException товар не найден (404)
      * @throws WarehouseNotFoundException склад не найден (404)
+     * @throws TransactionNotFoundException операция не найдена (404)
+     * @throws InsufficientStockException нехватка остатка на дату движения (409)
+     * @throws \InvalidArgumentException некорректная себестоимость (422)
      */
     public function create(
         int $productId,
@@ -120,9 +124,12 @@ interface StockServiceInterface
     /**
      * @param array<string, mixed> $fields
      * @throws StockMovementNotFoundException движение не найдено (404)
+     * @throws ProductNotFoundException товар не найден (404)
+     * @throws WarehouseNotFoundException склад не найден (404)
      * @throws StockMovementNotEditableException движение инвентаризации не меняется (409)
      * @throws InsufficientStockException нехватка остатка (409)
      * @throws StockMovementOutOfStockOnDateException отрицательный остаток на дату (409)
+     * @throws \InvalidArgumentException некорректная себестоимость (422)
      */
     public function update(int $id, array $fields): StockMovement;
 

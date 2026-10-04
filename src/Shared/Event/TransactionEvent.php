@@ -32,6 +32,12 @@ namespace App\Shared\Event;
 final class TransactionEvent
 {
     /**
+     * Операция создана. Контекст: `transactionId` (int), `type` (string),
+     * `amount` (int, копейки), `transfer` (bool — часть перевода).
+     */
+    public const CREATED = 'transaction.created';
+
+    /**
      * Операция удалена. Контекст: `transactionId` (int), `type` (string),
      * `transfer` (bool — часть перевода).
      */

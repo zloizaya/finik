@@ -38,7 +38,6 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Log\LoggerInterface;
 
 use function array_keys;
@@ -87,7 +86,6 @@ final class SberBankProvider extends AbstractBankProvider
     public function __construct(
         ClientInterface $httpClient,
         RequestFactoryInterface $requestFactory,
-        private readonly StreamFactoryInterface $streamFactory,
         LoggerInterface $logger,
     ) {
         parent::__construct($httpClient, $requestFactory, $logger);
@@ -416,7 +414,7 @@ final class SberBankProvider extends AbstractBankProvider
         $cacheKey = sprintf('%s|%s|%s', $cert ?? '', $key ?? '', $ca ?? '');
 
         return $this->clientCache[$cacheKey]
-            ??= new CurlHttpClient($this->requestFactory, $this->streamFactory, $cert, $key, $ca);
+            ??= new CurlHttpClient($cert, $key, $ca);
     }
 
     /**

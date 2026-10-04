@@ -26,6 +26,6 @@ final readonly class ApplicationParams
 {
     public function __construct(
         public string $name = 'My Project',
-        public string $version = '1.0',
+        public string $version = '1.0.0',
     ) {}
 }

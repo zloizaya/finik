@@ -425,7 +425,33 @@ final class TransactionService implements TransactionServiceInterface
             AuditAction::Create,
         );
 
+        $this->publishCreated($transaction);
+
         return $transaction;
+    }
+
+    /**
+     * Публикация создания операции: модуль Approval на неё подписывается и
+     * заводит заявку на согласование, если сумма превышает порог правила.
+     */
+    private function publishCreated(Transaction $transaction): void
+    {
+        $id = $transaction->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                TransactionEvent::CREATED,
+                [
+                    'transactionId' => $id,
+                    'type' => $transaction->getType(),
+                    'amount' => abs($transaction->getAmount()),
+                ],
+                'transaction:' . $id,
+            ),
+        );
     }
 
     /**

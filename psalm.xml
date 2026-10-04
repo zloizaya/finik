@@ -31,5 +31,17 @@
         <directory name="src/Module" />
       </errorLevel>
     </PropertyNotSetInConstructor>
+    <!--
+      Psalm не связывает присваивание переменной внутри `try` с кодом после
+      блока и считает переменную `PossiblyNull`, хотя все ветки `catch` в этих
+      местах либо пробрасывают исключение, либо делают `continue` — ветка «null»
+      недостижима, и PHPStan на неё ругается как на dead code. Подавляем
+      ложное срабатывание точечно, в двух файлах.
+    -->
+    <PossiblyUndefinedVariable errorLevel="suppress">
+      <errorLevel type="suppress">
+        <file name="src/Module/Bank/Infrastructure/Provider/AbstractBankProvider.php" />
+      </errorLevel>
+    </PossiblyUndefinedVariable>
   </issueHandlers>
 </psalm>

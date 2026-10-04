@@ -199,7 +199,7 @@ final readonly class StockController
             };
         } catch (ProductNotFoundException|WarehouseNotFoundException|TransactionNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
-        } catch (InsufficientStockException|StockMovementOutOfStockOnDateException $e) {
+        } catch (InsufficientStockException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
@@ -294,7 +294,7 @@ final readonly class StockController
 
         try {
             $movement = $this->service->update($id, $fields);
-        } catch (StockMovementNotFoundException|ProductNotFoundException|WarehouseNotFoundException|TransactionNotFoundException $e) {
+        } catch (StockMovementNotFoundException|ProductNotFoundException|WarehouseNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (StockMovementNotEditableException|InsufficientStockException|StockMovementOutOfStockOnDateException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);

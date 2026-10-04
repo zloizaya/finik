@@ -6,14 +6,16 @@ namespace App\Module\Approval\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Approval\Application\Service\ApprovalServiceInterface;
+use App\Module\Approval\Domain\Exception\ApprovalRequestAlreadyDecidedException;
+use App\Module\Approval\Domain\Entity\ApprovalRequest;
+use App\Module\Approval\Domain\Entity\ApprovalRule;
 use App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface;
 use App\Module\Approval\Domain\Repository\ApprovalRuleRepositoryInterface;
-use App\Module\Approval\Domain\Entity\ApprovalRule;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\RequestModel\Attribute\Route;
-use Yiisoft\RequestModel\Attribute\RouteArgument;
+use Yiisoft\Http\Status;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
@@ -23,6 +25,13 @@ use Yiisoft\Validator\ValidatorInterface;
 
 final readonly class ApprovalController
 {
+    /**
+     * Типы сущностей, для которых допустимы правила согласования и заявки.
+     * Проверяется `In`-правилом — без него в правило/заявку можно было записать
+     * произвольную строку, и такая заявка никогда не была бы обработана listener'ом.
+     */
+    private const ENTITY_TYPES = ['transaction', 'invoice'];
+
     public function __construct(
         private ApprovalRequestRepositoryInterface $reqRepo,
         private ApprovalRuleRepositoryInterface $ruleRepo,
@@ -32,59 +41,194 @@ final readonly class ApprovalController
     ) {
     }
 
-    #[OA\Get(path: '/approvals', tags: ['Approval'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/approvals', methods: ['GET'], name: 'approvals/index')]
+    #[OA\Get(
+        path: '/approvals',
+        summary: 'Список заявок на согласование в статусе pending',
+        tags: ['Approval'],
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
-        $items = array_map(fn($r) => $this->reqToArray($r), $this->reqRepo->findAllPending());
+        $items = array_map(
+            fn (ApprovalRequest $r): array => $this->reqToArray($r),
+            $this->reqRepo->findAllPending(),
+        );
+
         return $this->responseFactory->success(['items' => $items, 'total' => count($items)]);
     }
 
-    #[OA\Post(path: '/approvals/{id}/approve', tags: ['Approval'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/approvals/{id}/approve', methods: ['POST'], name: 'approvals/approve')]
+    #[OA\Post(
+        path: '/approvals',
+        summary: 'Ручная подача заявки на согласование',
+        description: 'Тип объекта ограничен transaction/invoice. Если активного правила для типа нет '
+            . 'или сумма его не превышает, заявка не создаётся — ответ 200 с data: null.',
+        tags: ['Approval'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
+                    new OA\Property(property: 'entityId', type: 'integer', example: 42),
+                    new OA\Property(property: 'amount', type: 'integer', example: 120000),
+                    new OA\Property(property: 'requestedBy', type: 'integer', description: 'ID инициатора'),
+                ],
+                required: ['entityType', 'entityId', 'amount'],
+            ),
+        ),
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function create(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getParsedBody() ?? [];
+        if (!is_array($data)) {
+            return $this->responseFactory->fail('Invalid payload');
+        }
+        $result = $this->validator->validate($data, [
+            'entityType' => [new Required(), new StringValue(), new In(self::ENTITY_TYPES)],
+            'entityId' => [new Required(), new Integer(min: 1)],
+            'amount' => [new Required(), new Integer(min: 0)],
+            'requestedBy' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $entityType = is_string($data['entityType']) ? $data['entityType'] : '';
+        $entityId = (int) $data['entityId'];
+        $amount = (int) $data['amount'];
+        $requestedBy = isset($data['requestedBy']) && is_numeric($data['requestedBy'])
+            ? (int) $data['requestedBy']
+            : null;
+
+        $approvalRequest = $this->service->createRequest($entityType, $entityId, $amount, $requestedBy);
+        if ($approvalRequest === null) {
+            return $this->responseFactory->success(null);
+        }
+
+        return $this->responseFactory->success($this->reqToArray($approvalRequest));
+    }
+
+    #[OA\Post(
+        path: '/approvals/{id}/approve',
+        summary: 'Согласовать заявку',
+        description: 'Поле approverId в теле игнорируется: согласовавшим считается текущий пользователь токена. '
+            . 'Повторное решение по решённой заявке — 409.',
+        tags: ['Approval'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'comment', type: 'string'),
+                ],
+            ),
+        ),
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 409, description: 'Заявка уже решена или не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function approve(ServerRequestInterface $request, #[RouteArgument('id')] int $id): ResponseInterface
     {
-        $data = $request->getParsedBody() ?? [];
-        $auth = $request->getAttribute('userId');
-        $uid = $auth ? (int)$auth : 1;
-        try {
-            $req = $this->service->approve($id, $uid, $data['comment'] ?? null);
-            return $this->responseFactory->success($this->reqToArray($req));
-        } catch (\Throwable $e) {
-            return $this->responseFactory->fail($e->getMessage(), httpCode: 404);
-        }
+        return $this->decide($request, $id, approve: true);
     }
 
-    #[OA\Post(path: '/approvals/{id}/reject', tags: ['Approval'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/approvals/{id}/reject', methods: ['POST'], name: 'approvals/reject')]
+    #[OA\Post(
+        path: '/approvals/{id}/reject',
+        summary: 'Отклонить заявку',
+        description: 'Поле approverId в теле игнорируется: решившим считается текущий пользователь токена. '
+            . 'Повторное решение по решённой заявке — 409.',
+        tags: ['Approval'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'comment', type: 'string'),
+                ],
+            ),
+        ),
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 409, description: 'Заявка уже решена или не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function reject(ServerRequestInterface $request, #[RouteArgument('id')] int $id): ResponseInterface
     {
-        $data = $request->getParsedBody() ?? [];
-        $auth = $request->getAttribute('userId');
-        $uid = $auth ? (int)$auth : 1;
-        try {
-            $req = $this->service->reject($id, $uid, $data['comment'] ?? null);
-            return $this->responseFactory->success($this->reqToArray($req));
-        } catch (\Throwable $e) {
-            return $this->responseFactory->fail($e->getMessage(), httpCode: 404);
-        }
+        return $this->decide($request, $id, approve: false);
     }
 
-    #[OA\Get(path: '/approval-rules', tags: ['Approval'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/approval-rules', methods: ['GET'], name: 'approval-rules/index')]
-    public function rulesIndex(ServerRequestInterface $request): ResponseInterface
+    #[OA\Get(
+        path: '/approval-rules',
+        summary: 'Список правил согласования',
+        tags: ['Approval'],
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function rules(ServerRequestInterface $request): ResponseInterface
     {
-        $items = array_map(fn($r) => $this->ruleToArray($r), $this->ruleRepo->findAll());
+        $items = array_map(
+            fn (ApprovalRule $r): array => $this->ruleToArray($r),
+            $this->ruleRepo->findAll(),
+        );
+
         return $this->responseFactory->success(['items' => $items, 'total' => count($items)]);
     }
 
-    #[OA\Post(path: '/approval-rules', tags: ['Approval'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/approval-rules', methods: ['POST'], name: 'approval-rules/create')]
-    public function rulesCreate(ServerRequestInterface $request): ResponseInterface
+    #[OA\Post(
+        path: '/approval-rules',
+        summary: 'Создать правило согласования',
+        description: 'entityType ограничен transaction/invoice; неизвестное имя типа — 422.',
+        tags: ['Approval'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
+                    new OA\Property(property: 'thresholdAmount', type: 'integer', example: 100000),
+                    new OA\Property(property: 'role', type: 'string', example: 'manager'),
+                    new OA\Property(property: 'isActive', type: 'boolean'),
+                ],
+                required: ['entityType', 'thresholdAmount', 'role'],
+            ),
+        ),
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function createRule(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody() ?? [];
+        if (!is_array($data)) {
+            return $this->responseFactory->fail('Invalid payload');
+        }
         $result = $this->validator->validate($data, [
-            'entityType' => [new Required(), new StringValue()],
+            'entityType' => [new Required(), new StringValue(), new In(self::ENTITY_TYPES)],
             'thresholdAmount' => [new Required(), new Integer(min: 1)],
             'role' => [new Required(), new StringValue()],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
@@ -92,12 +236,74 @@ final readonly class ApprovalController
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
-        $rule = new ApprovalRule($data['entityType'], (int)$data['thresholdAmount'], $data['role'], isset($data['isActive']) ? (bool)$data['isActive'] : true);
+        $entityType = is_string($data['entityType']) ? $data['entityType'] : '';
+        $threshold = is_numeric($data['thresholdAmount']) ? (int) $data['thresholdAmount'] : 0;
+        $role = is_string($data['role']) ? $data['role'] : '';
+        $isActive = array_key_exists('isActive', $data) && is_bool($data['isActive'])
+            ? $data['isActive']
+            : true;
+
+        $rule = new ApprovalRule($entityType, $threshold, $role, $isActive);
         $this->ruleRepo->save($rule);
-        return $this->responseFactory->success($this->ruleToArray($rule), httpCode: 201);
+
+        return $this->responseFactory->success($this->ruleToArray($rule));
     }
 
-    private function reqToArray(\App\Module\Approval\Domain\Entity\ApprovalRequest $r): array
+    #[OA\Delete(
+        path: '/approval-rules/{id}',
+        summary: 'Удалить правило согласования',
+        tags: ['Approval'],
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function deleteRule(ServerRequestInterface $request, #[RouteArgument('id')] int $id): ResponseInterface
+    {
+        $rule = $this->ruleRepo->findById($id);
+        if ($rule === null) {
+            return $this->responseFactory->notFound('Approval rule not found.');
+        }
+        $this->ruleRepo->delete($rule);
+
+        return $this->responseFactory->success(['deleted' => true]);
+    }
+
+    /**
+     * Общий обработчик approve/reject: тело опционально, нужен только комментарий.
+     */
+    private function decide(ServerRequestInterface $request, int $id, bool $approve): ResponseInterface
+    {
+        $data = $request->getParsedBody();
+        $data = is_array($data) ? $data : [];
+
+        $comment = isset($data['comment']) && is_string($data['comment']) ? $data['comment'] : null;
+
+        // Согласовавший — всегда текущий авторизованный пользователь: принимать его
+        // из тела запроса означало бы возможность подставить чужой `approverId`.
+        $userId = $request->getAttribute('userId');
+        $approverId = is_scalar($userId) ? (int) $userId : 0;
+
+        try {
+            $approvalRequest = $approve
+                ? $this->service->approve($id, $approverId, $comment)
+                : $this->service->reject($id, $approverId, $comment);
+        } catch (ApprovalRequestAlreadyDecidedException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
+                httpCode: Status::CONFLICT,
+            );
+        } catch (\RuntimeException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        }
+
+        return $this->responseFactory->success($this->reqToArray($approvalRequest));
+    }
+
+    private function reqToArray(ApprovalRequest $r): array
     {
         return [
             'id' => $r->getId(),

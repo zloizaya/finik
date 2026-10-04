@@ -29,7 +29,6 @@ use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 
 use function usleep;
 
@@ -57,11 +56,15 @@ abstract class AbstractBankProvider implements BankProviderInterface
     {
         $client ??= $this->httpClient;
         $attempts = 0;
-        $response = null;
 
-        do {
+        while (true) {
             ++$attempts;
 
+            // Переменная присваивается внутри try, но код после блока
+            // выполняется только если try завершился успешно: все ветки catch
+            // либо пробрасывают исключение, либо делают continue. Psalm этого
+            // не выводит (PossiblyUndefinedVariable) — подавлено точечно в
+            // psalm.xml, зато PHPStan не считает ветку «null» достижимой.
             try {
                 $response = $client->sendRequest($request);
             } catch (ClientExceptionInterface $e) {
@@ -77,26 +80,16 @@ abstract class AbstractBankProvider implements BankProviderInterface
                 continue;
             }
 
-            if ($response === null) {
-                continue;
-            }
-
-            if (!$this->isRetryableStatus($response->getStatusCode())) {
+            // Ретраи исчерпаны — отдаём последний ответ как есть: код вызывающей
+            // стороны сам разберётся с кодом 429/5xx (в лог уходит и он).
+            if ($attempts >= self::MAX_RATE_RETRIES || !$this->isRetryableStatus($response->getStatusCode())) {
                 usleep(self::RATE_LIMIT_PAUSE_US);
 
                 return $response;
             }
 
             usleep($this->retryDelay($attempts));
-        } while ($attempts < self::MAX_RATE_RETRIES);
-
-        if ($response === null) {
-            throw new RuntimeException('Bank HTTP request produced no response.');
         }
-
-        usleep(self::RATE_LIMIT_PAUSE_US);
-
-        return $response;
     }
 
     private function isRetryableStatus(int $statusCode): bool

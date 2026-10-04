@@ -126,6 +126,11 @@ psalm: ## Run Psalm.
 	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/psalm $(CLI_ARGS)
 endif
 
+ifeq ($(PRIMARY_GOAL),phpstan)
+phpstan: ## Run PHPStan (level 6, см. phpstan.neon).
+	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/phpstan analyse $(CLI_ARGS)
+endif
+
 ifeq ($(PRIMARY_GOAL),composer-dependency-analyser)
 composer-dependency-analyser: ## Run Composer Dependency Analyser.
 	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php $(CLI_ARGS)

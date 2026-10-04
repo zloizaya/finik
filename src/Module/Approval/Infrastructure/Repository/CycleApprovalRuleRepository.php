@@ -7,13 +7,14 @@ namespace App\Module\Approval\Infrastructure\Repository;
 use App\Module\Approval\Domain\Entity\ApprovalRule;
 use App\Module\Approval\Domain\Repository\ApprovalRuleRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
-use Cycle\ORM\Select;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 
 final class CycleApprovalRuleRepository extends AbstractCycleRepository implements ApprovalRuleRepositoryInterface
 {
-    public function __construct(Select $select)
+        public function __construct(ORMInterface $orm, EntityManagerInterface $entityManager)
     {
-        parent::__construct($select);
+        parent::__construct($orm, $entityManager);
     }
 
     protected function entityClass(): string

@@ -43,7 +43,6 @@ use const PHP_EOL;
 
 final class ExportService implements ExportServiceInterface
 {
-    private const FORMAT_CSV = 'CSV';
     private const FORMAT_JSON = 'JSON';
 
     private const CSV_HEADER = ['date', 'amount', 'counterparty', 'purpose', 'vatRate'];

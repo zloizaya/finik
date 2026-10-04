@@ -552,10 +552,8 @@ final class ReportService implements ReportServiceInterface
      *         amount: int,
      *         itemsCount: int,
      *         truncated: bool
-     *     }>
+* }>
      * }
-     *
-     * @param array<string, array{rate: int, inverted: bool}|null> $rateCache
      */
     private function buildArAp(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
     {

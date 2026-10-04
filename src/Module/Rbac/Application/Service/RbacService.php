@@ -64,7 +64,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll'],
+            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'onec'],
             'routes' => [
                 'counterparty/index',
                 'counterparty/view',
@@ -84,6 +84,10 @@ final class RbacService implements RbacServiceInterface
                 'contract/pdf',
                 'attachment/index',
                 'attachment/view',
+                // Решение по заявке на согласование — компетенция бухгалтерии
+                // (TZ.md, этап L2): бухгалтер подписывает, автор заявки — нет.
+                'approval/approve',
+                'approval/reject',
             ],
         ],
         'manager' => [
@@ -97,6 +101,13 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/invoices',
                 'contract/invoices',
                 'payment-calendar/index',
+                // Заявку автор создаёт и правила настраивает сам, но решать по
+                // ней не может — это прерогатива admin/accountant (TZ.md, L2).
+                'approval/index',
+                'approval/create',
+                'approval/rules',
+                'approval/rule-create',
+                'approval/rule-delete',
             ],
         ],
     ];
