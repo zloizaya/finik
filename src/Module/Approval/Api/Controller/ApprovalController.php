@@ -66,14 +66,14 @@ final readonly class ApprovalController
     #[OA\Post(
         path: '/approvals',
         summary: 'Ручная подача заявки на согласование',
-        description: 'Тип объекта ограничен transaction/invoice/contract. Если активного правила для типа нет '
+        description: 'Тип объекта ограничен transaction/invoice. Если активного правила для типа нет '
             . 'или сумма его не превышает, заявка не создаётся — ответ 200 с data: null.',
         tags: ['Approval'],
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'contract']),
+                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
                     new OA\Property(property: 'entityId', type: 'integer', example: 42),
                     new OA\Property(property: 'amount', type: 'integer', example: 120000),
                     new OA\Property(property: 'requestedBy', type: 'integer', description: 'ID инициатора'),
@@ -199,13 +199,13 @@ final readonly class ApprovalController
     #[OA\Post(
         path: '/approval-rules',
         summary: 'Создать правило согласования',
-        description: 'entityType ограничен transaction/invoice/contract; неизвестное имя типа — 422.',
+        description: 'entityType ограничен transaction/invoice; неизвестное имя типа — 422.',
         tags: ['Approval'],
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'contract']),
+                    new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
                     new OA\Property(property: 'thresholdAmount', type: 'integer', example: 100000),
                     new OA\Property(property: 'role', type: 'string', example: 'manager'),
                     new OA\Property(property: 'isActive', type: 'boolean'),
