@@ -3708,7 +3708,7 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 ### `GET /1c/export?from=&to=`
 
 Выгрузка за период **без JSON-обёртки**: `Content-Type: application/xml; charset=utf-8`,
-`Content-Disposition: attachment`. Оба параметра обязательны (`php:Y-m-d`),
+`Content-Disposition: attachment` с именем `finik_<from>_<to>.xml`. Оба параметра обязательны (`php:Y-m-d`),
 `from > to` → `422`.
 
 Состав документа: `<Отчет><Документы>` с `<ПлатёжныйДокумент>` (операции периода) и
@@ -3737,7 +3737,7 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
     "export": {
       "from": "2026-10-01",
       "to": "2026-10-31",
-      "filename": "1c_export_20261001_20261031.xml",
+      "filename": "finik_20261001_20261031.xml",
       "documents": 5
     }
   }
