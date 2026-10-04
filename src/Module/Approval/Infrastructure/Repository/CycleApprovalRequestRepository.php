@@ -8,13 +8,14 @@ use App\Module\Approval\Domain\Entity\ApprovalRequest;
 use App\Module\Approval\Domain\Enum\ApprovalStatus;
 use App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
-use Cycle\ORM\Select;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 
 final class CycleApprovalRequestRepository extends AbstractCycleRepository implements ApprovalRequestRepositoryInterface
 {
-    public function __construct(Select $select)
+    public function __construct(ORMInterface $orm, EntityManagerInterface $entityManager)
     {
-        parent::__construct($select);
+        parent::__construct($orm, $entityManager);
     }
 
     protected function entityClass(): string
@@ -29,11 +30,18 @@ final class CycleApprovalRequestRepository extends AbstractCycleRepository imple
         return $e;
     }
 
+    /**
+     * @return list<ApprovalRequest>
+     */
     public function findAllPending(): array
     {
-        /** @var ApprovalRequest[] $items */
-        $items = $this->repository()->findAll(['status' => ApprovalStatus::PENDING], ['id' => 'ASC']);
-        return iterator_to_array($items, false);
+        /** @var list<ApprovalRequest> $items */
+        $items = iterator_to_array(
+            $this->repository()->findAll(['status' => ApprovalStatus::PENDING->value], ['id' => 'ASC']),
+            false,
+        );
+
+        return $items;
     }
 
     public function save(ApprovalRequest $r): void

@@ -285,8 +285,6 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (PayrollPaymentExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        } catch (PayrollPaymentNotFoundException $e) {
-            return $this->responseFactory->notFound($e->getMessage());
         } catch (PayrollEmployeeNotWorkingException | PayrollInvalidPeriodException | InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }

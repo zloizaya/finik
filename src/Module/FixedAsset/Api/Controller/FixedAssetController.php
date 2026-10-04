@@ -389,7 +389,6 @@ final readonly class FixedAssetController
 
         $schedule = $this->service->schedule($id, $asOf);
 
-        /** @var PresenterInterface $entryPresenter */
         $entryPresenter = new CollectionPresenter(new DepreciationEntryPresenter());
 
         return $this->responseFactory->success([

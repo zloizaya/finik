@@ -12,11 +12,12 @@ use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Yiisoft\RequestModel\Attribute\Route;
 use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 use DateTimeImmutable;
 
@@ -30,25 +31,61 @@ final readonly class TaxController
     ) {
     }
 
-    #[OA\Get(path: '/tax/profile', tags: ['Tax'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/tax/profile', methods: ['GET'], name: 'tax/profile/index')]
+        #[OA\Get(
+        path: '/tax/profile',
+        summary: 'Текущий налоговый профиль',
+        tags: ['Tax'],
+        security: [['bearerAuth' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'Профиль (пустой набор, если не создан)', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function profile(ServerRequestInterface $request): ResponseInterface
     {
         $profile = $this->taxProfileRepository->findActive();
         if (!$profile) {
-            return $this->responseFactory->fail('Tax profile not found', httpCode: 404);
+            return $this->responseFactory->notFound('Tax profile not found.');
         }
         return $this->responseFactory->success($this->profileToArray($profile));
     }
 
-    #[OA\Post(path: '/tax/profile', tags: ['Tax'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/tax/profile', methods: ['POST'], name: 'tax/profile/create')]
+        #[OA\Post(
+        path: '/tax/profile',
+        summary: 'Создать/заменить налоговый профиль',
+        description: 'Активный профиль один: прежний удаляется. Ответ 200 (не 201).',
+        tags: ['Tax'],
+        security: [['bearerAuth' => []]],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'regime', type: 'string', enum: ['usn_income', 'usn_income_expense', 'patent', 'osno']),
+                    new OA\Property(property: 'rate', type: 'integer', example: 6),
+                    new OA\Property(property: 'region', type: 'string', example: '77'),
+                ],
+                required: ['regime', 'rate'],
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Созданный профиль', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function create(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody() ?? [];
+        if (!is_array($data)) {
+            return $this->responseFactory->fail('Invalid payload');
+        }
         $result = $this->validator->validate($data, [
             'regime' => [new Required(), new In(['usn_income', 'usn_income_expense', 'patent', 'osno'])],
             'rate' => [new Integer(min: 1, max: 100, skipOnEmpty: true)],
+            // Длина — отдельным правилом: у `StringValue` параметра max нет.
+            'region' => [new StringValue(skipOnEmpty: true), new Length(max: 20, skipOnEmpty: true)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
@@ -58,23 +95,50 @@ final readonly class TaxController
         if ($existing) {
             $this->taxProfileRepository->delete($existing);
         }
+        $regimeVal = $data['regime'] ?? null;
+        $regime = is_string($regimeVal) ? TaxRegime::tryFrom($regimeVal) : null;
+        if ($regime === null) {
+            return $this->responseFactory->fail('Invalid payload');
+        }
+        $rate = isset($data['rate']) && is_numeric($data['rate']) ? (int)$data['rate'] : null;
+        $region = isset($data['region']) && is_string($data['region']) && $data['region'] !== ''
+            ? $data['region']
+            : null;
+        $isActive = isset($data['isActive']) && is_bool($data['isActive']) ? $data['isActive'] : true;
         $profile = new TaxProfile(
-            TaxRegime::from($data['regime']),
-            isset($data['rate']) ? (int)$data['rate'] : null,
-            null,
-            isset($data['isActive']) ? (bool)$data['isActive'] : true,
+            $regime,
+            $rate,
+            $region,
+            $isActive,
         );
         $this->taxProfileRepository->save($profile);
-        return $this->responseFactory->success($this->profileToArray($profile), httpCode: 201);
+        return $this->responseFactory->success($this->profileToArray($profile));
     }
 
-    #[OA\Get(path: '/tax/calculation', tags: ['Tax'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/tax/calculation', methods: ['GET'], name: 'tax/calculation')]
+        #[OA\Get(
+        path: '/tax/calculation',
+        summary: 'Расчёт налога за период',
+        description: 'Профиль не обязателен: без него режим usn_income, ставка 6. contributions всегда 0.',
+        tags: ['Tax'],
+        security: [['bearerAuth' => []]],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-01-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-03-31')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Расчёт: regime/rate/taxBase/taxAmount/contributions/totalToPay/dueDates', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function calculation(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
-        $from = $query['from'] ?? '';
-        $to = $query['to'] ?? '';
+        $fromParam = $query['from'] ?? null;
+        $toParam = $query['to'] ?? null;
+        $from = is_string($fromParam) ? $fromParam : '';
+        $to = is_string($toParam) ? $toParam : '';
         try {
             $res = $this->taxService->calculate($from, $to);
             return $this->responseFactory->success($res);
@@ -83,12 +147,26 @@ final readonly class TaxController
         }
     }
 
-    #[OA\Get(path: '/tax/calendar', tags: ['Tax'], security: [['bearerAuth' => []]])]
-    #[Route(path: '/tax/calendar', methods: ['GET'], name: 'tax/calendar')]
+        #[OA\Get(
+        path: '/tax/calendar',
+        summary: 'Календарь сроков уплаты',
+        description: 'Заглушка: dueDates всегда пуст.',
+        tags: ['Tax'],
+        security: [['bearerAuth' => []]],
+        parameters: [
+            new OA\Parameter(name: 'year', in: 'query', schema: new OA\Schema(type: 'integer', example: 2026)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Календарь (dueDates: [])', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
     public function calendar(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
-        $year = (int)($query['year'] ?? date('Y'));
+        $yearParam = $query['year'] ?? null;
+        $year = is_numeric($yearParam) ? (int)$yearParam : (int)date('Y');
         return $this->responseFactory->success(['year' => $year, 'dueDates' => []]);
     }
 

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Module\Approval\Domain\Entity;
 
 use App\Module\Approval\Domain\Enum\ApprovalStatus;
+use App\Module\Approval\Domain\Exception\ApprovalRequestAlreadyDecidedException;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Index;
+use Cycle\Annotated\Annotation\Table\Index;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use DateTimeImmutable;
 
@@ -28,8 +29,14 @@ class ApprovalRequest
     #[Column(type: 'integer', nullable: true)]
     private ?int $requestedBy = null;
 
-    #[Column(type: 'enum', enum: ApprovalStatus::class)]
-    private ApprovalStatus $status;
+    /**
+     * Статус хранится строкой (`ApprovalStatus::value`), а не
+     * `#[Column(type: 'enum')]`: во всех остальных сущностях проекта
+     * перечисления — обычные string-колонки (см. `Invoice::$status`), а
+     * `enum`-тип Cycle не гидратирует из varchar.
+     */
+    #[Column(type: 'string', length: 16)]
+    private string $status;
 
     #[Column(type: 'integer', nullable: true)]
     private ?int $approverId = null;
@@ -47,7 +54,7 @@ class ApprovalRequest
         $this->entityType = $entityType;
         $this->entityId = $entityId;
         $this->requestedBy = $requestedBy;
-        $this->status = ApprovalStatus::PENDING;
+        $this->status = ApprovalStatus::PENDING->value;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -55,7 +62,7 @@ class ApprovalRequest
     public function getEntityType(): string { return $this->entityType; }
     public function getEntityId(): int { return $this->entityId; }
     public function getRequestedBy(): ?int { return $this->requestedBy; }
-    public function getStatus(): ApprovalStatus { return $this->status; }
+    public function getStatus(): ApprovalStatus { return ApprovalStatus::from($this->status); }
     public function getApproverId(): ?int { return $this->approverId; }
     public function getComment(): ?string { return $this->comment; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
@@ -63,7 +70,8 @@ class ApprovalRequest
 
     public function approve(int $approverId, ?string $comment = null): void
     {
-        $this->status = ApprovalStatus::APPROVED;
+        $this->assertPending();
+        $this->status = ApprovalStatus::APPROVED->value;
         $this->approverId = $approverId;
         $this->comment = $comment;
         $this->decidedAt = new DateTimeImmutable();
@@ -71,9 +79,22 @@ class ApprovalRequest
 
     public function reject(int $approverId, ?string $comment = null): void
     {
-        $this->status = ApprovalStatus::REJECTED;
+        $this->assertPending();
+        $this->status = ApprovalStatus::REJECTED->value;
         $this->approverId = $approverId;
         $this->comment = $comment;
         $this->decidedAt = new DateTimeImmutable();
+    }
+
+    /**
+     * Решение можно принять только один раз: иначе согласовавший, комментарий и
+     * дата решения перезаписывались бы повторным вызовом.
+     */
+    private function assertPending(): void
+    {
+        $status = $this->getStatus();
+        if ($status !== ApprovalStatus::PENDING) {
+            throw ApprovalRequestAlreadyDecidedException::forStatus($status->value);
+        }
     }
 }

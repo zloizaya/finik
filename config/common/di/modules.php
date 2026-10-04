@@ -381,4 +381,8 @@ return [
     App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface::class => App\Module\Approval\Infrastructure\Repository\CycleApprovalRequestRepository::class,
     App\Module\Approval\Domain\Repository\ApprovalRuleRepositoryInterface::class => App\Module\Approval\Infrastructure\Repository\CycleApprovalRuleRepository::class,
     App\Module\Approval\Application\Service\ApprovalServiceInterface::class => App\Module\Approval\Application\Service\ApprovalService::class,
+
+    // 1C (CommerceML)
+    App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
+    App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
 ];

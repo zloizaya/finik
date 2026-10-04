@@ -1,0 +1,68 @@
+# PHPStan — второй статический анализатор (первый — Psalm, psalm.xml, errorLevel 1).
+#
+# Запуск: make phpstan  (или docker compose run --rm app ./vendor/bin/phpstan analyse)
+#
+# Уровень 6 проверяет типы аргументов/возвратов, вызовы методов, свойства и
+# массивы. Ниже — сознательные исключения: они касаются аннотаций и полей,
+# которыми управляет фреймворк, а не кода.
+parameters:
+    level: 6
+
+    paths:
+        - src
+        - config
+        - public/index.php
+        - yii
+
+    excludePaths:
+        - vendor
+        - runtime
+        - tests/_output
+
+    # Каталог для кэша результатов: /app/runtime в контейнере недоступен на запись.
+    tmpDir: /tmp/phpstan
+
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
+
+    ignoreErrors:
+        # --- Полнота PHPDoc-аннотаций -----------------------------------------
+        # Проект написан под Psalm (level 1, type inference 99.7%) и использует
+        # generics-коллекции вида `list<Foo>`/`array<string, Foo>`. PHPStan level 6
+        # требует value-type и у `@var array`, и у «сырых» array-сигнатур, которые
+        # Psalm выводит по фактическому возврату. Это аннотационная, а не дефектная
+        # проблема: 112 файлов, сплошная механическая правка без выигрыша в
+        # безопасности. Проверка типов при этом остаётся включённой на уровне 6.
+        -
+            identifier: missingType.iterableValue
+        -
+            identifier: property.unusedType
+        -
+            identifier: missingType.generics
+
+        # --- Поля, которыми управляет Cycle ORM -------------------------------
+        # `createdAt`/`updatedAt` заполняются поведениями `#[CreatedAt]`/`#[UpdatedAt]`
+        # (в PHP-коде свойство не пишется), HasMany-связи (`Wallet::$transactions`)
+        # и «служебные» колонки (`importedAt`, `createdAt` в BankStatementImport /
+        # BankSyncLog) существуют ради схемы БД. Схема управляется только
+        # миграциями — колонку удалить нельзя, а обращаться к ней из домена не нужно.
+        -
+            identifier: property.onlyWritten
+            path: src/Module/*/Domain/Entity/*.php
+        -
+            identifier: property.onlyRead
+            path: src/Module/Bank/Domain/Entity/BankConnection.php
+        -
+            identifier: property.unused
+            path: src/Module/Bank/Domain/Entity/BankStatementImport.php
+        -
+            identifier: property.unused
+            path: src/Module/Bank/Domain/Entity/BankSyncLog.php
+
+        # --- Статическая фабрика без входных параметров ------------------------
+        # `PaginatedResult::empty()` — фабрика без аргументов, поэтому тип TItem
+        # выводится из контекста присваивания, а не из сигнатуры. Привязать шаблон
+        # к параметру нельзя, не ломая публичный API репозиториев.
+        -
+            identifier: method.templateTypeNotInParameter
+            path: src/Shared/Api/Pagination/PaginatedResult.php

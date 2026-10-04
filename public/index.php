@@ -39,15 +39,11 @@ if (Environment::appC3()) {
     }
 }
 
-/**
- * @psalm-var string $_SERVER['REQUEST_URI']
- */
 // PHP built-in server routing.
 if (PHP_SAPI === 'cli-server') {
     // Serve static files as is.
-    /** @var string $path */
-    $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    if (is_file(__DIR__ . $path)) {
+    $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+    if (is_string($path) && is_file(__DIR__ . $path)) {
         return false;
     }
 

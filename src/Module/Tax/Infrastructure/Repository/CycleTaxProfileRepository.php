@@ -7,13 +7,14 @@ namespace App\Module\Tax\Infrastructure\Repository;
 use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
-use Cycle\ORM\Select;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 
 final class CycleTaxProfileRepository extends AbstractCycleRepository implements TaxProfileRepositoryInterface
 {
-    public function __construct(Select $select)
+    public function __construct(ORMInterface $orm, EntityManagerInterface $entityManager)
     {
-        parent::__construct($select);
+        parent::__construct($orm, $entityManager);
     }
 
     protected function entityClass(): string
@@ -28,11 +29,18 @@ final class CycleTaxProfileRepository extends AbstractCycleRepository implements
         return $e;
     }
 
+    /**
+     * @return list<TaxProfile>
+     */
     public function findAllActive(): array
     {
-        /** @var TaxProfile[] $items */
-        $items = $this->repository()->findAll(['is_active' => true], ['id' => 'ASC']);
-        return iterator_to_array($items, false);
+        /** @var list<TaxProfile> $items */
+        $items = iterator_to_array(
+            $this->repository()->findAll(['isActive' => true], ['id' => 'ASC']),
+            false,
+        );
+
+        return $items;
     }
 
     public function findActive(): ?TaxProfile

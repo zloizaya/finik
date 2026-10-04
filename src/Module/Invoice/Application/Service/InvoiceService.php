@@ -41,6 +41,7 @@ use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\InvoiceEvent;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -152,7 +153,33 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $invoice->getId(), AuditAction::Create);
 
+        $this->publishCreated($invoice);
+
         return $invoice;
+    }
+
+    /**
+     * Публикация создания счёта: модуль Approval на неё подписывается и заводит
+     * заявку на согласование, если сумма превышает порог правила.
+     */
+    private function publishCreated(Invoice $invoice): void
+    {
+        $id = $invoice->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                InvoiceEvent::CREATED,
+                [
+                    'invoiceId' => $id,
+                    'kind' => $invoice->getKind(),
+                    'amount' => abs($invoice->getAmount()),
+                ],
+                'invoice:' . $id,
+            ),
+        );
     }
 
     public function update(int $id, array $fields): Invoice

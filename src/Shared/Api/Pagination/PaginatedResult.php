@@ -65,6 +65,7 @@ final readonly class PaginatedResult implements IteratorAggregate
      */
     public static function empty(int $page = 1, int $perPage = PaginationParams::DEFAULT_PER_PAGE): self
     {
+        /** @var self<TItem> */
         return new self([], 0, $page, $perPage);
     }
 

@@ -6,6 +6,38 @@
 ## [Unreleased]
 
 ### Добавлено
+- Модуль `OneC` — двусторонний обмен с 1С в формате CommerceML 3.1 (этап L3).
+  Импорт справочников `POST /1c/import`: контрагенты и номенклатура
+  сопоставляются по `<Ид>` (в `counterparties.external_id`) и артикулу (`sku`),
+  повторный импорт обновляет запись; ошибка элемента не прерывает импорт, а
+  попадает в `errors`. Выгрузка `GET /1c/export?from=&to=` — сырой XML с
+  платёжными документами (операциями) и счетами-фактурами (счетами на оплату)
+  за период. `POST /1c/sync?from=&to=` — импорт плюс сводка по выгрузке.
+  Права `onec/*` — admin и accountant. Парсер CommerceML покрыт unit-тестами,
+  API — `tests/Api/OneCCest.php` (16).
+- Модуль `Tax` — налоговые режимы и расчёт налога. Профиль компании
+  (`tax_profiles`: режим `usn_income|usn_income_expense|patent|osno`, ставка,
+  регион, активность) один активный: `POST /tax/profile` удаляет прежний активный
+  и создаёт новый. API: `POST /tax/profile`, `GET /tax/profile`,
+  `GET /tax/calculation?from=&to=`, `GET /tax/calendar?year=`; расчёт берёт
+  фактические операции периода, база начисления зависит от режима (доходы либо
+  доходы минус расходы), округление half-up. Права `tax/*` — admin и accountant.
+  Миграция `0_default_create_tax_profiles`.
+- Модуль `Approval` — пороговое согласование. Правила (`approval_rules`: тип
+  сущности, порог суммы в копейках, роль согласующего, активность) и заявки
+  (`approval_requests`: тип, id объекта, инициатор, статус
+  `pending|approved|rejected`, согласовавший, комментарий, дата решения).
+  API: `GET/POST /approvals`, `POST /approvals/{id}/approve`,
+  `POST /approvals/{id}/reject`, `GET /approval-rules`, `POST /approval-rules`,
+  `DELETE /approval-rules/{id}`. Заявка создаётся автоматически при появлении
+  транзакции или счёта, сумма которых не меньше порога активного правила:
+  добавлен `ApprovalRequestListener` на события `TransactionEvent::CREATED` и
+  `InvoiceEvent::CREATED` (`config/common/events/approval.php`). Права: создание
+  заявок и правил — admin и manager, решение по заявке — admin и accountant.
+  Миграции `0_default_create_approval_rules`,
+  `0_default_create_approval_requests`.
+- Тесты `tests/Api/TaxCest.php` (10) и `tests/Api/ApprovalCest.php` (18,
+  включая автосоздание заявок по транзакции и счёту).
 - Модуль `Inventory` — товары, склады и складские движения (этап K3). Номенклатура
   (`products`: SKU уникален глобально, наименование, единица измерения, себестоимость
   и цена продажи в копейках, ставка НДС, активность) и склады (`warehouses`:
@@ -373,7 +405,22 @@
   параметр `baseCurrency` в отчётах.
 
 ### Исправлено
-
+- `BudgetService::usage()` собирал `BudgetUsage` с перепутанными позиционными
+  аргументами, из-за чего в ответе `/budgets/{id}/usage` менялись местами
+  процент и порог оповещения — ошибка ломала и API-тесты бюджетов, и пороги
+  уведомлений.
+- Падение гидратации Cycle `Can't hydrate an entity because property and value
+  types are incompatible` в `TaxProfile` и `ApprovalRequest`: перечисления
+  хранились через `#[Column(type: 'enum')]`, тогда как в БД и во всех остальных
+  сущностях проекта это обычные `varchar`. Перечисления переведены на
+  string-backed свойства с конверсией в геттерах.
+- `CycleTaxProfileRepository::findAllActive()` фильтровал по колонке `is_active`
+  вместо имени свойства `isActive` — выборка активных профилей не работала.
+- Поле `region` профиля налога было в ответе API, но не принималось при создании;
+  добавлена валидация (`StringValue` + `Length(max: 20)`).
+- Удалён дублирующийся `catch` в `PayrollController::get()` и мёртвые `catch` в
+  `StockController` — недостижимые ветки, которые Psalm считал неиспользуемым
+  кодом.
 - Юнит-сьют Codeception не запускался вовсе (фатальная ошибка при загрузке
   `tests/Unit/Bank/BankStatementMappingServiceTest.php`): стаб
   `FakeCounterpartyRepository` не реализовывал методы, появившиеся после

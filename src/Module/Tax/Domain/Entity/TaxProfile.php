@@ -7,7 +7,7 @@ namespace App\Module\Tax\Domain\Entity;
 use App\Module\Tax\Domain\Enum\TaxRegime;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Index;
+use Cycle\Annotated\Annotation\Table\Index;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use DateTimeImmutable;
 
@@ -19,8 +19,13 @@ class TaxProfile
     #[Column(type: 'primary')]
     private ?int $id = null;
 
-    #[Column(type: 'enum', enum: TaxRegime::class)]
-    private TaxRegime $regime;
+    /**
+     * Режим хранится строкой (`TaxRegime::value`), а не `#[Column(type: 'enum')]`:
+     * во всех остальных сущностях проекта перечисления — обычные string-колонки
+     * (см. `Invoice::$status`), а `enum`-тип Cycle не гидратирует из varchar.
+     */
+    #[Column(type: 'string', length: 20)]
+    private string $regime;
 
     #[Column(type: 'integer', nullable: true)]
     private ?int $rate = null;
@@ -35,7 +40,7 @@ class TaxProfile
 
     public function __construct(TaxRegime $regime, ?int $rate = null, ?string $region = null, bool $isActive = true)
     {
-        $this->regime = $regime;
+        $this->regime = $regime->value;
         $this->rate = $rate;
         $this->region = $region;
         $this->isActive = $isActive;
@@ -43,7 +48,7 @@ class TaxProfile
     }
 
     public function getId(): ?int { return $this->id; }
-    public function getRegime(): TaxRegime { return $this->regime; }
+    public function getRegime(): TaxRegime { return TaxRegime::from($this->regime); }
     public function getRate(): ?int { return $this->rate; }
     public function getRegion(): ?string { return $this->region; }
     public function isActive(): bool { return $this->isActive; }

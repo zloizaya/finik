@@ -36,13 +36,16 @@ use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
+use App\Module\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
 use App\Module\Inventory\Api\Controller\StockController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
+use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
 use App\Module\Payroll\Api\Controller\PayrollController;
+use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -79,6 +82,16 @@ return [
     Route::get('/ready')
         ->action([HealthController::class, 'ready'])
         ->name('health/ready'),
+
+    Route::post('/1c/import')
+        ->action([OneCController::class, 'import'])
+        ->name('onec/import'),
+    Route::get('/1c/export')
+        ->action([OneCController::class, 'export'])
+        ->name('onec/export'),
+    Route::post('/1c/sync')
+        ->action([OneCController::class, 'sync'])
+        ->name('onec/sync'),
 
     Route::post('/auth/tokens')
         ->action([AuthController::class, 'login'])
@@ -273,6 +286,41 @@ return [
     Route::get('/reports/payroll')
         ->action([ReportController::class, 'payroll'])
         ->name('report/payroll'),
+
+    Route::get('/tax/profile')
+        ->action([TaxController::class, 'profile'])
+        ->name('tax/profile'),
+    Route::post('/tax/profile')
+        ->action([TaxController::class, 'create'])
+        ->name('tax/profile/create'),
+    Route::get('/tax/calculation')
+        ->action([TaxController::class, 'calculation'])
+        ->name('tax/calculation'),
+    Route::get('/tax/calendar')
+        ->action([TaxController::class, 'calendar'])
+        ->name('tax/calendar'),
+
+    Route::get('/approvals')
+        ->action([ApprovalController::class, 'index'])
+        ->name('approval/index'),
+    Route::post('/approvals')
+        ->action([ApprovalController::class, 'create'])
+        ->name('approval/create'),
+    Route::post('/approvals/{id}/approve')
+        ->action([ApprovalController::class, 'approve'])
+        ->name('approval/approve'),
+    Route::post('/approvals/{id}/reject')
+        ->action([ApprovalController::class, 'reject'])
+        ->name('approval/reject'),
+    Route::get('/approval-rules')
+        ->action([ApprovalController::class, 'rules'])
+        ->name('approval/rules'),
+    Route::post('/approval-rules')
+        ->action([ApprovalController::class, 'createRule'])
+        ->name('approval/rule-create'),
+    Route::delete('/approval-rules/{id}')
+        ->action([ApprovalController::class, 'deleteRule'])
+        ->name('approval/rule-delete'),
 
     Route::get('/export')
         ->action([ExportController::class, 'export'])

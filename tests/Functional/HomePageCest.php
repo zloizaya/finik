@@ -42,7 +42,7 @@ final readonly class HomePageCest
         assertSame(
             [
                 'status' => 'success',
-                'data' => ['name' => 'Finance API', 'version' => '1.0'],
+                'data' => ['name' => 'Finance API', 'version' => '1.0.0'],
             ],
             json_decode($output, true),
         );

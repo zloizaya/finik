@@ -202,7 +202,7 @@ final readonly class InvoiceController
             }
 
             $contractId = null;
-            if (isset($data['contractId']) && $data['contractId'] !== null && $data['contractId'] !== '') {
+            if (isset($data['contractId']) && $data['contractId'] !== '') {
                 $contractId = (int) $data['contractId'];
                 if ($this->contractService->findById($contractId) === null) {
                     return $this->responseFactory->notFound('Contract not found.');
@@ -210,7 +210,7 @@ final readonly class InvoiceController
             }
 
             $dueAt = null;
-            if (isset($data['dueAt']) && $data['dueAt'] !== null && $data['dueAt'] !== '') {
+            if (isset($data['dueAt']) && $data['dueAt'] !== '') {
                 $dueAt = new \DateTimeImmutable((string) $data['dueAt']);
             }
 
@@ -466,7 +466,7 @@ final readonly class InvoiceController
                 (int) $data['amount'],
                 new \DateTimeImmutable((string) $data['date']),
                 (int) $data['walletId'],
-                isset($data['transactionId']) && $data['transactionId'] !== null
+                isset($data['transactionId'])
                     ? (int) $data['transactionId']
                     : null,
             );

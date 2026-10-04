@@ -177,7 +177,7 @@ final readonly class ContractController
             $counterpartyId,
             new \DateTimeImmutable((string) $data['signedAt']),
             new \DateTimeImmutable((string) $data['validFrom']),
-            isset($data['validTo']) && $data['validTo'] !== null && $data['validTo'] !== ''
+            isset($data['validTo']) && $data['validTo'] !== ''
                 ? new \DateTimeImmutable((string) $data['validTo'])
                 : null,
             isset($data['amount']) && $data['amount'] !== '' ? (int) $data['amount'] : null,

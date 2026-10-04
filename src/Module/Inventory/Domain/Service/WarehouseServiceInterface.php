@@ -57,6 +57,7 @@ interface WarehouseServiceInterface
      * @param array<string, mixed> $fields
      * @throws WarehouseNotFoundException склад не найден (404)
      * @throws WarehouseNameAlreadyExistsException название уже занято (409)
+     * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function update(int $id, array $fields): Warehouse;
 

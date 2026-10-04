@@ -54,6 +54,7 @@ interface ProductServiceInterface
 
     /**
      * @throws ProductSkuAlreadyExistsException артикул уже занят (409)
+     * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function create(
         string $sku,
@@ -68,6 +69,7 @@ interface ProductServiceInterface
      * @param array<string, mixed> $fields
      * @throws ProductNotFoundException товар не найден (404)
      * @throws ProductSkuAlreadyExistsException артикул уже занят (409)
+     * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function update(int $id, array $fields): Product;
 

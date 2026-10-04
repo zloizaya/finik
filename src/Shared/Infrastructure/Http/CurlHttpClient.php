@@ -26,10 +26,8 @@ use App\Shared\Infrastructure\Http\Exception\HttpNetworkException;
 use HttpSoft\Message\Response;
 use HttpSoft\Message\Stream;
 use Psr\Http\Client\ClientInterface;
-use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\StreamFactoryInterface;
 
 use function curl_close;
 use function curl_errno;
@@ -53,8 +51,6 @@ use function trim;
 final class CurlHttpClient implements ClientInterface
 {
     public function __construct(
-        private readonly RequestFactoryInterface $requestFactory,
-        private readonly StreamFactoryInterface $streamFactory,
         private readonly ?string $certPath = null,
         private readonly ?string $keyPath = null,
         private readonly ?string $caPath = null,

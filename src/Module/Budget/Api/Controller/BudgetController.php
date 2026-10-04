@@ -306,7 +306,7 @@ final readonly class BudgetController
         return $this->responseFactory->success([
             'spent' => $usage->getSpent(),
             'limit' => $usage->getLimit(),
-            'percent' => $usage->getPercent(),
+            'percent' => $usage->percent,
             'thresholdPercent' => $usage->getThresholdPercent(),
             'thresholdExceeded' => $usage->isThresholdExceeded(),
         ]);

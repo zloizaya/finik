@@ -157,7 +157,7 @@ final class BudgetService implements BudgetServiceInterface
 
     public function usagePercent(int $id): int
     {
-        return $this->usage($id)->getPercent();
+        return $this->usage($id)->percent;
     }
 
     public function usage(int $id): BudgetUsage
@@ -177,8 +177,8 @@ final class BudgetService implements BudgetServiceInterface
         $usage = new BudgetUsage(
             $spent,
             $limit,
-            $limit > 0 ? (int) round($spent / $limit * 100) : 0,
             $budget->getThresholdPercent(),
+            $limit > 0 ? (int) round($spent / $limit * 100) : 0,
         );
 
         // Событие публикуется из read-path (`GET /budgets/{id}/usage`), поэтому
@@ -190,7 +190,7 @@ final class BudgetService implements BudgetServiceInterface
                     'budgetId' => $budget->getId(),
                     'budgetName' => $budget->getCategory()?->getName(),
                     'categoryId' => $budget->getCategory()?->getId(),
-                    'percent' => $usage->getPercent(),
+                    'percent' => $usage->percent,
                     'thresholdPercent' => $usage->getThresholdPercent(),
                     'limit' => $usage->getLimit(),
                     'spent' => $usage->getSpent(),
