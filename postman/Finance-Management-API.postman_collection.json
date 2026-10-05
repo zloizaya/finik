@@ -142,6 +142,47 @@
       "key": "approvalRequestId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "documentTemplateId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "counterpartyId",
+      "value": "",
+      "type": "string",
+      "description": "id контрагента (Counterparty → Create counterparty)"
+    },
+    {
+      "key": "contractId",
+      "value": "",
+      "type": "string",
+      "description": "id договора (Contract → Create contract)"
+    },
+    {
+      "key": "invoiceId",
+      "value": "",
+      "type": "string",
+      "description": "id счёта на оплату (Invoice → Create invoice)"
+    },
+    {
+      "key": "scheduledPaymentId",
+      "value": "",
+      "type": "string",
+      "description": "id планового платежа (Payment Schedule → Create scheduled payment)"
+    },
+    {
+      "key": "recurringRuleId",
+      "value": "",
+      "type": "string",
+      "description": "id правила повторения (Recurring → Create recurring rule)"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string",
+      "description": "id пользователя (Users → Create user)"
     }
   ],
   "item": [
@@ -2191,6 +2232,179 @@
                 }
               ]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Список учётных записей (email, phone, roles), сортировка по ФИО. Список НЕ постраничный — data это массив. Доступно только роль admin."
+          }
+        },
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"postman.user@finik.local\",\n  \"password\": \"secret123\",\n  \"firstName\": \"Иван\",\n  \"lastName\": \"Петров\",\n  \"role\": \"manager\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Создание учётной записи (201). Поля профиля опциональны, роль — опциональна."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.userId !== undefined) pm.collectionVariables.set('userId', String(body.data.userId));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "View user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Карточка пользователя. userId — строка."
+          }
+        },
+        {
+          "name": "Update user",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"+7 900 000-00-00\",\n  \"role\": \"accountant\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Частичное обновление профиля/пароля/роли (роль заменяет прежнюю — модель «одна роль на пользователя»)."
+          }
+        },
+        {
+          "name": "Delete user",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Удаление учётной записи: роли снимаются, токены отзываются. Самоудаление — 409."
           }
         }
       ]
@@ -8390,6 +8604,577 @@
         }
       ],
       "description": "Двусторонний обмен с 1С в формате CommerceML 3.1."
+    },
+    {
+      "name": "Document Templates",
+      "item": [
+        {
+          "name": "List templates",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates?page=1&perPage=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "perPage",
+                  "value": "50"
+                },
+                {
+                  "key": "documentType",
+                  "value": "invoice"
+                },
+                {
+                  "key": "isActive",
+                  "value": "true"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Постраничный список шаблонов. Фильтры: documentType (invoice|act|contract|vat-invoice), isActive. Конверт {items, total, page, perPage, pages}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Placeholders",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/placeholders?documentType=invoice",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "placeholders"
+              ],
+              "query": [
+                {
+                  "key": "documentType",
+                  "value": "invoice"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Справочник плейсхолдеров, сгруппированный по видам документов. Без documentType — по всем видам. Ключи вида {{document.number}} — в шаблоне оборачиваются в двойные фигурные скобки {{ и }}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Upload template",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Файл .docx или .xlsx (до 10 МБ). Тип определяется по содержимому — выберите реальный Office-файл"
+                },
+                {
+                  "key": "name",
+                  "value": "Счёт — стандартный",
+                  "type": "text"
+                },
+                {
+                  "key": "documentType",
+                  "value": "invoice",
+                  "type": "text",
+                  "description": "invoice|act|contract|vat-invoice"
+                },
+                {
+                  "key": "isActive",
+                  "value": "1",
+                  "type": "text",
+                  "description": "1 — сразу сделать единственным активным для этого вида (в multipart только \"1\"/\"0\")"
+                }
+              ]
+            },
+            "description": "multipart/form-data. 201 — {template, unknownPlaceholders, withoutPlaceholders}: ключи плейсхолдеров, которых нет в справочнике, и признак файла без плейсхолдеров. 413 — больше 10 МБ; 422 — нет файла/некорректный Office-файл. В multipart `isActive` только `1`/`0` — `true` вернёт 422."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+                  "const body = pm.response.json(); if (body && body.data && body.data.template && body.data.template.id !== undefined) pm.collectionVariables.set('documentTemplateId', String(body.data.template.id));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "View template",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Карточка шаблона. 404 — шаблон не найден."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Rename template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Счёт — 2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "PATCH меняет только метаданные (name / documentType / isActive). Файл здесь не принимается — замена отдельным эндпоинтом POST .../{id}/file."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Activate template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Активный шаблон на вид документа один: активация гасит прежний. Именно активный шаблон подставляется при генерации PDF счёта/акта и печати форм."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Deactivate template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Гасит шаблон; печать вернётся к встроенным формам."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Replace template file",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}",
+                "file"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Новая версия файла .docx/.xlsx"
+                },
+                {
+                  "key": "name",
+                  "value": "Счёт — стандартный (v2)",
+                  "type": "text"
+                }
+              ]
+            },
+            "description": "Замена файла шаблона (multipart разбирается только для POST, поэтому не PATCH). Прежний файл вытесняется и удаляется из хранилища. Поле isActive не передаём — активность сохраняется."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Download template",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}/download",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}",
+                "download"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Сырой файл шаблона (не JSON): Content-Type = MIME шаблона, Content-Disposition: attachment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Delete template",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Удаляет запись и файл. Ответ {deleted: true}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Patch without fields (422)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/document-templates/{{documentTemplateId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "document-templates",
+                "{{documentTemplateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Пустое тело → 422 «Nothing to update: pass name, documentType or isActive.»"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () { if (pm.response.code !== 422) throw new Error(\"HTTP \" + pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ],
+      "description": "Шаблоны печатных документов (Office .docx/.xlsx с плейсхолдерами {{…}}): счёт на оплату, акт, договор, счёт-фактура НДС. Права: admin и manager — CRUD, accountant — только чтение. Подробности — API.md §30."
     }
   ]
 }

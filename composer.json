@@ -37,6 +37,8 @@
         "cycle/schema-builder": "^2.11",
         "dompdf/dompdf": "^3.1",
         "httpsoft/http-message": "^1.1.6",
+        "phpoffice/phpspreadsheet": "^2.1",
+        "phpoffice/phpword": "^1.3",
         "psr/container": "^2.0.2",
         "psr/http-factory": "^1.1",
         "psr/http-message": "^2.0",

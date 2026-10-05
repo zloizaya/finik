@@ -34,6 +34,7 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
+use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
 use App\Module\OneC\Api\Controller\OneCController;
@@ -786,6 +787,31 @@ return [
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),
+
+    Route::get('/document-templates')
+        ->action([DocumentTemplateController::class, 'index'])
+        ->name('document-template/index'),
+    Route::get('/document-templates/placeholders')
+        ->action([DocumentTemplateController::class, 'placeholders'])
+        ->name('document-template/placeholders'),
+    Route::post('/document-templates')
+        ->action([DocumentTemplateController::class, 'create'])
+        ->name('document-template/create'),
+    Route::get('/document-templates/{id}')
+        ->action([DocumentTemplateController::class, 'view'])
+        ->name('document-template/view'),
+    Route::patch('/document-templates/{id}')
+        ->action([DocumentTemplateController::class, 'update'])
+        ->name('document-template/update'),
+    Route::get('/document-templates/{id}/download')
+        ->action([DocumentTemplateController::class, 'download'])
+        ->name('document-template/download'),
+    Route::post('/document-templates/{id}/file')
+        ->action([DocumentTemplateController::class, 'replaceFile'])
+        ->name('document-template/replace-file'),
+    Route::delete('/document-templates/{id}')
+        ->action([DocumentTemplateController::class, 'delete'])
+        ->name('document-template/delete'),
 
     Group::create(
         '/swagger',

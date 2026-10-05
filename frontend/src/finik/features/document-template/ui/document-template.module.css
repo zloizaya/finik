@@ -1,0 +1,96 @@
+.hint {
+  color: var(--g-color-text-secondary);
+}
+
+.fileField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.fileActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+/* Нативный input скрывается: выбор файла идёт через кнопку (иначе в Safari не сработает). */
+.fileInput {
+  display: none;
+}
+
+.fileName {
+  color: var(--g-color-text-secondary);
+  word-break: break-all;
+}
+
+.placeholderList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  margin: 0;
+  padding-left: var(--g-spacing-4);
+}
+
+.placeholderItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic-active);
+  border-radius: var(--g-border-radius-m);
+}
+
+.warningsOk {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.unknownList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.unknownKeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+}
+
+.unknownKey {
+  padding: 2px 6px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-s);
+}
+.catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.catalogToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.catalogFilter {
+  min-width: 180px;
+}
+
+/* Все виды — список раскрывающихся секций, каждый со своим заголовком. */
+.catalogTypes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}

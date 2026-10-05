@@ -266,6 +266,58 @@ final readonly class UsersCest
         $I->seeResponseCodeIs(HttpCode::OK);
     }
 
+    public function updateUserKeepsFieldsMissingFromBody(ApiTester $I): void
+    {
+        $email = $this->uniqueEmail();
+        $id = $this->createUser($I, $email);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        // Меняем только роль — профиль обязан сохраниться (частичное обновление).
+        $I->sendPATCH('/users/' . $id, ['role' => 'accountant']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'userId' => (string) $id,
+                'email' => $email,
+                'firstName' => 'Тест',
+                'lastName' => 'Тестов',
+                'middleName' => 'Тестович',
+                'phone' => '+7 900 000-00-00',
+                'roles' => ['accountant'],
+            ],
+        ]);
+
+        // Меняем только телефон — ФИО сохраняется.
+        $I->sendPATCH('/users/' . $id, ['phone' => '+7 900 111-22-33']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'firstName' => 'Тест',
+                'lastName' => 'Тестов',
+                'middleName' => 'Тестович',
+                'phone' => '+7 900 111-22-33',
+                'roles' => ['accountant'],
+            ],
+        ]);
+
+        // Явная пустая строка очищает только указанное поле.
+        $I->sendPATCH('/users/' . $id, ['firstName' => '']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'firstName' => null,
+                'lastName' => 'Тестов',
+                'middleName' => 'Тестович',
+                'phone' => '+7 900 111-22-33',
+            ],
+        ]);
+
+        $I->sendDELETE('/users/' . $id);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     public function updateUserUnknownRoleFails(ApiTester $I): void
     {
         $email = $this->uniqueEmail();

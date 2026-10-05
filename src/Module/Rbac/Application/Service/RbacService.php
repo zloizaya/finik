@@ -84,6 +84,13 @@ final class RbacService implements RbacServiceInterface
                 'contract/pdf',
                 'attachment/index',
                 'attachment/view',
+                // Шаблоны бухгалтер выбирает при печати, но не заводит и не удаляет —
+                // как и вложения: загрузкой занимается менеджер, решение по шаблону
+                // (активировать/заменить) — тоже.
+                'document-template/index',
+                'document-template/placeholders',
+                'document-template/view',
+                'document-template/download',
                 // Решение по заявке на согласование — компетенция бухгалтерии
                 // (TZ.md, этап L2): бухгалтер подписывает, автор заявки — нет.
                 'approval/approve',
@@ -92,7 +99,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'fixed-asset', 'product', 'warehouse', 'stock'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

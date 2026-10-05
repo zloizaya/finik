@@ -6,6 +6,39 @@
 ## [Unreleased]
 
 ### Добавлено
+- Модуль `DocumentTemplate` — Office-шаблоны (`.docx`/`.xlsx`) печатных форм:
+  счёт на оплату, акт, договор, счёт-фактура НДС. Загрузка `POST /document-templates`
+  (multipart `file`/`name`/`documentType`/`isActive`, тип файла определяется **по
+  содержимому** — сигнатура ZIP + структура OOXML, лимит 10 МБ → `413`), замена файла
+  отдельным эндпоинтом `POST /document-templates/{id}/file` (multipart в `PATCH` PHP
+  не разбирает), метаданные — `PATCH /document-templates/{id}` (без полей → `422`).
+  Активный шаблон на вид документа один: активация гасит прежний, смена `documentType`
+  снимает активность. Ключи плейсхолдеров вида `{{document.number}}` сверяются со
+  справочником — ответ загрузки содержит `unknownPlaceholders` и `withoutPlaceholders`;
+  справочник — `GET /document-templates/placeholders` (по видам документов).
+  Скачивание — `GET /document-templates/{id}/download` (сырой файл, MIME шаблона,
+  `Content-Disposition` с ASCII-именем и `filename*=UTF-8''`). Список
+  `GET /document-templates` постраничный с фильтрами `documentType`/`isActive`.
+  Права: admin и manager — CRUD, accountant — только чтение (`index`, `placeholders`,
+  `view`, `download`): бухгалтер выбирает шаблон при печати, но не заводит его.
+  Активный шаблон вида применяется при печати **всех** форм (счёт, акт, договор,
+  счёт-фактура НДС): интеграция внутри `DompdfPdfGenerator` (значения собирает
+  `PlaceholderValuesBuilder`, ключи ведёт `DocumentPlaceholderCatalog`, попутно
+  добавлен `MoneyInWords` для `amount.total_in_words`); активного шаблона нет —
+  встроенная форма, а вот **ошибка рендера не проглатывается**: `400` с названием
+  шаблона вместо молчаливой выдачи в чужом бланке. В multipart `isActive` — строка
+  `"1"`/`"0"` (как у `BooleanValue`), `"true"` даёт `422`. Миграция
+  `0_default_create_document_templates`. Тесты:
+  `tests/Unit/DocumentTemplate/` и `tests/Unit/Pdf/DocumentPlaceholderCatalogTest.php`
+  (47 тестов — инспектор, замена плейсхолдеров, рендеринг, сервис) и
+  `tests/Api/DocumentTemplateCest.php` (27, включая применение активного шаблона к PDF
+  счёта и акта и разграничение прав ролей). Фронтенд: вкладка «Шаблоны документов»
+  в настройках, список с загрузкой/заменой файла; **справочник плейсхолдеров
+  вынесен из модалки на страницу** — карточка «Доступные плейсхолдеры» под
+  таблицей со своим выбором вида документа (при «Все виды» — свёрнутые секции),
+  один запрос `GET /document-templates/placeholders` без вида отдаёт все виды;
+  список видов документов вынесен в общий `features/document-template/document-types.ts`
+  (фильтр таблицы, форма и каталог используют его).
 - Модуль `OneC` — двусторонний обмен с 1С в формате CommerceML 3.1 (этап L3).
   Импорт справочников `POST /1c/import`: контрагенты и номенклатура
   сопоставляются по `<Ид>` (в `counterparties.external_id`) и артикулу (`sku`),
@@ -415,6 +448,16 @@
   параметр `baseCurrency` в отчётах.
 
 ### Исправлено
+- `PATCH /users/{id}` и `PATCH /auth/me` **стирали профильные поля, которых не было в
+  теле запроса**: контроллеры передавали сервису `null` и для отсутствующего поля, и для
+  явной пустой строки, а сервис вызывал `User::changeProfile()` безусловно — достаточно
+  было отправить только `role` или `phone`, чтобы обнулить ФИО. Теперь контроллеры
+  собирают карту переданных полей (`profileChanges()` по `array_key_exists`), а
+  `UserManagementService::updateUser()` / `AuthService::updateProfile()` применяют только
+  их: отсутствующий ключ сохраняет текущее значение, `null` в значении очищает поле.
+  Контракты сервисов приняли `array $profileChanges` вместо четырёх nullable-параметров.
+  Покрыто тестами `UsersCest::updateUserKeepsFieldsMissingFromBody` и
+  `AuthCest::updateProfileKeepsFieldsMissingFromBody`.
 - `BudgetService::usage()` собирал `BudgetUsage` с перепутанными позиционными
   аргументами, из-за чего в ответе `/budgets/{id}/usage` менялись местами
   процент и порог оповещения — ошибка ломала и API-тесты бюджетов, и пороги

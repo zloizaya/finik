@@ -412,3 +412,22 @@ Stage Summary:
 - Проверка: `bun run typecheck` — 0 ошибок; `bun run lint` — 0 errors, 22 warnings (известный паттерн `react-hooks/incompatible-library` на `watch()` в RHF-модалках, включая новую форму правил); `bun run build` — OK.
 - DOM-пробы headless Chrome + CDP: admin — бейдж «9» в навбаре, после «Прочитать все» бейдж исчезает; входящие — 20 строк на странице + «Найдено: 93», фильтры и пагинация работают; страница правил показывает созданное правило, форма создания с `percentAtLeast=25` и точным условием `budgetId=1` отрабатывает, тема с подстановкой сохраняется; manager — «входящие» доступны, колокольчик и пункт «Правила уведомлений» скрыты, прямой переход на `#/notification-rules` даёт экран «Доступ запрещён». Probe-правило и созданные уведомления за собой удалены.
 - Docs: `API.md` (раздел 20 «Notification — уведомления и правила» + строки в таблице ролей + TOC), `README.md` (возможности, консольные команды), `CHANGELOG.md`, `TZ.md` (блок статуса I с отклонениями), `AGENTS.md` («Нюансы этапа I»), Postman — папка Notification (12 запросов, переменные `notificationId`/`notificationRuleId`).
+
+---
+Task ID: 32
+Agent: main (orchestrator)
+Task: Этап M (сверх ТЗ). Шаблоны печатных документов (DocumentTemplate) — фронтенд + перенос справочника плейсхолдеров на страницу.
+
+Work Log:
+- `features/document-template/document-types.ts` — единый `DOCUMENT_TYPES` (4 вида с подписями) вместо дублирования списка в фильтре таблицы, форме и каталоге.
+- `features/document-template/ui/placeholder-catalog.tsx` — справочник плейсхолдеров **вынесен из модалки на страницу**: карточка «Доступные плейсхолдеры» под таблицей шаблонов, `DataPagination`, свой `Select` вида документа, подсказка про `{{…}}`. При «Все виды» — свёрнутые `Disclosure` со счётчиками ключей, при конкретном виде — один раскрытый список. Запрос один: `GET /document-templates/placeholders` без вида отдаёт все виды сразу, `documentType` нужен только для подсветки.
+- `ui/document-template-form-modal.tsx` — **единая** форма создания/правки (были отдельные upload/edit-модалки): `template` передаётся для edit-режима, в нём скрыты блок файла и тип документа (их меняют действия строки).
+- `ui/template-file-field.tsx` — общий инпут файла с `TEMPLATE_ACCEPT = '.docx,.xlsx'`, `MAX_TEMPLATE_SIZE = 10_485_760`, `validateTemplateFile`/`nameFromFileName`; `ui/template-warnings.tsx` — предупреждение об `unknownPlaceholders` из ответа.
+- Entities `entities/document-template.ts` дополнены `DocumentTemplateType`, `PlaceholderDefinition`, `PlaceholdersCatalog`, `CreateDocumentTemplatePayload`, `ReplaceDocumentTemplateFilePayload`, `UpdateDocumentTemplatePayload`; ключи `qk.documentTemplatesAll/documentTemplates/documentTemplate/documentTemplatePlaceholders`.
+- Стили: `ui/document-templates-tab.module.css` (карточка каталога) и `ui/document-template.module.css` (модалка, высота выросла/унифицирована).
+
+Stage Summary:
+- Проверка: `bun run typecheck` — 0 ошибок; `bun run lint` — 0 errors, 30 warnings (известный паттерн `react-hooks/incompatible-library` на `watch()` в RHF-модалках); `bun run build` — OK.
+- DOM-проба headless Chrome + CDP: порядок блоков вкладки `toolbar @192 → карточка таблицы @240 → карточка каталога @496`, 0 видимых строк до раскрытия, 19 ключей после раскрытия «Счёт», +13 по «Договору», 17 в «Счёт-фактура» (включая `{{amount.vat}}`); в модалке 0 узлов `[data-qa^=document-template-placeholder]`, высота 274 px. Артефакт проб: ранняя «вспышка» вкладки на «Системные» — следствие синтетического `element.click()` по попапу `Select`, на настоящих событиях мыши не воспроизводится.
+- **Грабля `Disclosure`:** свёрнутое содержимое Gravity остаётся в DOM (`li` всех 4 видов есть, `getBoundingClientRect().height === 0`) — «свёрнутость» проверять по высоте/наличию в DOM, не по `textContent`; раскрывает клик по `button.g-disclosure__trigger` (клик по центру `section` не срабатывает).
+- Docs: `README.md` (возможности, env `DOCUMENT_TEMPLATE_STORAGE_PATH`, структура фронта, команды `recurring:*`/`counterparty:clear`, ссылки на TZ/worklog/RELEASE-CHECK), `API.md` (оглавление: «Пагинация»/«Соглашения»; §30 — расположение справочника), `CHANGELOG.md` (перенос справочника + общий `document-types.ts`), `TZ.md` (раздел про DocumentTemplate сверх ТЗ, L3 → реализован, чек-лист Postman), `AGENTS.md` (локально: фактические пути/хуки/entities вместо устаревших). Postman — раздел Document Templates уже полный.

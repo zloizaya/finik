@@ -83,6 +83,9 @@ interface UserManagementServiceInterface
     /**
      * Обновить профиль и/или пароль пользователя, при необходимости заменить роли.
      *
+     * @param array<string, string|null> $profileChanges Профиль: только переданные ключи
+     *        (`firstName`, `lastName`, `middleName`, `phone`); `null` в значении — очистить
+     *        поле. Отсутствующий ключ — оставить текущее значение.
      * @param string|null $email Новый email (`null` — не менять).
      * @param string|null $password Новый пароль (`null` — не менять).
      * @param string|null $role Единственная роль после обновления (`null` — не менять роли).
@@ -99,13 +102,10 @@ interface UserManagementServiceInterface
      */
     public function updateUser(
         string $userId,
-        string|null $firstName,
-        string|null $lastName,
-        string|null $middleName,
-        string|null $email,
-        string|null $phone,
-        string|null $password,
-        string|null $role,
+        array $profileChanges = [],
+        string|null $email = null,
+        string|null $password = null,
+        string|null $role = null,
     ): array;
 
     /**

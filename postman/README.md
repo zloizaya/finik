@@ -2,7 +2,7 @@
 
 ## Файлы
 
-- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API
+- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (32 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**)
 - `Finance-API-Local.postman_environment.json` — окружение для локальной разработки
 
 ## Установка
@@ -24,9 +24,11 @@ Email/пароль по умолчанию: `admin@finik.local` / `secret123` (�
 
 ### Порядок зависимостей
 
-Запросы, помеченные `{{walletId}}`, `{{categoryId}}`, `{{transactionId}}`, `{{budgetId}}`
-используют id, сохранённые в переменные коллекции при создании соответствующих сущностей.
-Выполняйте эндпоинты в порядке внутри папки (List → Create → View/Update → …).
+Запросы, помеченные `{{walletId}}`, `{{categoryId}}`, `{{transactionId}}`, `{{budgetId}}`,
+`{{counterpartyId}}`, `{{contractId}}`, `{{invoiceId}}`, `{{scheduledPaymentId}}`,
+`{{recurringRuleId}}`, `{{userId}}` используют id, сохранённые в переменные коллекции
+тест-скриптами запросов Create. Выполняйте эндпоинты в порядке внутри папки
+(List → Create → View/Update → …), иначе `{{…}}` уйдёт в запрос как есть.
 
 Например, для полного цикла:
 
@@ -52,6 +54,22 @@ PDF-запросы добавлены в соответствующие папк
 **Invoice → Invoice PDF / Invoice act PDF**, **VAT → VAT invoice PDF**
 (зависимы от `contractId`/`invoiceId`/`vatInvoiceId`).
 
+### Шаблоны печатных документов
+
+Папка **Document Templates**: `List templates` (фильтры `documentType`/`isActive`),
+`Placeholders` (справочник ключей `{{…}}` по видам документов),
+`Upload template` (multipart: `file` — `.docx`/`.xlsx` до 10 МБ, `name`,
+`documentType`, `isActive`; id сохраняется в `documentTemplateId`),
+`View template`, `Rename template`, `Activate template` / `Deactivate template`,
+`Replace template file` (multipart; отдельный эндпоинт, потому что PHP не разбирает
+multipart в `PATCH`), `Download template` (отдаёт сам файл), `Delete template` и
+`Patch without fields (422)` — намеренная ошибка.
+
+Тип файла определяется **по содержимому**, расширение не учитывается; активный
+шаблон на каждый вид документа один (активация гасит прежний), и именно он
+используется при генерации PDF счёта/акта. Права: admin и manager — CRUD,
+accountant — только чтение. Подробности — `API.md` §30.
+
 ### Пользователи RBAC
 
 | Роль | Email | Пароль |
@@ -60,10 +78,13 @@ PDF-запросы добавлены в соответствующие папк
 | accountant | accountant@finik.local | acc123 |
 | manager | manager@finik.local | mng123 |
 
-Управление учётными записями (`POST /users`, `GET/PATCH/DELETE /users/{id}`, а также
-расширенный `GET /users` с `email`/`phone`/`roles`) доступно только роли **admin** и
-документировано в `API.md` (раздел Auth) и OpenAPI `/swagger`; в коллекцию эти
-эндпоинты (этап 22) пока не добавлены.
+Папка **Users**: `List users` (список **не постраничный** — `data` это массив; включает
+`email`, `phone`, `roles`), `Create user` (201, тело `{email, password, firstName?, lastName?,
+middleName?, phone?, role?}`; id сохраняется в `userId`), `View user`,
+`Update user` (частичное обновление профиля/пароля/роли) и `Delete user`.
+Управление учётными записями доступно только роли **admin**; самоудаление — `409`,
+повторный email — `409`. Идентификатор пользователя в API — **строка**. Подробности —
+`API.md` (раздел Users) и OpenAPI `/swagger`.
 
 ### Swagger
 

@@ -98,13 +98,10 @@ final class UserManagementService implements UserManagementServiceInterface
 
     public function updateUser(
         string $userId,
-        string|null $firstName,
-        string|null $lastName,
-        string|null $middleName,
-        string|null $email,
-        string|null $phone,
-        string|null $password,
-        string|null $role,
+        array $profileChanges = [],
+        string|null $email = null,
+        string|null $password = null,
+        string|null $role = null,
     ): array {
         $user = $this->userRepository->findById((int) $userId);
         if ($user === null) {
@@ -115,7 +112,7 @@ final class UserManagementService implements UserManagementServiceInterface
 
         $before = $this->userSnapshot($user);
 
-        $user->changeProfile($firstName, $lastName, $middleName, $phone);
+        self::applyProfileChanges($user, $profileChanges);
 
         if ($email !== null && $email !== $user->getEmail()) {
             $existing = $this->userRepository->findByEmail($email);
@@ -245,5 +242,34 @@ final class UserManagementService implements UserManagementServiceInterface
             'phone' => $user->getPhone(),
             'roles' => $this->rbacService->getRolesByUser((string) $userId),
         ];
+    }
+
+    /**
+     * Проставляет профиль: переданные ключи перезаписывают текущие значения,
+     * `null` в значении очищает поле, отсутствующие ключи не трогаются.
+     *
+     * @param array<string, string|null> $profileChanges
+     */
+    private static function applyProfileChanges(User $user, array $profileChanges): void
+    {
+        $values = [
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ];
+
+        foreach ($profileChanges as $field => $value) {
+            if (array_key_exists($field, $values)) {
+                $values[$field] = $value;
+            }
+        }
+
+        $user->changeProfile(
+            $values['firstName'],
+            $values['lastName'],
+            $values['middleName'],
+            $values['phone'],
+        );
     }
 }

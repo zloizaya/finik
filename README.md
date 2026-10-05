@@ -34,6 +34,7 @@ Finik — это open-source платформа для контроля дене
 - **Банки** — подключения к банкам (провайдеры: Sber + тестовый stub), шифрование учётных данных, синхронизация выписок в транзакции и контрагентов в справочник (`bank/*`).
 - **Пользователи** — управление учётными записями и профилями (`#/users`, только admin).
 - **Вложения** — загрузка документов (PDF, изображения, CSV, XLSX, DOCX и др. до 10 МБ) к операциям, счетам, счетам-фактурам, договорам и контрагентам (`#/attachments` на карточках сущностей).
+- **Шаблоны документов** — Office-шаблоны (`.docx`/`.xlsx`) для печатных форм: счёт, акт, договор, счёт-фактура НДС. Загрузка с проверкой типа файла по содержимому и лимитом 10 МБ, один активный шаблон на вид документа, справочник плейсхолдеров `{{…}}` (карточка «Доступные плейсхолдеры» под таблицей настроек, по видам документов) и предупреждения о неизвестных ключах при загрузке, замена файла отдельным эндпоинтом. Вкладка «Шаблоны документов» в настройках (`#/settings`, только admin; менеджер — права API, бухгалтер — только чтение).
 - **PDF-документы** — печатные формы счёта на оплату, акта выполненных работ, счёта-фактуры (УФД/УФД-Д) и договора генерируются на сервере (Dompdf), доступны администратору, менеджеру и бухгалтеру.
 - **Уведомления** — входящие с бейджем непрочитанного в навбаре (`#/notifications`), правила подписки на события превышения бюджета, просрочки счёта/платежа, низкого остатка и истечения договора с каналами `in_app`/email/Telegram/webhook и порогами срабатывания (`#/notification-rules`, только admin).
 - **Основные средства** — карточки ОС (линейная/убывающая амортизация, остаточная стоимость, срок полезного использования), начисление амортизации помесячно с идемпотентной защитой от повторов, списание и учёт балансовой стоимости в балансовом отчёте (`#/fixed-assets`).
@@ -150,6 +151,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `NEXT_PUBLIC_API_URL` | прямой адрес API из браузера; если задан, прокси не используется |
 | `BANK_CREDENTIALS_MASTER_KEY` | master-ключ (32 байта, base64) для шифрования учётных данных банков; генерация — `yii bank:credentials:generate-key` |
 | `ATTACHMENT_STORAGE_PATH` | каталог хранения загруженных вложений (по умолчанию `/data/attachments`; в Docker — именованный volume `attachment_data`) |
+| `DOCUMENT_TEMPLATE_STORAGE_PATH` | каталог хранения Office-шаблонов печатных форм (по умолчанию `/data/document-templates`; в Docker — именованный volume `document_template_data`) |
 | `MAILER_DSN` | DSN Symfony Mailer для email-канала уведомлений (пусто/`null://null` — отправка не выполняется) |
 | `MAILER_FROM_ADDRESS` | адрес отправителя писем с уведомлениями |
 | `TELEGRAM_BOT_TOKEN` | токен Telegram-бота для канала `telegram` (пусто — канал отключён) |
@@ -180,6 +182,9 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make yii asset:clear` | Удалить все карточки ОС и проводки амортизации (техническая очистка тестовой БД) |
 | `make yii payroll:clear` | Удалить все начисления ФОТ и карточки сотрудников (техническая очистка тестовой БД, см. [Payroll](API.md#25-payroll--сотрудники-и-фот)) |
 | `make yii inventory:clear` | Удалить все складские движения, товары и склады (техническая очистка тестовой БД, см. [Inventory](API.md#26-inventory--товары-склады-и-движения)) |
+| `make yii recurring:run [--as-of=YYYY-MM-DD]` | Создать операции по правилам повторения, накопившиеся к дате (идемпотентно; запускать по cron) |
+| `make yii recurring:list` | Список правил повторения с ближайшим запуском |
+| `make yii counterparty:clear` | Удалить всех контрагентов (техническая очистка тестовой БД; после неё — `make yii db:seed`) |
 | `make yii idempotency:purge` | Удалить истёкшие ключи идемпотентности (см. [Idempotency](API.md#23-idempotency--защита-от-повторных-запросов)) |
 
 Воркер очереди в продакшене запускается постоянно (systemd/supervisor):
@@ -232,6 +237,7 @@ src/                        # бэкенд (PHP)
 │   ├── Tax/                # Налоговые режимы, расчёт налога, календарь сроков
 │   ├── Approval/           # Правила порогового согласования и заявки
 │   ├── OneC/               # Двусторонний обмен с 1С (CommerceML 3.1)
+│   ├── DocumentTemplate/   # Office-шаблоны печатных форм (DOCX/XLSX с плейсхолдерами)
 │   ├── Health/             # Healthcheck (/health, /ready)
 │   └── Rbac/               # Роли и права
 ├── Api/                    # Общие презентеры, фабрика ответов
@@ -245,12 +251,16 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
     ├── app/                # entry Next.js: layout, page, globals
     ├── finik/
     │   ├── app/            # провайдеры, hash-роутер, AsideHeader-шелл, гварды
-    │   ├── pages/          # login, dashboard, wallets, categories, transactions,
-    │   │                   # budgets, reports, export, settings, rbac, users, profile, 403/404,
-    │   │                   # fixed-assets, employees, payroll, inventory (products/
-    │   │                   # warehouses/stock)
-    │   ├── features/       # auth, wallets, transactions, categories, budgets, reports,
-    │   │                   # export, settings, rbac, users, fixed-asset, payroll, inventory
+    │   ├── pages/          # по каталогу на раздел: login, dashboard, wallets, categories,
+    │   │                   # transactions, budgets, contracts, invoices, counterparties, reports,
+    │   │                   # export, settings, rbac, users, profile, notifications,
+    │   │                   # payment-calendar, recurring, fixed-assets, payroll (employees+ФОТ),
+    │   │                   # inventory (products/warehouses/stock), audit, errors (403/404)
+    │   ├── features/       # по каталогу на модуль: auth, wallets, transactions, categories,
+    │   │                   # budgets, contracts, invoices, counterparties, reports, export,
+    │   │                   # settings, rbac, users, notifications, recurring, payment-calendar,
+    │   │                   # currency, bank, attachments, pdf, fixed-asset, payroll, inventory,
+    │   │                   # audit, document-template
     │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
     │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
     └── styles/             # бренд-токены (Gravity UI)
@@ -263,6 +273,8 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
 - **JSON-спецификация OpenAPI:** `http://localhost/swagger/json-url`.
 - **Postman-коллекции:** каталог `postman/` (коллекция + локальное окружение), описание — [postman/README.md](postman/README.md).
 - **Инструкции для агентов/разработчиков:** см. [AGENTS.md](AGENTS.md).
+- **План работ и статус этапов:** [TZ.md](TZ.md); журнал фронтенд-задач — [frontend/worklog.md](frontend/worklog.md).
+- **Отчёт о предрелизном прогоне:** [RELEASE-CHECK.md](RELEASE-CHECK.md) (снимок на 2026-09-21).
 
 ## Тестирование
 
