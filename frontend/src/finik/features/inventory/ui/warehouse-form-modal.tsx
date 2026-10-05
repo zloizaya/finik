@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -36,6 +37,13 @@ const schema = z.object({
 
 type WarehouseFormValues = z.infer<typeof schema>;
 
+function fromWarehouse(warehouse?: Warehouse | null): WarehouseFormValues {
+  return {
+    name: warehouse?.name ?? '',
+    address: warehouse?.address ?? '',
+  };
+}
+
 export interface WarehouseFormModalProps {
   open: boolean;
   warehouse?: Warehouse | null;
@@ -50,11 +58,14 @@ export function WarehouseFormModal({ open, warehouse, onClose }: WarehouseFormMo
 
   const form = useForm<WarehouseFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      name: warehouse?.name ?? '',
-      address: warehouse?.address ?? '',
-    },
+    defaultValues: fromWarehouse(warehouse),
   });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(fromWarehouse(warehouse));
+    }
+  }, [open, warehouse, form]);
 
   const submit = form.handleSubmit(async (values) => {
     // пустая строка очищает адрес (в БД он nullable)

@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -40,6 +41,10 @@ const schema = z.object({
 
 type PayrollPayValues = z.infer<typeof schema>;
 
+function fromPay(): PayrollPayValues {
+  return { walletId: '', date: today() };
+}
+
 export interface PayrollPayModalProps {
   open: boolean;
   payment: PayrollPayment | null;
@@ -56,8 +61,15 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
 
   const form = useForm<PayrollPayValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: { walletId: '', date: today() },
+    defaultValues: fromPay(),
   });
+
+  // Диалог переиспользуется для разных начислений — сбрасываем кошелёк и дату.
+  useEffect(() => {
+    if (open) {
+      form.reset(fromPay());
+    }
+  }, [open, form]);
 
   const submit = form.handleSubmit(async (values) => {
     if (!payment) return;

@@ -34,6 +34,7 @@ import {
 } from '../../features/inventory/api/inventory-api';
 import { StockMovementFormModal } from '../../features/inventory/ui/stock-movement-form-modal';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
 import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../shared/lib/date';
 import {
@@ -284,7 +285,10 @@ export function StockPage() {
             columns={movementColumns}
             data={movementQuery.data.items}
             getRowId={(movement) => String(movement.id)}
-            onRowClick={(movement) => setEditing(movement)}
+            onRowClick={(movement, _index, event) => {
+              // Клик по «…» всплывает до строки — иначе модалка перекроет меню.
+              if (!isInteractiveRowClick(event)) setEditing(movement);
+            }}
             width="max"
             qa="stock-movements-table"
           />

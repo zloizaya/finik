@@ -30,6 +30,7 @@ import {
   type InvoiceKind,
   type InvoiceStatus,
 } from '../../entities/invoice';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
 import { formatDateRu } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -276,7 +277,10 @@ export function InvoicesPage() {
         <Table
           columns={columns}
           data={visibleInvoices}
-          onRowClick={(invoice) => navigateToInvoice(invoice.id)}
+          onRowClick={(invoice, _index, event) => {
+            // Клик по «…» всплывает до строки — иначе меню уводит на карточку.
+            if (!isInteractiveRowClick(event)) navigateToInvoice(invoice.id);
+          }}
           getRowId={(invoice) => String(invoice.id)}
           width="max"
           qa="invoices-table"

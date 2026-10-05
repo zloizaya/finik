@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -61,6 +62,31 @@ const schema = z.object({
 
 type MovementFormValues = z.infer<typeof schema>;
 
+function fromMovement(
+  movement?: StockMovement | null,
+  defaultProductId?: number | null,
+  defaultWarehouseId?: number | null,
+): MovementFormValues {
+  return {
+    productId:
+      movement?.productId !== undefined
+        ? String(movement.productId)
+        : defaultProductId
+          ? String(defaultProductId)
+          : '',
+    warehouseId:
+      movement?.warehouseId !== undefined
+        ? String(movement.warehouseId)
+        : defaultWarehouseId
+          ? String(defaultWarehouseId)
+          : '',
+    type: movement?.type ?? 'in',
+    quantity: movement ? formatQuantity(movement.quantity) : '',
+    unitCost: movement?.unitCost ? kopecksToRubles(movement.unitCost).toFixed(2).replace('.', ',') : '',
+    date: movement?.date ?? today(),
+  };
+}
+
 export interface StockMovementFormModalProps {
   open: boolean;
   movement?: StockMovement | null;
@@ -98,29 +124,17 @@ export function StockMovementFormModal({
   const productsQuery = useAllProductsQuery({}, open);
   const warehousesQuery = useAllWarehousesQuery(open);
 
-  const initialDate = movement?.date ?? today();
-
   const form = useForm<MovementFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      productId:
-        movement?.productId !== undefined
-          ? String(movement.productId)
-          : defaultProductId
-            ? String(defaultProductId)
-            : '',
-      warehouseId:
-        movement?.warehouseId !== undefined
-          ? String(movement.warehouseId)
-          : defaultWarehouseId
-            ? String(defaultWarehouseId)
-            : '',
-      type: movement?.type ?? 'in',
-      quantity: movement ? formatQuantity(movement.quantity) : '',
-      unitCost: movement?.unitCost ? kopecksToRubles(movement.unitCost).toFixed(2).replace('.', ',') : '',
-      date: initialDate,
-    },
+    defaultValues: fromMovement(movement, defaultProductId, defaultWarehouseId),
   });
+
+  // Модалка смонтирована постоянно — значения правки берём заново при каждом открытии.
+  useEffect(() => {
+    if (open) {
+      form.reset(fromMovement(movement, defaultProductId, defaultWarehouseId));
+    }
+  }, [open, movement, defaultProductId, defaultWarehouseId, form]);
 
   const type = form.watch('type');
 

@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -51,6 +52,18 @@ const schema = z.object({
 
 type EmployeeFormValues = z.infer<typeof schema>;
 
+function fromEmployee(employee?: Employee | null): EmployeeFormValues {
+  return {
+    fullName: employee?.fullName ?? '',
+    position: employee?.position ?? '',
+    hireDate: employee?.hireDate ?? today(),
+    salary: employee ? kopecksToRubles(employee.salary).toFixed(2).replace('.', ',') : '',
+    currency: employee?.currency ?? 'RUB',
+    paymentDay: employee ? String(employee.paymentDay) : '',
+    status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
+  };
+}
+
 export interface EmployeeFormModalProps {
   open: boolean;
   employee?: Employee | null;
@@ -65,16 +78,14 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
 
   const form = useForm<EmployeeFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      fullName: employee?.fullName ?? '',
-      position: employee?.position ?? '',
-      hireDate: employee?.hireDate ?? today(),
-      salary: employee ? kopecksToRubles(employee.salary).toFixed(2).replace('.', ',') : '',
-      currency: employee?.currency ?? 'RUB',
-      paymentDay: employee ? String(employee.paymentDay) : '',
-      status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
-    },
+    defaultValues: fromEmployee(employee),
   });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(fromEmployee(employee));
+    }
+  }, [open, employee, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const payload = {
