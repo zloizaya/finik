@@ -23,14 +23,38 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
+use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException;
+use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Shared\Domain\Money\MoneyFormatter;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Throwable;
 use Yiisoft\View\ViewInterface;
 
+/**
+ * Генерация печатных форм: активный пользовательский шаблон либо встроенный.
+ *
+ * ### Что происходит
+ *
+ * Для каждого вида документа сначала ищется активный шаблон пользователя. Если он
+ * есть — документ печатается по нему (значения подставляются в копию файла,
+ * исходник в хранилище не меняется). Если активного шаблона нет — используется
+ * встроенный шаблон из `resources/templates/pdf`.
+ *
+ * ### Почему ошибка рендера не «проглатывается»
+ *
+ * Если активный шаблон есть, но не читается или не конвертится, откат на
+ * встроенную форму означал бы выдачу документа в чужом бланке — пользователь бы
+ * этого не заметил. Поэтому бросается {@see DocumentTemplateRenderFailedException}
+ * с названием шаблона: дефект видно сразу.
+ */
 final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
 {
     private const KIND_LABELS = [
@@ -56,14 +80,27 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
     public function __construct(
         private ViewInterface $view,
         private string $resourcePath,
+        private DocumentTemplateRepositoryInterface $templates,
+        private TemplateStorageInterface $templateStorage,
+        private TemplateRendererInterface $templateRenderer,
+        private PlaceholderValuesBuilder $placeholderValues,
     ) {
     }
 
     public function invoice(Invoice $invoice, ?string $counterpartyName = null): string
     {
+        $custom = $this->renderCustom(
+            DocumentType::INVOICE,
+            $this->placeholderValues->forInvoice(DocumentType::INVOICE, $invoice, $counterpartyName),
+        );
+
+        if ($custom !== null) {
+            return $custom;
+        }
+
         $title = self::KIND_LABELS[$invoice->getKind()] ?? 'Счёт на оплату';
 
-        return $this->render('invoice', $title, [
+        return $this->renderBuiltin('invoice', $title, [
             'number' => $invoice->getNumber(),
             'issuedAt' => $invoice->getIssuedAt(),
             'dueAt' => $invoice->getDueAt(),
@@ -78,7 +115,16 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
 
     public function act(Invoice $invoice, ?string $counterpartyName = null): string
     {
-        return $this->render('act', 'Акт выполненных работ', [
+        $custom = $this->renderCustom(
+            DocumentType::ACT,
+            $this->placeholderValues->forInvoice(DocumentType::ACT, $invoice, $counterpartyName),
+        );
+
+        if ($custom !== null) {
+            return $custom;
+        }
+
+        return $this->renderBuiltin('act', 'Акт выполненных работ', [
             'number' => $invoice->getNumber(),
             'issuedAt' => $invoice->getIssuedAt(),
             'dueAt' => null,
@@ -93,23 +139,45 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
 
     public function vatInvoice(VatInvoice $invoice, ?string $counterpartyName = null): string
     {
-        return $this->render('vat-invoice', self::KIND_LABELS[$invoice->getKind()] ?? 'Счёт-фактура', [
-            'number' => $invoice->getNumber(),
-            'issuedAt' => $invoice->getIssuedAt(),
-            'counterparty' => $counterpartyName ?? '—',
-            'net' => MoneyFormatter::format($invoice->getNetAmount()),
-            'vatRate' => $invoice->getVatRate(),
-            'vat' => MoneyFormatter::format($invoice->getVatAmount()),
-            'gross' => MoneyFormatter::format($invoice->getGrossAmount()),
-            'status' => self::STATUS_LABELS[$invoice->getStatus()] ?? $invoice->getStatus(),
-        ]);
+        $custom = $this->renderCustom(
+            DocumentType::VAT_INVOICE,
+            $this->placeholderValues->forVatInvoice($invoice, $counterpartyName),
+        );
+
+        if ($custom !== null) {
+            return $custom;
+        }
+
+        return $this->renderBuiltin(
+            'vat-invoice',
+            self::KIND_LABELS[$invoice->getKind()] ?? 'Счёт-фактура',
+            [
+                'number' => $invoice->getNumber(),
+                'issuedAt' => $invoice->getIssuedAt(),
+                'counterparty' => $counterpartyName ?? '—',
+                'net' => MoneyFormatter::format($invoice->getNetAmount()),
+                'vatRate' => $invoice->getVatRate(),
+                'vat' => MoneyFormatter::format($invoice->getVatAmount()),
+                'gross' => MoneyFormatter::format($invoice->getGrossAmount()),
+                'status' => self::STATUS_LABELS[$invoice->getStatus()] ?? $invoice->getStatus(),
+            ],
+        );
     }
 
     public function contract(Contract $contract, ?string $counterpartyName = null): string
     {
+        $custom = $this->renderCustom(
+            DocumentType::CONTRACT,
+            $this->placeholderValues->forContract($contract, $counterpartyName),
+        );
+
+        if ($custom !== null) {
+            return $custom;
+        }
+
         $amount = $contract->getAmount();
 
-        return $this->render('contract', 'Договор', [
+        return $this->renderBuiltin('contract', 'Договор', [
             'number' => $contract->getNumber(),
             'signedAt' => $contract->getSignedAt(),
             'validFrom' => $contract->getValidFrom(),
@@ -123,13 +191,56 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
     }
 
     /**
+     * @param array<string, string> $values
+     * @return string|null null — активного шаблона нет, печатаем встроенный
+     */
+    private function renderCustom(DocumentType $documentType, array $values): ?string
+    {
+        $template = $this->templates->findActiveByType($documentType->value);
+
+        if ($template === null) {
+            return null;
+        }
+
+        return $this->htmlToPdf($this->renderTemplateHtml($template, $values));
+    }
+
+    /**
+     * @param array<string, string> $values
+     *
+     * @throws DocumentTemplateRenderFailedException
+     */
+    private function renderTemplateHtml(DocumentTemplate $template, array $values): string
+    {
+        try {
+            $contents = $this->templateStorage->read($template->getStoragePath());
+
+            return $this->templateRenderer->renderToHtml(
+                $contents,
+                $template->getMimeType(),
+                $values,
+            );
+        } catch (Throwable $exception) {
+            throw DocumentTemplateRenderFailedException::forTemplate(
+                $template->getName(),
+                $exception->getMessage(),
+            );
+        }
+    }
+
+    /**
      * @param array<string, mixed> $parameters
      */
-    private function render(string $template, string $title, array $parameters): string
+    private function renderBuiltin(string $template, string $title, array $parameters): string
     {
         $content = $this->view->render('templates/pdf/' . $template, $parameters);
         $html = $this->view->render('templates/pdf/_layout', ['title' => $title, 'content' => $content]);
 
+        return $this->htmlToPdf($html);
+    }
+
+    private function htmlToPdf(string $html): string
+    {
         $options = new Options();
         $options->setChroot($this->resourcePath);
         $options->setIsRemoteEnabled(false);

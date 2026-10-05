@@ -52,15 +52,17 @@ interface AuthServiceInterface
     /**
      * Обновляет данные профиля пользователя.
      *
+     * @param array<string, string|null> $profileChanges Профиль: только переданные ключи
+     *        (`firstName`, `lastName`, `middleName`, `phone`); `null` в значении — очистить
+     *        поле. Отсутствующий ключ — оставить текущее значение.
+     * @param string|null $email Новый email (`null` — не менять).
+     *
      * @throws \App\Module\Auth\Domain\Exception\UserNotFoundException
      * @throws \App\Module\Auth\Domain\Exception\UserAlreadyExistsException
      */
     public function updateProfile(
         int $userId,
-        ?string $firstName,
-        ?string $lastName,
-        ?string $middleName,
-        ?string $email,
-        ?string $phone,
+        array $profileChanges = [],
+        ?string $email = null,
     ): User;
 }

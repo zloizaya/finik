@@ -1,0 +1,197 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Pdf\Application\Service;
+
+use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
+use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
+use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
+
+use function array_map;
+
+/**
+ * Справочник плейсхолдеров документов.
+ *
+ * Реализует контракт модуля шаблонов: он отдаёт справочник в API настроек и
+ * используется при проверке загруженного файла. Только здесь перечислены ключи —
+ * при добавлении нового поля документа ключ появляется здесь и в
+ * {@see PlaceholderValuesBuilder}, который собирает значения.
+ */
+final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
+{
+    public function definitions(DocumentType $documentType): array
+    {
+        $common = [
+            new PlaceholderDefinition(
+                'generated_at',
+                'Дата формирования',
+                'Момент, когда документ был выгружен в PDF.',
+                '05.10.2026 14:30',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.name',
+                'Контрагент',
+                'Наименование контрагента; если не заполнено — прочерк.',
+                'ООО «Ромашка»',
+            ),
+        ];
+
+        $byType = match ($documentType) {
+            DocumentType::INVOICE => [...$this->invoiceDefinitions(), ...$this->paymentDefinitions()],
+            DocumentType::ACT => $this->invoiceDefinitions(),
+            DocumentType::VAT_INVOICE => $this->vatInvoiceDefinitions(),
+            DocumentType::CONTRACT => $this->contractDefinitions(),
+        };
+
+        return [...$common, ...$byType];
+    }
+
+    public function keys(DocumentType $documentType): array
+    {
+        return array_map(
+            static fn(PlaceholderDefinition $definition): string => $definition->key,
+            $this->definitions($documentType),
+        );
+    }
+
+    /**
+     * Общая часть счёта и акта: реквизиты документа и сумма.
+     * Платёжные поля (оплачено/остаток) есть только у счёта — они вынесены
+     * в {@see self::paymentDefinitions()}, иначе справочник обещал бы акту
+     * плейсхолдеры, которые при подстановке останутся пустыми.
+     *
+     * @return list<PlaceholderDefinition>
+     */
+    private function invoiceDefinitions(): array
+    {
+        $common = [
+            new PlaceholderDefinition('document.number', 'Номер документа', 'Номер счёта.', 'INV-2026-0142'),
+            new PlaceholderDefinition(
+                'document.issued_at',
+                'Дата выставления',
+                'Дата выставления счёта.',
+                '01.10.2026',
+            ),
+            new PlaceholderDefinition('document.due_at', 'Дата оплаты', 'Срок оплаты по счёту.', '15.10.2026'),
+            new PlaceholderDefinition(
+                'document.status',
+                'Статус (код)',
+                'Технический код статуса — для машинной обработки.',
+                'partially_paid',
+            ),
+            new PlaceholderDefinition('document.status_label', 'Статус', 'Статус счёта по-русски.', 'Частично оплачен'),
+            new PlaceholderDefinition('document.kind', 'Вид (код)', 'Технический код вида счёта.', 'receivable'),
+            new PlaceholderDefinition('document.kind_label', 'Вид', 'Вид счёта по-русски.', 'Счёт на оплату'),
+            new PlaceholderDefinition(
+                'document.description',
+                'Описание',
+                'Комментарий к счёту; если не заполнен — пусто.',
+                'Оплата за март',
+            ),
+            new PlaceholderDefinition('document.currency', 'Валюта', 'Код валюты счёта.', 'RUB'),
+            new PlaceholderDefinition('contract.number', 'Номер договора', 'Договор, к которому привязан счёт.', 'Д-2026-001'),
+        ];
+
+        $amounts = [
+            new PlaceholderDefinition('amount.total', 'Сумма', 'Сумма документа с разделителями: «1 234,56 ₽».', '1 234,56 ₽'),
+            new PlaceholderDefinition(
+                'amount.total_raw',
+                'Сумма (числом)',
+                'Сумма числом, без символа валюты.',
+                '1 234,56',
+            ),
+            new PlaceholderDefinition(
+                'amount.total_in_words',
+                'Сумма прописью',
+                'Сумма прописью по-русски.',
+                'одна тысяча двести тридцать четыре рубля пятьдесят шесть копеек',
+            ),
+        ];
+
+        return [...$common, ...$amounts];
+    }
+
+    /**
+     * Платёжная часть — только у счёта на оплату.
+     *
+     * @return list<PlaceholderDefinition>
+     */
+    private function paymentDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('amount.paid', 'Оплачено', 'Оплаченная сумма с разделителями.', '500,00 ₽'),
+            new PlaceholderDefinition('amount.paid_raw', 'Оплачено (числом)', 'Оплаченная сумма числом.', '500,00'),
+            new PlaceholderDefinition('amount.outstanding', 'Остаток', 'Неоплаченный остаток с разделителями.', '734,56 ₽'),
+            new PlaceholderDefinition(
+                'amount.outstanding_raw',
+                'Остаток (числом)',
+                'Неоплаченный остаток числом.',
+                '734,56',
+            ),
+        ];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function vatInvoiceDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('document.number', 'Номер счёта-фактуры', 'Номер документа.', 'УПД-2026-0142'),
+            new PlaceholderDefinition('document.issued_at', 'Дата выставления', 'Дата выставления.', '01.10.2026'),
+            new PlaceholderDefinition('document.status', 'Статус (код)', 'Технический код статуса.', 'issued'),
+            new PlaceholderDefinition('document.status_label', 'Статус', 'Статус по-русски.', 'Выставлен'),
+            new PlaceholderDefinition('document.kind', 'Вид (код)', 'Технический код вида.', 'sale'),
+            new PlaceholderDefinition('document.kind_label', 'Вид', 'Вид по-русски.', 'Счёт-фактура (продажа)'),
+            new PlaceholderDefinition('contract.number', 'Номер договора', 'Договор, к которому привязан документ.', 'Д-2026-001'),
+            new PlaceholderDefinition('invoice.number', 'Номер счёта', 'Счёт, на который выставлена реализация.', 'INV-2026-0142'),
+            new PlaceholderDefinition('amount.net', 'Сумма без НДС', 'База налога с разделителями.', '1 000,00 ₽'),
+            new PlaceholderDefinition('amount.net_raw', 'Сумма без НДС (числом)', 'База налога числом.', '1 000,00'),
+            new PlaceholderDefinition('amount.vat', 'Сумма НДС', 'НДС с разделителями.', '220,00 ₽'),
+            new PlaceholderDefinition('amount.vat_raw', 'Сумма НДС (числом)', 'НДС числом.', '220,00'),
+            new PlaceholderDefinition('amount.gross', 'Итого', 'Итого с НДС с разделителями.', '1 220,00 ₽'),
+            new PlaceholderDefinition('amount.gross_raw', 'Итого (числом)', 'Итого числом.', '1 220,00'),
+            new PlaceholderDefinition('amount.vat_rate', 'Ставка НДС', 'Ставка НДС в процентах.', '22'),
+        ];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function contractDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('document.number', 'Номер договора', 'Номер договора.', 'Д-2026-001'),
+            new PlaceholderDefinition('document.signed_at', 'Дата подписания', 'Дата подписания договора.', '01.10.2026'),
+            new PlaceholderDefinition('document.valid_from', 'Действует с', 'Начало срока действия.', '01.10.2026'),
+            new PlaceholderDefinition('document.valid_to', 'Действует по', 'Конец срока действия.', '31.12.2026'),
+            new PlaceholderDefinition('document.subject', 'Предмет', 'Предмет договора.', 'Поставка товаров'),
+            new PlaceholderDefinition(
+                'document.description',
+                'Описание',
+                'Комментарий к договору; если не заполнен — пусто.',
+                'Поставка по спецификации №1',
+            ),
+            new PlaceholderDefinition('document.status', 'Статус (код)', 'Технический код статуса.', 'active'),
+            new PlaceholderDefinition('document.status_label', 'Статус', 'Статус по-русски.', 'Действует'),
+            new PlaceholderDefinition('document.currency', 'Валюта', 'Код валюты договора.', 'RUB'),
+            new PlaceholderDefinition('amount.total', 'Сумма договора', 'Сумма с разделителями.', '120 000,00 ₽'),
+            new PlaceholderDefinition('amount.total_raw', 'Сумма (числом)', 'Сумма числом.', '120 000,00'),
+        ];
+    }
+}

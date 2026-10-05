@@ -25,6 +25,9 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "react-compiler/react-compiler": "off",
     
     // Next.js rules
+    // `next.config.ts` подключает next-pwa через `require()`: пакет CommonJS
+    // без собственных типов, ESM-импорт здесь не проходит.
+    "@typescript-eslint/no-require-imports": "off",
     "@next/next/no-img-element": "off",
     "@next/next/no-html-link-for-pages": "off",
     
@@ -44,7 +47,10 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
+  // `.next*` (а не `.next/**`): прерванная сборка в Docker оставляет
+  // `.next.stale-rootfiles/**` с файлами, созданными от root, — их не удалить
+  // без sudo, и линтер не должен по ним ругаться.
+  ignores: ["node_modules/**", ".next*/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
 }];
 
 export default eslintConfig;

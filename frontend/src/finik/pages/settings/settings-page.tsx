@@ -34,6 +34,7 @@ import {
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
+import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -89,7 +90,7 @@ function RowActions({
   );
 }
 
-export type SettingsTab = 'system' | 'bank' | 'currency';
+export type SettingsTab = 'system' | 'bank' | 'currency' | 'templates';
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
@@ -99,7 +100,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     <div className={styles.page}>
       <PageHeader
         title="Настройки"
-        subtitle="Параметры приложения, подключения к банкам и курсы валют"
+        subtitle="Параметры приложения, подключения к банкам, курсы валют и шаблоны документов"
       />
 
       <Tabs
@@ -109,6 +110,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           { id: 'system', title: 'Системные' },
           { id: 'bank', title: 'Банки' },
           { id: 'currency', title: 'Валюты' },
+          { id: 'templates', title: 'Шаблоны документов' },
         ]}
         onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
         className={styles.tabs}
@@ -117,6 +119,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
 
       {activeTab === 'bank' && <BankConnectionsTab />}
       {activeTab === 'currency' && <CurrencyRatesTab />}
+      {activeTab === 'templates' && <DocumentTemplatesTab />}
       {activeTab === 'system' && <SystemSettingsTab />}
     </div>
   );

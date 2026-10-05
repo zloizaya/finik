@@ -129,6 +129,58 @@ final class AuthCest
         $I->seeResponseCodeIs(HttpCode::OK);
     }
 
+    public function updateProfileKeepsFieldsMissingFromBody(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPatch('/auth/me', [
+            'firstName' => 'Анна',
+            'lastName' => 'Аннова',
+            'middleName' => 'Петровна',
+            'phone' => '+7 900 555-66-77',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Меняем только телефон — ФИО обязано сохраниться (частичное обновление).
+        $I->sendPatch('/auth/me', ['phone' => '+7 900 888-99-00']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'firstName' => 'Анна',
+                'lastName' => 'Аннова',
+                'middleName' => 'Петровна',
+                'phone' => '+7 900 888-99-00',
+            ],
+        ]);
+
+        // Явная пустая строка по-прежнему очищает поле.
+        $I->sendPatch('/auth/me', [
+            'firstName' => '',
+            'lastName' => '',
+            'middleName' => '',
+            'phone' => '',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'firstName' => null,
+                'lastName' => null,
+                'middleName' => null,
+                'phone' => null,
+            ],
+        ]);
+
+        // Возвращаем профиль демо-админа (общая БД прогонов).
+        $I->sendPatch('/auth/me', [
+            'firstName' => 'Алексей',
+            'lastName' => 'Абрамов',
+            'middleName' => 'Викторович',
+            'phone' => '+7 900 100-10-01',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     public function logoutInvalidatesToken(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

@@ -268,11 +268,8 @@ final readonly class UserController
         try {
             $user = $this->userManagementService->updateUser(
                 (string) $id,
-                self::nullableField($data, 'firstName'),
-                self::nullableField($data, 'lastName'),
-                self::nullableField($data, 'middleName'),
+                self::profileChanges($data),
                 self::nullableField($data, 'email'),
-                self::nullableField($data, 'phone'),
                 self::nullableField($data, 'password'),
                 self::nullableField($data, 'role'),
             );
@@ -322,6 +319,28 @@ final readonly class UserController
         }
 
         return $this->responseFactory->success(['deleted' => (string) $id]);
+    }
+
+    /**
+     * Профиль для частичного обновления: только переданные ключи, `''` → `null` (очистка).
+     * Отсутствующие в теле поля не попадают в карту и не затрагиваются сервисом.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array<string, string|null>
+     */
+    private static function profileChanges(array $data): array
+    {
+        $changes = [];
+
+        foreach (['firstName', 'lastName', 'middleName', 'phone'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $value = $data[$field];
+                $changes[$field] = is_string($value) && $value !== '' ? $value : null;
+            }
+        }
+
+        return $changes;
     }
 
     /**

@@ -82,14 +82,23 @@ docker compose up -d
 ### Миграции
 
 ```bash
-docker compose exec app php vendor/bin/cycle migrations:migrate
+# Схема БД управляется ТОЛЬКО миграциями (SyncTables в schema-providers отключён)
+make yii migrate:up --no-interaction
+make yii db:seed      # категории, контрагенты, договоры, счета
+make yii user:seed    # демо-пользователи: admin@finik.local / manager@finik.local / accountant@finik.local
+make yii admin:sync   # генерация прав RBAC из маршрутов (после добавления маршрутов — обязательно)
 ```
 
 ### Проверка установки
 
 ```bash
-docker compose exec app vendor/bin/codecept run Functional
+make test -- Unit
+make test -- Api
 ```
+
+> Перед прогоном backend-тестов на слабом хосте (4 vCPU) полезно остановить
+> `app` и `frontend`: `docker compose stop app frontend` — тесты поднимают собственный
+> `composer serve`, а лишняя нагрузка даёт ложные `cURL error 28/7`.
 
 ## Процесс разработки
 
@@ -97,8 +106,8 @@ docker compose exec app vendor/bin/codecept run Functional
 
 Мы используем модель **Git Flow** с упрощениями:
 
-- `main` — стабильная ветка. Только слияния из `develop`.
-- `develop` — ветка для разработки. Сюда сливаются feature-ветки.
+- `main` — стабильная ветка. Только слияния из `dev`.
+- `dev` — ветка для разработки. Сюда сливаются feature-ветки.
 - `feature/название` — для новой функциональности.
 - `bugfix/название` — для исправления ошибок.
 - `hotfix/название` — для срочных исправлений в `main`.
@@ -106,8 +115,8 @@ docker compose exec app vendor/bin/codecept run Functional
 ### Создание ветки
 
 ```bash
-git checkout develop
-git pull upstream develop
+git checkout dev
+git pull origin dev
 git checkout -b feature/my-new-feature
 ```
 
@@ -143,13 +152,13 @@ docs(readme): update installation instructions
 
 ### Синхронизация с upstream
 
-Периодически синхронизируйте свою ветку с `develop`:
+Периодически синхронизируйте свою ветку с `dev`:
 
 ```bash
-git checkout develop
-git pull upstream develop
+git checkout dev
+git pull origin dev
 git checkout feature/my-new-feature
-git rebase develop
+git rebase dev
 ```
 
 ## Стандарты кода
@@ -215,56 +224,70 @@ final readonly class CycleWalletRepository implements WalletRepositoryInterface
 
 ### Форматирование
 
-Мы используем **PHP CS Fixer**:
+Мы используем **PHP CS Fixer** (конфиг `.php-cs-fixer.php`):
 
 ```bash
-composer cs-fix
+vendor/bin/php-cs-fixer fix
 ```
 
 ### Статический анализ
 
-Мы используем **Psalm**:
+Мы используем **Psalm** (`psalm.xml`, `errorLevel=1`) и **PHPStan** (`phpstan.neon`, level 6):
 
 ```bash
-composer psalm
+vendor/bin/psalm --no-cache
+vendor/bin/phpstan analyse
 ```
 
 ## Тестирование
 
 ### Типы тестов
 
-- **Unit-тесты** — для Value Objects, сервисов, доменной логики.
-- **Functional-тесты** — для API-эндпоинтов (Codeception).
-- **Integration-тесты** — для репозиториев (с реальной БД).
+- **Unit-тесты** (`tests/Unit/`) — Value Objects, калькуляторы, сервисы домена.
+- **Api-тесты** (`tests/Api/`) — функциональные HTTP-тесты API (Codeception + REST-модуль):
+  сьют сам поднимает `composer serve` на :8080, ходит с Bearer-токеном admin
+  (хелпер `tests/Support/Helper/Auth.php`), **делит общую БД** со всеми остальными
+  прогонами — тесты обязаны подчищать за собой данные и не рассчитывать на id сидов.
+- **Console-тесты** (`tests/Console/`) — консольные команды.
+- **Functional-тесты** (`tests/Functional/`) — базовая функциональность приложения.
 
 ### Запуск тестов
 
 ```bash
-# Все тесты
-composer test
+# Весь набор (Docker, APP_ENV=test, БД finance_test готовится автоматически)
+make test
 
-# Unit-тесты
-vendor/bin/codecept run Unit
+# Отдельные сьюты / один файл / фильтр по цесту
+make test -- Unit
+make test -- Api
+make test -- Api --filter TaxCest
+make test -- Api FixedAssetCest
 
-# Functional-тесты
-vendor/bin/codecept run Functional
+# Несколько цестов: пайп экранируется, иначе Makefile передаст его в шелл контейнера
+make test -- Api "--filter" 'UsersCest\|AuthCest'
 
-# Integration-тесты
-vendor/bin/codecept run Integration
+# Только прогон codecept без подготовки БД
+make codecept -- run Unit
 ```
+
+`composer test` (=`codecept run`) тоже работает, но требует уже поднятой БД и
+настроенного окружения.
 
 ### Покрытие
 
-Мы стремимся к покрытию **не менее 80%** для доменной логики.
+Ориентир — покрытие веток доменной логики тестами, а не измеренный процент: штатного
+инструментального отчёта о покрытии в проекте нет (`make test-coverage` требует
+Xdebug/`APP_C3` и в основном сценарии не используется). Для проверки покрытия при
+желании — отдельный прогон phpunit/Xdebug coverage.
 
 ## Процесс pull request
 
 ### Перед созданием PR
 
-1. Убедитесь, что ваша ветка синхронизирована с `develop`.
-2. Запустите тесты: `composer test`.
-3. Запустите статический анализ: `composer psalm`.
-4. Запустите форматирование: `composer cs-fix`.
+1. Убедитесь, что ваша ветка синхронизирована с `dev`.
+2. Запустите тесты: `make test -- Unit` и `make test -- Api`.
+3. Запустите статический анализ: `vendor/bin/psalm --no-cache`, `vendor/bin/phpstan analyse`.
+4. Запустите форматирование: `vendor/bin/php-cs-fixer fix`.
 5. Обновите документацию, если необходимо.
 
 ### Создание PR

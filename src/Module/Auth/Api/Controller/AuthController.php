@@ -299,11 +299,8 @@ final readonly class AuthController
         try {
             $user = $this->authService->updateProfile(
                 (int) $userId,
-                self::nullableField($data, 'firstName'),
-                self::nullableField($data, 'lastName'),
-                self::nullableField($data, 'middleName'),
+                self::profileChanges($data),
                 self::nullableField($data, 'email'),
-                self::nullableField($data, 'phone'),
             );
         } catch (UserNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -334,6 +331,28 @@ final readonly class AuthController
             'phone' => $user->getPhone(),
             'roles' => $this->rbacService->getRolesByUser($userId),
         ];
+    }
+
+    /**
+     * Профиль для частичного обновления: только переданные ключи, `''` → `null` (очистка).
+     * Отсутствующие в теле поля не попадают в карту и не затрагиваются сервисом.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array<string, string|null>
+     */
+    private static function profileChanges(array $data): array
+    {
+        $changes = [];
+
+        foreach (['firstName', 'lastName', 'middleName', 'phone'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $value = $data[$field];
+                $changes[$field] = is_string($value) && $value !== '' ? $value : null;
+            }
+        }
+
+        return $changes;
     }
 
     /** Пустая строка и отсутствующее поле считаются очисткой значения (null). */

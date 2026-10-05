@@ -134,11 +134,8 @@ final class AuthService implements AuthServiceInterface
 
     public function updateProfile(
         int $userId,
-        ?string $firstName,
-        ?string $lastName,
-        ?string $middleName,
-        ?string $email,
-        ?string $phone,
+        array $profileChanges = [],
+        ?string $email = null,
     ): User {
         $user = $this->userRepository->findById($userId);
         if ($user === null) {
@@ -153,7 +150,7 @@ final class AuthService implements AuthServiceInterface
             'phone' => $user->getPhone(),
         ];
 
-        $user->changeProfile($firstName, $lastName, $middleName, $phone);
+        self::applyProfileChanges($user, $profileChanges);
 
         if ($email !== null && $email !== $user->getEmail()) {
             $existing = $this->userRepository->findByEmail($email);
@@ -177,5 +174,34 @@ final class AuthService implements AuthServiceInterface
         }
 
         return $user;
+    }
+
+    /**
+     * Проставляет профиль: переданные ключи перезаписывают текущие значения,
+     * `null` в значении очищает поле, отсутствующие ключи не трогаются.
+     *
+     * @param array<string, string|null> $profileChanges
+     */
+    private static function applyProfileChanges(User $user, array $profileChanges): void
+    {
+        $values = [
+            'firstName' => $user->getFirstName(),
+            'lastName' => $user->getLastName(),
+            'middleName' => $user->getMiddleName(),
+            'phone' => $user->getPhone(),
+        ];
+
+        foreach ($profileChanges as $field => $value) {
+            if (array_key_exists($field, $values)) {
+                $values[$field] = $value;
+            }
+        }
+
+        $user->changeProfile(
+            $values['firstName'],
+            $values['lastName'],
+            $values['middleName'],
+            $values['phone'],
+        );
     }
 }

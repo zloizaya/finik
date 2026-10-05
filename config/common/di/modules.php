@@ -82,7 +82,20 @@ use App\Module\Notification\Domain\Service\NotificationServiceInterface;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
 use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
+use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
+use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\DocumentTemplate\Application\Service\DocumentTemplateService;
+use App\Module\DocumentTemplate\Application\Service\DocumentTemplateServiceInterface;
+use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
+use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
+use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
+use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
+use App\Module\DocumentTemplate\Infrastructure\Repository\CycleDocumentTemplateRepository;
+use App\Module\DocumentTemplate\Infrastructure\Storage\LocalTemplateStorage;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
@@ -246,11 +259,33 @@ return [
     CategorizationServiceInterface::class => CategorizationService::class,
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
-    PdfGeneratorInterface::class => static function (): PdfGeneratorInterface {
+    PdfGeneratorInterface::class => static function (ContainerInterface $c): PdfGeneratorInterface {
         $resources = dirname(__DIR__, 3) . '/resources';
 
-        return new DompdfPdfGenerator(new View($resources), $resources);
+        // Пользовательские шаблоны: активный DOCX/XLSX вместо встроенной формы.
+        return new DompdfPdfGenerator(
+            new View($resources),
+            $resources,
+            $c->get(DocumentTemplateRepositoryInterface::class),
+            $c->get(TemplateStorageInterface::class),
+            $c->get(TemplateRendererInterface::class),
+            $c->get(PlaceholderValuesBuilder::class),
+        );
     },
+    DocumentTemplateRepositoryInterface::class => CycleDocumentTemplateRepository::class,
+    DocumentTemplateServiceInterface::class => DocumentTemplateService::class,
+    PlaceholderCatalogInterface::class => DocumentPlaceholderCatalog::class,
+    OfficeXmlPlaceholderReplacer::class => OfficeXmlPlaceholderReplacer::class,
+    OfficeTemplateInspector::class => OfficeTemplateInspector::class,
+    TemplateRendererInterface::class => OfficeTemplateRenderer::class,
+    TemplateStorageInterface::class => static function (): TemplateStorageInterface {
+        $path = getenv('DOCUMENT_TEMPLATE_STORAGE_PATH');
+
+        return new LocalTemplateStorage(
+            $path === false || trim($path) === '' ? '/data/document-templates' : $path,
+        );
+    },
+    PlaceholderValuesBuilder::class => PlaceholderValuesBuilder::class,
     NotificationRepositoryInterface::class => CycleNotificationRepository::class,
     NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,
     NotificationServiceInterface::class => NotificationService::class,
