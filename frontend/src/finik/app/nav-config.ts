@@ -1,0 +1,213 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import type { FunctionComponent, SVGProps } from 'react';
+import {
+  Box,
+  Briefcase,
+  Calculator,
+  Calendar,
+  ChartColumn,
+  ChartLine,
+  ClockArrowRotateLeft,
+  Cube,
+  FileArrowDown,
+  FileCheck,
+  FileText,
+  Folder,
+  Layers,
+  Person,
+  Persons,
+  Receipt,
+  Wallet,
+} from '@gravity-ui/icons';
+import type { SectionKey } from '../features/auth/model/auth-store';
+import type { RouteName } from './router';
+
+export type NavIcon = FunctionComponent<SVGProps<SVGSVGElement>>;
+
+/** Collapsible group of navigation items (rendered as a group header with a chevron). */
+export interface NavGroupDefinition {
+  id: string;
+  title: string;
+  icon: NavIcon;
+}
+
+export interface NavDefinition {
+  route: RouteName;
+  section: SectionKey;
+  title: string;
+  icon: NavIcon;
+  /** Group the item belongs to; `undefined` renders it at the top level. */
+  groupId?: string;
+}
+
+/**
+ * Sidebar groups. The order of the groups follows the order of their items in
+ * `NAV_ITEMS` — Gravity UI builds the composite bar in item order, so an item
+ * placed between two groups of another block would render between their headers.
+ */
+export const NAV_GROUPS: NavGroupDefinition[] = [
+  { id: 'finance', title: 'Финансы', icon: Wallet },
+  { id: 'planning', title: 'Планирование', icon: Calendar },
+  { id: 'documents', title: 'Документы', icon: FileCheck },
+  { id: 'warehouse', title: 'Склад', icon: Cube },
+  { id: 'staff', title: 'Персонал', icon: Person },
+  { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+];
+
+/** Items of one group must stay contiguous and follow their group header. */
+export const NAV_ITEMS: NavDefinition[] = [
+  { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
+
+  { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
+  { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
+  {
+    route: 'transactions',
+    section: 'transactions',
+    title: 'Транзакции',
+    icon: Receipt,
+    groupId: 'finance',
+  },
+  { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
+
+  {
+    route: 'recurring',
+    section: 'recurring',
+    title: 'Повторяющиеся операции',
+    icon: ClockArrowRotateLeft,
+    groupId: 'planning',
+  },
+  {
+    route: 'payment-calendar',
+    section: 'payment-calendar',
+    title: 'Платёжный календарь',
+    icon: Calendar,
+    groupId: 'planning',
+  },
+
+  {
+    route: 'counterparties',
+    section: 'counterparties',
+    title: 'Контрагенты',
+    icon: Persons,
+    groupId: 'documents',
+  },
+  {
+    route: 'contracts',
+    section: 'contracts',
+    title: 'Договоры',
+    icon: FileCheck,
+    groupId: 'documents',
+  },
+  { route: 'invoices', section: 'invoices', title: 'Счета', icon: FileText, groupId: 'documents' },
+
+  { route: 'products', section: 'products', title: 'Товары', icon: Box, groupId: 'warehouse' },
+  { route: 'warehouses', section: 'warehouses', title: 'Склады', icon: Cube, groupId: 'warehouse' },
+  {
+    route: 'stock',
+    section: 'stock',
+    title: 'Складские остатки',
+    icon: Layers,
+    groupId: 'warehouse',
+  },
+  {
+    route: 'fixed-assets',
+    section: 'fixed-assets',
+    title: 'Основные средства',
+    icon: Cube,
+    groupId: 'warehouse',
+  },
+
+  {
+    route: 'employees',
+    section: 'employees',
+    title: 'Сотрудники',
+    icon: Person,
+    groupId: 'staff',
+  },
+  { route: 'payroll', section: 'payroll', title: 'Зарплата', icon: Briefcase, groupId: 'staff' },
+
+  { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine, groupId: 'analytics' },
+  {
+    route: 'export',
+    section: 'export',
+    title: 'Экспорт',
+    icon: FileArrowDown,
+    groupId: 'analytics',
+  },
+];
+
+/** localStorage key of the manually collapsed group ids. */
+export const COLLAPSED_NAV_GROUPS_STORAGE_KEY = 'finik.nav.collapsedGroups';
+
+/** True when the item must be highlighted for the given route. */
+export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean {
+  if (item.route === route) return true;
+  if (item.route === 'counterparties') return route === 'counterparty';
+  if (item.route === 'contracts') return route === 'contract';
+  if (item.route === 'invoices') return route === 'invoice';
+  if (item.route === 'reports') return route === 'receivables' || route === 'payables';
+  return false;
+}
+
+/** Group of the currently open route (`undefined` for top-level routes). */
+export function navGroupForRoute(route: RouteName): string | undefined {
+  return NAV_ITEMS.find((item) => isNavItemCurrent(item, route))?.groupId;
+}
+
+/** Sections the current user may open; `dashboard` needs no grant. */
+export function visibleNavItems(grants: Record<SectionKey, boolean | undefined>): NavDefinition[] {
+  return NAV_ITEMS.filter(
+    (item) => item.section === 'dashboard' || grants[item.section] === true,
+  );
+}
+
+/** Groups that keep at least one item visible for the current user. */
+export function visibleNavGroups(items: NavDefinition[]): NavGroupDefinition[] {
+  const used = new Set(items.map((item) => item.groupId).filter((id): id is string => Boolean(id)));
+  return NAV_GROUPS.filter((group) => used.has(group.id));
+}
+
+/** Reads the collapsed group ids; empty map when storage is unavailable. */
+export function readCollapsedNavGroups(): Record<string, boolean> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(COLLAPSED_NAV_GROUPS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
+    const result: Record<string, boolean> = {};
+    for (const [id, collapsed] of Object.entries(parsed)) {
+      if (typeof collapsed === 'boolean') result[id] = collapsed;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+/** Persists the collapsed group ids (best effort — private mode may forbid it). */
+export function writeCollapsedNavGroups(value: Record<string, boolean>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(COLLAPSED_NAV_GROUPS_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // storage unavailable (private mode) — the choice just won't survive reload
+  }
+}
