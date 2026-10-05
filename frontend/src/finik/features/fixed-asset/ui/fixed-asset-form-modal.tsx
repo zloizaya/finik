@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -57,6 +58,20 @@ const METHOD_OPTIONS = (Object.entries(DEPRECIATION_METHOD_LABEL) as [Depreciati
   ([value, content]) => ({ value, content }),
 );
 
+function fromAsset(asset?: FixedAsset | null): FixedAssetFormValues {
+  return {
+    name: asset?.name ?? '',
+    inventoryNumber: asset?.inventoryNumber ?? '',
+    acquiredAt: asset?.acquiredAt ?? today(),
+    initialCost: asset ? kopecksToRubles(asset.initialCost).toFixed(2).replace('.', ',') : '',
+    residualValue: asset ? kopecksToRubles(asset.residualValue).toFixed(2).replace('.', ',') : '',
+    usefulLifeMonths: asset ? String(asset.usefulLifeMonths) : '',
+    depreciationMethod: asset?.depreciationMethod ?? 'linear',
+    walletId: asset?.walletId ? String(asset.walletId) : '',
+    categoryId: asset?.categoryId ? String(asset.categoryId) : '',
+  };
+}
+
 export interface FixedAssetFormModalProps {
   open: boolean;
   asset?: FixedAsset | null;
@@ -75,18 +90,16 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
 
   const form = useForm<FixedAssetFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      name: asset?.name ?? '',
-      inventoryNumber: asset?.inventoryNumber ?? '',
-      acquiredAt: asset?.acquiredAt ?? today(),
-      initialCost: asset ? kopecksToRubles(asset.initialCost).toFixed(2).replace('.', ',') : '',
-      residualValue: asset ? kopecksToRubles(asset.residualValue).toFixed(2).replace('.', ',') : '',
-      usefulLifeMonths: asset ? String(asset.usefulLifeMonths) : '',
-      depreciationMethod: asset?.depreciationMethod ?? 'linear',
-      walletId: asset?.walletId ? String(asset.walletId) : '',
-      categoryId: asset?.categoryId ? String(asset.categoryId) : '',
-    },
+    defaultValues: fromAsset(asset),
   });
+
+  // Модалка смонтирована постоянно: defaultValues читаются один раз, поэтому
+  // при каждом открытии значения нужно перечитывать из карточки заново.
+  useEffect(() => {
+    if (open) {
+      form.reset(fromAsset(asset));
+    }
+  }, [open, asset, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const payload = {

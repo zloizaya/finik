@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -39,6 +40,19 @@ const schema = z.object({
 
 type PayrollFormValues = z.infer<typeof schema>;
 
+function fromPayment(payment?: PayrollPayment | null, defaultEmployeeId?: number | null): PayrollFormValues {
+  return {
+    employeeId:
+      payment?.employeeId !== undefined
+        ? String(payment.employeeId)
+        : defaultEmployeeId
+          ? String(defaultEmployeeId)
+          : '',
+    periodStart: payment?.periodStart ?? today(),
+    periodEnd: payment?.periodEnd ?? today(),
+  };
+}
+
 export interface PayrollFormModalProps {
   open: boolean;
   payment?: PayrollPayment | null;
@@ -58,17 +72,14 @@ export function PayrollFormModal({ open, payment, defaultEmployeeId, onClose }: 
 
   const form = useForm<PayrollFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      employeeId:
-        payment?.employeeId !== undefined
-          ? String(payment.employeeId)
-          : defaultEmployeeId
-            ? String(defaultEmployeeId)
-            : '',
-      periodStart: payment?.periodStart ?? today(),
-      periodEnd: payment?.periodEnd ?? today(),
-    },
+    defaultValues: fromPayment(payment, defaultEmployeeId),
   });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(fromPayment(payment, defaultEmployeeId));
+    }
+  }, [open, payment, defaultEmployeeId, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const payload = {

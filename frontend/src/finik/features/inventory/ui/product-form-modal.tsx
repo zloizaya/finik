@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -43,6 +44,19 @@ const schema = z.object({
 
 type ProductFormValues = z.infer<typeof schema>;
 
+function fromProduct(product?: Product | null): ProductFormValues {
+  return {
+    sku: product?.sku ?? '',
+    name: product?.name ?? '',
+    unit: product?.unit ?? 'шт',
+    costPrice: product ? kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',') : '',
+    salePrice: product ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',') : '',
+    vatRate:
+      product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
+    isActive: product?.isActive ?? true,
+  };
+}
+
 export interface ProductFormModalProps {
   open: boolean;
   product?: Product | null;
@@ -57,17 +71,14 @@ export function ProductFormModal({ open, product, onClose }: ProductFormModalPro
 
   const form = useForm<ProductFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: {
-      sku: product?.sku ?? '',
-      name: product?.name ?? '',
-      unit: product?.unit ?? 'шт',
-      costPrice: product ? kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',') : '',
-      salePrice: product ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',') : '',
-      vatRate:
-        product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
-      isActive: product?.isActive ?? true,
-    },
+    defaultValues: fromProduct(product),
   });
+
+  useEffect(() => {
+    if (open) {
+      form.reset(fromProduct(product));
+    }
+  }, [open, product, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const payload = {
