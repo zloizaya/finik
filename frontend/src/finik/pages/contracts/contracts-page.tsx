@@ -28,6 +28,7 @@ import {
   type Contract,
   type ContractStatus,
 } from '../../entities/contract';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
 import { formatDateRu } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -242,7 +243,10 @@ export function ContractsPage() {
         <Table
           columns={columns}
           data={visibleContracts}
-          onRowClick={(contract) => navigateToContract(contract.id)}
+          onRowClick={(contract, _index, event) => {
+            // Клик по «…» всплывает до строки — иначе меню уводит на карточку.
+            if (!isInteractiveRowClick(event)) navigateToContract(contract.id);
+          }}
           getRowId={(contract) => String(contract.id)}
           width="max"
           qa="contracts-table"

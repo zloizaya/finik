@@ -47,6 +47,7 @@ import {
   StatRow,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import {
   DEPRECIATION_METHOD_LABEL,
   FIXED_ASSET_STATUS_LABEL,
@@ -259,7 +260,10 @@ export function FixedAssetsPage() {
           columns={columns}
           data={assetsQuery.data.items}
           getRowId={(asset) => String(asset.id)}
-          onRowClick={(asset) => setDetails(asset)}
+          onRowClick={(asset, _index, event) => {
+            // Клик по «…» всплывает до строки — иначе карточка перекроет меню.
+            if (!isInteractiveRowClick(event)) setDetails(asset);
+          }}
           width="max"
           qa="fixed-assets-table"
         />
