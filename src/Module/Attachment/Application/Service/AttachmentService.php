@@ -39,6 +39,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use finfo;
 use Psr\Http\Message\UploadedFileInterface;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 use function bin2hex;
@@ -84,6 +85,7 @@ final readonly class AttachmentService implements AttachmentServiceInterface
         private StorageInterface $storage,
         private AttachmentTargetResolverInterface $targetResolver,
         private AuditServiceInterface $auditService,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -183,6 +185,41 @@ final readonly class AttachmentService implements AttachmentServiceInterface
             null,
             ['fileName' => $attachment->getFileName()],
         );
+    }
+
+    /**
+     * Каскадное удаление: все вложения владельца (записи + файлы на диске).
+     * Вызывается слушателем доменных событий при удалении владельца
+     * (Transaction/Invoice/Contract/Counterparty/VatInvoice), поэтому прямых
+     * зависимостей на сервисы владельцев нет.
+     *
+     * Файл может отсутствовать (например, после ручной очистки): логируем и
+     * продолжаем, чтобы строка вложений всё равно была удалена.
+     */
+    public function deleteByEntity(string $entityType, string $entityId): void
+    {
+        foreach ($this->attachments->findByEntity($entityType, $entityId) as $attachment) {
+            try {
+                $this->storage->delete($attachment->getStoragePath());
+            } catch (Throwable $exception) {
+                $this->logger->error('Failed to remove attachment file: ' . $exception->getMessage(), [
+                    'storagePath' => $attachment->getStoragePath(),
+                    'exception' => $exception,
+                ]);
+            }
+
+            $this->attachments->delete($attachment);
+
+            if ($attachment->getId() !== null) {
+                $this->auditService->log(
+                    self::ENTITY_TYPE,
+                    (string) $attachment->getId(),
+                    AuditAction::Delete,
+                    null,
+                    ['fileName' => $attachment->getFileName(), 'cascade' => $entityType . ':' . $entityId],
+                );
+            }
+        }
     }
 
     private function detectMimeType(string $contents): string

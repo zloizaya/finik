@@ -44,4 +44,11 @@ interface AttachmentRepositoryInterface
     public function save(Attachment $attachment): void;
 
     public function delete(Attachment $attachment): void;
+
+    /**
+     * Вложения конкретного владельца (для каскадного удаления/выгрузки).
+     *
+     * @return list<Attachment>
+     */
+    public function findByEntity(string $entityType, string $entityId): array;
 }

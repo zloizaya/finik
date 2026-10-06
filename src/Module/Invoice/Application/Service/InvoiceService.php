@@ -474,6 +474,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->invoices->delete($invoice);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            InvoiceEvent::DELETED,
+            ['invoiceId' => $id],
+            'invoice:' . $id,
+        ));
     }
 
     public function restore(int $id): void

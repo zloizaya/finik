@@ -30,6 +30,9 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\CounterpartyEvent;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function trim;
 
@@ -40,6 +43,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
     public function __construct(
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -151,6 +155,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
         $this->counterpartyRepository->delete($counterparty);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            CounterpartyEvent::DELETED,
+            ['counterpartyId' => $id],
+            'counterparty:' . $id,
+        ));
     }
 
     public function restore(int $id): void

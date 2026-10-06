@@ -31,6 +31,24 @@
   `TaxService::calculate`, `BudgetService::usage`/`planVsFact` и платёжный
   календарь (`openingBalance`) также переведены на SQL-агрегаты.
 
+### Исправлено
+- Удаление владельца документа (transaction/invoice/contract/counterparty/
+  vat-invoice) через `DELETE` больше не оставляет сирот: записи в `attachments`
+  и файлы на диске удаляются каскадно. Tid0359. Реализовано через доменное
+  событие `BusinessEvent`: сервисы-владельцы публикуют `*Event::DELETED`
+  (`Invoice`/`Contract`/`Counterparty`/`VatInvoice` получили новые
+  константы DELETED; Transaction их уже имел), подписчик
+  `AttachmentCleanupListener` вызывает `AttachmentService::deleteByEntity()`
+  (не рекурсивно — только прямой владелец). Удалён DI-цикла через
+  прямое инжектирование: Attachment требует резолвера владельцев, владельцы
+  требовали бы самого Attachment. Soft-delete: вложения удаляются при
+  `DELETE` безвозвратно, `restore` их не возвращает (зафиксировано в API.md
+  §19 и AGENTS.md). Отсутствие файла на диске логируется (`Psr\Log`),
+  строка вложений всё равно удаляется. Тесты: 5 новых сценариев в
+  `AttachmentCest` (22 tests, 94 assertions) + регрессия по
+  VatCest/VatInvoiceCest/InvoiceCest/ContractCest/CounterpartyCest/
+  TransactionCest — 106 тестов, 593 assertions OK.
+
 ### Добавлено
 - Группировка пунктов сайдбара в сворачиваемые группы (Gravity UI Navigation):
   плоский список из 19 пунктов разбит на 6 групп — Финансы, Планирование,

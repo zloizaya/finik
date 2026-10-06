@@ -34,7 +34,10 @@ use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\ContractEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 use function in_array;
@@ -46,6 +49,7 @@ final class ContractService implements ContractServiceInterface
     public function __construct(
         private readonly ContractRepositoryInterface $contractRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -247,6 +251,11 @@ final class ContractService implements ContractServiceInterface
         $this->contractRepository->delete($contract);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            ContractEvent::DELETED,
+            ['contractId' => $id],
+            'contract:' . $id,
+        ));
     }
 
     public function restore(int $id): void

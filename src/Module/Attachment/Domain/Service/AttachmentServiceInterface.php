@@ -71,4 +71,10 @@ interface AttachmentServiceInterface
      * @throws \App\Module\Attachment\Domain\Exception\AttachmentNotFoundException
      */
     public function delete(int $id): void;
+
+    /**
+     * Удалить все вложения владельца по полиморфной ссылке (каскад при
+     * удалении контрагента/счёта/договора/счета-фактуры/операции).
+     */
+    public function deleteByEntity(string $entityType, string $entityId): void;
 }
