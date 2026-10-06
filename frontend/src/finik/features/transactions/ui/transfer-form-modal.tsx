@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
@@ -66,6 +66,19 @@ const transferSchema = z
 
 type TransferFormValues = z.infer<typeof transferSchema>;
 
+/** Свежие значения формы по умолчанию (используются и при useForm, и при открытии диалога). */
+function makeDefaultValues(): TransferFormValues {
+  return {
+    fromWalletId: '',
+    toWalletId: '',
+    amount: '',
+    toAmount: '',
+    rate: '',
+    date: today(),
+    description: '',
+  };
+}
+
 /** Минорные единицы → строка поля ввода: 925000 -> "9250,00". */
 function kopecksToInput(kopecks: number): string {
   return kopecksToRubles(asKopecks(kopecks))
@@ -97,29 +110,43 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
 
   const form = useForm<TransferFormValues>({
     resolver: standardSchemaResolver(transferSchema),
-    defaultValues: {
-      fromWalletId: '',
-      toWalletId: '',
-      amount: '',
-      toAmount: '',
-      rate: '',
-      date: today(),
-      description: '',
-    },
+    defaultValues: makeDefaultValues(),
   });
+
+  // зеркало defaultValues: form.formState.defaultValues читается из снапшота
+  // и устаревает в пределах одного тика (два applyAutoValue подряд)
+  const defaultValuesRef = useRef<TransferFormValues>(makeDefaultValues());
 
   useEffect(() => {
     if (!open) return;
-    form.reset({
-      fromWalletId: '',
-      toWalletId: '',
-      amount: '',
-      toAmount: '',
-      rate: '',
-      date: today(),
-      description: '',
-    });
+    const defaults = makeDefaultValues();
+    defaultValuesRef.current = defaults;
+    form.reset(defaults);
   }, [open, form]);
+
+  /** Подстановка авто-значения: валюта уже совпадает с default — поле не становится «ручным» (dirty=false). */
+  const applyAutoValue = useCallback(
+    (name: 'rate' | 'toAmount', value: string): void => {
+      if (defaultValuesRef.current[name] === value && form.getValues(name) === value) return;
+      defaultValuesRef.current = { ...defaultValuesRef.current, [name]: value };
+      form.setValue(name, value, { shouldValidate: true });
+      // сдвиг default вровень со значением — иначе resetDefaultValues откатил бы default
+      form.resetDefaultValues({ ...defaultValuesRef.current });
+    },
+    [form],
+  );
+
+  /** Ручное правление поля: dirty=true отключает автозаполнение; очистка ('') сбрасывает флаг (TZ-5). */
+  const setManualValue = useCallback(
+    (name: 'rate' | 'toAmount', value: string): void => {
+      if (value === '') {
+        applyAutoValue(name, '');
+        return;
+      }
+      form.setValue(name, value, { shouldValidate: true, shouldDirty: true });
+    },
+    [applyAutoValue, form],
+  );
 
   const fromWalletId = form.watch('fromWalletId');
   const toWalletId = form.watch('toWalletId');
@@ -154,27 +181,38 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
 
   const fillByRate = useCallback(() => {
     if (crossRate === null) return;
-    // курс известен всегда, сумма зачисления — только если уже введена сумма списания
+    // курс известен всегда, сумма зачисления — только если уже введена сумма списания;
+    // кнопка сбрасывает «ручность» обоих полей (dirty=false → автозаполнение продолжает работать)
     if (amountKopecks !== null) {
-      form.setValue('toAmount', kopecksToInput(Math.round((amountKopecks * crossRate) / 100)), {
-        shouldValidate: true,
-      });
+      applyAutoValue('toAmount', kopecksToInput(Math.round((amountKopecks * crossRate) / 100)));
     }
-    form.setValue('rate', kopecksToInput(crossRate), { shouldValidate: true });
-  }, [crossRate, amountKopecks, form]);
+    applyAutoValue('rate', kopecksToInput(crossRate));
+  }, [crossRate, amountKopecks, applyAutoValue]);
 
-  // автозаполнение суммы зачисления и курса, пока пользователь не правил их вручную
+  const rateValue = form.watch('rate');
+  const rateDirty = form.formState.dirtyFields.rate === true;
+  const toAmountDirty = form.formState.dirtyFields.toAmount === true;
+  // курс для расчёта: ручной ввод приоритетнее биржевого (иначе toAmount рассинхронизируется с rate → 422)
+  const effectiveRate = rateDirty ? parseRublesInput(rateValue) : crossRate;
+
+  // автозаполнение курса и суммы зачисления; ручные значения (dirty) не перезаписываются
   useEffect(() => {
     if (!isCrossCurrency) {
-      form.setValue('toAmount', '');
-      form.setValue('rate', '');
+      applyAutoValue('rate', '');
+      applyAutoValue('toAmount', '');
       return;
     }
-    if (crossRate === null) return;
-    if (!form.getFieldState('toAmount').isDirty && !form.getFieldState('rate').isDirty) {
-      fillByRate();
+    if (!rateDirty) {
+      // нет курса на дату — авто-значение (со старой даты) чистим, оставляем предупреждение
+      applyAutoValue('rate', crossRate !== null ? kopecksToInput(crossRate) : '');
     }
-  }, [isCrossCurrency, crossRate, fillByRate, form]);
+    if (toAmountDirty) return;
+    if (amountKopecks === null || effectiveRate === null) {
+      applyAutoValue('toAmount', '');
+      return;
+    }
+    applyAutoValue('toAmount', kopecksToInput(Math.round((amountKopecks * effectiveRate) / 100)));
+  }, [isCrossCurrency, crossRate, amountKopecks, effectiveRate, rateDirty, toAmountDirty, applyAutoValue]);
 
   const submit = form.handleSubmit(async (values) => {
     const parsed = parseRublesInput(values.amount);
@@ -290,7 +328,7 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
                   label={`Сумма зачисления (${toWallet?.currency ?? ''})`}
                   placeholder="0,00"
                   value={form.watch('toAmount')}
-                  onUpdate={(value) => form.setValue('toAmount', value, { shouldValidate: true })}
+                  onUpdate={(value) => setManualValue('toAmount', value)}
                   validationState={form.formState.errors.toAmount ? 'invalid' : undefined}
                   errorMessage={form.formState.errors.toAmount?.message ?? undefined}
                   endContent={<span aria-hidden>{toWallet?.currency}</span>}
@@ -300,8 +338,8 @@ export function TransferFormModal({ open, onClose }: TransferFormModalProps) {
                 <MoneyInput
                   label={`Курс за 1 ${fromWallet?.currency ?? ''}`}
                   placeholder="92,50"
-                  value={form.watch('rate')}
-                  onUpdate={(value) => form.setValue('rate', value, { shouldValidate: true })}
+                  value={rateValue}
+                  onUpdate={(value) => setManualValue('rate', value)}
                   validationState={form.formState.errors.rate ? 'invalid' : undefined}
                   errorMessage={form.formState.errors.rate?.message ?? undefined}
                   endContent={<span aria-hidden>{toWallet?.currency}</span>}
