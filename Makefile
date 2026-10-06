@@ -132,6 +132,30 @@ codecept: ## Run Codeception.
 	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept $(CLI_ARGS)
 endif
 
+ifeq ($(PRIMARY_GOAL),frontend-test)
+frontend-test: ## Frontend unit tests (Vitest + Testing Library).
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps frontend-test sh -c "npx vitest run $(CLI_ARGS)"
+.PHONY: frontend-test
+endif
+
+ifeq ($(PRIMARY_GOAL),test-frontend)
+test-frontend: ## Frontend unit tests (Vitest + Testing Library; alias of frontend-test).
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps frontend-test sh -c "npx vitest run $(CLI_ARGS)"
+.PHONY: test-frontend
+endif
+
+ifeq ($(PRIMARY_GOAL),frontend-e2e)
+frontend-e2e: ## Frontend E2E tests (Playwright; требует запущенный frontend-сервис).
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps e2e
+.PHONY: frontend-e2e
+endif
+
+ifeq ($(PRIMARY_GOAL),test-e2e)
+test-e2e: ## Frontend E2E tests (Playwright; alias of frontend-e2e).
+	$(DOCKER_COMPOSE_DEV) run --rm --no-deps e2e
+.PHONY: test-e2e
+endif
+
 ifeq ($(PRIMARY_GOAL),psalm)
 psalm: ## Run Psalm.
 	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/psalm $(CLI_ARGS)
@@ -182,7 +206,7 @@ help: ## This help.
 	@awk 'BEGIN { printf "\nUsage:\n  make \033[36m<target>\033[0m\n" } \
 	/^#$$/ { blank = 1; next } \
 	blank && /^# [a-zA-Z]/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 3); blank = 0; next } \
-	/^[a-zA-Z_-]+:([^=]|$$)/ { \
+	/^[a-zA-Z0-9_-]+:([^=]|$$)/ { \
 		split($$0, parts, "##"); \
 		target = parts[1]; sub(/:.*/, "", target); \
 		desc = parts[2]; \

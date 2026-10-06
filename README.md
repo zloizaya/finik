@@ -169,6 +169,8 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make psalm` | Статический анализ |
 | `make test` | Функциональные тесты Codeception |
 | `make coverage` | Покрытие кода (Xdebug, Unit-сьют) → HTML-отчёт `tests/_output/coverage/` |
+| `make test-frontend` | Фронтенд: юнит-тесты Vitest + Testing Library (сервис `frontend-test`, node) |
+| `make test-e2e` | Фронтенд: E2E-тесты Playwright (сервис `e2e`; API мокается, требуется запущенный `frontend`) |
 | `make shell` | Оболочка внутри контейнера `app` |
 | `make yii bank:credentials:generate-key` | Сгенерировать мастер-ключ шифрования учётных данных банков (вставить в `BANK_CREDENTIALS_MASTER_KEY`) |
 | `make yii bank:connections:list` | Список банковских подключений |
@@ -289,6 +291,42 @@ make psalm
 # Фронтенд: линтер и проверка типов
 cd frontend && bun run lint && bunx tsc --noEmit
 ```
+
+### Фронтенд: Vitest и Playwright
+
+```bash
+cd frontend
+bun run test            # юнит-тесты Vitest + Testing Library
+bun run test:coverage   # покрытие юнит-тестов (html → coverage/, текст → stdout)
+bun run test:e2e        # E2E-тесты Playwright (мок API; нужен запущенный фронт на E2E_BASE_URL)
+bunx playwright test    # то же через локальный бинарь Playwright
+```
+
+- **Юнит-тесты** (`src/**/*.test.ts(x)`): jsdom-окружение через `vitest.config.mts`
+  (обязательные флаги: `css: { postcss: {} }` — проектный Tailwind-l4 PostCSS
+  ломается в Vite; `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
+  extension ".css"»). Рендер: обёртка `src/test/render.tsx`
+  (ThemeProvider + QueryClientProvider с выключенными ретраями), полифиллы
+  `src/test/setup.ts` (matchMedia, ResizeObserver, scrollIntoView, pointer-методы).
+  В контейнере: `make test-frontend` (алиас `make frontend-test`) — сервис
+  `frontend-test` на образе `node:22-slim` (общий volume `frontend_node_modules`);
+  отдельный node-образ потому, что jsdom под Bun в контейнере падает
+  («addEventListener ... not a valid instance of EventTarget»), а Node — штатная
+  среда vitest. На хосте — `cd frontend && bun run test`.
+- **E2E-тесты** (`e2e/*.spec.ts`, модуль `Playwright`@1.62): браузерный прогон
+  против **живого фронта**, весь `/finik-api/*` перехватывается и мокается
+  (`e2e/support/api-mock.ts`) — бэкенд не нужен. Мок ролезависимый (admin /
+  manager / accountant): недоступные разделы отдают 403, `/auth/me` — роли,
+  списки — page-конверт `{items,total,...}`, отчёты — объектные формы.
+  Хелперы (`e2e/support/ui.ts`): логин, выбор в Gravity `Select`, ассерты.
+  11 тестов: логин/403, RBAC (админ-роли/403/скрытые пункты), форма операции,
+  перевод с автоподстановкой курса, таблицы, навигация.
+- Локальный прогон на хосте — указать `E2E_BASE_URL` перед командой:
+  `E2E_BASE_URL=http://127.0.0.1:3112 bun run test:e2e` (порт произвольный, главное —
+  чтобы фронт был собран с актуальным кодом). В docker: `make test-e2e` — сервис
+  `e2e` на образе `mcr.microsoft.com/playwright:v1.62.0-noble` (`ipc: host`,
+  `shm_size: 1gb`, общий volume `frontend_node_modules`), ждёт готовности
+  `http://frontend:3000` и гоняет `npx playwright test`.
 
 ### Покрытие кода
 

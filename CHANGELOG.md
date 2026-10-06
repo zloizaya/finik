@@ -693,6 +693,34 @@
   даты на 03.10 при новом биржевом 83,48 (остался 95,00 / 190 000,00);
   кнопка вернула биржевой курс; одинаковые валюты скрыли поля и вернули
   авто-заливку; смена даты без ручного ввода обновила курс (83,48 → 84,93).
+- **Фронтенд-тесты (Task 6)** — юнит и E2E:
+  - **Vitest + Testing Library** (`vitest.config.mts`, jsdom): 31 тест —
+    shared-утилиты (download, table, money), entity-мапперы (transaction,
+    budget), `MoneyWithBase`, `TransferFormModal` (валидация, мультивалютная
+    секция). Обязательные настройки: `css: { postcss: {} }` (проектный
+    PostCSS/Tailwind ломается в Vite) и `test.server.deps.inline:
+    [/@gravity-ui/]` (иначе «Unknown file extension ".css"»); полифиллы
+    (matchMedia/ResizeObserver/scrollIntoView/pointer) в `src/test/setup.ts`,
+    обёртка ThemeProvider + QueryClientProvider — `src/test/render.tsx`.
+  - **Playwright** (модуль Playwright@1.62, `e2e/`): 11 тестов — логин/403,
+    RBAC (три роли, скрытие пунктов меню), форма операции (income/expense,
+    категории по типу), перевод с автоподстановкой курса (84,93/84 930,00),
+    таблицы (инвойсы/товары), навигация. Весь `/finik-api/*` мокается
+    ролезависимо (`e2e/support/api-mock.ts`): 403 для недоступных разделов,
+    `/auth/me` — роли, списки — конверт `{items,total,...}`, отчёты —
+    объектные формы; бэкенд для E2E не нужен. Хелперы UI (логин, Gravity
+    Select) — `e2e/support/ui.ts`.
+  - **Запуск:** `make test-frontend` (Vitest в сервисе `frontend-test`, образ
+    `node:22-slim`) и `make test-e2e` — docker-сервис `e2e` на
+    `mcr.microsoft.com/playwright:v1.62.0-noble` (`ipc: host`, `shm_size: 1gb`,
+    общий volume `frontend_node_modules`, ждёт готовности `http://frontend:3000`);
+    на хосте — `E2E_BASE_URL=<url> bun run test:e2e` (против собранного фронта).
+    Скрипты `test`/`test:watch`/`test:coverage`/`test:e2e` в `frontend/package.json`.
+    Нюансы среды: jsdom под Bun в контейнере падает («addEventListener ... not a
+    valid instance of EventTarget») — юнит-тесты гоняются под Node
+    (`frontend-test`); в e2e гравитация Gravity `Select` перерисовывает пункты на
+    hover, из-за чего `option.click()` в контейнере ловил «element was detached»
+    — хелпер `selectGravityOption` кликает с `force: true` и retry-циклом.
 
 ## [0.1.0] — 2026-09-21
 
