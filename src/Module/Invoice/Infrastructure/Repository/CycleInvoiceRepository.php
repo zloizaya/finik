@@ -24,16 +24,28 @@ namespace App\Module\Invoice\Infrastructure\Repository;
 
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
 
 use function iterator_to_array;
 
 final class CycleInvoiceRepository extends AbstractCycleRepository implements InvoiceRepositoryInterface
 {
+    public function __construct(
+        ORMInterface $orm,
+        EntityManagerInterface $entityManager,
+        private readonly DatabaseInterface $database,
+    ) {
+        parent::__construct($orm, $entityManager);
+    }
+
     protected function entityClass(): string
     {
         return Invoice::class;
@@ -224,5 +236,69 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
     {
         $invoice->restore();
         $this->persist($invoice);
+    }
+
+    /**
+     * Агрегаты по неоплаченным счетам заданного типа за дату отчёта:
+     * остаток к оплате и бакеты просрочки, свёрнутые по (counterparty, валюте).
+     * Запрос идёт через Cycle DBAL (не ORM): инвойсы не гидратируются, GROUP BY
+     * считает сразу в SQL — счётчики и суммы в копейках, см. комментарий выше
+     * в Transaction-репозитории про лимит памяти.
+     *
+     * @return list<CounterpartyOutstandingAggregate>
+     */
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind): array
+    {
+        $asOfString = $asOf->format('Y-m-d');
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query(
+            <<<'SQL'
+            SELECT i.counterparty_id AS counterparty_id,
+                   i.currency AS currency,
+                   COUNT(*)::int AS count,
+                   SUM(i.amount - i.paid_amount)::bigint AS total,
+                   SUM(CASE WHEN i.due_at IS NOT NULL AND i.due_at < :asOf
+                            THEN i.amount - i.paid_amount ELSE 0 END)::bigint AS overdue,
+                   SUM(CASE WHEN i.due_at IS NOT NULL AND i.due_at < :asOf AND i.due_at >= :d30
+                            THEN i.amount - i.paid_amount ELSE 0 END)::bigint AS d0_30,
+                   SUM(CASE WHEN i.due_at IS NOT NULL AND i.due_at < :d30 AND i.due_at >= :d60
+                            THEN i.amount - i.paid_amount ELSE 0 END)::bigint AS d31_60,
+                   SUM(CASE WHEN i.due_at IS NOT NULL AND i.due_at < :d60 AND i.due_at >= :d90
+                            THEN i.amount - i.paid_amount ELSE 0 END)::bigint AS d61_90,
+                   SUM(CASE WHEN i.due_at IS NOT NULL AND i.due_at < :d90
+                            THEN i.amount - i.paid_amount ELSE 0 END)::bigint AS d90plus
+            FROM invoices i
+            WHERE i.deleted_at IS NULL
+              AND i.kind = :kind
+              AND i.status NOT IN ('draft', 'paid', 'cancelled')
+              AND (i.amount - i.paid_amount) > 0
+            GROUP BY i.counterparty_id, i.currency
+            SQL,
+            [
+                'asOf' => $asOfString,
+                'd30' => $asOf->modify('-30 days')->format('Y-m-d'),
+                'd60' => $asOf->modify('-60 days')->format('Y-m-d'),
+                'd90' => $asOf->modify('-90 days')->format('Y-m-d'),
+                'kind' => $kind,
+            ],
+        )->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CounterpartyOutstandingAggregate(
+                (int) $row['counterparty_id'],
+                (string) $row['currency'],
+                (int) $row['count'],
+                (int) $row['total'],
+                (int) $row['overdue'],
+                (int) $row['d0_30'],
+                (int) $row['d31_60'],
+                (int) $row['d61_90'],
+                (int) $row['d90plus'],
+            );
+        }
+
+        return $result;
     }
 }

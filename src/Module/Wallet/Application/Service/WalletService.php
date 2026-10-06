@@ -24,7 +24,6 @@ namespace App\Module\Wallet\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
-use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletHasTransactionsException;
@@ -134,16 +133,14 @@ final class WalletService implements WalletServiceInterface
     {
         $this->getWallet($id);
 
-        return $this->sumTransactions($this->transactionRepository->findByWallet($id));
+        return $this->transactionRepository->sumSignedByWallet($id);
     }
 
     public function getBalanceByPeriod(int $id, DateTimeImmutable $from, DateTimeImmutable $to): int
     {
         $this->getWallet($id);
 
-        return $this->sumTransactions(
-            $this->transactionRepository->findByWalletAndPeriod($id, $from, $to),
-        );
+        return $this->transactionRepository->sumSignedByWalletInPeriod($id, $from, $to);
     }
 
     private function getWallet(int $id): Wallet
@@ -182,23 +179,5 @@ final class WalletService implements WalletServiceInterface
         }
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $wallet->getId(), AuditAction::Update, null, $changes);
-    }
-
-    /**
-     * @param list<Transaction> $transactions
-     */
-    private function sumTransactions(array $transactions): int
-    {
-        $balance = 0;
-
-        foreach ($transactions as $transaction) {
-            $balance += match ($transaction->getType()) {
-                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
-                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
-                default => 0,
-            };
-        }
-
-        return $balance;
     }
 }

@@ -133,4 +133,44 @@ interface TransactionRepositoryInterface
     public function delete(Transaction $transaction): void;
 
     public function restore(Transaction $transaction): void;
+
+    /**
+     * Агрегат операций за период, сгруппированный по типу/категории/валюте/дню.
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals>
+     */
+    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to): array;
+
+    /**
+     * Агрегат НДС по операциям со ставкой, сгруппированный по типу/валюте/дню.
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionVatTotals>
+     */
+    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to): array;
+
+    /** Знаковый итог по кошельку (income/transfer: +amount, expense: −amount). */
+    public function sumSignedByWallet(int $walletId): int;
+
+    /** Знаковый итог по кошельку за период. */
+    public function sumSignedByWalletInPeriod(int $walletId, DateTimeImmutable $from, DateTimeImmutable $to): int;
+
+    /**
+     * Знаковые итоги по всем/данному кошелькам на дату включительно.
+     *
+     * @return array<int, int> walletId => total
+     */
+    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null): array;
+
+    /**
+     * Знаковые суммы по кошельку/валюте/дню на дату включительно.
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\WalletDateTotals>
+     */
+    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf): array;
+
+    /** Расходы за период: единый SUM (без загрузки сущностей). */
+    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to): int;
+
+    /** Сумма операций заданного типа за период. */
+    public function sumByTypeInPeriod(string $type, DateTimeImmutable $from, DateTimeImmutable $to): int;
 }

@@ -57,6 +57,15 @@ interface CurrencyRateRepositoryInterface
     public function findBaseCurrencies(string $currency, DateTimeImmutable $onOrBefore): array;
 
     /**
+     * Все курсы, касающиеся базовой валюты (currency=base OR base_currency=base),
+     * с датой не позже onOrBefore: загружается одним запросом для in-memory
+     * «прогревания» курсов отчётов без запросов к БД на каждый день.
+     *
+     * @return list<CurrencyRate>
+     */
+    public function findPreloadRows(string $baseCurrency, DateTimeImmutable $onOrBefore): array;
+
+    /**
      * Страница курсов с фильтрами (все опциональны), стабильный порядок.
      *
      * @return PaginatedResult<CurrencyRate>

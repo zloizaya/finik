@@ -36,7 +36,6 @@ use App\Module\Budget\Domain\ValueObject\BudgetUsage;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
-use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -164,12 +163,10 @@ final class BudgetService implements BudgetServiceInterface
     {
         $budget = $this->getBudget($id);
 
-        $spent = $this->sumExpenses(
-            $this->transactionRepository->findExpensesByPeriod(
-                $budget->getCategory()?->getId(),
-                $budget->getPeriodStart(),
-                $budget->getPeriodEnd(),
-            ),
+        $spent = $this->transactionRepository->sumExpensesTotal(
+            $budget->getCategory()?->getId(),
+            $budget->getPeriodStart(),
+            $budget->getPeriodEnd(),
         );
 
         $limit = $budget->getLimit();
@@ -320,12 +317,10 @@ final class BudgetService implements BudgetServiceInterface
             }
 
             $planned = $this->plannedForMonth($id, $monthStart, $monthEnd, $planAmount);
-            $actual = $this->sumExpenses(
-                $this->transactionRepository->findExpensesByPeriod(
-                    $categoryId,
-                    $monthStart,
-                    $monthEnd,
-                ),
+            $actual = $this->transactionRepository->sumExpensesTotal(
+                $categoryId,
+                $monthStart,
+                $monthEnd,
             );
             $variance = $planned - $actual;
 
@@ -439,17 +434,4 @@ final class BudgetService implements BudgetServiceInterface
         return $category;
     }
 
-    /**
-     * @param list<Transaction> $transactions
-     */
-    private function sumExpenses(array $transactions): int
-    {
-        $total = 0;
-
-        foreach ($transactions as $transaction) {
-            $total += $transaction->getAmount();
-        }
-
-        return $total;
-    }
 }

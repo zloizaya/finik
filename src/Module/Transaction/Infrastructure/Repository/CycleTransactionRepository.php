@@ -25,9 +25,13 @@ namespace App\Module\Transaction\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
+use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\WalletDateTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
@@ -39,6 +43,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ORMInterface $orm,
         EntityManagerInterface $entityManager,
         private readonly InvoicePaymentRepositoryInterface $invoicePayments,
+        private readonly DatabaseInterface $database,
     ) {
         parent::__construct($orm, $entityManager);
     }
@@ -293,5 +298,241 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     {
         $transaction->restore();
         $this->persist($transaction);
+    }
+
+    /**
+     * Агрегаты за период через Cycle DBAL (а не ORM-сущности): на больших объёмах
+     * загрузка десятков тысяч сущностей Transaction не вмещается в лимит памяти
+     * CLI/веб-воркера, поэтому тянутся готовые GROUP BY-строки. Результат — VO,
+     * суммы в копейках (bigint), никаких float.
+     *
+     * @return list<TransactionPeriodTotals>
+     */
+    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query(
+            <<<'SQL'
+            SELECT t.type AS type,
+                   t.category_id AS category_id,
+                   c.name AS category_name,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   SUM(t.amount)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN category c ON c.id = t.category_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.date >= :from
+              AND t.date <= :to
+            GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)
+            SQL,
+            ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
+        )->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new TransactionPeriodTotals(
+                (string) $row['type'],
+                isset($row['category_id']) ? (int) $row['category_id'] : null,
+                isset($row['category_name']) ? (string) $row['category_name'] : null,
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['total'],
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day).
+     * net/gross вычисляются в SQL по хранимым amount/vat_amount/vat_included.
+     *
+     * @return list<TransactionVatTotals>
+     */
+    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query(
+            <<<'SQL'
+            SELECT t.type AS type,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   COUNT(*)::int AS count,
+                   SUM(CASE WHEN t.vat_included THEN t.amount - t.vat_amount ELSE t.amount END)::bigint AS net,
+                   SUM(t.vat_amount)::bigint AS vat,
+                   SUM(CASE WHEN t.vat_included THEN t.amount ELSE t.amount + t.vat_amount END)::bigint AS gross
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.vat_rate IS NOT NULL
+              AND t.vat_amount IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            GROUP BY t.type, w.currency, DATE(t.date)
+            SQL,
+            ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
+        )->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new TransactionVatTotals(
+                (string) $row['type'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['count'],
+                (int) $row['net'],
+                (int) $row['vat'],
+                (int) $row['gross'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Знаковый итог по всем операциям кошелька (income/transfer: +amount,
+     * expense: −amount), опционально ограниченный периодом.
+     */
+    public function sumSignedByWallet(int $walletId): int
+    {
+        return $this->sumSignedByWalletPeriod($walletId);
+    }
+
+    public function sumSignedByWalletInPeriod(int $walletId, DateTimeImmutable $from, DateTimeImmutable $to): int
+    {
+        return $this->sumSignedByWalletPeriod($walletId, $from, $to);
+    }
+
+    private function sumSignedByWalletPeriod(int $walletId, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): int
+    {
+        $sql = 'SELECT COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
+            . 'FROM transactions t WHERE t.deleted_at IS NULL AND t.wallet_id = :walletId';
+        $params = ['walletId' => $walletId];
+
+        if ($from !== null) {
+            $sql .= ' AND t.date >= :from';
+            $params['from'] = $from->format('Y-m-d H:i:s');
+        }
+
+        if ($to !== null) {
+            $sql .= ' AND t.date <= :to';
+            $params['to'] = $to->format('Y-m-d H:i:s');
+        }
+
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query($sql, $params)->fetch();
+
+        return (int) $row['total'];
+    }
+
+    /**
+     * Знаковые суммы по кошелькам на дату включительно: wallet_id => total.
+     *
+     * @return array<int, int>
+     */
+    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null): array
+    {
+        $sql = 'SELECT t.wallet_id AS wallet_id, '
+            . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
+            . 'FROM transactions t WHERE t.deleted_at IS NULL';
+        $params = [];
+
+        if ($asOf !== null) {
+            $sql .= ' AND t.date <= :asOf';
+            $params['asOf'] = $asOf->format('Y-m-d H:i:s');
+        }
+
+        if ($walletId !== null) {
+            $sql .= ' AND t.wallet_id = :walletId';
+            $params['walletId'] = $walletId;
+        }
+
+        $sql .= ' GROUP BY t.wallet_id';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+        $totals = [];
+
+        foreach ($rows as $row) {
+            $totals[(int) $row['wallet_id']] = (int) $row['total'];
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Знаковые суммы операций по кошельку/валюте/дню на дату включительно.
+     *
+     * @return list<WalletDateTotals>
+     */
+    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query(
+            <<<'SQL'
+            SELECT t.wallet_id AS wallet_id,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   COALESCE(SUM(CASE WHEN t.type = 'expense' THEN -t.amount ELSE t.amount END), 0)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL AND t.date <= :asOf
+            GROUP BY t.wallet_id, w.currency, DATE(t.date)
+            SQL,
+            ['asOf' => $asOf->format('Y-m-d H:i:s')],
+        )->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new WalletDateTotals(
+                (int) $row['wallet_id'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['total'],
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    /** Разница ответа по расходам: единое SUM по периоду/категории. */
+    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to): int
+    {
+        $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL AND t.type = \'expense\' AND t.date >= :from AND t.date <= :to';
+        $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        if ($categoryId !== null) {
+            $sql .= ' AND t.category_id = :categoryId';
+            $params['categoryId'] = $categoryId;
+        }
+
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query($sql, $params)->fetch();
+
+        return (int) $row['total'];
+    }
+
+    public function sumByTypeInPeriod(string $type, DateTimeImmutable $from, DateTimeImmutable $to): int
+    {
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query(
+            'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL AND t.type = :type AND t.date >= :from AND t.date <= :to',
+            ['type' => $type, 'from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
+        )->fetch();
+
+        return (int) $row['total'];
     }
 }

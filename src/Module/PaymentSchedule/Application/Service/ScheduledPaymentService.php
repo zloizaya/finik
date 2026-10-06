@@ -415,35 +415,13 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     {
         $asOf = $from->modify('-1 day');
 
+        // Остаток — один SQL SUM на кошельки вместо загрузки всех операций.
+        $totals = $this->transactions->sumSignedByWalletsUpTo($asOf, $walletId);
+
         if ($walletId !== null) {
-            return $this->sumTransactions($this->transactions->findByWalletUpTo($walletId, $asOf));
+            return $totals[$walletId] ?? 0;
         }
 
-        $total = 0;
-        foreach ($this->wallets->findAll() as $wallet) {
-            /** @var int $id */
-            $id = $wallet->getId();
-            $total += $this->sumTransactions($this->transactions->findByWalletUpTo($id, $asOf));
-        }
-
-        return $total;
-    }
-
-    /**
-     * @param list<Transaction> $transactions
-     */
-    private function sumTransactions(array $transactions): int
-    {
-        $total = 0;
-
-        foreach ($transactions as $transaction) {
-            $total += match ($transaction->getType()) {
-                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
-                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
-                default => 0,
-            };
-        }
-
-        return $total;
+        return array_sum($totals);
     }
 }

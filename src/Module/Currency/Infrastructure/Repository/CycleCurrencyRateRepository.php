@@ -107,6 +107,36 @@ final class CycleCurrencyRateRepository extends AbstractCycleRepository implemen
         return array_keys($bases);
     }
 
+    /**
+     * @return list<CurrencyRate>
+     */
+    public function findPreloadRows(string $baseCurrency, DateTimeImmutable $onOrBefore): array
+    {
+        $currency = strtoupper($baseCurrency);
+
+        /** @var list<CurrencyRate> $asCurrency */
+        $asCurrency = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('currency', $currency)
+                ->andWhere('rate_date', '<=', $onOrBefore)
+                ->fetchAll(),
+            false,
+        );
+
+        /** @var list<CurrencyRate> $asBase */
+        $asBase = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('base_currency', $currency)
+                ->andWhere('rate_date', '<=', $onOrBefore)
+                ->fetchAll(),
+            false,
+        );
+
+        return array_merge($asCurrency, $asBase);
+    }
+
     public function findPage(
         PaginationParams $params,
         ?string $currency = null,

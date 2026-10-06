@@ -423,4 +423,9 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
     public function restore(Invoice $invoice): void
     {
     }
+
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind): array
+    {
+        return [];
+    }
 }

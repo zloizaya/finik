@@ -99,4 +99,12 @@ interface InvoiceRepositoryInterface
 
     /** Восстановление мягко удалённого счёта. */
     public function restore(Invoice $invoice): void;
+
+    /**
+     * Остаток к оплате по неоплаченным счетам kind на дату: сгруппировано по
+     * (counterparty, валюте), с разбиением просрочки на бакеты.
+     *
+     * @return list<\App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate>
+     */
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind): array;
 }

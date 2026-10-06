@@ -39,6 +39,14 @@ class TaxServiceSimpleTest extends Unit
             public function findByCounterparty(int $counterpartyId): array { return []; }
             public function findByInvoice(int $invoiceId): array { return []; }
             public function restore(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
+            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to): array { return []; }
+            public function aggregatePeriodVat(\DateTimeImmutable $from, \DateTimeImmutable $to): array { return []; }
+            public function sumSignedByWallet(int $walletId): int { return 0; }
+            public function sumSignedByWalletInPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
+            public function sumSignedByWalletsUpTo(?\DateTimeImmutable $asOf, ?int $walletId = null): array { return []; }
+            public function aggregateSignedByWalletDateUpTo(\DateTimeImmutable $asOf): array { return []; }
+            public function sumExpensesTotal(?int $categoryId, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
+            public function sumByTypeInPeriod(string $type, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
         };
         $profile = new class implements \App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface {
             public function findById(int $id): ?\App\Module\Tax\Domain\Entity\TaxProfile { return null; }

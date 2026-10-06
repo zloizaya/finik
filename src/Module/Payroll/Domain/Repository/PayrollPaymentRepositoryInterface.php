@@ -73,4 +73,12 @@ interface PayrollPaymentRepositoryInterface
 
     /** Жёсткое удаление всех начислений (техническая подчистка БД). */
     public function deleteAll(): void;
+
+    /**
+     * Агрегаты начислений, пересекающих период (по сотруднику/валюте/дате
+     * окончания периода), без гидратации сущностей.
+     *
+     * @return list<\App\Module\Payroll\Domain\ValueObject\PayrollPeriodAggregate>
+     */
+    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array;
 }

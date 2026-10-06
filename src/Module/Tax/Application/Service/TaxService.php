@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Module\Tax\Application\Service;
 
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
-use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use DateTimeImmutable;
 use Yiisoft\Validator\Rule\Date\Date;
@@ -26,9 +25,8 @@ final readonly class TaxService implements TaxServiceInterface
         $profile = $this->taxProfileRepository->findActive();
         $start = new DateTimeImmutable($from);
         $end = new DateTimeImmutable($to);
-        $transactions = $this->transactionRepository->findByPeriod($start, $end);
-        $incomeSum = $this->sumByType($transactions, 'income');
-        $expensesSum = $this->sumByType($transactions, 'expense');
+        $incomeSum = $this->transactionRepository->sumByTypeInPeriod('income', $start, $end);
+        $expensesSum = $this->transactionRepository->sumByTypeInPeriod('expense', $start, $end);
         $regime = $profile?->getRegime()->value ?? 'usn_income';
         $rate = $profile?->getRate() ?? 6;
         $taxBase = $incomeSum;
@@ -62,24 +60,6 @@ final readonly class TaxService implements TaxServiceInterface
         $sign = $amount < 0 ? -1 : 1;
         $abs = abs($amount);
         return $sign * intdiv($abs * $percent * 2 + 100, 200);
-    }
-
-    /**
-     * Сумма операций заданного типа за период. Переводы (`transfer`) в налоговую
-     * базу не попадают, поэтому фильтруем явно.
-     *
-     * @param list<Transaction> $transactions
-     */
-    private function sumByType(array $transactions, string $type): int
-    {
-        $sum = 0;
-        foreach ($transactions as $transaction) {
-            if ($transaction->getType() === $type) {
-                $sum += $transaction->getAmount();
-            }
-        }
-
-        return $sum;
     }
 
     private function validateDates(string $from, string $to): void

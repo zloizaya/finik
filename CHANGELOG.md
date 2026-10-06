@@ -5,6 +5,32 @@
 
 ## [Unreleased]
 
+### Изменено
+- Таймаут-пробема отчётов (Task 1): все отчёты переведены на SQL-агрегацию —
+  репозитории больше не гидратируют десятки тысяч сущностей Transaction/Invoice/
+  VatInvoice/PayrollPayment, а возвращают готовые DTO/VO со сгруппированными суммами
+  (Transaction: `aggregatePeriodTotals`, `aggregatePeriodVat`, `sumSignedByWallet(s)UpTo`,
+  `sumSignedByWalletInPeriod`, `aggregateSignedByWalletDateUpTo`, `sumExpensesTotal`,
+  `sumByTypeInPeriod`; Invoice: `aggregateOutstandingByCounterparty`; Vat:
+  `aggregateBookTotals`; Payroll: `aggregateOverlapping`). Внутри репозиториев
+  используются Cycle DBAL QueryBuilder/`$database->query()` с плейсхолдерами —
+  raw-SQL-конкатенации значений нет. Округление конвертации пары валют сохранено,
+  warnings (`currency_rate_unavailable`, группировка по паре+дате, MAX_ENTRIES=50)
+  и их `itemsCount` пересчитаны по операциям, как раньше. Отчёты на ~60k
+  операций: `income-statement`/`payment-calendar`/`vat` больше не падают с HTTP 500
+  (memory exhausted) — тайминги до/после: income-statement 500/≈2.1s → ~1.0s на год,
+  vat 500/≈3.2s → ~0.06s, payment-calendar 500/≈3.6s → ~0.04s, balance-sheet
+  500/≈5.9s → ~0.7s. Используется тот же `db:seed-perf` (новый консольный сидер
+  `db:seed-perf --count=60000 --days=365 [--clear]`). Пересчёт курсов отчётов
+  децентрализован в `ReportRateResolver` (два запроса к `currency_rates` на отчёт,
+  та же in-memory семантика (direct/inverse/cross как в `CurrencyService::getRate`): таймаут-диагноз прежних 1–5 запросов
+  на каждые дата×пару валюта в `getRate()` ушёл. API-контракт не менялся; все
+  прежние цесты прошли без правок ожиданий (ReportCest, MultiCurrencyCest,
+  PaymentScheduleCest, PayrollCest, InventoryCest, VatCest, VatInvoiceCest, BudgetCest,
+  TaxCest — 189 тестов, 943 assertions, ОК). `WalletService::getBalance*`,
+  `TaxService::calculate`, `BudgetService::usage`/`planVsFact` и платёжный
+  календарь (`openingBalance`) также переведены на SQL-агрегаты.
+
 ### Добавлено
 - Группировка пунктов сайдбара в сворачиваемые группы (Gravity UI Navigation):
   плоский список из 19 пунктов разбит на 6 групп — Финансы, Планирование,
