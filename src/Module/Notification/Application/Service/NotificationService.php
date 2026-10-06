@@ -29,6 +29,7 @@ use App\Module\Notification\Domain\Enum\NotificationEvent;
 use App\Module\Notification\Domain\Exception\NotificationForbiddenException;
 use App\Module\Notification\Domain\Exception\NotificationInvalidRetryException;
 use App\Module\Notification\Domain\Exception\NotificationNotFoundException;
+use App\Module\Notification\Domain\Repository\NotificationReadRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterface;
 use App\Module\Notification\Domain\Service\NotificationServiceInterface;
@@ -82,6 +83,7 @@ final class NotificationService implements NotificationServiceInterface
         private readonly NotificationRepositoryInterface $notifications,
         private readonly NotificationRuleRepositoryInterface $rules,
         private readonly NotificationMessageFactory $messages,
+        private readonly NotificationReadRepositoryInterface $reads,
     ) {
     }
 
@@ -200,15 +202,53 @@ final class NotificationService implements NotificationServiceInterface
     public function markRead(int $id, int $userId): Notification
     {
         $notification = $this->assertAccessible($id, $userId);
-        $notification->markRead();
-        $this->notifications->save($notification);
+        $notificationId = (int) $notification->getId();
+        // Per-user отметка хранится в отдельной таблице: повторный вызов
+        // ничего не перезаписывает (markRead в репозитории идемпотентен).
+        $this->reads->markRead($notificationId, $userId);
 
         return $notification;
     }
 
     public function markAllRead(int $userId): int
     {
-        return $this->notifications->markAllRead($userId);
+        $items = $this->notifications->findInboxUnreadForUser($userId);
+        $count = 0;
+
+        foreach ($items as $item) {
+            $id = $item->getId();
+
+            if ($id === null) {
+                continue;
+            }
+
+            $this->reads->markRead($id, $userId);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
+     * Карта notificationId => readAt (`Y-m-d H:i:s`) для presenter:
+     * per-user состояние прочтения на уровне текущего пользователя.
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function readAtMapForUser(int $userId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $map = [];
+
+        foreach ($this->reads->findMapByUser($userId, $ids) as $notificationId => $read) {
+            $map[$notificationId] = $read->getReadAt()->format('Y-m-d H:i:s');
+        }
+
+        return $map;
     }
 
     public function unreadCount(int $userId): int

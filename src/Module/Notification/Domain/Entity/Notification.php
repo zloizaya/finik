@@ -78,10 +78,6 @@ class Notification
     #[Column(type: 'text', nullable: true)]
     private ?string $error = null;
 
-    /** Для in_app: отметка прочтения в интерфейсе. */
-    #[Column(type: 'datetime', nullable: true)]
-    private ?DateTimeImmutable $readAt = null;
-
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $sentAt = null;
 
@@ -171,16 +167,6 @@ class Notification
         return $this->error;
     }
 
-    public function isRead(): bool
-    {
-        return $this->readAt !== null;
-    }
-
-    public function getReadAt(): ?DateTimeImmutable
-    {
-        return $this->readAt;
-    }
-
     public function getSentAt(): ?DateTimeImmutable
     {
         return $this->sentAt;
@@ -208,10 +194,5 @@ class Notification
     {
         $this->status = NotificationStatus::PENDING->value;
         $this->error = null;
-    }
-
-    public function markRead(): void
-    {
-        $this->readAt = new DateTimeImmutable();
     }
 }

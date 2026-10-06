@@ -73,12 +73,14 @@ use App\Module\Notification\Application\Service\NotificationProcessor;
 use App\Module\Notification\Application\Service\NotificationRuleService;
 use App\Module\Notification\Application\Service\NotificationScanService;
 use App\Module\Notification\Application\Service\NotificationService;
+use App\Module\Notification\Domain\Repository\NotificationReadRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterface;
 use App\Module\Notification\Domain\Service\NotificationProcessorInterface;
 use App\Module\Notification\Domain\Service\NotificationRuleServiceInterface;
 use App\Module\Notification\Domain\Service\NotificationScanServiceInterface;
 use App\Module\Notification\Domain\Service\NotificationServiceInterface;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationReadRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
 use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
@@ -287,6 +289,7 @@ return [
     },
     PlaceholderValuesBuilder::class => PlaceholderValuesBuilder::class,
     NotificationRepositoryInterface::class => CycleNotificationRepository::class,
+    NotificationReadRepositoryInterface::class => CycleNotificationReadRepository::class,
     NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,
     NotificationServiceInterface::class => NotificationService::class,
     NotificationRuleServiceInterface::class => NotificationRuleService::class,

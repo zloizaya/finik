@@ -24,6 +24,7 @@ namespace App\Module\Notification\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Notification\Api\Presenter\NotificationPresenter;
+use App\Module\Notification\Domain\Entity\Notification;
 use App\Module\Notification\Domain\Enum\NotificationChannel;
 use App\Module\Notification\Domain\Enum\NotificationEvent;
 use App\Module\Notification\Domain\Enum\NotificationStatus;
@@ -123,7 +124,18 @@ final readonly class NotificationController
             PaginationParams::fromQuery($query),
         );
 
-        return $this->responseFactory->paginated($page, new NotificationPresenter());
+        $userId = $this->currentUserId($request);
+        $ids = [];
+
+        foreach ($page->getItems() as $item) {
+            $id = $item->getId();
+
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+
+        return $this->responseFactory->paginated($page, new NotificationPresenter($this->service->readAtMapForUser($userId, $ids)));
     }
 
     #[OA\Get(
@@ -164,7 +176,7 @@ final readonly class NotificationController
             return $this->responseFactory->notFound('Notification not found.');
         }
 
-        return $this->responseFactory->success($notification, new NotificationPresenter());
+        return $this->responseFactory->success($notification, new NotificationPresenter($this->readAtByUser($request, $notification)));
     }
 
     #[OA\Post(
@@ -186,7 +198,7 @@ final readonly class NotificationController
             return $this->responseFactory->notFound('Notification not found.');
         }
 
-        return $this->responseFactory->success($notification, new NotificationPresenter());
+        return $this->responseFactory->success($notification, new NotificationPresenter($this->readAtByUser($request, $notification)));
     }
 
     #[OA\Post(
@@ -232,7 +244,7 @@ final readonly class NotificationController
             );
         }
 
-        return $this->responseFactory->success($notification, new NotificationPresenter());
+        return $this->responseFactory->success($notification, new NotificationPresenter($this->readAtByUser($request, $notification)));
     }
 
     #[OA\Delete(
@@ -254,7 +266,21 @@ final readonly class NotificationController
             return $this->responseFactory->notFound('Notification not found.');
         }
 
-        return $this->responseFactory->success($notification, new NotificationPresenter());
+        return $this->responseFactory->success($notification, new NotificationPresenter($this->readAtByUser($request, $notification)));
+    }
+
+    /** @return array<int, string> */
+    private function readAtByUser(ServerRequestInterface $request, mixed $notification): array
+    {
+        if ($notification instanceof Notification) {
+            $id = $notification->getId();
+
+            if ($id !== null) {
+                return $this->service->readAtMapForUser($this->currentUserId($request), [$id]);
+            }
+        }
+
+        return [];
     }
 
     /**

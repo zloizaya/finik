@@ -62,7 +62,14 @@ interface NotificationRepositoryInterface
 
     public function countUnread(int $userId): int;
 
-    public function markAllRead(int $userId): int;
+    /**
+     * Inbox-записи канала in_app, ещё не отмеченные пользователем как
+     * прочитанные (собственные + broadcast). Основа для
+     * `NotificationService::markAllRead()`.
+     *
+     * @return list<Notification>
+     */
+    public function findInboxUnreadForUser(int $userId, int $limit = 10000): array;
 
     public function save(Notification $notification): void;
 

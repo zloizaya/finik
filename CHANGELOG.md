@@ -49,6 +49,27 @@
   VatCest/VatInvoiceCest/InvoiceCest/ContractCest/CounterpartyCest/
   TransactionCest — 106 тестов, 593 assertions OK.
 
+### Изменено
+- Отметка прочтения уведомлений — per-user: новая таблица `notification_reads`
+  (миграция `…default_create_notification_reads`, unique `(notification_id,
+  user_id)`, FK → `notifications.id` ON DELETE CASCADE). Раньше
+  `notifications.read_at` был общий на запись, поэтому у broadcast-записей
+  (`userId: null`) прочтение одним пользователем «съедало» уведомление у
+  остальных. Колонка `notifications.read_at` удалена (миграция же).
+- `GET /notifications?unread=1`, `GET /notifications/unread-count`,
+  `POST /notifications/read-all` и `POST /notifications/{id}/read` теперь ведут
+  per-user состояние; `NotificationPresenter` отдаёт `read`/`readAt` через
+  карту `readAtMapForUser(userId, ids)` из
+  `NotificationService::readAtMapForUser` (один IN-запрос на страницу).
+- `POST /notifications/{id}/retry` не трогает состояние прочтения; каждое
+  решение о прочитанном принимает сам пользователь при его отметке. Идемпотентная
+  семантика `markRead`: повторный вызов не перезаписывает `read_at`
+  (`NotificationReadRepositoryInterface::markRead`).
+- Новый цест `NotificationCest::broadcastReadStateIsPerUser`: broadcast виден
+  admin и manager с `read=false`, после `read` админом у manager остаётся
+  непрочитанной, `GET /notifications/{id}` отдаёт `read=false` до прочтения
+  конкретного пользователя. NotificationCest: **31 (+1) test, 217 assertions OK**.
+
 ### Добавлено
 - Группировка пунктов сайдбара в сворачиваемые группы (Gravity UI Navigation):
   плоский список из 19 пунктов разбит на 6 групп — Финансы, Планирование,
