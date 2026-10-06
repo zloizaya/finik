@@ -111,9 +111,20 @@ test: ## Run tests.
 	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept run $(CLI_ARGS)
 endif
 
-ifeq ($(PRIMARY_GOAL),test-coverage)
-test-coverage: ## Run tests with coverage.
-	$(DOCKER_COMPOSE_TEST) run --rm $(TEST_ENV) $(TEST_ENV_DB) app ./vendor/bin/codecept run --coverage --coverage-html --disable-coverage-php
+# Покрытие кода: Xdebug (в dev-образе, mode=off по умолчанию) включается только
+# здесь через XDEBUG_MODE=coverage. По умолчанию гоняется Unit-сьют (работает
+# in-process); c3/HTTP-покрытие для Api-сьюта не настроено — см. AGENTS.md.
+# Пути --coverage-* относительно paths.output (tests/_output).
+ifneq ($(filter coverage test-coverage,$(PRIMARY_GOAL)),)
+coverage: ## Code coverage (Unit-сьют, Xdebug) → tests/_output/coverage/.
+	$(DOCKER_COMPOSE_TEST) run --rm -e XDEBUG_MODE=coverage $(TEST_ENV) $(TEST_ENV_DB) app \
+		sh -c 'set -e; rm -rf tests/_output/coverage tests/_output/tests tests/_output/coverage.txt; \
+			./vendor/bin/codecept run $(if $(CLI_ARGS),$(CLI_ARGS),Unit) \
+				--coverage --coverage-html=coverage \
+				--coverage-text=coverage.txt --disable-coverage-php; \
+			echo; cat tests/_output/coverage.txt'
+
+test-coverage: coverage ## Alias of coverage.
 endif
 
 ifeq ($(PRIMARY_GOAL),codecept)

@@ -168,6 +168,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make yii currency:rates:clear` | Удалить все курсы валют |
 | `make psalm` | Статический анализ |
 | `make test` | Функциональные тесты Codeception |
+| `make coverage` | Покрытие кода (Xdebug, Unit-сьют) → HTML-отчёт `tests/_output/coverage/` |
 | `make shell` | Оболочка внутри контейнера `app` |
 | `make yii bank:credentials:generate-key` | Сгенерировать мастер-ключ шифрования учётных данных банков (вставить в `BANK_CREDENTIALS_MASTER_KEY`) |
 | `make yii bank:connections:list` | Список банковских подключений |
@@ -288,6 +289,27 @@ make psalm
 # Фронтенд: линтер и проверка типов
 cd frontend && bun run lint && bunx tsc --noEmit
 ```
+
+### Покрытие кода
+
+```bash
+make coverage                    # Unit-сьют → tests/_output/coverage/index.html
+make coverage -- Unit --filter Vat   # то же с фильтром (аргументы как у make test)
+```
+
+- Покрытие измеряет **Xdebug** (в dev-образе; сборка из исходников на GitHub —
+  PECL-зеркало `pecl.php.net` из этой среды недоступно). В образе
+  `xdebug.mode=off`, режим `coverage` включается только на время прогона через
+  `XDEBUG_MODE=coverage` в цели Makefile — **обычные прогоны не замедляются**.
+- По умолчанию гоняется Unit-сьют (~2 мин, in-process): HTML-отчёт —
+  `tests/_output/coverage/index.html`, текстовая сводка — `tests/_output/coverage.txt`
+  (каталог `_output` не коммитится).
+- Baseline (06.10.2026, Unit-сьют): **6.69% строк** (1311/19594), 5.64% классов,
+  9.66% методов.
+- **Ограничение:** HTTP-покрытие Api-сьюта не настроено — c3 (Codeception
+  coverage через HTTP) не работает: сервер под тестом живёт отдельным процессом
+  (`composer serve`), отчёт `c3tmp/codecoverage.serialized` не создаётся.
+  Api-сьют гоняется без покрытия.
 
 ## Российская специфика
 

@@ -71,6 +71,20 @@
   конкретного пользователя. NotificationCest: **31 (+1) test, 217 assertions OK**.
 
 ### Добавлено
+- `make coverage` (alias `test-coverage`) — измерение покрытия кода (Xdebug):
+  по умолчанию Unit-сьют, HTML-отчёт `tests/_output/coverage/index.html` +
+  текстовая сводка `tests/_output/coverage.txt`, аргументы как у `make test`
+  (`make coverage -- Unit --filter Vat`). Xdebug собирается в dev-образ из
+  исходников GitHub (`docker/Dockerfile`, dev-стадия, `ARG XDEBUG_VERSION=3.5.3`)
+  — `install-php-extensions xdebug` падает, т.к. PECL-зеркало `pecl.php.net`
+  недоступно из этой среды (нестабильный DNS/TCP). В образе `xdebug.mode=off`,
+  `XDEBUG_MODE=coverage` прокидывается только в контейнер прогона — обычные
+  прогоны не замедляются (замер: NotificationCest 52.7 c с xdebug против 57 c
+  без; prod-стадия собирается из `base` — без xdebug). Baseline Unit-покрытия
+  (06.10.2026): **6.69% строк** (1311/19594), 5.64% классов, 9.66% методов —
+  `OK (159 tests, 619 assertions)`. HTTP/c3-покрытие Api-сьюта по-прежнему не
+  настроено (`codecoverage.serialized` не создаётся — сервер под тестом отдельный
+  процесс); описано в README («Покрытие кода») и AGENTS.md (этап 16).
 - Группировка пунктов сайдбара в сворачиваемые группы (Gravity UI Navigation):
   плоский список из 19 пунктов разбит на 6 групп — Финансы, Планирование,
   Документы, Склад, Персонал, Аналитика (плюс «Дашборд» вне групп). Конфиг
