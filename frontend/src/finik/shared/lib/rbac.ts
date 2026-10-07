@@ -181,6 +181,17 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'invoice/index',
     probe: () => apiRequest('/invoices?perPage=1', probeOptions),
   },
+  'payment-requests': {
+    key: 'payment-requests',
+    routeName: 'payment-request/index',
+    probe: () => apiRequest('/payment-requests?perPage=1', probeOptions),
+  },
+  'approval-routes': {
+    key: 'approval-routes',
+    routeName: 'approval-route/index',
+    // routes are admin-only: 403 for the other roles
+    probe: () => apiRequest('/approval-routes?perPage=1', probeOptions),
+  },
 };
 
 /** True when a probe result means "allowed". */

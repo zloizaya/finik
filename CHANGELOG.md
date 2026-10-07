@@ -6,6 +6,36 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Заявки на оплату (Этап N2)** — модуль `src/Module/PaymentRequest/`:
+  заявки `PaymentRequest` (таблица `payment_requests`; стадии
+  `draft|pending|approved|paid|rejected|cancelled`, сумма, валюта, `dueDate`,
+  привязка к проекту/бюджету/контрагенту/кошельку/категории, описание),
+  шаги согласования `payment_request_approvals` и маршруты `ApprovalRoute`
+  (таблица `approval_routes`: условие срабатывания — диапазон суммы
+  `amount.from/to`, `projectId`, `categoryId` — и последовательность шагов
+  `{order, mode: all|any, role|userId}`). API:
+  `payment-request/index|create|view|update|delete|submit|approve|reject|pay|
+  traffic-light|traffic-light-preview` и `approval-route/index|create|view|
+  update|delete`.
+- **Бюджетный светофор** `BudgetTrafficLight` (green/yellow/red): расчёт
+  остатка бюджета на `dueDate` **с учётом committed** (согласованные, но не
+  оплаченные заявки) — запас > 30 %, ≤ 30 %, или лимит превышен. Заявка без
+  бюджета → `trafficLight: null`; превью для формы создания —
+  `GET /payment-requests/traffic-light-preview?amount=&budgetId=&dueDate=`.
+- **Согласование**: `submit` строит шаги по активному подходящему маршруту
+  (без маршрута — авто-согласование); `approve`/`reject` по текущему шагу,
+  `mode: all` требует согласия всех согласующих шага, `any` — одного;
+  повторное решение по решённой заявке → `409`; `pay` создаёт расходную
+  операцию (`immediate`) либо плановый платёж в календаре (`schedule`).
+- **RBAC**: подача/правка/удаление заявок и маршруты — менеджер; решение и
+  оплата — бухгалтер (и менеджер). В `admin:sync` включены новые префиксы.
+- **Фронтенд**: разделы `#/payment-requests` (список со светофором, форма
+  создания с живым превью, карточка с историей согласования, модалки
+  «Согласовать»/«Отклонить»/«Оплатить») и `#/approval-routes` (редактор
+  маршрутов: условие по сумме/проекту/категории, шаги, toggle/delete). В
+  карточке проекта добавлена вкладка «Заявки» с таблицей и светофорами.
+- Тесты: `tests/Api/PaymentRequestCest.php` + unit `tests/Unit/PaymentRequest/`
+  (`BudgetTrafficLightTest`, `ApprovalRouteResolverTest`).
 - **Проекты (Этап N1)** — модуль `src/Module/Project/`: карточки проектов
   (название, код, статус active/paused/completed/archived, период, бюджет
   проекта с валютой, заказчик-контрагент, ответственный, описание),

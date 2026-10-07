@@ -198,6 +198,18 @@ use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Project\Domain\Service\ProjectServiceInterface;
 use App\Module\Project\Infrastructure\Repository\CycleProjectMemberRepository;
 use App\Module\Project\Infrastructure\Repository\CycleProjectRepository;
+use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
+use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
+use App\Module\PaymentRequest\Application\Service\PaymentRequestService;
+use App\Module\PaymentRequest\Domain\Repository\ApprovalRouteRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Repository\PaymentRequestApprovalRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalRouteResolverInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalRouteServiceInterface;
+use App\Module\PaymentRequest\Domain\Service\PaymentRequestServiceInterface;
+use App\Module\PaymentRequest\Infrastructure\Repository\CycleApprovalRouteRepository;
+use App\Module\PaymentRequest\Infrastructure\Repository\CyclePaymentRequestApprovalRepository;
+use App\Module\PaymentRequest\Infrastructure\Repository\CyclePaymentRequestRepository;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
@@ -436,4 +448,12 @@ return [
     ProjectMemberRepositoryInterface::class => CycleProjectMemberRepository::class,
     ProjectServiceInterface::class => ProjectService::class,
     ProjectAccessServiceInterface::class => ProjectService::class,
+
+    // PaymentRequest (Этап N2)
+    PaymentRequestRepositoryInterface::class => CyclePaymentRequestRepository::class,
+    PaymentRequestApprovalRepositoryInterface::class => CyclePaymentRequestApprovalRepository::class,
+    ApprovalRouteRepositoryInterface::class => CycleApprovalRouteRepository::class,
+    ApprovalRouteResolverInterface::class => ApprovalRouteResolver::class,
+    ApprovalRouteServiceInterface::class => ApprovalRouteService::class,
+    PaymentRequestServiceInterface::class => PaymentRequestService::class,
 ];

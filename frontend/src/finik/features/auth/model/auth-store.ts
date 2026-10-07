@@ -47,7 +47,9 @@ export type SectionKey =
   | 'payroll'
   | 'products'
   | 'warehouses'
-  | 'stock';
+  | 'stock'
+  | 'payment-requests'
+  | 'approval-routes';
 
 export type Grants = Record<SectionKey, boolean | undefined>;
 
@@ -89,6 +91,8 @@ const emptyGrants: Grants = {
   products: undefined,
   warehouses: undefined,
   stock: undefined,
+  'payment-requests': undefined,
+  'approval-routes': undefined,
 };
 
 export function readStoredToken(): string | null {

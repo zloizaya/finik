@@ -44,6 +44,7 @@ Finik — это open-source платформа для контроля дене
 - **Согласование** — правила порогового согласования для операций и счетов: при создании суммы не меньше порога автоматически заявка на согласование, решение по заявке бухгалтером (`/approvals`, `/approval-rules`). Согласовавшим всегда считается пользователь токена (поле `approverId` в теле игнорируется), повторное решение по решённой заявке — `409`, тип объекта ограничен `transaction`/`invoice`.
 - **RBAC** — контроль доступа с ролями по умолчанию (`admin`, `manager`, `accountant`) и CRUD-ролями через API.
 - **Проекты** — сквозная аналитическая разметка финансовых документов: проект можно привязать к операциям (в т.ч. переводам), бюджетам, договорам, счетам и плановым платежам; по проекту считается план-факт (доходы/расходы/маржа против бюджета проекта, отклонение, операции вне плана) и ведётся команда участников. У менеджера доступ ограничен проектами, где он участник команды (`#/projects`, `#/projects/{id}`).
+- **Заявки на оплату** — согласование платежей с бюджетным «светофором»: зелёный/жёлтый/красный уровень по остатку бюджета на дату оплаты **с учётом уже согласованных, но не оплаченных заявок** (committed), маршруты согласования (условие срабатывания по сумме/проекту/категории и шаги «все/любой из роли или пользователя»), подача заявки, согласование, отклонение и оплата (сразу или запланировать) (`#/payment-requests`, `#/approval-routes`).
 - **OpenAPI/Swagger** — интерактивная документация по всем эндпоинтам.
 - **SPA** — единый интерфейс на Gravity UI: дашборд, таблицы, формы, экспорт, RBAC, пользователи.
 
@@ -243,6 +244,7 @@ src/                        # бэкенд (PHP)
 │   ├── OneC/               # Двусторонний обмен с 1С (CommerceML 3.1)
 │   ├── DocumentTemplate/   # Office-шаблоны печатных форм (DOCX/XLSX с плейсхолдерами)
 │   ├── Project/            # Проекты: карточки, команда, план-факт, привязка к документам
+│   ├── PaymentRequest/     # Заявки на оплату: бюджетный светофор, маршруты согласования
 │   ├── Health/             # Healthcheck (/health, /ready)
 │   └── Rbac/               # Роли и права
 ├── Api/                    # Общие презентеры, фабрика ответов
@@ -260,13 +262,14 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
     │   │                   # transactions, budgets, contracts, invoices, counterparties, reports,
     │   │                   # export, settings, rbac, users, profile, notifications,
     │   │                   # payment-calendar, recurring, fixed-assets, payroll (employees+ФОТ),
-    │   │                   # inventory (products/warehouses/stock), projects, audit,
+    │   │                   # inventory (products/warehouses/stock), projects, payment-requests,
+    │   │                   # approval-routes, audit,
     │   │                   # errors (403/404)
     │   ├── features/       # по каталогу на модуль: auth, wallets, transactions, categories,
     │   │                   # budgets, contracts, invoices, counterparties, reports, export,
     │   │                   # settings, rbac, users, notifications, recurring, payment-calendar,
     │   │                   # currency, bank, attachments, pdf, fixed-asset, payroll, inventory,
-    │   │                   # audit, document-template, projects
+    │   │                   # audit, document-template, projects, payment-requests, approval-routes
     │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
     │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
     └── styles/             # бренд-токены (Gravity UI)

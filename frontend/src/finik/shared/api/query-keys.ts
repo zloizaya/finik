@@ -96,6 +96,18 @@ export const qk = {
   projectMembers: (id: number) => ['project', id, 'members'] as const,
   projectBudgets: (id: number) => ['project', id, 'budgets'] as const,
 
+  paymentRequests: (
+    filters: { status?: string | null; projectId?: number | null; page?: number; perPage?: number },
+  ) => ['payment-requests', filters] as const,
+  paymentRequest: (id: number) => ['payment-request', id] as const,
+  trafficLightPreview: (amount: number, budgetId: number, dueDate: string) =>
+    ['payment-request', 'traffic-light', amount, budgetId, dueDate] as const,
+
+  approvalRoutes: (
+    filters: { isActive?: boolean | null; page?: number; perPage?: number },
+  ) => ['approval-routes', filters] as const,
+  approvalRoute: (id: number) => ['approval-route', id] as const,
+
   fixedAssets: ['fixed-assets'] as const,
   fixedAssetList: (filters: FixedAssetFilters & { page?: number; perPage?: number }) =>
     ['fixed-assets', filters] as const,

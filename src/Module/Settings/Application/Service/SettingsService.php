@@ -82,6 +82,16 @@ final class SettingsService implements SettingsServiceInterface
         $this->set(SettingKey::ExportFormat->value, $format);
     }
 
+    /**
+     * Порог предупреждения бюджета для светофора заявок (процент лимита).
+     */
+    public function getBudgetWarningThreshold(): int
+    {
+        $threshold = $this->get(SettingKey::BudgetWarningThreshold->value);
+
+        return (int) $threshold;
+    }
+
     public function has(string $key): bool
     {
         return SettingKey::tryFrom($key) !== null;

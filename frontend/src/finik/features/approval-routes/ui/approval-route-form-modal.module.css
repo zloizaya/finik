@@ -1,0 +1,58 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-3);
+}
+
+.sectionTitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--g-color-text-primary);
+  margin-top: var(--g-spacing-1);
+}
+
+.stepsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.stepRow {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  padding: var(--g-spacing-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.stepHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.stepOrder {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--g-color-text-primary);
+}
+
+.assignee {
+  grid-column: 1;
+}
+
+.assigneeSpacer {
+  grid-column: 2;
+}
+
+.error {
+  font-size: 13px;
+  color: var(--g-color-text-danger);
+}

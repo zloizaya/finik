@@ -60,6 +60,8 @@ use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
 use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Project\Api\Controller\ProjectController;
+use App\Module\PaymentRequest\Api\Controller\ApprovalRouteController;
+use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
@@ -844,6 +846,56 @@ return [
     Route::delete('/projects/{id}/members/{userId}')
         ->action([ProjectController::class, 'removeMember'])
         ->name('project/member-delete'),
+
+    Route::get('/payment-requests')
+        ->action([PaymentRequestController::class, 'index'])
+        ->name('payment-request/index'),
+    Route::post('/payment-requests')
+        ->action([PaymentRequestController::class, 'create'])
+        ->name('payment-request/create'),
+    Route::get('/payment-requests/traffic-light-preview')
+        ->action([PaymentRequestController::class, 'trafficLightPreview'])
+        ->name('payment-request/traffic-light-preview'),
+    Route::get('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'view'])
+        ->name('payment-request/view'),
+    Route::patch('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'update'])
+        ->name('payment-request/update'),
+    Route::delete('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'delete'])
+        ->name('payment-request/delete'),
+    Route::post('/payment-requests/{id}/submit')
+        ->action([PaymentRequestController::class, 'submit'])
+        ->name('payment-request/submit'),
+    Route::post('/payment-requests/{id}/approve')
+        ->action([PaymentRequestController::class, 'approve'])
+        ->name('payment-request/approve'),
+    Route::post('/payment-requests/{id}/reject')
+        ->action([PaymentRequestController::class, 'reject'])
+        ->name('payment-request/reject'),
+    Route::post('/payment-requests/{id}/pay')
+        ->action([PaymentRequestController::class, 'pay'])
+        ->name('payment-request/pay'),
+    Route::get('/payment-requests/{id}/traffic-light')
+        ->action([PaymentRequestController::class, 'trafficLight'])
+        ->name('payment-request/traffic-light'),
+
+    Route::get('/approval-routes')
+        ->action([ApprovalRouteController::class, 'index'])
+        ->name('approval-route/index'),
+    Route::post('/approval-routes')
+        ->action([ApprovalRouteController::class, 'create'])
+        ->name('approval-route/create'),
+    Route::get('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'view'])
+        ->name('approval-route/view'),
+    Route::patch('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'update'])
+        ->name('approval-route/update'),
+    Route::delete('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'delete'])
+        ->name('approval-route/delete'),
 
     Group::create(
         '/swagger',

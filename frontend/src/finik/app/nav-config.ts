@@ -24,6 +24,7 @@ import {
   Calendar,
   ChartColumn,
   ChartLine,
+  CircleCheck,
   ClockArrowRotateLeft,
   Cube,
   FileArrowDown,
@@ -32,9 +33,11 @@ import {
   Flag,
   Folder,
   Layers,
+  ListCheck,
   Person,
   Persons,
   Receipt,
+  Route,
   Wallet,
 } from '@gravity-ui/icons';
 import type { SectionKey } from '../features/auth/model/auth-store';
@@ -66,6 +69,7 @@ export interface NavDefinition {
 export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'finance', title: 'Финансы', icon: Wallet },
   { id: 'planning', title: 'Планирование', icon: Calendar },
+  { id: 'approvals', title: 'Согласования', icon: CircleCheck },
   { id: 'documents', title: 'Документы', icon: FileCheck },
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
@@ -102,6 +106,21 @@ export const NAV_ITEMS: NavDefinition[] = [
     title: 'Платёжный календарь',
     icon: Calendar,
     groupId: 'planning',
+  },
+
+  {
+    route: 'payment-requests',
+    section: 'payment-requests',
+    title: 'Заявки на оплату',
+    icon: ListCheck,
+    groupId: 'approvals',
+  },
+  {
+    route: 'approval-routes',
+    section: 'approval-routes',
+    title: 'Маршруты согласования',
+    icon: Route,
+    groupId: 'approvals',
   },
 
   {

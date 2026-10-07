@@ -39,6 +39,11 @@ import {
 import { type Transaction } from '../../entities/transaction';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import { type Budget } from '../../entities/budget';
+import {
+  PAYMENT_REQUEST_STATUS_LABELS,
+  PAYMENT_REQUEST_STATUS_THEMES,
+  type PaymentRequest,
+} from '../../entities/payment-request';
 import { ApiError } from '../../shared/api/http-client';
 import { fromApiDate, formatDateRu, toApiDate, UI_DATE_FORMAT, currentMonthRange } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
@@ -64,6 +69,8 @@ import {
   useRemoveProjectMemberMutation,
 } from '../../features/projects/api/projects-api';
 import { ProjectFormModal } from '../../features/projects/ui/project-form-modal';
+import { usePaymentRequestsQuery } from '../../features/payment-requests/api/payment-request-api';
+import { TrafficLightBadge } from '../../features/payment-requests/ui/traffic-light-badge';
 import { currentProjectId, navigate, navigateToCounterparty } from '../../app/router';
 import styles from './project-detail-page.module.css';
 
@@ -116,6 +123,7 @@ export function ProjectDetailPage() {
     id !== null,
   );
   const usersQuery = useUsersQuery(grantUsers);
+  const requestsQuery = usePaymentRequestsQuery({ projectId: id, page: 1, perPage: 50 });
 
   const deleteMutation = useDeleteProjectMutation();
   const addMemberMutation = useAddProjectMemberMutation();
@@ -138,6 +146,7 @@ export function ProjectDetailPage() {
     { id: 'plan', title: 'План-факт' },
     { id: 'transactions', title: 'Операции' },
     { id: 'budgets', title: 'Бюджеты' },
+    { id: 'requests', title: 'Заявки' },
     { id: 'team', title: 'Команда' },
   ];
 
@@ -177,6 +186,31 @@ export function ProjectDetailPage() {
     { id: 'category', name: 'Категория', template: (row) => row.categoryName ?? 'Все расходы' },
     { id: 'limit', name: 'Лимит', align: 'end', template: (row) => <span className={styles.amount}>{formatKopecks(row.limit)}</span> },
     { id: 'threshold', name: 'Порог', align: 'end', template: (row) => `${row.thresholdPercent}%` },
+  ];
+
+  const requestColumns: TableColumnConfig<PaymentRequest>[] = [
+    { id: 'number', name: 'Номер', template: (row) => row.number },
+    {
+      id: 'status',
+      name: 'Статус',
+      template: (row) => (
+        <Label size="xs" theme={PAYMENT_REQUEST_STATUS_THEMES[row.status]}>
+          {PAYMENT_REQUEST_STATUS_LABELS[row.status]}
+        </Label>
+      ),
+    },
+    {
+      id: 'traffic',
+      name: 'Светофор',
+      template: (row) => <TrafficLightBadge trafficLight={row.trafficLight} />,
+    },
+    { id: 'dueDate', name: 'Срок', template: (row) => formatDateRu(row.dueDate) },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.amount)}</span>,
+    },
   ];
 
   const memberColumns: TableColumnConfig<ProjectMember>[] = [
@@ -418,6 +452,29 @@ export function ProjectDetailPage() {
                 width="max"
                 qa="project-budgets-table"
               />
+            )
+          ) : null}
+
+          {activeTab === 'requests' ? (
+            requestsQuery.isLoading ? (
+              <SectionLoader />
+            ) : requestsQuery.isError ? (
+              <ErrorState message={requestsQuery.error.message} onRetry={() => void requestsQuery.refetch()} />
+            ) : !requestsQuery.data || requestsQuery.data.items.length === 0 ? (
+              <EmptyState title="Заявок пока нет" description="По проекту не подано ни одной заявки на оплату" />
+            ) : (
+              <div className={styles.tabBody}>
+                <Table
+                  columns={requestColumns}
+                  data={requestsQuery.data.items}
+                  getRowId={(row) => String(row.id)}
+                  width="max"
+                  qa="project-requests-table"
+                />
+                <Text color="secondary" variant="body-1">
+                  Найдено заявок: {requestsQuery.data.total}
+                </Text>
+              </div>
             )
           ) : null}
 

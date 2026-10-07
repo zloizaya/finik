@@ -101,11 +101,21 @@ final class RbacService implements RbacServiceInterface
                 'project/index',
                 'project/view',
                 'project/plan-vs-fact',
+                // Заявки на оплату (Этап N2): бухгалтер решает по заявкам и
+                // оплачивает/планирует согласованные, но не создаёт и не управляет
+                // маршрутами.
+                'payment-request/index',
+                'payment-request/view',
+                'payment-request/traffic-light',
+                'payment-request/traffic-light-preview',
+                'payment-request/approve',
+                'payment-request/reject',
+                'payment-request/pay',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

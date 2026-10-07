@@ -42,6 +42,8 @@ REST API для системы управленческого финансово
 - [Approval — правила согласования](#28-approval--правила-согласования)
 - [OneC — двусторонний обмен с 1С (CommerceML)](#29-onec--двусторонний-обмен-с-1с-commerceml)
 - [DocumentTemplate — шаблоны печатных документов](#30-documenttemplate--шаблоны-печатных-документов)
+- [Project — проекты](#31-project--проекты)
+- [PaymentRequests — заявки на оплату](#32-paymentrequests--заявки-на-оплату-с-бюджетным-светофором)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -4162,6 +4164,143 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 - `GET /transactions`, `GET /budgets` фильтруются по `allowedProjectIds`
   для ролей с ограничениями; явный `projectId` вне доступа → 403.
 
+## 32. PaymentRequests — заявки на оплату с бюджетным светофором
+
+Модуль `src/Module/PaymentRequest/`. Заявки на оплату со стадиями
+(`draft → pending → approved → paid`, `rejected`, `cancelled`), бюджетным
+«светофором» и маршрутами согласования. Светофор учитывает **committed** —
+суммы уже согласованных, но ещё не оплаченных заявок бюджета, поэтому
+показывает реальный остаток к моменту оплаты.
+
+### Статусы заявки
+
+`draft` (черновик) → `pending` (на согласовании) → `approved` (согласована) →
+`paid` (оплачена); `rejected` (отклонена), `cancelled` (отменена).
+
+### Бюджетный светофор (`BudgetTrafficLight`)
+
+Уровни: `green` (после заявки остаётся > 30 % лимита), `yellow` (запас
+≤ 30 % лимита, но не превышен), `red` (лимит израсходован или заявкой
+превышается). Расчёт на дату оплаты `dueDate` с учётом `committed`.
+В заявке без бюджета — `trafficLight: null`.
+
+```json
+{
+  "level": "yellow",
+  "budgetAmount": 10000000,
+  "spent": 6000000,
+  "committed": 1500000,
+  "available": 2500000,
+  "requestedAmount": 800000,
+  "availableAfter": 1700000
+}
+```
+
+Все суммы — в копейках.
+
+### Эндпоинты заявок
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/payment-requests` | Список, постраничный. Фильтры `status` (один из `draft\|pending\|approved\|rejected\|paid\|cancelled`), `projectId` |
+| `POST` | `/payment-requests` | Создать заявку (статус `draft`), **201** |
+| `GET` | `/payment-requests/traffic-light-preview?amount=&budgetId=&dueDate=` | Превью светофора без сохранения заявки |
+| `GET` | `/payment-requests/{id}` | Детальная карточка: поля + `approvals` (шаги согласования) + `trafficLight` |
+| `PATCH` | `/payment-requests/{id}` | Обновить **только draft** (по `array_key_exists`, `null` очищает nullable-поле) |
+| `DELETE` | `/payment-requests/{id}` | Удалить в статусах `draft\|pending\|rejected\|cancelled` |
+| `POST` | `/payment-requests/{id}/submit` | `draft → pending`: строит шаги по подходящему маршруту; без маршрута — авто-согласование |
+| `POST` | `/payment-requests/{id}/approve` | Согласовать текущий шаг (`{comment?}`) |
+| `POST` | `/payment-requests/{id}/reject` | Отклонить заявку (`{comment?}`) |
+| `POST` | `/payment-requests/{id}/pay` | Оплатить: `{mode: immediate\|schedule, walletId?, paidAt?}` |
+| `GET` | `/payment-requests/{id}/traffic-light` | Актуальный светофор заявки |
+
+Тело создания (`POST /payment-requests`):
+`{amount, currency (RUB|USD|EUR), dueDate (Y-m-d), projectId?, budgetId?,
+counterpartyId?, walletId?, categoryId?, description?}`; `amount` — копейки
+(`Integer(min: 1)`), обязательны только `amount`/`currency`/`dueDate`.
+
+`POST /payment-requests/{id}/pay`:
+- `mode: immediate` — создаёт расходную операцию (категория/контрагент/проект
+  берутся из заявки); кошелёк — из заявки, либо обязательный `walletId` в теле;
+- `mode: schedule` — создаёт плановый платёж в календаре;
+- `paidAt` (default — сегодня) — дата операции/платежа; `walletId` — только
+  для `immediate`, календарь берёт кошелёк заявки.
+
+Коды ответа: 201 (create), 200 (остальные), 404 (`Payment request not found.`),
+409 (недопустимый переход: `update`/`approve`/`reject` вне нужного статуса,
+повторное решение, отклонение уже не текущим шагом), 422 (валидация,
+обязательный кошелёк при `immediate`).
+
+### Поле `approvals` (детальная карточка)
+
+```json
+[
+  {
+    "id": 1,
+    "stepOrder": 1,
+    "mode": "all",
+    "title": "Все из роли accountant",
+    "approverId": null,
+    "approverName": null,
+    "status": "pending",
+    "comment": null,
+    "decidedAt": null
+  }
+]
+```
+
+Шаги создаются из активного маршрута при `submit`; у шага, согласованного
+`mode: all`, все согласующие фигурируют отдельными записями `approvals`.
+
+### Маршруты согласования (`ApprovalRoute`)
+
+`GET/POST /approval-routes`, `GET/PATCH/DELETE /approval-routes/{id}`.
+Списки постраничные, фильтр `?isActive=1|0`.
+
+Тело маршрута:
+
+```json
+{
+  "name": "Оплаты > 500 000 ₽",
+  "condition": { "amount": { "from": 50000000 }, "projectId": 3 },
+  "steps": [
+    { "order": 1, "mode": "all", "role": "manager" },
+    { "order": 2, "mode": "any", "userId": 5 }
+  ]
+}
+```
+
+- `condition` — необязательный объект: `amount: {from, to}` (копейки, обе
+  части опциональны), `projectId`, `categoryId`. `condition: null` = пустое
+  условие (срабатывает на любую заявку). Пустое условие и совпадение по
+  любому из заданных критериев (AND между ними): заявка подходит, если
+  `amount ∈ [from, to]` **и** `projectId === route.projectId` (если задан)
+  **и** `categoryId === route.categoryId` (если задан).
+- `steps` — непустой список, каждый шаг `{order: int ≥ 1, mode: all|any, role?
+  | userId?}` (role или userId обязательны). Порядок шагов — по `order`.
+- `isActive` — флаг; активный маршрут на заявку один (активация гасит прежний).
+
+Презентер маршрута: `{id, name, condition, steps, isActive, createdAt,
+updatedAt}` — `condition`/`steps` отдаются в транспортом формате как при
+создании.
+
+`PATCH /approval-routes/{id}` — по `array_key_exists`; `isActive` — toggle.
+`DELETE` — без ограничений по статусу.
+
+Коды: 201 (create), 200, 404 (`Approval route not found.`), 422 (невалидный
+шаг/условие, `Nothing to update: no fields provided.`).
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `payment-request/index\|view\|traffic-light\|traffic-light-preview` | ✓ | ✓ | ✓ |
+| `payment-request/create\|update\|delete\|submit` | ✓ | — | ✓ |
+| `payment-request/approve\|reject\|pay` | ✓ | ✓ | ✓ |
+| `approval-route/*` (маршруты) | ✓ | — | ✓ |
+
+Заявки автор создаёт, отправляет и правит сам; согласование и оплата —
+компетенция бухгалтерии (и автора через маршрут, где он указан согласующим).
 
 ## Приложение: таблица доступа по ролям
 
@@ -4216,3 +4355,7 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 | `document-template/*` (загрузка, правка, замена файла, удаление) | ✓ | — | ✓ |
 | `project/index\|view\|plan-vs-fact` (просмотр проектов, план-факт) | ✓ | ✓ | ✓ |
 | `project/*` (создание/правка/удаление, участники, restore; user — в рамках членства в команде) | ✓ | — | ✓ |
+| `payment-request/index\|view\|traffic-light\|traffic-light-preview` (списки, карточка, светофор) | ✓ | ✓ | ✓ |
+| `payment-request/create\|update\|delete\|submit` (подача заявок) | ✓ | — | ✓ |
+| `payment-request/approve\|reject\|pay` (решение и оплата) | ✓ | ✓ | ✓ |
+| `approval-route/*` (маршруты согласования) | ✓ | — | ✓ |

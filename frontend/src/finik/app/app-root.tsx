@@ -58,6 +58,8 @@ import { WarehousesPage } from '../pages/inventory/warehouses-page';
 import { StockPage } from '../pages/inventory/stock-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
+import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
+import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -96,6 +98,8 @@ const ROUTE_SECTION: Record<
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'payment-requests': 'payment-requests',
+  'approval-routes': 'approval-routes',
 };
 
 const ROUTE_PAGE: Record<
@@ -133,6 +137,8 @@ const ROUTE_PAGE: Record<
   products: () => <ProductsPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
+  'payment-requests': () => <PaymentRequestsPage key="payment-requests" />,
+  'approval-routes': () => <ApprovalRoutesPage key="approval-routes" />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

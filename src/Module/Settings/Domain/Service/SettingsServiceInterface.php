@@ -42,6 +42,8 @@ interface SettingsServiceInterface
 
     public function setExportFormat(string $format): void;
 
+    public function getBudgetWarningThreshold(): int;
+
     /**
      * Известен ли ключ системе.
      */
