@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Auth\Api\Middleware;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -73,9 +74,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
 
     /**
      * Маршруты, обращающиеся к конкретному объекту по {id}: имя маршрута => тип ресурса.
-     * Для них проверяется объектное ограничение ролей (списки walletIds/budgetIds).
+     * Для них проверяется объектное ограничение ролей (списки walletIds/budgetIds/projectIds).
      *
-     * @var array<string, 'wallet'|'budget'>
+     * @var array<string, 'wallet'|'budget'|'project'>
      */
     private const OBJECT_ROUTES = [
         'wallet/view' => 'wallet',
@@ -94,6 +95,15 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'budget/plan/update' => 'budget',
         'budget/plan/delete' => 'budget',
         'budget/plan-vs-fact' => 'budget',
+        // Проекты (Этап N1): член команды видит только свои проекты.
+        'project/view' => 'project',
+        'project/update' => 'project',
+        'project/delete' => 'project',
+        'project/restore' => 'project',
+        'project/plan-vs-fact' => 'project',
+        'project/members' => 'project',
+        'project/member-create' => 'project',
+        'project/member-delete' => 'project',
     ];
 
     public function __construct(
@@ -132,20 +142,27 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
 
         $allowedWalletIds = null;
         $allowedBudgetIds = null;
+        $allowedProjectIds = null;
 
         if (
             isset(self::OBJECT_ROUTES[$routeName])
             || str_starts_with($routeName, 'wallet/')
             || str_starts_with($routeName, 'budget/')
             || str_starts_with($routeName, 'transaction/')
+            || str_starts_with($routeName, 'project/')
         ) {
             $allowedWalletIds = $this->rbacService->getAllowedResourceIds($userId, 'wallet');
             $allowedBudgetIds = $this->rbacService->getAllowedResourceIds($userId, 'budget');
+            $allowedProjectIds = $this->rbacService->getAllowedResourceIds($userId, ProjectAccessServiceInterface::RESOURCE_TYPE);
 
             $resourceType = self::OBJECT_ROUTES[$routeName] ?? null;
             if ($resourceType !== null) {
                 $id = (int) $this->currentRoute->getArgument('id');
-                $allowedIds = $resourceType === 'wallet' ? $allowedWalletIds : $allowedBudgetIds;
+                $allowedIds = match ($resourceType) {
+                    'wallet' => $allowedWalletIds,
+                    'budget' => $allowedBudgetIds,
+                    'project' => $allowedProjectIds,
+                };
                 if ($allowedIds !== null && !in_array($id, $allowedIds, true)) {
                     return $this->responseFactory->fail(
                         'Forbidden.',
@@ -157,7 +174,8 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
 
         $request = $request
             ->withAttribute('allowedWalletIds', $allowedWalletIds)
-            ->withAttribute('allowedBudgetIds', $allowedBudgetIds);
+            ->withAttribute('allowedBudgetIds', $allowedBudgetIds)
+            ->withAttribute('allowedProjectIds', $allowedProjectIds);
 
         return $handler->handle($request);
     }

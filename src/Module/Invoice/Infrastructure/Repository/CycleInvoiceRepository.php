@@ -247,12 +247,10 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
      *
      * @return list<CounterpartyOutstandingAggregate>
      */
-    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind): array
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null): array
     {
         $asOfString = $asOf->format('Y-m-d');
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->database->query(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT i.counterparty_id AS counterparty_id,
                    i.currency AS currency,
                    COUNT(*)::int AS count,
@@ -272,16 +270,25 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
               AND i.kind = :kind
               AND i.status NOT IN ('draft', 'paid', 'cancelled')
               AND (i.amount - i.paid_amount) > 0
-            GROUP BY i.counterparty_id, i.currency
-            SQL,
-            [
-                'asOf' => $asOfString,
-                'd30' => $asOf->modify('-30 days')->format('Y-m-d'),
-                'd60' => $asOf->modify('-60 days')->format('Y-m-d'),
-                'd90' => $asOf->modify('-90 days')->format('Y-m-d'),
-                'kind' => $kind,
-            ],
-        )->fetchAll();
+            SQL;
+
+        $params = [
+            'asOf' => $asOfString,
+            'd30' => $asOf->modify('-30 days')->format('Y-m-d'),
+            'd60' => $asOf->modify('-60 days')->format('Y-m-d'),
+            'd90' => $asOf->modify('-90 days')->format('Y-m-d'),
+            'kind' => $kind,
+        ];
+
+        if ($projectId !== null) {
+            $sql .= ' AND i.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql .= ' GROUP BY i.counterparty_id, i.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
 
         $result = [];
 

@@ -3972,6 +3972,197 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 >   ключей для каждого вида — в `GET /document-templates/placeholders`.
 
 
+## 31. Project — проекты
+
+Модуль `src/Module/Project/` вводит **проекты** как сквозную аналитическую
+разметку финансовых документов: операции, бюджеты, договоры, счета и плановые
+платежи получают опциональный `projectId`, а по проекту можно посчитать
+план-факт (доходы/расходы/маржа против бюджета проекта) и разбивку по
+направлениям. Хранение — мягкое удаление (`deleted_at`): `DELETE` прячет проект,
+`POST /projects/{id}/restore` возвращает его.
+
+Ключевые свойства модуля:
+
+- **автор** проекта при создании автоматически становится его участником
+  с ролью `manager` (эндпоинт `POST /projects`), поэтому создатель всегда видит
+  и редактирует свой проект;
+- **иерархические проекты и субподряды НЕ поддерживаются** — проект плоский
+  (это отклонение от черновика ТЗ, зафиксировано в TZ.md);
+- права: admin и manager — весь префикс `project/*`, manager дополнительно
+  ограничен **членством в команде проекта** (`ProjectAccessServiceInterface`);
+  accountant — просмотр (`project/index`, `project/view`, `project/plan-vs-fact`);
+- `GET /projects` (пагинация) **всегда исключает** мягко удалённые проекты —
+  отдельного фильтра `includeDeleted` нет, поэтому restore-эндпоинт остаётся
+  служебным (из UI не достижим), но доступен из API/консоли;
+- `unique (name)` и `unique (code)` — дубль имени/кода → `409 ProjectAlreadyExistsException`;
+- валидация периода: `startsAt` и `endsAt` в формате `Y-m-d`; `startsAt > endsAt`
+  → `422 ProjectInvalidPeriodException`. Если задан только один конец периода,
+  другой остаётся открытым.
+- `budgetAmount` хранится в **копейках** (integer), `currency` — `RUB|USD|EUR`.
+
+### `GET /projects`
+
+Постраничный список проектов. Фильтр: `status` (`active|paused|completed|archived`),
+пагинация `page`/`perPage` (по умолчанию 50, максимум 200). Для user-ролей
+(manager) список ограничивается проектами, участником которых является текущий
+пользователь; admin видит все. Ответ — стандартный конверт `{items, total, page, perPage, pages}`,
+элемент:
+
+```json
+{
+  "id": 1,
+  "name": "Внедрение Finik",
+  "code": "FINIK-2026",
+  "status": "active",
+  "statusLabel": "Активен",
+  "startsAt": "2026-01-01",
+  "endsAt": "2026-12-31",
+  "budgetAmount": 500000000,
+  "currency": "RUB",
+  "customerId": 3,
+  "customerName": "ПАО Газпром",
+  "responsibleUserId": 1,
+  "responsibleUserName": "Абрамов Алексей Викторович",
+  "description": null,
+  "createdAt": "2026-10-06T12:00:00+00:00",
+  "updatedAt": "2026-10-06T12:00:00+00:00",
+  "deletedAt": null
+}
+```
+
+### `POST /projects` (201)
+
+Создать проект. `name` — обязательное (до 255), `code` — опциональный (до 64,
+уникален), `status` — один из `active|paused|completed|archived` (по умолчанию
+`active`), `startsAt`/`endsAt` — даты, `budgetAmount` — целое ≥ 1 (копейки),
+`currency` — `RUB|USD|EUR` (по умолчанию `RUB`), `customerId` (должен
+существовать, иначе `404 "Counterparty not found."`), `responsibleUserId`
+(иначе `404 "User not found."`), `description` (до 10000). Автор запроса
+(Bearer-токен) добавляется участником с ролью `manager`.
+
+```json
+{
+  "name": "Внедрение Finik",
+  "code": "FINIK-2026",
+  "startsAt": "2026-01-01",
+  "endsAt": "2026-12-31",
+  "budgetAmount": 500000000,
+  "currency": "RUB",
+  "customerId": 3,
+  "responsibleUserId": 1
+}
+```
+
+Ответ — объект проекта (как в списке) со `status: 201`.
+
+### `GET /projects/{id}`
+
+Проект по id (`404 "Project not found."` для отсутствующего или мягко удалённого).
+
+### `PATCH /projects/{id}`
+
+Обновить проект. Применяются только ключи, реально присутствующие в теле;
+`null` очищает nullable-поле (`code`, `startsAt`, `endsAt`, `budgetAmount`,
+`customerId`, `responsibleUserId`, `description`). Пустое тело → `422 "Nothing to update: no fields provided."`.
+Ошибки те же, что у создания. Ответ — обновлённый проект.
+
+### `DELETE /projects/{id}`
+
+Мягкое удаление — `""` в `data`. Повторное удаление → `404`.
+
+### `POST /projects/{id}/restore`
+
+Восстановление мягко удалённого проекта (`""` в `data`).
+
+### `GET /projects/{id}/plan-vs-fact?from=&to=`
+
+План-факт проекта за период (`from`/`to` — обязательные `Y-m-d`, `from > to`
+→ `422`). Учитываются операции и бюджеты с `projectId = {id}` в пределах
+периода включительно; переводы (`transferGroupId`) не участвуют. `plan` —
+объединённые лимиты бюджетов проекта (или `budgetAmount` проекта вне периодов
+бюджетов), факт — доходы/расходы/маржа, `variance = plan − expense`,
+`marginPercent = margin / income` (null при нулевом доходе). Ответ:
+
+```json
+{
+  "from": "2026-01-01",
+  "to": "2026-03-31",
+  "plan": 900000000,
+  "income": 2000000,
+  "expense": 1250000,
+  "margin": 750000,
+  "marginPercent": 38,
+  "variance": 898750000,
+  "outOfPlanAmount": 300000,
+  "outOfPlanCount": 2,
+  "byCategory": [],
+  "outOfPlan": []
+}
+```
+
+`byCategory[]` — расходы по категориям:
+`{categoryId, categoryName, type, plan, actual, variance}` (копейки);
+`outOfPlan[]` — операции, превысившие лимиты своих бюджетов:
+`{id, date, amount, categoryId, categoryName, description}`.
+
+### `GET /projects/{id}/members`
+
+Участники проекта. `data` — массив:
+
+```json
+{
+  "userId": "1",
+  "email": "admin@finik.local",
+  "firstName": "Алексей",
+  "lastName": "Абрамов",
+  "middleName": "Викторович",
+  "role": "manager",
+  "roleLabel": "Руководитель"
+}
+```
+
+Роли участника — enum `ProjectMemberRole`: `manager|member|viewer`.
+
+### `POST /projects/{id}/members` (201)
+
+Добавить участника. Тело: `userId` — обязательный `Integer(min: 1)` (строка
+или число; пользователь должен существовать, иначе `404 "User not found."`),
+`role` — `manager|member|viewer` (по умолчанию `member`). Дубль (user, project)
+→ `409 ProjectMemberAlreadyExistsException`. Ответ — участник (см. выше).
+
+### `DELETE /projects/{id}/members/{userId}`
+
+Удалить участника проекта. `userId` — строка; нечисловое значение или
+отсутствующая запись → `404 "Project member not found."`. Ответ — `""`.
+
+### Привязка `projectId` к финансовым документам
+
+Опциональное поле `projectId` добавлено в четыре сущности:
+
+- **Transaction**: `POST /transactions`, `POST /transactions/transfer`
+  (принимается `projectId`, общий для обеих ног перевода) и `PATCH /transactions/{id}`
+  (по `array_key_exists`, `null` — снять; редактируется в отличие от wallet/category).
+- **Budget**: `POST /budgets` и `PATCH /budgets/{id}` (`array_key_exists`,
+  `null` — «Все проекты»; на create `null` не допускается — поле опционально и принимается
+  только числовым id). `GET /budgets?projectId=` — фильтр списка.
+- **Contract**: `POST /contracts`, `PATCH /contracts/{id}`.
+- **Invoice**: `POST /invoices`, `PATCH /invoices/{id}`.
+- **ScheduledPayment**: `POST /scheduled-payments`, `PATCH /scheduled-payments/{id}`.
+
+Во всех случаях правило — `Integer(min: 1, skipOnEmpty: true)`; невалидный id → 422,
+несуществующий проект → 404 `Project not found.`. Презентеры этих эндпоинтов
+возвращают `projectId` (имя проекта резолвится фронтендом из `GET /projects`).
+
+### Concurrency и фильтрация по объектам
+
+- `AccessControlMiddleware::OBJECT_ROUTES` распространяется на
+  `project/view|update|delete|restore|plan-vs-fact|members|member-create|member-delete`
+  (тип `project`): для user-роли доступ к объекту = `allowedProjectIds`
+  (роль с проектами) **∪** `memberProjectIds` (проекты, где пользователь участник).
+- `GET /transactions`, `GET /budgets` фильтруются по `allowedProjectIds`
+  для ролей с ограничениями; явный `projectId` вне доступа → 403.
+
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -4023,3 +4214,5 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 | `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`) | ✓ | ✓ | — |
 | `document-template/index\|placeholders\|view\|download` (чтение, выбор шаблона) | ✓ | ✓ | ✓ |
 | `document-template/*` (загрузка, правка, замена файла, удаление) | ✓ | — | ✓ |
+| `project/index\|view\|plan-vs-fact` (просмотр проектов, план-факт) | ✓ | ✓ | ✓ |
+| `project/*` (создание/правка/удаление, участники, restore; user — в рамках членства в команде) | ✓ | — | ✓ |

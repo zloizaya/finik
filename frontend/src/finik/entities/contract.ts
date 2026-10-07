@@ -51,6 +51,7 @@ export interface Contract {
   subject: string;
   status: ContractStatus;
   description: string | null;
+  projectId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -73,6 +74,7 @@ export interface CreateContractPayload {
   currency?: string;
   subject: string;
   description?: string | null;
+  projectId?: number | null;
 }
 
 export type UpdateContractPayload = Partial<Omit<CreateContractPayload, 'counterpartyId'>>;
@@ -90,6 +92,7 @@ export function contractFromApi(raw: {
   subject: string;
   status: ContractStatus;
   description: string | null;
+  projectId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }): Contract {
@@ -106,6 +109,7 @@ export function contractFromApi(raw: {
     subject: raw.subject,
     status: raw.status,
     description: raw.description,
+    projectId: raw.projectId,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

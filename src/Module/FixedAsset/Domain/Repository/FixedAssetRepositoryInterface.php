@@ -35,7 +35,7 @@ interface FixedAssetRepositoryInterface
     /**
      * @return list<FixedAsset>
      */
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null): array;
+    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null): array;
 
     /**
      * @return PaginatedResult<FixedAsset>

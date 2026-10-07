@@ -27,6 +27,8 @@ use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
@@ -65,6 +67,7 @@ final class TransactionService implements TransactionServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly VatServiceInterface $vatService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ProjectRepositoryInterface $projectRepository,
     ) {
     }
 
@@ -89,6 +92,7 @@ final class TransactionService implements TransactionServiceInterface
         ?string $type = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
     ): PaginatedResult {
@@ -98,6 +102,7 @@ final class TransactionService implements TransactionServiceInterface
             $type,
             $from,
             $to,
+            $projectId,
             $includeDeleted,
             $allowedWalletIds,
         );
@@ -131,6 +136,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $vatRate = null,
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
+        ?int $projectId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -142,6 +148,7 @@ final class TransactionService implements TransactionServiceInterface
             $vatRate,
             $counterpartyId,
             $vatIncluded,
+            $projectId,
         );
     }
 
@@ -154,6 +161,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $vatRate = null,
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
+        ?int $projectId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -165,6 +173,7 @@ final class TransactionService implements TransactionServiceInterface
             $vatRate,
             $counterpartyId,
             $vatIncluded,
+            $projectId,
         );
     }
 
@@ -215,6 +224,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             null,
             null,
+            null,
             $toAmount,
             $isMultiCurrency ? $toCurrency : null,
             $rate,
@@ -236,6 +246,7 @@ final class TransactionService implements TransactionServiceInterface
             $toWallet,
             null,
             $description,
+            null,
             null,
             null,
             $money->negate()->toKopecks(),
@@ -263,6 +274,8 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?bool $vatIncluded = null,
+        ?int $projectId = null,
+        bool $replaceProject = false,
     ): void {
         $transaction = $this->getTransaction($id);
 
@@ -285,6 +298,14 @@ final class TransactionService implements TransactionServiceInterface
 
         if ($vatRate !== null) {
             $transaction->setVatRate($vatRate);
+        }
+
+        if ($replaceProject) {
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $transaction->changeProject($projectId);
         }
 
         $this->recalculateVat(
@@ -399,12 +420,17 @@ final class TransactionService implements TransactionServiceInterface
         ?int $vatRate,
         ?int $counterpartyId,
         bool $vatIncluded = true,
+        ?int $projectId = null,
     ): Transaction {
         $money = Money::fromKopecks($amount);
 
         $this->assertPositiveAmount($money);
         $wallet = $this->getWallet($walletId);
         $category = $categoryId === null ? null : $this->getCategoryOfType($type, $categoryId);
+
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
+        }
 
         $transaction = new Transaction(
             $type,
@@ -415,6 +441,7 @@ final class TransactionService implements TransactionServiceInterface
             $description,
             $vatRate,
             $counterpartyId,
+            $projectId,
         );
         $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);

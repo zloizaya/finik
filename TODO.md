@@ -8,34 +8,43 @@
 ## Этап N1 — Проекты (сквозная проектная аналитика)
 
 ### Бэкенд
-- [ ] Модуль `src/Module/Project/`: сущности `Project` (name unique, code nullable unique, status `active|paused|completed|archived` строковым полем + enum, startsAt/endsAt, budgetAmount nullable копейки, currency, customerId FK→counterparties SET NULL, responsibleUserId FK→users SET NULL, description, `deleted_at` soft delete, created_at/updated_at) и `ProjectMember` (project_id FK CASCADE, user_id FK CASCADE, role `manager|member|viewer`, unique(project_id, user_id)).
-- [ ] Enum `ProjectStatus`, `ProjectMemberRole` (string-backed, `::from()`).
+- [x] Модуль `src/Module/Project/`: сущности `Project` (name unique, code nullable unique, status `active|paused|completed|archived` строковым полем + enum, startsAt/endsAt, budgetAmount nullable копейки, currency, customerId FK→counterparties SET NULL, responsibleUserId FK→users SET NULL, description, `deleted_at` soft delete, created_at/updated_at) и `ProjectMember` (project_id FK CASCADE, user_id FK CASCADE, role `manager|member|viewer`, unique(project_id, user_id)).
+- [x] Enum `ProjectStatus`, `ProjectMemberRole` (string-backed, `::from()`).
 - [ ] Миграция `create_projects` + `create_project_members` (FK/unique — руками, генератор их не переносит); nullable FK `project_id` в `transactions`, `budgets`, `contracts`, `invoices`, `scheduled_payments`, `fixed_assets`, `stock_movements` (отдельная миграция-расширение, `SET NULL`).
-- [ ] Репозитории `ProjectRepositoryInterface` / `ProjectMemberRepositoryInterface` → Cycle-реализации (`findAll([], ['id' => 'ASC'])`, `findByUser`, soft delete через `deleted_at`).
-- [ ] `ProjectServiceInterface` → `ProjectService`: CRUD + `archive`/`restore` + `planVsFact(projectId, from, to)` + `listAccessibleForUser(userId)`.
-- [ ] VO `ProjectPlanVsFact`: план (budgetAmount, разнесённый по периодам, либо из привязанных Budget) vs факт (SQL-агрегат транзакций с project_id) по категориям, `margin`, `marginPercent`, блок операций вне плана.
-- [ ] API: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`, `POST /projects/{id}/restore`, `GET /projects/{id}/plan-vs-fact?from=&to=`, `GET/POST /projects/{id}/members`, `DELETE /projects/{id}/members/{userId}`; маршруты `project/*`, `#[OA\Get]` + обязательные `#[OA\Response]`, Swagger-тег `Project`.
-- [ ] Исключения `#[UserException] + extends \RuntimeException` (404/409/422), явный catch в контроллере для статусов.
-- [ ] RBAC: префикс `project` у admin + manager; accountant — точечно `project/index|view|plan-vs-fact`; `admin:sync`.
-- [ ] Объектные ограничения: `getAllowedResourceIds(userId, 'project')` — manager видит только проекты, где member (AccessControlMiddleware + `OBJECT_ROUTES`).
-- [ ] **Сквозной фильтр `?projectId=`**: во все 6 эндпоинтов отчётов + `payment-calendar` + `budget/plan-vs-fact` (а также новые отчёты N5/N6).
+- [x] Репозитории `ProjectRepositoryInterface` / `ProjectMemberRepositoryInterface` → Cycle-реализации (`findById/findWithDeleted/findByName/findByCode/findAll/findByIds/findPage/save/delete`; `findByProject/findByProjectAndUser/findProjectIdsByUser/save/delete`).
+- [x] `ProjectServiceInterface` → `ProjectService`: CRUD + `restore` + `planVsFact(projectId, from, to)` + `members`/`addMember`/`removeMember` (автор — автоучастник role `manager`; доступ — через `ProjectAccessServiceInterface::memberProjectIds`, RBAC-спецкейс).
+- [x] VO `ProjectPlanVsFact`: план (budgetAmount, разнесённый по периодам, либо из привязанных Budget) vs факт (SQL-агрегат транзакций с project_id) по категориям, `margin`, `marginPercent`, блок операций вне плана.
+- [x] API: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`, `POST /projects/{id}/restore`, `GET /projects/{id}/plan-vs-fact?from=&to=`, `GET/POST /projects/{id}/members`, `DELETE /projects/{id}/members/{userId}`; маршруты `project/*` подключены в `config/common/routes.php`; `#[OA\Get]` + обязательные `#[OA\Response]`, Swagger-тег `Project`.
+- [x] Исключения `#[UserException] + extends \RuntimeException` (404/409/422), явный catch в контроллере для статусов.
+- [x] RBAC: префикс `project` у admin + manager; accountant — точечно `project/index|view|plan-vs-fact`; `admin:sync` → 58 items.
+- [x] Объектные ограничения: `allowedProjectIds` из роли (∪ `memberProjectIds` через `ProjectAccessServiceInterface`) — AccessControlMiddleware + `OBJECT_ROUTES`, доступ/403, фильтрация списков транзакций/бюджетов.
+- [ ] **Сквозной фильтр `?projectId=`**: в отчёты + `payment-calendar` (сделано N1-фильтрацией списков транзакций/бюджетов; сквозной — этап N2/N5).
+
+### Сквозной `projectId` в API-модулях (подготовка к фильтрам)
+- [x] `projectId` добавлен в сущности 5 модулей (Transaction, Budget, Contract, Invoice, ScheduledPayment) + FixedAsset, StockMovement (только сущности): `bigInteger` nullable, `getProjectId()`, `changeProject()`.
+- [x] Transaction: `TransactionRepositoryInterface`/`CycleTransactionRepository` — `findPage(+projectId)`, `aggregatePeriodTotals(+projectId)`, `findExpensesByProject`; `TransactionServiceInterface`/`TransactionService` — `findPage(+projectId)`, `createIncome`/`createExpense`/`create(+projectId)` (после vatIncluded); `TransactionController::index` — query-параметр `projectId`, `create` — поле `projectId`; `TransactionPresenter` += `projectId`.
+- [x] Budget: `BudgetServiceInterface`/`BudgetService` — `create(+projectId)`, `update(+projectId, +replaceProject)`; `BudgetController` (OA/валидация/pass-through/404); `BudgetPresenter` += `projectId`.
+- [x] Contract: `ContractServiceInterface`/`ContractService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; `ContractController` (OA/валидация/pass-through/404); `ContractPresenter` += `projectId`.
+- [x] Invoice: `InvoiceServiceInterface`/`InvoiceService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; платёж наследует `projectId` счёта (`registerPayment`); `InvoiceController`; `InvoicePresenter` += `projectId`.
+- [x] ScheduledPayment: интерфейс/сервис — `create(+projectId)`, `update(+projectId)` (`ScheduledPayment::changeDetails` += projectId); контроллер; презентер += `projectId`.
+- [x] Во все сервисы (Transaction/Budget/Contract/Invoice/ScheduledPayment) внедрён `ProjectRepositoryInterface`; проектного id нет → `ProjectNotFoundException` (404 'Project not found.'). DI-привязки Project внесены в `config/common/di/modules.php`.
 
 ### Фронт
-- [ ] `SectionKey 'projects'` + `emptyGrants` + проба `GET /projects` в `rbac.ts`; `RouteName 'projects'`, `NAV_ITEMS` (группа «Планирование»), `app-root`/`app-shell`.
-- [ ] Страница `#/projects`: таблица с фильтром статуса, `Table width="max"`, `isInteractiveRowClick`.
-- [ ] Карточка проекта с вкладками «План-факт», «Операции», «Бюджеты», «Команда» (+ «Заявки» — появится в N2).
-- [ ] Модалки `project-form-modal` (RHF+zod, `applyServerErrors`, `form.reset` если монтируется постоянно), `project-member-form-modal`.
-- [ ] Селектор проекта в формах: транзакция, бюджет, договор, счёт, плановый платёж; колонка «Проект» в таблицах.
-- [ ] Фильтр `projectId` на страницах отчётов.
+- [x] `SectionKey 'projects'` + `emptyGrants` + проба `GET /projects` в `rbac.ts`; `RouteName 'projects'`, `NAV_ITEMS` (группа «Финансы», после «Бюджеты»), `app-root`/`app-shell`.
+- [x] Страница `#/projects`: карточки с фильтром статуса и поиском, delete через ConfirmDialog, `isInteractiveRowClick`.
+- [x] Карточка проекта с вкладками «План-факт», «Операции», «Бюджеты», «Команда» (+ «Заявки» — появится в N2).
+- [x] Модалка `project-form-modal` (RHF+zod, `applyServerErrors`, `form.reset`); участник добавляется формой в «Команде» через `POST /projects/{id}/members` (отдельной `project-member-form-modal` нет).
+- [x] Селектор проекта в формах: транзакция, бюджет, договор, счёт, плановый платёж; колонка «Проект» в таблицах и карточках.
+- [ ] Фильтр `projectId` на страницах отчётов (бэкенд — N2/N5, фронт-фильтры вместе с ними).
 
 ### Тесты и качество
-- [ ] `tests/Api/ProjectCest.php`: CRUD, plan-vs-fact, рентабельность, операции вне плана, доступ только к своим проектам, 403/404/409.
-- [ ] `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`.
-- [ ] Psalm level 1 чисто, PHPStan level 6 чисто; фронт `bun run typecheck` 0 / `lint` 0 errors.
-- [ ] Прогон `make test -- Api ProjectCest` (app/frontend остановлены).
+- [x] `tests/Api/ProjectCest.php`: CRUD, plan-vs-fact, рентабельность, операции вне плана, доступ только к своим проектам, 403/404/409.
+- [x] `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`.
+- [x] Psalm level 1 чисто, PHPStan level 6 чисто; фронт `bun run typecheck` 0 / `lint` 0 errors (baseline RHF-`watch()` warnings).
+- [x] Прогон `make test -- Api ProjectCest` (17 tests / 180 assertions OK) + Unit (168 tests / 652 assertions OK).
 
 ### Документация
-- [ ] API.md: новый раздел + оглавление + таблица ролей; README (возможности + дерево); CHANGELOG; Postman (папка Projects + `projectId`).
+- [x] API.md: новый раздел + оглавление + таблица ролей; README (возможности + дерево); CHANGELOG; Postman (папка Projects + `projectId`).
 
 ---
 

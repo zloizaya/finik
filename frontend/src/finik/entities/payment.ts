@@ -46,6 +46,7 @@ export interface ScheduledPayment {
   status: ScheduledPaymentStatus;
   paidAmount: Kopecks;
   outstanding: Kopecks;
+  projectId: number | null;
 }
 
 export function scheduledPaymentFromApi(raw: {
@@ -63,6 +64,7 @@ export function scheduledPaymentFromApi(raw: {
   status: string;
   paidAmount: number;
   outstanding: number;
+  projectId: number | null;
 }): ScheduledPayment {
   return {
     id: raw.id,
@@ -79,6 +81,7 @@ export function scheduledPaymentFromApi(raw: {
     status: raw.status as ScheduledPaymentStatus,
     paidAmount: asKopecks(raw.paidAmount),
     outstanding: asKopecks(raw.outstanding),
+    projectId: raw.projectId,
   };
 }
 

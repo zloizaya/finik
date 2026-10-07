@@ -57,9 +57,9 @@ final class CycleFixedAssetRepository extends AbstractCycleRepository implements
         return $asset instanceof FixedAsset ? $asset : null;
     }
 
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null): array
+    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null): array
     {
-        $select = $this->criteriaSelect($status, $method, $walletId);
+        $select = $this->criteriaSelect($status, $method, $walletId, $projectId);
         $select->orderBy('id', 'ASC');
 
         /** @var list<FixedAsset> $assets */
@@ -144,7 +144,7 @@ final class CycleFixedAssetRepository extends AbstractCycleRepository implements
     /**
      * @return Select<FixedAsset>
      */
-    private function criteriaSelect(?string $status, ?string $method, ?int $walletId): Select
+    private function criteriaSelect(?string $status, ?string $method, ?int $walletId, ?int $projectId = null): Select
     {
         /** @var Select<FixedAsset> $select */
         $select = $this->repository()->select()->where('deleted_at', null);
@@ -159,6 +159,10 @@ final class CycleFixedAssetRepository extends AbstractCycleRepository implements
 
         if ($walletId !== null) {
             $select->andWhere('wallet_id', $walletId);
+        }
+
+        if ($projectId !== null) {
+            $select->andWhere('project_id', $projectId);
         }
 
         return $select;

@@ -46,6 +46,7 @@ import {
   useScheduledPaymentsQuery,
 } from '../../features/payment-calendar/api/payment-calendar-api';
 import { useWalletsQuery } from '../../features/wallets/api/wallet-api';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { PaymentFormModal } from '../../features/payment-calendar/ui/payment-form-modal';
 import { MarkPaidModal } from '../../features/payment-calendar/ui/mark-paid-modal';
 import styles from './payment-calendar-page.module.css';
@@ -325,6 +326,7 @@ function PaymentsCard({
   onDelete: (payment: ScheduledPayment) => void;
 }) {
   const paymentsQuery = useScheduledPaymentsQuery({ walletId });
+  const projectNames = useProjectNameMap();
 
   let content: React.ReactNode;
   if (paymentsQuery.isLoading) {
@@ -353,6 +355,7 @@ function PaymentsCard({
                 <th>Направление</th>
                 <th>Сумма</th>
                 <th>Остаток</th>
+                <th>Проект</th>
                 <th>Статус</th>
                 <th>Описание</th>
                 <th />
@@ -365,6 +368,11 @@ function PaymentsCard({
                   <td>{DIRECTION_LABELS[payment.direction] ?? payment.direction}</td>
                   <td>{formatKopecks(payment.amount)}</td>
                   <td>{formatKopecks(payment.outstanding)}</td>
+                  <td>
+                    {payment.projectId !== null
+                      ? (projectNames.get(payment.projectId) ?? `#${payment.projectId}`)
+                      : '—'}
+                  </td>
                   <td>
                     <Label theme={STATUS_THEMES[payment.status] ?? 'normal'} size="xs">
                       {STATUS_LABELS[payment.status] ?? payment.status}

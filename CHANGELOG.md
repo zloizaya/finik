@@ -5,6 +5,35 @@
 
 ## [Unreleased]
 
+### Добавлено
+- **Проекты (Этап N1)** — модуль `src/Module/Project/`: карточки проектов
+  (название, код, статус active/paused/completed/archived, период, бюджет
+  проекта с валютой, заказчик-контрагент, ответственный, описание),
+  команда участников (роли manager/member/viewer), мягкое удаление +
+  `POST /projects/{id}/restore`. API: `project/index|create|view|update|delete|
+  restore|plan-vs-fact|members|member-create|member-delete`. При создании автор
+  автоматически становится участником с ролью `manager`.
+- Опциональное поле `projectId` добавлено в **Transaction** (create/update/
+  transfer), **Budget** (create/update + фильтр `GET /budgets?projectId=`),
+  **Contract** (create/update), **Invoice** (create/update), **ScheduledPayment**
+  (create/update). Презентеры этих эндпоинтов возвращают `projectId`.
+- **План-факт проекта** `GET /projects/{id}/plan-vs-fact?from=&to=`: доходы/
+  расходы/маржа проекта за период, variance против бюджета, разбивка по
+  категориям и операции вне плана (превышение лимитов привязанных бюджетов).
+- **RBAC**: менеджер получает весь префикс `project/*`, но доступ к объекту
+  ограничен членством в команде (`ProjectAccessServiceInterface.memberProjectIds`
+  ∪ `allowedProjectIds` в `AccessControlMiddleware`): чужой проект → `403`;
+  бухгалтер — просмотр (`project/index|view|plan-vs-fact`). `GET /transactions`
+  и `GET /budgets` фильтруются по разрешённым проектам.
+- **Фронтенд**: раздел «Проекты» (`#/projects` — список с карточками,
+  `#/projects/{id}` — детальная с вкладками «План-факт», «Операции»,
+  «Бюджеты», «Команда», edit/delete в шапке). Селектор «Проект» — в формах
+  операции (create/edit), перевода, бюджета, договора, счёта и планового
+  платежа; колонка «Проект» — в таблицах транзакций, договоров и счетов,
+  карточках бюджетов и реестре плановых платежей.
+- Тесты: `tests/Api/ProjectCest.php` (17) + unit `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`; регрессия Gap A/B:
+  `updateProjectPeriodAndTransactionProject`, `budgetsAreFilteredByProject`.
+
 ### Изменено
 - Таймаут-пробема отчётов (Task 1): все отчёты переведены на SQL-агрегацию —
   репозитории больше не гидратируют десятки тысяч сущностей Transaction/Invoice/

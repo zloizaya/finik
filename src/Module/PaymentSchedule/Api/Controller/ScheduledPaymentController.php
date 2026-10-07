@@ -29,6 +29,7 @@ use App\Module\PaymentSchedule\Api\Presenter\ScheduledPaymentPresenter;
 use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentNotFoundException;
 use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentStateException;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use DateTimeImmutable;
@@ -161,6 +162,7 @@ final readonly class ScheduledPaymentController
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true, description: 'План по кошельку'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
                 ],
                 type: 'object',
             ),
@@ -189,6 +191,7 @@ final readonly class ScheduledPaymentController
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -207,11 +210,14 @@ final readonly class ScheduledPaymentController
                 isset($data['walletId']) ? (int) $data['walletId'] : null,
                 isset($data['categoryId']) ? (int) $data['categoryId'] : null,
                 isset($data['description']) ? (string) $data['description'] : null,
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
         } catch (CategoryNotFoundException) {
             return $this->responseFactory->notFound('Category not found.');
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Invalid scheduled payment data.',
@@ -245,6 +251,7 @@ final readonly class ScheduledPaymentController
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
                     new OA\Property(property: 'cancel', type: 'boolean', description: 'true — отменить платёж'),
                 ],
                 type: 'object',
@@ -274,6 +281,7 @@ final readonly class ScheduledPaymentController
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'cancel' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
@@ -294,6 +302,7 @@ final readonly class ScheduledPaymentController
                 'walletId',
                 'categoryId',
                 'description',
+                'projectId',
                 'cancel',
             ], true)) {
                 $fields[$key] = $data[$key];
@@ -308,6 +317,8 @@ final readonly class ScheduledPaymentController
             return $this->responseFactory->notFound('Wallet not found.');
         } catch (CategoryNotFoundException) {
             return $this->responseFactory->notFound('Category not found.');
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (ScheduledPaymentStateException | InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Invalid scheduled payment state.',

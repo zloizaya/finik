@@ -43,6 +43,7 @@ Finik — это open-source платформа для контроля дене
 - **Налоговые режимы** — профиль компании (УСН доходы, УСН доходы−расходы, патент, ОСНО) со ставкой и регионом, расчёт налога по фактическим операциям периода с округлением half-up (`GET /tax/calculation`), календарь сроков (`/tax/*`).
 - **Согласование** — правила порогового согласования для операций и счетов: при создании суммы не меньше порога автоматически заявка на согласование, решение по заявке бухгалтером (`/approvals`, `/approval-rules`). Согласовавшим всегда считается пользователь токена (поле `approverId` в теле игнорируется), повторное решение по решённой заявке — `409`, тип объекта ограничен `transaction`/`invoice`.
 - **RBAC** — контроль доступа с ролями по умолчанию (`admin`, `manager`, `accountant`) и CRUD-ролями через API.
+- **Проекты** — сквозная аналитическая разметка финансовых документов: проект можно привязать к операциям (в т.ч. переводам), бюджетам, договорам, счетам и плановым платежам; по проекту считается план-факт (доходы/расходы/маржа против бюджета проекта, отклонение, операции вне плана) и ведётся команда участников. У менеджера доступ ограничен проектами, где он участник команды (`#/projects`, `#/projects/{id}`).
 - **OpenAPI/Swagger** — интерактивная документация по всем эндпоинтам.
 - **SPA** — единый интерфейс на Gravity UI: дашборд, таблицы, формы, экспорт, RBAC, пользователи.
 
@@ -241,6 +242,7 @@ src/                        # бэкенд (PHP)
 │   ├── Approval/           # Правила порогового согласования и заявки
 │   ├── OneC/               # Двусторонний обмен с 1С (CommerceML 3.1)
 │   ├── DocumentTemplate/   # Office-шаблоны печатных форм (DOCX/XLSX с плейсхолдерами)
+│   ├── Project/            # Проекты: карточки, команда, план-факт, привязка к документам
 │   ├── Health/             # Healthcheck (/health, /ready)
 │   └── Rbac/               # Роли и права
 ├── Api/                    # Общие презентеры, фабрика ответов
@@ -258,12 +260,13 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
     │   │                   # transactions, budgets, contracts, invoices, counterparties, reports,
     │   │                   # export, settings, rbac, users, profile, notifications,
     │   │                   # payment-calendar, recurring, fixed-assets, payroll (employees+ФОТ),
-    │   │                   # inventory (products/warehouses/stock), audit, errors (403/404)
+    │   │                   # inventory (products/warehouses/stock), projects, audit,
+    │   │                   # errors (403/404)
     │   ├── features/       # по каталогу на модуль: auth, wallets, transactions, categories,
     │   │                   # budgets, contracts, invoices, counterparties, reports, export,
     │   │                   # settings, rbac, users, notifications, recurring, payment-calendar,
     │   │                   # currency, bank, attachments, pdf, fixed-asset, payroll, inventory,
-    │   │                   # audit, document-template
+    │   │                   # audit, document-template, projects
     │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
     │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
     └── styles/             # бренд-токены (Gravity UI)

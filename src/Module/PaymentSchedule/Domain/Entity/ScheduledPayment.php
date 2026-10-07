@@ -75,6 +75,10 @@ class ScheduledPayment
     #[Column(type: 'string(16)', defaultValue: 'planned')]
     private string $status = 'planned';
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
     /** Уже оплаченная часть в копейках. */
     #[Column(type: 'bigInteger', defaultValue: 0)]
     private int $paidAmount = 0;
@@ -99,6 +103,7 @@ class ScheduledPayment
         ?int $walletId = null,
         ?int $categoryId = null,
         ?string $description = null,
+        ?int $projectId = null,
     ) {
         $this->dueDate = $dueDate;
         $this->amount = $amount;
@@ -110,6 +115,7 @@ class ScheduledPayment
         $this->walletId = $walletId;
         $this->categoryId = $categoryId;
         $this->description = $description;
+        $this->projectId = $projectId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -168,6 +174,16 @@ class ScheduledPayment
         return $this->description;
     }
 
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
+    }
+
     public function getStatus(): string
     {
         return $this->status;
@@ -212,6 +228,7 @@ class ScheduledPayment
         ?int $walletId,
         ?int $categoryId,
         ?string $description,
+        ?int $projectId = null,
     ): void {
         $this->dueDate = $dueDate;
         $this->amount = $amount;
@@ -223,6 +240,9 @@ class ScheduledPayment
         $this->walletId = $walletId;
         $this->categoryId = $categoryId;
         $this->description = $description;
+        if (func_num_args() >= 11) {
+            $this->projectId = $projectId;
+        }
     }
 
     public function cancel(): void

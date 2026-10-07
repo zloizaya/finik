@@ -77,6 +77,7 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?int $walletId = null,
+        ?int $projectId = null,
     ): array {
         /** @var Select<ScheduledPayment> $select */
         $select = $this->repository()
@@ -87,6 +88,10 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
 
         if ($walletId !== null) {
             $select->andWhere('wallet_id', $walletId);
+        }
+
+        if ($projectId !== null) {
+            $select->andWhere('project_id', $projectId);
         }
 
         /** @var list<ScheduledPayment> $payments */

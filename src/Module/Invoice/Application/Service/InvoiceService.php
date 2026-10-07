@@ -37,6 +37,8 @@ use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -58,6 +60,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private AuditServiceInterface $auditService,
         private CounterpartyRepositoryInterface $counterparties,
         private EventDispatcherInterface $eventDispatcher,
+        private ProjectRepositoryInterface $projectRepository,
     ) {
     }
 
@@ -130,11 +133,16 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $contractId = null,
         string $currency = 'RUB',
         ?string $description = null,
+        ?int $projectId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
         if ($this->invoices->existsNumber($counterpartyId, $number)) {
             throw InvoiceNumberAlreadyExistsException::forNumber($number);
+        }
+
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
         }
 
         $invoice = new Invoice(
@@ -147,6 +155,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $contractId,
             $currency,
             $description,
+            $projectId,
         );
 
         $this->invoices->save($invoice);
@@ -229,6 +238,18 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $description = $fields['description'] !== null && $fields['description'] !== ''
                 ? (string) $fields['description']
                 : null;
+        }
+
+        if (array_key_exists('projectId', $fields)) {
+            $projectId = $fields['projectId'] === null || $fields['projectId'] === ''
+                ? null
+                : (int) $fields['projectId'];
+
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $invoice->changeProject($projectId);
         }
 
         $invoice->changeDetails($issuedAt, $dueAt, $amount, $currency, $counterpartyId, $contractId, $description);
@@ -330,6 +351,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     $date,
                     description: $description,
                     counterpartyId: $invoice->getCounterpartyId(),
+                    projectId: $invoice->getProjectId(),
                 );
             } else {
                 $transaction = $this->transactions->createExpense(
@@ -338,6 +360,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     $date,
                     description: $description,
                     counterpartyId: $invoice->getCounterpartyId(),
+                    projectId: $invoice->getProjectId(),
                 );
             }
             $transactionId = $transaction->getId();

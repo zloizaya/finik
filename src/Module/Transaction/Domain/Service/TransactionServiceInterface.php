@@ -48,6 +48,7 @@ interface TransactionServiceInterface
      * @param string|null $type income|expense
      * @param DateTimeImmutable|null $from
      * @param DateTimeImmutable|null $to
+     * @param int|null $projectId
      * @param bool $includeDeleted
      * @param list<int>|null $allowedWalletIds null = без ограничения по кошелькам, [] = ни одного
      * @return PaginatedResult<Transaction>
@@ -58,6 +59,7 @@ interface TransactionServiceInterface
         ?string $type = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
     ): PaginatedResult;
@@ -94,6 +96,7 @@ interface TransactionServiceInterface
         ?int $vatRate = null,
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
+        ?int $projectId = null,
     ): Transaction;
 
     public function createExpense(
@@ -105,6 +108,7 @@ interface TransactionServiceInterface
         ?int $vatRate = null,
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
+        ?int $projectId = null,
     ): Transaction;
 
     /**
@@ -139,6 +143,8 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $vatRate = null,
         ?bool $vatIncluded = null,
+        ?int $projectId = null,
+        bool $replaceProject = false,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;

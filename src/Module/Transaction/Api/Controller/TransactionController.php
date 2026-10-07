@@ -26,6 +26,7 @@ use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
@@ -138,6 +139,7 @@ final readonly class TransactionController
             new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense'])),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту'),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
@@ -158,6 +160,7 @@ final readonly class TransactionController
             'type' => [new In(self::VALID_TYPES, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
@@ -169,6 +172,7 @@ final readonly class TransactionController
         $type = isset($query['type']) ? (string) $query['type'] : null;
         $from = isset($query['from']) ? $this->parseDate((string) $query['from']) : null;
         $to = isset($query['to']) ? $this->parseDate((string) $query['to']) : null;
+        $projectId = isset($query['projectId']) ? (int) $query['projectId'] : null;
         $includeDeleted = ($query['includeDeleted'] ?? '') === 'true';
 
         $allowedWalletIds = $this->allowedWalletIds($request);
@@ -185,6 +189,7 @@ final readonly class TransactionController
             $type,
             $from,
             $to,
+            $projectId,
             $includeDeleted,
             $allowedWalletIds,
         );
@@ -253,6 +258,7 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1, nullable: true, description: 'ID контрагента из справочника'),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true, description: 'Ставка НДС (%)'),
                     new OA\Property(property: 'vatIncluded', type: 'boolean', default: true, description: 'НДС включён в сумму операции'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
                 ],
                 type: 'object',
             ),
@@ -280,6 +286,7 @@ $forbidden = $this->ensureWalletAllowed(
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -304,6 +311,7 @@ $forbidden = $this->ensureWalletAllowed(
         $counterpartyId = isset($data['counterpartyId']) ? (int) $data['counterpartyId'] : null;
         $vatRate = isset($data['vatRate']) ? (int) $data['vatRate'] : null;
         $vatIncluded = isset($data['vatIncluded']) ? (bool) $data['vatIncluded'] : true;
+        $projectId = isset($data['projectId']) ? (int) $data['projectId'] : null;
 
         if ($counterpartyId !== null && $this->counterpartyService->findById($counterpartyId) === null) {
             return $this->responseFactory->fail(
@@ -323,6 +331,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $vatRate,
                     $counterpartyId,
                     $vatIncluded,
+                    $projectId,
                 )
                 : $this->transactionService->createExpense(
                     $walletId,
@@ -333,11 +342,14 @@ $forbidden = $this->ensureWalletAllowed(
                     $vatRate,
                     $counterpartyId,
                     $vatIncluded,
+                    $projectId,
                 );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
         } catch (CategoryNotFoundException) {
             return $this->responseFactory->notFound('Category not found.');
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (TransactionCategoryMismatchException) {
             return $this->responseFactory->fail(
                 'Category type does not match transaction type.',
@@ -462,6 +474,7 @@ $forbidden = $this->ensureWalletAllowed(
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true),
                     new OA\Property(property: 'vatIncluded', type: 'boolean', description: 'НДС включён в сумму операции'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1, null — снять привязку)'),
                 ],
                 type: 'object',
             ),
@@ -486,6 +499,7 @@ $forbidden = $this->ensureWalletAllowed(
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -505,7 +519,13 @@ $forbidden = $this->ensureWalletAllowed(
                 isset($data['description']) ? (string) $data['description'] : null,
                 isset($data['vatRate']) ? (int) $data['vatRate'] : null,
                 array_key_exists('vatIncluded', $data) ? (bool) $data['vatIncluded'] : null,
+                array_key_exists('projectId', $data) && $data['projectId'] !== null
+                    ? (int) $data['projectId']
+                    : null,
+                array_key_exists('projectId', $data),
             );
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (TransactionNotFoundException) {
             return $this->responseFactory->notFound('Transaction not found.');
         } catch (TransactionInvalidAmountException) {

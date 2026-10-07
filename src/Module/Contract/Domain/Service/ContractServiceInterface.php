@@ -64,6 +64,7 @@ interface ContractServiceInterface
         string $currency,
         string $subject,
         ?string $description,
+        ?int $projectId = null,
     ): Contract;
 
     public function update(int $id, array $fields): Contract;

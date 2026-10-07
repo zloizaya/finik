@@ -37,6 +37,7 @@ import {
   useUpdateScheduledPaymentMutation,
 } from '../api/payment-calendar-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import styles from './payment-form-modal.module.css';
 
 const schema = z
@@ -45,6 +46,7 @@ const schema = z
     amount: z.string().min(1, 'Укажите сумму'),
     direction: z.enum(['in', 'out']),
     walletId: z.string(),
+    projectId: z.string(),
     description: z.string().max(1000, 'Не больше 1000 символов'),
   });
 
@@ -55,6 +57,7 @@ const EMPTY_VALUES: PaymentFormValues = {
   amount: '',
   direction: 'out',
   walletId: '',
+  projectId: '',
   description: '',
 };
 
@@ -64,6 +67,7 @@ function fromPayment(payment: ScheduledPayment): PaymentFormValues {
     amount: String(payment.amount / 100).replace('.', ','),
     direction: payment.direction,
     walletId: payment.walletId === null ? '' : String(payment.walletId),
+    projectId: payment.projectId === null ? '' : String(payment.projectId),
     description: payment.description ?? '',
   };
 }
@@ -83,6 +87,7 @@ export function PaymentFormModal({
   const createMutation = useCreateScheduledPaymentMutation();
   const updateMutation = useUpdateScheduledPaymentMutation();
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
+  const projectsQuery = useAllProjectsQuery(open);
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -100,6 +105,11 @@ export function PaymentFormModal({
     ...(walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
   ];
 
+  const projectOptions = [
+    { value: '', content: 'Без проекта' },
+    ...(projectsQuery.data ?? []).map((project) => ({ value: String(project.id), content: project.name })),
+  ];
+
   const submit = form.handleSubmit(async (values) => {
     const amount = parseRublesInput(values.amount);
     if (amount === null) {
@@ -111,6 +121,7 @@ export function PaymentFormModal({
       amount,
       direction: values.direction as ScheduledPaymentDirection,
       walletId: values.walletId === '' ? null : Number(values.walletId),
+      projectId: values.projectId === '' ? null : Number(values.projectId),
       description: values.description.trim() === '' ? null : values.description.trim(),
     };
     try {
@@ -203,6 +214,17 @@ export function PaymentFormModal({
                 />
               </div>
             </div>
+            <Select
+              label="Проект"
+              width="max"
+              placeholder="Без проекта"
+              value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
+              options={projectOptions}
+              loading={projectsQuery.isLoading}
+              filterable
+              onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+              qa="scheduled-payment-project-input"
+            />
             <TextInput
               label="Описание"
               placeholder="Назначение платежа"

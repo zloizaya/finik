@@ -59,6 +59,7 @@ use App\Module\Notification\Api\Controller\NotificationRuleController;
 use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
 use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
+use App\Module\Project\Api\Controller\ProjectController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
@@ -812,6 +813,37 @@ return [
     Route::delete('/document-templates/{id}')
         ->action([DocumentTemplateController::class, 'delete'])
         ->name('document-template/delete'),
+
+    Route::get('/projects')
+        ->action([ProjectController::class, 'index'])
+        ->name('project/index'),
+    Route::post('/projects')
+        ->action([ProjectController::class, 'create'])
+        ->name('project/create'),
+    Route::get('/projects/{id}')
+        ->action([ProjectController::class, 'view'])
+        ->name('project/view'),
+    Route::patch('/projects/{id}')
+        ->action([ProjectController::class, 'update'])
+        ->name('project/update'),
+    Route::delete('/projects/{id}')
+        ->action([ProjectController::class, 'delete'])
+        ->name('project/delete'),
+    Route::post('/projects/{id}/restore')
+        ->action([ProjectController::class, 'restore'])
+        ->name('project/restore'),
+    Route::get('/projects/{id}/plan-vs-fact')
+        ->action([ProjectController::class, 'planVsFact'])
+        ->name('project/plan-vs-fact'),
+    Route::get('/projects/{id}/members')
+        ->action([ProjectController::class, 'members'])
+        ->name('project/members'),
+    Route::post('/projects/{id}/members')
+        ->action([ProjectController::class, 'addMember'])
+        ->name('project/member-create'),
+    Route::delete('/projects/{id}/members/{userId}')
+        ->action([ProjectController::class, 'removeMember'])
+        ->name('project/member-delete'),
 
     Group::create(
         '/swagger',

@@ -37,6 +37,7 @@ interface BudgetServiceInterface
         DateTimeImmutable $periodEnd,
         int $thresholdPercent = 80,
         ?int $categoryId = null,
+        ?int $projectId = null,
     ): Budget;
 
     public function findById(int $id): ?Budget;
@@ -56,6 +57,7 @@ interface BudgetServiceInterface
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?int $projectId = null,
     ): PaginatedResult;
 
     public function update(
@@ -66,6 +68,8 @@ interface BudgetServiceInterface
         ?int $thresholdPercent = null,
         ?int $categoryId = null,
         bool $replaceCategory = false,
+        ?int $projectId = null,
+        bool $replaceProject = false,
     ): void;
 
     public function changeLimit(int $id, int $newLimit): void;
@@ -113,7 +117,7 @@ interface BudgetServiceInterface
      *     totals: array{planned: int, actual: int, variance: int, variancePercent: int|null}
      * }
      */
-    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): array;
 
     public function delete(int $id): void;
 

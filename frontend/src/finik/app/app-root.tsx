@@ -50,6 +50,8 @@ import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
 import { InvoicesPage } from '../pages/invoices/invoices-page';
 import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
+import { ProjectsPage } from '../pages/projects/projects-page';
+import { ProjectDetailPage } from '../pages/projects/project-detail-page';
 import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
 import { ProductsPage } from '../pages/inventory/products-page';
 import { WarehousesPage } from '../pages/inventory/warehouses-page';
@@ -86,6 +88,8 @@ const ROUTE_SECTION: Record<
   contract: 'contracts',
   invoices: 'invoices',
   invoice: 'invoices',
+  projects: 'projects',
+  project: 'projects',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
   payroll: 'payroll',
@@ -121,6 +125,8 @@ const ROUTE_PAGE: Record<
   contract: () => <ContractDetailPage />,
   invoices: () => <InvoicesPage />,
   invoice: () => <InvoiceDetailPage />,
+  projects: () => <ProjectsPage />,
+  project: () => <ProjectDetailPage />,
   'fixed-assets': () => <FixedAssetsPage />,
   employees: () => <EmployeesPage />,
   payroll: () => <PayrollPage />,

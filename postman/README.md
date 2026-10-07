@@ -2,7 +2,7 @@
 
 ## Файлы
 
-- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (32 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**)
+- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (33 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**, **Projects**)
 - `Finance-API-Local.postman_environment.json` — окружение для локальной разработки
 
 ## Установка
@@ -26,9 +26,10 @@ Email/пароль по умолчанию: `admin@finik.local` / `secret123` (�
 
 Запросы, помеченные `{{walletId}}`, `{{categoryId}}`, `{{transactionId}}`, `{{budgetId}}`,
 `{{counterpartyId}}`, `{{contractId}}`, `{{invoiceId}}`, `{{scheduledPaymentId}}`,
-`{{recurringRuleId}}`, `{{userId}}` используют id, сохранённые в переменные коллекции
-тест-скриптами запросов Create. Выполняйте эндпоинты в порядке внутри папки
-(List → Create → View/Update → …), иначе `{{…}}` уйдёт в запрос как есть.
+`{{recurringRuleId}}`, `{{userId}}`, `{{projectId}}` используют id, сохранённые
+в переменные коллекции тест-скриптами запросов Create. Выполняйте эндпоинты в
+порядке внутри папки (List → Create → View/Update → …), иначе `{{…}}` уйдёт в
+запрос как есть.
 
 Например, для полного цикла:
 

@@ -84,6 +84,7 @@ interface InvoiceServiceInterface
         ?int $contractId = null,
         string $currency = 'RUB',
         ?string $description = null,
+        ?int $projectId = null,
     ): Invoice;
 
     /**

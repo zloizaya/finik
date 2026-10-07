@@ -45,6 +45,7 @@ interface TransactionRepositoryInterface
      * @param string|null $type income|expense
      * @param DateTimeImmutable|null $from
      * @param DateTimeImmutable|null $to
+     * @param int|null $projectId
      * @param bool $includeDeleted
      * @param list<int>|null $allowedWalletIds null = без ограничения по кошелькам, [] = ни одного
      * @return PaginatedResult<Transaction>
@@ -55,6 +56,7 @@ interface TransactionRepositoryInterface
         ?string $type = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
     ): PaginatedResult;
@@ -108,6 +110,13 @@ interface TransactionRepositoryInterface
     ): array;
 
     /**
+     * Расходы проекта за период (тип expense, amount > 0).
+     *
+     * @return list<Transaction>
+     */
+    public function findExpensesByProject(int $projectId, DateTimeImmutable $from, DateTimeImmutable $to): array;
+
+    /**
      * Возвращает обе записи перевода (исходящую и входящую) по id группы.
      *
      * @return list<Transaction>
@@ -139,7 +148,11 @@ interface TransactionRepositoryInterface
      *
      * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals>
      */
-    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function aggregatePeriodTotals(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+    ): array;
 
     /**
      * Агрегат НДС по операциям со ставкой, сгруппированный по типу/валюте/дню.
@@ -156,20 +169,25 @@ interface TransactionRepositoryInterface
 
     /**
      * Знаковые итоги по всем/данному кошелькам на дату включительно.
+     * Опциональный projectId ограничивает операции проектом (Этап N1).
      *
      * @return array<int, int> walletId => total
      */
-    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null): array;
+    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null): array;
 
     /**
      * Знаковые суммы по кошельку/валюте/дню на дату включительно.
+     * Опциональный projectId ограничивает операции проектом (Этап N1).
      *
      * @return list<\App\Module\Transaction\Domain\ValueObject\WalletDateTotals>
      */
-    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf): array;
+    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf, ?int $projectId = null): array;
 
-    /** Расходы за период: единый SUM (без загрузки сущностей). */
-    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to): int;
+    /**
+     * Расходы за период: единый SUM (без загрузки сущностей).
+     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     */
+    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): int;
 
     /** Сумма операций заданного типа за период. */
     public function sumByTypeInPeriod(string $type, DateTimeImmutable $from, DateTimeImmutable $to): int;

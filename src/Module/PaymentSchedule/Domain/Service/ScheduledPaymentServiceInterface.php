@@ -52,6 +52,7 @@ interface ScheduledPaymentServiceInterface
         ?int $walletId = null,
         ?int $categoryId = null,
         ?string $description = null,
+        ?int $projectId = null,
     ): ScheduledPayment;
 
     /**
@@ -78,6 +79,7 @@ interface ScheduledPaymentServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?int $walletId = null,
+        ?int $projectId = null,
     ): array;
 
     /**

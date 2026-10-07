@@ -66,6 +66,10 @@ class StockMovement
     #[RefersTo(target: Transaction::class, nullable: true, innerKey: 'transaction_id', fkAction: 'SET NULL')]
     private ?Transaction $transaction = null;
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -77,6 +81,7 @@ class StockMovement
         DateTimeImmutable $date,
         ?int $unitCost = null,
         ?Transaction $transaction = null,
+        ?int $projectId = null,
     ) {
         $this->product = $product;
         $this->warehouse = $warehouse;
@@ -86,6 +91,7 @@ class StockMovement
         $this->changeQuantity($quantity);
         $this->changeUnitCost($unitCost);
         $this->transaction = $transaction;
+        $this->projectId = $projectId;
     }
 
     public function getId(): ?int
@@ -149,6 +155,16 @@ class StockMovement
     public function getTransaction(): ?Transaction
     {
         return $this->transaction;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
     }
 
     public function getCreatedAt(): DateTimeImmutable

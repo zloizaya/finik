@@ -56,6 +56,7 @@ final readonly class ContractPresenter implements PresenterInterface
             'currency' => $value->getCurrency(),
             'subject' => $value->getSubject(),
             'status' => $value->getStatus(),
+            'projectId' => $value->getProjectId(),
             'description' => $value->getDescription(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

@@ -84,6 +84,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?string $type = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
     ): PaginatedResult {
@@ -111,6 +112,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
         if ($to !== null) {
             $select->andWhere('date', '<=', $to);
+        }
+        if ($projectId !== null) {
+            $select->andWhere('project_id', $projectId);
         }
         if ($allowedWalletIds !== null) {
             $select->andWhere('wallet_id', 'IN', $allowedWalletIds);
@@ -234,6 +238,22 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $transactions;
     }
 
+    public function findExpensesByProject(int $projectId, DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('type', Transaction::TYPE_EXPENSE)
+            ->andWhere('project_id', $projectId)
+            ->andWhere('date', '>=', $from)
+            ->andWhere('date', '<=', $to)
+            ->andWhere('deleted_at', null);
+
+        /** @var list<Transaction> $transactions */
+        $transactions = $select->fetchAll();
+
+        return $transactions;
+    }
+
     public function findByTransferGroup(int $transferGroupId, bool $includeDeleted = false): array
     {
         $select = $this->repository()
@@ -308,11 +328,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return list<TransactionPeriodTotals>
      */
-    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->database->query(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT t.type AS type,
                    t.category_id AS category_id,
                    c.name AS category_name,
@@ -327,10 +345,21 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
               AND t.type IN ('income', 'expense')
               AND t.date >= :from
               AND t.date <= :to
-            GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)
-            SQL,
-            ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
-        )->fetchAll();
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d H:i:s'),
+            'to' => $to->format('Y-m-d H:i:s'),
+        ];
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
 
         $result = [];
 
@@ -435,10 +464,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     /**
      * Знаковые суммы по кошелькам на дату включительно: wallet_id => total.
+     * Опциональный projectId ограничивает операции проектом (Этап N1).
      *
      * @return array<int, int>
      */
-    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null): array
+    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null): array
     {
         $sql = 'SELECT t.wallet_id AS wallet_id, '
             . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
@@ -453,6 +483,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         if ($walletId !== null) {
             $sql .= ' AND t.wallet_id = :walletId';
             $params['walletId'] = $walletId;
+        }
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
         }
 
         $sql .= ' GROUP BY t.wallet_id';
@@ -470,14 +505,13 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     /**
      * Знаковые суммы операций по кошельку/валюте/дню на дату включительно.
+     * Опциональный projectId ограничивает операции проектом (Этап N1).
      *
      * @return list<WalletDateTotals>
      */
-    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf): array
+    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf, ?int $projectId = null): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->database->query(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT t.wallet_id AS wallet_id,
                    w.currency AS currency,
                    DATE(t.date) AS date,
@@ -486,10 +520,19 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             FROM transactions t
             JOIN wallet w ON w.id = t.wallet_id
             WHERE t.deleted_at IS NULL AND t.date <= :asOf
-            GROUP BY t.wallet_id, w.currency, DATE(t.date)
-            SQL,
-            ['asOf' => $asOf->format('Y-m-d H:i:s')],
-        )->fetchAll();
+            SQL;
+
+        $params = ['asOf' => $asOf->format('Y-m-d H:i:s')];
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql .= ' GROUP BY t.wallet_id, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
 
         $result = [];
 
@@ -506,8 +549,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $result;
     }
 
-    /** Разница ответа по расходам: единое SUM по периоду/категории. */
-    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to): int
+    /** Разница ответа по расходам: единое SUM по периоду/категории. Ограничение по проекту — Этап N1. */
+    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): int
     {
         $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
             . 'WHERE t.deleted_at IS NULL AND t.type = \'expense\' AND t.date >= :from AND t.date <= :to';
@@ -516,6 +559,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         if ($categoryId !== null) {
             $sql .= ' AND t.category_id = :categoryId';
             $params['categoryId'] = $categoryId;
+        }
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
         }
 
         /** @var array<string, int|string> $row */

@@ -143,6 +143,7 @@ final class CycleNotificationRepository extends AbstractCycleRepository implemen
 
     public function countUnread(int $userId): int
     {
+        /** @var Select<Notification> $query */
         $query = $this->repository()
             ->select()
             ->where($this->inboxScope($userId))
@@ -159,6 +160,7 @@ final class CycleNotificationRepository extends AbstractCycleRepository implemen
      */
     public function findInboxUnreadForUser(int $userId, int $limit = 10000): array
     {
+        /** @var Select<Notification> $query */
         $query = $this->repository()
             ->select()
             ->where($this->inboxScope($userId))

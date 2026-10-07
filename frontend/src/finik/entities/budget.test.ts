@@ -31,6 +31,7 @@ describe('budgetFromApi', () => {
       categoryId: 9,
       categoryName: 'Аренда',
       categoryType: 'expense',
+      projectId: 3,
     });
 
     expect(budget.limit).toBe(500000);
@@ -50,6 +51,7 @@ describe('budgetFromApi', () => {
       categoryId: null,
       categoryName: null,
       categoryType: null,
+      projectId: null,
     });
 
     expect(budget.planAmount).toBeNull();

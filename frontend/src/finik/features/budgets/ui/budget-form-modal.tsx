@@ -36,6 +36,7 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Budget } from '../../../entities/budget';
 import { useCategoriesQuery } from '../../categories/api/category-api';
+import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import { useCreateBudgetMutation, useUpdateBudgetMutation } from '../api/budget-api';
 import styles from './budget-form-modal.module.css';
 
@@ -56,6 +57,8 @@ const budgetFormSchema = z
   .object({
     /** '' — all expenses (categoryId: null), otherwise a numeric category id. */
     categoryId: z.string(),
+    /** '' — no project (projectId: null), otherwise a numeric project id. */
+    projectId: z.string(),
     limit: z.string(),
     /** [periodStart, periodEnd] as API `Y-m-d` strings, null while not picked. */
     period: z.tuple([z.string().nullable(), z.string().nullable()]),
@@ -139,6 +142,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
   const isEdit = mode === 'edit' && budget !== null && budget !== undefined;
 
   const categoriesQuery = useCategoriesQuery('expense');
+  const projectsQuery = useAllProjectsQuery(open);
   const createMutation = useCreateBudgetMutation();
   const updateMutation = useUpdateBudgetMutation();
 
@@ -146,6 +150,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     resolver: standardSchemaResolver(budgetFormSchema),
     defaultValues: {
       categoryId: '',
+      projectId: '',
       limit: '',
       period: [null, null],
       thresholdPercent: DEFAULT_THRESHOLD,
@@ -157,6 +162,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     if (isEdit && budget) {
       form.reset({
         categoryId: budget.categoryId === null ? '' : String(budget.categoryId),
+        projectId: budget.projectId === null ? '' : String(budget.projectId),
         limit: kopecksToRubles(budget.limit).toFixed(2).replace('.', ','),
         period: [budget.periodStart, budget.periodEnd],
         thresholdPercent: budget.thresholdPercent,
@@ -164,6 +170,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     } else {
       form.reset({
         categoryId: '',
+        projectId: '',
         limit: '',
         period: [null, null],
         thresholdPercent: DEFAULT_THRESHOLD,
@@ -182,7 +189,19 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     [categoriesQuery.data],
   );
 
+  const projectOptions = useMemo(
+    () => [
+      { value: '', content: 'Без проекта' },
+      ...(projectsQuery.data ?? []).map((project) => ({
+        value: String(project.id),
+        content: project.name,
+      })),
+    ],
+    [projectsQuery.data],
+  );
+
   const categoryId = form.watch('categoryId');
+  const projectId = form.watch('projectId');
   const limit = form.watch('limit');
   const period = form.watch('period');
   const thresholdPercent = form.watch('thresholdPercent');
@@ -207,10 +226,16 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
 
     try {
       if (isEdit && budget) {
-        await updateMutation.mutateAsync({ id: budget.id, payload });
+        await updateMutation.mutateAsync({
+          id: budget.id,
+          payload: { ...payload, projectId: values.projectId === '' ? null : Number(values.projectId) },
+        });
         notifySuccess('Бюджет обновлён');
       } else {
-        await createMutation.mutateAsync(payload);
+        await createMutation.mutateAsync({
+          ...payload,
+          ...(values.projectId === '' ? {} : { projectId: Number(values.projectId) }),
+        });
         notifySuccess('Бюджет создан');
       }
       onClose();
@@ -259,6 +284,23 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
                 Не удалось загрузить категории: {categoriesQuery.error.message}
               </Text>
             ) : null}
+
+            <Select
+              label="Проект"
+              placeholder="Без проекта"
+              value={projectId === '' ? [] : [projectId]}
+              options={projectOptions}
+              loading={projectsQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                const next = value[0] ?? '';
+                form.setValue('projectId', next, { shouldValidate: shouldRevalidate });
+              }}
+              validationState={form.formState.errors.projectId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.projectId?.message}
+              width="max"
+              qa="budget-project-select"
+            />
 
             <MoneyInput
               label="Лимит"

@@ -29,6 +29,7 @@ import {
   FileArrowDown,
   FileCheck,
   FileText,
+  Flag,
   Folder,
   Layers,
   Person,
@@ -85,6 +86,8 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'finance',
   },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
+
+  { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'finance' },
 
   {
     route: 'recurring',
@@ -162,6 +165,7 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'counterparties') return route === 'counterparty';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
+  if (item.route === 'projects') return route === 'project';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
 }

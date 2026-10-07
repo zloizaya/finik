@@ -48,6 +48,7 @@ final readonly class BudgetPresenter implements PresenterInterface
             'categoryId' => $category?->getId(),
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),
+            'projectId' => $value->getProjectId(),
         ];
     }
 }

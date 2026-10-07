@@ -52,6 +52,7 @@ import {
   useSendInvoiceMutation,
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToInvoice } from '../../app/router';
@@ -132,6 +133,7 @@ export function InvoicesPage() {
   const pdfMutation = useDownloadPdfMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
+  const projectNames = useProjectNameMap();
 
   /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
   const visibleInvoices = useMemo(() => {
@@ -151,6 +153,14 @@ export function InvoicesPage() {
   const columns: TableColumnConfig<Invoice>[] = [
     { id: 'number', name: 'Номер', template: (invoice) => <span className={styles.number}>{invoice.number}</span> },
     { id: 'counterparty', name: 'Контрагент', template: (invoice) => invoice.counterpartyName ?? '—' },
+    {
+      id: 'project',
+      name: 'Проект',
+      template: (invoice) =>
+        invoice.projectId !== null
+          ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
+          : '—',
+    },
     {
       id: 'kind',
       name: 'Направление',

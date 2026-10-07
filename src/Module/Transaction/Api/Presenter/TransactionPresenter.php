@@ -67,6 +67,7 @@ final readonly class TransactionPresenter implements PresenterInterface
             'netAmount' => $value->getNetAmount(),
             'grossAmount' => $value->getGrossAmount(),
             'transferGroupId' => $value->getTransferGroupId(),
+            'projectId' => $value->getProjectId(),
             'currency' => $value->getWallet()->getCurrency(),
             'toAmount' => $value->getToAmount(),
             'toCurrency' => $value->getToCurrency(),

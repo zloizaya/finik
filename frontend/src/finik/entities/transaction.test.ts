@@ -36,6 +36,7 @@ describe('transactionFromApi', () => {
       counterpartyName: 'ООО Ромашка',
       vatRate: 20,
       transferGroupId: null,
+      projectId: 5,
     });
 
     expect(tx).toEqual({
@@ -53,6 +54,7 @@ describe('transactionFromApi', () => {
       counterpartyName: 'ООО Ромашка',
       vatRate: 20,
       transferGroupId: null,
+      projectId: 5,
     });
     // копейки — целые (бренд Kopecks)
     expect(Number.isInteger(tx.amount)).toBe(true);
@@ -74,6 +76,7 @@ describe('transactionFromApi', () => {
       counterpartyName: null,
       vatRate: null,
       transferGroupId: 900,
+      projectId: null,
     });
 
     expect(tx.categoryId).toBeNull();
@@ -100,6 +103,7 @@ describe('transactionFromApi', () => {
         counterpartyName: null,
         vatRate: null,
         transferGroupId: null,
+        projectId: null,
       }),
     ).toThrow(/integer/);
   });

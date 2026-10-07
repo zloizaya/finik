@@ -49,6 +49,7 @@ import {
   useSetBudgetPlanMutation,
 } from '../../features/budgets/api/budget-api';
 import { BudgetFormModal } from '../../features/budgets/ui/budget-form-modal';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import styles from './budgets-page.module.css';
@@ -92,6 +93,7 @@ function BudgetUsageCard({
   const usage = usageQuery.data;
   const exceeded = usage?.thresholdExceeded ?? false;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const projectNames = useProjectNameMap();
   const [activeTab, setActiveTab] = useState<'usage' | 'plan-fact' | 'history'>('usage');
 
   const items: DropdownMenuItem[] = [
@@ -128,6 +130,11 @@ function BudgetUsageCard({
         <Label theme="info"
           size="xs"
           qa={`budget-period-${budget.id}`}>{`${formatDateRu(budget.periodStart)} — ${formatDateRu(budget.periodEnd)}`}</Label>
+        {budget.projectId !== null ? (
+          <Label size="xs" qa={`budget-project-${budget.id}`}>
+            {projectNames.get(budget.projectId) ?? `#${budget.projectId}`}
+          </Label>
+        ) : null}
       </div>
 
       <Tabs

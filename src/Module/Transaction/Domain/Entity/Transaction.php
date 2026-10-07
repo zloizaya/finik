@@ -101,6 +101,10 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $counterpartyId = null;
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -119,6 +123,7 @@ class Transaction
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
+        ?int $projectId = null,
         ?int $toAmount = null,
         ?string $toCurrency = null,
         ?int $rate = null,
@@ -131,6 +136,7 @@ class Transaction
         $this->description = $description;
         $this->vatRate = $vatRate;
         $this->counterpartyId = $counterpartyId;
+        $this->projectId = $projectId;
         $this->toAmount = $toAmount;
         $this->toCurrency = $toCurrency;
         $this->rate = $rate;
@@ -225,6 +231,16 @@ class Transaction
     public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
     }
 
     public function changeCategory(?Category $category): void

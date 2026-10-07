@@ -28,6 +28,7 @@ export type SectionKey =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'projects'
   | 'recurring'
   | 'notifications'
   | 'notification-rules'
@@ -68,6 +69,7 @@ const emptyGrants: Grants = {
   categories: undefined,
   transactions: undefined,
   budgets: undefined,
+  projects: undefined,
   recurring: undefined,
   notifications: undefined,
   'notification-rules': undefined,

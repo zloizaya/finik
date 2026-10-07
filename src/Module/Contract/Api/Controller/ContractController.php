@@ -34,6 +34,7 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -134,6 +135,7 @@ final readonly class ContractController
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
                     new OA\Property(property: 'subject', type: 'string'),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
                 ],
                 type: 'object',
             ),
@@ -162,6 +164,7 @@ final readonly class ContractController
             'currency' => [new StringValue(skipOnEmpty: true), new Length(max: 3, skipOnEmpty: true)],
             'subject' => [new Required(), new StringValue()],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$check->isValid()) {
             return $this->responseFactory->failValidation($check);
@@ -184,6 +187,7 @@ final readonly class ContractController
             isset($data['currency']) ? (string) $data['currency'] : 'RUB',
             (string) $data['subject'],
             isset($data['description']) ? (string) $data['description'] : null,
+            isset($data['projectId']) ? (int) $data['projectId'] : null,
         );
 
         return $this->responseFactory
@@ -193,6 +197,8 @@ final readonly class ContractController
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
     } catch (ContractNumberAlreadyExistsException $e) {
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+    } catch (ProjectNotFoundException $e) {
+        return $this->responseFactory->notFound($e->getMessage());
     }
     }
 
@@ -238,6 +244,7 @@ final readonly class ContractController
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3),
                     new OA\Property(property: 'subject', type: 'string'),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
                 ],
                 type: 'object',
             ),
@@ -289,6 +296,9 @@ final readonly class ContractController
         if (array_key_exists('description', $data)) {
             $rules['description'] = [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)];
         }
+        if (array_key_exists('projectId', $data)) {
+            $rules['projectId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
 
         $result = $this->validator->validate($data, $rules);
 
@@ -303,6 +313,8 @@ final readonly class ContractController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (ContractNumberAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (ProjectNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
         }
     }
 

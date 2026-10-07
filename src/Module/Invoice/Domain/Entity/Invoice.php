@@ -72,6 +72,10 @@ class Invoice
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $contractId = null;
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
     #[Column(type: 'text', nullable: true)]
     private ?string $description = null;
 
@@ -94,6 +98,7 @@ class Invoice
         ?int $contractId = null,
         string $currency = 'RUB',
         ?string $description = null,
+        ?int $projectId = null,
     ) {
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
@@ -104,6 +109,7 @@ class Invoice
         $this->contractId = $contractId;
         $this->currency = $currency;
         $this->description = $description;
+        $this->projectId = $projectId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -160,6 +166,16 @@ class Invoice
     public function getContractId(): ?int
     {
         return $this->contractId;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
     }
 
     public function getDescription(): ?string

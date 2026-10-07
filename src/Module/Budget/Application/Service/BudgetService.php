@@ -36,6 +36,8 @@ use App\Module\Budget\Domain\ValueObject\BudgetUsage;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -55,6 +57,7 @@ final class BudgetService implements BudgetServiceInterface
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ProjectRepositoryInterface $projectRepository,
     ) {
     }
 
@@ -64,6 +67,7 @@ final class BudgetService implements BudgetServiceInterface
         DateTimeImmutable $periodEnd,
         int $thresholdPercent = 80,
         ?int $categoryId = null,
+        ?int $projectId = null,
     ): Budget {
         $money = Money::fromKopecks($limit);
 
@@ -75,12 +79,17 @@ final class BudgetService implements BudgetServiceInterface
             ? null
             : $this->getCategory($categoryId);
 
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
+        }
+
         $budget = new Budget(
             $money->toKopecks(),
             $periodStart,
             $periodEnd,
             $thresholdPercent,
             $category,
+            $projectId,
         );
         $this->budgetRepository->save($budget);
 
@@ -103,8 +112,9 @@ final class BudgetService implements BudgetServiceInterface
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?int $projectId = null,
     ): PaginatedResult {
-        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds);
+        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds, $projectId);
     }
 
     public function update(
@@ -115,6 +125,8 @@ final class BudgetService implements BudgetServiceInterface
         ?int $thresholdPercent = null,
         ?int $categoryId = null,
         bool $replaceCategory = false,
+        ?int $projectId = null,
+        bool $replaceProject = false,
     ): void {
         $budget = $this->getBudget($id);
         $before = $this->snapshot($budget);
@@ -139,6 +151,14 @@ final class BudgetService implements BudgetServiceInterface
 
         if ($replaceCategory) {
             $budget->changeCategory($categoryId === null ? null : $this->getCategory($categoryId));
+        }
+
+        if ($replaceProject) {
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $budget->changeProject($projectId);
         }
 
         $this->budgetRepository->save($budget);
@@ -290,7 +310,7 @@ final class BudgetService implements BudgetServiceInterface
         $this->budgetPlanRepository->delete($plan);
     }
 
-    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function planVsFact(int $id, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): array
     {
         $budget = $this->getBudget($id);
 
@@ -321,6 +341,7 @@ final class BudgetService implements BudgetServiceInterface
                 $categoryId,
                 $monthStart,
                 $monthEnd,
+                $projectId,
             );
             $variance = $planned - $actual;
 

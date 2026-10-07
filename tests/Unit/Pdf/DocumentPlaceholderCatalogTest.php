@@ -424,7 +424,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
     {
     }
 
-    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind): array
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null): array
     {
         return [];
     }

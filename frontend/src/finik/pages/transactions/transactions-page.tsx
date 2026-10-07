@@ -48,6 +48,7 @@ import {
   useTransactionsQuery,
 } from '../../features/transactions/api/transaction-api';
 import { useWalletsQuery } from '../../features/wallets/api/wallet-api';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
 import { TransactionCategoryModal } from '../../features/transactions/ui/transaction-category-modal';
 import { TransferFormModal } from '../../features/transactions/ui/transfer-form-modal';
@@ -110,6 +111,7 @@ function RowActions({
 /** Transactions page: filters (wallet/type/period/search), CRUD, transfers, category change. */
 export function TransactionsPage() {
   const walletsQuery = useWalletsQuery();
+  const projectNames = useProjectNameMap();
   const deleteMutation = useDeleteTransactionMutation();
 
   // Filters: walletId/type/from/to go to the API, search is client-side only.
@@ -244,6 +246,14 @@ export function TransactionsPage() {
       id: 'counterparty',
       name: 'Контрагент',
       template: (transaction) => transaction.counterpartyName ?? '—',
+    },
+    {
+      id: 'project',
+      name: 'Проект',
+      template: (transaction) =>
+        transaction.projectId !== null
+          ? (projectNames.get(transaction.projectId) ?? `#${transaction.projectId}`)
+          : '—',
     },
     {
       id: 'description',

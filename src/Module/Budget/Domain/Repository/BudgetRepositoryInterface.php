@@ -47,6 +47,7 @@ interface BudgetRepositoryInterface
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?int $projectId = null,
     ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Budget;
@@ -60,6 +61,14 @@ interface BudgetRepositoryInterface
      * @return list<Budget>
      */
     public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to): array;
+
+    /**
+     * Бюджеты проекта (включая soft-deleted, если параметр true).
+     *
+     * @param bool $includeDeleted при true — с удалёнными (soft delete)
+     * @return list<Budget>
+     */
+    public function findByProject(int $projectId, bool $includeDeleted = false): array;
 
     public function save(Budget $budget): void;
 

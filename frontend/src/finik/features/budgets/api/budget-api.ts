@@ -78,6 +78,7 @@ export interface CreateBudgetPayload {
   periodEnd: string;
   thresholdPercent?: number;
   categoryId?: number | null;
+  projectId?: number | null;
 }
 
 /** POST /budgets */
@@ -97,6 +98,7 @@ export interface UpdateBudgetPayload {
   periodEnd?: string;
   thresholdPercent?: number;
   categoryId?: number | null;
+  projectId?: number | null;
 }
 
 /** PATCH /budgets/{id} */

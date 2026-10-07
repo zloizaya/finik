@@ -72,13 +72,14 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?int $projectId = null,
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
         $warnings = new ReportWarningCollector();
         // Агрегаты тянутся GROUP BY-строками (готовые суммы), без гидратации
         // сущностей — иначе на десятках тысяч операций PHP падает по памяти.
-        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to);
+        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId);
 
         $income = 0;
         $expense = 0;
@@ -126,11 +127,12 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?int $projectId = null,
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
         $warnings = new ReportWarningCollector();
-        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to);
+        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId);
 
         $operating = 0;
 
@@ -167,7 +169,7 @@ final class ReportService implements ReportServiceInterface
         ];
     }
 
-    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
+    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
     {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
@@ -175,8 +177,8 @@ final class ReportService implements ReportServiceInterface
         $wallets = $this->walletRepository->findAll();
         // Агрегация остатков и исторической стоимости в SQL: знаковые суммы по
         // кошельку/валюте/дню вместо загрузки всех сущностей (60k+ строк убили бы память).
-        $balances = $this->transactionRepository->sumSignedByWalletsUpTo($asOf);
-        $costRows = $this->transactionRepository->aggregateSignedByWalletDateUpTo($asOf);
+        $balances = $this->transactionRepository->sumSignedByWalletsUpTo($asOf, null, $projectId);
+        $costRows = $this->transactionRepository->aggregateSignedByWalletDateUpTo($asOf, $projectId);
         /** @var array<int, list<\App\Module\Transaction\Domain\ValueObject\WalletDateTotals>> $costByWallet */
         $costByWallet = [];
 
@@ -219,7 +221,7 @@ final class ReportService implements ReportServiceInterface
         $fixedAssetBookValue = 0;
         $accumulatedByAsset = $this->depreciationEntryRepository->sumByAssets(null, $asOf);
 
-        foreach ($this->fixedAssetRepository->findAll() as $asset) {
+        foreach ($this->fixedAssetRepository->findAll(projectId: $projectId) as $asset) {
             $id = $asset->getId() ?? 0;
             // Накопленная амортизация берётся из проводок на дату отчёта: текущее
             // значение карточки для исторического `asOf` не подходит.
@@ -320,19 +322,19 @@ final class ReportService implements ReportServiceInterface
         $totals[$key]['amount'] += $amount;
     }
 
-    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
+    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
     {
-        return $this->buildArAp($asOf, 'receivable', $baseCurrency);
+        return $this->buildArAp($asOf, 'receivable', $baseCurrency, $projectId);
     }
 
-    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array
+    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
     {
-        return $this->buildArAp($asOf, 'payable', $baseCurrency);
+        return $this->buildArAp($asOf, 'payable', $baseCurrency, $projectId);
     }
 
-    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
+    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null, ?int $projectId = null): array
     {
-        return $this->buildArAp($asOf, $kind, $baseCurrency);
+        return $this->buildArAp($asOf, $kind, $baseCurrency, $projectId);
     }
 
     public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array
@@ -527,7 +529,7 @@ final class ReportService implements ReportServiceInterface
 * }>
      * }
      */
-    private function buildArAp(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array
+    private function buildArAp(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null, ?int $projectId = null): array
     {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
@@ -543,7 +545,7 @@ final class ReportService implements ReportServiceInterface
          */
         $groups = [];
 
-        foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, $kind) as $row) {
+        foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, $kind, $projectId) as $row) {
             // Просрочка/бакеты конвертируются по тому же курсу, что и итог;
             // при отсутствии курса предупреждение фиксируется один раз — на
             // итоговой сумме ряда (совместимо с прежним форматом warnings).

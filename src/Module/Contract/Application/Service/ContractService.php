@@ -32,6 +32,8 @@ use App\Module\Contract\Domain\Exception\ContractNotFoundException;
 use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\BusinessEvent;
@@ -50,6 +52,7 @@ final class ContractService implements ContractServiceInterface
         private readonly ContractRepositoryInterface $contractRepository,
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ProjectRepositoryInterface $projectRepository,
     ) {
     }
 
@@ -94,6 +97,7 @@ final class ContractService implements ContractServiceInterface
         string $currency,
         string $subject,
         ?string $description,
+        ?int $projectId = null,
     ): Contract {
         $this->assertValidPeriod($validFrom, $validTo);
         if ($amount !== null && $amount <= 0) {
@@ -101,6 +105,10 @@ final class ContractService implements ContractServiceInterface
         }
         if ($this->contractRepository->existsNumber($counterpartyId, $number)) {
             throw ContractNumberAlreadyExistsException::forNumber($number);
+        }
+
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
         }
 
         $contract = new Contract(
@@ -113,6 +121,7 @@ final class ContractService implements ContractServiceInterface
             currency: strtoupper(trim($currency)),
             subject: trim($subject),
             description: $this->nullableOrNull($description),
+            projectId: $projectId,
         );
         $this->contractRepository->save($contract);
 
@@ -173,6 +182,15 @@ final class ContractService implements ContractServiceInterface
         $description = array_key_exists('description', $fields)
             ? $this->nullableOrNull($fields['description'])
             : $contract->getDescription();
+
+        if (array_key_exists('projectId', $fields)) {
+            $projectId = $fields['projectId'] === null ? null : (int) $fields['projectId'];
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $contract->changeProject($projectId);
+        }
 
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
         $this->contractRepository->save($contract);

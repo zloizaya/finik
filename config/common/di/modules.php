@@ -191,6 +191,13 @@ use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
 use App\Module\Wallet\Infrastructure\Repository\CycleWalletRepository;
+use App\Module\Project\Application\Service\ProjectService;
+use App\Module\Project\Domain\Repository\ProjectMemberRepositoryInterface;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
+use App\Module\Project\Domain\Service\ProjectServiceInterface;
+use App\Module\Project\Infrastructure\Repository\CycleProjectMemberRepository;
+use App\Module\Project\Infrastructure\Repository\CycleProjectRepository;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
@@ -423,4 +430,10 @@ return [
     // 1C (CommerceML)
     App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
     App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
+
+    // Project (Этап N1)
+    ProjectRepositoryInterface::class => CycleProjectRepository::class,
+    ProjectMemberRepositoryInterface::class => CycleProjectMemberRepository::class,
+    ProjectServiceInterface::class => ProjectService::class,
+    ProjectAccessServiceInterface::class => ProjectService::class,
 ];

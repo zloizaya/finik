@@ -24,6 +24,7 @@ namespace App\Module\Rbac\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Entity\RoleObjectScope;
 use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
 use App\Module\Rbac\Domain\Exception\RoleAlreadyExistsException;
@@ -95,11 +96,16 @@ final class RbacService implements RbacServiceInterface
                 // (TZ.md, этап L2): бухгалтер подписывает, автор заявки — нет.
                 'approval/approve',
                 'approval/reject',
+                // Проекты (Этап N1): бухгалтер смотрит проекты и план-факт,
+                // но не управляет командой/данными.
+                'project/index',
+                'project/view',
+                'project/plan-vs-fact',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -115,6 +121,9 @@ final class RbacService implements RbacServiceInterface
                 'approval/rules',
                 'approval/rule-create',
                 'approval/rule-delete',
+                // Проекты (Этап N1): доступ к объекту ограничивается членством
+                // в команде через ProjectAccessServiceInterface::memberProjectIds().
+                'project/index',
             ],
         ],
     ];
@@ -127,6 +136,7 @@ final class RbacService implements RbacServiceInterface
         private readonly RouteCollectionInterface $routeCollection,
         private readonly ItemsStorageInterface $itemsStorage,
         private readonly RoleObjectScopeRepositoryInterface $scopeRepository,
+        private readonly ProjectAccessServiceInterface $projectAccessService,
         private readonly AuditServiceInterface $auditService,
     ) {
     }
@@ -368,6 +378,18 @@ final class RbacService implements RbacServiceInterface
         $allowed = [];
         foreach ($roles as $roleName) {
             if (!$this->roleGrantsResourceType($roleName, $resourceType)) {
+                continue;
+            }
+
+            // Проекты (Этап N1): участник команды видит только свои проекты.
+            // Объектных скоупов в таблице rbac_role_object_scope нет — доступ
+            // определяется членством, поэтому generic-ветка (scope-списки)
+            // для роли manager неприменима.
+            if (
+                $resourceType === ProjectAccessServiceInterface::RESOURCE_TYPE
+                && $roleName === 'manager'
+            ) {
+                $allowed = array_merge($allowed, $this->projectAccessService->memberProjectIds($userId));
                 continue;
             }
 

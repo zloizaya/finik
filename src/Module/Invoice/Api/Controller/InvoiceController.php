@@ -34,6 +34,7 @@ use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
@@ -163,6 +164,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'amount', type: 'integer', minimum: 0, description: 'Копейки'),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
                 ],
                 type: 'object',
             ),
@@ -191,6 +193,7 @@ final readonly class InvoiceController
                 'amount' => [new Required(), new Integer(min: 0)],
                 'currency' => [new StringValue(skipOnEmpty: true), new Length(max: 3, skipOnEmpty: true)],
                 'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
+                'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             ]);
             if (!$check->isValid()) {
                 return $this->responseFactory->failValidation($check);
@@ -224,18 +227,21 @@ final readonly class InvoiceController
                 $contractId,
                 isset($data['currency']) && $data['currency'] !== '' ? (string) $data['currency'] : 'RUB',
                 isset($data['description']) ? (string) $data['description'] : null,
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
             );
 
             return $this->responseFactory
                 ->success($invoice, new InvoicePresenter($this->counterpartyRepository))
                 ->withStatus(Status::CREATED);
-        } catch (InvoiceNumberAlreadyExistsException $e) {
-            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        }
-    }
+} catch (InvoiceNumberAlreadyExistsException $e) {
+             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+         } catch (ProjectNotFoundException $e) {
+             return $this->responseFactory->notFound($e->getMessage());
+         }
+     }
 
-    #[OA\Get(
-        path: '/invoices/{id}',
+     #[OA\Get(
+         path: '/invoices/{id}',
         summary: 'Детали счёта',
         tags: ['Invoice'],
         parameters: [
@@ -276,6 +282,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'amount', type: 'integer', minimum: 0),
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
                 ],
                 type: 'object',
             ),
@@ -330,6 +337,9 @@ final readonly class InvoiceController
             if (array_key_exists('description', $data)) {
                 $rules['description'] = [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)];
             }
+            if (array_key_exists('projectId', $data)) {
+                $rules['projectId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
 
             $result = $this->validator->validate($data, $rules);
 
@@ -347,6 +357,8 @@ final readonly class InvoiceController
             $updated = $this->service->update($id, $data);
 
             return $this->responseFactory->success($updated, new InvoicePresenter($this->counterpartyRepository));
+        } catch (ProjectNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
         } catch (InvoiceCannotBeCancelledException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (InvoiceNumberAlreadyExistsException $e) {

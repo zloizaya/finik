@@ -155,7 +155,7 @@ interface RbacServiceInterface
      * объектных ограничений данного типа (или это роль admin), возвращается null —
      * полный доступ. Иначе возвращается объединение id из всех ограниченных ролей.
      *
-     * @param 'wallet'|'budget' $resourceType
+     * @param 'wallet'|'budget'|'project' $resourceType
      *
      * @return list<int>|null
      */

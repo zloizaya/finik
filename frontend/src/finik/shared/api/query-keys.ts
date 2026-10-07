@@ -87,6 +87,15 @@ export const qk = {
   invoice: (id: number) => ['invoice', id] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
 
+  projectsAll: ['projects'] as const,
+  projects: (filters: { status?: string | null; page?: number; perPage?: number }) =>
+    ['projects', filters] as const,
+  project: (id: number) => ['project', id] as const,
+  projectPlanVsFact: (id: number, from: string, to: string) =>
+    ['project', id, 'plan-vs-fact', from, to] as const,
+  projectMembers: (id: number) => ['project', id, 'members'] as const,
+  projectBudgets: (id: number) => ['project', id, 'budgets'] as const,
+
   fixedAssets: ['fixed-assets'] as const,
   fixedAssetList: (filters: FixedAssetFilters & { page?: number; perPage?: number }) =>
     ['fixed-assets', filters] as const,
