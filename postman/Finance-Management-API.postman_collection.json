@@ -9750,7 +9750,24 @@
                 }
               ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "const approvals = body && body.data && body.data.approvals;",
+                  "if (Array.isArray(approvals)) {",
+                  "  const own = approvals.find((a) => a.approvalUrl);",
+                  "  if (own) pm.collectionVariables.set('approvalToken', String(own.approvalUrl).split('/').pop());",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Update payment request (draft)",
@@ -10356,6 +10373,242 @@
                   "type": "string"
                 }
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "External Approval",
+      "description": "Внешнее согласование заявок (этап N3): перевыпуск ссылок-токенов, публичная страница /approval/{token}, webhook'и Telegram и MAX. Токен подставляется в {{approvalToken}} из поля approvalUrl карточки заявки (свой нерешённый шаг, вытащит тест запроса «Get payment request») или из письма; секреты webhook'ов — TELEGRAM_WEBHOOK_SECRET / MAX_BOT_TOKEN в .env (в .env.example пусто — проверка отключена).",
+      "item": [
+        {
+          "name": "Resend approval links",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/resend-approval",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "resend-approval"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Перевыпустить ссылки-токены текущего шага: прежние отозвать, согласующим отправить новые уведомления. Только для заявки в статусе pending; ответ {resent: N}."
+          }
+        },
+        {
+          "name": "Approval page (HTML)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}"
+              ]
+            },
+            "header": [],
+            "description": "Публичная HTML-страница согласования без аутентификации. 404 — токен не найден, 410 — истёк, 409 — уже использован."
+          }
+        },
+        {
+          "name": "Approve by token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}",
+                "approve"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Публичное одобрение по токену (без аутентификации): 200 — заявка согласована, 409 — токен уже использован/шаг решён, 410 — истёк.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Согласовано по ссылке из письма\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reject by token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}",
+                "reject"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Публичное отклонение по токену (без аутентификации).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Отклонено по ссылке из письма\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Telegram webhook approve",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/telegram",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "telegram"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegramWebhookSecret}}"
+              }
+            ],
+            "description": "callback_query.data = finik;approve|<token>. Заголовок секрета сверяется с TELEGRAM_WEBHOOK_SECRET.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"callback_query\": {\n    \"id\": \"1\",\n    \"data\": \"finik;approve|{{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Telegram webhook (invalid secret → 403)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/telegram",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "telegram"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "wrong-secret"
+              }
+            ],
+            "description": "Неверный секрет: 403 {ok:false, error:'invalid secret'} (секрет должен быть настроен в окружении).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"callback_query\": {\n    \"id\": \"1\",\n    \"data\": \"finik;approve|{{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "MAX webhook approve",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/max",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "max"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Max-Bot-Secret",
+                "value": "{{maxBotSecret}}"
+              }
+            ],
+            "description": "message.text = «Согласовать <token>». Заголовок секрета сверяется с MAX_BOT_TOKEN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"text\": \"Согласовать {{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

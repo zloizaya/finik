@@ -18,11 +18,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Dialog, Label } from '@gravity-ui/uikit';
+import { Button, Dialog, Label } from '@gravity-ui/uikit';
 import type { ReactNode } from 'react';
 import { formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu, formatDateTimeRu } from '../../../shared/lib/date';
 import { TrafficLightBadge } from './traffic-light-badge';
+import { notifySuccess } from '../../../shared/lib/toasts';
 import type {
   PaymentRequestDetail,
   PaymentRequestApproval,
@@ -125,6 +126,27 @@ export function PaymentRequestDetailModal({
                 {approval.decidedAt !== null ? (
                   <div className={styles.decidedAt}>
                     {formatDateTimeRu(approval.decidedAt)} · {approval.decidedVia}
+                  </div>
+                ) : null}
+                {approval.approvalUrl ? (
+                  <div className={styles.approvalUrl} data-qa="payment-request-approval-url">
+                    <span className={styles.approvalUrlLabel}>Ссылка для согласования</span>
+                    <code className={styles.approvalUrlValue}>{approval.approvalUrl}</code>
+                    <Button
+                      view="flat"
+                      size="s"
+                      qa="payment-request-approval-url-copy"
+                      onClick={() => {
+                        const url = approval.approvalUrl;
+                        if (url) {
+                          void navigator.clipboard.writeText(url).then(() => {
+                            notifySuccess('Ссылка скопирована');
+                          });
+                        }
+                      }}
+                    >
+                      Копировать
+                    </Button>
                   </div>
                 ) : null}
               </div>

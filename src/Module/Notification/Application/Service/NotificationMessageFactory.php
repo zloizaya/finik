@@ -50,6 +50,7 @@ final class NotificationMessageFactory
             NotificationEvent::BALANCE_LOW => $this->balanceLow($event),
             NotificationEvent::SCHEDULED_DUE => $this->scheduledDue($event),
             NotificationEvent::CONTRACT_EXPIRING => $this->contractExpiring($event),
+            NotificationEvent::PAYMENT_REQUEST_PENDING => $this->paymentRequestPending($event),
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 
@@ -177,6 +178,26 @@ final class NotificationMessageFactory
                 . ($counterparty === null ? '' : " ({$counterparty})")
                 . ($validTo === null ? '' : " действует до {$validTo}")
                 . ", осталось дней: {$days}.",
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function paymentRequestPending(BusinessEvent $event): array
+    {
+        $number = $event->getString('number') ?? (string) ($event->getInt('requestId') ?? '');
+        $amount = MoneyFormatter::format(
+            $event->getInt('amount') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+        $link = $event->getString('approvalLink') ?? '';
+
+        return [
+            'subject' => "Заявка {$number} ожидает вашего решения",
+            'body' => "Заявка {$number} на {$amount} ожидает согласования."
+                . ($link === '' ? '' : "\nСсылка для решения: {$link}")
+                . "\nСсылка действует 24 часа.",
         ];
     }
 

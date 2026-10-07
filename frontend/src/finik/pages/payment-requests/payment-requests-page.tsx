@@ -28,6 +28,7 @@ import {
 } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import {
+  ArrowRotateRight,
   CircleCheck,
   CircleDollar,
   Eye,
@@ -60,6 +61,7 @@ import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import {
   useDeletePaymentRequestMutation,
   usePaymentRequestsQuery,
+  useResendApprovalMutation,
   useSubmitPaymentRequestMutation,
   usePaymentRequestQuery,
 } from '../../features/payment-requests/api/payment-request-api';
@@ -78,6 +80,7 @@ function RowActions({
   onSubmit,
   onDecide,
   onPay,
+  onResend,
 }: {
   request: PaymentRequest;
   onView: (request: PaymentRequest) => void;
@@ -86,6 +89,7 @@ function RowActions({
   onSubmit: (request: PaymentRequest) => void;
   onDecide: (request: PaymentRequest) => void;
   onPay: (request: PaymentRequest) => void;
+  onResend: (request: PaymentRequest) => void;
 }) {
   const items: DropdownMenuItem[] = [
     {
@@ -115,11 +119,18 @@ function RowActions({
     );
   }
   if (request.status === 'pending') {
-    items.push({
-      action: () => onDecide(request),
-      text: 'Согласовать / отклонить',
-      iconStart: <CircleCheck width={16} height={16} />,
-    });
+    items.push(
+      {
+        action: () => onDecide(request),
+        text: 'Согласовать / отклонить',
+        iconStart: <CircleCheck width={16} height={16} />,
+      },
+      {
+        action: () => onResend(request),
+        text: 'Повторно отправить ссылки',
+        iconStart: <ArrowRotateRight width={16} height={16} />,
+      },
+    );
   }
   if (request.status === 'approved') {
     items.push({
@@ -158,6 +169,7 @@ export function PaymentRequestsPage() {
   const [deciding, setDeciding] = useState<PaymentRequest | null>(null);
   const [paying, setPaying] = useState<PaymentRequest | null>(null);
   const [viewing, setViewing] = useState<PaymentRequest | null>(null);
+  const [resending, setResending] = useState<PaymentRequest | null>(null);
   const paging = usePageState();
 
   useEffect(() => {
@@ -171,6 +183,7 @@ export function PaymentRequestsPage() {
   });
   const deleteMutation = useDeletePaymentRequestMutation();
   const submitMutation = useSubmitPaymentRequestMutation();
+  const resendMutation = useResendApprovalMutation();
   const projectsQuery = useAllProjectsQuery();
   const detailQuery = usePaymentRequestQuery(viewing !== null ? viewing.id : null);
 
@@ -248,6 +261,7 @@ export function PaymentRequestsPage() {
           onSubmit={setSubmitting}
           onDecide={setDeciding}
           onPay={setPaying}
+          onResend={setResending}
         />
       ),
     },
@@ -279,6 +293,24 @@ export function PaymentRequestsPage() {
       onError: (error) => {
         notifyError('Не удалось отправить заявку', error.message);
         setSubmitting(null);
+      },
+    });
+  };
+
+  const handleResend = () => {
+    if (!resending) return;
+    const target = resending;
+    resendMutation.mutate({ id: target.id }, {
+      onSuccess: (data) => {
+        notifySuccess(
+          'Ссылки-токены отправлены повторно',
+          `Получателей: ${data.resent}`,
+        );
+        setResending(null);
+      },
+      onError: (error) => {
+        notifyError('Не удалось отправить ссылки повторно', error.message);
+        setResending(null);
       },
     });
   };
@@ -414,6 +446,21 @@ export function PaymentRequestsPage() {
         loading={submitMutation.isPending}
         onConfirm={handleSubmit}
         onClose={() => setSubmitting(null)}
+      />
+
+      <ConfirmDialog
+        open={resending !== null}
+        title="Повторно отправить ссылки-токены?"
+        message={
+          <>
+            Прежние ссылки перестанут действовать, согласующим придут новые
+            уведомления (Заявка {resending?.number}).
+          </>
+        }
+        confirmLabel="Отправить"
+        loading={resendMutation.isPending}
+        onConfirm={handleResend}
+        onClose={() => setResending(null)}
       />
     </div>
   );

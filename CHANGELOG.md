@@ -6,6 +6,18 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Внешнее согласование заявок (Этап N3)** — одноразовые ссылки-токены
+  (`approval_tokens`, TTL 24 часа) для решения заявки вне системы:
+  публичная HTML-страница `GET /approval/{token}` и JSON
+  `POST /approval/{token}/approve|reject` (404/409/410/403), входящие
+  webhook'и `POST /webhooks/telegram` (`finik;approve|<token>`) и
+  `POST /webhooks/max` («Согласовать <token>») с проверкой секретов
+  `TELEGRAM_WEBHOOK_SECRET`/`MAX_BOT_TOKEN`. Токены выдаются при `submit`
+  и через новый `POST /payment-requests/{id}/resend-approval` — прежние
+  отзываются, согласующим уходят новые `in_app` + `email`-уведомления
+  события `payment_request.pending`. Решение пишется в аудит с
+  IP/User-Agent (`decidedVia = email|telegram|max|web`), в карточке
+  заявки согласующему показывается его ссылка-токен.
 - **Заявки на оплату (Этап N2)** — модуль `src/Module/PaymentRequest/`:
   заявки `PaymentRequest` (таблица `payment_requests`; стадии
   `draft|pending|approved|paid|rejected|cancelled`, сумма, валюта, `dueDate`,

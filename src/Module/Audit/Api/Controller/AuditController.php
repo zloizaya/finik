@@ -74,7 +74,7 @@ final readonly class AuditController
 
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
-            'action' => [new In(['create', 'update', 'delete', 'restore'], skipOnEmpty: true)],
+            'action' => [new In(['create', 'update', 'delete', 'restore', 'approve', 'reject'], skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
         ]);

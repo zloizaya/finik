@@ -167,6 +167,18 @@ export function useRejectPaymentRequestMutation() {
   });
 }
 
+/** POST /payment-requests/{id}/resend-approval (перевыпуск ссылок-токенов). */
+export function useResendApprovalMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id }: { id: number }) =>
+      apiRequest<{ resent: number }>(`/payment-requests/${id}/resend-approval`, {
+        method: 'POST',
+      }),
+    onSuccess: (_data, vars) => invalidatePaymentTasks(queryClient, vars.id),
+  });
+}
+
 /** POST /payment-requests/{id}/pay */
 export function usePayPaymentRequestMutation() {
   const queryClient = useQueryClient();

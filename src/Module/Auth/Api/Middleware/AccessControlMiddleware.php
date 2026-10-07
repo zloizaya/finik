@@ -50,6 +50,13 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'auth/token/create',
         'swagger/index',
         'swagger/json',
+        // Внешнее согласование (этап N3): токен в URL удостоверяет заявку и
+        // согласующего; webhook-секреты проверяются самим контроллером.
+        'external-approval/view',
+        'external-approval/approve',
+        'external-approval/reject',
+        'webhook/telegram',
+        'webhook/max',
     ];
 
     /**

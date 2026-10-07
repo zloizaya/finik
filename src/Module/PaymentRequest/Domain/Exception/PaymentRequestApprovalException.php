@@ -28,6 +28,13 @@ use Yiisoft\ErrorHandler\Exception\UserException;
 #[UserException]
 final class PaymentRequestApprovalException extends RuntimeException
 {
+    /**
+     * Флаг «обращение не от согласующего текущего шага». Для внутреннего
+     * API все ошибки согласования это 409; для внешних эндпоинтов (токены,
+     * webhook) случай «чужой approver» должен давать 403.
+     */
+    private bool $isForbidden = false;
+
     public static function notPending(): self
     {
         return new self('Approval is only possible while the request is pending.');
@@ -35,7 +42,8 @@ final class PaymentRequestApprovalException extends RuntimeException
 
     public static function forbiddenForApprover(): self
     {
-        return new self('You are not an approver for this payment request.');
+        return (new self('You are not an approver for this payment request.'))
+            ->markForbidden();
     }
 
     public static function alreadyDecided(): self
@@ -49,5 +57,17 @@ final class PaymentRequestApprovalException extends RuntimeException
             'Approval order violated: step %d must be decided first.',
             $pendingOrder,
         ));
+    }
+
+    public function isForbiddenApprover(): bool
+    {
+        return $this->isForbidden;
+    }
+
+    private function markForbidden(): self
+    {
+        $this->isForbidden = true;
+
+        return $this;
     }
 }

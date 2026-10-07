@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-export type AuditAction = 'create' | 'update' | 'delete' | 'restore';
+export type AuditAction = 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
 
 /** Diff of a single field: `{field: {old, new}}` from GET /audit. */
 export interface AuditChange {
@@ -31,7 +31,7 @@ export interface AuditLog {
   entityId: string;
   action: AuditAction;
   userId: string | null;
-  changes: Record<string, AuditChange>;
+  changes: Record<string, unknown>;
   /** 'Y-m-d H:i:s' (как отдаёт бэкенд). */
   createdAt: string;
 }
@@ -50,6 +50,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   update: 'Изменение',
   delete: 'Удаление',
   restore: 'Восстановление',
+  approve: 'Согласование',
+  reject: 'Отклонение',
 };
 
 export const AUDIT_ACTION_THEMES: Record<AuditAction, 'normal' | 'info' | 'warning' | 'danger' | 'success' | 'utility'> = {
@@ -57,6 +59,8 @@ export const AUDIT_ACTION_THEMES: Record<AuditAction, 'normal' | 'info' | 'warni
   update: 'info',
   delete: 'danger',
   restore: 'warning',
+  approve: 'success',
+  reject: 'danger',
 };
 
 export function auditLogFromApi(raw: {
@@ -65,7 +69,7 @@ export function auditLogFromApi(raw: {
   entityId: string;
   action: AuditAction;
   userId: string | null;
-  changes: Record<string, AuditChange>;
+  changes: Record<string, unknown>;
   createdAt: string;
 }): AuditLog {
   return {

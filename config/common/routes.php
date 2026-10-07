@@ -61,7 +61,9 @@ use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Project\Api\Controller\ProjectController;
 use App\Module\PaymentRequest\Api\Controller\ApprovalRouteController;
+use App\Module\PaymentRequest\Api\Controller\ExternalApprovalController;
 use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
+use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
@@ -868,6 +870,9 @@ return [
     Route::post('/payment-requests/{id}/submit')
         ->action([PaymentRequestController::class, 'submit'])
         ->name('payment-request/submit'),
+    Route::post('/payment-requests/{id}/resend-approval')
+        ->action([PaymentRequestController::class, 'resendApproval'])
+        ->name('payment-request/resend-approval'),
     Route::post('/payment-requests/{id}/approve')
         ->action([PaymentRequestController::class, 'approve'])
         ->name('payment-request/approve'),
@@ -880,6 +885,22 @@ return [
     Route::get('/payment-requests/{id}/traffic-light')
         ->action([PaymentRequestController::class, 'trafficLight'])
         ->name('payment-request/traffic-light'),
+
+    Route::get('/approval/{token}')
+        ->action([ExternalApprovalController::class, 'view'])
+        ->name('external-approval/view'),
+    Route::post('/approval/{token}/approve')
+        ->action([ExternalApprovalController::class, 'approve'])
+        ->name('external-approval/approve'),
+    Route::post('/approval/{token}/reject')
+        ->action([ExternalApprovalController::class, 'reject'])
+        ->name('external-approval/reject'),
+    Route::post('/webhooks/telegram')
+        ->action([WebhookController::class, 'telegram'])
+        ->name('webhook/telegram'),
+    Route::post('/webhooks/max')
+        ->action([WebhookController::class, 'max'])
+        ->name('webhook/max'),
 
     Route::get('/approval-routes')
         ->action([ApprovalRouteController::class, 'index'])

@@ -33,14 +33,22 @@ export function formatChangeValue(value: unknown): string {
   return String(value);
 }
 
-export function formatChangePair(change: AuditChange): string {
+/** Дифф `{old, new}` либо плоское значение (записи approve/reject пишут скаляры). */
+export function isDiff(change: unknown): change is AuditChange {
+  return typeof change === 'object' && change !== null && ('old' in change || 'new' in change);
+}
+
+export function formatChangePair(change: unknown): string {
+  if (!isDiff(change)) {
+    return formatChangeValue(change);
+  }
   const from = formatChangeValue(change.old);
   const to = formatChangeValue(change.new);
   return `${from} → ${to}`;
 }
 
 /** Диффовое поле: `{old, new}` — старый/новый текст одной строкой. */
-export function formatChangeField(field: string, change: AuditChange): string {
+export function formatChangeField(field: string, change: unknown): string {
   return `${field}: ${formatChangePair(change)}`;
 }
 
@@ -54,7 +62,7 @@ export function summarizeChanges(log: AuditLog): string {
 }
 
 /** Полный список диффов: старый → новый по каждому полю. */
-export function ChangesList({ changes }: { changes: Record<string, AuditChange> }) {
+export function ChangesList({ changes }: { changes: Record<string, unknown> }) {
   const entries = Object.entries(changes);
   if (entries.length === 0) {
     return <span className={styles.noChanges}>Изменений нет</span>;
@@ -66,9 +74,15 @@ export function ChangesList({ changes }: { changes: Record<string, AuditChange> 
         <div key={field} className={styles.changeRow}>
           <span className={styles.changeField}>{field}</span>
           <span className={styles.changeValue}>
-            <span className={styles.emptyOld}>{formatChangeValue(change.old)}</span>
-            <span className={styles.changeArrow}>  →  </span>
-            {formatChangeValue(change.new)}
+            {isDiff(change) ? (
+              <>
+                <span className={styles.emptyOld}>{formatChangeValue(change.old)}</span>
+                <span className={styles.changeArrow}>  →  </span>
+                {formatChangeValue(change.new)}
+              </>
+            ) : (
+              formatChangeValue(change)
+            )}
           </span>
         </div>
       ))}

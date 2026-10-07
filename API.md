@@ -4213,6 +4213,7 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 | `POST` | `/payment-requests/{id}/reject` | Отклонить заявку (`{comment?}`) |
 | `POST` | `/payment-requests/{id}/pay` | Оплатить: `{mode: immediate\|schedule, walletId?, paidAt?}` |
 | `GET` | `/payment-requests/{id}/traffic-light` | Актуальный светофор заявки |
+| `POST` | `/payment-requests/{id}/resend-approval` | Перевыпустить ссылки-токены внешнего согласования: прежние отозвать, согласующим отправить новые уведомления. Только `pending` |
 
 Тело создания (`POST /payment-requests`):
 `{amount, currency (RUB|USD|EUR), dueDate (Y-m-d), projectId?, budgetId?,
@@ -4237,20 +4238,25 @@ counterpartyId?, walletId?, categoryId?, description?}`; `amount` — копей
 [
   {
     "id": 1,
-    "stepOrder": 1,
+    "approverId": "5",
+    "approverName": "Борисов Борис Борисович",
+    "approverEmail": "manager@finik.local",
+    "order": 1,
     "mode": "all",
-    "title": "Все из роли accountant",
-    "approverId": null,
-    "approverName": null,
     "status": "pending",
     "comment": null,
-    "decidedAt": null
+    "decidedVia": "web",
+    "decidedAt": null,
+    "approvalUrl": "http://localhost:8080/approval/3f2a…"
   }
 ]
 ```
 
 Шаги создаются из активного маршрута при `submit`; у шага, согласованного
 `mode: all`, все согласующие фигурируют отдельными записями `approvals`.
+`approvalUrl` — одноразовая ссылка-токен внешнего согласования: заполняется
+только для **своего** нерешённого шага (запрос аутентифицирован токеном
+согласующего), остальным пользователям — `null`.
 
 ### Маршруты согласования (`ApprovalRoute`)
 
@@ -4290,6 +4296,56 @@ updatedAt}` — `condition`/`steps` отдаются в транспортом �
 Коды: 201 (create), 200, 404 (`Approval route not found.`), 422 (невалидный
 шаг/условие, `Nothing to update: no fields provided.`).
 
+### Внешнее согласование (этап N3): ссылки-токены и webhook'и
+
+Согласующий может решить заявку вне системы — по одноразовой ссылке-токену
+из письма (email) или уведомления мессенджера.
+
+**Выдача токенов** (`approval_tokens`, `token = bin2hex(random_bytes(32))`,
+TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-approval`
+каждому согласующему текущего шага. Повторный выпуск сжигает прежние
+активные токены согласующего; `resend-approval` отзывает **все** токены
+заявки и рассылает новые. Один согласующий на нескольких шагах получает
+один комплект уведомлений (токен последнего шага остаётся активным).
+
+**Уведомление** — событие `payment_request.pending`: `in_app` в личный
+кабинет + `email` на адрес пользователя (доставку письма выполняет
+`notification:process`). Тема/тело — `NotificationMessageFactory`
+(«Заявка {number} ожидает вашего решения» + ссылка, срок действия 24 часа).
+
+**Публичные маршруты** (в `PUBLIC_ROUTES` AccessControlMiddleware —
+аутентификация не нужна, токен сам удостоверяет заявку и согласующего):
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/approval/{token}` | HTML-страница заявки с кнопками «Одобрить»/«Отклонить» (Yiisoft\View, `resources/templates/approval/view.php`) |
+| `POST` | `/approval/{token}/approve` | Одобрить шаг (`{comment?}`, ≤ 2000 символов), ответ `{id, number, status}` |
+| `POST` | `/approval/{token}/reject` | Отклонить заявку (`{comment?}`) |
+| `POST` | `/webhooks/telegram` | Решение из Telegram: `callback_query.data` = `finik;approve\|<token>` / `finik;reject\|<token>` |
+| `POST` | `/webhooks/max` | Решение из MAX: текст `«Согласовать <token>»` / `«Отклонить <token>»` |
+
+Коды токен-эндпоинтов: 200, 404 (ссылка недействительна), 410 (истекла),
+409 (уже использована / шаг уже решён / заявка уже решена), 403 (токен
+принадлежит другому согласующему), 422 (валидация `comment`). Решение
+фиксируется с `decidedVia = email` (публичные JSON/HTML-эндпоинты),
+`telegram`/`max` (webhook'и), `web` (внутренний API/UI) и пишется в аудит
+с IP/User-Agent (`AuditAction::approve|reject`, в UI аудита — «Старое →
+Новое»).
+
+**Webhook'и**: секрет сверяется заголовком `X-Telegram-Bot-Api-Secret-Token`
+(env `TELEGRAM_WEBHOOK_SECRET`) и `X-Max-Bot-Secret` (env `MAX_BOT_TOKEN`);
+пустое значение в окружении отключает проверку, неверный секрет →
+`403 {ok:false, error:'invalid secret'}`. Ошибки самого решения наружу не
+выбрасываются — `200 {ok:false, error:…}` (иначе мессенджер зациклит
+повторы): `unsupported payload`, `invalid callback data`, `invalid text`.
+
+**Resend** `POST /payment-requests/{id}/resend-approval`: 200 `{resent: N}`
+(число согласующих, получивших новые ссылки), 404 (заявки нет), 409
+(заявка не в `pending` / шаг не назначен согласующим), 403 (нет права).
+
+**Окружение**: `APP_PUBLIC_BASE_URL` — базовый URL приложения для ссылок
+в письмах/мессенджерах (по умолчанию `http://localhost:8080`).
+
 ### RBAC
 
 | Право | admin | accountant | manager |
@@ -4297,6 +4353,7 @@ updatedAt}` — `condition`/`steps` отдаются в транспортом �
 | `payment-request/index\|view\|traffic-light\|traffic-light-preview` | ✓ | ✓ | ✓ |
 | `payment-request/create\|update\|delete\|submit` | ✓ | — | ✓ |
 | `payment-request/approve\|reject\|pay` | ✓ | ✓ | ✓ |
+| `payment-request/resend-approval` (перевыпуск ссылок) | ✓ | — | ✓ |
 | `approval-route/*` (маршруты) | ✓ | — | ✓ |
 
 Заявки автор создаёт, отправляет и правит сам; согласование и оплата —

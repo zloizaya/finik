@@ -29,12 +29,15 @@ use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\PaymentRequest\Api\Presenter\PaymentRequestApprovalPresenter;
 use App\Module\PaymentRequest\Api\Presenter\PaymentRequestPresenter;
+use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
+use App\Module\PaymentRequest\Domain\Enum\PaymentApprovalStatus;
 use App\Module\PaymentRequest\Domain\Enum\PaymentRequestStatus;
 use App\Module\PaymentRequest\Domain\Exception\PaymentRequestApprovalException;
 use App\Module\PaymentRequest\Domain\Exception\PaymentRequestInvalidTransitionException;
 use App\Module\PaymentRequest\Domain\Exception\PaymentRequestNotFoundException;
 use App\Module\PaymentRequest\Domain\Exception\PaymentRequestPaymentException;
 use App\Module\PaymentRequest\Domain\Repository\PaymentRequestApprovalRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalTokenServiceInterface;
 use App\Module\PaymentRequest\Domain\Service\PaymentRequestServiceInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
@@ -73,6 +76,8 @@ final readonly class PaymentRequestController
         private WalletRepositoryInterface $walletRepository,
         private CategoryRepositoryInterface $categoryRepository,
         private UserRepositoryInterface $userRepository,
+        private ApprovalTokenServiceInterface $tokens,
+        private ApprovalNotifier $notifier,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -240,7 +245,7 @@ final readonly class PaymentRequestController
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function view(#[RouteArgument] int $id): ResponseInterface
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $requestEntity = $this->requests->findById($id);
 
@@ -248,9 +253,28 @@ final readonly class PaymentRequestController
             return $this->responseFactory->notFound('Payment request not found.');
         }
 
+        /** @var list<array<string, mixed>> $approvals */
         $approvals = (new CollectionPresenter(
             new PaymentRequestApprovalPresenter($this->userRepository),
         ))->present($this->approvals->findByRequest($id));
+
+        // Ссылка-токен видна только самому согласующему (шаг pending):
+        // токен = право решения, чужие ссылки не отдаются.
+        $currentUserId = (string) ($request->getAttribute('userId') ?? '');
+        foreach ($approvals as $index => $approval) {
+            $approvals[$index]['approvalUrl'] = null;
+            if (
+                ($approval['status'] ?? null) !== PaymentApprovalStatus::PENDING->value
+                || ($approval['approverId'] ?? null) !== $currentUserId
+            ) {
+                continue;
+            }
+
+            $token = $this->tokens->findActive($id, (int) $approval['approverId']);
+            $approvals[$index]['approvalUrl'] = $token === null
+                ? null
+                : $this->notifier->approvalUrl($token->getToken());
+        }
 
         return $this->responseFactory->success(
             $this->presenter()->presentDetail($requestEntity, $approvals),
@@ -381,6 +405,35 @@ final readonly class PaymentRequestController
         }
 
         return $this->responseFactory->success($requestEntity, $this->presenter());
+    }
+
+    #[OA\Post(
+        path: '/payment-requests/{id}/resend-approval',
+        summary: 'Повторно отправить ссылки-токены внешнего согласования',
+        description: 'Только для pending-заявки: прежние токены аннулируются, согласующим текущего этапа заново создаются in-app/email-уведомления со свежими ссылками.',
+        tags: ['PaymentRequest'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID заявки'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Ссылки отправлены', content: new OA\JsonContent(properties: [new OA\Property(property: 'resent', type: 'integer', description: 'Число согласующих, получивших ссылки')], type: 'object')),
+            new OA\Response(response: 404, description: 'Заявка не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Заявка не в статусе pending или шаг не назначен', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function resendApproval(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $resent = $this->requests->resendExternalApprovals($id);
+        } catch (PaymentRequestNotFoundException) {
+            return $this->responseFactory->notFound('Payment request not found.');
+        } catch (PaymentRequestInvalidTransitionException | PaymentRequestApprovalException $exception) {
+            return $this->conflict($exception->getMessage());
+        }
+
+        return $this->responseFactory->success(['resent' => $resent]);
     }
 
     #[OA\Post(

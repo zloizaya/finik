@@ -36,7 +36,10 @@ endif
 export COMPOSE_PROJECT_NAME=${STACK_NAME}
 DOCKER_COMPOSE_DEV := docker compose -f docker-compose.yaml
 DOCKER_COMPOSE_TEST := docker compose -f docker-compose.yaml
-TEST_ENV := -e APP_ENV=test -e APP_DEBUG=false -e APP_C3=true
+# Секреты webhook-ов задаются здесь же: .env в git не попадает, поэтому на
+# чистом клоне (или при пустых значениях) проверка секрета отключилась бы и
+# тесты «неверный секрет → 403» падали. -e имеет приоритет над env_file.
+TEST_ENV := -e APP_ENV=test -e APP_DEBUG=false -e APP_C3=true -e TELEGRAM_WEBHOOK_SECRET=finik-telegram-secret -e MAX_BOT_TOKEN=finik-max-secret
 # Тесты гоняются на отдельной БД: общая с dev-БД база копит остатки прошлых
 # прогонов (сироты от упавших сценариев) и ломает агрегаты отчётов.
 TEST_DB ?= finance_test

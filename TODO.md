@@ -79,23 +79,24 @@
 ## Этап N3 — Внешнее согласование (email / Telegram / MAX / webhook)
 
 ### Бэкенд
-- [ ] Таблица `approval_tokens`: token unique (`bin2hex(random_bytes(32))`), request_id FK, approverId FK, expiresAt (24 ч), usedAt; миграция.
-- [ ] Шаблон уведомления `payment_request.pending` со ссылкой-токеном (расширить `NotificationMessageFactory`/правила, `NotificationEvent` — новое событие `payment_request.pending` или переиспользовать контекст).
-- [ ] HTML-страница одобрения: `GET /approval/{token}` — публичный маршрут, рендер через `Yiisoft\View`, шаблон `resources/templates/approval/` (детали заявки + светофор).
-- [ ] `POST /approval/{token}/approve`, `/reject` — публичные, проверка токена: срок (410), использование (409), соответствие approver (403); `decidedVia = email|web`.
-- [ ] Входящие webhook'и: `POST /webhooks/telegram` (проверка `X-Telegram-Bot-Api-Secret-Token`), `POST /webhooks/max` — парсят callback «Согласовать»/«Отклонить», вызывают `PaymentRequestService::approve/reject` от имени approver, `decidedVia = telegram|max`; публичные (`PUBLIC_ROUTES`) но с проверкой секрета (неверный секрет → 403).
-- [ ] Выдача токенов при переводе заявки в `pending` (на каждого approver текущего шага), повторная отправка/генерация.
-- [ ] Аудит: IP/User-Agent решения в AuditAction (расширить пейлоад, если нужно).
-- [ ] RBAC: новые маршруты в `PUBLIC_ROUTES` AccessControlMiddleware; `admin:sync` (webhook-роуты — публичные, права не нужны, но синк сделать).
+- [x] Таблица `approval_tokens`: token unique (`bin2hex(random_bytes(32))`), request_id FK, approverId FK, expiresAt (24 ч), usedAt; миграция.
+- [x] Шаблон уведомления `payment_request.pending` со ссылкой-токеном (`NotificationEvent::PAYMENT_REQUEST_PENDING` + `NotificationMessageFactory::paymentRequestPending`; `ApprovalNotifier` шлёт `in_app` + `email`).
+- [x] HTML-страница одобрения: `GET /approval/{token}` — публичный маршрут, рендер через `Yiisoft\View`, шаблон `resources/templates/approval/` (детали заявки; светофор на странице не показывается).
+- [x] `POST /approval/{token}/approve`, `/reject` — публичные, проверка токена: срок (410), использование (409), соответствие approver (403); `decidedVia = email` (публичные), `web` (внутренний API).
+- [x] Входящие webhook'и: `POST /webhooks/telegram` (проверка `X-Telegram-Bot-Api-Secret-Token`), `POST /webhooks/max` (`X-Max-Bot-Secret`) — парсят `finik;approve|<token>` / «Согласовать <token>», вызывают решение от имени approver, `decidedVia = telegram|max`; публичные (`PUBLIC_ROUTES`), неверный секрет → 403, ошибки решения → `200 {ok:false}` (без ретраев мессенджера).
+- [x] Выдача токенов при переводе заявки в `pending` (на каждого approver текущего шага, повторный выпуск сжигает прежние), повторная отправка — `POST /payment-requests/{id}/resend-approval` (purge всех токенов заявки + новые уведомления, ответ `{resent: N}`).
+- [x] Аудит: IP/User-Agent решения в `AuditAction::approve|reject` (фронт аудита рендерит «Старое → Новое»).
+- [x] RBAC: новые маршруты в `PUBLIC_ROUTES` AccessControlMiddleware; `admin:sync` выполнен (`payment-request/resend-approval` — admin+manager, accountant 403).
 
 ### Фронт
-- [ ] В карточке заявки (N2): кнопки «Отправить на согласование внешне»/история токенов — минимум: отображение ссылки-токена для email.
-- [ ] Email-шаблон письма (текст со ссылкой).
+- [x] В карточке заявки (N2): отображение ссылки-токена (`approvalUrl` — только для своего нерешённого шага) с кнопкой «Копировать».
+- [x] Повторная отправка ссылок: пункт «Повторно отправить ссылки» в меню строки заявки (status `pending`) через ConfirmDialog.
+- [x] Email-шаблон письма (текст со ссылкой) — тело уведомления `payment_request.pending` из `NotificationMessageFactory`.
 
 ### Тесты и качество
-- [ ] `tests/Api/ExternalApprovalCest.php`: валидный токен → approve, истёкший → 410, использованный → 409, чужой approver → 403, Telegram webhook верный/неверный секрет, MAX webhook.
-- [ ] Psalm/PHPStan; фронт typecheck/lint.
-- [ ] Документация: API.md (публичные эндпоинты), README, CHANGELOG, Postman (папка External Approval).
+- [x] `tests/Api/ExternalApprovalCest.php`: валидный токен → approve/reject, использованный → 409, Telegram webhook верный/неверный секрет, MAX webhook, resend (свой шаг/чужой токен/статус/403); статусы 410 (истёкший) и 403 (не тот approver) закрыты unit `tests/Unit/PaymentRequest/ExternalApprovalControllerTest.php`.
+- [x] Psalm/PHPStan чисто; фронт typecheck 0 / lint 0 errors; полный Api-сьют OK (689 tests, 4421 assertions), Unit OK (202 tests, 761 assertions).
+- [x] Документация: API.md §32 (подраздел «Внешнее согласование»), README, CHANGELOG, Postman (папка External Approval, 7 запросов).
 
 ---
 

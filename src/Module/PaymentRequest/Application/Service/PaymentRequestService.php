@@ -67,6 +67,7 @@ final readonly class PaymentRequestService implements PaymentRequestServiceInter
         private ScheduledPaymentServiceInterface $scheduledPayments,
         private SettingsServiceInterface $settings,
         private ManagerInterface $rbac,
+        private ApprovalNotifier $approvalNotifier,
     ) {
     }
 
@@ -190,15 +191,24 @@ final readonly class PaymentRequestService implements PaymentRequestServiceInter
 
         $rows = $this->buildApprovalRows($request);
 
+        // Переподача: старые токены внешнего согласования больше не действуют.
+        if ($rows !== []) {
+            $this->approvalNotifier->purge((int) $request->getId());
+        }
+
         $this->approvals->deleteByRequest((int) $request->getId());
+        /** @var list<PaymentRequestApproval> $approvals */
+        $approvals = [];
         foreach ($rows as $row) {
-            $this->approvals->save(new PaymentRequestApproval(
+            $approval = new PaymentRequestApproval(
                 requestId: (int) $request->getId(),
                 approverId: $row['approverId'],
                 order: $row['order'],
                 mode: $row['mode'],
                 decidedVia: DecidedVia::WEB,
-            ));
+            );
+            $this->approvals->save($approval);
+            $approvals[] = $approval;
         }
 
         $request->submit();
@@ -208,23 +218,66 @@ final readonly class PaymentRequestService implements PaymentRequestServiceInter
             // Нет подходящего маршрута — авто-согласование.
             $request->markApproved(new DateTimeImmutable());
             $this->requests->save($request);
+        } else {
+            $this->approvalNotifier->notify($request, $approvals, new DateTimeImmutable());
         }
 
         return $request;
     }
 
-    public function approve(int $id, int $approverId, string $comment = ''): PaymentRequest
+    public function resendExternalApprovals(int $id): int
     {
-        return $this->decide($id, $approverId, $comment, approve: true);
+        $request = $this->mustFind($id);
+
+        if ($request->getStatus() !== PaymentRequestStatus::PENDING) {
+            throw PaymentRequestInvalidTransitionException::fromState(
+                $request->getStatus()->value,
+                'resent',
+            );
+        }
+
+        $rows = $this->approvals->findByRequest($id);
+        if ($rows === []) {
+            throw new PaymentRequestApprovalException('Approval step is not assigned to anyone.');
+        }
+
+        // Старые ссылки перестают действовать, согласующие получают новые.
+        $this->approvalNotifier->purge((int) $request->getId());
+        $this->approvalNotifier->notify($request, $rows, new DateTimeImmutable());
+
+        $approvers = [];
+        foreach ($rows as $row) {
+            $approvers[$row->getApproverId()] = true;
+        }
+
+        return count($approvers);
     }
 
-    public function reject(int $id, int $approverId, string $comment = ''): PaymentRequest
-    {
-        return $this->decide($id, $approverId, $comment, approve: false);
+    public function approve(
+        int $id,
+        int $approverId,
+        string $comment = '',
+        DecidedVia $via = DecidedVia::WEB,
+    ): PaymentRequest {
+        return $this->decide($id, $approverId, $comment, approve: true, via: $via);
     }
 
-    private function decide(int $id, int $approverId, string $comment, bool $approve): PaymentRequest
-    {
+    public function reject(
+        int $id,
+        int $approverId,
+        string $comment = '',
+        DecidedVia $via = DecidedVia::WEB,
+    ): PaymentRequest {
+        return $this->decide($id, $approverId, $comment, approve: false, via: $via);
+    }
+
+    private function decide(
+        int $id,
+        int $approverId,
+        string $comment,
+        bool $approve,
+        DecidedVia $via = DecidedVia::WEB,
+    ): PaymentRequest {
         $request = $this->mustFind($id);
 
         if ($request->getStatus() !== PaymentRequestStatus::PENDING) {
@@ -262,9 +315,9 @@ final readonly class PaymentRequestService implements PaymentRequestServiceInter
 
         $now = new DateTimeImmutable();
         if ($approve) {
-            $myRow->approve($comment, DecidedVia::WEB, $now);
+            $myRow->approve($comment, $via, $now);
         } else {
-            $myRow->reject($comment, DecidedVia::WEB, $now);
+            $myRow->reject($comment, $via, $now);
         }
         $this->approvals->save($myRow);
 

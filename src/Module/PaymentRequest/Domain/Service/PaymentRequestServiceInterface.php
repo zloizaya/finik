@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\PaymentRequest\Domain\Service;
 
 use App\Module\PaymentRequest\Domain\Entity\PaymentRequest;
+use App\Module\PaymentRequest\Domain\Enum\DecidedVia;
 use App\Module\PaymentRequest\Domain\ValueObject\BudgetTrafficLight;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -75,9 +76,35 @@ interface PaymentRequestServiceInterface
      */
     public function submit(int $id): PaymentRequest;
 
-    public function approve(int $id, int $approverId, string $comment = ''): PaymentRequest;
+    /**
+     * Повторная отправка ссылок-токенов внешнего согласования (pending-заявка):
+     * старые токены аннулируются, согласующим заново создаются уведомления.
+     *
+     * @return int число согласующих, которым отправлены ссылки
+     *
+     * @throws \App\Module\PaymentRequest\Domain\Exception\PaymentRequestNotFoundException 404
+     * @throws \App\Module\PaymentRequest\Domain\Exception\PaymentRequestInvalidTransitionException 409
+     * @throws \App\Module\PaymentRequest\Domain\Exception\PaymentRequestApprovalException 409
+     */
+    public function resendExternalApprovals(int $id): int;
 
-    public function reject(int $id, int $approverId, string $comment = ''): PaymentRequest;
+    /**
+     * Согласование шага текущим пользователем (web) либо внешним решением
+     * (email/telegram/max) — канал фиксируется в строке согласования.
+     */
+    public function approve(
+        int $id,
+        int $approverId,
+        string $comment = '',
+        DecidedVia $via = DecidedVia::WEB,
+    ): PaymentRequest;
+
+    public function reject(
+        int $id,
+        int $approverId,
+        string $comment = '',
+        DecidedVia $via = DecidedVia::WEB,
+    ): PaymentRequest;
 
     /**
      * Оплата согласованной заявки.

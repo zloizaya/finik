@@ -132,6 +132,11 @@ export interface PaymentRequestApproval {
   comment: string | null;
   decidedVia: string;
   decidedAt: string | null;
+  /**
+   * Публичная ссылка-токен для согласования: видна только самому
+   * согласующему (шаг pending), чужим пользователям — null.
+   */
+  approvalUrl?: string | null;
 }
 
 /** Детальная карточка: базовые поля + шаги согласования. */
