@@ -55,6 +55,7 @@ import {
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import {
   useDeletePaymentRequestMutation,
@@ -312,7 +313,10 @@ export function PaymentRequestsPage() {
         <Table
           columns={columns}
           data={visible}
-          onRowClick={(request) => setViewing(request)}
+          onRowClick={(request, _index, event) => {
+            // Клик по «…» всплывает до строки — иначе меню открывает карточку.
+            if (!isInteractiveRowClick(event)) setViewing(request);
+          }}
           getRowId={(request) => String(request.id)}
           width="max"
           qa="payment-requests-table"

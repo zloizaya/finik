@@ -2,7 +2,7 @@
 
 ## Файлы
 
-- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (33 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**, **Projects**)
+- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (34 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**, **Projects**, **Payment Requests**)
 - `Finance-API-Local.postman_environment.json` — окружение для локальной разработки
 
 ## Установка
@@ -26,7 +26,8 @@ Email/пароль по умолчанию: `admin@finik.local` / `secret123` (�
 
 Запросы, помеченные `{{walletId}}`, `{{categoryId}}`, `{{transactionId}}`, `{{budgetId}}`,
 `{{counterpartyId}}`, `{{contractId}}`, `{{invoiceId}}`, `{{scheduledPaymentId}}`,
-`{{recurringRuleId}}`, `{{userId}}`, `{{projectId}}` используют id, сохранённые
+`{{recurringRuleId}}`, `{{userId}}`, `{{projectId}}`, `{{paymentRequestId}}`,
+`{{approvalRouteId}}` используют id, сохранённые
 в переменные коллекции тест-скриптами запросов Create. Выполняйте эндпоинты в
 порядке внутри папки (List → Create → View/Update → …), иначе `{{…}}` уйдёт в
 запрос как есть.
@@ -86,6 +87,21 @@ middleName?, phone?, role?}`; id сохраняется в `userId`), `View user
 Управление учётными записями доступно только роли **admin**; самоудаление — `409`,
 повторный email — `409`. Идентификатор пользователя в API — **строка**. Подробности —
 `API.md` (раздел Users) и OpenAPI `/swagger`.
+
+### Заявки на оплату (Payment Requests)
+
+Папка **Payment Requests**: `Create payment request` (тело
+`{amount, currency, dueDate, projectId?, budgetId?, ...}`; id сохраняется в
+`paymentRequestId`), `List / Get / Update (draft) / Delete`, `Submit`
+(`draft → pending`), `Approve` / `Reject` (тело `{comment}`), `Pay`
+(`mode: immediate` — расходная операция, `mode: schedule` — плановый платёж),
+`Payment request traffic light` и `Traffic light preview`
+(`?amount=&budgetId=&dueDate=` — живое превью для формы создания).
+Маршруты согласования: `Create approval route` (условие по сумме/проекту/
+категории + шаги `{order, mode: all|any, role|userId}`; id сохраняется в
+`approvalRouteId`), `List / Get / Update (isActive toggle) / Delete`.
+Светофор учитывает **committed** — согласованные, но не оплаченные заявки
+(запас > 30 % — green, <= 30 % — yellow, превышен — red). Подробности — API.md §32.
 
 ### Swagger
 

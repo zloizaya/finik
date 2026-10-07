@@ -51,28 +51,28 @@
 ## Этап N2 — Заявки на оплату с бюджетным светофором
 
 ### Бэкенд
-- [ ] Модуль `src/Module/PaymentRequest/`: сущности `PaymentRequest` (number unique, status `draft|pending|approved|rejected|paid|cancelled`, amount, currency, projectId/budgetId/counterpartyId/walletId/categoryId FK SET NULL, dueDate, description, createdBy FK users, decidedAt, paidAt, scheduledPaymentId FK SET NULL), `PaymentRequestApproval` (request_id FK CASCADE, approverId, order, status, comment, decidedAt, decidedVia `web|email|telegram|max`, unique(request_id, approverId)), `ApprovalRoute` (name, condition jsonb, steps jsonb `{order, role|userId, mode: all|any}`, isActive).
-- [ ] Миграции (FK/unique/индексы руками).
-- [ ] Репозитории + `ApprovalRouteRepositoryInterface`.
-- [ ] VO `BudgetTrafficLight`: `level green|yellow|red`, `budgetAmount, spent, committed, available, requestedAmount, availableAfter`; порог из `SettingKey::budget.warning_threshold` = 30 (+ `SettingsService`).
-- [ ] `PaymentRequestServiceInterface`: CRUD, `submit`/`approve`/`reject` (порядок шагов: нельзя решить шаг 2, пока шаг 1 pending; повторное решение → 409; approverId из Bearer), `pay` (создаёт ScheduledPayment или Transaction, заполняет scheduledPaymentId), `getTrafficLight(id)` — остаток бюджета на dueDate **с учётом committed** (согласованные неоплаченные заявки).
-- [ ] `ApprovalRouteResolver` (unit-тестируемый): подбор маршрута по condition, построение шагов.
-- [ ] API: `GET/POST /payment-requests`, `GET/PATCH/DELETE /payment-requests/{id}`, `POST .../submit|approve|reject|pay`, `GET .../traffic-light`; CRUD `/approval-routes`; маршруты `payment-request/*`, `approval-route/*`; Swagger.
-- [ ] RBAC: `payment-request/*` — admin + manager, accountant — `index|view|approve|reject|pay`; `approval-route/*` — только admin; `admin:sync`.
-- [ ] Валидация тела (правила по `array_key_exists` в PATCH), светофор включать в ответ заявки.
-- [ ] Селект проекта/бюджета в форме (фронт), вкладка «Заявки» в карточке проекта (N1).
+- [x] Модуль `src/Module/PaymentRequest/`: сущности `PaymentRequest` (number unique, status `draft|pending|approved|rejected|paid|cancelled`, amount, currency, projectId/budgetId/counterpartyId/walletId/categoryId FK SET NULL, dueDate, description, createdBy FK users, decidedAt, paidAt, scheduledPaymentId FK SET NULL), `PaymentRequestApproval` (request_id FK CASCADE, approverId, order, status, comment, decidedAt, decidedVia `web|email|telegram|max`, unique(request_id, approverId)), `ApprovalRoute` (name, condition jsonb, steps jsonb `{order, role|userId, mode: all|any}`, isActive).
+- [x] Миграции (FK/unique/индексы руками).
+- [x] Репозитории + `ApprovalRouteRepositoryInterface`.
+- [x] VO `BudgetTrafficLight`: `level green|yellow|red`, `budgetAmount, spent, committed, available, requestedAmount, availableAfter`; порог из `SettingKey::budget.warning_threshold` = 30 (+ `SettingsService`).
+- [x] `PaymentRequestServiceInterface`: CRUD, `submit`/`approve`/`reject` (порядок шагов: нельзя решить шаг 2, пока шаг 1 pending; повторное решение → 409; approverId из Bearer), `pay` (создаёт ScheduledPayment или Transaction, заполняет scheduledPaymentId), `getTrafficLight(id)` — остаток бюджета на dueDate **с учётом committed** (согласованные неоплаченные заявки).
+- [x] `ApprovalRouteResolver` (unit-тестируемый): подбор маршрута по condition, построение шагов.
+- [x] API: `GET/POST /payment-requests`, `GET/PATCH/DELETE /payment-requests/{id}`, `POST .../submit|approve|reject|pay`, `GET .../traffic-light`; CRUD `/approval-routes`; маршруты `payment-request/*`, `approval-route/*`; Swagger.
+- [x] RBAC: `payment-request/*` — admin + manager, accountant — `index|view|approve|reject|pay`; `approval-route/*` — admin + manager (уточнено в TZ.md); `admin:sync`.
+- [x] Валидация тела (правила по `array_key_exists` в PATCH), светофор включать в ответ заявки.
+- [x] Селект проекта/бюджета в форме (фронт), вкладка «Заявки» в карточке проекта (N1).
 
 ### Фронт
-- [ ] `SectionKey`/RouteName `payment-requests`, проба `GET /payment-requests`, пункт в NAV (группа «Планирование»/«Документы»).
-- [ ] Страница: список со светофором (Label green/yellow/red), карточка с маршрутом согласования и историей решений.
-- [ ] Форма создания с селектором проекта/бюджета и **живым превью светофора** (`GET .../traffic-light` при изменении суммы/проекта/даты — `enabled` по заполненности).
-- [ ] Модалки + `form.reset`, `isInteractiveRowClick`, `Table width="max"`.
+- [x] `SectionKey`/RouteName `payment-requests`, проба `GET /payment-requests`, пункт в NAV (группа «Планирование»/«Документы»).
+- [x] Страница: список со светофором (Label green/yellow/red), карточка с маршрутом согласования и историей решений.
+- [x] Форма создания с селектором проекта/бюджета и **живым превью светофора** (`GET .../traffic-light` при изменении суммы/проекта/даты — `enabled` по заполненности).
+- [x] Модалки + `form.reset`, `isInteractiveRowClick`, `Table width="max"`.
 
 ### Тесты и качество
-- [ ] `tests/Api/PaymentRequestCest.php`: создание, submit → pending, approve по шагам, reject, 409 повтор/нарушение порядка, pay создаёт транзакцию, светофор green/yellow/red с committed, 403 для accountant на создание.
-- [ ] Unit: `BudgetTrafficLightTest`, `ApprovalRouteResolverTest`.
-- [ ] Psalm/PHPStan чисто; фронт typecheck/lint.
-- [ ] Документация: API.md, README, CHANGELOG, Postman (папка Payment Requests + `paymentRequestId`, `approvalRouteId`).
+- [x] `tests/Api/PaymentRequestCest.php`: создание, submit → pending, approve по шагам, reject, 409 повтор/нарушение порядка, pay создаёт транзакцию, светофор green/yellow/red с committed, 403 для accountant на создание.
+- [x] Unit: `BudgetTrafficLightTest`, `ApprovalRouteResolverTest`.
+- [x] Psalm/PHPStan чисто; фронт typecheck/lint.
+- [x] Документация: API.md, README, CHANGELOG, Postman (папка Payment Requests + `paymentRequestId`, `approvalRouteId`).
 
 ---
 
