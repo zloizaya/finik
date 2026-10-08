@@ -26,7 +26,7 @@ use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 
 /**
- * Этап E1: единый контракт постраничных списков.
+ * Единый контракт постраничных списков.
  *
  * Конверт: `data = {items: list, total: int, page: int, perPage: int, pages: int}`,
  * `page` — с 1, `perPage` — 1..200 (по умолчанию 50).

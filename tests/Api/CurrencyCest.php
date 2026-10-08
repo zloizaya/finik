@@ -31,7 +31,7 @@ use function exec;
 use function implode;
 
 /**
- * Тесты модуля валют (Этап F1): ручные курсы, кросс-курс, импорт ЦБ РФ.
+ * Тесты модуля валют: ручные курсы, кросс-курс, импорт ЦБ РФ.
  */
 final readonly class CurrencyCest
 {

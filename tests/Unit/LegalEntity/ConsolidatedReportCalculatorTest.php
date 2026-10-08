@@ -28,7 +28,7 @@ use Codeception\Test\Unit;
 use function array_merge;
 
 /**
- * Этап N4: чистая математика консолидированного отчёта — группировка по
+ * Чистая математика консолидированного отчёта — группировка по
  * налоговым режимам, итоги и слияние предупреждений о курсах.
  */
 final class ConsolidatedReportCalculatorTest extends Unit
