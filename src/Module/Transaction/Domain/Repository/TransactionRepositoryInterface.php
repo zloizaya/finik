@@ -175,7 +175,7 @@ interface TransactionRepositoryInterface
 
     /**
      * Знаковые итоги по всем/данному кошелькам на дату включительно.
-     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     * Опциональный projectId ограничивает операции проектом.
      *
      * @return array<int, int> walletId => total
      */
@@ -188,7 +188,7 @@ interface TransactionRepositoryInterface
 
     /**
      * Знаковые суммы по кошельку/валюте/дню на дату включительно.
-     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     * Опциональный projectId ограничивает операции проектом.
      *
      * @return list<\App\Module\Transaction\Domain\ValueObject\WalletDateTotals>
      */
@@ -200,7 +200,7 @@ interface TransactionRepositoryInterface
 
     /**
      * Расходы за период: единый SUM (без загрузки сущностей).
-     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     * Опциональный projectId ограничивает операции проектом.
      */
     public function sumExpensesTotal(
         ?int $categoryId,

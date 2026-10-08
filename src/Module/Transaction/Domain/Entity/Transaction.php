@@ -106,7 +106,7 @@ class Transaction
     private ?int $projectId = null;
 
     /**
-     * Справочный id юрлица (группа компаний, Этап N4).
+     * Справочный id юрлица (группа компаний).
      * Наследуется от кошелька при создании (операция «через кошелёк»).
      */
     #[Column(type: 'bigInteger', nullable: true)]

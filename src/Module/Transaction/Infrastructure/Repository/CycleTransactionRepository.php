@@ -478,7 +478,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     /**
      * Знаковые суммы по кошелькам на дату включительно: wallet_id => total.
-     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     * Опциональный projectId ограничивает операции проектом.
      *
      * @return array<int, int>
      */
@@ -525,7 +525,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
     /**
      * Знаковые суммы операций по кошельку/валюте/дню на дату включительно.
-     * Опциональный projectId ограничивает операции проектом (Этап N1).
+     * Опциональный projectId ограничивает операции проектом.
      *
      * @return list<WalletDateTotals>
      */
@@ -574,7 +574,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $result;
     }
 
-    /** Разница ответа по расходам: единое SUM по периоду/категории. Ограничение по проекту — Этап N1. */
+    /** Разница ответа по расходам: единое SUM по периоду/категории; ограничение по проекту учитывается в хвосте SQL. */
     public function sumExpensesTotal(
         ?int $categoryId,
         DateTimeImmutable $from,
@@ -623,7 +623,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     }
 
     /**
-     * SQL-хвост фильтра операций по юрлицам (Этап N4): ` AND t.legal_entity_id IN (:…)`.
+     * SQL-хвост фильтра операций по юрлицам: ` AND t.legal_entity_id IN (:…)`.
      *
      * @param non-empty-string $sql
      * @param array<string, mixed> $params
