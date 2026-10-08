@@ -46,7 +46,7 @@ const LIMIT_HINT = 'Введите сумму в рублях, например 
 /**
  * Local API-date parser: shared/lib/date.ts still calls dateTime(value, format)
  * positionally, which @gravity-ui/date-utils 2.7 ignores (parses as "now") —
- * see worklog Task 4-e. Object-signature call until the shared helper is fixed.
+ * use object-signature call until the shared helper is fixed.
  */
 function fromApiDate(value: string): DateTime | null {
   const parsed = dateTime({ input: value, format: API_DATE_FORMAT });

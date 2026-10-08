@@ -85,7 +85,7 @@ const TYPE_LABEL_THEMES: Record<TransactionType, 'success' | 'danger' | 'info'> 
  * Локальное форматирование Y-m-d -> dd.MM.yyyy.
  * shared formatDateRu сейчас вызывает dateTime(value, format) позиционными аргументами,
  * из-за чего парсится «сейчас» — поэтому здесь корректный объектный вызов
- * dateTime({input, format}) (см. worklog, задача 4-e).
+ * dateTime({input, format}).
  */
 /**
  * Грант секции: `undefined` — ещё идут пробы RBAC, `false` — доступа нет.

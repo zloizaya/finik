@@ -20,7 +20,7 @@ import { Text } from '@gravity-ui/uikit';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 
 /**
- * Название юрлица по id (Этап N4). Используется колонкой «Юрлицо» в таблицах
+ * Название юрлица по id (группа компаний). Используется колонкой «Юрлицо» в таблицах
  * кошельков/контрагентов/договоров/счетов. При отсутствии привязки — «—».
  */
 export function LegalEntityName({ legalEntityId }: { legalEntityId: number | null }) {
