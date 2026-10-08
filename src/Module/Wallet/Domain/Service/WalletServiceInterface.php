@@ -32,7 +32,7 @@ interface WalletServiceInterface
     public function create(string $name, string $currency, bool $isActive = true, ?int $legalEntityId = null): Wallet;
 
     /**
-     * Смена юрлица кошелька (группа компаний, Этап N4).
+     * Смена юрлица кошелька (группа компаний).
      *
      * @throws \App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException
      */
@@ -48,7 +48,7 @@ interface WalletServiceInterface
     /**
      * @param PaginationParams $params
      * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (null — без ограничений, Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (null — без ограничений)
      * @return PaginatedResult<Wallet>
      */
     public function findPage(

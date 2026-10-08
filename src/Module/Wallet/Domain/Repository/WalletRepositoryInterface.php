@@ -42,7 +42,7 @@ interface WalletRepositoryInterface
      * @param PaginationParams $params
      * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (null — без ограничений, Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (null — без ограничений)
      * @return PaginatedResult<Wallet>
      */
     public function findPage(

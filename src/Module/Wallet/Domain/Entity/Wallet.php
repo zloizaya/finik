@@ -46,7 +46,7 @@ class Wallet
     #[Column(type: 'boolean')]
     private bool $isActive = true;
 
-    /** Справочный id юрлица (группа компаний, Этап N4). */
+    /** Справочный id юрлица (группа компаний). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 

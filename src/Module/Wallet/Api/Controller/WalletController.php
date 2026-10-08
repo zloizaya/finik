@@ -135,7 +135,7 @@ final readonly class WalletController
                     new OA\Property(property: 'name', type: 'string', maxLength: 255, description: 'Название кошелька'),
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3, example: 'RUB', description: 'Валюта (ISO-4217)'),
                     new OA\Property(property: 'isActive', type: 'boolean', default: true),
-                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (группа компаний, Этап N4)'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (группа компаний)'),
                 ],
                 type: 'object',
             ),
@@ -191,7 +191,7 @@ final readonly class WalletController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'name', type: 'string', maxLength: 255, description: 'Новое название'),
-                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку, Этап N4)'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
                 ],
                 type: 'object',
             ),

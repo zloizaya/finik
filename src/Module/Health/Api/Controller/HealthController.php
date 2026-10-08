@@ -29,7 +29,7 @@ use Psr\Http\Message\ResponseInterface;
 use Yiisoft\Http\Status;
 
 /**
- * Healthcheck-эндпоинты для Docker/оркестратора (Этап E3).
+ * Healthcheck-эндпоинты для Docker/оркестратора.
  *
  * Оба маршрута публичные: проверки выполняются до прохождения аутентификации.
  */
