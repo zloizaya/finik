@@ -26,8 +26,8 @@ namespace App\Module\Categorization\Domain\Enum;
  * Поле операции, по которому проверяется условие правила категоризации.
  *
  * `description` и `purpose` — синонимы одного и того же текста операции
- * (назначение платежа, `Transaction::$description`); оба имени поддержаны
- * для совместимости с формулировкой ТЗ.
+ * (назначение платежа, `Transaction::$description`); оба имени поддержаны,
+ * чтобы условия работали с любым из них.
  */
 enum CategorizationField: string
 {
