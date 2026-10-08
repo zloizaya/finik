@@ -32,6 +32,7 @@ import {
   ErrorState,
   PageHeader,
   SectionLoader,
+  LegalEntityName,
 } from '../../shared/ui';
 import type { Wallet } from '../../entities/wallet';
 import {
@@ -148,6 +149,11 @@ export function WalletsPage() {
       template: (wallet) => (
         <Label size="xs" theme="info" qa={`wallet-currency-${wallet.id}`}>{wallet.currency}</Label>
       ),
+    },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (wallet) => <LegalEntityName legalEntityId={wallet.legalEntityId} />,
     },
     {
       id: 'status',

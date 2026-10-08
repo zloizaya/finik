@@ -80,6 +80,7 @@ interface ScheduledPaymentServiceInterface
         DateTimeImmutable $to,
         ?int $walletId = null,
         ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array;
 
     /**

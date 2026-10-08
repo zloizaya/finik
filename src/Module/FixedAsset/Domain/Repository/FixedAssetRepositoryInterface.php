@@ -35,7 +35,17 @@ interface FixedAssetRepositoryInterface
     /**
      * @return list<FixedAsset>
      */
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null): array;
+    /**
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (Этап N4)
+     * @return list<FixedAsset>
+     */
+    public function findAll(
+        ?string $status = null,
+        ?string $method = null,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 
     /**
      * @return PaginatedResult<FixedAsset>
@@ -45,6 +55,7 @@ interface FixedAssetRepositoryInterface
         ?string $status = null,
         ?string $method = null,
         ?int $walletId = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**

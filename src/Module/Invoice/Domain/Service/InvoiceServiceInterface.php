@@ -62,6 +62,7 @@ interface InvoiceServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**
@@ -85,6 +86,7 @@ interface InvoiceServiceInterface
         string $currency = 'RUB',
         ?string $description = null,
         ?int $projectId = null,
+        ?int $legalEntityId = null,
     ): Invoice;
 
     /**

@@ -71,11 +71,16 @@ export const qk = {
   notificationRule: (id: number) => ['notification-rule', id] as const,
 
   reports: ['report'] as const,
-  incomeStatement: (from: string, to: string) => ['report', 'income-statement', from, to] as const,
-  cashFlow: (from: string, to: string) => ['report', 'cash-flow', from, to] as const,
-  balanceSheet: (asOf: string) => ['report', 'balance-sheet', asOf] as const,
-  receivables: (asOf: string) => ['report', 'receivables', asOf] as const,
-  payables: (asOf: string) => ['report', 'payables', asOf] as const,
+  incomeStatement: (from: string, to: string, legalEntityId?: number | null) =>
+    ['report', 'income-statement', from, to, legalEntityId ?? 0] as const,
+  cashFlow: (from: string, to: string, legalEntityId?: number | null) =>
+    ['report', 'cash-flow', from, to, legalEntityId ?? 0] as const,
+  balanceSheet: (asOf: string, legalEntityId?: number | null) =>
+    ['report', 'balance-sheet', asOf, legalEntityId ?? 0] as const,
+  receivables: (asOf: string, legalEntityId?: number | null) =>
+    ['report', 'receivables', asOf, legalEntityId ?? 0] as const,
+  payables: (asOf: string, legalEntityId?: number | null) =>
+    ['report', 'payables', asOf, legalEntityId ?? 0] as const,
 
   contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,
@@ -106,6 +111,14 @@ export const qk = {
   approvalRoutes: (
     filters: { isActive?: boolean | null; page?: number; perPage?: number },
   ) => ['approval-routes', filters] as const,
+
+  legalEntitiesAll: ['legal-entities'] as const,
+  legalEntities: (filters: { status?: string | null; page?: number; perPage?: number }) =>
+    ['legal-entities', filters] as const,
+  legalEntity: (id: number) => ['legal-entity', id] as const,
+  legalEntityAccess: (id: number) => ['legal-entity', id, 'access'] as const,
+  legalEntityConsolidated: (from: string, to: string, legalEntityId: number | null) =>
+    ['legal-entity', 'consolidated', from, to, legalEntityId ?? 0] as const,
   approvalRoute: (id: number) => ['approval-route', id] as const,
 
   fixedAssets: ['fixed-assets'] as const,
@@ -123,7 +136,8 @@ export const qk = {
   payrollList: (filters: PayrollFilters & { page?: number; perPage?: number }) =>
     ['payroll', filters] as const,
   payrollPayment: (id: number) => ['payroll-payment', id] as const,
-  payrollReport: (from: string, to: string) => ['report', 'payroll', from, to] as const,
+  payrollReport: (from: string, to: string, legalEntityId?: number | null) =>
+    ['report', 'payroll', from, to, legalEntityId ?? 0] as const,
 
   products: ['products'] as const,
   productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>

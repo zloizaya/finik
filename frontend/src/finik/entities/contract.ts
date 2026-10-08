@@ -52,6 +52,8 @@ export interface Contract {
   status: ContractStatus;
   description: string | null;
   projectId: number | null;
+  /** Юрлицо группы компаний (N4). */
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -93,6 +95,7 @@ export function contractFromApi(raw: {
   status: ContractStatus;
   description: string | null;
   projectId: number | null;
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }): Contract {
@@ -110,6 +113,7 @@ export function contractFromApi(raw: {
     status: raw.status,
     description: raw.description,
     projectId: raw.projectId,
+    legalEntityId: raw.legalEntityId,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

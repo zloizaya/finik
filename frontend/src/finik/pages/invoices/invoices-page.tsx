@@ -41,6 +41,7 @@ import {
   EmptyState,
   ErrorState,
   FilterBar,
+  LegalEntityName,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -177,6 +178,11 @@ export function InvoicesPage() {
     },
     { id: 'issuedAt', name: 'Дата', template: (invoice) => <span className={styles.date}>{formatDateRu(invoice.issuedAt)}</span> },
     { id: 'dueAt', name: 'Срок', template: (invoice) => (invoice.dueAt ? formatDateRu(invoice.dueAt) : <Text color="secondary">—</Text>) },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (invoice) => <LegalEntityName legalEntityId={invoice.legalEntityId} />,
+    },
     {
       id: 'amount',
       name: 'Сумма',

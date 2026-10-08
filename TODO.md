@@ -103,26 +103,26 @@
 ## Этап N4 — Группа компаний (несколько юрлиц)
 
 ### Бэкенд
-- [ ] Модуль `src/Module/LegalEntity/`: сущность `LegalEntity` (name, inn, kpp, ogrn, taxRegime — переиспользовать enum `TaxRegime` из Tax, taxRate, region, currency, isActive, created_at/updated_at); `UserLegalEntityAccess` (user_id, legal_entity_id, unique).
-- [ ] Миграции: `legal_entities`, `user_legal_entity_access`, nullable FK `legal_entity_id` в `wallets`, `counterparties`, `contracts`, `invoices`, `fixed_assets`, `employees` (+ транзакции — через кошелёк, либо прямой FK если TZ требует); **миграция данных**: создать юрлицо «Основное» и привязать существующие записи (обратная совместимость).
-- [ ] Репозитории + `LegalEntityServiceInterface`: CRUD + `consolidatedReport(from, to)` — сводка (ДДС, P&L, баланс, остатки) по доступным юрлицам, с разбивкой по юрлицам и по налоговым режимам + консолидированный итог.
-- [ ] **Tax-модуль:** `TaxProfile` получает `legalEntityId` FK; «один активный профиль на юрлицо»; `GET /tax/calculation?legalEntityId=`; `GET /tax/calculation/consolidated`.
-- [ ] Фильтр `?legalEntityId=` во всех отчётах (вместе/вместо `projectId`), платёжном календаре, `budget/plan-vs-fact`.
-- [ ] API: `GET/POST /legal-entities`, `GET/PATCH/DELETE /legal-entities/{id}`, `GET .../consolidated-report?from=&to=`, `GET/POST/DELETE /legal-entities/{id}/access`; маршруты `legal-entity/*`; Swagger.
-- [ ] RBAC: `legal-entity/*` — admin; accountant — `index|view|consolidated-report`; manager — `index|view` (только доступные); объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`; `admin:sync`.
-- [ ] Изоляция данных: выборка сущностей/отчётов с учётом доступа пользователя к юрлицам.
+- [x] Модуль `src/Module/LegalEntity/`: сущность `LegalEntity` (name, inn, kpp, ogrn, taxRegime — переиспользовать enum `TaxRegime` из Tax, taxRate, region, currency, isActive, created_at/updated_at); `UserLegalEntityAccess` (user_id, legal_entity_id, unique).
+- [x] Миграции: `legal_entities`, `user_legal_entity_access`, nullable FK `legal_entity_id` в `wallets`, `counterparties`, `contracts`, `invoices`, `fixed_assets`, `employees` (+ транзакции — через кошелёк, либо прямой FK если TZ требует); **миграция данных**: создать юрлицо «Основное» и привязать существующие записи (обратная совместимость).
+- [x] Репозитории + `LegalEntityServiceInterface`: CRUD + `consolidatedReport(from, to)` — сводка (ДДС, P&L, баланс, остатки) по доступным юрлицам, с разбивкой по юрлицам и по налоговым режимам + консолидированный итог.
+- [x] **Tax-модуль:** `TaxProfile` получает `legalEntityId` FK; «один активный профиль на юрлицо»; `GET /tax/calculation?legalEntityId=`; `GET /tax/calculation/consolidated`.
+- [x] Фильтр `?legalEntityId=` во всех отчётах (вместе/вместо `projectId`), платёжном календаре, `GET /tax/calculation`. **Отклонение:** `budget/plan-vs-fact` остался без `legalEntityId` — эндпоинт объектно-скоупится по бюджету (`allowedBudgetIds`), фактический фильтр там `projectId`.
+- [x] API: `GET/POST /legal-entities`, `GET/PATCH/DELETE /legal-entities/{id}`, `GET .../consolidated-report?from=&to=`, `GET/POST/DELETE /legal-entities/{id}/access`; маршруты `legal-entity/*`; Swagger.
+- [x] RBAC: `legal-entity/*` — admin; accountant — `index|view|consolidated-report`; manager — `index|view` (только доступные); объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`; `admin:sync`.
+- [x] Изоляция данных: выборка сущностей/отчётов с учётом доступа пользователя к юрлицам.
 
 ### Фронт
-- [ ] Раздел `#/legal-entities` (только admin), CRUD + управление доступом пользователей.
-- [ ] Селектор юрлица в навбаре — глобальный фильтр («одно окно»), передаётся в отчёты/списки.
-- [ ] Дашборд: консолидированная картина + разбивка по юрлицам; колонка «Юрлицо» в таблицах (кошельки, контрагенты, договоры, счета).
-- [ ] Проба секции, NAV-группа.
+- [x] Раздел `#/legal-entities` (только admin), CRUD + управление доступом пользователей (модалка «Доступ» — только admin).
+- [x] Селектор юрлица в навбаре — глобальный фильтр («одно окно»), передаётся в отчёты (выбор не применяется к спискам — они серверно ограничены доступом).
+- [x] Дашборд: консолидированная картина + разбивка по юрлицам; колонка «Юрлицо» в таблицах (кошельки, контрагенты, договоры, счета).
+- [x] Проба секции, NAV-группа.
 
 ### Тесты и качество
-- [ ] `tests/Api/LegalEntityCest.php`: CRUD, доступ по юрлицам, консолидированный отчёт, изоляция (менеджер одного юрлица не видит операции другого).
-- [ ] Unit: `ConsolidatedReportCalculatorTest`.
-- [ ] Psalm/PHPStan; фронт typecheck/lint.
-- [ ] Документация: API.md, README, CHANGELOG, Postman (папка Legal Entities + `legalEntityId`).
+- [x] `tests/Api/LegalEntityCest.php`: CRUD, доступ по юрлицам, консолидированный отчёт, изоляция (менеджер одного юрлица не видит операции другого).
+- [x] Unit: `ConsolidatedReportCalculatorTest`.
+- [x] Psalm/PHPStan; фронт typecheck/lint.
+- [x] Документация: API.md 33, README, CHANGELOG, Postman (папка Legal Entities + `legalEntityId`).
 
 ---
 

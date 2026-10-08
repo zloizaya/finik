@@ -60,6 +60,7 @@ import { EmployeesPage } from '../pages/payroll/employees-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
 import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
 import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-page';
+import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -100,6 +101,7 @@ const ROUTE_SECTION: Record<
   stock: 'stock',
   'payment-requests': 'payment-requests',
   'approval-routes': 'approval-routes',
+  'legal-entities': 'legal-entities',
 };
 
 const ROUTE_PAGE: Record<
@@ -139,6 +141,7 @@ const ROUTE_PAGE: Record<
   stock: () => <StockPage />,
   'payment-requests': () => <PaymentRequestsPage key="payment-requests" />,
   'approval-routes': () => <ApprovalRoutesPage key="approval-routes" />,
+  'legal-entities': () => <LegalEntitiesPage key="legal-entities" />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

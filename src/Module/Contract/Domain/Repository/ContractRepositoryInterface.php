@@ -69,6 +69,7 @@ interface ContractRepositoryInterface
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */

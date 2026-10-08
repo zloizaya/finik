@@ -65,8 +65,9 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
-        if ($allowedIds !== null && $allowedIds === []) {
+        if (($allowedIds !== null && $allowedIds === []) || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
             /** @var PaginatedResult<Wallet> $empty */
             $empty = PaginatedResult::empty($params->page, $params->perPage);
 
@@ -82,6 +83,10 @@ final class CycleWalletRepository extends AbstractCycleRepository implements Wal
 
         if ($allowedIds !== null) {
             $select->where('id', 'IN', $allowedIds);
+        }
+
+        if ($legalEntityFilter !== null) {
+            $select->where('legal_entity_id', 'IN', $legalEntityFilter);
         }
 
         return $this->paginate($select, ['id' => 'ASC'], $params);

@@ -59,6 +59,7 @@ export type RouteName =
   | 'stock'
   | 'payment-requests'
   | 'approval-routes'
+  | 'legal-entities'
   | 'profile'
   | 'forbidden'
   | 'not-found'
@@ -99,6 +100,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   stock: 'stock',
   'payment-requests': 'payment-requests',
   'approval-routes': 'approval-routes',
+  'legal-entities': 'legal-entities',
   profile: 'profile',
   forbidden: 'forbidden',
   'not-found': 'not-found',

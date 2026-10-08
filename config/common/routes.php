@@ -52,6 +52,7 @@ use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Job\Api\Controller\JobController;
+use App\Module\LegalEntity\Api\Controller\LegalEntityController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
@@ -302,6 +303,9 @@ return [
     Route::get('/tax/calculation')
         ->action([TaxController::class, 'calculation'])
         ->name('tax/calculation'),
+    Route::get('/tax/calculation/consolidated')
+        ->action([TaxController::class, 'calculationConsolidated'])
+        ->name('tax/calculation/consolidated'),
     Route::get('/tax/calendar')
         ->action([TaxController::class, 'calendar'])
         ->name('tax/calendar'),
@@ -848,6 +852,39 @@ return [
     Route::delete('/projects/{id}/members/{userId}')
         ->action([ProjectController::class, 'removeMember'])
         ->name('project/member-delete'),
+
+    // Группа компаний (Этап N4): литерал /legal-entities/consolidated-report
+    // регистрируется ДО /legal-entities/{id}, иначе {id} съедает его.
+    Route::get('/legal-entities')
+        ->action([LegalEntityController::class, 'index'])
+        ->name('legal-entity/index'),
+    Route::post('/legal-entities')
+        ->action([LegalEntityController::class, 'create'])
+        ->name('legal-entity/create'),
+    Route::get('/legal-entities/consolidated-report')
+        ->action([LegalEntityController::class, 'consolidated'])
+        ->name('legal-entity/consolidated'),
+    Route::get('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'view'])
+        ->name('legal-entity/view'),
+    Route::patch('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'update'])
+        ->name('legal-entity/update'),
+    Route::delete('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'delete'])
+        ->name('legal-entity/delete'),
+    Route::get('/legal-entities/{id}/consolidated-report')
+        ->action([LegalEntityController::class, 'consolidatedReport'])
+        ->name('legal-entity/consolidated-report'),
+    Route::get('/legal-entities/{id}/access')
+        ->action([LegalEntityController::class, 'accessList'])
+        ->name('legal-entity/access-list'),
+    Route::post('/legal-entities/{id}/access')
+        ->action([LegalEntityController::class, 'accessCreate'])
+        ->name('legal-entity/access-create'),
+    Route::delete('/legal-entities/{id}/access/{userId}')
+        ->action([LegalEntityController::class, 'accessDelete'])
+        ->name('legal-entity/access-delete'),
 
     Route::get('/payment-requests')
         ->action([PaymentRequestController::class, 'index'])

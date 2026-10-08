@@ -180,11 +180,9 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
      *
      * @return list<PayrollPeriodAggregate>
      */
-    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->database->query(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT p.employee_id AS employee_id,
                    e.full_name AS employee_name,
                    e.position AS position,
@@ -202,13 +200,30 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
             WHERE p.status <> 'cancelled'
               AND p.period_end >= :from
               AND p.period_start <= :to
-            GROUP BY p.employee_id, e.full_name, e.position, p.currency, p.period_end
-            SQL,
-            [
-                'from' => $from->format('Y-m-d'),
-                'to' => $to->format('Y-m-d'),
-            ],
-        )->fetchAll();
+            SQL;
+
+        $params = [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach (array_values($legalEntityFilter) as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND e.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY p.employee_id, e.full_name, e.position, p.currency, p.period_end';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
 
         $result = [];
 

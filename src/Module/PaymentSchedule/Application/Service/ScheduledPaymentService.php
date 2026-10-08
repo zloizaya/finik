@@ -274,6 +274,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         DateTimeImmutable $to,
         ?int $walletId = null,
         ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array {
         if ($from > $to) {
             throw new InvalidArgumentException('From must be less than or equal to to.');
@@ -284,7 +285,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
 
         $this->overdueDetection(new DateTimeImmutable('today'));
 
-        $openingBalance = $this->openingBalance($from, $walletId, $projectId);
+        $openingBalance = $this->openingBalance($from, $walletId, $projectId, $legalEntityFilter);
         $payments = $this->scheduledPayments->findForForecast($from, $to, $walletId, $projectId);
 
         /** @var array<string, list<ScheduledPayment>> $byDate */
@@ -429,12 +430,17 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     /**
      * Остаток по кошельку (или по всем кошелькам) на день перед $from.
      */
-    private function openingBalance(DateTimeImmutable $from, ?int $walletId, ?int $projectId = null): int
+    private function openingBalance(
+        DateTimeImmutable $from,
+        ?int $walletId,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): int
     {
         $asOf = $from->modify('-1 day');
 
         // Остаток — один SQL SUM на кошельки вместо загрузки всех операций.
-        $totals = $this->transactions->sumSignedByWalletsUpTo($asOf, $walletId, $projectId);
+        $totals = $this->transactions->sumSignedByWalletsUpTo($asOf, $walletId, $projectId, $legalEntityFilter);
 
         if ($walletId !== null) {
             return $totals[$walletId] ?? 0;

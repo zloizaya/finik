@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\FixedAsset\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Api\Shared\ResponseFactory;
@@ -31,6 +32,7 @@ use App\Module\FixedAsset\Domain\Exception\FixedAssetDisposedException;
 use App\Module\FixedAsset\Domain\Exception\FixedAssetHasDepreciationException;
 use App\Module\FixedAsset\Domain\Exception\FixedAssetInventoryNumberExistsException;
 use App\Module\FixedAsset\Domain\Exception\FixedAssetNotFoundException;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface;
 use App\Module\FixedAsset\Domain\Service\DepreciationCalculator;
 use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
@@ -104,6 +106,7 @@ final readonly class FixedAssetController
             isset($query['status']) ? (string) $query['status'] : null,
             isset($query['method']) ? (string) $query['method'] : null,
             isset($query['walletId']) ? (int) $query['walletId'] : null,
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->paginated($page, new FixedAssetPresenter());
@@ -127,6 +130,7 @@ final readonly class FixedAssetController
                     new OA\Property(property: 'depreciationMethod', type: 'string', enum: ['linear', 'reducing_balance'], default: 'linear'),
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (по умолчанию — юрлицо кошелька, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -152,6 +156,7 @@ final readonly class FixedAssetController
             'depreciationMethod' => [new In(self::METHOD_LIST, skipOnEmpty: true)],
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$check->isValid()) {
@@ -169,9 +174,12 @@ final readonly class FixedAssetController
                 isset($data['depreciationMethod']) ? (string) $data['depreciationMethod'] : DepreciationCalculator::DEFAULT_METHOD,
                 isset($data['walletId']) && $data['walletId'] !== '' ? (int) $data['walletId'] : null,
                 isset($data['categoryId']) && $data['categoryId'] !== '' ? (int) $data['categoryId'] : null,
+                isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
             );
         } catch (FixedAssetInventoryNumberExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (LegalEntityNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -224,6 +232,7 @@ final readonly class FixedAssetController
                     new OA\Property(property: 'depreciationMethod', type: 'string', enum: ['linear', 'reducing_balance']),
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -272,7 +281,7 @@ final readonly class FixedAssetController
         if (array_key_exists('depreciationMethod', $data)) {
             $rules['depreciationMethod'] = [new In(self::METHOD_LIST)];
         }
-        foreach (['walletId', 'categoryId'] as $field) {
+        foreach (['walletId', 'categoryId', 'legalEntityId'] as $field) {
             if (array_key_exists($field, $data)) {
                 $rules[$field] = [new Integer(min: 1, skipOnEmpty: true)];
             }
@@ -288,6 +297,8 @@ final readonly class FixedAssetController
             $updated = $this->service->update($id, $data);
         } catch (FixedAssetDisposedException | FixedAssetInventoryNumberExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (LegalEntityNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }

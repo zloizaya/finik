@@ -24,6 +24,8 @@ export interface Wallet {
   name: string;
   currency: string;
   isActive: boolean;
+  /** Юрлицо группы компаний (N4). */
+  legalEntityId: number | null;
 }
 
 export interface WalletBalance {

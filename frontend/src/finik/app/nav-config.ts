@@ -32,6 +32,7 @@ import {
   FileText,
   Flag,
   Folder,
+  House,
   Layers,
   ListCheck,
   Person,
@@ -74,6 +75,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+  { id: 'company', title: 'Компания', icon: House },
 ];
 
 /** Items of one group must stay contiguous and follow their group header. */
@@ -164,6 +166,14 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'staff',
   },
   { route: 'payroll', section: 'payroll', title: 'Зарплата', icon: Briefcase, groupId: 'staff' },
+
+  {
+    route: 'legal-entities',
+    section: 'legal-entities',
+    title: 'Юрлица',
+    icon: House,
+    groupId: 'company',
+  },
 
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine, groupId: 'analytics' },
   {

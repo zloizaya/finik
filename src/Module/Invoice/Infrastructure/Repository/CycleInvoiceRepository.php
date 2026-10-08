@@ -160,9 +160,10 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         return $this->paginate(
-            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted),
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter),
             ['id' => 'ASC'],
             $params,
         );
@@ -179,6 +180,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $from,
         ?DateTimeImmutable $to,
         bool $includeDeleted,
+        ?array $legalEntityFilter = null,
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -196,6 +198,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($contractId !== null) {
             $select->andWhere('contract_id', $contractId);
+        }
+        if ($legalEntityFilter !== null) {
+            $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
         }
         if ($from !== null) {
             $select->andWhere('issued_at', '>=', $from);
@@ -247,8 +252,12 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
      *
      * @return list<CounterpartyOutstandingAggregate>
      */
-    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null): array
-    {
+    public function aggregateOutstandingByCounterparty(
+        DateTimeImmutable $asOf,
+        string $kind,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $asOfString = $asOf->format('Y-m-d');
         $sql = <<<'SQL'
             SELECT i.counterparty_id AS counterparty_id,
@@ -283,6 +292,19 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         if ($projectId !== null) {
             $sql .= ' AND i.project_id = :projectId';
             $params['projectId'] = $projectId;
+        }
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach (array_values($legalEntityFilter) as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
         }
 
         $sql .= ' GROUP BY i.counterparty_id, i.currency';

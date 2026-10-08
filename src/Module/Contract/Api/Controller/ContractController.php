@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Contract\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Contract\Api\Presenter\ContractPresenter;
@@ -33,6 +34,7 @@ use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -109,6 +111,7 @@ final readonly class ContractController
             isset($query['status']) ? (string) $query['status'] : null,
             isset($query['expiringDays']) ? (int) $query['expiringDays'] : null,
             ($query['includeDeleted'] ?? '') === 'true' || ($query['includeDeleted'] ?? '') === '1',
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->paginated(
@@ -136,6 +139,7 @@ final readonly class ContractController
                     new OA\Property(property: 'subject', type: 'string'),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (по умолчанию — юрлицо контрагента, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -165,6 +169,7 @@ final readonly class ContractController
             'subject' => [new Required(), new StringValue()],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$check->isValid()) {
             return $this->responseFactory->failValidation($check);
@@ -188,6 +193,7 @@ final readonly class ContractController
             (string) $data['subject'],
             isset($data['description']) ? (string) $data['description'] : null,
             isset($data['projectId']) ? (int) $data['projectId'] : null,
+            isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
         );
 
         return $this->responseFactory
@@ -197,7 +203,7 @@ final readonly class ContractController
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
     } catch (ContractNumberAlreadyExistsException $e) {
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-    } catch (ProjectNotFoundException $e) {
+    } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
         return $this->responseFactory->notFound($e->getMessage());
     }
     }
@@ -245,6 +251,7 @@ final readonly class ContractController
                     new OA\Property(property: 'subject', type: 'string'),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -299,6 +306,9 @@ final readonly class ContractController
         if (array_key_exists('projectId', $data)) {
             $rules['projectId'] = [new Integer(min: 1, skipOnEmpty: true)];
         }
+        if (array_key_exists('legalEntityId', $data)) {
+            $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
 
         $result = $this->validator->validate($data, $rules);
 
@@ -313,7 +323,7 @@ final readonly class ContractController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (ContractNumberAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        } catch (ProjectNotFoundException $e) {
+        } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         }
     }

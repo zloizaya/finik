@@ -62,6 +62,7 @@ interface TransactionServiceInterface
         ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
+        array|null $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**

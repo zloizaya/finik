@@ -24,6 +24,7 @@ namespace App\Module\Rbac\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
 use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Entity\RoleObjectScope;
 use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
@@ -111,6 +112,12 @@ final class RbacService implements RbacServiceInterface
                 'payment-request/approve',
                 'payment-request/reject',
                 'payment-request/pay',
+                // Группа компаний (Этап N4): бухгалтер смотрит юрлица и
+                // консолидированную отчётность, но не управляет справочником.
+                'legal-entity/index',
+                'legal-entity/view',
+                'legal-entity/consolidated-report',
+                'legal-entity/consolidated',
             ],
         ],
         'manager' => [
@@ -134,6 +141,10 @@ final class RbacService implements RbacServiceInterface
                 // Проекты (Этап N1): доступ к объекту ограничивается членством
                 // в команде через ProjectAccessServiceInterface::memberProjectIds().
                 'project/index',
+                // Группа компаний (Этап N4): менеджер видит юрлица,
+                // но не создаёт и не редактирует их.
+                'legal-entity/index',
+                'legal-entity/view',
             ],
         ],
     ];
@@ -147,6 +158,7 @@ final class RbacService implements RbacServiceInterface
         private readonly ItemsStorageInterface $itemsStorage,
         private readonly RoleObjectScopeRepositoryInterface $scopeRepository,
         private readonly ProjectAccessServiceInterface $projectAccessService,
+        private readonly LegalEntityAccessServiceInterface $legalEntityAccessService,
         private readonly AuditServiceInterface $auditService,
     ) {
     }
@@ -383,6 +395,14 @@ final class RbacService implements RbacServiceInterface
 
         if (in_array(self::ALWAYS_FULL_ACCESS_ROLE, $roles, true)) {
             return null;
+        }
+
+        // Группа компаний (Этап N4): область доступа к юрлицам хранится
+        // построчно в user_legal_entity_access (per-user), а не в
+        // rbac_role_object_scope, поэтому generic-ветка со скоупами ролей
+        // неприменима: строки есть — только эти id, строк нет — полный доступ.
+        if ($resourceType === LegalEntityAccessServiceInterface::RESOURCE_TYPE) {
+            return $this->legalEntityAccessService->accessibleIds($userId);
         }
 
         $allowed = [];

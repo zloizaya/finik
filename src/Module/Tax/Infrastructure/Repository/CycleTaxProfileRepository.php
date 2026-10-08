@@ -45,8 +45,19 @@ final class CycleTaxProfileRepository extends AbstractCycleRepository implements
 
     public function findActive(): ?TaxProfile
     {
+        return $this->findActiveForLegalEntity(null);
+    }
+
+    public function findActiveForLegalEntity(?int $legalEntityId): ?TaxProfile
+    {
+        // Профили разных юрлиц сосуществуют: активный на момент один на область
+        // (глобальную или конкретного юрлица), прежний удаляется при создании.
         /** @var TaxProfile|null $e */
-        $e = $this->repository()->select()->where('is_active', true)->orderBy('id', 'DESC')->fetchOne();
+        $e = $this->repository()->select()
+            ->where('is_active', true)
+            ->where('legal_entity_id', $legalEntityId)
+            ->orderBy('id', 'DESC')
+            ->fetchOne();
         return $e;
     }
 

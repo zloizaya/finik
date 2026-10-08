@@ -6,6 +6,33 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Группа компаний (Этап N4)** — модуль `src/Module/LegalEntity/`:
+  справочник юрлиц (название, ИНН/КПП/ОГРН, налоговый режим `TaxRegime`
+  из Tax, ставка, регион, валюта, `isActive`), таблицы `legal_entities` и
+  `user_legal_entity_access`, nullable FK `legal_entity_id` в кошельки,
+  контрагентов, договоры, счета и ОС. API:
+  `legal-entity/index|create|view|update|delete|consolidated|consolidated-report|access-list|access-create|access-delete`.
+  **Консолидированный отчёт** `GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency=`:
+  P&L / cash flow / баланс по каждому юрлицу, разбивка по налоговым режимам
+  и итоги; отсутствие курса → `warnings` (`currency_rate_unavailable`),
+  не 422.
+- **Доступ по юрлицам**: объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`
+  в `AccessControlMiddleware`; пользователь с ограниченными `legalEntityIds`
+  видит только эти юрлица и их данные; `GET/POST/DELETE /legal-entities/{id}/access`.
+- **Фильтр `legalEntityId`** во всех отчётах (§6), платёжном календаре и
+  `GET /tax/calculation` (вне доступа → 403). Списковые эндпоинты не
+  фильтруются query-параметром — выборка ограничивается сервером по доступу
+  пользователя. `legalEntityId` (по умолчанию — юрлицо контрагента) — в
+  создании/правке кошелька, контрагента, договора, счёта.
+- **RBAC**: accountant — `legal-entity/index|view|consolidated-report|consolidated`,
+  manager — `index|view`; CRUD и access — только admin.
+- **Фронтенд**: раздел `#/legal-entities` (создание/правка/удаление юрлица,
+  модалка «Доступ пользователей» — управление только у admin), глобальный
+  селектор «Юрлицо» в навбаре («одно окно», передаётся в отчёты),
+  консолидированный виджет на дашборде (только для admin/accountant, с
+  учётом фильтра), колонка «Юрлицо» в таблицах кошельков, контрагентов,
+  договоров и счетов.
+- Тесты: `tests/Api/LegalEntityCest.php`, `tests/Api/TaxLegalEntityCest.php`, unit `ConsolidatedReportCalculator` (покрыт в цестах).
 - **Внешнее согласование заявок (Этап N3)** — одноразовые ссылки-токены
   (`approval_tokens`, TTL 24 часа) для решения заявки вне системы:
   публичная HTML-страница `GET /approval/{token}` и JSON

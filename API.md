@@ -44,6 +44,7 @@ REST API для системы управленческого финансово
 - [DocumentTemplate — шаблоны печатных документов](#30-documenttemplate--шаблоны-печатных-документов)
 - [Project — проекты](#31-project--проекты)
 - [PaymentRequests — заявки на оплату](#32-paymentrequests--заявки-на-оплату-с-бюджетным-светофором)
+- [LegalEntity — группа компаний](#33-legalentity--группа-компаний-несколько-юрлиц)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -4359,6 +4360,161 @@ TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-
 Заявки автор создаёт, отправляет и правит сам; согласование и оплата —
 компетенция бухгалтерии (и автора через маршрут, где он указан согласующим).
 
+## 33. LegalEntity — группа компаний (несколько юрлиц)
+
+Модуль `src/Module/LegalEntity/`. Учёт по нескольким юридическим лицам
+(«группа компаний»): кошельки, контрагенты, договоры и счета опционально
+привязаны к юрлицу (`legalEntityId`); отчёты и платёжный календарь
+принимают одноимённый фильтр и считают только по выбранному юрлицу.
+Доступ пользователя к юрлицам ограничивается через `user_legal_entity_access`.
+
+### Справочник юрлиц
+
+`GET /legal-entities` — список, постраничный (`page`/`perPage`, как везде),
+фильтр `?status=` (`active`). С учётом доступа: роль без гранта на все юрлица
+видит только разрешённые.
+
+`POST /legal-entities` — создать (201). Поля:
+
+```json
+{
+  "name": "ООО «Ромашка»",
+  "inn": "7701234567",
+  "kpp": "770101001",
+  "ogrn": "1027700132195",
+  "taxRegime": "usn_income",
+  "taxRate": 6,
+  "region": "Москва",
+  "currency": "RUB",
+  "isActive": true
+}
+```
+
+Обязательно только `name`; `taxRegime` — `usn_income` (по умолчанию) |
+`usn_income_expense` | `patent` | `osno`; `taxRate` — 0..100; `currency` —
+`RUB|USD|EUR` (по умолчанию `RUB`); `isActive` — по умолчанию `true`.
+Дубль по `name` или `inn` → 409.
+
+`GET /legal-entities/{id}` — карточка. `PATCH /legal-entities/{id}` — частичное
+обновление только переданных ключей (пустое тело → 422). `DELETE
+/legal-entities/{id}` — жёсткое удаление; связанные записи (кошельки,
+контрагенты, договоры, счета) сохраняются с `legalEntityId = null` (SET NULL).
+
+Карточка юрлица:
+
+```json
+{
+  "id": 1,
+  "name": "ООО «Ромашка»",
+  "inn": "7701234567",
+  "kpp": "770101001",
+  "ogrn": "1027700132195",
+  "taxRegime": "usn_income",
+  "taxRegimeLabel": "УСН «Доходы»",
+  "taxRate": 6,
+  "region": "Москва",
+  "currency": "RUB",
+  "isActive": true,
+  "createdAt": "2026-10-06T12:00:00+00:00",
+  "updatedAt": "2026-10-06T12:00:00+00:00"
+}
+```
+
+### Консолидированный отчёт
+
+`GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency=` —
+P&L, cash flow и баланс по каждому юрлицу (с учётом доступа), разбивка по
+налоговым режимам и итоги. При `legalEntityId` отдаётся одна строка (вне
+доступа → 403); без него — все разрешённые юрлица. `GET
+/legal-entities/{id}/consolidated-report?from=&to=` — то же для одного юрлица
+(`legalEntityId` подставляется из пути, фильтр по доступу тот же).
+
+```json
+{
+  "from": "2026-01-01",
+  "to": "2026-03-31",
+  "baseCurrency": "RUB",
+  "entities": [
+    {
+      "legalEntityId": 1,
+      "name": "ООО «Ромашка»",
+      "taxRegime": "usn_income",
+      "taxRate": 6,
+      "income": 10000000,
+      "expense": 6000000,
+      "profit": 4000000,
+      "netChange": 3500000,
+      "assets": 12000000
+    }
+  ],
+  "byRegime": [
+    {
+      "taxRegime": "usn_income",
+      "entities": 1,
+      "income": 10000000,
+      "expense": 6000000,
+      "profit": 4000000,
+      "netChange": 3500000,
+      "assets": 12000000
+    }
+  ],
+  "totals": {
+    "entities": 1,
+    "income": 10000000,
+    "expense": 6000000,
+    "profit": 4000000,
+    "netChange": 3500000,
+    "assets": 12000000
+  },
+  "warnings": []
+}
+```
+
+Суммы — в копейках. `warnings[]` — предупреждения `currency_rate_unavailable`
+(курс пары на дату отсутствует → сумма участвует как 0, код × дата × пара
+слиты в одну строку).
+
+### Доступ пользователей
+
+`GET /legal-entities/{id}/access` — список доступов:
+
+```json
+[{
+  "legalEntityId": 1,
+  "userId": "3",
+  "email": "manager@finik.local",
+  "firstName": "Борис",
+  "lastName": "Борисов",
+  "middleName": "Борисович"
+}]
+```
+
+`POST /legal-entities/{id}/access` — дать доступ, тело `{"userId": <int>}`
+(201; пользователь не найден → 404, дубль → 409). `DELETE
+/legal-entities/{id}/access/{userId}` — отозвать (404, если строки нет).
+
+### Фильтр `legalEntityId` в отчётах
+
+Параметр `?legalEntityId=` принимают все report-эндпоинты (§6), платёжный
+календарь (§14) и `GET /tax/calculation` (§27). Значение вне разрешённых
+юрлиц пользователя → 403. Списковые эндпоинты (кошельки, контрагенты,
+договоры, счета) **не** фильтруются query-параметром — текущая выборка юрлиц
+пользователя и так ограничивается сервером; фронт использует глобальный
+селектор в навбаре («одно окно»), который прокидывает `legalEntityId`
+в вызовы отчётов.
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `legal-entity/index`, `legal-entity/view` | ✓ | ✓ | ✓ |
+| `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |
+| `legal-entity/create`, `legal-entity/update`, `legal-entity/delete`, `legal-entity/access-*` | ✓ | — | — |
+
+Выборка ограничивается объектно: пользователь с ролью, у которой заданы
+`legalEntityIds`, видит только эти юрлица (и их данные в списках/отчётах);
+admin и роли без ограничений — все.
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -4416,3 +4572,6 @@ TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-
 | `payment-request/create\|update\|delete\|submit` (подача заявок) | ✓ | — | ✓ |
 | `payment-request/approve\|reject\|pay` (решение и оплата) | ✓ | ✓ | ✓ |
 | `approval-route/*` (маршруты согласования) | ✓ | — | ✓ |
+| `legal-entity/index\|view` (список, карточка юрлица) | ✓ | ✓ | ✓ |
+| `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |
+| `legal-entity/create\|update\|delete`, `legal-entity/access-*` | ✓ | — | — |

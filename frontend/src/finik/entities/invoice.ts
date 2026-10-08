@@ -39,6 +39,8 @@ export interface Invoice {
   currency: string;
   description: string | null;
   projectId: number | null;
+  /** Юрлицо группы компаний (N4). */
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -100,6 +102,7 @@ export function invoiceFromApi(raw: {
   currency: string;
   description: string | null;
   projectId: number | null;
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }): Invoice {
@@ -119,6 +122,7 @@ export function invoiceFromApi(raw: {
     currency: raw.currency,
     description: raw.description,
     projectId: raw.projectId,
+    legalEntityId: raw.legalEntityId,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

@@ -53,6 +53,7 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             'creditLimit' => $value->getCreditLimit(),
             'paymentTermDays' => $value->getPaymentTermDays(),
             'notes' => $value->getNotes(),
+            'legalEntityId' => $value->getLegalEntityId(),
         ];
     }
 }

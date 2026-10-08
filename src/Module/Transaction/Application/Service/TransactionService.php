@@ -95,6 +95,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
+        array|null $legalEntityFilter = null,
     ): PaginatedResult {
         return $this->transactionRepository->findPage(
             $params,
@@ -105,6 +106,7 @@ final class TransactionService implements TransactionServiceInterface
             $projectId,
             $includeDeleted,
             $allowedWalletIds,
+            $legalEntityFilter,
         );
     }
 

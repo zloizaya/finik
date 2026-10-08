@@ -37,6 +37,7 @@ import {
 import { useLogoutMutation, useMeQuery } from '../features/auth/api/auth-api';
 import { useUnreadNotificationsCountQuery } from '../features/notifications/api/notifications-api';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
+import { LegalEntityScopeSelect } from '../features/legal-entity/ui/legal-entity-scope-select';
 import { navigate, type RouteName } from './router';
 import { SWAGGER_URL } from '../shared/config/env';
 import styles from './app.module.css';
@@ -162,6 +163,7 @@ export function AppNavbar({
         ) : null}
       </div>
       <div className={styles.navbarRight}>
+        {grants['legal-entities'] === true ? <LegalEntityScopeSelect /> : null}
         <Button
           view="flat"
           size="m"

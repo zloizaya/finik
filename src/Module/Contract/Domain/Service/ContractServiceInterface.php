@@ -45,6 +45,7 @@ interface ContractServiceInterface
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     public function findById(int $id): ?Contract;
@@ -65,6 +66,7 @@ interface ContractServiceInterface
         string $subject,
         ?string $description,
         ?int $projectId = null,
+        ?int $legalEntityId = null,
     ): Contract;
 
     public function update(int $id, array $fields): Contract;

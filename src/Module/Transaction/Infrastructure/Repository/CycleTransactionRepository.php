@@ -87,8 +87,10 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
+        array|null $legalEntityFilter = null,
     ): PaginatedResult {
-        if ($allowedWalletIds !== null && $allowedWalletIds === []) {
+        if (($allowedWalletIds !== null && $allowedWalletIds === [])
+            || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
             /** @var PaginatedResult<Transaction> $empty */
             $empty = PaginatedResult::empty($params->page, $params->perPage);
 
@@ -118,6 +120,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
         if ($allowedWalletIds !== null) {
             $select->andWhere('wallet_id', 'IN', $allowedWalletIds);
+        }
+        if ($legalEntityFilter !== null) {
+            $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
         }
 
         return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);
@@ -328,8 +333,12 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return list<TransactionPeriodTotals>
      */
-    public function aggregatePeriodTotals(DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): array
-    {
+    public function aggregatePeriodTotals(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
                    t.category_id AS category_id,
@@ -355,6 +364,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             $sql .= ' AND t.project_id = :projectId';
             $params['projectId'] = $projectId;
         }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
         $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
 
@@ -384,11 +395,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return list<TransactionVatTotals>
      */
-    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->database->query(
-            <<<'SQL'
+        $sql = <<<'SQL'
             SELECT t.type AS type,
                    w.currency AS currency,
                    DATE(t.date) AS date,
@@ -404,10 +413,15 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
               AND t.vat_amount IS NOT NULL
               AND t.date >= :from
               AND t.date <= :to
-            GROUP BY t.type, w.currency, DATE(t.date)
-            SQL,
-            ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
-        )->fetchAll();
+            SQL;
+        $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.type, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
 
         $result = [];
 
@@ -468,8 +482,12 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return array<int, int>
      */
-    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null): array
-    {
+    public function sumSignedByWalletsUpTo(
+        ?DateTimeImmutable $asOf,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $sql = 'SELECT t.wallet_id AS wallet_id, '
             . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
             . 'FROM transactions t WHERE t.deleted_at IS NULL';
@@ -490,6 +508,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             $params['projectId'] = $projectId;
         }
 
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
         $sql .= ' GROUP BY t.wallet_id';
 
         /** @var list<array<string, mixed>> $rows */
@@ -509,8 +529,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return list<WalletDateTotals>
      */
-    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf, ?int $projectId = null): array
-    {
+    public function aggregateSignedByWalletDateUpTo(
+        DateTimeImmutable $asOf,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $sql = <<<'SQL'
             SELECT t.wallet_id AS wallet_id,
                    w.currency AS currency,
@@ -528,6 +551,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             $sql .= ' AND t.project_id = :projectId';
             $params['projectId'] = $projectId;
         }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
         $sql .= ' GROUP BY t.wallet_id, w.currency, DATE(t.date)';
 
@@ -550,8 +575,13 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     }
 
     /** Разница ответа по расходам: единое SUM по периоду/категории. Ограничение по проекту — Этап N1. */
-    public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null): int
-    {
+    public function sumExpensesTotal(
+        ?int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): int {
         $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
             . 'WHERE t.deleted_at IS NULL AND t.type = \'expense\' AND t.date >= :from AND t.date <= :to';
         $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
@@ -566,21 +596,57 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             $params['projectId'] = $projectId;
         }
 
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
         /** @var array<string, int|string> $row */
         $row = $this->database->query($sql, $params)->fetch();
 
         return (int) $row['total'];
     }
 
-    public function sumByTypeInPeriod(string $type, DateTimeImmutable $from, DateTimeImmutable $to): int
-    {
+    public function sumByTypeInPeriod(
+        string $type,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): int {
+        $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL AND t.type = :type AND t.date >= :from AND t.date <= :to';
+        $params = ['type' => $type, 'from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
         /** @var array<string, int|string> $row */
-        $row = $this->database->query(
-            'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
-            . 'WHERE t.deleted_at IS NULL AND t.type = :type AND t.date >= :from AND t.date <= :to',
-            ['type' => $type, 'from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')],
-        )->fetch();
+        $row = $this->database->query($sql, $params)->fetch();
 
         return (int) $row['total'];
+    }
+
+    /**
+     * SQL-хвост фильтра операций по юрлицам (Этап N4): ` AND t.legal_entity_id IN (:…)`.
+     *
+     * @param non-empty-string $sql
+     * @param array<string, mixed> $params
+     *
+     * @return non-empty-string
+     */
+    private function appendLegalEntityFilter(string $sql, ?array $legalEntityFilter, array &$params): string
+    {
+        if ($legalEntityFilter === null) {
+            return $sql;
+        }
+
+        if ($legalEntityFilter === []) {
+            return $sql . ' AND FALSE';
+        }
+
+        $placeholders = [];
+        foreach (array_values($legalEntityFilter) as $i => $id) {
+            $key = 'legalEntity' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $id;
+        }
+
+        return $sql . ' AND t.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
     }
 }

@@ -29,6 +29,7 @@ import {
   DataPagination,
   EmptyState,
   ErrorState,
+  LegalEntityName,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -86,6 +87,11 @@ export function CounterpartiesPage() {
           {counterparty.syncedAt ? formatDateRu(counterparty.syncedAt.slice(0, 10)) : '—'}
         </span>
       ),
+    },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (counterparty) => <LegalEntityName legalEntityId={counterparty.legalEntityId} />,
     },
   ];
 

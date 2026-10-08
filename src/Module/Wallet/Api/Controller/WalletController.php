@@ -22,7 +22,9 @@ declare(strict_types=1);
 
 namespace App\Module\Wallet\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\Wallet\Api\Presenter\WalletPresenter;
 use App\Module\Wallet\Domain\Exception\WalletHasTransactionsException;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -35,6 +37,7 @@ use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
@@ -90,6 +93,7 @@ final readonly class WalletController
             PaginationParams::fromQuery($query),
             $includeDeleted,
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->paginated($page, new WalletPresenter());
@@ -131,6 +135,7 @@ final readonly class WalletController
                     new OA\Property(property: 'name', type: 'string', maxLength: 255, description: 'Название кошелька'),
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3, example: 'RUB', description: 'Валюта (ISO-4217)'),
                     new OA\Property(property: 'isActive', type: 'boolean', default: true),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (группа компаний, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -151,17 +156,23 @@ final readonly class WalletController
             'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
             'currency' => [new Required(), new StringValue(), new Length(exactly: 3)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        $wallet = $this->walletService->create(
-            (string) $data['name'],
-            strtoupper((string) $data['currency']),
-            isset($data['isActive']) ? (bool) $data['isActive'] : true,
-        );
+        try {
+            $wallet = $this->walletService->create(
+                (string) $data['name'],
+                strtoupper((string) $data['currency']),
+                isset($data['isActive']) ? (bool) $data['isActive'] : true,
+                isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
+            );
+        } catch (LegalEntityNotFoundException) {
+            return $this->responseFactory->notFound('Legal entity not found.');
+        }
 
         return $this->responseFactory
             ->success($wallet, new WalletPresenter())
@@ -180,6 +191,7 @@ final readonly class WalletController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'name', type: 'string', maxLength: 255, description: 'Новое название'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку, Этап N4)'),
                 ],
                 type: 'object',
             ),
@@ -197,18 +209,43 @@ final readonly class WalletController
         $body = $request->getParsedBody();
         $data = is_array($body) ? $body : [];
 
-        $result = $this->validator->validate($data, [
-            'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
-        ]);
+        $rules = [];
+        if (array_key_exists('name', $data)) {
+            $rules['name'] = [new Required(), new StringValue(), new Length(min: 1, max: 255)];
+        }
+        if (array_key_exists('legalEntityId', $data)) {
+            $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+
+        if ($rules === []) {
+            return $this->responseFactory->fail(
+                'Nothing to update: no fields provided.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $result = $this->validator->validate($data, $rules);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
         try {
-            $this->walletService->rename($id, (string) $data['name']);
+            if (array_key_exists('name', $data)) {
+                $this->walletService->rename($id, (string) $data['name']);
+            }
+            if (array_key_exists('legalEntityId', $data)) {
+                $this->walletService->changeLegalEntity(
+                    $id,
+                    $data['legalEntityId'] === null || $data['legalEntityId'] === ''
+                        ? null
+                        : (int) $data['legalEntityId'],
+                );
+            }
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
+        } catch (LegalEntityNotFoundException) {
+            return $this->responseFactory->notFound('Legal entity not found.');
         }
 
         return $this->view($id);

@@ -99,6 +99,13 @@ use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
 use App\Module\DocumentTemplate\Infrastructure\Repository\CycleDocumentTemplateRepository;
 use App\Module\DocumentTemplate\Infrastructure\Storage\LocalTemplateStorage;
+use App\Module\LegalEntity\Application\Service\LegalEntityService;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityAccessRepositoryInterface;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface;
+use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityAccessRepository;
+use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityRepository;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
@@ -461,6 +468,12 @@ return [
     ProjectServiceInterface::class => ProjectService::class,
     ProjectAccessServiceInterface::class => ProjectService::class,
 
+    // LegalEntity (Этап N4)
+    LegalEntityRepositoryInterface::class => CycleLegalEntityRepository::class,
+    LegalEntityAccessRepositoryInterface::class => CycleLegalEntityAccessRepository::class,
+    LegalEntityServiceInterface::class => LegalEntityService::class,
+    LegalEntityAccessServiceInterface::class => LegalEntityService::class,
+
     // PaymentRequest (Этап N2)
     PaymentRequestRepositoryInterface::class => CyclePaymentRequestRepository::class,
     PaymentRequestApprovalRepositoryInterface::class => CyclePaymentRequestApprovalRepository::class,
@@ -502,8 +515,8 @@ return [
 
         return new WebhookController(
             $container->get(ExternalApprovalServiceInterface::class),
-            $telegramSecret === false ? '' : trim($telegramSecret),
-            $maxSecret === false ? '' : trim($maxSecret),
+            trim($telegramSecret),
+            trim($maxSecret),
             $container->get(ResponseFactoryInterface::class),
         );
     },

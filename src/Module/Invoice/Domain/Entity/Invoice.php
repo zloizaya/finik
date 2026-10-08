@@ -76,6 +76,10 @@ class Invoice
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
+    /** Справочный id юрлица (группа компаний, Этап N4). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'text', nullable: true)]
     private ?string $description = null;
 
@@ -99,6 +103,7 @@ class Invoice
         string $currency = 'RUB',
         ?string $description = null,
         ?int $projectId = null,
+        ?int $legalEntityId = null,
     ) {
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
@@ -110,6 +115,7 @@ class Invoice
         $this->currency = $currency;
         $this->description = $description;
         $this->projectId = $projectId;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -176,6 +182,16 @@ class Invoice
     public function changeProject(?int $projectId): void
     {
         $this->projectId = $projectId;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function getDescription(): ?string

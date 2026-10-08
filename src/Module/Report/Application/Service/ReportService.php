@@ -36,11 +36,14 @@ use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Vat\Domain\Enum\VatInvoiceKind;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
+use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
+use function array_filter;
 use function array_key_exists;
 use function array_values;
+use function in_array;
 use function ksort;
 use function round;
 use function strtoupper;
@@ -73,13 +76,14 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
         ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
         $warnings = new ReportWarningCollector();
         // Агрегаты тянутся GROUP BY-строками (готовые суммы), без гидратации
         // сущностей — иначе на десятках тысяч операций PHP падает по памяти.
-        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId);
+        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId, $legalEntityFilter);
 
         $income = 0;
         $expense = 0;
@@ -128,11 +132,12 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
         ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
         $warnings = new ReportWarningCollector();
-        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId);
+        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId, $legalEntityFilter);
 
         $operating = 0;
 
@@ -169,16 +174,30 @@ final class ReportService implements ReportServiceInterface
         ];
     }
 
-    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
-    {
+    public function balanceSheet(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
         $warnings = new ReportWarningCollector();
         $wallets = $this->walletRepository->findAll();
+
+        if ($legalEntityFilter !== null) {
+            // Список кошельков фильтруется по юрлицу в PHP (таблица wallet без
+            // запроса к БД); null-кошельки не входят в строгий фильтр.
+            $wallets = array_values(array_filter(
+                $wallets,
+                static fn (Wallet $wallet): bool => in_array($wallet->getLegalEntityId(), $legalEntityFilter, true),
+            ));
+        }
+
         // Агрегация остатков и исторической стоимости в SQL: знаковые суммы по
         // кошельку/валюте/дню вместо загрузки всех сущностей (60k+ строк убили бы память).
-        $balances = $this->transactionRepository->sumSignedByWalletsUpTo($asOf, null, $projectId);
-        $costRows = $this->transactionRepository->aggregateSignedByWalletDateUpTo($asOf, $projectId);
+        $balances = $this->transactionRepository->sumSignedByWalletsUpTo($asOf, null, $projectId, $legalEntityFilter);
+        $costRows = $this->transactionRepository->aggregateSignedByWalletDateUpTo($asOf, $projectId, $legalEntityFilter);
         /** @var array<int, list<\App\Module\Transaction\Domain\ValueObject\WalletDateTotals>> $costByWallet */
         $costByWallet = [];
 
@@ -221,7 +240,7 @@ final class ReportService implements ReportServiceInterface
         $fixedAssetBookValue = 0;
         $accumulatedByAsset = $this->depreciationEntryRepository->sumByAssets(null, $asOf);
 
-        foreach ($this->fixedAssetRepository->findAll(projectId: $projectId) as $asset) {
+        foreach ($this->fixedAssetRepository->findAll(projectId: $projectId, legalEntityFilter: $legalEntityFilter) as $asset) {
             $id = $asset->getId() ?? 0;
             // Накопленная амортизация берётся из проводок на дату отчёта: текущее
             // значение карточки для исторического `asOf` не подходит.
@@ -322,22 +341,35 @@ final class ReportService implements ReportServiceInterface
         $totals[$key]['amount'] += $amount;
     }
 
-    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
-    {
-        return $this->buildArAp($asOf, 'receivable', $baseCurrency, $projectId);
+    public function receivables(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return $this->buildArAp($asOf, 'receivable', $baseCurrency, $projectId, $legalEntityFilter);
     }
 
-    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null, ?int $projectId = null): array
-    {
-        return $this->buildArAp($asOf, 'payable', $baseCurrency, $projectId);
+    public function payables(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return $this->buildArAp($asOf, 'payable', $baseCurrency, $projectId, $legalEntityFilter);
     }
 
-    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null, ?int $projectId = null): array
-    {
-        return $this->buildArAp($asOf, $kind, $baseCurrency, $projectId);
+    public function agingReport(
+        DateTimeImmutable $asOf,
+        string $kind,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return $this->buildArAp($asOf, $kind, $baseCurrency, $projectId, $legalEntityFilter);
     }
 
-    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array
+    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
     {
         $sales = $this->bookTotals(
             $this->vatInvoiceRepository->aggregateBookTotals($from, $to, VatInvoiceKind::SALE->value),
@@ -357,7 +389,7 @@ final class ReportService implements ReportServiceInterface
             'sales' => $sales,
             'purchases' => $purchases,
             'payableVat' => $purchases['vatAmount'] - $sales['vatAmount'],
-            'byTransactions' => $this->vatByTransactions($from, $to, $warnings),
+            'byTransactions' => $this->vatByTransactions($from, $to, $warnings, $legalEntityFilter),
             'warnings' => $warnings->toArray(),
         ];
     }
@@ -452,6 +484,7 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ReportWarningCollector $warnings,
+        ?array $legalEntityFilter = null,
     ): array {
         $rateResolver = new ReportRateResolver($this->currencyService, $this->currencyRateRepository, self::VAT_REPORT_CURRENCY, $to);
         $result = [
@@ -459,7 +492,7 @@ final class ReportService implements ReportServiceInterface
             'purchases' => ['count' => 0, 'netAmount' => 0, 'vatAmount' => 0, 'grossAmount' => 0],
         ];
 
-        foreach ($this->transactionRepository->aggregatePeriodVat($from, $to) as $row) {
+        foreach ($this->transactionRepository->aggregatePeriodVat($from, $to, $legalEntityFilter) as $row) {
             if ($row->type === Transaction::TYPE_INCOME) {
                 $key = 'sales';
             } elseif ($row->type === Transaction::TYPE_EXPENSE) {
@@ -529,8 +562,13 @@ final class ReportService implements ReportServiceInterface
 * }>
      * }
      */
-    private function buildArAp(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null, ?int $projectId = null): array
-    {
+    private function buildArAp(
+        DateTimeImmutable $asOf,
+        string $kind,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
         $warnings = new ReportWarningCollector();
@@ -545,7 +583,7 @@ final class ReportService implements ReportServiceInterface
          */
         $groups = [];
 
-        foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, $kind, $projectId) as $row) {
+        foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, $kind, $projectId, $legalEntityFilter) as $row) {
             // Просрочка/бакеты конвертируются по тому же курсу, что и итог;
             // при отсутствии курса предупреждение фиксируется один раз — на
             // итоговой сумме ряда (совместимо с прежним форматом warnings).
@@ -672,6 +710,7 @@ final class ReportService implements ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?array $legalEntityFilter = null,
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
@@ -685,7 +724,7 @@ final class ReportService implements ReportServiceInterface
         $calculated = 0;
         $byEmployee = [];
 
-        foreach ($this->payrollPaymentRepository->aggregateOverlapping($from, $to) as $row) {
+        foreach ($this->payrollPaymentRepository->aggregateOverlapping($from, $to, $legalEntityFilter) as $row) {
             $employeeId = $row->employeeId;
             $currency = $row->currency;
             $date = new DateTimeImmutable($row->periodEnd);

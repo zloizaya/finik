@@ -38,6 +38,8 @@ use App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface;
 use App\Module\FixedAsset\Domain\Service\DepreciationCalculator;
 use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
 use App\Module\FixedAsset\Domain\ValueObject\DepreciationRunResult;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -58,6 +60,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -66,8 +69,9 @@ final class FixedAssetService implements FixedAssetServiceInterface
         ?string $status = null,
         ?string $method = null,
         ?int $walletId = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
-        return $this->assetRepository->findPage($params, $status, $method, $walletId);
+        return $this->assetRepository->findPage($params, $status, $method, $walletId, $legalEntityFilter);
     }
 
     public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null): array
@@ -90,6 +94,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         string $depreciationMethod,
         ?int $walletId,
         ?int $categoryId,
+        ?int $legalEntityId = null,
     ): FixedAsset {
         if ($this->assetRepository->existsInventoryNumber(trim($inventoryNumber))) {
             throw FixedAssetInventoryNumberExistsException::forNumber($inventoryNumber);
@@ -105,6 +110,12 @@ final class FixedAssetService implements FixedAssetServiceInterface
             throw new InvalidArgumentException("Category with id {$categoryId} not found.");
         }
 
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+        // Юрлицо наследуется от кошелька, если не задано явно (Этап N4).
+        $legalEntityId ??= $wallet?->getLegalEntityId();
+
         $asset = new FixedAsset(
             name: trim($name),
             inventoryNumber: trim($inventoryNumber),
@@ -115,6 +126,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
             depreciationMethod: $this->method($depreciationMethod),
             wallet: $wallet,
             category: $category,
+            legalEntityId: $legalEntityId,
         );
         $this->assetRepository->save($asset);
 
@@ -155,6 +167,17 @@ final class FixedAssetService implements FixedAssetServiceInterface
         $category = $categoryId !== null ? $this->categoryRepository->findById($categoryId) : null;
         if ($categoryId !== null && $category === null) {
             throw new InvalidArgumentException("Category with id {$categoryId} not found.");
+        }
+
+        if (array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $asset->changeLegalEntity($legalEntityId);
         }
 
         $asset->changeDetails(

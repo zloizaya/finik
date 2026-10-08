@@ -105,6 +105,13 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
+    /**
+     * Справочный id юрлица (группа компаний, Этап N4).
+     * Наследуется от кошелька при создании (операция «через кошелёк»).
+     */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -127,6 +134,7 @@ class Transaction
         ?int $toAmount = null,
         ?string $toCurrency = null,
         ?int $rate = null,
+        ?int $legalEntityId = null,
     ) {
         $this->type = $type;
         $this->amount = $amount;
@@ -140,6 +148,7 @@ class Transaction
         $this->toAmount = $toAmount;
         $this->toCurrency = $toCurrency;
         $this->rate = $rate;
+        $this->legalEntityId = $legalEntityId ?? $wallet->getLegalEntityId();
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -241,6 +250,16 @@ class Transaction
     public function changeProject(?int $projectId): void
     {
         $this->projectId = $projectId;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function changeCategory(?Category $category): void

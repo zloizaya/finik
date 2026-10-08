@@ -73,6 +73,10 @@ class Contract
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
+    /** Справочный id юрлица (группа компаний, Этап N4). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -93,6 +97,7 @@ class Contract
         string $subject = '',
         ?string $description = null,
         ?int $projectId = null,
+        ?int $legalEntityId = null,
     ) {
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
@@ -104,6 +109,7 @@ class Contract
         $this->subject = $subject;
         $this->description = $description;
         $this->projectId = $projectId;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -180,6 +186,16 @@ class Contract
     public function changeProject(?int $projectId): void
     {
         $this->projectId = $projectId;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function changeDetails(

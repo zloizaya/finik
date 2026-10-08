@@ -95,6 +95,10 @@ class Counterparty
     #[Column(type: 'text', nullable: true)]
     private ?string $notes = null;
 
+    /** Справочный id юрлица (группа компаний, Этап N4). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -121,6 +125,7 @@ class Counterparty
         ?int $creditLimit = null,
         ?int $paymentTermDays = null,
         ?string $notes = null,
+        ?int $legalEntityId = null,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -138,6 +143,7 @@ class Counterparty
         $this->creditLimit = $creditLimit;
         $this->paymentTermDays = $paymentTermDays;
         $this->notes = $notes;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -245,6 +251,16 @@ class Counterparty
     public function changeNotes(?string $notes): void
     {
         $this->notes = $notes;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function changeName(?string $name): void

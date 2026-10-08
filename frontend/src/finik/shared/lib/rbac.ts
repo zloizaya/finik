@@ -192,6 +192,12 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     // routes are admin-only: 403 for the other roles
     probe: () => apiRequest('/approval-routes?perPage=1', probeOptions),
   },
+  'legal-entities': {
+    key: 'legal-entities',
+    routeName: 'legal-entity/index',
+    // resource is admin-only by default: 403 for the other roles
+    probe: () => apiRequest('/legal-entities?perPage=1', probeOptions),
+  },
 };
 
 /** True when a probe result means "allowed". */

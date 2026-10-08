@@ -39,6 +39,7 @@ import {
   EmptyState,
   ErrorState,
   FilterBar,
+  LegalEntityName,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -146,6 +147,11 @@ export function ContractsPage() {
     { id: 'subject', name: 'Предмет', template: (contract) => contract.subject },
     { id: 'validFrom', name: 'Действует с', template: (contract) => formatDateRu(contract.validFrom) },
     { id: 'validTo', name: 'По', template: (contract) => (contract.validTo ? formatDateRu(contract.validTo) : '—') },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (contract) => <LegalEntityName legalEntityId={contract.legalEntityId} />,
+    },
     {
       id: 'amount',
       name: 'Сумма',

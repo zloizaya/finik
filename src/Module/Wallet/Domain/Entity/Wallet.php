@@ -46,6 +46,10 @@ class Wallet
     #[Column(type: 'boolean')]
     private bool $isActive = true;
 
+    /** Справочный id юрлица (группа компаний, Этап N4). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -59,11 +63,16 @@ class Wallet
     #[HasMany(target: 'App\\Module\\Transaction\\Domain\\Entity\\Transaction', innerKey: 'id', outerKey: 'wallet_id')]
     private array $transactions = [];
 
-    public function __construct(string $name, string $currency, bool $isActive = true)
-    {
+    public function __construct(
+        string $name,
+        string $currency,
+        bool $isActive = true,
+        ?int $legalEntityId = null,
+    ) {
         $this->name = $name;
         $this->currency = $currency;
         $this->isActive = $isActive;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -90,6 +99,16 @@ class Wallet
     public function isActive(): bool
     {
         return $this->isActive;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function activate(): void

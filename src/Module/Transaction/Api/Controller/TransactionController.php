@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
@@ -192,6 +193,7 @@ final readonly class TransactionController
             $projectId,
             $includeDeleted,
             $allowedWalletIds,
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->paginated(

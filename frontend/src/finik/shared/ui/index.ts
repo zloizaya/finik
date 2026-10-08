@@ -21,4 +21,5 @@ export { MoneyInput, moneyErrorOrNull } from './money-input';
 export { ConfirmDialog } from './confirm-dialog';
 export { DataPagination } from './data-pagination';
 export { ReportWarnings } from './report-warnings';
+export { LegalEntityName } from './legal-entity-name';
 export type { ConfirmDialogProps } from './confirm-dialog';

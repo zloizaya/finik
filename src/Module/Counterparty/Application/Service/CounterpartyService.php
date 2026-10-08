@@ -28,6 +28,8 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\BusinessEvent;
@@ -44,6 +46,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -61,7 +64,12 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?int $creditLimit = null,
         ?int $paymentTermDays = null,
         ?string $notes = null,
+        ?int $legalEntityId = null,
     ): Counterparty {
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
         $counterparty = new Counterparty(
             null,
             trim($name),
@@ -79,6 +87,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $creditLimit,
             $paymentTermDays,
             $this->nullableOrNull($notes),
+            $legalEntityId,
         );
         $this->counterpartyRepository->save($counterparty);
 
@@ -137,6 +146,17 @@ final class CounterpartyService implements CounterpartyServiceInterface
                 (bool) ($fields['isCustomer'] ?? $counterparty->isCustomer()),
                 (bool) ($fields['isSupplier'] ?? $counterparty->isSupplier()),
             );
+        }
+
+        if (\array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $counterparty->changeLegalEntity($legalEntityId);
         }
 
         $this->counterpartyRepository->save($counterparty);
