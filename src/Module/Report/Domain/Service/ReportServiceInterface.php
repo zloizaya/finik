@@ -154,7 +154,7 @@ interface ReportServiceInterface
      *     }>,
      * }
      *
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      */
     public function balanceSheet(
         DateTimeImmutable $asOf,
@@ -167,7 +167,7 @@ interface ReportServiceInterface
      * Дебиторка: задолженность контрагентов перед компанией на дату.
      * Учитываются незакрытые счета kind=receivable (status sent/partially_paid/overdue);
      * сумма — неоплаченный остаток. Просрочено — остаток по счетам с dueAt < asOf.
-     * Опциональный projectId ограничивает счета проектом (Этап N1).
+     * Опциональный projectId ограничивает счета проектом.
      *
      * @return array{
      *     asOf: string,
@@ -274,7 +274,7 @@ interface ReportServiceInterface
      * net (к выплате), плюс разбивка по сотрудникам. Начисления в статусе cancelled
      * исключаются; период начисления пересекается с [from, to].
      *
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      *
      * @return array<string, mixed>
      */
