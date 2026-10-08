@@ -162,7 +162,7 @@ final readonly class ScheduledPaymentController
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true, description: 'План по кошельку'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
-                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
                 ],
                 type: 'object',
             ),

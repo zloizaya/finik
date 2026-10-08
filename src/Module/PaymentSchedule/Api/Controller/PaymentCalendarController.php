@@ -57,8 +57,8 @@ final readonly class PaymentCalendarController
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-31')),
             new OA\Parameter(name: 'walletId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по кошельку (по умолчанию — все кошельки)'),
-            new OA\Parameter(name: 'projectId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту (этап N1): операции и плановые платежи проекта'),
-            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу (этап N4): остаток считается по операциям юрлица; плановые платежи без юрлица не фильтруются'),
+            new OA\Parameter(name: 'projectId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: операции и плановые платежи проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: остаток считается по операциям юрлица; плановые платежи без юрлица не фильтруются'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Прогноз по дням: openingBalance/inflow/outflow/closingBalance'),

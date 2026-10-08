@@ -69,7 +69,7 @@ final readonly class BudgetController
         parameters: [
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
-            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту (этап N1)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница списка бюджетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
@@ -143,7 +143,7 @@ final readonly class BudgetController
                     new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30', description: 'Конец периода (Y-m-d)'),
                     new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100, default: 80, description: 'Порог оповещения (%)'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории (null — все расходы)'),
-                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (Этап N1)'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
                 ],
                 type: 'object',
             ),
@@ -473,7 +473,7 @@ final readonly class BudgetController
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01'), description: 'Начало периода (Y-m-d)'),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-12-31'), description: 'Конец периода (Y-m-d)'),
-            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр фактических расходов по проекту (этап N1)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр фактических расходов по проекту'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'План-факт: rows по месяцам + totals'),
