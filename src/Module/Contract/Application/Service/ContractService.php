@@ -122,7 +122,7 @@ final class ContractService implements ContractServiceInterface
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
         }
-        // Юрлицо наследуется от контрагента, если не задано явно (Этап N4).
+        // Юрлицо наследуется от контрагента, если не задано явно.
         $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
 
         $contract = new Contract(

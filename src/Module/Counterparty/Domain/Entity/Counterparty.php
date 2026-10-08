@@ -95,7 +95,7 @@ class Counterparty
     #[Column(type: 'text', nullable: true)]
     private ?string $notes = null;
 
-    /** Справочный id юрлица (группа компаний, Этап N4). */
+    /** Справочный id юрлица (группа компаний). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
