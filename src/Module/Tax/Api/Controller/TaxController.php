@@ -42,7 +42,7 @@ final readonly class TaxController
         tags: ['Tax'],
         security: [['bearerAuth' => []]],
         parameters: [
-            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Профиль конкретного юрлица (этап N4)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Профиль конкретного юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Активный профиль', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
@@ -74,7 +74,7 @@ final readonly class TaxController
                     new OA\Property(property: 'regime', type: 'string', enum: ['usn_income', 'usn_income_expense', 'patent', 'osno']),
                     new OA\Property(property: 'rate', type: 'integer', example: 6),
                     new OA\Property(property: 'region', type: 'string', example: '77'),
-                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'Привязка профиля к юрлицу (этап N4); без него — глобальный профиль'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'Привязка профиля к юрлицу; без него — глобальный профиль'),
                 ],
                 required: ['regime', 'rate'],
             ),
@@ -149,7 +149,7 @@ final readonly class TaxController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-01-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-03-31')),
-            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Юрлицо (этап N4); несуществующее → 404, чужое restricted-пользователю → 403'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Юрлицо; несуществующее → 404, чужое restricted-пользователю → 403'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Расчёт: regime/rate/taxBase/taxAmount/contributions/totalToPay/dueDates', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
@@ -186,7 +186,7 @@ final readonly class TaxController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-01-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-03-31')),
-            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Ограничить одним юрлицом (этап N4)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Ограничить одним юрлицом'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'from/to/total + byEntity[]', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),

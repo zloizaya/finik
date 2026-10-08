@@ -93,16 +93,16 @@ final class RbacService implements RbacServiceInterface
                 'document-template/placeholders',
                 'document-template/view',
                 'document-template/download',
-                // Решение по заявке на согласование — компетенция бухгалтерии
-                // (TZ.md, этап L2): бухгалтер подписывает, автор заявки — нет.
+                // Решение по заявке на согласование — компетенция бухгалтерии:
+                // бухгалтер подписывает, автор заявки — нет.
                 'approval/approve',
                 'approval/reject',
-                // Проекты (Этап N1): бухгалтер смотрит проекты и план-факт,
+                // Проекты: бухгалтер смотрит проекты и план-факт,
                 // но не управляет командой/данными.
                 'project/index',
                 'project/view',
                 'project/plan-vs-fact',
-                // Заявки на оплату (Этап N2): бухгалтер решает по заявкам и
+                // Заявки на оплату: бухгалтер решает по заявкам и
                 // оплачивает/планирует согласованные, но не создаёт и не управляет
                 // маршрутами.
                 'payment-request/index',
@@ -112,7 +112,7 @@ final class RbacService implements RbacServiceInterface
                 'payment-request/approve',
                 'payment-request/reject',
                 'payment-request/pay',
-                // Группа компаний (Этап N4): бухгалтер смотрит юрлица и
+                // Группа компаний: бухгалтер смотрит юрлица и
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
                 'legal-entity/view',
@@ -138,10 +138,10 @@ final class RbacService implements RbacServiceInterface
                 'approval/rules',
                 'approval/rule-create',
                 'approval/rule-delete',
-                // Проекты (Этап N1): доступ к объекту ограничивается членством
+                // Проекты: доступ к объекту ограничивается членством
                 // в команде через ProjectAccessServiceInterface::memberProjectIds().
                 'project/index',
-                // Группа компаний (Этап N4): менеджер видит юрлица,
+                // Группа компаний: менеджер видит юрлица,
                 // но не создаёт и не редактирует их.
                 'legal-entity/index',
                 'legal-entity/view',
@@ -397,7 +397,7 @@ final class RbacService implements RbacServiceInterface
             return null;
         }
 
-        // Группа компаний (Этап N4): область доступа к юрлицам хранится
+        // Группа компаний: область доступа к юрлицам хранится
         // построчно в user_legal_entity_access (per-user), а не в
         // rbac_role_object_scope, поэтому generic-ветка со скоупами ролей
         // неприменима: строки есть — только эти id, строк нет — полный доступ.
@@ -411,7 +411,7 @@ final class RbacService implements RbacServiceInterface
                 continue;
             }
 
-            // Проекты (Этап N1): участник команды видит только свои проекты.
+            // Проекты: участник команды видит только свои проекты.
             // Объектных скоупов в таблице rbac_role_object_scope нет — доступ
             // определяется членством, поэтому generic-ветка (scope-списки)
             // для роли manager неприменима.

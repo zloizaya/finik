@@ -36,7 +36,7 @@ class TaxProfile
     #[Column(type: 'boolean', default: true)]
     private bool $isActive = true;
 
-    /** Юрлицо, к которому относится профиль (Этап N4: профиль — на юрлицо). */
+    /** Юрлицо, к которому относится профиль (профиль — на юрлицо). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
