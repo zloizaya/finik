@@ -24,9 +24,13 @@ namespace App\Module\Vat\Infrastructure\Repository;
 
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
+use App\Module\Vat\Domain\ValueObject\VatBookAggregateRow;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\Database\DatabaseInterface;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 use Cycle\ORM\Select;
 use DateTimeImmutable;
 
@@ -34,6 +38,14 @@ use function iterator_to_array;
 
 final class CycleVatInvoiceRepository extends AbstractCycleRepository implements VatInvoiceRepositoryInterface
 {
+    public function __construct(
+        ORMInterface $orm,
+        EntityManagerInterface $entityManager,
+        private readonly DatabaseInterface $database,
+    ) {
+        parent::__construct($orm, $entityManager);
+    }
+
     protected function entityClass(): string
     {
         return VatInvoice::class;
@@ -139,6 +151,54 @@ final class CycleVatInvoiceRepository extends AbstractCycleRepository implements
     {
         $invoice->restore();
         $this->persist($invoice);
+    }
+
+    /**
+     * Агрегаты проводимых (issued|paid, не soft-deleted) счетов-фактур за период:
+     * count/net/vat/gross по ставке и контрагенту. ORM- сущности не гидратируются.
+     *
+     * @return list<VatBookAggregateRow>
+     */
+    public function aggregateBookTotals(DateTimeImmutable $from, DateTimeImmutable $to, string $kind): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query(
+            <<<'SQL'
+            SELECT vat_rate AS vat_rate,
+                   counterparty_id AS counterparty_id,
+                   COUNT(*)::int AS count,
+                   SUM(net_amount)::bigint AS net_amount,
+                   SUM(vat_amount)::bigint AS vat_amount,
+                   SUM(gross_amount)::bigint AS gross_amount
+            FROM vat_invoices
+            WHERE deleted_at IS NULL
+              AND kind = :kind
+              AND status IN ('issued', 'paid')
+              AND issued_at >= :from
+              AND issued_at <= :to
+            GROUP BY vat_rate, counterparty_id
+            SQL,
+            [
+                'kind' => $kind,
+                'from' => $from->format('Y-m-d'),
+                'to' => $to->format('Y-m-d'),
+            ],
+        )->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new VatBookAggregateRow(
+                (int) $row['vat_rate'],
+                (int) $row['counterparty_id'],
+                (int) $row['count'],
+                (int) $row['net_amount'],
+                (int) $row['vat_amount'],
+                (int) $row['gross_amount'],
+            );
+        }
+
+        return $result;
     }
 
     /**

@@ -24,7 +24,8 @@ namespace App\Module\Wallet\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
-use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletHasTransactionsException;
@@ -42,18 +43,37 @@ final class WalletService implements WalletServiceInterface
     public function __construct(
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly AuditServiceInterface $auditService,
     ) {
     }
 
-    public function create(string $name, string $currency, bool $isActive = true): Wallet
+    public function create(string $name, string $currency, bool $isActive = true, ?int $legalEntityId = null): Wallet
     {
-        $wallet = new Wallet($name, $currency, $isActive);
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
+        $wallet = new Wallet($name, $currency, $isActive, $legalEntityId);
         $this->walletRepository->save($wallet);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $wallet->getId(), AuditAction::Create);
 
         return $wallet;
+    }
+
+    public function changeLegalEntity(int $id, ?int $legalEntityId): void
+    {
+        $wallet = $this->getWallet($id);
+
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
+        $before = $this->snapshot($wallet);
+        $wallet->changeLegalEntity($legalEntityId);
+        $this->walletRepository->save($wallet);
+        $this->auditUpdateWithDiff($wallet, $before);
     }
 
     public function findById(int $id): ?Wallet
@@ -70,8 +90,9 @@ final class WalletService implements WalletServiceInterface
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
-        return $this->walletRepository->findPage($params, $includeDeleted, $allowedIds);
+        return $this->walletRepository->findPage($params, $includeDeleted, $allowedIds, $legalEntityFilter);
     }
 
     public function findActive(): array
@@ -134,16 +155,14 @@ final class WalletService implements WalletServiceInterface
     {
         $this->getWallet($id);
 
-        return $this->sumTransactions($this->transactionRepository->findByWallet($id));
+        return $this->transactionRepository->sumSignedByWallet($id);
     }
 
     public function getBalanceByPeriod(int $id, DateTimeImmutable $from, DateTimeImmutable $to): int
     {
         $this->getWallet($id);
 
-        return $this->sumTransactions(
-            $this->transactionRepository->findByWalletAndPeriod($id, $from, $to),
-        );
+        return $this->transactionRepository->sumSignedByWalletInPeriod($id, $from, $to);
     }
 
     private function getWallet(int $id): Wallet
@@ -166,6 +185,7 @@ final class WalletService implements WalletServiceInterface
             'name' => $wallet->getName(),
             'currency' => $wallet->getCurrency(),
             'isActive' => $wallet->isActive(),
+            'legalEntityId' => $wallet->getLegalEntityId(),
         ];
     }
 
@@ -182,23 +202,5 @@ final class WalletService implements WalletServiceInterface
         }
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $wallet->getId(), AuditAction::Update, null, $changes);
-    }
-
-    /**
-     * @param list<Transaction> $transactions
-     */
-    private function sumTransactions(array $transactions): int
-    {
-        $balance = 0;
-
-        foreach ($transactions as $transaction) {
-            $balance += match ($transaction->getType()) {
-                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
-                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
-                default => 0,
-            };
-        }
-
-        return $balance;
     }
 }

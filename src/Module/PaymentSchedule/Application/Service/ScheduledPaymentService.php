@@ -33,6 +33,8 @@ use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentStateException;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\PaymentSchedule\Domain\ValueObject\CashFlowForecastDay;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
@@ -56,6 +58,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         private readonly WalletRepositoryInterface $wallets,
         private readonly CategoryRepositoryInterface $categories,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ProjectRepositoryInterface $projectRepository,
     ) {
     }
 
@@ -87,6 +90,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         ?int $walletId = null,
         ?int $categoryId = null,
         ?string $description = null,
+        ?int $projectId = null,
     ): ScheduledPayment {
         $this->assertDirection($direction);
         $this->assertPositiveAmount($amount);
@@ -96,6 +100,9 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         }
         if ($categoryId !== null) {
             $this->getCategory($categoryId);
+        }
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
         }
 
         $payment = new ScheduledPayment(
@@ -109,6 +116,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $walletId,
             $categoryId,
             $description,
+            $projectId,
         );
         $this->scheduledPayments->save($payment);
 
@@ -183,6 +191,14 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
                 : null;
         }
 
+        $projectId = $payment->getProjectId();
+        if (array_key_exists('projectId', $fields)) {
+            $projectId = $this->nullableIntField($fields['projectId']);
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+        }
+
         if ($amount < $payment->getPaidAmount()) {
             throw ScheduledPaymentStateException::forMessage(
                 'Amount must not be less than already paid amount.',
@@ -200,6 +216,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $walletId,
             $categoryId,
             $description,
+            $projectId,
         );
         $this->scheduledPayments->save($payment);
 
@@ -256,6 +273,8 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array {
         if ($from > $to) {
             throw new InvalidArgumentException('From must be less than or equal to to.');
@@ -266,8 +285,8 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
 
         $this->overdueDetection(new DateTimeImmutable('today'));
 
-        $openingBalance = $this->openingBalance($from, $walletId);
-        $payments = $this->scheduledPayments->findForForecast($from, $to, $walletId);
+        $openingBalance = $this->openingBalance($from, $walletId, $projectId, $legalEntityFilter);
+        $payments = $this->scheduledPayments->findForForecast($from, $to, $walletId, $projectId);
 
         /** @var array<string, list<ScheduledPayment>> $byDate */
         $byDate = [];
@@ -411,39 +430,22 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     /**
      * Остаток по кошельку (или по всем кошелькам) на день перед $from.
      */
-    private function openingBalance(DateTimeImmutable $from, ?int $walletId): int
+    private function openingBalance(
+        DateTimeImmutable $from,
+        ?int $walletId,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): int
     {
         $asOf = $from->modify('-1 day');
 
+        // Остаток — один SQL SUM на кошельки вместо загрузки всех операций.
+        $totals = $this->transactions->sumSignedByWalletsUpTo($asOf, $walletId, $projectId, $legalEntityFilter);
+
         if ($walletId !== null) {
-            return $this->sumTransactions($this->transactions->findByWalletUpTo($walletId, $asOf));
+            return $totals[$walletId] ?? 0;
         }
 
-        $total = 0;
-        foreach ($this->wallets->findAll() as $wallet) {
-            /** @var int $id */
-            $id = $wallet->getId();
-            $total += $this->sumTransactions($this->transactions->findByWalletUpTo($id, $asOf));
-        }
-
-        return $total;
-    }
-
-    /**
-     * @param list<Transaction> $transactions
-     */
-    private function sumTransactions(array $transactions): int
-    {
-        $total = 0;
-
-        foreach ($transactions as $transaction) {
-            $total += match ($transaction->getType()) {
-                Transaction::TYPE_INCOME, Transaction::TYPE_TRANSFER => $transaction->getAmount(),
-                Transaction::TYPE_EXPENSE => -1 * $transaction->getAmount(),
-                default => 0,
-            };
-        }
-
-        return $total;
+        return array_sum($totals);
     }
 }

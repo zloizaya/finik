@@ -36,7 +36,10 @@ use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Vat\Domain\ValueObject\VatBreakdown;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\VatInvoiceEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 
@@ -48,6 +51,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         private VatInvoiceRepositoryInterface $vatInvoices,
         private VatServiceInterface $vatService,
         private AuditServiceInterface $auditService,
+        private EventDispatcherInterface $eventDispatcher,
     ) {
     }
 
@@ -243,6 +247,11 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         $this->vatInvoices->delete($invoice);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            VatInvoiceEvent::DELETED,
+            ['vatInvoiceId' => $id],
+            'vat-invoice:' . $id,
+        ));
     }
 
     public function restore(int $id): void

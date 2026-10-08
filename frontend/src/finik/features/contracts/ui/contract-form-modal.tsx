@@ -31,6 +31,7 @@ import { ApiError } from '../../../shared/api/http-client';
 import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import {
   useCreateContractMutation,
@@ -46,6 +47,7 @@ const schema = z
   .object({
     number: z.string().trim().min(1, 'Введите номер договора').max(64, 'Не больше 64 символов'),
     counterpartyId: z.string().min(1, 'Выберите контрагента'),
+    projectId: z.string(),
     signedAt: z.string().min(1, 'Укажите дату подписания'),
     validFrom: z.string().min(1, 'Укажите дату начала'),
     validTo: z.string().optional(),
@@ -69,7 +71,7 @@ type ContractFormValues = z.infer<typeof schema>;
 
 /** Cast helpers keep the watch-based controlled inputs typed for TextInput's string API. */
 
-const FIELD_KEYS = ['number', 'counterpartyId', 'signedAt', 'validFrom', 'validTo', 'amount', 'currency', 'subject', 'description'] as const;
+const FIELD_KEYS = ['number', 'counterpartyId', 'projectId', 'signedAt', 'validFrom', 'validTo', 'amount', 'currency', 'subject', 'description'] as const;
 
 function fieldProps(form: ReturnType<typeof useForm<ContractFormValues>>, field: (typeof FIELD_KEYS)[number]) {
   return {
@@ -84,6 +86,7 @@ function fromContract(contract: Contract): ContractFormValues {
   return {
     number: contract.number,
     counterpartyId: String(contract.counterpartyId),
+    projectId: contract.projectId === null ? '' : String(contract.projectId),
     signedAt: contract.signedAt,
     validFrom: contract.validFrom,
     validTo: contract.validTo ?? '',
@@ -97,6 +100,7 @@ function fromContract(contract: Contract): ContractFormValues {
 const EMPTY_VALUES: ContractFormValues = {
   number: '',
   counterpartyId: '',
+  projectId: '',
   signedAt: '',
   validFrom: '',
   validTo: '',
@@ -132,6 +136,8 @@ export function ContractFormModal({
 
   const counterpartiesQuery = useCounterpartiesQuery();
   const counterparties = counterpartiesQuery.data?.items ?? [];
+  const projectsQuery = useAllProjectsQuery(open);
+  const projects = projectsQuery.data ?? [];
 
   const amountKopecks = (value: string): Kopecks | null => parseRublesInput(value);
 
@@ -146,6 +152,7 @@ export function ContractFormModal({
       currency: values.currency,
       subject: values.subject,
       description: values.description === '' ? null : values.description,
+      projectId: values.projectId === '' ? null : Number(values.projectId),
     };
     try {
       if (isEdit && contract) {
@@ -199,6 +206,25 @@ export function ContractFormModal({
                 {counterparties.map((counterparty: Counterparty) => (
                   <Select.Option key={counterparty.id} value={String(counterparty.id)}>
                     {counterparty.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.selectWrap}>
+              <Select
+                label="Проект"
+                width="max"
+                value={form.watch('projectId') ? [form.watch('projectId')] : []}
+                placeholder="Без проекта"
+                filterable
+                filterPlaceholder="Поиск по названию"
+                loading={projectsQuery.isLoading}
+                onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+                qa="contract-project-select"
+              >
+                {projects.map((project) => (
+                  <Select.Option key={project.id} value={String(project.id)}>
+                    {project.name}
                   </Select.Option>
                 ))}
               </Select>

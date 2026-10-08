@@ -14,13 +14,14 @@ return (new Configuration())
     ->addPathToScan($root . '/src/bootstrap.php', isDev: true)
     ->addPathToScan($root . '/config', isDev: false)
     ->addPathToScan($root . '/public/index.php', isDev: false)
+    ->addPathToScan($root . '/worker.php', isDev: false)
     ->addPathToScan($root . '/yii', isDev: false)
     ->addPathToScan($root . '/tests', isDev: true)
     ->ignoreErrorsOnPackages(
-        ['yiisoft/di', 'yiisoft/data'],
+        ['yiisoft/di'],
         [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV],
     )
     ->ignoreErrorsOnPackages(
-        ['psr/container', 'yiisoft/config', 'yiisoft/aliases', 'yiisoft/request-provider', 'yiisoft/router-fastroute'],
+        ['yiisoft/config', 'yiisoft/aliases', 'yiisoft/request-provider', 'yiisoft/router-fastroute'],
         [ErrorType::UNUSED_DEPENDENCY],
     );

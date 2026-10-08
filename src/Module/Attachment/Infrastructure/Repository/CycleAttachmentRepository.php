@@ -73,4 +73,20 @@ final class CycleAttachmentRepository extends AbstractCycleRepository implements
     {
         $this->deleteEntity($attachment);
     }
+
+    public function findByEntity(string $entityType, string $entityId): array
+    {
+        /** @var list<Attachment> $items */
+        $items = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('entity_type', $entityType)
+                ->andWhere('entity_id', $entityId)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
+    }
 }

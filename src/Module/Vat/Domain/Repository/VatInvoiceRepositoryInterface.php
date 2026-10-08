@@ -77,4 +77,11 @@ interface VatInvoiceRepositoryInterface
 
     /** Восстановление мягко удалённого счёта-фактуры. */
     public function restore(VatInvoice $invoice): void;
+
+    /**
+     * Итоги проводимых счетов-фактур по ставке/контрагенту за период.
+     *
+     * @return list<\App\Module\Vat\Domain\ValueObject\VatBookAggregateRow>
+     */
+    public function aggregateBookTotals(DateTimeImmutable $from, DateTimeImmutable $to, string $kind): array;
 }

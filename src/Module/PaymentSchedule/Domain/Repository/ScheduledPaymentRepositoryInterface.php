@@ -51,6 +51,7 @@ interface ScheduledPaymentRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?int $walletId = null,
+        ?int $projectId = null,
     ): array;
 
     public function save(ScheduledPayment $payment): void;

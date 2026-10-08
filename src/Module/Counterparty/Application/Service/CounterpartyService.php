@@ -28,8 +28,13 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\CounterpartyEvent;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function trim;
 
@@ -40,6 +45,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
     public function __construct(
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -57,7 +64,12 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?int $creditLimit = null,
         ?int $paymentTermDays = null,
         ?string $notes = null,
+        ?int $legalEntityId = null,
     ): Counterparty {
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
         $counterparty = new Counterparty(
             null,
             trim($name),
@@ -75,6 +87,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $creditLimit,
             $paymentTermDays,
             $this->nullableOrNull($notes),
+            $legalEntityId,
         );
         $this->counterpartyRepository->save($counterparty);
 
@@ -135,6 +148,17 @@ final class CounterpartyService implements CounterpartyServiceInterface
             );
         }
 
+        if (\array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $counterparty->changeLegalEntity($legalEntityId);
+        }
+
         $this->counterpartyRepository->save($counterparty);
         $this->auditUpdateWithDiff($counterparty, $before);
 
@@ -151,6 +175,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
         $this->counterpartyRepository->delete($counterparty);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            CounterpartyEvent::DELETED,
+            ['counterpartyId' => $id],
+            'counterparty:' . $id,
+        ));
     }
 
     public function restore(int $id): void

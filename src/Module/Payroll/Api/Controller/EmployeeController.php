@@ -22,11 +22,13 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Payroll\Api\Presenter\EmployeePresenter;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use InvalidArgumentException;
 use DateTimeImmutable;
@@ -92,6 +94,7 @@ final readonly class EmployeeController
             $params,
             self::stringOrNull($query, 'status'),
             self::stringOrNull($query, 'search'),
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->paginated($page, new EmployeePresenter());
@@ -110,6 +113,7 @@ final readonly class EmployeeController
                 new OA\Property(property: 'salary', type: 'integer', description: 'Оклад в копейках в месяц', example: 8000000),
                 new OA\Property(property: 'currency', type: 'string', example: 'RUB'),
                 new OA\Property(property: 'paymentDay', type: 'integer', example: 10),
+                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
             ]),
         ),
         responses: [
@@ -128,6 +132,7 @@ final readonly class EmployeeController
             'salary' => [new Required(), new Integer(min: 1)],
             'currency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'paymentDay' => [new Integer(min: 1, max: 31, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -142,7 +147,10 @@ final readonly class EmployeeController
                 (int) $data['salary'],
                 isset($data['currency']) ? (string) $data['currency'] : null,
                 isset($data['paymentDay']) ? (int) $data['paymentDay'] : null,
+                isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
             );
+        } catch (LegalEntityNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -189,6 +197,7 @@ final readonly class EmployeeController
                 new OA\Property(property: 'paymentDay', type: 'integer'),
                 new OA\Property(property: 'hireDate', type: 'string', format: 'date'),
                 new OA\Property(property: 'status', type: 'string', enum: ['active', 'on_leave']),
+                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
             ]),
         ),
         responses: [
@@ -228,6 +237,10 @@ final readonly class EmployeeController
             $rules['status'] = [new In(['active', 'on_leave'])];
         }
 
+        if (array_key_exists('legalEntityId', $data)) {
+            $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+
         if ($rules === []) {
             return $this->responseFactory->fail(
                 'No fields to update.',
@@ -247,6 +260,8 @@ final readonly class EmployeeController
         try {
             $employee = $this->service->update($id, $fields);
         } catch (EmployeeNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);

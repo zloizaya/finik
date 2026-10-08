@@ -53,6 +53,7 @@ final readonly class FixedAssetPresenter implements PresenterInterface
             'walletName' => $value->getWallet()?->getName(),
             'categoryId' => $value->getCategory()?->getId(),
             'categoryName' => $value->getCategory()?->getName(),
+            'legalEntityId' => $value->getLegalEntityId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

@@ -41,6 +41,7 @@ import {
   EmptyState,
   ErrorState,
   FilterBar,
+  LegalEntityName,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -52,6 +53,7 @@ import {
   useSendInvoiceMutation,
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToInvoice } from '../../app/router';
@@ -132,6 +134,7 @@ export function InvoicesPage() {
   const pdfMutation = useDownloadPdfMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
+  const projectNames = useProjectNameMap();
 
   /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
   const visibleInvoices = useMemo(() => {
@@ -152,6 +155,14 @@ export function InvoicesPage() {
     { id: 'number', name: 'Номер', template: (invoice) => <span className={styles.number}>{invoice.number}</span> },
     { id: 'counterparty', name: 'Контрагент', template: (invoice) => invoice.counterpartyName ?? '—' },
     {
+      id: 'project',
+      name: 'Проект',
+      template: (invoice) =>
+        invoice.projectId !== null
+          ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
+          : '—',
+    },
+    {
       id: 'kind',
       name: 'Направление',
       template: (invoice) => <Label size="xs" theme={invoice.kind === 'receivable' ? 'info' : 'warning'}>{INVOICE_KIND_LABELS[invoice.kind]}</Label>,
@@ -167,6 +178,11 @@ export function InvoicesPage() {
     },
     { id: 'issuedAt', name: 'Дата', template: (invoice) => <span className={styles.date}>{formatDateRu(invoice.issuedAt)}</span> },
     { id: 'dueAt', name: 'Срок', template: (invoice) => (invoice.dueAt ? formatDateRu(invoice.dueAt) : <Text color="secondary">—</Text>) },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (invoice) => <LegalEntityName legalEntityId={invoice.legalEntityId} />,
+    },
     {
       id: 'amount',
       name: 'Сумма',

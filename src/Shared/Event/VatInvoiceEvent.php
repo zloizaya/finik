@@ -20,30 +20,19 @@ declare(strict_types=1);
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace App\Api\Shared\Presenter;
 
-use Yiisoft\Data\Paginator\OffsetPaginator;
+namespace App\Shared\Event;
 
 /**
- * @implements PresenterInterface<OffsetPaginator>
+ * Имена бизнес-событий модуля VatInvoice.
+ *
+ * Модуль VatInvoice не знает прямых подписчиков — события читают конфигурации
+ * обработчиков в `config/common/events/*.php` (как `TransactionEvent`).
  */
-final readonly class OffsetPaginatorPresenter implements PresenterInterface
+final class VatInvoiceEvent
 {
-    private CollectionPresenter $collectionPresenter;
-
-    public function __construct(
-        PresenterInterface $itemPresenter = new AsIsPresenter(),
-    ) {
-        $this->collectionPresenter = new CollectionPresenter($itemPresenter);
-    }
-
-    public function present(mixed $value): array
-    {
-        return [
-            'items' => $this->collectionPresenter->present($value->read()),
-            'pageSize' => $value->getPageSize(),
-            'currentPage' => $value->getCurrentPage(),
-            'totalPages' => $value->getTotalPages(),
-        ];
-    }
+    /**
+     * Счёт-фактура удалён(а). Контекст: `vatInvoiceId` (int).
+     */
+    public const DELETED = 'vat-invoice.deleted';
 }

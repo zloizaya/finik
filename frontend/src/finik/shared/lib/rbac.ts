@@ -75,6 +75,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'budget/index',
     probe: () => apiRequest('/budgets?perPage=1', probeOptions),
   },
+  projects: {
+    key: 'projects',
+    routeName: 'project/index',
+    probe: () => apiRequest('/projects?perPage=1', probeOptions),
+  },
   recurring: {
     key: 'recurring',
     routeName: 'recurring-rule/index',
@@ -175,6 +180,23 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     key: 'invoices',
     routeName: 'invoice/index',
     probe: () => apiRequest('/invoices?perPage=1', probeOptions),
+  },
+  'payment-requests': {
+    key: 'payment-requests',
+    routeName: 'payment-request/index',
+    probe: () => apiRequest('/payment-requests?perPage=1', probeOptions),
+  },
+  'approval-routes': {
+    key: 'approval-routes',
+    routeName: 'approval-route/index',
+    // routes are admin-only: 403 for the other roles
+    probe: () => apiRequest('/approval-routes?perPage=1', probeOptions),
+  },
+  'legal-entities': {
+    key: 'legal-entities',
+    routeName: 'legal-entity/index',
+    // resource is admin-only by default: 403 for the other roles
+    probe: () => apiRequest('/legal-entities?perPage=1', probeOptions),
   },
 };
 

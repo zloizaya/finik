@@ -45,6 +45,7 @@ final readonly class EmployeePresenter implements PresenterInterface
             'salary' => $value->getSalary(),
             'currency' => $value->getCurrency(),
             'paymentDay' => $value->getPaymentDay(),
+            'legalEntityId' => $value->getLegalEntityId(),
             'status' => $value->getStatus(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

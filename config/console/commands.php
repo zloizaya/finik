@@ -45,6 +45,7 @@ use App\Module\Recurring\Console\RecurringRunCommand;
 return [
     'hello' => Console\HelloCommand::class,
     'db:seed' => Console\SeedCommand::class,
+    'db:seed-perf' => Console\SeedPerfCommand::class,
     'admin:sync' => Console\AdminSyncCommand::class,
     'user:create' => Console\UserCreateCommand::class,
     'user:seed' => Console\UserSeedCommand::class,

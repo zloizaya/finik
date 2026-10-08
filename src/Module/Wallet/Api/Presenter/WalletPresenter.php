@@ -41,6 +41,7 @@ final readonly class WalletPresenter implements PresenterInterface
             'name' => $value->getName(),
             'currency' => $value->getCurrency(),
             'isActive' => $value->isActive(),
+            'legalEntityId' => $value->getLegalEntityId(),
         ];
     }
 }

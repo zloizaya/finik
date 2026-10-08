@@ -33,7 +33,7 @@ use function implode;
 use function random_bytes;
 
 /**
- * Этап I — уведомления и правила.
+ * Уведомления и правила.
  *
  * Правила адресуются конкретному пользователю (admin), а не broadcast'у: у
  * broadcast-записей `read_at` общий, и соседние тесты влияли бы друг на друга.
@@ -573,6 +573,78 @@ final class NotificationCest
         $I->sendGET('/notifications/unread-count');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->assertSame(0, (int) $I->grabDataFromResponseByJsonPath('$.data.unread')[0]);
+    }
+
+    /**
+     * Broadcast-запись читается каждым пользователем независимо: прочтение
+     * админом не выключает её из непрочитанных у manager (per-user состояние).
+     */
+    public function broadcastReadStateIsPerUser(ApiTester $I): void
+    {
+        [$budgetId] = $this->createExceededBudget($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/notification-rules', [
+            'name' => 'Broadcast ' . bin2hex(random_bytes(4)),
+            'event' => 'budget.threshold',
+            'channel' => 'in_app',
+            'conditions' => [],
+            'recipients' => [],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $ruleId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->deferDelete($I, "/notification-rules/{$ruleId}");
+
+        $I->sendGET("/budgets/{$budgetId}/usage");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // broadcast: запись с userId=null и matching payload.budgetId
+        $I->sendGET('/notifications?event=budget.threshold&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $owners = (array) $I->grabDataFromResponseByJsonPath('$.data.items[*].userId');
+        $budgets = (array) $I->grabDataFromResponseByJsonPath('$.data.items[*].payload.budgetId');
+        $ids = (array) $I->grabDataFromResponseByJsonPath('$.data.items[*].id');
+
+        $position = null;
+        foreach ($owners as $index => $owner) {
+            if ($owner === null && (int) ($budgets[$index] ?? 0) === $budgetId) {
+                $position = $index;
+
+                break;
+            }
+        }
+
+        $I->assertNotNull($position, 'broadcast-уведомление должно появиться в inbox после срабатывания события');
+        $notificationId = (int) $ids[$position];
+
+        // admin отмечает прочтённым
+        $I->sendPOST("/notifications/{$notificationId}/read");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET("/notifications/{$notificationId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertTrue((bool) $I->grabDataFromResponseByJsonPath('$.data.read')[0]);
+
+        // для manager эта же broadcast-запись остаётся непрочитанной
+        $I->amBearerAuthenticated($this->loginAs($I, 'manager@finik.local', 'mng123'));
+
+        $I->sendGET("/notifications/{$notificationId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['read' => false, 'userId' => null]]);
+
+        $I->sendGET('/notifications?event=budget.threshold&unread=1&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $unreadIds = (array) $I->grabDataFromResponseByJsonPath('$.data.items[*].id');
+        $I->assertContains($notificationId, array_map('intval', $unreadIds), 'для manager broadcast должен быть в непрочитанных');
+
+        // manager отмечает прочтённым — состояние у админа не изменится
+        $I->sendPOST("/notifications/{$notificationId}/read");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->sendGET("/notifications/{$notificationId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertTrue((bool) $I->grabDataFromResponseByJsonPath('$.data.read')[0]);
     }
 
     public function filterByStatusAndUnread(ApiTester $I): void

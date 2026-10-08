@@ -28,7 +28,7 @@ import type {
 } from '../../../entities/counterparty';
 
 /** GET /counterparties?search=&role=&page=&perPage= */
-export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}) {
+export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: qk.counterparties(filters),
     queryFn: () =>
@@ -40,6 +40,7 @@ export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}) {
         ),
       }),
     placeholderData: (previous) => previous,
+    enabled,
   });
 }
 

@@ -36,14 +36,24 @@ class TaxProfile
     #[Column(type: 'boolean', default: true)]
     private bool $isActive = true;
 
+    /** Юрлицо, к которому относится профиль (профиль — на юрлицо). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     private DateTimeImmutable $createdAt;
 
-    public function __construct(TaxRegime $regime, ?int $rate = null, ?string $region = null, bool $isActive = true)
-    {
+    public function __construct(
+        TaxRegime $regime,
+        ?int $rate = null,
+        ?string $region = null,
+        bool $isActive = true,
+        ?int $legalEntityId = null,
+    ) {
         $this->regime = $regime->value;
         $this->rate = $rate;
         $this->region = $region;
         $this->isActive = $isActive;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -52,5 +62,7 @@ class TaxProfile
     public function getRate(): ?int { return $this->rate; }
     public function getRegion(): ?string { return $this->region; }
     public function isActive(): bool { return $this->isActive; }
+    public function getLegalEntityId(): ?int { return $this->legalEntityId; }
+    public function changeLegalEntity(?int $legalEntityId): void { $this->legalEntityId = $legalEntityId; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
 }

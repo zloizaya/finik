@@ -51,6 +51,13 @@ import {
   useTransactionsQuery,
 } from '../../features/transactions/api/transaction-api';
 import { useAuthStore, type SectionKey } from '../../features/auth/model/auth-store';
+import { useMeQuery } from '../../features/auth/api/auth-api';
+import {
+  useLegalEntityConsolidatedQuery,
+  useAllLegalEntitiesQuery,
+} from '../../features/legal-entity/api/legal-entity-api';
+import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
+import { TAX_REGIME_LABELS } from '../../entities/legal-entity';
 import { mergeReportWarnings, type ReportWarning } from '../../entities/report';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
@@ -78,7 +85,7 @@ const TYPE_LABEL_THEMES: Record<TransactionType, 'success' | 'danger' | 'info'> 
  * Локальное форматирование Y-m-d -> dd.MM.yyyy.
  * shared formatDateRu сейчас вызывает dateTime(value, format) позиционными аргументами,
  * из-за чего парсится «сейчас» — поэтому здесь корректный объектный вызов
- * dateTime({input, format}) (см. worklog, задача 4-e).
+ * dateTime({input, format}).
  */
 /**
  * Грант секции: `undefined` — ещё идут пробы RBAC, `false` — доступа нет.
@@ -253,6 +260,128 @@ function ArApSection() {
             <Button view="outlined" size="s" onClick={() => navigateToArAp('payable')}>
               Отчёт по кредиторке
             </Button>
+          </div>
+        </div>
+      </div>
+    </ContentCard>
+  );
+}
+
+/* --- 2.5. Консолидированная картина по юрлицам --- */
+
+/**
+ * Сводка группы компаний за текущий месяц (только при доступе к
+ * consolidated-report — admin и accountant). Учитывает глобальный фильтр
+ * «одно окно» (scope в навбаре): при выбранном юрлице таблица показывает
+ * только его строку, при «всех» — разбивку по каждому юрлицу и режимам.
+ */
+function ConsolidatedSection() {
+  const meQuery = useMeQuery(true);
+  const roles = meQuery.data?.roles ?? [];
+  const canViewConsolidated = roles.includes('admin') || roles.includes('accountant');
+  const legalEntitiesGrant = useAuthStore((s) => s.grants['legal-entities']);
+  const { from, to } = currentMonthRange();
+  const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const entitiesQuery = useAllLegalEntitiesQuery();
+  const reportQuery = useLegalEntityConsolidatedQuery(from, to, legalEntityId, canViewConsolidated && legalEntitiesGrant === true);
+
+  if (!canViewConsolidated || legalEntitiesGrant !== true) return null;
+
+  const report = reportQuery.data;
+  const hasMany = (entitiesQuery.data ?? []).length > 1;
+
+  if (reportQuery.isLoading) {
+    return (
+      <ContentCard className={styles.sectionCard}>
+        <SectionLoader />
+      </ContentCard>
+    );
+  }
+
+  if (reportQuery.isError || !report) {
+    return (
+      <ContentCard className={styles.sectionCard}>
+        <ErrorState message={reportQuery.error?.message ?? 'Не удалось загрузить консолидированный отчёт'} onRetry={() => void reportQuery.refetch()} />
+      </ContentCard>
+    );
+  }
+
+  const entityRows = report.entities.map((entity) => ({
+    ...entity,
+    incomeStr: formatKopecks(entity.income),
+    expenseStr: formatKopecks(entity.expense),
+    profitStr: formatKopecks(entity.profit),
+    netChangeStr: formatKopecks(entity.netChange),
+    assetsStr: formatKopecks(entity.assets),
+  }));
+
+  const columns: TableColumnConfig<(typeof entityRows)[number]>[] = [
+    { id: 'name', name: 'Юрлицо', template: (row) => <Text>{row.name}</Text> },
+    { id: 'taxRegime', name: 'Режим', template: (row) => TAX_REGIME_LABELS[row.taxRegime] },
+    { id: 'income', name: 'Доходы', align: 'end', template: (row) => <span className={styles.amountIncome}>{row.incomeStr}</span> },
+    { id: 'expense', name: 'Расходы', align: 'end', template: (row) => <span className={styles.amountExpense}>{row.expenseStr}</span> },
+    { id: 'profit', name: 'Прибыль', align: 'end', template: (row) => <span className={row.profit >= 0 ? styles.amountIncome : styles.amountExpense}>{row.profitStr}</span> },
+    { id: 'netChange', name: 'ДДС', align: 'end', template: (row) => row.netChangeStr },
+    { id: 'assets', name: 'Активы', align: 'end', template: (row) => row.assetsStr },
+  ];
+
+  return (
+    <ContentCard className={styles.sectionCard}>
+      <div className={styles.sectionBody} data-qa="dashboard-consolidated">
+        <div className={styles.sectionHeader}>
+          <Text variant="subheader-3">
+            {legalEntityId === null ? 'Группа компаний: консолидировано' : `Юрлицо: ${entityRows[0]?.name ?? ''}`}
+          </Text>
+          <Text variant="caption-1" color="secondary">
+            {formatDateRu(from)} – {formatDateRu(to)} · {report.baseCurrency}
+          </Text>
+        </div>
+        {hasMany && legalEntityId === null ? (
+          <div className={styles.statGrid}>
+            {report.entities.map((entity) => (
+              <div className={styles.arapCard} key={entity.legalEntityId} data-qa={`dashboard-consolidated-entity-${entity.legalEntityId}`}>
+                <Text variant="caption-1" color="secondary">
+                  {entity.name}
+                </Text>
+                <Text variant="subheader-3" className={styles.statValue}>
+                  {formatKopecks(entity.profit)}
+                </Text>
+                <Text variant="caption-1" color="secondary">
+                  прибыль
+                </Text>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {entityRows.length > 0 ? (
+          <div className={styles.tableWrapper}>
+            <Table columns={columns} data={entityRows} getRowId={(row) => String(row.legalEntityId)} width="max" qa="consolidated-table" />
+          </div>
+        ) : null}
+        <div className={styles.statGrid}>
+          <div className={styles.arapCard}>
+            <Text variant="caption-1" color="secondary">
+              Консолидированная прибыль
+            </Text>
+            <Text variant="subheader-3" className={report.totals.profit >= 0 ? styles.statValueSuccess : styles.statValueDanger}>
+              {formatKopecks(report.totals.profit)}
+            </Text>
+          </div>
+          <div className={styles.arapCard}>
+            <Text variant="caption-1" color="secondary">
+              Консолидированные активы
+            </Text>
+            <Text variant="subheader-3" className={styles.statValue}>
+              {formatKopecks(report.totals.assets)}
+            </Text>
+          </div>
+          <div className={styles.arapCard}>
+            <Text variant="caption-1" color="secondary">
+              ДДС группы
+            </Text>
+            <Text variant="subheader-3" className={styles.statValue}>
+              {formatKopecks(report.totals.netChange)}
+            </Text>
           </div>
         </div>
       </div>
@@ -590,6 +719,7 @@ export function DashboardPage() {
         </>
       )}
       <ArApSection />
+      <ConsolidatedSection />
       <MonthlyChartSection />
       <BudgetsSection />
       <RecentTransactionsSection />

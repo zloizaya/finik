@@ -52,6 +52,7 @@ use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Job\Api\Controller\JobController;
+use App\Module\LegalEntity\Api\Controller\LegalEntityController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
@@ -59,6 +60,11 @@ use App\Module\Notification\Api\Controller\NotificationRuleController;
 use App\Module\PaymentSchedule\Api\Controller\PaymentCalendarController;
 use App\Module\PaymentSchedule\Api\Controller\ScheduledPaymentController;
 use App\Module\Recurring\Api\Controller\RecurringController;
+use App\Module\Project\Api\Controller\ProjectController;
+use App\Module\PaymentRequest\Api\Controller\ApprovalRouteController;
+use App\Module\PaymentRequest\Api\Controller\ExternalApprovalController;
+use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
+use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
@@ -297,6 +303,9 @@ return [
     Route::get('/tax/calculation')
         ->action([TaxController::class, 'calculation'])
         ->name('tax/calculation'),
+    Route::get('/tax/calculation/consolidated')
+        ->action([TaxController::class, 'calculationConsolidated'])
+        ->name('tax/calculation/consolidated'),
     Route::get('/tax/calendar')
         ->action([TaxController::class, 'calendar'])
         ->name('tax/calendar'),
@@ -812,6 +821,139 @@ return [
     Route::delete('/document-templates/{id}')
         ->action([DocumentTemplateController::class, 'delete'])
         ->name('document-template/delete'),
+
+    Route::get('/projects')
+        ->action([ProjectController::class, 'index'])
+        ->name('project/index'),
+    Route::post('/projects')
+        ->action([ProjectController::class, 'create'])
+        ->name('project/create'),
+    Route::get('/projects/{id}')
+        ->action([ProjectController::class, 'view'])
+        ->name('project/view'),
+    Route::patch('/projects/{id}')
+        ->action([ProjectController::class, 'update'])
+        ->name('project/update'),
+    Route::delete('/projects/{id}')
+        ->action([ProjectController::class, 'delete'])
+        ->name('project/delete'),
+    Route::post('/projects/{id}/restore')
+        ->action([ProjectController::class, 'restore'])
+        ->name('project/restore'),
+    Route::get('/projects/{id}/plan-vs-fact')
+        ->action([ProjectController::class, 'planVsFact'])
+        ->name('project/plan-vs-fact'),
+    Route::get('/projects/{id}/members')
+        ->action([ProjectController::class, 'members'])
+        ->name('project/members'),
+    Route::post('/projects/{id}/members')
+        ->action([ProjectController::class, 'addMember'])
+        ->name('project/member-create'),
+    Route::delete('/projects/{id}/members/{userId}')
+        ->action([ProjectController::class, 'removeMember'])
+        ->name('project/member-delete'),
+
+    // Группа компаний: литерал /legal-entities/consolidated-report
+    // регистрируется ДО /legal-entities/{id}, иначе {id} съедает его.
+    Route::get('/legal-entities')
+        ->action([LegalEntityController::class, 'index'])
+        ->name('legal-entity/index'),
+    Route::post('/legal-entities')
+        ->action([LegalEntityController::class, 'create'])
+        ->name('legal-entity/create'),
+    Route::get('/legal-entities/consolidated-report')
+        ->action([LegalEntityController::class, 'consolidated'])
+        ->name('legal-entity/consolidated'),
+    Route::get('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'view'])
+        ->name('legal-entity/view'),
+    Route::patch('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'update'])
+        ->name('legal-entity/update'),
+    Route::delete('/legal-entities/{id}')
+        ->action([LegalEntityController::class, 'delete'])
+        ->name('legal-entity/delete'),
+    Route::get('/legal-entities/{id}/consolidated-report')
+        ->action([LegalEntityController::class, 'consolidatedReport'])
+        ->name('legal-entity/consolidated-report'),
+    Route::get('/legal-entities/{id}/access')
+        ->action([LegalEntityController::class, 'accessList'])
+        ->name('legal-entity/access-list'),
+    Route::post('/legal-entities/{id}/access')
+        ->action([LegalEntityController::class, 'accessCreate'])
+        ->name('legal-entity/access-create'),
+    Route::delete('/legal-entities/{id}/access/{userId}')
+        ->action([LegalEntityController::class, 'accessDelete'])
+        ->name('legal-entity/access-delete'),
+
+    Route::get('/payment-requests')
+        ->action([PaymentRequestController::class, 'index'])
+        ->name('payment-request/index'),
+    Route::post('/payment-requests')
+        ->action([PaymentRequestController::class, 'create'])
+        ->name('payment-request/create'),
+    Route::get('/payment-requests/traffic-light-preview')
+        ->action([PaymentRequestController::class, 'trafficLightPreview'])
+        ->name('payment-request/traffic-light-preview'),
+    Route::get('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'view'])
+        ->name('payment-request/view'),
+    Route::patch('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'update'])
+        ->name('payment-request/update'),
+    Route::delete('/payment-requests/{id}')
+        ->action([PaymentRequestController::class, 'delete'])
+        ->name('payment-request/delete'),
+    Route::post('/payment-requests/{id}/submit')
+        ->action([PaymentRequestController::class, 'submit'])
+        ->name('payment-request/submit'),
+    Route::post('/payment-requests/{id}/resend-approval')
+        ->action([PaymentRequestController::class, 'resendApproval'])
+        ->name('payment-request/resend-approval'),
+    Route::post('/payment-requests/{id}/approve')
+        ->action([PaymentRequestController::class, 'approve'])
+        ->name('payment-request/approve'),
+    Route::post('/payment-requests/{id}/reject')
+        ->action([PaymentRequestController::class, 'reject'])
+        ->name('payment-request/reject'),
+    Route::post('/payment-requests/{id}/pay')
+        ->action([PaymentRequestController::class, 'pay'])
+        ->name('payment-request/pay'),
+    Route::get('/payment-requests/{id}/traffic-light')
+        ->action([PaymentRequestController::class, 'trafficLight'])
+        ->name('payment-request/traffic-light'),
+
+    Route::get('/approval/{token}')
+        ->action([ExternalApprovalController::class, 'view'])
+        ->name('external-approval/view'),
+    Route::post('/approval/{token}/approve')
+        ->action([ExternalApprovalController::class, 'approve'])
+        ->name('external-approval/approve'),
+    Route::post('/approval/{token}/reject')
+        ->action([ExternalApprovalController::class, 'reject'])
+        ->name('external-approval/reject'),
+    Route::post('/webhooks/telegram')
+        ->action([WebhookController::class, 'telegram'])
+        ->name('webhook/telegram'),
+    Route::post('/webhooks/max')
+        ->action([WebhookController::class, 'max'])
+        ->name('webhook/max'),
+
+    Route::get('/approval-routes')
+        ->action([ApprovalRouteController::class, 'index'])
+        ->name('approval-route/index'),
+    Route::post('/approval-routes')
+        ->action([ApprovalRouteController::class, 'create'])
+        ->name('approval-route/create'),
+    Route::get('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'view'])
+        ->name('approval-route/view'),
+    Route::patch('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'update'])
+        ->name('approval-route/update'),
+    Route::delete('/approval-routes/{id}')
+        ->action([ApprovalRouteController::class, 'delete'])
+        ->name('approval-route/delete'),
 
     Group::create(
         '/swagger',

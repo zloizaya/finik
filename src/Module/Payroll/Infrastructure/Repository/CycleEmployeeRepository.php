@@ -64,8 +64,9 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
         PaginationParams $params,
         ?string $status = null,
         ?string $search = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
-        return $this->paginate($this->criteriaSelect($status, $search), ['id' => 'ASC'], $params);
+        return $this->paginate($this->criteriaSelect($status, $search, $legalEntityFilter), ['id' => 'ASC'], $params);
     }
 
     public function findWorkingDuring(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): array
@@ -101,13 +102,17 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
     /**
      * @return Select<Employee>
      */
-    private function criteriaSelect(?string $status, ?string $search): Select
+    private function criteriaSelect(?string $status, ?string $search, ?array $legalEntityFilter = null): Select
     {
         /** @var Select<Employee> $select */
         $select = $this->repository()->select();
 
         if ($status !== null) {
             $select->andWhere('status', $status);
+        }
+
+        if ($legalEntityFilter !== null) {
+            $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
         }
 
         if ($search !== null && $search !== '') {

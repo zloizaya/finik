@@ -88,6 +88,14 @@ interface NotificationServiceInterface
     public function unreadCount(int $userId): int;
 
     /**
+     * Карта notificationId => readAt (`Y-m-d H:i:s`) для presenter.
+     *
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    public function readAtMapForUser(int $userId, array $ids): array;
+
+    /**
      * Возвращает failed-уведомление в очередь доставки.
      *
      * @throws \App\Module\Notification\Domain\Exception\NotificationNotFoundException 404

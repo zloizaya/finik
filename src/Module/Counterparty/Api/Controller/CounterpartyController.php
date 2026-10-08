@@ -31,6 +31,7 @@ use App\Module\Contract\Api\Presenter\ContractPresenter;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -133,6 +134,7 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'creditLimit', type: 'integer', nullable: true, minimum: 0, description: 'Кредитный лимит в копейках'),
                     new OA\Property(property: 'paymentTermDays', type: 'integer', nullable: true, minimum: 0, description: 'Срок оплаты в днях'),
                     new OA\Property(property: 'notes', type: 'string', maxLength: 5000, nullable: true, description: 'Заметки'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
                 ],
                 type: 'object',
             ),
@@ -161,27 +163,33 @@ final readonly class CounterpartyController
             'creditLimit' => [new Integer(min: 0, skipOnEmpty: true)],
             'paymentTermDays' => [new Integer(min: 0, max: 3650, skipOnEmpty: true)],
             'notes' => [new StringValue(skipOnEmpty: true), new Length(max: 5000, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        $counterparty = $this->service->create(
-            (string) $data['name'],
-            isset($data['inn']) ? (string) $data['inn'] : null,
-            isset($data['kpp']) ? (string) $data['kpp'] : null,
-            isset($data['ogrn']) ? (string) $data['ogrn'] : null,
-            isset($data['accountNumber']) ? (string) $data['accountNumber'] : null,
-            isset($data['bankName']) ? (string) $data['bankName'] : null,
-            isset($data['bik']) ? (string) $data['bik'] : null,
-            isset($data['correspondentAccount']) ? (string) $data['correspondentAccount'] : null,
-            (bool) ($data['isCustomer'] ?? false),
-            (bool) ($data['isSupplier'] ?? false),
-            isset($data['creditLimit']) ? (int) $data['creditLimit'] : null,
-            isset($data['paymentTermDays']) ? (int) $data['paymentTermDays'] : null,
-            isset($data['notes']) ? (string) $data['notes'] : null,
-        );
+        try {
+            $counterparty = $this->service->create(
+                (string) $data['name'],
+                isset($data['inn']) ? (string) $data['inn'] : null,
+                isset($data['kpp']) ? (string) $data['kpp'] : null,
+                isset($data['ogrn']) ? (string) $data['ogrn'] : null,
+                isset($data['accountNumber']) ? (string) $data['accountNumber'] : null,
+                isset($data['bankName']) ? (string) $data['bankName'] : null,
+                isset($data['bik']) ? (string) $data['bik'] : null,
+                isset($data['correspondentAccount']) ? (string) $data['correspondentAccount'] : null,
+                (bool) ($data['isCustomer'] ?? false),
+                (bool) ($data['isSupplier'] ?? false),
+                isset($data['creditLimit']) ? (int) $data['creditLimit'] : null,
+                isset($data['paymentTermDays']) ? (int) $data['paymentTermDays'] : null,
+                isset($data['notes']) ? (string) $data['notes'] : null,
+                isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
+            );
+        } catch (LegalEntityNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        }
 
         return $this->responseFactory
             ->success($counterparty, new CounterpartyPresenter())
@@ -235,6 +243,7 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'creditLimit', type: 'integer', nullable: true, minimum: 0),
                     new OA\Property(property: 'paymentTermDays', type: 'integer', nullable: true, minimum: 0),
                     new OA\Property(property: 'notes', type: 'string', maxLength: 5000, nullable: true),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
                 ],
                 type: 'object',
             ),
@@ -294,6 +303,9 @@ final readonly class CounterpartyController
         if (\array_key_exists('paymentTermDays', $data)) {
             $rules['paymentTermDays'] = [new Integer(min: 0, max: 3650)];
         }
+        if (\array_key_exists('legalEntityId', $data)) {
+            $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
 
         $result = $this->validator->validate($data, $rules);
 
@@ -301,7 +313,11 @@ final readonly class CounterpartyController
             return $this->responseFactory->failValidation($result);
         }
 
-        $updated = $this->service->update($id, $data);
+        try {
+            $updated = $this->service->update($id, $data);
+        } catch (LegalEntityNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        }
 
         return $this->responseFactory->success($updated, new CounterpartyPresenter());
     }

@@ -87,6 +87,7 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
@@ -99,4 +100,19 @@ interface InvoiceRepositoryInterface
 
     /** Восстановление мягко удалённого счёта. */
     public function restore(Invoice $invoice): void;
+
+    /**
+     * Остаток к оплате по неоплаченным счетам kind на дату: сгруппировано по
+     * (counterparty, валюте), с разбиением просрочки на бакеты.
+     * Опциональный projectId ограничивает счета проектом.
+     * Опциональный legalEntityFilter ограничивает счета юрлицами.
+     *
+     * @return list<\App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate>
+     */
+    public function aggregateOutstandingByCounterparty(
+        DateTimeImmutable $asOf,
+        string $kind,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 }

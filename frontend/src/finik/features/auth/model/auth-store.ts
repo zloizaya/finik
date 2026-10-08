@@ -28,6 +28,7 @@ export type SectionKey =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'projects'
   | 'recurring'
   | 'notifications'
   | 'notification-rules'
@@ -46,7 +47,10 @@ export type SectionKey =
   | 'payroll'
   | 'products'
   | 'warehouses'
-  | 'stock';
+  | 'stock'
+  | 'payment-requests'
+  | 'approval-routes'
+  | 'legal-entities';
 
 export type Grants = Record<SectionKey, boolean | undefined>;
 
@@ -68,6 +72,7 @@ const emptyGrants: Grants = {
   categories: undefined,
   transactions: undefined,
   budgets: undefined,
+  projects: undefined,
   recurring: undefined,
   notifications: undefined,
   'notification-rules': undefined,
@@ -87,6 +92,9 @@ const emptyGrants: Grants = {
   products: undefined,
   warehouses: undefined,
   stock: undefined,
+  'payment-requests': undefined,
+  'approval-routes': undefined,
+  'legal-entities': undefined,
 };
 
 export function readStoredToken(): string | null {

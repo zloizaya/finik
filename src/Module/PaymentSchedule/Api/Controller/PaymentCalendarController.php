@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\PaymentSchedule\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\PaymentSchedule\Domain\ValueObject\CashFlowForecastDay;
@@ -56,6 +57,8 @@ final readonly class PaymentCalendarController
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-31')),
             new OA\Parameter(name: 'walletId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по кошельку (по умолчанию — все кошельки)'),
+            new OA\Parameter(name: 'projectId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: операции и плановые платежи проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: остаток считается по операциям юрлица; плановые платежи без юрлица не фильтруются'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Прогноз по дням: openingBalance/inflow/outflow/closingBalance'),
@@ -73,6 +76,8 @@ final readonly class PaymentCalendarController
             'from' => [new Required(), new Date(format: 'php:Y-m-d')],
             'to' => [new Required(), new Date(format: 'php:Y-m-d')],
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -84,6 +89,8 @@ final readonly class PaymentCalendarController
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
                 isset($data['walletId']) ? (int) $data['walletId'] : null,
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
+                LegalEntityScope::effectiveList($request),
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');

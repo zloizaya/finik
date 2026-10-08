@@ -42,6 +42,9 @@ REST API для системы управленческого финансово
 - [Approval — правила согласования](#28-approval--правила-согласования)
 - [OneC — двусторонний обмен с 1С (CommerceML)](#29-onec--двусторонний-обмен-с-1с-commerceml)
 - [DocumentTemplate — шаблоны печатных документов](#30-documenttemplate--шаблоны-печатных-документов)
+- [Project — проекты](#31-project--проекты)
+- [PaymentRequests — заявки на оплату](#32-paymentrequests--заявки-на-оплату-с-бюджетным-светофором)
+- [LegalEntity — группа компаний](#33-legalentity--группа-компаний-несколько-юрлиц)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -999,7 +1002,7 @@ Query-параметры (все опциональны):
 
 Доступ по умолчанию: **admin** и **accountant**.
 
-Все отчёты возвращают суммы в копейках. Переводы не участвуют в P&L и Cash Flow (не меняют суммарный остаток).
+Все отчёты возвращают суммы в копейках. Переводы не участвуют в P&L и Cash Flow (не меняют суммарный остаток). Агрегация выполняется в SQL (GROUP BY на стороне БД, см. репозитории `Cycle*Repository`); при отсутствии курса сумма не попадает в итог, а перечисляется в `warnings` (см. «Непересчитанные суммы»). Контракт ответов — без изменений.
 
 Книга покупок/продаж НДС (`GET /reports/vat?from=&to=`) описан в разделе [18. VAT](#18-vat--ндс-и-счета-фактуры): она ведётся только в рублях и параметра `baseCurrency` не принимает.
 
@@ -2505,6 +2508,15 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 **Права:** загрузка и удаление — `admin` и `manager` (префикс `attachment`);
 просмотр списка и скачивание — также у `accountant`.
 
+**Каскадное удаление:** при удалении владельца (`DELETE /transactions/{id}`,
+`/invoices/{id}`, `/contracts/{id}`, `/counterparties/{id}`,
+`/vat-invoices/{id}`) его вложения удаляются вместе с записями таблицы и
+файлами в хранилище. Каскад не рекурсивен: удаляется только вложение, чей
+`entityType`/`entityId` совпадает с удалённым объектом (вложения договоров
+контрагента при удалении самого контрагента не трогаются). `DELETE` владельца
+в нашей схеме — soft-delete (`deleted_at`), но вложения при этом всё равно
+физически удаляются; у `restore` владельца вложений больше нет.
+
 ### GET `/attachments?entityType=&entityId=&page=&perPage=` — список вложений
 
 Параметры фильтрации необязательны (без них — все вложения).
@@ -2695,10 +2707,13 @@ curl -X POST http://localhost:8080/attachments \
 В ответе — собственные уведомления пользователя **и** broadcast (`userId: null`).
 Чужие адресные уведомления не видны: запрос к ним даёт `404`.
 
-> У broadcast-записей `read_at` общий для всех пользователей (одна строка на
-> событие): если один пользователь отметил такое уведомление прочитанным, оно
-> исчезнет из счётчика и у остальных. Per-user состояние чтения потребовало бы
-> отдельной таблицы; в рамках этапа I не заводилась.
+Per-user состояние прочтения хранится в отдельной таблице `notification_reads`
+(строка на пару «уведомление + пользователь»): у broadcast-записей (`userId: null`)
+каждый пользователь ведёт свой `read`/`readAt` независимо от остальных. `POST
+/notifications/{id}/read` и `/notifications/read-all` создают строки в
+`notification_reads`; `GET /notifications?unread=true` и `unread-count` исключают
+уведомления, прочитанные текущим пользователем. Поля ответа `read`/`readAt`
+вычисляются для текущего пользователя.
 
 ### 20.6. GET `/notifications/unread-count` — счётчик для бейджа
 
@@ -3960,6 +3975,546 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 >   ключей для каждого вида — в `GET /document-templates/placeholders`.
 
 
+## 31. Project — проекты
+
+Модуль `src/Module/Project/` вводит **проекты** как сквозную аналитическую
+разметку финансовых документов: операции, бюджеты, договоры, счета и плановые
+платежи получают опциональный `projectId`, а по проекту можно посчитать
+план-факт (доходы/расходы/маржа против бюджета проекта) и разбивку по
+направлениям. Хранение — мягкое удаление (`deleted_at`): `DELETE` прячет проект,
+`POST /projects/{id}/restore` возвращает его.
+
+Ключевые свойства модуля:
+
+- **автор** проекта при создании автоматически становится его участником
+  с ролью `manager` (эндпоинт `POST /projects`), поэтому создатель всегда видит
+  и редактирует свой проект;
+- **иерархические проекты и субподряды НЕ поддерживаются** — проект плоский
+  (это отклонение от черновика ТЗ, зафиксировано в TZ.md);
+- права: admin и manager — весь префикс `project/*`, manager дополнительно
+  ограничен **членством в команде проекта** (`ProjectAccessServiceInterface`);
+  accountant — просмотр (`project/index`, `project/view`, `project/plan-vs-fact`);
+- `GET /projects` (пагинация) **всегда исключает** мягко удалённые проекты —
+  отдельного фильтра `includeDeleted` нет, поэтому restore-эндпоинт остаётся
+  служебным (из UI не достижим), но доступен из API/консоли;
+- `unique (name)` и `unique (code)` — дубль имени/кода → `409 ProjectAlreadyExistsException`;
+- валидация периода: `startsAt` и `endsAt` в формате `Y-m-d`; `startsAt > endsAt`
+  → `422 ProjectInvalidPeriodException`. Если задан только один конец периода,
+  другой остаётся открытым.
+- `budgetAmount` хранится в **копейках** (integer), `currency` — `RUB|USD|EUR`.
+
+### `GET /projects`
+
+Постраничный список проектов. Фильтр: `status` (`active|paused|completed|archived`),
+пагинация `page`/`perPage` (по умолчанию 50, максимум 200). Для user-ролей
+(manager) список ограничивается проектами, участником которых является текущий
+пользователь; admin видит все. Ответ — стандартный конверт `{items, total, page, perPage, pages}`,
+элемент:
+
+```json
+{
+  "id": 1,
+  "name": "Внедрение Finik",
+  "code": "FINIK-2026",
+  "status": "active",
+  "statusLabel": "Активен",
+  "startsAt": "2026-01-01",
+  "endsAt": "2026-12-31",
+  "budgetAmount": 500000000,
+  "currency": "RUB",
+  "customerId": 3,
+  "customerName": "ПАО Газпром",
+  "responsibleUserId": 1,
+  "responsibleUserName": "Абрамов Алексей Викторович",
+  "description": null,
+  "createdAt": "2026-10-06T12:00:00+00:00",
+  "updatedAt": "2026-10-06T12:00:00+00:00",
+  "deletedAt": null
+}
+```
+
+### `POST /projects` (201)
+
+Создать проект. `name` — обязательное (до 255), `code` — опциональный (до 64,
+уникален), `status` — один из `active|paused|completed|archived` (по умолчанию
+`active`), `startsAt`/`endsAt` — даты, `budgetAmount` — целое ≥ 1 (копейки),
+`currency` — `RUB|USD|EUR` (по умолчанию `RUB`), `customerId` (должен
+существовать, иначе `404 "Counterparty not found."`), `responsibleUserId`
+(иначе `404 "User not found."`), `description` (до 10000). Автор запроса
+(Bearer-токен) добавляется участником с ролью `manager`.
+
+```json
+{
+  "name": "Внедрение Finik",
+  "code": "FINIK-2026",
+  "startsAt": "2026-01-01",
+  "endsAt": "2026-12-31",
+  "budgetAmount": 500000000,
+  "currency": "RUB",
+  "customerId": 3,
+  "responsibleUserId": 1
+}
+```
+
+Ответ — объект проекта (как в списке) со `status: 201`.
+
+### `GET /projects/{id}`
+
+Проект по id (`404 "Project not found."` для отсутствующего или мягко удалённого).
+
+### `PATCH /projects/{id}`
+
+Обновить проект. Применяются только ключи, реально присутствующие в теле;
+`null` очищает nullable-поле (`code`, `startsAt`, `endsAt`, `budgetAmount`,
+`customerId`, `responsibleUserId`, `description`). Пустое тело → `422 "Nothing to update: no fields provided."`.
+Ошибки те же, что у создания. Ответ — обновлённый проект.
+
+### `DELETE /projects/{id}`
+
+Мягкое удаление — `""` в `data`. Повторное удаление → `404`.
+
+### `POST /projects/{id}/restore`
+
+Восстановление мягко удалённого проекта (`""` в `data`).
+
+### `GET /projects/{id}/plan-vs-fact?from=&to=`
+
+План-факт проекта за период (`from`/`to` — обязательные `Y-m-d`, `from > to`
+→ `422`). Учитываются операции и бюджеты с `projectId = {id}` в пределах
+периода включительно; переводы (`transferGroupId`) не участвуют. `plan` —
+объединённые лимиты бюджетов проекта (или `budgetAmount` проекта вне периодов
+бюджетов), факт — доходы/расходы/маржа, `variance = plan − expense`,
+`marginPercent = margin / income` (null при нулевом доходе). Ответ:
+
+```json
+{
+  "from": "2026-01-01",
+  "to": "2026-03-31",
+  "plan": 900000000,
+  "income": 2000000,
+  "expense": 1250000,
+  "margin": 750000,
+  "marginPercent": 38,
+  "variance": 898750000,
+  "outOfPlanAmount": 300000,
+  "outOfPlanCount": 2,
+  "byCategory": [],
+  "outOfPlan": []
+}
+```
+
+`byCategory[]` — расходы по категориям:
+`{categoryId, categoryName, type, plan, actual, variance}` (копейки);
+`outOfPlan[]` — операции, превысившие лимиты своих бюджетов:
+`{id, date, amount, categoryId, categoryName, description}`.
+
+### `GET /projects/{id}/members`
+
+Участники проекта. `data` — массив:
+
+```json
+{
+  "userId": "1",
+  "email": "admin@finik.local",
+  "firstName": "Алексей",
+  "lastName": "Абрамов",
+  "middleName": "Викторович",
+  "role": "manager",
+  "roleLabel": "Руководитель"
+}
+```
+
+Роли участника — enum `ProjectMemberRole`: `manager|member|viewer`.
+
+### `POST /projects/{id}/members` (201)
+
+Добавить участника. Тело: `userId` — обязательный `Integer(min: 1)` (строка
+или число; пользователь должен существовать, иначе `404 "User not found."`),
+`role` — `manager|member|viewer` (по умолчанию `member`). Дубль (user, project)
+→ `409 ProjectMemberAlreadyExistsException`. Ответ — участник (см. выше).
+
+### `DELETE /projects/{id}/members/{userId}`
+
+Удалить участника проекта. `userId` — строка; нечисловое значение или
+отсутствующая запись → `404 "Project member not found."`. Ответ — `""`.
+
+### Привязка `projectId` к финансовым документам
+
+Опциональное поле `projectId` добавлено в четыре сущности:
+
+- **Transaction**: `POST /transactions`, `POST /transactions/transfer`
+  (принимается `projectId`, общий для обеих ног перевода) и `PATCH /transactions/{id}`
+  (по `array_key_exists`, `null` — снять; редактируется в отличие от wallet/category).
+- **Budget**: `POST /budgets` и `PATCH /budgets/{id}` (`array_key_exists`,
+  `null` — «Все проекты»; на create `null` не допускается — поле опционально и принимается
+  только числовым id). `GET /budgets?projectId=` — фильтр списка.
+- **Contract**: `POST /contracts`, `PATCH /contracts/{id}`.
+- **Invoice**: `POST /invoices`, `PATCH /invoices/{id}`.
+- **ScheduledPayment**: `POST /scheduled-payments`, `PATCH /scheduled-payments/{id}`.
+
+Во всех случаях правило — `Integer(min: 1, skipOnEmpty: true)`; невалидный id → 422,
+несуществующий проект → 404 `Project not found.`. Презентеры этих эндпоинтов
+возвращают `projectId` (имя проекта резолвится фронтендом из `GET /projects`).
+
+### Concurrency и фильтрация по объектам
+
+- `AccessControlMiddleware::OBJECT_ROUTES` распространяется на
+  `project/view|update|delete|restore|plan-vs-fact|members|member-create|member-delete`
+  (тип `project`): для user-роли доступ к объекту = `allowedProjectIds`
+  (роль с проектами) **∪** `memberProjectIds` (проекты, где пользователь участник).
+- `GET /transactions`, `GET /budgets` фильтруются по `allowedProjectIds`
+  для ролей с ограничениями; явный `projectId` вне доступа → 403.
+
+## 32. PaymentRequests — заявки на оплату с бюджетным светофором
+
+Модуль `src/Module/PaymentRequest/`. Заявки на оплату со стадиями
+(`draft → pending → approved → paid`, `rejected`, `cancelled`), бюджетным
+«светофором» и маршрутами согласования. Светофор учитывает **committed** —
+суммы уже согласованных, но ещё не оплаченных заявок бюджета, поэтому
+показывает реальный остаток к моменту оплаты.
+
+### Статусы заявки
+
+`draft` (черновик) → `pending` (на согласовании) → `approved` (согласована) →
+`paid` (оплачена); `rejected` (отклонена), `cancelled` (отменена).
+
+### Бюджетный светофор (`BudgetTrafficLight`)
+
+Уровни: `green` (после заявки остаётся > 30 % лимита), `yellow` (запас
+≤ 30 % лимита, но не превышен), `red` (лимит израсходован или заявкой
+превышается). Расчёт на дату оплаты `dueDate` с учётом `committed`.
+В заявке без бюджета — `trafficLight: null`.
+
+```json
+{
+  "level": "yellow",
+  "budgetAmount": 10000000,
+  "spent": 6000000,
+  "committed": 1500000,
+  "available": 2500000,
+  "requestedAmount": 800000,
+  "availableAfter": 1700000
+}
+```
+
+Все суммы — в копейках.
+
+### Эндпоинты заявок
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/payment-requests` | Список, постраничный. Фильтры `status` (один из `draft\|pending\|approved\|rejected\|paid\|cancelled`), `projectId` |
+| `POST` | `/payment-requests` | Создать заявку (статус `draft`), **201** |
+| `GET` | `/payment-requests/traffic-light-preview?amount=&budgetId=&dueDate=` | Превью светофора без сохранения заявки |
+| `GET` | `/payment-requests/{id}` | Детальная карточка: поля + `approvals` (шаги согласования) + `trafficLight` |
+| `PATCH` | `/payment-requests/{id}` | Обновить **только draft** (по `array_key_exists`, `null` очищает nullable-поле) |
+| `DELETE` | `/payment-requests/{id}` | Удалить в статусах `draft\|pending\|rejected\|cancelled` |
+| `POST` | `/payment-requests/{id}/submit` | `draft → pending`: строит шаги по подходящему маршруту; без маршрута — авто-согласование |
+| `POST` | `/payment-requests/{id}/approve` | Согласовать текущий шаг (`{comment?}`) |
+| `POST` | `/payment-requests/{id}/reject` | Отклонить заявку (`{comment?}`) |
+| `POST` | `/payment-requests/{id}/pay` | Оплатить: `{mode: immediate\|schedule, walletId?, paidAt?}` |
+| `GET` | `/payment-requests/{id}/traffic-light` | Актуальный светофор заявки |
+| `POST` | `/payment-requests/{id}/resend-approval` | Перевыпустить ссылки-токены внешнего согласования: прежние отозвать, согласующим отправить новые уведомления. Только `pending` |
+
+Тело создания (`POST /payment-requests`):
+`{amount, currency (RUB|USD|EUR), dueDate (Y-m-d), projectId?, budgetId?,
+counterpartyId?, walletId?, categoryId?, description?}`; `amount` — копейки
+(`Integer(min: 1)`), обязательны только `amount`/`currency`/`dueDate`.
+
+`POST /payment-requests/{id}/pay`:
+- `mode: immediate` — создаёт расходную операцию (категория/контрагент/проект
+  берутся из заявки); кошелёк — из заявки, либо обязательный `walletId` в теле;
+- `mode: schedule` — создаёт плановый платёж в календаре;
+- `paidAt` (default — сегодня) — дата операции/платежа; `walletId` — только
+  для `immediate`, календарь берёт кошелёк заявки.
+
+Коды ответа: 201 (create), 200 (остальные), 404 (`Payment request not found.`),
+409 (недопустимый переход: `update`/`approve`/`reject` вне нужного статуса,
+повторное решение, отклонение уже не текущим шагом), 422 (валидация,
+обязательный кошелёк при `immediate`).
+
+### Поле `approvals` (детальная карточка)
+
+```json
+[
+  {
+    "id": 1,
+    "approverId": "5",
+    "approverName": "Борисов Борис Борисович",
+    "approverEmail": "manager@finik.local",
+    "order": 1,
+    "mode": "all",
+    "status": "pending",
+    "comment": null,
+    "decidedVia": "web",
+    "decidedAt": null,
+    "approvalUrl": "http://localhost:8080/approval/3f2a…"
+  }
+]
+```
+
+Шаги создаются из активного маршрута при `submit`; у шага, согласованного
+`mode: all`, все согласующие фигурируют отдельными записями `approvals`.
+`approvalUrl` — одноразовая ссылка-токен внешнего согласования: заполняется
+только для **своего** нерешённого шага (запрос аутентифицирован токеном
+согласующего), остальным пользователям — `null`.
+
+### Маршруты согласования (`ApprovalRoute`)
+
+`GET/POST /approval-routes`, `GET/PATCH/DELETE /approval-routes/{id}`.
+Списки постраничные, фильтр `?isActive=1|0`.
+
+Тело маршрута:
+
+```json
+{
+  "name": "Оплаты > 500 000 ₽",
+  "condition": { "amount": { "from": 50000000 }, "projectId": 3 },
+  "steps": [
+    { "order": 1, "mode": "all", "role": "manager" },
+    { "order": 2, "mode": "any", "userId": 5 }
+  ]
+}
+```
+
+- `condition` — необязательный объект: `amount: {from, to}` (копейки, обе
+  части опциональны), `projectId`, `categoryId`. `condition: null` = пустое
+  условие (срабатывает на любую заявку). Пустое условие и совпадение по
+  любому из заданных критериев (AND между ними): заявка подходит, если
+  `amount ∈ [from, to]` **и** `projectId === route.projectId` (если задан)
+  **и** `categoryId === route.categoryId` (если задан).
+- `steps` — непустой список, каждый шаг `{order: int ≥ 1, mode: all|any, role?
+  | userId?}` (role или userId обязательны). Порядок шагов — по `order`.
+- `isActive` — флаг; активный маршрут на заявку один (активация гасит прежний).
+
+Презентер маршрута: `{id, name, condition, steps, isActive, createdAt,
+updatedAt}` — `condition`/`steps` отдаются в транспортом формате как при
+создании.
+
+`PATCH /approval-routes/{id}` — по `array_key_exists`; `isActive` — toggle.
+`DELETE` — без ограничений по статусу.
+
+Коды: 201 (create), 200, 404 (`Approval route not found.`), 422 (невалидный
+шаг/условие, `Nothing to update: no fields provided.`).
+
+### Внешнее согласование (этап N3): ссылки-токены и webhook'и
+
+Согласующий может решить заявку вне системы — по одноразовой ссылке-токену
+из письма (email) или уведомления мессенджера.
+
+**Выдача токенов** (`approval_tokens`, `token = bin2hex(random_bytes(32))`,
+TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-approval`
+каждому согласующему текущего шага. Повторный выпуск сжигает прежние
+активные токены согласующего; `resend-approval` отзывает **все** токены
+заявки и рассылает новые. Один согласующий на нескольких шагах получает
+один комплект уведомлений (токен последнего шага остаётся активным).
+
+**Уведомление** — событие `payment_request.pending`: `in_app` в личный
+кабинет + `email` на адрес пользователя (доставку письма выполняет
+`notification:process`). Тема/тело — `NotificationMessageFactory`
+(«Заявка {number} ожидает вашего решения» + ссылка, срок действия 24 часа).
+
+**Публичные маршруты** (в `PUBLIC_ROUTES` AccessControlMiddleware —
+аутентификация не нужна, токен сам удостоверяет заявку и согласующего):
+
+| Метод | Путь | Описание |
+|---|---|---|
+| `GET` | `/approval/{token}` | HTML-страница заявки с кнопками «Одобрить»/«Отклонить» (Yiisoft\View, `resources/templates/approval/view.php`) |
+| `POST` | `/approval/{token}/approve` | Одобрить шаг (`{comment?}`, ≤ 2000 символов), ответ `{id, number, status}` |
+| `POST` | `/approval/{token}/reject` | Отклонить заявку (`{comment?}`) |
+| `POST` | `/webhooks/telegram` | Решение из Telegram: `callback_query.data` = `finik;approve\|<token>` / `finik;reject\|<token>` |
+| `POST` | `/webhooks/max` | Решение из MAX: текст `«Согласовать <token>»` / `«Отклонить <token>»` |
+
+Коды токен-эндпоинтов: 200, 404 (ссылка недействительна), 410 (истекла),
+409 (уже использована / шаг уже решён / заявка уже решена), 403 (токен
+принадлежит другому согласующему), 422 (валидация `comment`). Решение
+фиксируется с `decidedVia = email` (публичные JSON/HTML-эндпоинты),
+`telegram`/`max` (webhook'и), `web` (внутренний API/UI) и пишется в аудит
+с IP/User-Agent (`AuditAction::approve|reject`, в UI аудита — «Старое →
+Новое»).
+
+**Webhook'и**: секрет сверяется заголовком `X-Telegram-Bot-Api-Secret-Token`
+(env `TELEGRAM_WEBHOOK_SECRET`) и `X-Max-Bot-Secret` (env `MAX_BOT_TOKEN`);
+пустое значение в окружении отключает проверку, неверный секрет →
+`403 {ok:false, error:'invalid secret'}`. Ошибки самого решения наружу не
+выбрасываются — `200 {ok:false, error:…}` (иначе мессенджер зациклит
+повторы): `unsupported payload`, `invalid callback data`, `invalid text`.
+
+**Resend** `POST /payment-requests/{id}/resend-approval`: 200 `{resent: N}`
+(число согласующих, получивших новые ссылки), 404 (заявки нет), 409
+(заявка не в `pending` / шаг не назначен согласующим), 403 (нет права).
+
+**Окружение**: `APP_PUBLIC_BASE_URL` — базовый URL приложения для ссылок
+в письмах/мессенджерах (по умолчанию `http://localhost:8080`).
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `payment-request/index\|view\|traffic-light\|traffic-light-preview` | ✓ | ✓ | ✓ |
+| `payment-request/create\|update\|delete\|submit` | ✓ | — | ✓ |
+| `payment-request/approve\|reject\|pay` | ✓ | ✓ | ✓ |
+| `payment-request/resend-approval` (перевыпуск ссылок) | ✓ | — | ✓ |
+| `approval-route/*` (маршруты) | ✓ | — | ✓ |
+
+Заявки автор создаёт, отправляет и правит сам; согласование и оплата —
+компетенция бухгалтерии (и автора через маршрут, где он указан согласующим).
+
+## 33. LegalEntity — группа компаний (несколько юрлиц)
+
+Модуль `src/Module/LegalEntity/`. Учёт по нескольким юридическим лицам
+(«группа компаний»): кошельки, контрагенты, договоры и счета опционально
+привязаны к юрлицу (`legalEntityId`); отчёты и платёжный календарь
+принимают одноимённый фильтр и считают только по выбранному юрлицу.
+Доступ пользователя к юрлицам ограничивается через `user_legal_entity_access`.
+
+### Справочник юрлиц
+
+`GET /legal-entities` — список, постраничный (`page`/`perPage`, как везде),
+фильтр `?status=` (`active`). С учётом доступа: роль без гранта на все юрлица
+видит только разрешённые.
+
+`POST /legal-entities` — создать (201). Поля:
+
+```json
+{
+  "name": "ООО «Ромашка»",
+  "inn": "7701234567",
+  "kpp": "770101001",
+  "ogrn": "1027700132195",
+  "taxRegime": "usn_income",
+  "taxRate": 6,
+  "region": "Москва",
+  "currency": "RUB",
+  "isActive": true
+}
+```
+
+Обязательно только `name`; `taxRegime` — `usn_income` (по умолчанию) |
+`usn_income_expense` | `patent` | `osno`; `taxRate` — 0..100; `currency` —
+`RUB|USD|EUR` (по умолчанию `RUB`); `isActive` — по умолчанию `true`.
+Дубль по `name` или `inn` → 409.
+
+`GET /legal-entities/{id}` — карточка. `PATCH /legal-entities/{id}` — частичное
+обновление только переданных ключей (пустое тело → 422). `DELETE
+/legal-entities/{id}` — жёсткое удаление; связанные записи (кошельки,
+контрагенты, договоры, счета) сохраняются с `legalEntityId = null` (SET NULL).
+
+Карточка юрлица:
+
+```json
+{
+  "id": 1,
+  "name": "ООО «Ромашка»",
+  "inn": "7701234567",
+  "kpp": "770101001",
+  "ogrn": "1027700132195",
+  "taxRegime": "usn_income",
+  "taxRegimeLabel": "УСН «Доходы»",
+  "taxRate": 6,
+  "region": "Москва",
+  "currency": "RUB",
+  "isActive": true,
+  "createdAt": "2026-10-06T12:00:00+00:00",
+  "updatedAt": "2026-10-06T12:00:00+00:00"
+}
+```
+
+### Консолидированный отчёт
+
+`GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency=` —
+P&L, cash flow и баланс по каждому юрлицу (с учётом доступа), разбивка по
+налоговым режимам и итоги. При `legalEntityId` отдаётся одна строка (вне
+доступа → 403); без него — все разрешённые юрлица. `GET
+/legal-entities/{id}/consolidated-report?from=&to=` — то же для одного юрлица
+(`legalEntityId` подставляется из пути, фильтр по доступу тот же).
+
+```json
+{
+  "from": "2026-01-01",
+  "to": "2026-03-31",
+  "baseCurrency": "RUB",
+  "entities": [
+    {
+      "legalEntityId": 1,
+      "name": "ООО «Ромашка»",
+      "taxRegime": "usn_income",
+      "taxRate": 6,
+      "income": 10000000,
+      "expense": 6000000,
+      "profit": 4000000,
+      "netChange": 3500000,
+      "assets": 12000000
+    }
+  ],
+  "byRegime": [
+    {
+      "taxRegime": "usn_income",
+      "entities": 1,
+      "income": 10000000,
+      "expense": 6000000,
+      "profit": 4000000,
+      "netChange": 3500000,
+      "assets": 12000000
+    }
+  ],
+  "totals": {
+    "entities": 1,
+    "income": 10000000,
+    "expense": 6000000,
+    "profit": 4000000,
+    "netChange": 3500000,
+    "assets": 12000000
+  },
+  "warnings": []
+}
+```
+
+Суммы — в копейках. `warnings[]` — предупреждения `currency_rate_unavailable`
+(курс пары на дату отсутствует → сумма участвует как 0, код × дата × пара
+слиты в одну строку).
+
+### Доступ пользователей
+
+`GET /legal-entities/{id}/access` — список доступов:
+
+```json
+[{
+  "legalEntityId": 1,
+  "userId": "3",
+  "email": "manager@finik.local",
+  "firstName": "Борис",
+  "lastName": "Борисов",
+  "middleName": "Борисович"
+}]
+```
+
+`POST /legal-entities/{id}/access` — дать доступ, тело `{"userId": <int>}`
+(201; пользователь не найден → 404, дубль → 409). `DELETE
+/legal-entities/{id}/access/{userId}` — отозвать (404, если строки нет).
+
+### Фильтр `legalEntityId` в отчётах
+
+Параметр `?legalEntityId=` принимают все report-эндпоинты (§6), платёжный
+календарь (§14) и `GET /tax/calculation` (§27). Значение вне разрешённых
+юрлиц пользователя → 403. Списковые эндпоинты (кошельки, контрагенты,
+договоры, счета) **не** фильтруются query-параметром — текущая выборка юрлиц
+пользователя и так ограничивается сервером; фронт использует глобальный
+селектор в навбаре («одно окно»), который прокидывает `legalEntityId`
+в вызовы отчётов.
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `legal-entity/index`, `legal-entity/view` | ✓ | ✓ | ✓ |
+| `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |
+| `legal-entity/create`, `legal-entity/update`, `legal-entity/delete`, `legal-entity/access-*` | ✓ | — | — |
+
+Выборка ограничивается объектно: пользователь с ролью, у которой заданы
+`legalEntityIds`, видит только эти юрлица (и их данные в списках/отчётах);
+admin и роли без ограничений — все.
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -4011,3 +4566,12 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 | `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`) | ✓ | ✓ | — |
 | `document-template/index\|placeholders\|view\|download` (чтение, выбор шаблона) | ✓ | ✓ | ✓ |
 | `document-template/*` (загрузка, правка, замена файла, удаление) | ✓ | — | ✓ |
+| `project/index\|view\|plan-vs-fact` (просмотр проектов, план-факт) | ✓ | ✓ | ✓ |
+| `project/*` (создание/правка/удаление, участники, restore; user — в рамках членства в команде) | ✓ | — | ✓ |
+| `payment-request/index\|view\|traffic-light\|traffic-light-preview` (списки, карточка, светофор) | ✓ | ✓ | ✓ |
+| `payment-request/create\|update\|delete\|submit` (подача заявок) | ✓ | — | ✓ |
+| `payment-request/approve\|reject\|pay` (решение и оплата) | ✓ | ✓ | ✓ |
+| `approval-route/*` (маршруты согласования) | ✓ | — | ✓ |
+| `legal-entity/index\|view` (список, карточка юрлица) | ✓ | ✓ | ✓ |
+| `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |
+| `legal-entity/create\|update\|delete`, `legal-entity/access-*` | ✓ | — | — |

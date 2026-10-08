@@ -38,6 +38,9 @@ export interface Invoice {
   outstanding: Kopecks;
   currency: string;
   description: string | null;
+  projectId: number | null;
+  /** Юрлицо группы компаний (N4). */
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -62,6 +65,7 @@ export interface CreateInvoicePayload {
   amount: Kopecks;
   currency?: string;
   description?: string | null;
+  projectId?: number | null;
 }
 
 export type UpdateInvoicePayload = Partial<Omit<CreateInvoicePayload, 'counterpartyId'>>;
@@ -97,6 +101,8 @@ export function invoiceFromApi(raw: {
   outstanding: number;
   currency: string;
   description: string | null;
+  projectId: number | null;
+  legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
 }): Invoice {
@@ -115,6 +121,8 @@ export function invoiceFromApi(raw: {
     outstanding: asKopecks(raw.outstanding),
     currency: raw.currency,
     description: raw.description,
+    projectId: raw.projectId,
+    legalEntityId: raw.legalEntityId,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

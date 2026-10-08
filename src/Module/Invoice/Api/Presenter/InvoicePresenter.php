@@ -50,6 +50,8 @@ final readonly class InvoicePresenter implements PresenterInterface
             'counterpartyId' => $value->getCounterpartyId(),
             'counterpartyName' => $counterparty?->getName(),
             'contractId' => $value->getContractId(),
+            'projectId' => $value->getProjectId(),
+            'legalEntityId' => $value->getLegalEntityId(),
             'kind' => $value->getKind(),
             'status' => $value->getStatus(),
             'issuedAt' => $value->getIssuedAt()->format('Y-m-d'),

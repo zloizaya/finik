@@ -47,6 +47,7 @@ final readonly class ScheduledPaymentPresenter implements PresenterInterface
             'invoiceId' => $value->getInvoiceId(),
             'walletId' => $value->getWalletId(),
             'categoryId' => $value->getCategoryId(),
+            'projectId' => $value->getProjectId(),
             'description' => $value->getDescription(),
             'status' => $value->getStatus(),
             'paidAmount' => $value->getPaidAmount(),

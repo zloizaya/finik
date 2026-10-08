@@ -51,7 +51,7 @@ use function is_array;
 use function strtoupper;
 
 /**
- * Курсы валют: ручной учёт и импорт с ЦБ РФ (Этап F1).
+ * Курсы валют: ручной учёт и импорт с ЦБ РФ.
  */
 final readonly class CurrencyController
 {

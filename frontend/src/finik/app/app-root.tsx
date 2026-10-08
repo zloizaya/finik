@@ -50,12 +50,17 @@ import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
 import { InvoicesPage } from '../pages/invoices/invoices-page';
 import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
+import { ProjectsPage } from '../pages/projects/projects-page';
+import { ProjectDetailPage } from '../pages/projects/project-detail-page';
 import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
 import { ProductsPage } from '../pages/inventory/products-page';
 import { WarehousesPage } from '../pages/inventory/warehouses-page';
 import { StockPage } from '../pages/inventory/stock-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
+import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
+import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-page';
+import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 
@@ -86,12 +91,17 @@ const ROUTE_SECTION: Record<
   contract: 'contracts',
   invoices: 'invoices',
   invoice: 'invoices',
+  projects: 'projects',
+  project: 'projects',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
   payroll: 'payroll',
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'payment-requests': 'payment-requests',
+  'approval-routes': 'approval-routes',
+  'legal-entities': 'legal-entities',
 };
 
 const ROUTE_PAGE: Record<
@@ -121,12 +131,17 @@ const ROUTE_PAGE: Record<
   contract: () => <ContractDetailPage />,
   invoices: () => <InvoicesPage />,
   invoice: () => <InvoiceDetailPage />,
+  projects: () => <ProjectsPage />,
+  project: () => <ProjectDetailPage />,
   'fixed-assets': () => <FixedAssetsPage />,
   employees: () => <EmployeesPage />,
   payroll: () => <PayrollPage />,
   products: () => <ProductsPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
+  'payment-requests': () => <PaymentRequestsPage key="payment-requests" />,
+  'approval-routes': () => <ApprovalRoutesPage key="approval-routes" />,
+  'legal-entities': () => <LegalEntitiesPage key="legal-entities" />,
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */

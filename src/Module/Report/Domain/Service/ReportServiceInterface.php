@@ -63,6 +63,8 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array;
 
     /**
@@ -92,6 +94,8 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
     ): array;
 
     /**
@@ -149,13 +153,21 @@ interface ReportServiceInterface
      *         truncated: bool
      *     }>,
      * }
+     *
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      */
-    public function balanceSheet(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
+    public function balanceSheet(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 
     /**
      * Дебиторка: задолженность контрагентов перед компанией на дату.
      * Учитываются незакрытые счета kind=receivable (status sent/partially_paid/overdue);
      * сумма — неоплаченный остаток. Просрочено — остаток по счетам с dueAt < asOf.
+     * Опциональный projectId ограничивает счета проектом.
      *
      * @return array{
      *     asOf: string,
@@ -180,7 +192,12 @@ interface ReportServiceInterface
      *     }>,
      * }
      */
-    public function receivables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
+    public function receivables(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 
     /**
      * Кредиторка: задолженность компании перед контрагентами на дату.
@@ -209,7 +226,12 @@ interface ReportServiceInterface
      *     }>,
      * }
      */
-    public function payables(DateTimeImmutable $asOf, ?string $baseCurrency = null): array;
+    public function payables(
+        DateTimeImmutable $asOf,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 
     /**
      * Разбивка задолженности ($kind = receivable|payable) по срокам просрочки на дату.
@@ -239,12 +261,20 @@ interface ReportServiceInterface
      *     }>,
      * }
      */
-    public function agingReport(DateTimeImmutable $asOf, string $kind, ?string $baseCurrency = null): array;
+    public function agingReport(
+        DateTimeImmutable $asOf,
+        string $kind,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 
     /**
      * Отчёт по ФОТ за период: gross (начислено), НДФЛ, страховые взносы работодателя,
      * net (к выплате), плюс разбивка по сотрудникам. Начисления в статусе cancelled
      * исключаются; период начисления пересекается с [from, to].
+     *
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      *
      * @return array<string, mixed>
      */
@@ -252,6 +282,7 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
+        ?array $legalEntityFilter = null,
     ): array;
 
     /**
@@ -278,5 +309,9 @@ interface ReportServiceInterface
      *     }>,
      * }
      */
-    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to): array;
+    public function vatReport(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array;
 }

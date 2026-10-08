@@ -24,16 +24,21 @@ import {
   Calendar,
   ChartColumn,
   ChartLine,
+  CircleCheck,
   ClockArrowRotateLeft,
   Cube,
   FileArrowDown,
   FileCheck,
   FileText,
+  Flag,
   Folder,
+  House,
   Layers,
+  ListCheck,
   Person,
   Persons,
   Receipt,
+  Route,
   Wallet,
 } from '@gravity-ui/icons';
 import type { SectionKey } from '../features/auth/model/auth-store';
@@ -65,10 +70,12 @@ export interface NavDefinition {
 export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'finance', title: 'Финансы', icon: Wallet },
   { id: 'planning', title: 'Планирование', icon: Calendar },
+  { id: 'approvals', title: 'Согласования', icon: CircleCheck },
   { id: 'documents', title: 'Документы', icon: FileCheck },
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+  { id: 'company', title: 'Компания', icon: House },
 ];
 
 /** Items of one group must stay contiguous and follow their group header. */
@@ -86,6 +93,8 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
 
+  { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'finance' },
+
   {
     route: 'recurring',
     section: 'recurring',
@@ -99,6 +108,21 @@ export const NAV_ITEMS: NavDefinition[] = [
     title: 'Платёжный календарь',
     icon: Calendar,
     groupId: 'planning',
+  },
+
+  {
+    route: 'payment-requests',
+    section: 'payment-requests',
+    title: 'Заявки на оплату',
+    icon: ListCheck,
+    groupId: 'approvals',
+  },
+  {
+    route: 'approval-routes',
+    section: 'approval-routes',
+    title: 'Маршруты согласования',
+    icon: Route,
+    groupId: 'approvals',
   },
 
   {
@@ -143,6 +167,14 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
   { route: 'payroll', section: 'payroll', title: 'Зарплата', icon: Briefcase, groupId: 'staff' },
 
+  {
+    route: 'legal-entities',
+    section: 'legal-entities',
+    title: 'Юрлица',
+    icon: House,
+    groupId: 'company',
+  },
+
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine, groupId: 'analytics' },
   {
     route: 'export',
@@ -162,6 +194,7 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'counterparties') return route === 'counterparty';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
+  if (item.route === 'projects') return route === 'project';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
 }

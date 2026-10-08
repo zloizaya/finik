@@ -28,6 +28,8 @@ export interface TransactionFilters {
   from: string | null;
   /** API filter: to (Y-m-d), applied only together with `from` */
   to: string | null;
+  /** API filter: projectId */
+  projectId?: number | null;
   /** Client-side search over description/counterparty */
   search: string;
 }
@@ -37,6 +39,7 @@ export const EMPTY_TRANSACTION_FILTERS: TransactionFilters = {
   type: 'all',
   from: null,
   to: null,
+  projectId: null,
   search: '',
 };
 
@@ -46,12 +49,14 @@ export function toApiParams(filters: TransactionFilters): {
   type?: 'income' | 'expense';
   from?: string;
   to?: string;
+  projectId?: number;
 } {
   const params: {
     walletId?: number;
     type?: 'income' | 'expense';
     from?: string;
     to?: string;
+    projectId?: number;
   } = {};
   if (filters.walletId !== null) params.walletId = filters.walletId;
   if (filters.type !== 'all') params.type = filters.type;
@@ -59,6 +64,9 @@ export function toApiParams(filters: TransactionFilters): {
   if (filters.from && filters.to) {
     params.from = filters.from;
     params.to = filters.to;
+  }
+  if (filters.projectId !== undefined && filters.projectId !== null) {
+    params.projectId = filters.projectId;
   }
   return params;
 }

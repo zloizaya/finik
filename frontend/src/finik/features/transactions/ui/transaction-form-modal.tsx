@@ -44,6 +44,7 @@ import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import styles from './transaction-form-modal.module.css';
 
 const MAX_TEXT_LENGTH = 500;
@@ -60,6 +61,7 @@ const transactionSchema = z.object({
   categoryId: z.string(),
   description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
   counterpartyId: z.string(),
+  projectId: z.string(),
   vatRate: z
     .number()
     .int('Ставка НДС — целое число')
@@ -118,6 +120,7 @@ export function TransactionFormModal({
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery();
+  const projectsQuery = useAllProjectsQuery(open);
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
 
@@ -130,6 +133,7 @@ export function TransactionFormModal({
       categoryId: '',
       description: '',
       counterpartyId: '',
+      projectId: '',
       vatRate: null,
     },
   });
@@ -145,6 +149,7 @@ export function TransactionFormModal({
         description: transaction.description ?? '',
         counterpartyId:
           transaction.counterpartyId === null ? '' : String(transaction.counterpartyId),
+        projectId: transaction.projectId === null ? '' : String(transaction.projectId),
         vatRate: transaction.vatRate,
       });
     } else {
@@ -155,6 +160,7 @@ export function TransactionFormModal({
         categoryId: '',
         description: '',
         counterpartyId: '',
+        projectId: '',
         vatRate: null,
       });
     }
@@ -191,6 +197,17 @@ export function TransactionFormModal({
     [counterpartiesQuery.data],
   );
 
+  const projectOptions = useMemo(
+    () => [
+      { value: '', content: 'Без проекта' },
+      ...(projectsQuery.data ?? []).map((project) => ({
+        value: String(project.id),
+        content: project.name,
+      })),
+    ],
+    [projectsQuery.data],
+  );
+
   const submit = form.handleSubmit(async (values) => {
     const parsed = parseRublesInput(values.amount);
     if (parsed === null) {
@@ -208,6 +225,7 @@ export function TransactionFormModal({
           date: values.date,
           description: description === '' ? null : description,
           vatRate: values.vatRate,
+          projectId: values.projectId === '' ? null : Number(values.projectId),
         };
         await updateMutation.mutateAsync({ id: transaction.id, payload });
         notifySuccess('Операция обновлена', `#${transaction.id}`);
@@ -222,6 +240,7 @@ export function TransactionFormModal({
           counterpartyId:
             values.counterpartyId === '' ? null : Number(values.counterpartyId),
           vatRate: values.vatRate,
+          projectId: values.projectId === '' ? null : Number(values.projectId),
         };
         await createMutation.mutateAsync(payload);
         notifySuccess(type === 'income' ? 'Доход создан' : 'Расход создан');
@@ -387,6 +406,22 @@ export function TransactionFormModal({
                 Без подходящей карточки в справочнике — создайте контрагента на странице «Контрагенты».
               </Text>
             ) : null}
+
+            <Select
+              label="Проект"
+              placeholder="Без проекта"
+              value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
+              options={projectOptions}
+              loading={projectsQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('projectId', value[0] ?? '');
+              }}
+              validationState={form.formState.errors.projectId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.projectId?.message}
+              width="max"
+              qa="transaction-project-select"
+            />
 
             <NumberInput
               label="Ставка НДС, %"

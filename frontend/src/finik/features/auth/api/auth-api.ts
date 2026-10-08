@@ -132,10 +132,11 @@ export function useUpdateProfileMutation() {
 }
 
 /** GET /users — full user list (shared cache with the Users admin page). */
-export function useUsersQuery() {
+export function useUsersQuery(enabled = true) {
   return useQuery({
     queryKey: qk.users,
     queryFn: () => authApi.users(),
     staleTime: 30_000,
+    enabled,
   });
 }

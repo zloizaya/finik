@@ -31,6 +31,8 @@ export interface Counterparty {
   externalId: string | null;
   /** ISO-8601 дата последней синхронизации, null для ручных карточек. */
   syncedAt: string | null;
+  /** Юрлицо группы компаний (N4). */
+  legalEntityId: number | null;
 }
 
 /** Тело POST /counterparties (новая ручная карточка). */

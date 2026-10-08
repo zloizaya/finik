@@ -322,6 +322,7 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -403,6 +404,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -422,5 +424,10 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
 
     public function restore(Invoice $invoice): void
     {
+    }
+
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null, ?array $legalEntityFilter = null): array
+    {
+        return [];
     }
 }

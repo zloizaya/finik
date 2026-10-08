@@ -38,12 +38,28 @@ ARG USER_ID=10001
 ARG GROUP_ID=10001
 ARG USER_NAME=appuser
 ARG GROUP_NAME=appuser
-# Xdebug ставится по умолчанию, но сборка не падает, если PECL-зеркало недоступно
-# (`does not have REST info xml available`): `--build-arg INSTALL_XDEBUG=0`.
+# Xdebug собирается из исходников на GitHub: PECL-зеркало (pecl.php.net) из этой
+# среды недоступно (`does not have REST info xml available` — DNS/TCP нестабилен),
+# а `install-php-extensions xdebug` падает на этом. Отключить: `--build-arg INSTALL_XDEBUG=0`.
 ARG INSTALL_XDEBUG=1
+ARG XDEBUG_VERSION=3.5.3
 
 RUN if [ "$INSTALL_XDEBUG" = "1" ]; then \
-        install-php-extensions xdebug; \
+        set -eux; \
+        apt-get update; \
+        apt-get install -y --no-install-recommends $PHPIZE_DEPS; \
+        curl -fsSL "https://github.com/xdebug/xdebug/archive/refs/tags/${XDEBUG_VERSION}.tar.gz" \
+            -o /tmp/xdebug.tar.gz; \
+        mkdir -p /tmp/xdebug-src; \
+        tar -xzf /tmp/xdebug.tar.gz -C /tmp/xdebug-src --strip-components=1; \
+        cd /tmp/xdebug-src; \
+        phpize; \
+        ./configure --enable-xdebug; \
+        make -j"$(nproc)"; \
+        make install; \
+        printf 'zend_extension=xdebug\n; Включается только явно: XDEBUG_MODE=coverage (make coverage).\nxdebug.mode=off\n' \
+            > /usr/local/etc/php/conf.d/zz-xdebug.ini; \
+        rm -rf /tmp/xdebug.tar.gz /tmp/xdebug-src /var/lib/apt/lists/*; \
     fi
 
 COPY --from=composer /composer /usr/bin/composer

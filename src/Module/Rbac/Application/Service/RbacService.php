@@ -24,6 +24,8 @@ namespace App\Module\Rbac\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Entity\RoleObjectScope;
 use App\Module\Rbac\Domain\Exception\AssignmentNotFoundException;
 use App\Module\Rbac\Domain\Exception\RoleAlreadyExistsException;
@@ -91,15 +93,36 @@ final class RbacService implements RbacServiceInterface
                 'document-template/placeholders',
                 'document-template/view',
                 'document-template/download',
-                // Решение по заявке на согласование — компетенция бухгалтерии
-                // (TZ.md, этап L2): бухгалтер подписывает, автор заявки — нет.
+                // Решение по заявке на согласование — компетенция бухгалтерии:
+                // бухгалтер подписывает, автор заявки — нет.
                 'approval/approve',
                 'approval/reject',
+                // Проекты: бухгалтер смотрит проекты и план-факт,
+                // но не управляет командой/данными.
+                'project/index',
+                'project/view',
+                'project/plan-vs-fact',
+                // Заявки на оплату: бухгалтер решает по заявкам и
+                // оплачивает/планирует согласованные, но не создаёт и не управляет
+                // маршрутами.
+                'payment-request/index',
+                'payment-request/view',
+                'payment-request/traffic-light',
+                'payment-request/traffic-light-preview',
+                'payment-request/approve',
+                'payment-request/reject',
+                'payment-request/pay',
+                // Группа компаний: бухгалтер смотрит юрлица и
+                // консолидированную отчётность, но не управляет справочником.
+                'legal-entity/index',
+                'legal-entity/view',
+                'legal-entity/consolidated-report',
+                'legal-entity/consolidated',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -115,6 +138,13 @@ final class RbacService implements RbacServiceInterface
                 'approval/rules',
                 'approval/rule-create',
                 'approval/rule-delete',
+                // Проекты: доступ к объекту ограничивается членством
+                // в команде через ProjectAccessServiceInterface::memberProjectIds().
+                'project/index',
+                // Группа компаний: менеджер видит юрлица,
+                // но не создаёт и не редактирует их.
+                'legal-entity/index',
+                'legal-entity/view',
             ],
         ],
     ];
@@ -127,6 +157,8 @@ final class RbacService implements RbacServiceInterface
         private readonly RouteCollectionInterface $routeCollection,
         private readonly ItemsStorageInterface $itemsStorage,
         private readonly RoleObjectScopeRepositoryInterface $scopeRepository,
+        private readonly ProjectAccessServiceInterface $projectAccessService,
+        private readonly LegalEntityAccessServiceInterface $legalEntityAccessService,
         private readonly AuditServiceInterface $auditService,
     ) {
     }
@@ -365,9 +397,29 @@ final class RbacService implements RbacServiceInterface
             return null;
         }
 
+        // Группа компаний: область доступа к юрлицам хранится
+        // построчно в user_legal_entity_access (per-user), а не в
+        // rbac_role_object_scope, поэтому generic-ветка со скоупами ролей
+        // неприменима: строки есть — только эти id, строк нет — полный доступ.
+        if ($resourceType === LegalEntityAccessServiceInterface::RESOURCE_TYPE) {
+            return $this->legalEntityAccessService->accessibleIds($userId);
+        }
+
         $allowed = [];
         foreach ($roles as $roleName) {
             if (!$this->roleGrantsResourceType($roleName, $resourceType)) {
+                continue;
+            }
+
+            // Проекты: участник команды видит только свои проекты.
+            // Объектных скоупов в таблице rbac_role_object_scope нет — доступ
+            // определяется членством, поэтому generic-ветка (scope-списки)
+            // для роли manager неприменима.
+            if (
+                $resourceType === ProjectAccessServiceInterface::RESOURCE_TYPE
+                && $roleName === 'manager'
+            ) {
+                $allowed = array_merge($allowed, $this->projectAccessService->memberProjectIds($userId));
                 continue;
             }
 

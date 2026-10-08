@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Health\Domain\Service;
 
 /**
- * Проверки состояния приложения для оркестратора (Этап E3).
+ * Проверки состояния приложения для оркестратора.
  *
  * - `checkHealth()` — liveness: процесс отвечает, БД доступна;
  * - `checkReadiness()` — readiness: БД доступна и все миграции применены.

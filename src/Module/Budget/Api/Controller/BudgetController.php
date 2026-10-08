@@ -30,6 +30,7 @@ use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
 use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -68,6 +69,7 @@ final readonly class BudgetController
         parameters: [
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница списка бюджетов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
@@ -83,6 +85,7 @@ final readonly class BudgetController
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -95,6 +98,7 @@ final readonly class BudgetController
             PaginationParams::fromQuery($query),
             ($query['includeDeleted'] ?? '') === 'true',
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+            isset($query['projectId']) ? (int) $query['projectId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new BudgetPresenter());
@@ -139,6 +143,7 @@ final readonly class BudgetController
                     new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30', description: 'Конец периода (Y-m-d)'),
                     new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100, default: 80, description: 'Порог оповещения (%)'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории (null — все расходы)'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
                 ],
                 type: 'object',
             ),
@@ -162,6 +167,7 @@ final readonly class BudgetController
             'periodEnd' => [new Required(), new Date(format: 'php:Y-m-d')],
             'thresholdPercent' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -175,6 +181,7 @@ final readonly class BudgetController
                 $this->parseDate((string) $data['periodEnd']),
                 isset($data['thresholdPercent']) ? (int) $data['thresholdPercent'] : 80,
                 isset($data['categoryId']) ? (int) $data['categoryId'] : null,
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
             );
         } catch (BudgetInvalidLimitException) {
             return $this->responseFactory->fail(
@@ -183,6 +190,8 @@ final readonly class BudgetController
             );
         } catch (CategoryNotFoundException) {
             return $this->responseFactory->notFound('Category not found.');
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (\InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Period start must be less than period end.',
@@ -212,6 +221,7 @@ final readonly class BudgetController
                     new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30'),
                     new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true),
                 ],
                 type: 'object',
             ),
@@ -235,6 +245,7 @@ final readonly class BudgetController
             'periodEnd' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'thresholdPercent' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -261,6 +272,8 @@ final readonly class BudgetController
                 isset($data['thresholdPercent']) ? (int) $data['thresholdPercent'] : null,
                 isset($data['categoryId']) ? (int) $data['categoryId'] : null,
                 array_key_exists('categoryId', $data),
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
+                array_key_exists('projectId', $data),
             );
         } catch (BudgetNotFoundException) {
             return $this->responseFactory->notFound('Budget not found.');
@@ -271,6 +284,8 @@ final readonly class BudgetController
             );
         } catch (CategoryNotFoundException) {
             return $this->responseFactory->notFound('Category not found.');
+        } catch (ProjectNotFoundException) {
+            return $this->responseFactory->notFound('Project not found.');
         } catch (\InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Period start must be less than period end.',
@@ -458,6 +473,7 @@ final readonly class BudgetController
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID бюджета'),
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01'), description: 'Начало периода (Y-m-d)'),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-12-31'), description: 'Конец периода (Y-m-d)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр фактических расходов по проекту'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'План-факт: rows по месяцам + totals'),
@@ -474,6 +490,7 @@ final readonly class BudgetController
         $result = $this->validator->validate($data, [
             'from' => [new Required(), new Date(format: 'php:Y-m-d')],
             'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -485,6 +502,7 @@ final readonly class BudgetController
                 $id,
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
+                isset($data['projectId']) ? (int) $data['projectId'] : null,
             );
         } catch (BudgetNotFoundException) {
             return $this->responseFactory->notFound('Budget not found.');

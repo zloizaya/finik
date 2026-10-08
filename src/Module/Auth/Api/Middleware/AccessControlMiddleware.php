@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Auth\Api\Middleware;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -49,6 +51,11 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'auth/token/create',
         'swagger/index',
         'swagger/json',
+        'external-approval/view',
+        'external-approval/approve',
+        'external-approval/reject',
+        'webhook/telegram',
+        'webhook/max',
     ];
 
     /**
@@ -60,8 +67,6 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'auth/me',
         'auth/me/update',
         'auth/token/revoke',
-        // Личный inbox: уведомления фильтруются по userId в самом запросе,
-        // поэтому грант на маршрут не нужен.
         'notification/index',
         'notification/view',
         'notification/read',
@@ -73,9 +78,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
 
     /**
      * Маршруты, обращающиеся к конкретному объекту по {id}: имя маршрута => тип ресурса.
-     * Для них проверяется объектное ограничение ролей (списки walletIds/budgetIds).
+     * Для них проверяется объектное ограничение ролей (списки walletIds/budgetIds/projectIds).
      *
-     * @var array<string, 'wallet'|'budget'>
+     * @var array<string, 'wallet'|'budget'|'project'|'legal-entity'>
      */
     private const OBJECT_ROUTES = [
         'wallet/view' => 'wallet',
@@ -94,6 +99,21 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'budget/plan/update' => 'budget',
         'budget/plan/delete' => 'budget',
         'budget/plan-vs-fact' => 'budget',
+        'project/view' => 'project',
+        'project/update' => 'project',
+        'project/delete' => 'project',
+        'project/restore' => 'project',
+        'project/plan-vs-fact' => 'project',
+        'project/members' => 'project',
+        'project/member-create' => 'project',
+        'project/member-delete' => 'project',
+        'legal-entity/view' => 'legal-entity',
+        'legal-entity/update' => 'legal-entity',
+        'legal-entity/delete' => 'legal-entity',
+        'legal-entity/consolidated-report' => 'legal-entity',
+        'legal-entity/access-list' => 'legal-entity',
+        'legal-entity/access-create' => 'legal-entity',
+        'legal-entity/access-delete' => 'legal-entity',
     ];
 
     public function __construct(
@@ -130,22 +150,52 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
             );
         }
 
+        // Группа компаний: вычисляется безусловно после RBAC —
+        // фильтрацией списков/отчётов занимаются контроллеры, admin
+        // не ходит в БД (getAllowedResourceIds возвращает null сразу).
+        $allowedLegalEntityIds = $this->rbacService->getAllowedResourceIds(
+            $userId,
+            LegalEntityAccessServiceInterface::RESOURCE_TYPE,
+        );
+
+        // Явный фильтр ?legalEntityId= вне области доступа → 403 централизованно.
+        $legalEntityIdParam = $request->getQueryParams()['legalEntityId'] ?? null;
+        if (
+            $legalEntityIdParam !== null
+            && $legalEntityIdParam !== ''
+            && $allowedLegalEntityIds !== null
+            && !in_array((int) $legalEntityIdParam, $allowedLegalEntityIds, true)
+        ) {
+            return $this->responseFactory->fail(
+                'Forbidden.',
+                httpCode: Status::FORBIDDEN,
+            );
+        }
+
         $allowedWalletIds = null;
         $allowedBudgetIds = null;
+        $allowedProjectIds = null;
 
         if (
             isset(self::OBJECT_ROUTES[$routeName])
             || str_starts_with($routeName, 'wallet/')
             || str_starts_with($routeName, 'budget/')
             || str_starts_with($routeName, 'transaction/')
+            || str_starts_with($routeName, 'project/')
         ) {
             $allowedWalletIds = $this->rbacService->getAllowedResourceIds($userId, 'wallet');
             $allowedBudgetIds = $this->rbacService->getAllowedResourceIds($userId, 'budget');
+            $allowedProjectIds = $this->rbacService->getAllowedResourceIds($userId, ProjectAccessServiceInterface::RESOURCE_TYPE);
 
             $resourceType = self::OBJECT_ROUTES[$routeName] ?? null;
             if ($resourceType !== null) {
                 $id = (int) $this->currentRoute->getArgument('id');
-                $allowedIds = $resourceType === 'wallet' ? $allowedWalletIds : $allowedBudgetIds;
+                $allowedIds = match ($resourceType) {
+                    'wallet' => $allowedWalletIds,
+                    'budget' => $allowedBudgetIds,
+                    'project' => $allowedProjectIds,
+                    'legal-entity' => $allowedLegalEntityIds,
+                };
                 if ($allowedIds !== null && !in_array($id, $allowedIds, true)) {
                     return $this->responseFactory->fail(
                         'Forbidden.',
@@ -157,7 +207,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
 
         $request = $request
             ->withAttribute('allowedWalletIds', $allowedWalletIds)
-            ->withAttribute('allowedBudgetIds', $allowedBudgetIds);
+            ->withAttribute('allowedBudgetIds', $allowedBudgetIds)
+            ->withAttribute('allowedProjectIds', $allowedProjectIds)
+            ->withAttribute('allowedLegalEntityIds', $allowedLegalEntityIds);
 
         return $handler->handle($request);
     }

@@ -33,10 +33,12 @@ enum SettingKey: string
     case VatRate = 'vat.rate';
     case DefaultCurrency = 'currency.default';
     case ExportFormat = 'export.format';
+    case BudgetWarningThreshold = 'budget.warning_threshold';
 
     public const DEFAULT_VAT_RATE = 22;
     public const DEFAULT_CURRENCY = 'RUB';
     public const DEFAULT_EXPORT_FORMAT = 'csv';
+    public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
 
     public const TYPE_INT = 'int';
     public const TYPE_STRING = 'string';
@@ -49,13 +51,14 @@ enum SettingKey: string
             self::VatRate => 'Ставка НДС',
             self::DefaultCurrency => 'Валюта по умолчанию',
             self::ExportFormat => 'Формат экспорта',
+            self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
         };
     }
 
     public function type(): string
     {
         return match ($this) {
-            self::VatRate => self::TYPE_INT,
+            self::VatRate, self::BudgetWarningThreshold => self::TYPE_INT,
             self::DefaultCurrency, self::ExportFormat => self::TYPE_STRING,
         };
     }
@@ -74,6 +77,7 @@ enum SettingKey: string
             self::VatRate => self::DEFAULT_VAT_RATE,
             self::DefaultCurrency => self::DEFAULT_CURRENCY,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
+            self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
         };
     }
 }

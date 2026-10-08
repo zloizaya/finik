@@ -145,7 +145,7 @@ final readonly class IdempotencyMiddleware implements MiddlewareInterface
     /**
      * Воспроизвести сохранённый ответ.
      *
-     * Отдаём сохранённое тело байт-в-байт: `DataStream` на этом этапе ещё не
+     * Отдаём сохранённое тело байт-в-байт: `DataStream` в этой точке ещё не
      * отформатирован и не имеет `Content-Type` (его проставит внешний
      * `ContentNegotiatorDataResponseMiddleware`), поэтому готовый JSON-строку
      * проще вернуть сырым ответом, чем пересобирать через `ResponseFactory`.

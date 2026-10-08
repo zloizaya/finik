@@ -37,6 +37,8 @@ enum NotificationEvent: string
     case SCHEDULED_DUE = 'scheduled.due';
     /** Договор скоро истекает (сканируется командой notification:scan). */
     case CONTRACT_EXPIRING = 'contract.expiring';
+    /** Заявка на оплату отправлена на согласование (одноразовая ссылка-токен). */
+    case PAYMENT_REQUEST_PENDING = 'payment_request.pending';
 
     /**
      * @return list<string>

@@ -28,4 +28,6 @@ enum AuditAction: string
     case Update = 'update';
     case Delete = 'delete';
     case Restore = 'restore';
+    case Approve = 'approve';
+    case Reject = 'reject';
 }

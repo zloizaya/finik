@@ -24,6 +24,8 @@ namespace App\Module\Payroll\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
@@ -48,6 +50,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly PayrollPaymentRepositoryInterface $paymentRepository,
         private readonly SettingsServiceInterface $settingsService,
         private readonly AuditServiceInterface $auditService,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -55,8 +58,9 @@ final class EmployeeService implements EmployeeServiceInterface
         PaginationParams $params,
         ?string $status = null,
         ?string $search = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
-        return $this->employeeRepository->findPage($params, $status, $search);
+        return $this->employeeRepository->findPage($params, $status, $search, $legalEntityFilter);
     }
 
     public function findAll(?string $status = null, ?string $search = null): array
@@ -76,7 +80,12 @@ final class EmployeeService implements EmployeeServiceInterface
         int $salary,
         ?string $currency,
         ?int $paymentDay,
+        ?int $legalEntityId = null,
     ): Employee {
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
         $employee = new Employee(
             $fullName,
             $position,
@@ -84,6 +93,7 @@ final class EmployeeService implements EmployeeServiceInterface
             $salary,
             $currency ?? $this->settingsService->getDefaultCurrency(),
             $paymentDay ?? 10,
+            legalEntityId: $legalEntityId,
         );
 
         $this->employeeRepository->save($employee);
@@ -120,6 +130,17 @@ final class EmployeeService implements EmployeeServiceInterface
             if ($status !== null && $status !== EmployeeStatus::TERMINATED) {
                 $employee->changeStatus($status);
             }
+        }
+
+        if (array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $employee->changeLegalEntity($legalEntityId);
         }
 
         $this->employeeRepository->save($employee);

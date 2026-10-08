@@ -78,6 +78,14 @@ class FixedAsset
     #[Column(type: 'date', nullable: true)]
     private ?DateTimeImmutable $disposedAt = null;
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
+    /** Справочный id юрлица (группа компаний). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[RefersTo(target: Wallet::class, nullable: true, innerKey: 'wallet_id', fkAction: 'SET NULL')]
     private ?Wallet $wallet = null;
 
@@ -103,6 +111,8 @@ class FixedAsset
         DepreciationMethod $depreciationMethod = DepreciationMethod::LINEAR,
         ?Wallet $wallet = null,
         ?Category $category = null,
+        ?int $projectId = null,
+        ?int $legalEntityId = null,
     ) {
         self::assertFinancials($initialCost, $residualValue, $usefulLifeMonths);
 
@@ -116,6 +126,8 @@ class FixedAsset
         $this->status = FixedAssetStatus::ACTIVE->value;
         $this->wallet = $wallet;
         $this->category = $category;
+        $this->projectId = $projectId;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -234,6 +246,26 @@ class FixedAsset
     public function getCategory(): ?Category
     {
         return $this->category;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function getCreatedAt(): DateTimeImmutable

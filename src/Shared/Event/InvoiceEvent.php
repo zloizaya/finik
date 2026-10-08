@@ -37,4 +37,9 @@ final class InvoiceEvent
      * `amount` (int, копейки).
      */
     public const CREATED = 'invoice.created';
+
+    /**
+     * Счёт удалён. Контекст: `invoiceId` (int).
+     */
+    public const DELETED = 'invoice.deleted';
 }

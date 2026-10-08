@@ -129,9 +129,10 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         return $this->paginate(
-            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted),
+            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, $legalEntityFilter),
             ['id' => 'ASC'],
             $params,
         );
@@ -145,6 +146,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         ?string $status,
         ?int $expiringDays,
         bool $includeDeleted,
+        ?array $legalEntityFilter = null,
     ): Select {
         /** @var Select<Contract> $select */
         $select = $includeDeleted
@@ -157,6 +159,10 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
         if ($status !== null) {
             $select->andWhere('status', $status);
+        }
+
+        if ($legalEntityFilter !== null) {
+            $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
         }
 
         if ($expiringDays !== null) {

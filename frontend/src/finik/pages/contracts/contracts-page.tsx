@@ -39,6 +39,7 @@ import {
   EmptyState,
   ErrorState,
   FilterBar,
+  LegalEntityName,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -50,6 +51,7 @@ import {
   useTerminateContractMutation,
 } from '../../features/contracts/api/contracts-api';
 import { ContractFormModal } from '../../features/contracts/ui/contract-form-modal';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { navigateToContract } from '../../app/router';
 import styles from './contracts-page.module.css';
@@ -114,6 +116,7 @@ export function ContractsPage() {
   const pdfMutation = useDownloadPdfMutation();
   const activateMutation = useActivateContractMutation();
   const terminateMutation = useTerminateContractMutation();
+  const projectNames = useProjectNameMap();
 
   /** Поиск по текущей странице: сортировка по номеру идёт по данным страницы. */
   const visibleContracts = useMemo(() => {
@@ -133,9 +136,22 @@ export function ContractsPage() {
   const columns: TableColumnConfig<Contract>[] = [
     { id: 'number', name: 'Номер', template: (contract) => <span className={styles.number}>{contract.number}</span> },
     { id: 'counterparty', name: 'Контрагент', template: (contract) => contract.counterpartyName ?? '—' },
+    {
+      id: 'project',
+      name: 'Проект',
+      template: (contract) =>
+        contract.projectId !== null
+          ? (projectNames.get(contract.projectId) ?? `#${contract.projectId}`)
+          : '—',
+    },
     { id: 'subject', name: 'Предмет', template: (contract) => contract.subject },
     { id: 'validFrom', name: 'Действует с', template: (contract) => formatDateRu(contract.validFrom) },
     { id: 'validTo', name: 'По', template: (contract) => (contract.validTo ? formatDateRu(contract.validTo) : '—') },
+    {
+      id: 'legalEntityId',
+      name: 'Юрлицо',
+      template: (contract) => <LegalEntityName legalEntityId={contract.legalEntityId} />,
+    },
     {
       id: 'amount',
       name: 'Сумма',

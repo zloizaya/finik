@@ -28,6 +28,7 @@ use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
 use App\Module\Auth\Application\Service\AuthService;
 use App\Module\Auth\Application\Service\UserManagementService;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
+use App\Api\Shared\ResponseFactory;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
 use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
@@ -73,12 +74,14 @@ use App\Module\Notification\Application\Service\NotificationProcessor;
 use App\Module\Notification\Application\Service\NotificationRuleService;
 use App\Module\Notification\Application\Service\NotificationScanService;
 use App\Module\Notification\Application\Service\NotificationService;
+use App\Module\Notification\Domain\Repository\NotificationReadRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterface;
 use App\Module\Notification\Domain\Service\NotificationProcessorInterface;
 use App\Module\Notification\Domain\Service\NotificationRuleServiceInterface;
 use App\Module\Notification\Domain\Service\NotificationScanServiceInterface;
 use App\Module\Notification\Domain\Service\NotificationServiceInterface;
+use App\Module\Notification\Infrastructure\Repository\CycleNotificationReadRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
 use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
@@ -96,6 +99,13 @@ use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
 use App\Module\DocumentTemplate\Infrastructure\Repository\CycleDocumentTemplateRepository;
 use App\Module\DocumentTemplate\Infrastructure\Storage\LocalTemplateStorage;
+use App\Module\LegalEntity\Application\Service\LegalEntityService;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityAccessRepositoryInterface;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface;
+use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityAccessRepository;
+use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityRepository;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
@@ -189,15 +199,45 @@ use App\Module\Wallet\Application\Service\WalletService;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Wallet\Domain\Service\WalletServiceInterface;
 use App\Module\Wallet\Infrastructure\Repository\CycleWalletRepository;
+use App\Module\Project\Application\Service\ProjectService;
+use App\Module\Project\Domain\Repository\ProjectMemberRepositoryInterface;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
+use App\Module\Project\Domain\Service\ProjectServiceInterface;
+use App\Module\Project\Infrastructure\Repository\CycleProjectMemberRepository;
+use App\Module\Project\Infrastructure\Repository\CycleProjectRepository;
+use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
+use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
+use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
+use App\Module\PaymentRequest\Application\Service\ApprovalTokenService;
+use App\Module\PaymentRequest\Application\Service\ExternalApprovalService;
+use App\Module\PaymentRequest\Api\Controller\ExternalApprovalController;
+use App\Module\PaymentRequest\Api\Controller\WebhookController;
+use App\Module\PaymentRequest\Application\Service\PaymentRequestService;
+use App\Module\PaymentRequest\Domain\Repository\ApprovalRouteRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Repository\ApprovalTokenRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Repository\PaymentRequestApprovalRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalRouteResolverInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalRouteServiceInterface;
+use App\Module\PaymentRequest\Domain\Service\ApprovalTokenServiceInterface;
+use App\Module\PaymentRequest\Domain\Service\ExternalApprovalServiceInterface;
+use App\Module\PaymentRequest\Domain\Service\PaymentRequestServiceInterface;
+use App\Module\PaymentRequest\Infrastructure\Repository\CycleApprovalRouteRepository;
+use App\Module\PaymentRequest\Infrastructure\Repository\CycleApprovalTokenRepository;
+use App\Module\PaymentRequest\Infrastructure\Repository\CyclePaymentRequestApprovalRepository;
+use App\Module\PaymentRequest\Infrastructure\Repository\CyclePaymentRequestRepository;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport;
+use Yiisoft\Validator\ValidatorInterface;
 use Yiisoft\View\View;
 
 /** @var array $params */
@@ -287,6 +327,7 @@ return [
     },
     PlaceholderValuesBuilder::class => PlaceholderValuesBuilder::class,
     NotificationRepositoryInterface::class => CycleNotificationRepository::class,
+    NotificationReadRepositoryInterface::class => CycleNotificationReadRepository::class,
     NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,
     NotificationServiceInterface::class => NotificationService::class,
     NotificationRuleServiceInterface::class => NotificationRuleService::class,
@@ -420,4 +461,63 @@ return [
     // 1C (CommerceML)
     App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
     App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
+
+    // Project
+    ProjectRepositoryInterface::class => CycleProjectRepository::class,
+    ProjectMemberRepositoryInterface::class => CycleProjectMemberRepository::class,
+    ProjectServiceInterface::class => ProjectService::class,
+    ProjectAccessServiceInterface::class => ProjectService::class,
+
+    // LegalEntity (группа компаний)
+    LegalEntityRepositoryInterface::class => CycleLegalEntityRepository::class,
+    LegalEntityAccessRepositoryInterface::class => CycleLegalEntityAccessRepository::class,
+    LegalEntityServiceInterface::class => LegalEntityService::class,
+    LegalEntityAccessServiceInterface::class => LegalEntityService::class,
+
+    // PaymentRequest
+    PaymentRequestRepositoryInterface::class => CyclePaymentRequestRepository::class,
+    PaymentRequestApprovalRepositoryInterface::class => CyclePaymentRequestApprovalRepository::class,
+    ApprovalRouteRepositoryInterface::class => CycleApprovalRouteRepository::class,
+    ApprovalRouteResolverInterface::class => ApprovalRouteResolver::class,
+    ApprovalRouteServiceInterface::class => ApprovalRouteService::class,
+    PaymentRequestServiceInterface::class => PaymentRequestService::class,
+
+    // PaymentRequest — внешнее согласование по одноразовому токену
+    ApprovalTokenRepositoryInterface::class => CycleApprovalTokenRepository::class,
+    ApprovalTokenServiceInterface::class => ApprovalTokenService::class,
+    ExternalApprovalServiceInterface::class => ExternalApprovalService::class,
+    ApprovalNotifier::class => static function (ContainerInterface $container): ApprovalNotifier {
+        $baseUrl = getenv('APP_PUBLIC_BASE_URL');
+
+        return new ApprovalNotifier(
+            $container->get(ApprovalTokenServiceInterface::class),
+            $container->get(NotificationServiceInterface::class),
+            $container->get(NotificationMessageFactory::class),
+            $container->get(UserRepositoryInterface::class),
+            $baseUrl === false || trim($baseUrl) === '' ? 'http://localhost:8080' : $baseUrl,
+        );
+    },
+    ExternalApprovalController::class => static function (ContainerInterface $container): ExternalApprovalController {
+        $resources = dirname(__DIR__, 3) . '/resources';
+
+        return new ExternalApprovalController(
+            $container->get(ExternalApprovalServiceInterface::class),
+            $container->get(UserRepositoryInterface::class),
+            new View($resources),
+            $container->get(ResponseFactory::class),
+            $container->get(ResponseFactoryInterface::class),
+            $container->get(ValidatorInterface::class),
+        );
+    },
+    WebhookController::class => static function (ContainerInterface $container): WebhookController {
+        $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET') ?: 'finik-telegram-secret';
+        $maxSecret = getenv('MAX_BOT_TOKEN') ?: 'finik-max-secret';
+
+        return new WebhookController(
+            $container->get(ExternalApprovalServiceInterface::class),
+            trim($telegramSecret),
+            trim($maxSecret),
+            $container->get(ResponseFactoryInterface::class),
+        );
+    },
 ];

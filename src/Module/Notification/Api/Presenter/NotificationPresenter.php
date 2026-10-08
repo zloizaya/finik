@@ -30,11 +30,24 @@ use App\Module\Notification\Domain\Entity\Notification;
  */
 final readonly class NotificationPresenter implements PresenterInterface
 {
+    /**
+     * @param array<int, string> $readAtMap [notificationId => readAt] из
+     *        `NotificationService::readAtMapForUser` — `read`/`readAt` в ответе
+     *        вычисляются по состоянию прочтения текущего пользователя.
+     */
+    public function __construct(
+        private array $readAtMap = [],
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Notification) {
             return [];
         }
+
+        $id = $value->getId();
+        $readAt = $id !== null ? ($this->readAtMap[$id] ?? null) : null;
 
         return [
             'id' => $value->getId(),
@@ -46,8 +59,8 @@ final readonly class NotificationPresenter implements PresenterInterface
             'status' => $value->getStatus()->value,
             'recipient' => $value->getRecipient(),
             'error' => $value->getError(),
-            'read' => $value->isRead(),
-            'readAt' => $value->getReadAt()?->format('Y-m-d H:i:s'),
+            'read' => $readAt !== null,
+            'readAt' => $readAt,
             'sentAt' => $value->getSentAt()?->format('Y-m-d H:i:s'),
             'createdAt' => $value->getCreatedAt()->format('Y-m-d H:i:s'),
             'payload' => $value->getPayload(),

@@ -33,6 +33,7 @@ import { parseRublesInput } from '../../../shared/lib/money';
 import { toApiDate, UI_DATE_FORMAT, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import {
   useCreateInvoiceMutation,
@@ -54,6 +55,7 @@ const schema = z
   .object({
     number: z.string().trim().min(1, 'Введите номер счёта').max(64, 'Не больше 64 символов'),
     counterpartyId: z.string().min(1, 'Выберите контрагента'),
+    projectId: z.string(),
     contractId: z.string().optional(),
     kind: z.enum(['receivable', 'payable']),
     issuedAt: z.string().min(1, 'Укажите дату счёта'),
@@ -86,6 +88,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
   return {
     number: invoice.number,
     counterpartyId: String(invoice.counterpartyId),
+    projectId: invoice.projectId === null ? '' : String(invoice.projectId),
     contractId: invoice.contractId === null ? '' : String(invoice.contractId),
     kind: invoice.kind,
     issuedAt: invoice.issuedAt,
@@ -99,6 +102,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
 const EMPTY_VALUES: InvoiceFormValues = {
   number: '',
   counterpartyId: '',
+  projectId: '',
   contractId: '',
   kind: 'receivable',
   issuedAt: today(),
@@ -134,6 +138,8 @@ export function InvoiceFormModal({
 
   const counterpartiesQuery = useCounterpartiesQuery();
   const counterparties = counterpartiesQuery.data?.items ?? [];
+  const projectsQuery = useAllProjectsQuery(open);
+  const projects = projectsQuery.data ?? [];
 
   const selectedCounterparty = form.watch('counterpartyId');
   const selectedCounterpartyId = selectedCounterparty ? Number(selectedCounterparty) : null;
@@ -146,6 +152,7 @@ export function InvoiceFormModal({
     const payload = {
       number: values.number,
       counterpartyId: Number(values.counterpartyId),
+      projectId: values.projectId === '' ? null : Number(values.projectId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
       kind: values.kind,
       issuedAt: values.issuedAt,
@@ -229,6 +236,25 @@ export function InvoiceFormModal({
               {counterparties.map((counterparty: Counterparty) => (
                 <Select.Option key={counterparty.id} value={String(counterparty.id)}>
                   {counterparty.name}
+                </Select.Option>
+              ))}
+            </Select>
+          </div>
+          <div className={styles.spacing}>
+            <Select
+              label="Проект (необязательно)"
+              width="max"
+              placeholder="Без проекта"
+              value={form.watch('projectId') ? [form.watch('projectId') as string] : []}
+              filterable
+              filterPlaceholder="Поиск по названию"
+              loading={projectsQuery.isLoading}
+              onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+              qa="invoice-project-select"
+            >
+              {projects.map((project) => (
+                <Select.Option key={project.id} value={String(project.id)}>
+                  {project.name}
                 </Select.Option>
               ))}
             </Select>

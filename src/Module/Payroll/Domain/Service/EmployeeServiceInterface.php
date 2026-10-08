@@ -37,6 +37,7 @@ interface EmployeeServiceInterface
         PaginationParams $params,
         ?string $status = null,
         ?string $search = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**
@@ -58,6 +59,7 @@ interface EmployeeServiceInterface
         int $salary,
         ?string $currency,
         ?int $paymentDay,
+        ?int $legalEntityId = null,
     ): Employee;
 
     /**

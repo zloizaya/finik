@@ -56,6 +56,10 @@ class Budget
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $planAmount = null;
 
+    /** Справочный id проекта (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $projectId = null;
+
     #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
     private ?Category $category = null;
 
@@ -74,6 +78,7 @@ class Budget
         DateTimeImmutable $periodEnd,
         int $thresholdPercent = 80,
         ?Category $category = null,
+        ?int $projectId = null,
     ) {
         if ($periodStart >= $periodEnd) {
             throw new \InvalidArgumentException('Period start must be less than period end');
@@ -84,6 +89,7 @@ class Budget
         $this->periodEnd = $periodEnd;
         $this->thresholdPercent = $thresholdPercent;
         $this->category = $category;
+        $this->projectId = $projectId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -150,6 +156,16 @@ class Budget
     public function getCategory(): ?Category
     {
         return $this->category;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
     }
 
     public function getDeletedAt(): ?DateTimeImmutable

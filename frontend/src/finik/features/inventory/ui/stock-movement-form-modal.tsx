@@ -120,7 +120,7 @@ export function StockMovementFormModal({
   const createMutation = useCreateStockMovementMutation();
   const updateMutation = useUpdateStockMovementMutation();
   // Справочники запрашиваем только пока диалог открыт: у бухгалтера может не быть
-  // прав на справочник, и закрытая модалка не должна валить запрос (см. этап H).
+  // прав на справочник, и закрытая модалка не должна валить запрос.
   const productsQuery = useAllProductsQuery({}, open);
   const warehousesQuery = useAllWarehousesQuery(open);
 

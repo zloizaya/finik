@@ -37,6 +37,10 @@ use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -58,6 +62,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private AuditServiceInterface $auditService,
         private CounterpartyRepositoryInterface $counterparties,
         private EventDispatcherInterface $eventDispatcher,
+        private ProjectRepositoryInterface $projectRepository,
+        private LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -93,6 +99,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -107,6 +114,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $from,
             $to,
             $includeDeleted,
+            $legalEntityFilter,
         );
     }
 
@@ -130,12 +138,24 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $contractId = null,
         string $currency = 'RUB',
         ?string $description = null,
+        ?int $projectId = null,
+        ?int $legalEntityId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
         if ($this->invoices->existsNumber($counterpartyId, $number)) {
             throw InvoiceNumberAlreadyExistsException::forNumber($number);
         }
+
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
+        }
+
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+        // Юрлицо наследуется от контрагента, если не задано явно.
+        $legalEntityId ??= $this->counterparties->findById($counterpartyId)?->getLegalEntityId();
 
         $invoice = new Invoice(
             $number,
@@ -147,6 +167,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $contractId,
             $currency,
             $description,
+            $projectId,
+            $legalEntityId,
         );
 
         $this->invoices->save($invoice);
@@ -229,6 +251,30 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $description = $fields['description'] !== null && $fields['description'] !== ''
                 ? (string) $fields['description']
                 : null;
+        }
+
+        if (array_key_exists('projectId', $fields)) {
+            $projectId = $fields['projectId'] === null || $fields['projectId'] === ''
+                ? null
+                : (int) $fields['projectId'];
+
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $invoice->changeProject($projectId);
+        }
+
+        if (array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $invoice->changeLegalEntity($legalEntityId);
         }
 
         $invoice->changeDetails($issuedAt, $dueAt, $amount, $currency, $counterpartyId, $contractId, $description);
@@ -330,6 +376,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     $date,
                     description: $description,
                     counterpartyId: $invoice->getCounterpartyId(),
+                    projectId: $invoice->getProjectId(),
                 );
             } else {
                 $transaction = $this->transactions->createExpense(
@@ -338,6 +385,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     $date,
                     description: $description,
                     counterpartyId: $invoice->getCounterpartyId(),
+                    projectId: $invoice->getProjectId(),
                 );
             }
             $transactionId = $transaction->getId();
@@ -474,6 +522,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->invoices->delete($invoice);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            InvoiceEvent::DELETED,
+            ['invoiceId' => $id],
+            'invoice:' . $id,
+        ));
     }
 
     public function restore(int $id): void

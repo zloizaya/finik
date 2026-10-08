@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Report\Api\Controller;
 
+use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use DateTimeImmutable;
@@ -33,6 +34,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
@@ -55,6 +57,8 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Доходы/расходы/прибыль с разбивкой по категориям. Непересчитанные суммы исключены из итогов и перечислены в warnings'),
@@ -73,11 +77,13 @@ final readonly class ReportController
             return $validated;
         }
 
-            $report = $this->reportService->incomeStatement(
-                $this->parseDate((string) $data['from']),
-                $this->parseDate((string) $data['to']),
-                $this->baseCurrency($data),
-            );
+        $report = $this->reportService->incomeStatement(
+            $this->parseDate((string) $data['from']),
+            $this->parseDate((string) $data['to']),
+            $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -89,6 +95,8 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Операционная деятельность, netChange. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -107,11 +115,13 @@ final readonly class ReportController
             return $validated;
         }
 
-            $report = $this->reportService->cashFlow(
-                $this->parseDate((string) $data['from']),
-                $this->parseDate((string) $data['to']),
-                $this->baseCurrency($data),
-            );
+        $report = $this->reportService->cashFlow(
+            $this->parseDate((string) $data['from']),
+            $this->parseDate((string) $data['to']),
+            $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -123,6 +133,8 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30'), description: 'Дата (Y-m-d)'),
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции и ОС проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам. Непересчитанные суммы исключены и перечислены в warnings; при непустых warnings exchangeDifference = null'),
@@ -138,16 +150,20 @@ final readonly class ReportController
         $result = $this->validator->validate($data, [
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-            $report = $this->reportService->balanceSheet(
-                $this->parseDate((string) $data['asOf']),
-                $this->baseCurrency($data),
-            );
+        $report = $this->reportService->balanceSheet(
+            $this->parseDate((string) $data['asOf']),
+            $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -159,6 +175,8 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -175,7 +193,12 @@ final readonly class ReportController
             return $asOf;
         }
 
-        $report = $this->reportService->receivables($asOf, $this->baseCurrency($request->getQueryParams()));
+        $report = $this->reportService->receivables(
+            $asOf,
+            $this->baseCurrency($request->getQueryParams()),
+            $this->projectId($request->getQueryParams()),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -187,6 +210,8 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -203,7 +228,12 @@ final readonly class ReportController
             return $asOf;
         }
 
-        $report = $this->reportService->payables($asOf, $this->baseCurrency($request->getQueryParams()));
+        $report = $this->reportService->payables(
+            $asOf,
+            $this->baseCurrency($request->getQueryParams()),
+            $this->projectId($request->getQueryParams()),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report);
     }
@@ -216,6 +246,8 @@ final readonly class ReportController
             new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'kind', in: 'query', required: true, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -232,6 +264,8 @@ final readonly class ReportController
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
             'kind' => [new Required(), new In(['receivable', 'payable'])],
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -242,6 +276,8 @@ final readonly class ReportController
             $this->parseDate((string) $data['asOf']),
             (string) $data['kind'],
             $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->success($report);
@@ -254,6 +290,7 @@ final readonly class ReportController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -275,6 +312,7 @@ final readonly class ReportController
         $report = $this->reportService->vatReport(
             $this->parseDate((string) $data['from']),
             $this->parseDate((string) $data['to']),
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->success($report);
@@ -290,6 +328,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоги по ФОТ и разбивка по сотрудникам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -312,6 +351,7 @@ final readonly class ReportController
             $this->parseDate((string) $data['from']),
             $this->parseDate((string) $data['to']),
             $this->baseCurrency($data),
+            LegalEntityScope::effectiveList($request),
         );
 
         return $this->responseFactory->success($report);
@@ -325,6 +365,8 @@ final readonly class ReportController
         $result = $this->validator->validate($data, [
             'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -345,12 +387,22 @@ final readonly class ReportController
     /**
      * @param array<array-key, mixed> $data
      */
+    private function projectId(array $data): ?int
+    {
+        return isset($data['projectId']) ? (int) $data['projectId'] : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
     private function validatePeriod(array $data): ?ResponseInterface
     {
         $result = $this->validator->validate($data, [
             'from' => [new Required(), new Date(format: 'php:Y-m-d')],
             'to' => [new Required(), new Date(format: 'php:Y-m-d')],
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {

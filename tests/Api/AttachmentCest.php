@@ -272,6 +272,64 @@ final class AttachmentCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function deleteCounterpartyCascadesAttachments(ApiTester $I): void
+    {
+        $counterpartyId = $this->createCounterparty($I);
+        $attachmentId = $this->uploadPdf($I, 'counterparty', $counterpartyId);
+
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->assertAttachmentsRemoved($I, 'counterparty', $counterpartyId, $attachmentId);
+    }
+
+    public function deleteTransactionCascadesAttachments(ApiTester $I): void
+    {
+        $transactionId = $this->createTransaction($I);
+        $attachmentId = $this->uploadPdf($I, 'transaction', $transactionId);
+
+        $I->sendDELETE('/transactions/' . $transactionId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->assertAttachmentsRemoved($I, 'transaction', $transactionId, $attachmentId);
+    }
+
+    public function deleteContractCascadesAttachments(ApiTester $I): void
+    {
+        $counterpartyId = $this->createCounterparty($I);
+        $contractId = $this->createContract($I, $counterpartyId);
+        $attachmentId = $this->uploadPdf($I, 'contract', $contractId);
+
+        $I->sendDELETE('/contracts/' . $contractId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->assertAttachmentsRemoved($I, 'contract', $contractId, $attachmentId);
+    }
+
+    public function deleteInvoiceCascadesAttachments(ApiTester $I): void
+    {
+        $counterpartyId = $this->createCounterparty($I);
+        $invoiceId = $this->createInvoice($I, $counterpartyId);
+        $attachmentId = $this->uploadPdf($I, 'invoice', $invoiceId);
+
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->assertAttachmentsRemoved($I, 'invoice', $invoiceId, $attachmentId);
+    }
+
+    public function deleteVatInvoiceCascadesAttachments(ApiTester $I): void
+    {
+        $counterpartyId = $this->createCounterparty($I);
+        $vatInvoiceId = $this->createVatInvoice($I, $counterpartyId);
+        $attachmentId = $this->uploadPdf($I, 'vat-invoice', $vatInvoiceId);
+
+        $I->sendDELETE('/vat-invoices/' . $vatInvoiceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->assertAttachmentsRemoved($I, 'vat-invoice', $vatInvoiceId, $attachmentId);
+    }
+
     public function uploadForbiddenForAccountant(ApiTester $I): void
     {
         $I->amBearerAuthenticated($this->loginAs($I, 'accountant@finik.local', 'acc123'));
@@ -309,6 +367,82 @@ final class AttachmentCest
 
         $this->clearAttachments($I);
         exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
+    }
+
+    /** Каскад: после удаления владельца список вложений пуст, файл недоступен. */
+    private function assertAttachmentsRemoved(ApiTester $I, string $entityType, string $entityId, string $attachmentId): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET('/attachments', ['entityType' => $entityType, 'entityId' => $entityId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['items' => [], 'total' => 0]]);
+
+        $I->sendGET('/attachments/' . $attachmentId);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+    }
+
+    private function uploadPdf(ApiTester $I, string $entityType, string $entityId): string
+    {
+        $this->upload($I,
+            ['entityType' => $entityType, 'entityId' => $entityId],
+            ['file' => $this->file(self::PDF_CONTENT, 'doc-' . $entityType . '.pdf', 'application/pdf')],
+        );
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createContract(ApiTester $I, string $counterpartyId): string
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/contracts', [
+            'number' => 'ДОГ-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'signedAt' => '2026-01-10',
+            'validFrom' => '2026-01-10',
+            'validTo' => '2026-12-31',
+            'amount' => 5000000,
+            'currency' => 'RUB',
+            'subject' => 'Поставка оборудования',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createInvoice(ApiTester $I, string $counterpartyId): string
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-01-10',
+            'amount' => 100000,
+            'currency' => 'RUB',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createVatInvoice(ApiTester $I, string $counterpartyId): string
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/vat-invoices', [
+            'number' => 'СФ-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'sale',
+            'issuedAt' => '2026-09-05',
+            'netAmount' => 10000,
+            'vatRate' => 22,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
     }
 
     /** Удалить все вложения, оставшиеся в общей БД (в т.ч. от упавших сценариев). */

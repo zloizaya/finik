@@ -38,6 +38,7 @@ interface FixedAssetServiceInterface
         ?string $status = null,
         ?string $method = null,
         ?int $walletId = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**
@@ -57,6 +58,7 @@ interface FixedAssetServiceInterface
         string $depreciationMethod,
         ?int $walletId,
         ?int $categoryId,
+        ?int $legalEntityId = null,
     ): FixedAsset;
 
     /**

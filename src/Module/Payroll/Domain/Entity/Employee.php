@@ -66,6 +66,10 @@ class Employee
     #[Column(type: 'string(16)', defaultValue: 'active')]
     private string $status = 'active';
 
+    /** Справочный id юрлица (группа компаний). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -80,12 +84,14 @@ class Employee
         string $currency = 'RUB',
         int $paymentDay = 10,
         EmployeeStatus $status = EmployeeStatus::ACTIVE,
+        ?int $legalEntityId = null,
     ) {
         $this->fullName = self::assertName($fullName, 'Full name');
         $this->position = self::assertName($position, 'Position');
         $this->hireDate = $hireDate;
         $this->currency = self::assertCurrency($currency);
         $this->status = $status->value;
+        $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
         $this->changeSalary($salary);
         $this->changePaymentDay($paymentDay);
@@ -163,6 +169,16 @@ class Employee
     public function getStatus(): string
     {
         return $this->status;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
     }
 
     public function getStatusEnum(): EmployeeStatus

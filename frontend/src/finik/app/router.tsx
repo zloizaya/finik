@@ -31,6 +31,8 @@ export type RouteName =
   | 'categories'
   | 'transactions'
   | 'budgets'
+  | 'projects'
+  | 'project'
   | 'recurring'
   | 'notifications'
   | 'notification-rules'
@@ -55,6 +57,9 @@ export type RouteName =
   | 'products'
   | 'warehouses'
   | 'stock'
+  | 'payment-requests'
+  | 'approval-routes'
+  | 'legal-entities'
   | 'profile'
   | 'forbidden'
   | 'not-found'
@@ -67,6 +72,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   categories: 'categories',
   transactions: 'transactions',
   budgets: 'budgets',
+  projects: 'projects',
   recurring: 'recurring',
   notifications: 'notifications',
   'notification-rules': 'notification-rules',
@@ -92,6 +98,9 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'payment-requests': 'payment-requests',
+  'approval-routes': 'approval-routes',
+  'legal-entities': 'legal-entities',
   profile: 'profile',
   forbidden: 'forbidden',
   'not-found': 'not-found',
@@ -122,11 +131,20 @@ function invoiceIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a project detail page (`#/projects/123`). */
+function projectIdFromPath(path: string): number | null {
+  const match = /^projects\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   if (contractIdFromPath(raw) !== null) return 'contract';
   if (invoiceIdFromPath(raw) !== null) return 'invoice';
+  if (projectIdFromPath(raw) !== null) return 'project';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -183,6 +201,14 @@ export function navigateToInvoice(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the detail page of a project (`#/projects/{id}`). */
+export function navigateToProject(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/projects/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the receivables (`#/reports/receivables`) or payables report. */
 export function navigateToArAp(kind: 'receivable' | 'payable'): void {
   if (typeof window === 'undefined') return;
@@ -219,6 +245,16 @@ export function currentInvoiceId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   return invoiceIdFromPath(raw);
+}
+
+/**
+ * Reads the id of the currently open project detail page
+ * (`#/projects/{id}`) from the address bar.
+ */
+export function currentProjectId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return projectIdFromPath(raw);
 }
 
 export function useNavigateTo(): (route: RouteName) => void {

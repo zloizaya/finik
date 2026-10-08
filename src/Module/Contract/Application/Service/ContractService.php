@@ -32,9 +32,17 @@ use App\Module\Contract\Domain\Exception\ContractNotFoundException;
 use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\BusinessEvent;
+use App\Shared\Event\ContractEvent;
 use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 use function in_array;
@@ -46,6 +54,10 @@ final class ContractService implements ContractServiceInterface
     public function __construct(
         private readonly ContractRepositoryInterface $contractRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly LegalEntityRepositoryInterface $legalEntityRepository,
     ) {
     }
 
@@ -60,6 +72,7 @@ final class ContractService implements ContractServiceInterface
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult {
         return $this->contractRepository->findPage(
             $params,
@@ -67,6 +80,7 @@ final class ContractService implements ContractServiceInterface
             $status,
             $expiringDays,
             $includeDeleted,
+            $legalEntityFilter,
         );
     }
 
@@ -90,6 +104,8 @@ final class ContractService implements ContractServiceInterface
         string $currency,
         string $subject,
         ?string $description,
+        ?int $projectId = null,
+        ?int $legalEntityId = null,
     ): Contract {
         $this->assertValidPeriod($validFrom, $validTo);
         if ($amount !== null && $amount <= 0) {
@@ -98,6 +114,16 @@ final class ContractService implements ContractServiceInterface
         if ($this->contractRepository->existsNumber($counterpartyId, $number)) {
             throw ContractNumberAlreadyExistsException::forNumber($number);
         }
+
+        if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+            throw ProjectNotFoundException::forId($projectId);
+        }
+
+        if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+            throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+        // Юрлицо наследуется от контрагента, если не задано явно.
+        $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
 
         $contract = new Contract(
             number: trim($number),
@@ -109,6 +135,8 @@ final class ContractService implements ContractServiceInterface
             currency: strtoupper(trim($currency)),
             subject: trim($subject),
             description: $this->nullableOrNull($description),
+            projectId: $projectId,
+            legalEntityId: $legalEntityId,
         );
         $this->contractRepository->save($contract);
 
@@ -169,6 +197,26 @@ final class ContractService implements ContractServiceInterface
         $description = array_key_exists('description', $fields)
             ? $this->nullableOrNull($fields['description'])
             : $contract->getDescription();
+
+        if (array_key_exists('projectId', $fields)) {
+            $projectId = $fields['projectId'] === null ? null : (int) $fields['projectId'];
+            if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
+                throw ProjectNotFoundException::forId($projectId);
+            }
+
+            $contract->changeProject($projectId);
+        }
+
+        if (array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'] === null || $fields['legalEntityId'] === ''
+                ? null
+                : (int) $fields['legalEntityId'];
+            if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
+                throw LegalEntityNotFoundException::forId($legalEntityId);
+            }
+
+            $contract->changeLegalEntity($legalEntityId);
+        }
 
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
         $this->contractRepository->save($contract);
@@ -247,6 +295,11 @@ final class ContractService implements ContractServiceInterface
         $this->contractRepository->delete($contract);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
+        $this->eventDispatcher->dispatch(new BusinessEvent(
+            ContractEvent::DELETED,
+            ['contractId' => $id],
+            'contract:' . $id,
+        ));
     }
 
     public function restore(int $id): void

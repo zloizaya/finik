@@ -42,6 +42,7 @@ interface EmployeeRepositoryInterface
         PaginationParams $params,
         ?string $status = null,
         ?string $search = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**

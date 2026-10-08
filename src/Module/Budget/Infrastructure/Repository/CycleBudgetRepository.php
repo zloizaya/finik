@@ -66,6 +66,7 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?int $projectId = null,
     ): PaginatedResult {
         if ($allowedIds !== null && $allowedIds === []) {
             /** @var PaginatedResult<Budget> $empty */
@@ -83,6 +84,10 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
 
         if ($allowedIds !== null) {
             $select->where('id', 'IN', $allowedIds);
+        }
+
+        if ($projectId !== null) {
+            $select->where('project_id', $projectId);
         }
 
         return $this->paginate($select, ['id' => 'ASC'], $params);
@@ -125,6 +130,23 @@ final class CycleBudgetRepository extends AbstractCycleRepository implements Bud
             ->andWhere('period_end', '>=', $from)
             ->andWhere('deleted_at', null)
             ->fetchAll();
+
+        return $budgets;
+    }
+
+    public function findByProject(int $projectId, bool $includeDeleted = false): array
+    {
+        $criteria = ['project_id' => $projectId];
+
+        if (!$includeDeleted) {
+            $criteria['deleted_at'] = null;
+        }
+
+        /** @var list<Budget> $budgets */
+        $budgets = iterator_to_array(
+            $this->repository()->findAll($criteria, ['id' => 'ASC']),
+            false,
+        );
 
         return $budgets;
     }

@@ -29,7 +29,14 @@ use DateTimeImmutable;
 
 interface WalletServiceInterface
 {
-    public function create(string $name, string $currency, bool $isActive = true): Wallet;
+    public function create(string $name, string $currency, bool $isActive = true, ?int $legalEntityId = null): Wallet;
+
+    /**
+     * Смена юрлица кошелька (группа компаний).
+     *
+     * @throws \App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException
+     */
+    public function changeLegalEntity(int $id, ?int $legalEntityId): void;
 
     public function findById(int $id): ?Wallet;
 
@@ -41,12 +48,14 @@ interface WalletServiceInterface
     /**
      * @param PaginationParams $params
      * @param list<int>|null $allowedIds ограничение по объектам (null — без ограничений)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (null — без ограничений)
      * @return PaginatedResult<Wallet>
      */
     public function findPage(
         PaginationParams $params,
         bool $includeDeleted = false,
         ?array $allowedIds = null,
+        ?array $legalEntityFilter = null,
     ): PaginatedResult;
 
     /**

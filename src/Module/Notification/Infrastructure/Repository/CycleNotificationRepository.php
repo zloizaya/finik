@@ -25,6 +25,7 @@ namespace App\Module\Notification\Infrastructure\Repository;
 use App\Module\Notification\Domain\Entity\Notification;
 use App\Module\Notification\Domain\Enum\NotificationChannel;
 use App\Module\Notification\Domain\Enum\NotificationStatus;
+use App\Module\Notification\Domain\Repository\NotificationReadRepositoryInterface;
 use App\Module\Notification\Domain\Repository\NotificationRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -42,6 +43,7 @@ final class CycleNotificationRepository extends AbstractCycleRepository implemen
     public function __construct(
         private readonly ORMInterface $orm,
         EntityManagerInterface $entityManager,
+        private readonly NotificationReadRepositoryInterface $reads,
     ) {
         parent::__construct($orm, $entityManager);
     }
@@ -101,7 +103,7 @@ final class CycleNotificationRepository extends AbstractCycleRepository implemen
             $query = $query->where('channel', 'IN', $channels);
         }
         if ($unreadOnly === true) {
-            $query = $query->where('read_at', null);
+            $query = $this->applyUnreadFilter($query, $userId);
         }
 
         if ($event !== null && $event !== '') {
@@ -141,41 +143,51 @@ final class CycleNotificationRepository extends AbstractCycleRepository implemen
 
     public function countUnread(int $userId): int
     {
-        return $this->repository()
+        /** @var Select<Notification> $query */
+        $query = $this->repository()
             ->select()
             ->where($this->inboxScope($userId))
-            ->where('channel', NotificationChannel::IN_APP->value)
-            ->where('read_at', null)
-            ->count();
+            ->where('channel', NotificationChannel::IN_APP->value);
+
+        return $this->applyUnreadFilter($query, $userId)->count();
     }
 
     /**
-     * Отмечает прочитанными in_app-уведомления пользователя, включая broadcast'ы.
+     * Inbox-записи пользователя в канале in_app, ещё не отмеченные им как
+     * прочитанные (собственные строки и broadcast).
      *
-     * Область совпадает с `unreadCount()`, иначе счётчик не сбрасывался бы в ноль:
-     * broadcast-записи (`user_id = null`) не адресованы лично, но видны в inbox.
-     * Известное ограничение модели: у broadcast один общий `read_at`, поэтому
-     * прочтение одним пользователем скрывает её и от остальных.
+     * @return list<Notification>
      */
-    public function markAllRead(int $userId): int
+    public function findInboxUnreadForUser(int $userId, int $limit = 10000): array
     {
-        /** @var Select $query */
+        /** @var Select<Notification> $query */
         $query = $this->repository()
             ->select()
             ->where($this->inboxScope($userId))
             ->where('channel', NotificationChannel::IN_APP->value)
-            ->where('read_at', null)
-            ->orderBy('id', 'ASC');
+            ->orderBy('id', 'ASC')
+            ->limit($limit);
 
         /** @var list<Notification> $items */
-        $items = iterator_to_array($query->fetchAll(), false);
+        $items = iterator_to_array($this->applyUnreadFilter($query, $userId)->fetchAll(), false);
 
-        foreach ($items as $notification) {
-            $notification->markRead();
-            $this->persist($notification);
+        return $items;
+    }
+
+    /** Фильтрует запрос inbox-запрос: исключает отмеченные пользователем прочитанными. */
+    /**
+     * @param Select<Notification> $query
+     * @return Select<Notification>
+     */
+    private function applyUnreadFilter(Select $query, int $userId): Select
+    {
+        $ids = $this->reads->findNotificationIdsByUser($userId);
+
+        if ($ids === []) {
+            return $query;
         }
 
-        return count($items);
+        return $query->andWhere('id', 'NOT IN', $ids);
     }
 
     public function save(Notification $notification): void

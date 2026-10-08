@@ -6,6 +6,183 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Группа компаний (Этап N4)** — модуль `src/Module/LegalEntity/`:
+  справочник юрлиц (название, ИНН/КПП/ОГРН, налоговый режим `TaxRegime`
+  из Tax, ставка, регион, валюта, `isActive`), таблицы `legal_entities` и
+  `user_legal_entity_access`, nullable FK `legal_entity_id` в кошельки,
+  контрагентов, договоры, счета и ОС. API:
+  `legal-entity/index|create|view|update|delete|consolidated|consolidated-report|access-list|access-create|access-delete`.
+  **Консолидированный отчёт** `GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency=`:
+  P&L / cash flow / баланс по каждому юрлицу, разбивка по налоговым режимам
+  и итоги; отсутствие курса → `warnings` (`currency_rate_unavailable`),
+  не 422.
+- **Доступ по юрлицам**: объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`
+  в `AccessControlMiddleware`; пользователь с ограниченными `legalEntityIds`
+  видит только эти юрлица и их данные; `GET/POST/DELETE /legal-entities/{id}/access`.
+- **Фильтр `legalEntityId`** во всех отчётах (§6), платёжном календаре и
+  `GET /tax/calculation` (вне доступа → 403). Списковые эндпоинты не
+  фильтруются query-параметром — выборка ограничивается сервером по доступу
+  пользователя. `legalEntityId` (по умолчанию — юрлицо контрагента) — в
+  создании/правке кошелька, контрагента, договора, счёта.
+- **RBAC**: accountant — `legal-entity/index|view|consolidated-report|consolidated`,
+  manager — `index|view`; CRUD и access — только admin.
+- **Фронтенд**: раздел `#/legal-entities` (создание/правка/удаление юрлица,
+  модалка «Доступ пользователей» — управление только у admin), глобальный
+  селектор «Юрлицо» в навбаре («одно окно», передаётся в отчёты),
+  консолидированный виджет на дашборде (только для admin/accountant, с
+  учётом фильтра), колонка «Юрлицо» в таблицах кошельков, контрагентов,
+  договоров и счетов.
+- Тесты: `tests/Api/LegalEntityCest.php`, `tests/Api/TaxLegalEntityCest.php`, unit `ConsolidatedReportCalculator` (покрыт в цестах).
+- **Внешнее согласование заявок (Этап N3)** — одноразовые ссылки-токены
+  (`approval_tokens`, TTL 24 часа) для решения заявки вне системы:
+  публичная HTML-страница `GET /approval/{token}` и JSON
+  `POST /approval/{token}/approve|reject` (404/409/410/403), входящие
+  webhook'и `POST /webhooks/telegram` (`finik;approve|<token>`) и
+  `POST /webhooks/max` («Согласовать <token>») с проверкой секретов
+  `TELEGRAM_WEBHOOK_SECRET`/`MAX_BOT_TOKEN`. Токены выдаются при `submit`
+  и через новый `POST /payment-requests/{id}/resend-approval` — прежние
+  отзываются, согласующим уходят новые `in_app` + `email`-уведомления
+  события `payment_request.pending`. Решение пишется в аудит с
+  IP/User-Agent (`decidedVia = email|telegram|max|web`), в карточке
+  заявки согласующему показывается его ссылка-токен.
+- **Заявки на оплату (Этап N2)** — модуль `src/Module/PaymentRequest/`:
+  заявки `PaymentRequest` (таблица `payment_requests`; стадии
+  `draft|pending|approved|paid|rejected|cancelled`, сумма, валюта, `dueDate`,
+  привязка к проекту/бюджету/контрагенту/кошельку/категории, описание),
+  шаги согласования `payment_request_approvals` и маршруты `ApprovalRoute`
+  (таблица `approval_routes`: условие срабатывания — диапазон суммы
+  `amount.from/to`, `projectId`, `categoryId` — и последовательность шагов
+  `{order, mode: all|any, role|userId}`). API:
+  `payment-request/index|create|view|update|delete|submit|approve|reject|pay|
+  traffic-light|traffic-light-preview` и `approval-route/index|create|view|
+  update|delete`.
+- **Бюджетный светофор** `BudgetTrafficLight` (green/yellow/red): расчёт
+  остатка бюджета на `dueDate` **с учётом committed** (согласованные, но не
+  оплаченные заявки) — запас > 30 %, ≤ 30 %, или лимит превышен. Заявка без
+  бюджета → `trafficLight: null`; превью для формы создания —
+  `GET /payment-requests/traffic-light-preview?amount=&budgetId=&dueDate=`.
+- **Согласование**: `submit` строит шаги по активному подходящему маршруту
+  (без маршрута — авто-согласование); `approve`/`reject` по текущему шагу,
+  `mode: all` требует согласия всех согласующих шага, `any` — одного;
+  повторное решение по решённой заявке → `409`; `pay` создаёт расходную
+  операцию (`immediate`) либо плановый платёж в календаре (`schedule`).
+- **RBAC**: подача/правка/удаление заявок и маршруты — менеджер; решение и
+  оплата — бухгалтер (и менеджер). В `admin:sync` включены новые префиксы.
+- **Фронтенд**: разделы `#/payment-requests` (список со светофором, форма
+  создания с живым превью, карточка с историей согласования, модалки
+  «Согласовать»/«Отклонить»/«Оплатить») и `#/approval-routes` (редактор
+  маршрутов: условие по сумме/проекту/категории, шаги, toggle/delete). В
+  карточке проекта добавлена вкладка «Заявки» с таблицей и светофорами.
+- Тесты: `tests/Api/PaymentRequestCest.php` + unit `tests/Unit/PaymentRequest/`
+  (`BudgetTrafficLightTest`, `ApprovalRouteResolverTest`).
+- **Проекты (Этап N1)** — модуль `src/Module/Project/`: карточки проектов
+  (название, код, статус active/paused/completed/archived, период, бюджет
+  проекта с валютой, заказчик-контрагент, ответственный, описание),
+  команда участников (роли manager/member/viewer), мягкое удаление +
+  `POST /projects/{id}/restore`. API: `project/index|create|view|update|delete|
+  restore|plan-vs-fact|members|member-create|member-delete`. При создании автор
+  автоматически становится участником с ролью `manager`.
+- Опциональное поле `projectId` добавлено в **Transaction** (create/update/
+  transfer), **Budget** (create/update + фильтр `GET /budgets?projectId=`),
+  **Contract** (create/update), **Invoice** (create/update), **ScheduledPayment**
+  (create/update). Презентеры этих эндпоинтов возвращают `projectId`.
+- **План-факт проекта** `GET /projects/{id}/plan-vs-fact?from=&to=`: доходы/
+  расходы/маржа проекта за период, variance против бюджета, разбивка по
+  категориям и операции вне плана (превышение лимитов привязанных бюджетов).
+- **RBAC**: менеджер получает весь префикс `project/*`, но доступ к объекту
+  ограничен членством в команде (`ProjectAccessServiceInterface.memberProjectIds`
+  ∪ `allowedProjectIds` в `AccessControlMiddleware`): чужой проект → `403`;
+  бухгалтер — просмотр (`project/index|view|plan-vs-fact`). `GET /transactions`
+  и `GET /budgets` фильтруются по разрешённым проектам.
+- **Фронтенд**: раздел «Проекты» (`#/projects` — список с карточками,
+  `#/projects/{id}` — детальная с вкладками «План-факт», «Операции»,
+  «Бюджеты», «Команда», edit/delete в шапке). Селектор «Проект» — в формах
+  операции (create/edit), перевода, бюджета, договора, счёта и планового
+  платежа; колонка «Проект» — в таблицах транзакций, договоров и счетов,
+  карточках бюджетов и реестре плановых платежей.
+- Тесты: `tests/Api/ProjectCest.php` (17) + unit `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`; регрессия Gap A/B:
+  `updateProjectPeriodAndTransactionProject`, `budgetsAreFilteredByProject`.
+
+### Изменено
+- Таймаут-пробема отчётов (Task 1): все отчёты переведены на SQL-агрегацию —
+  репозитории больше не гидратируют десятки тысяч сущностей Transaction/Invoice/
+  VatInvoice/PayrollPayment, а возвращают готовые DTO/VO со сгруппированными суммами
+  (Transaction: `aggregatePeriodTotals`, `aggregatePeriodVat`, `sumSignedByWallet(s)UpTo`,
+  `sumSignedByWalletInPeriod`, `aggregateSignedByWalletDateUpTo`, `sumExpensesTotal`,
+  `sumByTypeInPeriod`; Invoice: `aggregateOutstandingByCounterparty`; Vat:
+  `aggregateBookTotals`; Payroll: `aggregateOverlapping`). Внутри репозиториев
+  используются Cycle DBAL QueryBuilder/`$database->query()` с плейсхолдерами —
+  raw-SQL-конкатенации значений нет. Округление конвертации пары валют сохранено,
+  warnings (`currency_rate_unavailable`, группировка по паре+дате, MAX_ENTRIES=50)
+  и их `itemsCount` пересчитаны по операциям, как раньше. Отчёты на ~60k
+  операций: `income-statement`/`payment-calendar`/`vat` больше не падают с HTTP 500
+  (memory exhausted) — тайминги до/после: income-statement 500/≈2.1s → ~1.0s на год,
+  vat 500/≈3.2s → ~0.06s, payment-calendar 500/≈3.6s → ~0.04s, balance-sheet
+  500/≈5.9s → ~0.7s. Используется тот же `db:seed-perf` (новый консольный сидер
+  `db:seed-perf --count=60000 --days=365 [--clear]`). Пересчёт курсов отчётов
+  децентрализован в `ReportRateResolver` (два запроса к `currency_rates` на отчёт,
+  та же in-memory семантика (direct/inverse/cross как в `CurrencyService::getRate`): таймаут-диагноз прежних 1–5 запросов
+  на каждые дата×пару валюта в `getRate()` ушёл. API-контракт не менялся; все
+  прежние цесты прошли без правок ожиданий (ReportCest, MultiCurrencyCest,
+  PaymentScheduleCest, PayrollCest, InventoryCest, VatCest, VatInvoiceCest, BudgetCest,
+  TaxCest — 189 тестов, 943 assertions, ОК). `WalletService::getBalance*`,
+  `TaxService::calculate`, `BudgetService::usage`/`planVsFact` и платёжный
+  календарь (`openingBalance`) также переведены на SQL-агрегаты.
+
+### Исправлено
+- Удаление владельца документа (transaction/invoice/contract/counterparty/
+  vat-invoice) через `DELETE` больше не оставляет сирот: записи в `attachments`
+  и файлы на диске удаляются каскадно. Tid0359. Реализовано через доменное
+  событие `BusinessEvent`: сервисы-владельцы публикуют `*Event::DELETED`
+  (`Invoice`/`Contract`/`Counterparty`/`VatInvoice` получили новые
+  константы DELETED; Transaction их уже имел), подписчик
+  `AttachmentCleanupListener` вызывает `AttachmentService::deleteByEntity()`
+  (не рекурсивно — только прямой владелец). Удалён DI-цикла через
+  прямое инжектирование: Attachment требует резолвера владельцев, владельцы
+  требовали бы самого Attachment. Soft-delete: вложения удаляются при
+  `DELETE` безвозвратно, `restore` их не возвращает (зафиксировано в API.md
+  §19 и AGENTS.md). Отсутствие файла на диске логируется (`Psr\Log`),
+  строка вложений всё равно удаляется. Тесты: 5 новых сценариев в
+  `AttachmentCest` (22 tests, 94 assertions) + регрессия по
+  VatCest/VatInvoiceCest/InvoiceCest/ContractCest/CounterpartyCest/
+  TransactionCest — 106 тестов, 593 assertions OK.
+
+### Изменено
+- Отметка прочтения уведомлений — per-user: новая таблица `notification_reads`
+  (миграция `…default_create_notification_reads`, unique `(notification_id,
+  user_id)`, FK → `notifications.id` ON DELETE CASCADE). Раньше
+  `notifications.read_at` был общий на запись, поэтому у broadcast-записей
+  (`userId: null`) прочтение одним пользователем «съедало» уведомление у
+  остальных. Колонка `notifications.read_at` удалена (миграция же).
+- `GET /notifications?unread=1`, `GET /notifications/unread-count`,
+  `POST /notifications/read-all` и `POST /notifications/{id}/read` теперь ведут
+  per-user состояние; `NotificationPresenter` отдаёт `read`/`readAt` через
+  карту `readAtMapForUser(userId, ids)` из
+  `NotificationService::readAtMapForUser` (один IN-запрос на страницу).
+- `POST /notifications/{id}/retry` не трогает состояние прочтения; каждое
+  решение о прочитанном принимает сам пользователь при его отметке. Идемпотентная
+  семантика `markRead`: повторный вызов не перезаписывает `read_at`
+  (`NotificationReadRepositoryInterface::markRead`).
+- Новый цест `NotificationCest::broadcastReadStateIsPerUser`: broadcast виден
+  admin и manager с `read=false`, после `read` админом у manager остаётся
+  непрочитанной, `GET /notifications/{id}` отдаёт `read=false` до прочтения
+  конкретного пользователя. NotificationCest: **31 (+1) test, 217 assertions OK**.
+
+### Добавлено
+- `make coverage` (alias `test-coverage`) — измерение покрытия кода (Xdebug):
+  по умолчанию Unit-сьют, HTML-отчёт `tests/_output/coverage/index.html` +
+  текстовая сводка `tests/_output/coverage.txt`, аргументы как у `make test`
+  (`make coverage -- Unit --filter Vat`). Xdebug собирается в dev-образ из
+  исходников GitHub (`docker/Dockerfile`, dev-стадия, `ARG XDEBUG_VERSION=3.5.3`)
+  — `install-php-extensions xdebug` падает, т.к. PECL-зеркало `pecl.php.net`
+  недоступно из этой среды (нестабильный DNS/TCP). В образе `xdebug.mode=off`,
+  `XDEBUG_MODE=coverage` прокидывается только в контейнер прогона — обычные
+  прогоны не замедляются (замер: NotificationCest 52.7 c с xdebug против 57 c
+  без; prod-стадия собирается из `base` — без xdebug). Baseline Unit-покрытия
+  (06.10.2026): **6.69% строк** (1311/19594), 5.64% классов, 9.66% методов —
+  `OK (159 tests, 619 assertions)`. HTTP/c3-покрытие Api-сьюта по-прежнему не
+  настроено (`codecoverage.serialized` не создаётся — сервер под тестом отдельный
+  процесс); описано в README («Покрытие кода») и AGENTS.md (этап 16).
 - Группировка пунктов сайдбара в сворачиваемые группы (Gravity UI Navigation):
   плоский список из 19 пунктов разбит на 6 групп — Финансы, Планирование,
   Документы, Склад, Персонал, Аналитика (плюс «Дашборд» вне групп). Конфиг
@@ -597,6 +774,51 @@
   уводило его со страницы на экран «Доступ запрещён». Теперь справочник
   запрашивается только при открытой модалке (`useWalletsQuery(..., { enabled:
   open })`).
+- Перевод между кошельками: курс и сумма зачисления подставляются
+  **автоматически** (без нажатия «Пересчитать по курсу») при выборе кошельков
+  с разными валютами, при изменении суммы и даты — раньше автозаполнение
+  срабатывало только по кнопке. Ручное редактирование уважается через
+  `formState.dirtyFields`: если пользователь изменил `rate` или `toAmount`,
+  автоподстановка для этого поля отключается, пока он не нажмёт
+  «Пересчитать по курсу» или не очистит поле (очистка немедленно возвращает
+  авто-режим). Одинаковые валюты — поля скрыты; нет курса на дату —
+  предупреждение как в `MoneyWithBase`, ввод не блокируется
+  (`transfer-form-modal.tsx`: `applyAutoValue`/`setManualValue` поверх
+  `setValue` + `resetDefaultValues` RHF; `defaultValuesRef` держит актуальные
+  дефолты — `form.formState.defaultValues` в пределах одного тика устаревает).
+  Проверено headless Chrome + CDP (13 сценариев): автозаливка 84,93 /
+  84 930,00 без кнопки; ручной 90,00 пережил смену суммы (180 000,00) и смену
+  даты на 03.10 при новом биржевом 83,48 (остался 95,00 / 190 000,00);
+  кнопка вернула биржевой курс; одинаковые валюты скрыли поля и вернули
+  авто-заливку; смена даты без ручного ввода обновила курс (83,48 → 84,93).
+- **Фронтенд-тесты (Task 6)** — юнит и E2E:
+  - **Vitest + Testing Library** (`vitest.config.mts`, jsdom): 31 тест —
+    shared-утилиты (download, table, money), entity-мапперы (transaction,
+    budget), `MoneyWithBase`, `TransferFormModal` (валидация, мультивалютная
+    секция). Обязательные настройки: `css: { postcss: {} }` (проектный
+    PostCSS/Tailwind ломается в Vite) и `test.server.deps.inline:
+    [/@gravity-ui/]` (иначе «Unknown file extension ".css"»); полифиллы
+    (matchMedia/ResizeObserver/scrollIntoView/pointer) в `src/test/setup.ts`,
+    обёртка ThemeProvider + QueryClientProvider — `src/test/render.tsx`.
+  - **Playwright** (модуль Playwright@1.62, `e2e/`): 11 тестов — логин/403,
+    RBAC (три роли, скрытие пунктов меню), форма операции (income/expense,
+    категории по типу), перевод с автоподстановкой курса (84,93/84 930,00),
+    таблицы (инвойсы/товары), навигация. Весь `/finik-api/*` мокается
+    ролезависимо (`e2e/support/api-mock.ts`): 403 для недоступных разделов,
+    `/auth/me` — роли, списки — конверт `{items,total,...}`, отчёты —
+    объектные формы; бэкенд для E2E не нужен. Хелперы UI (логин, Gravity
+    Select) — `e2e/support/ui.ts`.
+  - **Запуск:** `make test-frontend` (Vitest в сервисе `frontend-test`, образ
+    `node:22-slim`) и `make test-e2e` — docker-сервис `e2e` на
+    `mcr.microsoft.com/playwright:v1.62.0-noble` (`ipc: host`, `shm_size: 1gb`,
+    общий volume `frontend_node_modules`, ждёт готовности `http://frontend:3000`);
+    на хосте — `E2E_BASE_URL=<url> bun run test:e2e` (против собранного фронта).
+    Скрипты `test`/`test:watch`/`test:coverage`/`test:e2e` в `frontend/package.json`.
+    Нюансы среды: jsdom под Bun в контейнере падает («addEventListener ... not a
+    valid instance of EventTarget») — юнит-тесты гоняются под Node
+    (`frontend-test`); в e2e гравитация Gravity `Select` перерисовывает пункты на
+    hover, из-за чего `option.click()` в контейнере ловил «element was detached»
+    — хелпер `selectGravityOption` кликает с `force: true` и retry-циклом.
 
 ## [0.1.0] — 2026-09-21
 

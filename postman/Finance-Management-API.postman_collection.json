@@ -27,6 +27,11 @@
       "type": "string"
     },
     {
+      "key": "projectId",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "walletId",
       "value": "",
       "type": "string"
@@ -183,6 +188,19 @@
       "value": "",
       "type": "string",
       "description": "id пользователя (Users → Create user)"
+    },
+    {
+      "key": "paymentRequestId",
+      "value": ""
+    },
+    {
+      "key": "approvalRouteId",
+      "value": ""
+    },
+    {
+      "key": "legalEntityId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -1622,7 +1640,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/income-statement",
+              "raw": "{{baseUrl}}/reports/income-statement?from=2026-09-01&to=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1642,6 +1660,11 @@
                 {
                   "key": "baseCurrency",
                   "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -1663,7 +1686,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/cash-flow",
+              "raw": "{{baseUrl}}/reports/cash-flow?from=2026-09-01&to=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1683,6 +1706,11 @@
                 {
                   "key": "baseCurrency",
                   "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -1704,7 +1732,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/balance-sheet",
+              "raw": "{{baseUrl}}/reports/balance-sheet?asOf=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1720,6 +1748,11 @@
                 {
                   "key": "baseCurrency",
                   "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -1741,7 +1774,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/receivables",
+              "raw": "{{baseUrl}}/reports/receivables?asOf=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1752,11 +1785,16 @@
               "query": [
                 {
                   "key": "asOf",
-                  "value": "2026-09-23"
+                  "value": "2026-09-30"
                 },
                 {
                   "key": "baseCurrency",
                   "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -1778,7 +1816,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/payables",
+              "raw": "{{baseUrl}}/reports/payables?asOf=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1789,11 +1827,16 @@
               "query": [
                 {
                   "key": "asOf",
-                  "value": "2026-09-23"
+                  "value": "2026-09-30"
                 },
                 {
                   "key": "baseCurrency",
                   "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -1815,7 +1858,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/aging",
+              "raw": "{{baseUrl}}/reports/aging?asOf=2026-09-30&baseCurrency=RUB&kind=receivable&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -1826,15 +1869,20 @@
               "query": [
                 {
                   "key": "asOf",
-                  "value": "2026-09-23"
+                  "value": "2026-09-30"
+                },
+                {
+                  "key": "baseCurrency",
+                  "value": "RUB"
                 },
                 {
                   "key": "kind",
                   "value": "receivable"
                 },
                 {
-                  "key": "baseCurrency",
-                  "value": "RUB"
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
                 }
               ]
             },
@@ -3380,7 +3428,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/reports/payment-calendar?from=2026-09-01&to=2026-09-30",
+              "raw": "{{baseUrl}}/reports/payment-calendar?from=2026-09-01&to=2026-09-30&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -3396,6 +3444,11 @@
                 {
                   "key": "to",
                   "value": "2026-09-30"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4). Пусто = все доступные."
                 }
               ]
             },
@@ -8075,7 +8128,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/tax/calculation",
+              "raw": "{{baseUrl}}/tax/calculation?from=2026-09-01&to=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -8086,13 +8139,20 @@
               "query": [
                 {
                   "key": "from",
-                  "value": "2026-01-01",
-                  "disabled": false
+                  "value": "2026-09-01"
                 },
                 {
                   "key": "to",
-                  "value": "2026-03-31",
-                  "disabled": false
+                  "value": "2026-09-30"
+                },
+                {
+                  "key": "baseCurrency",
+                  "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4). Пусто = профиль по умолчанию."
                 }
               ]
             },
@@ -9175,6 +9235,1867 @@
         }
       ],
       "description": "Шаблоны печатных документов (Office .docx/.xlsx с плейсхолдерами {{…}}): счёт на оплату, акт, договор, счёт-фактура НДС. Права: admin и manager — CRUD, accountant — только чтение. Подробности — API.md §30."
+    },
+    {
+      "name": "Projects",
+      "item": [
+        {
+          "name": "List projects",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "perPage",
+                  "value": "50",
+                  "disabled": true
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Постраничный список проектов. Фильтр status (active|paused|completed|archived).",
+            "response": []
+          }
+        },
+        {
+          "name": "Create project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Создать проект (201). Автор автоматически становится участником с ролью manager.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman-проект {{$guid}}\",\n  \"code\": \"PJ-2026\",\n  \"status\": \"active\",\n  \"startsAt\": \"2026-01-01\",\n  \"endsAt\": \"2026-12-31\",\n  \"budgetAmount\": 500000000,\n  \"currency\": \"RUB\",\n  \"description\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "pm.test(\"Status code is 2xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+                    "const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set(\"projectId\", String(body.data.id));"
+                  ]
+                }
+              }
+            ],
+            "response": []
+          }
+        },
+        {
+          "name": "Get project",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Карточка проекта по id.",
+            "response": []
+          }
+        },
+        {
+          "name": "Update project",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Обновить проект. null в теле очищает nullable-поле.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Первый проект компании\",\n  \"budgetAmount\": 600000000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "response": []
+          }
+        },
+        {
+          "name": "Plan vs fact",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}/plan-vs-fact?from=2026-01-01&to=2026-03-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}",
+                "plan-vs-fact"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "2026-01-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-03-31"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "План-факт проекта за период: plan/income/expense/margin/variance/byCategory/outOfPlan.",
+            "response": []
+          }
+        },
+        {
+          "name": "List members",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}",
+                "members"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Участники проекта.",
+            "response": []
+          }
+        },
+        {
+          "name": "Add member",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}/members",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}",
+                "members"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Добавить участника (201). userId — число/строка, роль manager|member|viewer по умолчанию member.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"3\",\n  \"role\": \"member\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "response": []
+          }
+        },
+        {
+          "name": "Remove member",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}/members/3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}",
+                "members",
+                "3"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Удалить участника (userId в пути — строка).",
+            "response": []
+          }
+        },
+        {
+          "name": "Delete project",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Мягкое удаление проекта.",
+            "response": []
+          }
+        },
+        {
+          "name": "Restore project",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{projectId}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                "{{projectId}}",
+                "restore"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Восстановить мягко удалённый проект.",
+            "response": []
+          }
+        }
+      ],
+      "description": "Проекты: карточки, команда, план-факт и привязка к документам. Права: admin и manager (manager — в рамках членства в команде), accountant — просмотр. Переменная projectId сохраняется при создании. Подробности — API.md §31."
+    },
+    {
+      "name": "Payment Requests",
+      "item": [
+        {
+          "name": "Create payment request",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 15000000,\n  \"currency\": \"RUB\",\n  \"dueDate\": \"2026-12-15\",\n  \"projectId\": {{projectId}},\n  \"description\": \"Оплата подрядчику по договору {{$guid}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+                  "const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('id', String(body.data.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List payment requests",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests?page=1&perPage=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "perPage",
+                  "value": "50"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get payment request",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "const approvals = body && body.data && body.data.approvals;",
+                  "if (Array.isArray(approvals)) {",
+                  "  const own = approvals.find((a) => a.approvalUrl);",
+                  "  if (own) pm.collectionVariables.set('approvalToken', String(own.approvalUrl).split('/').pop());",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update payment request (draft)",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Сумма уточнена: 15 000 000,00 ₽\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit payment request",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/submit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "submit"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve payment request",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "approve"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Согласовано\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reject payment request",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "reject"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Отклонено: нужен другой контрагент\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pay payment request (immediate)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "pay"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"immediate\",\n  \"walletId\": {{walletId}},\n  \"paidAt\": \"2026-10-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Pay payment request (schedule)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "pay"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"schedule\",\n  \"paidAt\": \"2026-12-15\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Payment request traffic light",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/traffic-light",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "traffic-light"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Traffic light preview",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/traffic-light-preview?amount=15000000&budgetId={{budgetId}}&dueDate=2026-12-15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "traffic-light-preview"
+              ],
+              "query": [
+                {
+                  "key": "amount",
+                  "value": "15000000"
+                },
+                {
+                  "key": "budgetId",
+                  "value": "{{budgetId}}"
+                },
+                {
+                  "key": "dueDate",
+                  "value": "2026-12-15"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete payment request",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create approval route",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/approval-routes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval-routes"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Оплаты свыше 500 000 ₽ (Postman {{$guid}})\",\n  \"condition\": { \"amount\": { \"from\": 50000000 } },\n  \"steps\": [\n    { \"order\": 1, \"mode\": \"all\", \"role\": \"manager\" },\n    { \"order\": 2, \"mode\": \"any\", \"userId\": 1 }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+                  "const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('id', String(body.data.id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List approval routes",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/approval-routes?page=1&perPage=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval-routes"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "perPage",
+                  "value": "50"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get approval route",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/approval-routes/{{approvalRouteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval-routes",
+                "{{approvalRouteId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update approval route",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrl}}/approval-routes/{{approvalRouteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval-routes",
+                "{{approvalRouteId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete approval route",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/approval-routes/{{approvalRouteId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval-routes",
+                "{{approvalRouteId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "External Approval",
+      "description": "Внешнее согласование заявок (этап N3): перевыпуск ссылок-токенов, публичная страница /approval/{token}, webhook'и Telegram и MAX. Токен подставляется в {{approvalToken}} из поля approvalUrl карточки заявки (свой нерешённый шаг, вытащит тест запроса «Get payment request») или из письма; секреты webhook'ов — TELEGRAM_WEBHOOK_SECRET / MAX_BOT_TOKEN в .env (в .env.example пусто — проверка отключена).",
+      "item": [
+        {
+          "name": "Resend approval links",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/resend-approval",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payment-requests",
+                "{{paymentRequestId}}",
+                "resend-approval"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Перевыпустить ссылки-токены текущего шага: прежние отозвать, согласующим отправить новые уведомления. Только для заявки в статусе pending; ответ {resent: N}."
+          }
+        },
+        {
+          "name": "Approval page (HTML)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}"
+              ]
+            },
+            "header": [],
+            "description": "Публичная HTML-страница согласования без аутентификации. 404 — токен не найден, 410 — истёк, 409 — уже использован."
+          }
+        },
+        {
+          "name": "Approve by token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}/approve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}",
+                "approve"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Публичное одобрение по токену (без аутентификации): 200 — заявка согласована, 409 — токен уже использован/шаг решён, 410 — истёк.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Согласовано по ссылке из письма\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Reject by token",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/approval/{{approvalToken}}/reject",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "approval",
+                "{{approvalToken}}",
+                "reject"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Публичное отклонение по токену (без аутентификации).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Отклонено по ссылке из письма\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Telegram webhook approve",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/telegram",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "telegram"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "{{telegramWebhookSecret}}"
+              }
+            ],
+            "description": "callback_query.data = finik;approve|<token>. Заголовок секрета сверяется с TELEGRAM_WEBHOOK_SECRET.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"callback_query\": {\n    \"id\": \"1\",\n    \"data\": \"finik;approve|{{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Telegram webhook (invalid secret → 403)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/telegram",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "telegram"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Telegram-Bot-Api-Secret-Token",
+                "value": "wrong-secret"
+              }
+            ],
+            "description": "Неверный секрет: 403 {ok:false, error:'invalid secret'} (секрет должен быть настроен в окружении).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"callback_query\": {\n    \"id\": \"1\",\n    \"data\": \"finik;approve|{{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "MAX webhook approve",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/webhooks/max",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhooks",
+                "max"
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Max-Bot-Secret",
+                "value": "{{maxBotSecret}}"
+              }
+            ],
+            "description": "message.text = «Согласовать <token>». Заголовок секрета сверяется с MAX_BOT_TOKEN.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"text\": \"Согласовать {{approvalToken}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Legal Entities",
+      "item": [
+        {
+          "name": "List legal entities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Список юрлиц (постраничный, с учётом доступа пользователя)."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Create legal entity",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Создать юрлицо (201). Обязательно только name; taxRegime — usn_income|usn_income_expense|patent|osno.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Postman-ООО «Спутник» {{$guid}}\",\n  \"inn\": \"7709876543\",\n  \"ogrn\": \"1187746923456\",\n  \"taxRegime\": \"usn_income\",\n  \"taxRate\": 6,\n  \"region\": \"Москва\",\n  \"currency\": \"RUB\",\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status code is 2xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+                  "const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set(\"legalEntityId\", String(body.data.id));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Get legal entity",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Карточка юрлица."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Update legal entity",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Частичное обновление только переданных ключей.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taxRate\": 15,\n  \"taxRegime\": \"usn_income_expense\",\n  \"region\": \"Московская область\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Consolidated report (all)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/consolidated-report?from=2026-01-01&to=2026-03-31&baseCurrency=RUB",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "consolidated-report?from=2026-01-01&to=2026-03-31&baseCurrency=RUB"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Консолидированный отчёт по всем доступным юрлицам: P&L / cash flow / баланс по каждой, разбивка по налоговым режимам и итоги; warnings при отсутствии курса."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Consolidated report (one)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}/consolidated-report?from=2026-01-01&to=2026-03-31",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}",
+                "consolidated-report?from=2026-01-01&to=2026-03-31"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Отчёт по одному юрлицу (legalEntityId из пути, фильтр по доступу тот же)."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "List access",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}",
+                "access"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Список пользователей с доступом к юрлицу."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Grant access",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}/access",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}",
+                "access"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Дать доступ пользователю (201). userId — из переменной коллекции (по умолчанию 3 — manager@finik.local).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Revoke access",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}/access/3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}",
+                "access",
+                "3"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Отозвать доступ пользователя (404, если строки нет)."
+          },
+          "event": [],
+          "response": []
+        },
+        {
+          "name": "Delete legal entity",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/legal-entities/{{legalEntityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "legal-entities",
+                "{{legalEntityId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Жёсткое удаление; связанные записи переходят в «без юрлица» (SET NULL)."
+          },
+          "event": [],
+          "response": []
+        }
+      ]
     }
   ]
 }

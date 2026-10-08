@@ -43,6 +43,9 @@ Finik — это open-source платформа для контроля дене
 - **Налоговые режимы** — профиль компании (УСН доходы, УСН доходы−расходы, патент, ОСНО) со ставкой и регионом, расчёт налога по фактическим операциям периода с округлением half-up (`GET /tax/calculation`), календарь сроков (`/tax/*`).
 - **Согласование** — правила порогового согласования для операций и счетов: при создании суммы не меньше порога автоматически заявка на согласование, решение по заявке бухгалтером (`/approvals`, `/approval-rules`). Согласовавшим всегда считается пользователь токена (поле `approverId` в теле игнорируется), повторное решение по решённой заявке — `409`, тип объекта ограничен `transaction`/`invoice`.
 - **RBAC** — контроль доступа с ролями по умолчанию (`admin`, `manager`, `accountant`) и CRUD-ролями через API.
+- **Проекты** — сквозная аналитическая разметка финансовых документов: проект можно привязать к операциям (в т.ч. переводам), бюджетам, договорам, счетам и плановым платежам; по проекту считается план-факт (доходы/расходы/маржа против бюджета проекта, отклонение, операции вне плана) и ведётся команда участников. У менеджера доступ ограничен проектами, где он участник команды (`#/projects`, `#/projects/{id}`).
+- **Группа компаний** — учёт по нескольким юридическим лицам: справочник юрлиц (налоговый режим, ставка, реквизиты), привязка кошельков/контрагентов/договоров/счетов к юрлицу, консолидированный отчёт (P&L / cash flow / баланс по каждому юрлицу и суммарно, с разбивкой по налоговым режимам), глобальный селектор «Юрлицо» в навбаре («одно окно» для отчётов) и ограничение доступа пользователя к юрлицам (`#/legal-entities`, только admin; бухгалтер/менеджер — просмотр и консолидация).
+- **Заявки на оплату** — согласование платежей с бюджетным «светофором»: зелёный/жёлтый/красный уровень по остатку бюджета на дату оплаты **с учётом уже согласованных, но не оплаченных заявок** (committed), маршруты согласования (условие срабатывания по сумме/проекту/категории и шаги «все/любой из роли или пользователя»), подача заявки, согласование, отклонение и оплата (сразу или запланировать); внешнее согласование — одноразовые ссылки-токены в письме/email-уведомлении, публичная страница решения `/approval/{token}` без входа в систему, webhook'и Telegram/MAX и повторная отправка ссылок из карточки (`#/payment-requests`, `#/approval-routes`).
 - **OpenAPI/Swagger** — интерактивная документация по всем эндпоинтам.
 - **SPA** — единый интерфейс на Gravity UI: дашборд, таблицы, формы, экспорт, RBAC, пользователи.
 
@@ -168,6 +171,9 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make yii currency:rates:clear` | Удалить все курсы валют |
 | `make psalm` | Статический анализ |
 | `make test` | Функциональные тесты Codeception |
+| `make coverage` | Покрытие кода (Xdebug, Unit-сьют) → HTML-отчёт `tests/_output/coverage/` |
+| `make test-frontend` | Фронтенд: юнит-тесты Vitest + Testing Library (сервис `frontend-test`, node) |
+| `make test-e2e` | Фронтенд: E2E-тесты Playwright (сервис `e2e`; API мокается, требуется запущенный `frontend`) |
 | `make shell` | Оболочка внутри контейнера `app` |
 | `make yii bank:credentials:generate-key` | Сгенерировать мастер-ключ шифрования учётных данных банков (вставить в `BANK_CREDENTIALS_MASTER_KEY`) |
 | `make yii bank:connections:list` | Список банковских подключений |
@@ -238,6 +244,9 @@ src/                        # бэкенд (PHP)
 │   ├── Approval/           # Правила порогового согласования и заявки
 │   ├── OneC/               # Двусторонний обмен с 1С (CommerceML 3.1)
 │   ├── DocumentTemplate/   # Office-шаблоны печатных форм (DOCX/XLSX с плейсхолдерами)
+│   ├── Project/            # Проекты: карточки, команда, план-факт, привязка к документам
+│   ├── PaymentRequest/     # Заявки на оплату: бюджетный светофор, маршруты согласования
+│   ├── LegalEntity/        # Группа компаний: юрлица, доступ, консолидированный отчёт
 │   ├── Health/             # Healthcheck (/health, /ready)
 │   └── Rbac/               # Роли и права
 ├── Api/                    # Общие презентеры, фабрика ответов
@@ -255,12 +264,14 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
     │   │                   # transactions, budgets, contracts, invoices, counterparties, reports,
     │   │                   # export, settings, rbac, users, profile, notifications,
     │   │                   # payment-calendar, recurring, fixed-assets, payroll (employees+ФОТ),
-    │   │                   # inventory (products/warehouses/stock), audit, errors (403/404)
+    │   │                   # inventory (products/warehouses/stock), projects, payment-requests,
+    │   │                   # approval-routes, audit,
+    │   │                   # errors (403/404)
     │   ├── features/       # по каталогу на модуль: auth, wallets, transactions, categories,
     │   │                   # budgets, contracts, invoices, counterparties, reports, export,
     │   │                   # settings, rbac, users, notifications, recurring, payment-calendar,
     │   │                   # currency, bank, attachments, pdf, fixed-asset, payroll, inventory,
-    │   │                   # audit, document-template
+    │   │                   # audit, document-template, projects, payment-requests, approval-routes
     │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
     │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
     └── styles/             # бренд-токены (Gravity UI)
@@ -288,6 +299,63 @@ make psalm
 # Фронтенд: линтер и проверка типов
 cd frontend && bun run lint && bunx tsc --noEmit
 ```
+
+### Фронтенд: Vitest и Playwright
+
+```bash
+cd frontend
+bun run test            # юнит-тесты Vitest + Testing Library
+bun run test:coverage   # покрытие юнит-тестов (html → coverage/, текст → stdout)
+bun run test:e2e        # E2E-тесты Playwright (мок API; нужен запущенный фронт на E2E_BASE_URL)
+bunx playwright test    # то же через локальный бинарь Playwright
+```
+
+- **Юнит-тесты** (`src/**/*.test.ts(x)`): jsdom-окружение через `vitest.config.mts`
+  (обязательные флаги: `css: { postcss: {} }` — проектный Tailwind-l4 PostCSS
+  ломается в Vite; `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
+  extension ".css"»). Рендер: обёртка `src/test/render.tsx`
+  (ThemeProvider + QueryClientProvider с выключенными ретраями), полифиллы
+  `src/test/setup.ts` (matchMedia, ResizeObserver, scrollIntoView, pointer-методы).
+  В контейнере: `make test-frontend` (алиас `make frontend-test`) — сервис
+  `frontend-test` на образе `node:22-slim` (общий volume `frontend_node_modules`);
+  отдельный node-образ потому, что jsdom под Bun в контейнере падает
+  («addEventListener ... not a valid instance of EventTarget»), а Node — штатная
+  среда vitest. На хосте — `cd frontend && bun run test`.
+- **E2E-тесты** (`e2e/*.spec.ts`, модуль `Playwright`@1.62): браузерный прогон
+  против **живого фронта**, весь `/finik-api/*` перехватывается и мокается
+  (`e2e/support/api-mock.ts`) — бэкенд не нужен. Мок ролезависимый (admin /
+  manager / accountant): недоступные разделы отдают 403, `/auth/me` — роли,
+  списки — page-конверт `{items,total,...}`, отчёты — объектные формы.
+  Хелперы (`e2e/support/ui.ts`): логин, выбор в Gravity `Select`, ассерты.
+  11 тестов: логин/403, RBAC (админ-роли/403/скрытые пункты), форма операции,
+  перевод с автоподстановкой курса, таблицы, навигация.
+- Локальный прогон на хосте — указать `E2E_BASE_URL` перед командой:
+  `E2E_BASE_URL=http://127.0.0.1:3112 bun run test:e2e` (порт произвольный, главное —
+  чтобы фронт был собран с актуальным кодом). В docker: `make test-e2e` — сервис
+  `e2e` на образе `mcr.microsoft.com/playwright:v1.62.0-noble` (`ipc: host`,
+  `shm_size: 1gb`, общий volume `frontend_node_modules`), ждёт готовности
+  `http://frontend:3000` и гоняет `npx playwright test`.
+
+### Покрытие кода
+
+```bash
+make coverage                    # Unit-сьют → tests/_output/coverage/index.html
+make coverage -- Unit --filter Vat   # то же с фильтром (аргументы как у make test)
+```
+
+- Покрытие измеряет **Xdebug** (в dev-образе; сборка из исходников на GitHub —
+  PECL-зеркало `pecl.php.net` из этой среды недоступно). В образе
+  `xdebug.mode=off`, режим `coverage` включается только на время прогона через
+  `XDEBUG_MODE=coverage` в цели Makefile — **обычные прогоны не замедляются**.
+- По умолчанию гоняется Unit-сьют (~2 мин, in-process): HTML-отчёт —
+  `tests/_output/coverage/index.html`, текстовая сводка — `tests/_output/coverage.txt`
+  (каталог `_output` не коммитится).
+- Baseline (06.10.2026, Unit-сьют): **6.69% строк** (1311/19594), 5.64% классов,
+  9.66% методов.
+- **Ограничение:** HTTP-покрытие Api-сьюта не настроено — c3 (Codeception
+  coverage через HTTP) не работает: сервер под тестом живёт отдельным процессом
+  (`composer serve`), отчёт `c3tmp/codecoverage.serialized` не создаётся.
+  Api-сьют гоняется без покрытия.
 
 ## Российская специфика
 

@@ -126,7 +126,7 @@ final readonly class AuditCest
 
     public function historyIsEmptyForUnknownEntity(ApiTester $I): void
     {
-        // Вложенный список истории не постраничный (см. этап E), здесь — простой массив.
+        // Вложенный список истории не постраничный, здесь — простой массив.
         $I->sendGET('/audit/entities/wallet/999999999/history');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => []]);

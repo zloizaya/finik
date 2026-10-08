@@ -24,9 +24,13 @@ namespace App\Module\Payroll\Infrastructure\Repository;
 
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\ValueObject\PayrollPeriodAggregate;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\Database\DatabaseInterface;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
 use Cycle\ORM\Select;
 use DateTimeImmutable;
 
@@ -34,6 +38,14 @@ use function iterator_to_array;
 
 final class CyclePayrollPaymentRepository extends AbstractCycleRepository implements PayrollPaymentRepositoryInterface
 {
+    public function __construct(
+        ORMInterface $orm,
+        EntityManagerInterface $entityManager,
+        private readonly DatabaseInterface $database,
+    ) {
+        parent::__construct($orm, $entityManager);
+    }
+
     protected function entityClass(): string
     {
         return PayrollPayment::class;
@@ -160,5 +172,78 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
         foreach ($this->repository()->findAll() as $payment) {
             $this->deleteEntity($payment);
         }
+    }
+
+    /**
+     * Агрегаты начислений, пересекающих период: по сотруднику/валюте/дате
+     * окончания периода. cancelled исключены; расчёт в SQL (без ORM-сущностей).
+     *
+     * @return list<PayrollPeriodAggregate>
+     */
+    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
+    {
+        $sql = <<<'SQL'
+            SELECT p.employee_id AS employee_id,
+                   e.full_name AS employee_name,
+                   e.position AS position,
+                   p.currency AS currency,
+                   p.period_end AS period_end,
+                   COUNT(*)::int AS count,
+                   SUM(CASE WHEN p.status = 'paid' THEN 1 ELSE 0 END)::int AS paid_count,
+                   SUM(CASE WHEN p.status <> 'paid' THEN 1 ELSE 0 END)::int AS calculated_count,
+                   SUM(p.gross_amount)::bigint AS gross,
+                   SUM(p.ndfl)::bigint AS ndfl,
+                   SUM(p.contributions)::bigint AS contributions,
+                   SUM(p.net_amount)::bigint AS net
+            FROM payroll_payments p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE p.status <> 'cancelled'
+              AND p.period_end >= :from
+              AND p.period_start <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach (array_values($legalEntityFilter) as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND e.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY p.employee_id, e.full_name, e.position, p.currency, p.period_end';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new PayrollPeriodAggregate(
+                (int) $row['employee_id'],
+                (string) $row['employee_name'],
+                (string) $row['position'],
+                (string) $row['currency'],
+                (string) $row['period_end'],
+                (int) $row['count'],
+                (int) $row['paid_count'],
+                (int) $row['calculated_count'],
+                (int) $row['gross'],
+                (int) $row['ndfl'],
+                (int) $row['contributions'],
+                (int) $row['net'],
+            );
+        }
+
+        return $result;
     }
 }

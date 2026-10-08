@@ -25,9 +25,13 @@ namespace App\Module\Transaction\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
+use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\WalletDateTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
@@ -39,6 +43,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ORMInterface $orm,
         EntityManagerInterface $entityManager,
         private readonly InvoicePaymentRepositoryInterface $invoicePayments,
+        private readonly DatabaseInterface $database,
     ) {
         parent::__construct($orm, $entityManager);
     }
@@ -79,10 +84,13 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?string $type = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?int $projectId = null,
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
+        array|null $legalEntityFilter = null,
     ): PaginatedResult {
-        if ($allowedWalletIds !== null && $allowedWalletIds === []) {
+        if (($allowedWalletIds !== null && $allowedWalletIds === [])
+            || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
             /** @var PaginatedResult<Transaction> $empty */
             $empty = PaginatedResult::empty($params->page, $params->perPage);
 
@@ -107,8 +115,14 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         if ($to !== null) {
             $select->andWhere('date', '<=', $to);
         }
+        if ($projectId !== null) {
+            $select->andWhere('project_id', $projectId);
+        }
         if ($allowedWalletIds !== null) {
             $select->andWhere('wallet_id', 'IN', $allowedWalletIds);
+        }
+        if ($legalEntityFilter !== null) {
+            $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
         }
 
         return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);
@@ -229,6 +243,22 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $transactions;
     }
 
+    public function findExpensesByProject(int $projectId, DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('type', Transaction::TYPE_EXPENSE)
+            ->andWhere('project_id', $projectId)
+            ->andWhere('date', '>=', $from)
+            ->andWhere('date', '<=', $to)
+            ->andWhere('deleted_at', null);
+
+        /** @var list<Transaction> $transactions */
+        $transactions = $select->fetchAll();
+
+        return $transactions;
+    }
+
     public function findByTransferGroup(int $transferGroupId, bool $includeDeleted = false): array
     {
         $select = $this->repository()
@@ -293,5 +323,330 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     {
         $transaction->restore();
         $this->persist($transaction);
+    }
+
+    /**
+     * Агрегаты за период через Cycle DBAL (а не ORM-сущности): на больших объёмах
+     * загрузка десятков тысяч сущностей Transaction не вмещается в лимит памяти
+     * CLI/веб-воркера, поэтому тянутся готовые GROUP BY-строки. Результат — VO,
+     * суммы в копейках (bigint), никаких float.
+     *
+     * @return list<TransactionPeriodTotals>
+     */
+    public function aggregatePeriodTotals(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.type AS type,
+                   t.category_id AS category_id,
+                   c.name AS category_name,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   SUM(t.amount)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN category c ON c.id = t.category_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d H:i:s'),
+            'to' => $to->format('Y-m-d H:i:s'),
+        ];
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new TransactionPeriodTotals(
+                (string) $row['type'],
+                isset($row['category_id']) ? (int) $row['category_id'] : null,
+                isset($row['category_name']) ? (string) $row['category_name'] : null,
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['total'],
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day).
+     * net/gross вычисляются в SQL по хранимым amount/vat_amount/vat_included.
+     *
+     * @return list<TransactionVatTotals>
+     */
+    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
+    {
+        $sql = <<<'SQL'
+            SELECT t.type AS type,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   COUNT(*)::int AS count,
+                   SUM(CASE WHEN t.vat_included THEN t.amount - t.vat_amount ELSE t.amount END)::bigint AS net,
+                   SUM(t.vat_amount)::bigint AS vat,
+                   SUM(CASE WHEN t.vat_included THEN t.amount ELSE t.amount + t.vat_amount END)::bigint AS gross
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.vat_rate IS NOT NULL
+              AND t.vat_amount IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+        $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.type, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new TransactionVatTotals(
+                (string) $row['type'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['count'],
+                (int) $row['net'],
+                (int) $row['vat'],
+                (int) $row['gross'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Знаковый итог по всем операциям кошелька (income/transfer: +amount,
+     * expense: −amount), опционально ограниченный периодом.
+     */
+    public function sumSignedByWallet(int $walletId): int
+    {
+        return $this->sumSignedByWalletPeriod($walletId);
+    }
+
+    public function sumSignedByWalletInPeriod(int $walletId, DateTimeImmutable $from, DateTimeImmutable $to): int
+    {
+        return $this->sumSignedByWalletPeriod($walletId, $from, $to);
+    }
+
+    private function sumSignedByWalletPeriod(int $walletId, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): int
+    {
+        $sql = 'SELECT COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
+            . 'FROM transactions t WHERE t.deleted_at IS NULL AND t.wallet_id = :walletId';
+        $params = ['walletId' => $walletId];
+
+        if ($from !== null) {
+            $sql .= ' AND t.date >= :from';
+            $params['from'] = $from->format('Y-m-d H:i:s');
+        }
+
+        if ($to !== null) {
+            $sql .= ' AND t.date <= :to';
+            $params['to'] = $to->format('Y-m-d H:i:s');
+        }
+
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query($sql, $params)->fetch();
+
+        return (int) $row['total'];
+    }
+
+    /**
+     * Знаковые суммы по кошелькам на дату включительно: wallet_id => total.
+     * Опциональный projectId ограничивает операции проектом.
+     *
+     * @return array<int, int>
+     */
+    public function sumSignedByWalletsUpTo(
+        ?DateTimeImmutable $asOf,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = 'SELECT t.wallet_id AS wallet_id, '
+            . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
+            . 'FROM transactions t WHERE t.deleted_at IS NULL';
+        $params = [];
+
+        if ($asOf !== null) {
+            $sql .= ' AND t.date <= :asOf';
+            $params['asOf'] = $asOf->format('Y-m-d H:i:s');
+        }
+
+        if ($walletId !== null) {
+            $sql .= ' AND t.wallet_id = :walletId';
+            $params['walletId'] = $walletId;
+        }
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.wallet_id';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+        $totals = [];
+
+        foreach ($rows as $row) {
+            $totals[(int) $row['wallet_id']] = (int) $row['total'];
+        }
+
+        return $totals;
+    }
+
+    /**
+     * Знаковые суммы операций по кошельку/валюте/дню на дату включительно.
+     * Опциональный projectId ограничивает операции проектом.
+     *
+     * @return list<WalletDateTotals>
+     */
+    public function aggregateSignedByWalletDateUpTo(
+        DateTimeImmutable $asOf,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.wallet_id AS wallet_id,
+                   w.currency AS currency,
+                   DATE(t.date) AS date,
+                   COALESCE(SUM(CASE WHEN t.type = 'expense' THEN -t.amount ELSE t.amount END), 0)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL AND t.date <= :asOf
+            SQL;
+
+        $params = ['asOf' => $asOf->format('Y-m-d H:i:s')];
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.wallet_id, w.currency, DATE(t.date)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new WalletDateTotals(
+                (int) $row['wallet_id'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['total'],
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    /** Разница ответа по расходам: единое SUM по периоду/категории; ограничение по проекту учитывается в хвосте SQL. */
+    public function sumExpensesTotal(
+        ?int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): int {
+        $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL AND t.type = \'expense\' AND t.date >= :from AND t.date <= :to';
+        $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        if ($categoryId !== null) {
+            $sql .= ' AND t.category_id = :categoryId';
+            $params['categoryId'] = $categoryId;
+        }
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query($sql, $params)->fetch();
+
+        return (int) $row['total'];
+    }
+
+    public function sumByTypeInPeriod(
+        string $type,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): int {
+        $sql = 'SELECT COALESCE(SUM(t.amount), 0)::bigint AS total FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL AND t.type = :type AND t.date >= :from AND t.date <= :to';
+        $params = ['type' => $type, 'from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        /** @var array<string, int|string> $row */
+        $row = $this->database->query($sql, $params)->fetch();
+
+        return (int) $row['total'];
+    }
+
+    /**
+     * SQL-хвост фильтра операций по юрлицам: ` AND t.legal_entity_id IN (:…)`.
+     *
+     * @param non-empty-string $sql
+     * @param array<string, mixed> $params
+     *
+     * @return non-empty-string
+     */
+    private function appendLegalEntityFilter(string $sql, ?array $legalEntityFilter, array &$params): string
+    {
+        if ($legalEntityFilter === null) {
+            return $sql;
+        }
+
+        if ($legalEntityFilter === []) {
+            return $sql . ' AND FALSE';
+        }
+
+        $placeholders = [];
+        foreach (array_values($legalEntityFilter) as $i => $id) {
+            $key = 'legalEntity' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $id;
+        }
+
+        return $sql . ' AND t.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
     }
 }
