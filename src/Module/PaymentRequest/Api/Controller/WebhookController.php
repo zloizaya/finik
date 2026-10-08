@@ -50,7 +50,7 @@ use function trim;
 use const JSON_UNESCAPED_UNICODE;
 
 /**
- * Webhook-решения по заявкам из мессенджеров (этап N3).
+ * Webhook-решения по заявкам из мессенджеров.
  *
  * Формат уведомлений — как у Telegram Bot API:
  *  - Telegram: `{"callback_query": {"data": "finik;approve|<token>"}}` /

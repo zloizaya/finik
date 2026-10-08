@@ -28,7 +28,7 @@ use function array_map;
  * Канал принятия решения по заявке.
  *
  * `web` — внутренний API/UI; `email` — ссылка-токен из письма;
- * `telegram`/`max` — входящий webhook мессенджера (этап N3).
+ * `telegram`/`max` — входящий webhook мессенджера.
  */
 enum DecidedVia: string
 {

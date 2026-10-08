@@ -410,7 +410,7 @@ final readonly class PaymentRequestController
     #[OA\Post(
         path: '/payment-requests/{id}/resend-approval',
         summary: 'Повторно отправить ссылки-токены внешнего согласования',
-        description: 'Только для pending-заявки: прежние токены аннулируются, согласующим текущего этапа заново создаются in-app/email-уведомления со свежими ссылками.',
+        description: 'Только для pending-заявки: прежние токены аннулируются, согласующим текущего шага заново создаются in-app/email-уведомления со свежими ссылками.',
         tags: ['PaymentRequest'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID заявки'),
