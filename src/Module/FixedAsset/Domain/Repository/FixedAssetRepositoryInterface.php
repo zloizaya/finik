@@ -36,7 +36,7 @@ interface FixedAssetRepositoryInterface
      * @return list<FixedAsset>
      */
     /**
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам (Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      * @return list<FixedAsset>
      */
     public function findAll(

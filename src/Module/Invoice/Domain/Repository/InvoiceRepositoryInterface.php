@@ -104,8 +104,8 @@ interface InvoiceRepositoryInterface
     /**
      * Остаток к оплате по неоплаченным счетам kind на дату: сгруппировано по
      * (counterparty, валюте), с разбиением просрочки на бакеты.
-     * Опциональный projectId ограничивает счета проектом (Этап N1).
-     * Опциональный legalEntityFilter ограничивает счета юрлицами (Этап N4).
+     * Опциональный projectId ограничивает счета проектом.
+     * Опциональный legalEntityFilter ограничивает счета юрлицами.
      *
      * @return list<\App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate>
      */

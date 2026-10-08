@@ -113,7 +113,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
         }
-        // Юрлицо наследуется от кошелька, если не задано явно (Этап N4).
+        // Юрлицо наследуется от кошелька, если не задано явно.
         $legalEntityId ??= $wallet?->getLegalEntityId();
 
         $asset = new FixedAsset(

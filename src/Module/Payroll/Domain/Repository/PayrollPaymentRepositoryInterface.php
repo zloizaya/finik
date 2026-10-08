@@ -78,7 +78,7 @@ interface PayrollPaymentRepositoryInterface
      * Агрегаты начислений, пересекающих период (по сотруднику/валюте/дате
      * окончания периода), без гидратации сущностей.
      *
-     * @param list<int>|null $legalEntityFilter ограничение по юрлицам сотрудников (Этап N4)
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам сотрудников
      * @return list<\App\Module\Payroll\Domain\ValueObject\PayrollPeriodAggregate>
      */
     public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array;

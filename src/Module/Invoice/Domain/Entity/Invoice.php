@@ -76,7 +76,7 @@ class Invoice
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
-    /** Справочный id юрлица (группа компаний, Этап N4). */
+    /** Справочный id юрлица (группа компаний). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 

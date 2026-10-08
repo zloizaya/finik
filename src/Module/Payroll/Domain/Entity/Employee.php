@@ -66,7 +66,7 @@ class Employee
     #[Column(type: 'string(16)', defaultValue: 'active')]
     private string $status = 'active';
 
-    /** Справочный id юрлица (группа компаний, Этап N4). */
+    /** Справочный id юрлица (группа компаний). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 

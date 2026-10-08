@@ -113,7 +113,7 @@ final readonly class EmployeeController
                 new OA\Property(property: 'salary', type: 'integer', description: 'Оклад в копейках в месяц', example: 8000000),
                 new OA\Property(property: 'currency', type: 'string', example: 'RUB'),
                 new OA\Property(property: 'paymentDay', type: 'integer', example: 10),
-                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (Этап N4)'),
+                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
             ]),
         ),
         responses: [
@@ -197,7 +197,7 @@ final readonly class EmployeeController
                 new OA\Property(property: 'paymentDay', type: 'integer'),
                 new OA\Property(property: 'hireDate', type: 'string', format: 'date'),
                 new OA\Property(property: 'status', type: 'string', enum: ['active', 'on_leave']),
-                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку, Этап N4)'),
+                new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
             ]),
         ),
         responses: [
