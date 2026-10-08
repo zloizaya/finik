@@ -853,7 +853,7 @@ return [
         ->action([ProjectController::class, 'removeMember'])
         ->name('project/member-delete'),
 
-    // Группа компаний (Этап N4): литерал /legal-entities/consolidated-report
+    // Группа компаний: литерал /legal-entities/consolidated-report
     // регистрируется ДО /legal-entities/{id}, иначе {id} съедает его.
     Route::get('/legal-entities')
         ->action([LegalEntityController::class, 'index'])

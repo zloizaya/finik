@@ -462,19 +462,19 @@ return [
     App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
     App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
 
-    // Project (Этап N1)
+    // Project
     ProjectRepositoryInterface::class => CycleProjectRepository::class,
     ProjectMemberRepositoryInterface::class => CycleProjectMemberRepository::class,
     ProjectServiceInterface::class => ProjectService::class,
     ProjectAccessServiceInterface::class => ProjectService::class,
 
-    // LegalEntity (Этап N4)
+    // LegalEntity (группа компаний)
     LegalEntityRepositoryInterface::class => CycleLegalEntityRepository::class,
     LegalEntityAccessRepositoryInterface::class => CycleLegalEntityAccessRepository::class,
     LegalEntityServiceInterface::class => LegalEntityService::class,
     LegalEntityAccessServiceInterface::class => LegalEntityService::class,
 
-    // PaymentRequest (Этап N2)
+    // PaymentRequest
     PaymentRequestRepositoryInterface::class => CyclePaymentRequestRepository::class,
     PaymentRequestApprovalRepositoryInterface::class => CyclePaymentRequestApprovalRepository::class,
     ApprovalRouteRepositoryInterface::class => CycleApprovalRouteRepository::class,
@@ -482,7 +482,7 @@ return [
     ApprovalRouteServiceInterface::class => ApprovalRouteService::class,
     PaymentRequestServiceInterface::class => PaymentRequestService::class,
 
-    // PaymentRequest — внешнее согласование (Этап N3)
+    // PaymentRequest — внешнее согласование по одноразовому токену
     ApprovalTokenRepositoryInterface::class => CycleApprovalTokenRepository::class,
     ApprovalTokenServiceInterface::class => ApprovalTokenService::class,
     ExternalApprovalServiceInterface::class => ExternalApprovalService::class,
