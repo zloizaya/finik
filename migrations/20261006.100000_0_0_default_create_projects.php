@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N1 — Проекты.
+ * Проекты.
  *
  * Таблица projects: сквозная проектная аналитика. name unique, code nullable
  * unique, soft delete через deleted_at. FK на counterparties (customer_id)

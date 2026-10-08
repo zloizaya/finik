@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N4 — Группа компаний: сквозная колонка legal_entity_id.
+ * Группа компаний: сквозная колонка legal_entity_id.
  *
  * Nullable FK legal_entity_id → legal_entities.id (ON DELETE SET NULL) в
  * 8 таблицах: кошельки, контрагенты, договора, счета, транзакции, ОС,

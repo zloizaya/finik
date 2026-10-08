@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N4 — Группа компаний: юридические лица.
+ * Группа компаний: юридические лица.
  *
  * legal_entities: name unique, inn unique (nullable — в Postgres NULL не
  * конфликтует), tax_regime — enum TaxRegime строкой (20), isActive.

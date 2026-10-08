@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N2 — маршруты согласования заявок.
+ * Маршруты согласования заявок.
  *
  * Таблица approval_routes: шаблон маршрута. condition — jsonb-условие
  * подбора (порог суммы, проект, категория), steps — jsonb-список шагов

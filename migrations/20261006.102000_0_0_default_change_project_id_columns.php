@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N1 — Проекты: сквозная колонка project_id.
+ * Проекты: сквозная колонка project_id.
  *
  * Nullable FK project_id → projects.id (ON DELETE SET NULL) в 7 таблицах:
  * транзакции, бюджеты, договоры, счета, плановые платежи, ОС, складские движения.

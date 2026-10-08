@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N2 — решения по заявкам на оплату.
+ * Решения по заявкам на оплату.
  *
  * Таблица payment_request_approvals: по одной строке на согласующего.
  * order — порядок шага маршрута, mode — режим шага (all|any), при submit

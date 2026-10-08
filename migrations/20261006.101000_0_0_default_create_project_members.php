@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N1 — Проекты: участники.
+ * Проекты: участники.
  *
  * project_members: роль в проекте (manager|member|viewer), unique (project_id, user_id).
  */

@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N2 — Заявки на оплату.
+ * Заявки на оплату.
  *
  * Таблица payment_requests: карточка заявки на оплату с бюджетным светофором.
  * number уникален в рамках компании, status — draft|pending|approved|rejected|paid|cancelled.

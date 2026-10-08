@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Cycle\Migrations\Migration;
 
 /**
- * Этап N3 — внешнее согласование заявок (email / Telegram / MAX).
+ * Внешнее согласование заявок (email / Telegram / MAX).
  *
  * Таблица approval_tokens: одноразовый подписанный-по-БД токен на каждого
  * согласующего текущего шага. Токен выдаётся при переводе заявки в pending
