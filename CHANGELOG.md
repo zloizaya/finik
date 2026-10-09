@@ -132,6 +132,16 @@
   `updateProjectPeriodAndTransactionProject`, `budgetsAreFilteredByProject`.
 
 ### Изменено
+- **Баланс кошелька — замеры вместо оптимизации (пункт 6 дефект-ревью)**:
+  баланс уже считается одним SQL-агрегатом через Cycle DBAL
+  (`sumSignedByWallet(InPeriod)`), снапшоты НЕ вводятся. Замер на 60k
+  операций (`db:seed-perf`): `GET /wallets/{id}/balance` на кошельке с
+  20 197 операциями — 35–43 мс (сам SQL ~15 мс), `EXPLAIN ANALYZE` —
+  Bitmap/Index Scan по `transactions_index_wallet_id...` и
+  `transactions_index_wallet_date`, Seq Scan отсутствует; периодный
+  баланс — 13.6 мс. Список кошельков 44 мс, income-statement за год
+  ~1.3–1.5 с, balance-sheet ~1.8 с. Вывод: <50 мс на 60k — оптимизация
+  и снапшоты не требуются, зафиксировано в AGENTS.md («Ключевые правила»).
 - Таймаут-пробема отчётов (Task 1): все отчёты переведены на SQL-агрегацию —
   репозитории больше не гидратируют десятки тысяч сущностей Transaction/Invoice/
   VatInvoice/PayrollPayment, а возвращают готовые DTO/VO со сгруппированными суммами
