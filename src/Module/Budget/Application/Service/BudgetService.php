@@ -43,6 +43,7 @@ use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use App\Shared\Event\BusinessEvent;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -195,7 +196,7 @@ final class BudgetService implements BudgetServiceInterface
             $spent,
             $limit,
             $budget->getThresholdPercent(),
-            $limit > 0 ? (int) round($spent / $limit * 100) : 0,
+            $limit > 0 ? Rounding::halfUp($spent * 100, $limit) : 0,
         );
 
         // Событие публикуется из read-path (`GET /budgets/{id}/usage`), поэтому
@@ -351,7 +352,7 @@ final class BudgetService implements BudgetServiceInterface
                 'planned' => $planned,
                 'actual' => $actual,
                 'variance' => $variance,
-                'variancePercent' => $planned > 0 ? (int) round($variance / $planned * 100) : null,
+                'variancePercent' => $planned > 0 ? Rounding::halfUp($variance * 100, $planned) : null,
             ];
 
             $totalPlanned += $planned;
@@ -368,7 +369,7 @@ final class BudgetService implements BudgetServiceInterface
                 'planned' => $totalPlanned,
                 'actual' => $totalActual,
                 'variance' => $variance,
-                'variancePercent' => $totalPlanned > 0 ? (int) round($variance / $totalPlanned * 100) : null,
+                'variancePercent' => $totalPlanned > 0 ? Rounding::halfUp($variance * 100, $totalPlanned) : null,
             ],
         ];
     }

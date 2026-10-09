@@ -31,6 +31,7 @@ use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 
 use function array_intersect;
@@ -86,12 +87,12 @@ final readonly class CurrencyService implements CurrencyServiceInterface
 
         $rate = $this->getRate($from, $to, $date);
         if ($rate !== null) {
-            return (int) round($amount * $rate / self::MINOR_UNITS);
+            return Rounding::halfUp($amount * $rate, self::MINOR_UNITS);
         }
 
         $inverse = $this->getRate($to, $from, $date);
         if ($inverse !== null) {
-            return (int) round($amount * self::MINOR_UNITS / $inverse);
+            return Rounding::halfUp($amount * self::MINOR_UNITS, $inverse);
         }
 
         throw CurrencyRateNotAvailableException::forPair($from, $to, $date->format('Y-m-d'));
@@ -179,6 +180,8 @@ final readonly class CurrencyService implements CurrencyServiceInterface
                 continue;
             }
 
+            // Курс ЦБ приходит float («60,1234») — конвертация в минорные
+            // единицы курса, не денежная сумма.
             $rate = (int) round($valute['value'] * self::MINOR_UNITS);
             if ($rate <= 0) {
                 $skipped++;
@@ -215,7 +218,7 @@ final readonly class CurrencyService implements CurrencyServiceInterface
                 continue;
             }
 
-            $rate = (int) round($fromRate->getRate() * self::MINOR_UNITS / $toRate->getRate());
+            $rate = Rounding::halfUp($fromRate->getRate() * self::MINOR_UNITS, $toRate->getRate());
             if ($rate > 0) {
                 return $rate;
             }

@@ -319,6 +319,7 @@ final readonly class AutoCategorizationService implements AutoCategorizationServ
 
         $total = count($conditions);
 
+        // Confidence — доля совпавших условий (0..1), не денежное значение.
         return [$matched !== [], $matched, round(count($matched) / $total, 4)];
     }
 

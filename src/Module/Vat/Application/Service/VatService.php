@@ -25,9 +25,7 @@ namespace App\Module\Vat\Application\Service;
 use App\Module\Vat\Domain\Exception\VatInvalidRateException;
 use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Vat\Domain\ValueObject\VatBreakdown;
-
-use function abs;
-use function intdiv;
+use App\Shared\Domain\Money\Rounding;
 
 final readonly class VatService implements VatServiceInterface
 {
@@ -45,7 +43,7 @@ final readonly class VatService implements VatServiceInterface
         }
 
         if ($included) {
-            $net = (int) round($amount * 100.0 / (100.0 + $rate));
+            $net = Rounding::halfUp($amount * self::MINOR_UNITS, self::MINOR_UNITS + $rate);
             $vat = $amount - $net;
 
             return new VatBreakdown($net, $vat, $amount);
@@ -60,7 +58,7 @@ final readonly class VatService implements VatServiceInterface
     {
         $this->assertRate($rate);
 
-        return $this->halfUp($net * $rate, self::MINOR_UNITS);
+        return Rounding::halfUp($net * $rate, self::MINOR_UNITS);
     }
 
     private function assertRate(int $rate): void
@@ -68,19 +66,5 @@ final readonly class VatService implements VatServiceInterface
         if ($rate < 0 || $rate > self::MAX_RATE) {
             throw VatInvalidRateException::forRate($rate);
         }
-    }
-
-    /**
-     * Деление с полуокруглением вверх по модулю (знак результата сохраняется).
-     */
-    private function halfUp(int $value, int $divisor): int
-    {
-        if ($divisor <= 0) {
-            return 0;
-        }
-
-        $sign = $value < 0 ? -1 : 1;
-
-        return $sign * intdiv(abs($value) * 2 + $divisor, $divisor * 2);
     }
 }

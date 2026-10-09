@@ -30,6 +30,7 @@ use App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Shared\Domain\Money\Rounding;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
@@ -693,8 +694,8 @@ final class ReportService implements ReportServiceInterface
         }
 
         return $resolved['inverted']
-            ? (int) round($amount * self::MINOR_UNITS / $resolved['rate'])
-            : (int) round($amount * $resolved['rate'] / self::MINOR_UNITS);
+            ? Rounding::halfUp($amount * self::MINOR_UNITS, $resolved['rate'])
+            : Rounding::halfUp($amount * $resolved['rate'], self::MINOR_UNITS);
     }
 
 

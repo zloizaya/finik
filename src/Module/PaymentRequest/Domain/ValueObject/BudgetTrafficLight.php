@@ -22,13 +22,15 @@ declare(strict_types=1);
 
 namespace App\Module\PaymentRequest\Domain\ValueObject;
 
+use App\Shared\Domain\Money\Rounding;
+
 /**
  * Расчёт «бюджетного светофора» для заявки на оплату.
  *
  * Все суммы — в копейках. Уровень определяется по остатку бюджета ПОСЛЕ
  * согласования заявки:
  *  - red    — остаток уходит в минус (availableAfter < 0);
- *  - green  — остаток не опускается ниже резерва (round(limit * threshold / 100));
+ *  - green  — остаток не опускается ниже резерва (percentOf(limit, threshold));
  *  - yellow — иначе (резерв частично «съеден»).
  */
 final readonly class BudgetTrafficLight
@@ -64,7 +66,7 @@ final readonly class BudgetTrafficLight
     ): self {
         $available = $budgetAmount - $spent - $committed;
         $availableAfter = $available - $requestedAmount;
-        $reserve = (int) round($budgetAmount * $warningThreshold / 100);
+        $reserve = Rounding::percentOf($budgetAmount, $warningThreshold);
 
         $level = match (true) {
             $availableAfter < 0 => self::LEVEL_RED,

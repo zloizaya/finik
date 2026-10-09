@@ -47,6 +47,7 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\TransactionEvent;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -564,7 +565,7 @@ final class TransactionService implements TransactionServiceInterface
             throw TransactionInvalidTransferCurrencyException::invalidRate();
         }
 
-        $expected = (int) round($amount * $rate / self::MINOR_UNITS);
+        $expected = Rounding::halfUp($amount * $rate, self::MINOR_UNITS);
         if (abs($expected - $toAmount) > 1) {
             throw TransactionInvalidTransferCurrencyException::invalidRate();
         }

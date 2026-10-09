@@ -28,6 +28,7 @@ use App\Module\Inventory\Domain\Entity\Warehouse;
 use App\Module\Inventory\Domain\Enum\StockMovementType;
 use App\Module\Inventory\Domain\ValueObject\InventoryValuation;
 use App\Module\Inventory\Domain\ValueObject\InventoryValuationItem;
+use App\Shared\Domain\Money\Rounding;
 
 use function array_key_exists;
 use function count;
@@ -118,7 +119,7 @@ final class InventoryValuationCalculator
         foreach ($state as $entry) {
             $qty = $entry['qty'];
             $value = $entry['value'];
-            $average = $qty > 0 ? self::divide($value, $qty) : 0;
+            $average = $qty > 0 ? Rounding::halfUp($value, $qty) : 0;
 
             $items[] = new InventoryValuationItem(
                 product: $entry['product'],
@@ -165,24 +166,7 @@ final class InventoryValuationCalculator
     /** Пропорциональное перераспределение стоимости без дробных копеек. */
     private static function proportional(int $value, int $qtyAfter, int $qtyBefore): int
     {
-        return self::divide($value * $qtyAfter, $qtyBefore);
+        return Rounding::halfUp($value * $qtyAfter, $qtyBefore);
     }
 
-    /**
-     * half-up: value / qty.
-     *
-     * И $value, и результат — копейки (значения уже в минорных единицах),
-     * поэтому домножать на 100 нельзя.
-     */
-    private static function divide(int $value, int $qty): int
-    {
-        if ($qty === 0) {
-            return 0;
-        }
-
-        $sign = $value < 0 ? -1 : 1;
-        $abs = abs($value);
-
-        return $sign * intdiv($abs * 2 + $qty, $qty * 2);
-    }
 }
