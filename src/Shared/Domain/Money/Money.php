@@ -24,16 +24,40 @@ namespace App\Shared\Domain\Money;
 
 final readonly class Money
 {
-    public function __construct(private int $kopecks) {}
+    /**
+     * @param int $kopecks сумма в минорных единицах (копейки)
+     * @param string|null $currency ISO-код валюты; null = валюта неизвестна
+     *        (обратная совместимость: операции без валюты разрешены)
+     */
+    public function __construct(
+        private int $kopecks,
+        private ?string $currency = null,
+    ) {}
 
-    public static function fromKopecks(int $kopecks): self
+    public static function fromKopecks(int $kopecks, ?string $currency = null): self
     {
-        return new self($kopecks);
+        return new self($kopecks, $currency);
+    }
+
+    /** Основная фабрика: сумма в минорных единицах + опциональная валюта. */
+    public static function of(int $minor, ?string $currency = null): self
+    {
+        return new self($minor, $currency);
+    }
+
+    public static function zero(?string $currency = null): self
+    {
+        return new self(0, $currency);
     }
 
     public function toKopecks(): int
     {
         return $this->kopecks;
+    }
+
+    public function getCurrency(): ?string
+    {
+        return $this->currency;
     }
 
     public function isPositive(): bool
@@ -43,17 +67,32 @@ final readonly class Money
 
     public function negate(): self
     {
-        return new self(-1 * $this->kopecks);
+        return new self(-1 * $this->kopecks, $this->currency);
     }
 
     public function add(self $other): self
     {
-        return new self($this->kopecks + $other->kopecks);
+        $this->assertCurrenciesCompatible($other);
+
+        return new self($this->kopecks + $other->kopecks, $this->currency ?? $other->currency);
     }
 
     public function subtract(self $other): self
     {
-        return new self($this->kopecks - $other->kopecks);
+        $this->assertCurrenciesCompatible($other);
+
+        return new self($this->kopecks - $other->kopecks, $this->currency ?? $other->currency);
+    }
+
+    /**
+     * Обе валюты заданы и различны — ошибка; иначе результат наследует
+     * известную валюту (null у одного из операндов = прежнее поведение).
+     */
+    private function assertCurrenciesCompatible(self $other): void
+    {
+        if ($this->currency !== null && $other->currency !== null && $this->currency !== $other->currency) {
+            throw MoneyCurrencyMismatchException::create($this->currency, $other->currency);
+        }
     }
 
     public function toRublesString(): string

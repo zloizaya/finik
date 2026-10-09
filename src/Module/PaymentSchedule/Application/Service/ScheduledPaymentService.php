@@ -93,7 +93,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         ?int $projectId = null,
     ): ScheduledPayment {
         $this->assertDirection($direction);
-        $this->assertPositiveAmount($amount);
+        $this->assertPositiveAmount($amount, $currency);
         $this->assertCurrency($currency);
         if ($walletId !== null) {
             $this->getWallet($walletId);
@@ -153,7 +153,10 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         }
         if (array_key_exists('amount', $fields) && $fields['amount'] !== null && $fields['amount'] !== '') {
             $amount = (int) $fields['amount'];
-            $this->assertPositiveAmount($amount);
+            $newCurrency = array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== ''
+                ? (string) $fields['currency']
+                : $payment->getCurrency();
+            $this->assertPositiveAmount($amount, $newCurrency);
         }
         if (array_key_exists('direction', $fields) && $fields['direction'] !== null && $fields['direction'] !== '') {
             $direction = (string) $fields['direction'];
@@ -408,9 +411,9 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         }
     }
 
-    private function assertPositiveAmount(int $amount): void
+    private function assertPositiveAmount(int $amount, ?string $currency = null): void
     {
-        if (!Money::fromKopecks($amount)->isPositive()) {
+        if (!Money::fromKopecks($amount, $currency)->isPositive()) {
             throw new InvalidArgumentException('Amount must be positive.');
         }
     }

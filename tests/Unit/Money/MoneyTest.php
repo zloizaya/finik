@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Money;
 
 use App\Shared\Domain\Money\Money;
+use App\Shared\Domain\Money\MoneyCurrencyMismatchException;
 use Codeception\Test\Unit;
 
 /**
@@ -71,5 +72,54 @@ class MoneyTest extends Unit
         $this->assertSame($big, $m->getAmount());
         $this->assertSame($big, $m->add(Money::fromKopecks(0))->getAmount());
         $this->assertSame('90071992547409.91', $m->toRublesString());
+    }
+
+    public function testOfAndZeroFactories(): void
+    {
+        $this->assertSame(100, Money::of(100, 'USD')->toKopecks());
+        $this->assertSame('USD', Money::of(100, 'USD')->getCurrency());
+        $this->assertNull(Money::of(100)->getCurrency());
+        $this->assertSame(0, Money::zero('EUR')->toKopecks());
+        $this->assertSame('EUR', Money::zero('EUR')->getCurrency());
+        $this->assertNull(Money::zero()->getCurrency());
+    }
+
+    public function testNegatePreservesCurrency(): void
+    {
+        $this->assertSame('USD', Money::of(1000, 'USD')->negate()->getCurrency());
+        $this->assertSame(-1000, Money::of(1000, 'USD')->negate()->toKopecks());
+    }
+
+    public function testAddSameCurrencyKeepsIt(): void
+    {
+        $sum = Money::of(1000, 'USD')->add(Money::of(300, 'USD'));
+        $this->assertSame(1300, $sum->toKopecks());
+        $this->assertSame('USD', $sum->getCurrency());
+    }
+
+    public function testAddWithNullCurrencyInheritsKnownOne(): void
+    {
+        // null у одного из операндов — прежнее поведение, результат наследует известную валюту.
+        $sum = Money::of(1000)->add(Money::of(300, 'EUR'));
+        $this->assertSame(1300, $sum->toKopecks());
+        $this->assertSame('EUR', $sum->getCurrency());
+
+        $sum2 = Money::of(1000, 'EUR')->add(Money::of(300));
+        $this->assertSame('EUR', $sum2->getCurrency());
+
+        // Оба null — результат без валюты.
+        $this->assertNull(Money::of(1000)->add(Money::of(300))->getCurrency());
+    }
+
+    public function testAddMismatchedCurrenciesThrows(): void
+    {
+        $this->expectException(MoneyCurrencyMismatchException::class);
+        Money::of(1000, 'USD')->add(Money::of(300, 'EUR'));
+    }
+
+    public function testSubtractMismatchedCurrenciesThrows(): void
+    {
+        $this->expectException(MoneyCurrencyMismatchException::class);
+        Money::of(1000, 'RUB')->subtract(Money::of(300, 'USD'));
     }
 }
