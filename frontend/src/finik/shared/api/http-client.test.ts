@@ -1,0 +1,64 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { apiRequest } from './http-client';
+
+function mockJsonResponse(payload: unknown): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => payload,
+    }),
+  );
+}
+
+describe('apiRequest unsafe-integer guard', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('warns when an API money sum exceeds the JS-safe range', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Сумма > 2^53-1: JSON.parse уже потерял точность — guard лишь сигналит.
+    mockJsonResponse({ status: 'success', data: { amount: 9007199254740993 } });
+
+    const data = await apiRequest<{ amount: number }>('/anything');
+    expect(data.amount).toBeDefined();
+    expect(warn).toHaveBeenCalledWith(
+      '[money] unsafe integer from API:',
+      expect.any(Number),
+      'at',
+      '$.amount',
+    );
+  });
+
+  it('does not warn for safe integers and floats', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockJsonResponse({
+      status: 'success',
+      data: { amount: 9007199254740991, percent: 33.3, nested: [1, -9007199254740991] },
+    });
+
+    await apiRequest('/anything');
+    expect(warn).not.toHaveBeenCalled();
+  });
+});

@@ -24,7 +24,15 @@
 
 declare const kopecksBrand: unique symbol;
 
-/** Integer amount in kopecks as accepted/returned by the API. */
+/**
+ * Integer amount in kopecks as accepted/returned by the API.
+ *
+ * Хранятся как `number` (JS-safe до 2^53-1 ≈ 90 трлн ₽ / 45 трлн ₸).
+ * При приближении к границе — отдельная задача по `bigint`
+ * (см. API.md, раздел «Суммы и точность»); не менять тип без
+ * согласования — сломает формы, zod-схемы и мутации.
+ * Runtime-guard небезопасных целых — в `apiRequest` (http-client).
+ */
 export type Kopecks = number & { readonly [kopecksBrand]: 'Kopecks' };
 
 export function asKopecks(value: number): Kopecks {
@@ -62,7 +70,13 @@ export function parseRublesInput(input: string): Kopecks | null {
   return kopecks as Kopecks;
 }
 
-/** Formats kopecks as a localized currency string: 150000 -> "1 500,00 ₽". */
+/**
+ * Formats kopecks as a localized currency string: 150000 -> "1 500,00 ₽".
+ *
+ * Внутри — float-деление на 100 (`kopecksToRubles`), корректное для
+ * |kopecks| < 2^53 (деление точное; у границы теряется хвост после
+ * запятой, не целая часть). Оставлено как есть — см. Kopecks.
+ */
 export function formatKopecks(kopecks: Kopecks, currency = 'RUB'): string {
   return new Intl.NumberFormat('ru-RU', {
     style: 'currency',

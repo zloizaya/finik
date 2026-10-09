@@ -124,6 +124,31 @@ function notifyForbidden(): void {
 
 export type QueryValue = string | number | boolean | null | undefined;
 
+/**
+ * Warns about integers beyond the JS-safe range (2^53-1) anywhere in an
+ * API response. Money sums are `Kopecks` numbers — above the safe range
+ * JSON.parse has already lost precision, so we only signal to the console
+ * (never throw: breaking UX on a large balance would be worse). Caught in
+ * tests/e2e as a canary for the future bigint migration.
+ */
+function warnUnsafeIntegers(value: unknown, path = '$'): void {
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      console.warn('[money] unsafe integer from API:', value, 'at', path);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) warnUnsafeIntegers(value[i], `${path}[${i}]`);
+    return;
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      warnUnsafeIntegers(child, `${path}.${key}`);
+    }
+  }
+}
+
 export function buildQuery(params: Record<string, QueryValue>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -201,6 +226,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     );
   }
 
+  warnUnsafeIntegers(envelope.data);
   return envelope.data as T;
 }
 
@@ -258,6 +284,7 @@ export async function apiUpload<T>(path: string, formData: FormData, options: Up
     );
   }
 
+  warnUnsafeIntegers(envelope.data);
   return envelope.data as T;
 }
 
