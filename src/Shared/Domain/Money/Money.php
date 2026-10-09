@@ -46,12 +46,6 @@ final readonly class Money
         return new self(-1 * $this->kopecks);
     }
 
-    public static function fromRubles(float|int $rubles): self
-    {
-        $kopecks = (int) round(((float) $rubles) * 100);
-        return new self($kopecks);
-    }
-
     public function add(self $other): self
     {
         return new self($this->kopecks + $other->kopecks);

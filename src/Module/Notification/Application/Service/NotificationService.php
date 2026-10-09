@@ -369,9 +369,14 @@ final class NotificationService implements NotificationServiceInterface
                 return false;
             }
 
+            // Пороги — целые домены (проценты, копейки, дни): сравниваем
+            // целочисленно, float-сравнение для денег недопустимо.
+            $actualInt = (int) $actual;
+            $thresholdInt = (int) $threshold;
+
             $passes = $operator === 'lt'
-                ? (float) $actual < (float) $threshold
-                : (float) $actual >= (float) $threshold;
+                ? $actualInt < $thresholdInt
+                : $actualInt >= $thresholdInt;
 
             if (!$passes) {
                 return false;
