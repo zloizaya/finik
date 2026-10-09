@@ -33,6 +33,16 @@ final class CategorizationInvalidConditionException extends RuntimeException
         return new self('Condition must be an object with "field", "operator" and "value" strings.');
     }
 
+    public static function forListShape(): self
+    {
+        return new self('Conditions must be an array of condition objects.');
+    }
+
+    public static function forTooMany(int $max): self
+    {
+        return new self("Conditions must not contain more than {$max} items.");
+    }
+
     public static function forField(string $field): self
     {
         return new self("Unknown condition field \"{$field}\".");

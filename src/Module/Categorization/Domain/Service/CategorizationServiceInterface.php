@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Categorization\Domain\Service;
 
 use App\Module\Categorization\Domain\Entity\CategorizationRule;
+use App\Module\Categorization\Domain\Exception\CategorizationInvalidAmountRangeException;
 use App\Module\Categorization\Domain\Exception\CategorizationInvalidConditionException;
 use App\Module\Categorization\Domain\Exception\CategorizationRuleNotFoundException;
 use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
@@ -30,7 +31,10 @@ use App\Module\Categorization\Domain\ValueObject\CategorizationContext;
 use App\Module\Categorization\Domain\ValueObject\CategorizationMatch;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 
@@ -52,9 +56,20 @@ interface CategorizationServiceInterface
     public function get(int $id): CategorizationRule;
 
     /**
+     * `conditions` — многоусловный JSON-массив `{field, operator, value}`;
+     * `null`/пустой массив = правило работает по legacy-условию `condition`.
+     * `transactionType` — `income`/`expense`; `minAmount`/`maxAmount` —
+     * диапазон суммы в копейках (min ≤ max).
+     *
+     * @param list<array<array-key, mixed>>|null $conditions
+     *
      * @throws CategoryNotFoundException
      * @throws CounterpartyNotFoundException
+     * @throws WalletNotFoundException
+     * @throws LegalEntityNotFoundException
+     * @throws ProjectNotFoundException
      * @throws CategorizationInvalidConditionException
+     * @throws CategorizationInvalidAmountRangeException
      */
     public function create(
         int $priority,
@@ -62,27 +77,41 @@ interface CategorizationServiceInterface
         int $categoryId,
         ?int $counterpartyId = null,
         bool $isActive = true,
+        ?string $name = null,
+        ?string $description = null,
+        ?array $conditions = null,
+        ?int $walletId = null,
+        ?int $legalEntityId = null,
+        ?int $projectId = null,
+        ?string $transactionType = null,
+        ?int $minAmount = null,
+        ?int $maxAmount = null,
     ): CategorizationRule;
 
     /**
-     * Параметры `null` (кроме `isActive`) означают «не менять»; `counterpartyId`
-     * меняется только при переданном значении (в т.ч. `null` — очистка
-     * ограничения по контрагенту, для чего выставляется `replaceCounterparty`).
+     * Обновление по карте изменений: ключ отсутствует — поле не менять,
+     * значение `null` — очистить nullable-поле. Значения типизированы:
+     *
+     * - `priority` int, `condition` CategorizationCondition, `categoryId` int,
+     *   `isActive` bool — только непустые значения (null = не менять);
+     * - `counterpartyId`, `walletId`, `legalEntityId`, `projectId` — ?int
+     *   (null = очистить);
+     * - `name`, `description`, `transactionType` — ?string (null = очистить);
+     * - `conditions` — list|array|null (null/[] = очистить);
+     * - `minAmount`, `maxAmount` — ?int (null = очистить; min ≤ max).
+     *
+     * @param array<string, mixed> $changes
      *
      * @throws CategorizationRuleNotFoundException
      * @throws CategoryNotFoundException
      * @throws CounterpartyNotFoundException
+     * @throws WalletNotFoundException
+     * @throws LegalEntityNotFoundException
+     * @throws ProjectNotFoundException
      * @throws CategorizationInvalidConditionException
+     * @throws CategorizationInvalidAmountRangeException
      */
-    public function update(
-        int $id,
-        ?int $priority = null,
-        ?CategorizationCondition $condition = null,
-        ?int $categoryId = null,
-        ?int $counterpartyId = null,
-        bool $replaceCounterparty = false,
-        ?bool $isActive = null,
-    ): CategorizationRule;
+    public function update(int $id, array $changes): CategorizationRule;
 
     /**
      * @throws CategorizationRuleNotFoundException

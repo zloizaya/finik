@@ -6,6 +6,22 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Авторазнесение (Этап N5.1)** — расширение модуля Categorization:
+  многоусловные правила `conditions[]` (ИЛИ, максимум 20; `description`/`purpose`/
+  `counterpartyInn`, операторы contains/equals/startsWith/regex) с метками
+  совпавших условий и `confidence` (доля совпавших, legacy-правило всегда 1.0),
+  фильтры-ограничения `minAmount`/`maxAmount`/`transactionType`/`walletId`/
+  `legalEntityId`/`projectId`, метаданные `name`/`description`; неизвестный ключ
+  условия → 422. `POST /categorization/dry-run` — батч-предпросмотр подбора
+  категорий (`suggestions[]` с `categoryId`/`projectId`/`confidence`/
+  `matchedRules` + `summary`); `POST /categorization/apply` — батч-применение
+  к операциям без категории (`applied`/`skipped`/`errors`, идемпотентно).
+  `PATCH` правил — семантика «изменения» (`null` очищает nullable-поле).
+  Миграция `20261009.110000_0_0_default_change_categorization_rules_add_conditions_and_meta`.
+  RBAC: `categorization/*` — admin и manager (оба префикса `categorization-rule`
+  и `categorization`). Тесты: unit `AutoCategorizationServiceTest` (18),
+  API `CategorizationDryRunCest` (13) + 6 CRUD-кейсов новых полей в
+  `CategorizationCest` — всего 29 тестов / 205 assertions OK.
 - **Группа компаний (Этап N4)** — модуль `src/Module/LegalEntity/`:
   справочник юрлиц (название, ИНН/КПП/ОГРН, налоговый режим `TaxRegime`
   из Tax, ставка, регион, валюта, `isActive`), таблицы `legal_entities` и

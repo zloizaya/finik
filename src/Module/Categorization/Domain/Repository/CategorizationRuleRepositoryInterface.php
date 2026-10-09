@@ -52,4 +52,9 @@ interface CategorizationRuleRepositoryInterface
     public function save(CategorizationRule $rule): void;
 
     public function delete(CategorizationRule $rule): void;
+
+    /**
+     * @return iterable<CategorizationRule>
+     */
+    public function findAllActive(): iterable;
 }

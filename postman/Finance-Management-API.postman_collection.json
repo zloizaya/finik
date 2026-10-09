@@ -5764,14 +5764,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"priority\": 10,\n  \"condition\": { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренд\" },\n  \"categoryId\": {{categoryId}},\n  \"isActive\": true\n}\n",
+              "raw": "{\n  \"priority\": 10,\n  \"name\": \"Аренда офиса\",\n  \"conditions\": [\n    { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренд\" },\n    { \"field\": \"counterpartyInn\", \"operator\": \"equals\", \"value\": \"7707083893\" }\n  ],\n  \"categoryId\": {{categoryId}},\n  \"transactionType\": \"expense\",\n  \"maxAmount\": 10000000,\n  \"isActive\": true\n}\n",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Условия по полям description/purpose/counterpartyInn, операторы contains|equals|startsWith|regex. admin, manager.",
+            "description": "Многоусловный список conditions[] (ИЛИ, до 20 условий): поля description/purpose/counterpartyInn, операторы contains|equals|startsWith|regex. Фильтры: minAmount/maxAmount (копейки), transactionType, walletId, legalEntityId, projectId, counterpartyId. Legacy-поле condition по-прежнему принимается. admin, manager.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -5810,14 +5810,14 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"priority\": 20,\n  \"condition\": { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренда\" },\n  \"isActive\": false\n}\n",
+              "raw": "{\n  \"priority\": 20,\n  \"conditions\": [\n    { \"field\": \"description\", \"operator\": \"contains\", \"value\": \"аренда\" }\n  ],\n  \"isActive\": false\n}\n",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Хотя бы одно поле; conditions заменяются целиком.",
+            "description": "Хотя бы одно поле; ключ отсутствует — не трогается, null — очищает (например conditions: null возвращает к legacy condition). conditions заменяются целиком.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -5881,6 +5881,98 @@
               "script": {
                 "type": "text/javascript",
                 "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AutoCategorization: dry-run по операциям",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categorization/dry-run",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization",
+                "dry-run"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionIds\": [{{transactionId}}]\n}\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Батч-предпросмотр подбора категорий (ничего не изменяет): suggestions[] с categoryId/projectId/confidence/matchedRules + summary {total, matched, unmatched}. transactionIds — непустой список id. admin, manager.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));\nconst body = pm.response.json();\npm.test(\"Has suggestions and summary\", () => {\n    pm.expect(body.data).to.have.property(\"suggestions\");\n    pm.expect(body.data).to.have.property(\"summary\");\n});"
+              }
+            }
+          ]
+        },
+        {
+          "name": "AutoCategorization: apply (применить)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/categorization/apply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "categorization",
+                "apply"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionIds\": [{{transactionId}}]\n}\n",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Проставляет категории операциям без категории по совпавшим правилам. Ответ: applied/skipped/errors. Идемпотентно: повторный запуск — applied: 0. admin, manager.",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": "pm.test(\"Status 200\", () => pm.response.to.have.status(200));\nconst body = pm.response.json();\npm.test(\"Has applied/skipped/errors\", () => {\n    pm.expect(body.data).to.have.property(\"applied\");\n    pm.expect(body.data).to.have.property(\"skipped\");\n    pm.expect(body.data).to.have.property(\"errors\");\n});"
               }
             }
           ]

@@ -131,10 +131,16 @@
 Общее: никаких внешних API/ML/MCP; только правила, статистика, регекспы, SQL-агрегаты.
 
 ### N5.1 Авторазнесение (расширение Categorization)
-- [ ] Приоритеты правил + `confidence` (доля совпавших условий); условия: описание (contains/regex), контрагент (counterpartyId/inn), сумма (диапазон), тип, счёт, юрлицо.
-- [ ] `POST /categorization/dry-run` → `{suggestions: [{transactionId, categoryId, projectId, confidence, matchedRules}], summary}`.
-- [ ] `POST /categorization/apply` (батч `transactionIds`, идемпотентно).
-- [ ] Миграция расширения `categorization_rules` (новые поля условий/приоритета).
+- [x] Приоритеты правил + `confidence` (доля совпавших условий); условия: описание (contains/regex), контрагент (counterpartyId/inn), сумма (диапазон), тип, счёт, юрлицо.
+- [x] `POST /categorization/dry-run` → `{suggestions: [{transactionId, categoryId, projectId, confidence, matchedRules}], summary}`.
+- [x] `POST /categorization/apply` (батч `transactionIds`, идемпотентно).
+- [x] Миграция расширения `categorization_rules` (новые поля условий/приоритета).
+- [x] ValueObjects: `MatchedRuleRef`, `AutoCategorizationSuggestion`, `DryRunResult`, `ApplyResult`.
+- [x] `AutoCategorizationService` (Application) + интерфейс: фильтры (wallet/legalEntity/type/counterparty/amount range), `conditions[]` (description contains/regex, counterpartyInn equals/contains/startsWith/regex, counterpartyId), приоритет `priority ASC, id ASC`, `confidence = matched/total`.
+- [x] `CategorizationController` (`dryRun`, `apply`) + роуты `categorization/dry-run`, `categorization/apply`.
+- [x] `CategorizationRuleRepositoryInterface::findAllActive()` + реализация в `CycleCategorizationRuleRepository`.
+- [x] Исправить PHPStan-ошибки в `AutoCategorizationService` (getProject→getProjectId, getCategoryId, типизация buildContext, usort).
+- [x] Тесты: `CategorizationDryRunCest` (API), `AutoCategorizationServiceTest` (Unit).
 
 ### N5.2 Прогноз кассовых разрывов
 - [ ] `CashFlowForecastService` + `CashFlowForecastCalculator` (unit): скользящее среднее по дням недели (90 дней) + ScheduledPayment + RecurringRule + Invoice (dueAt) + PaymentRequest (approved, unpaid — из N2).

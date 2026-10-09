@@ -105,6 +105,9 @@ final readonly class CategorizationCondition
         return self::fromArray($decoded);
     }
 
+    /**
+     * @return array{field: string, operator: string, value: string}
+     */
     public function toArray(): array
     {
         return [

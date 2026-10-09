@@ -31,6 +31,7 @@ use App\Module\Bank\Api\Controller\BankProviderController;
 use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Idempotency\Api\Middleware\IdempotencyMiddleware;
 use App\Module\Budget\Api\Controller\BudgetController;
+use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
@@ -660,6 +661,13 @@ return [
     Route::delete('/categorization-rules/{id}')
         ->action([CategorizationRuleController::class, 'delete'])
         ->name('categorization-rule/delete'),
+
+    Route::post('/categorization/dry-run')
+        ->action([CategorizationController::class, 'dryRun'])
+        ->name('categorization/dry-run'),
+    Route::post('/categorization/apply')
+        ->action([CategorizationController::class, 'apply'])
+        ->name('categorization/apply'),
 
     Route::get('/jobs')
         ->action([JobController::class, 'index'])

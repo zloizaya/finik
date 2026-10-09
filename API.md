@@ -2808,19 +2808,43 @@ Events emitted as of 2026-09-26: contract.expiring=1 balance.low=7
 ## 21. Categorization — правила категоризации
 
 Правила автоматически проставляют категорию импортированным банковским операциям
-(используются в `POST /bank/statements/sync` и в задаче `bank:statement:sync`).
+(используются в `POST /bank/statements/sync` и в задаче `bank:statement:sync`),
+а также массово — через `POST /categorization/dry-run` (предпросмотр) и
+`POST /categorization/apply` (применение к операциям без категории).
 Доступ: admin, manager; accountant — нет.
 
-У правила одно условие и целевая категория. Правила применяются по возрастанию
-`priority`, затем по `id`; сработавшее первым правило завершает подбор.
+У правила есть целевая категория, опциональные ограничения-фильтры и либо
+многоусловный список `conditions[]` (ИЛИ), либо legacy-условие `condition`.
+Правила применяются по возрастанию `priority`, затем по `id`; сработавшее
+первым правило завершает подбор.
 
-### 21.1. Условие правила
+### 21.1. Условия и фильтры правила
+
+**Текстовые условия** (`conditions[]`, матчится любое — логика ИЛИ, максимум 20):
 
 | Поле | Описание |
 |------|----------|
 | `field` | `description` (назначение платежа), `purpose` (синоним `description`), `counterpartyInn` (ИНН контрагента) |
 | `operator` | `contains`, `equals`, `startsWith`, `regex` |
 | `value` | непустая строка (до 255 символов), для `regex` — корректный PCRE-шаблон |
+
+Если задан `conditions`, legacy-поле `condition` (тот же формат, одно условие)
+не используется. При `conditions` подбор возвращает `confidence` — долю
+совпавших условий (0..1, 4 знака); для legacy-правила `confidence` всегда `1.0`.
+
+**Фильтры** правила (применяются все вместе, И):
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `minAmount` / `maxAmount` | int | диапазон суммы операции, копейки (`min ≤ max`, иначе 422) |
+| `transactionType` | string | `income`/`expense` (категория другого типа и так пропускается) |
+| `walletId` | int | только операции этого кошелька |
+| `legalEntityId` | int | только операции этого юрлица |
+| `projectId` | int | при подборе учитывается проект операции |
+| `counterpartyId` | int | только этот контрагент |
+
+Неизвестный ключ в `conditions[]` (например `amount`) → `422`: сумма/тип/счёт —
+это фильтры, а не условия.
 
 Сравнение строк регистронезависимое и UTF-8 (`contains` ищет подстроку, `equals` —
 полное совпадение без учёта регистра, `regex` выполняется как `/pattern/iu`).
@@ -2848,11 +2872,23 @@ Events emitted as of 2026-09-26: contract.expiring=1 balance.low=7
 {
   "id": 1,
   "priority": 10,
+  "name": "Аренда офиса",
+  "description": "Регулярные платежи арендодателю",
   "condition": { "field": "description", "operator": "contains", "value": "аренд" },
+  "conditions": [
+    { "field": "description", "operator": "contains", "value": "аренд" },
+    { "field": "counterpartyInn", "operator": "equals", "value": "7707083893" }
+  ],
   "categoryId": 12,
   "categoryName": "Аренда",
   "categoryType": "expense",
   "counterpartyId": null,
+  "walletId": null,
+  "legalEntityId": null,
+  "projectId": null,
+  "transactionType": "expense",
+  "minAmount": null,
+  "maxAmount": 10000000,
   "isActive": true,
   "createdAt": "2026-09-27 09:00:00",
   "updatedAt": "2026-09-27 09:00:00"
@@ -2870,26 +2906,47 @@ Events emitted as of 2026-09-26: contract.expiring=1 balance.low=7
 ```json
 {
   "priority": 10,
-  "condition": { "field": "description", "operator": "contains", "value": "аренд" },
+  "name": "Аренда офиса",
+  "description": "Регулярные платежи арендодателю",
+  "conditions": [
+    { "field": "description", "operator": "contains", "value": "аренд" },
+    { "field": "counterpartyInn", "operator": "equals", "value": "7707083893" }
+  ],
   "categoryId": 12,
   "counterpartyId": null,
+  "walletId": null,
+  "legalEntityId": null,
+  "projectId": null,
+  "transactionType": "expense",
+  "minAmount": null,
+  "maxAmount": 10000000,
   "isActive": true
 }
 ```
 
-`priority` (0..100000), `condition` и `categoryId` — обязательные; `counterpartyId`
-и `isActive` — опциональные (`isActive` по умолчанию `true`).
+`priority` (0..100000) и `categoryId` — обязательные; остальные поля опциональны
+(`isActive` по умолчанию `true`, `name` — до 120 символов). Для legacy-правила
+передайте `condition` (см. §21.1); `conditions` и `condition` могут передаваться
+вместе — приоритет у `conditions`. Список `conditions` больше 20 элементов →
+422.
 
-**Ошибки:** `422` — валидация (в т.ч. неизвестный `field`/`operator`, пустое `value`,
-некорректный `regex`); `404` — категория или контрагент не найдены.
+**Ошибки:** `422` — валидация (неизвестный `field`/`operator`/ключ условия,
+пустое `value`, некорректный `regex`, `minAmount > maxAmount`, не-массив в
+`conditions`); `404` — категория, контрагент, кошелёк, юрлицо или проект не
+найдены.
 
 ### 21.5. PATCH `/categorization-rules/{id}` — изменить правило
 
 Все поля опциональны, хотя бы одно должно быть передано (иначе `422`
-`At least one field must be provided.`). `"counterpartyId": null` снимает
-ограничение правила по контрагенту.
+`At least one field must be provided.`). Семантика «изменения»: ключ отсутствует
+— поле не трогается; `null` у nullable-поля (`counterpartyId`, `name`,
+`description`, `conditions`, `walletId`, `legalEntityId`, `projectId`,
+`transactionType`, `minAmount`, `maxAmount`) — очищает его. Например
+`"counterpartyId": null` снимает ограничение по контрагенту, а
+`"conditions": null` возвращает правило к legacy-условию `condition`.
 
-**Ошибки:** `404` — правило, категория или контрагент не найдены; `422` — валидация.
+**Ошибки:** `404` — правило, категория, контрагент, кошелёк, юрлицо или проект
+не найдены; `422` — валидация (как в create).
 
 ### 21.6. DELETE `/categorization-rules/{id}` — удалить правило
 
@@ -2937,14 +2994,91 @@ Events emitted as of 2026-09-26: contract.expiring=1 balance.low=7
 
 **Ошибки:** `422` — валидация (`type` не `income`/`expense`, ИНН не 10..12 цифр).
 
-### 21.8. Как это работает при импорте выписки
+### 21.8. POST `/categorization/dry-run` — предпросмотр автокатегоризации
 
-Для каждой импортированной операции (после создания транзакции) вызывается подбор
-категории: берутся активные правила в порядке `priority, id`, пропускаются правила
-другого контрагента (если он задан) и правила с категорией не того типа, что и
-операция; первое совпавшее устанавливает категорию. Транзакции без правила
-остаются без категории (категория не выдумывается). Повторный импорт
-идемпотентен — дубли отбрасываются до подбора категории.
+Батч-подбор категорий для существующих операций (ничего не изменяет).
+Маршрут `/categorization/dry-run` объявлен независимо от `/categorization-rules`
+и `/categorization-rules/{id}`.
+
+**Тело запроса:**
+
+```json
+{ "transactionIds": [101, 102, 103] }
+```
+
+`transactionIds` — непустой список id операций (позитивные целые). Для каждой
+операции строятся предложения по всем активным правилам: категория типа,
+несовпадающего с типом операции, пропускается; лучшим считается первое
+совпавшее правило (порядок `priority ASC, id ASC`).
+
+**Ответ `200`:**
+
+```json
+{
+  "status": "success",
+  "data": {
+    "suggestions": [
+      {
+        "transactionId": 101,
+        "categoryId": 12,
+        "projectId": null,
+        "confidence": 1.0,
+        "matchedRules": [
+          { "ruleId": 1, "matchedConditions": ["аренд"] }
+        ]
+      },
+      {
+        "transactionId": 102,
+        "categoryId": null,
+        "projectId": null,
+        "confidence": 0.0,
+        "matchedRules": []
+      }
+    ],
+    "summary": { "total": 2, "matched": 1, "unmatched": 1 }
+  }
+}
+```
+
+`confidence` — доля совпавших условий лучшего правила (`1.0` для legacy-правила);
+`matchedRules` — все правила-кандидаты с метками совпавших условий
+(`matchedConditions`), в порядке применения. `matchedRules` может быть непустым
+при `categoryId: null`, если совпавшее правило имеет категорию чужого типа
+(например, доход при просмотре расходной операции) — такие правила в подбор
+не идут.
+
+**Ошибки:** `422` — валидация (пустой список, `0`/отрицательный id, не-массив).
+
+### 21.9. POST `/categorization/apply` — применить автокатегоризацию
+
+Проставляет категории совпавшим правилам операциям из списка. Применяются только
+операции **без категории**; операции с категорией, закрытые/удалённые и
+несуществующие попадают в `skipped` (причина — в `errors`), не прерывая пакет.
+
+**Тело запроса:** как в dry-run — `{ "transactionIds": [101, 102] }`.
+
+**Ответ `200`:**
+
+```json
+{ "status": "success", "data": { "applied": 1, "skipped": 1, "errors": [] } }
+```
+
+`applied` — сколько операциям проставлена категория; `skipped` — сколько
+пропущено (уже категоризированы, нет правила, не найдены); `errors` —
+человекочитаемые причины по пропущенным. Операция идемпотентна: повторный
+запуск с теми же id даёт `applied: 0, skipped: N` (ничего не перезаписывается).
+
+**Ошибки:** `422` — валидация (как в dry-run).
+
+### 21.10. Как это работает при импорте выписки
+
+Для каждой импортированной операции (после создания транзакции) вызывается тот же
+подбор категорий, что и в dry-run: берутся активные правила в порядке
+`priority, id`, пропускаются правила с категорией не того типа, что и операция,
+и правила, не прошедшие фильтры (кошелёк/юрлицо/контрагент/диапазон суммы);
+первое совпавшее устанавливает категорию. Транзакции без правила остаются без
+категории (категория не выдумается). Повторный импорт идемпотентен — дубли
+отбрасываются до подбора категории.
 
 ---
 
@@ -4557,7 +4691,7 @@ admin и роли без ограничений — все.
 | `rbac/*` | ✓ | — | — |
 | `notification/*` («входящие», чтение, retry, удаление) | ✓ | ✓ | ✓ |
 | `notification-rule/*` (правила уведомлений) | ✓ | — | — |
-| `categorization-rule/*` (правила категоризации) | ✓ | — | ✓ |
+| `categorization-rule/*` (правила категоризации), `categorization/dry-run\|apply` (автокатегоризация) | ✓ | — | ✓ |
 | `job/*` (`GET /jobs`, `GET /jobs/{id}`) | ✓ | — | — |
 | `fixed-asset/*` (ОС, амортизация, списание) | ✓ | ✓ | ✓ |
 | `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`) | ✓ | ✓ | — |

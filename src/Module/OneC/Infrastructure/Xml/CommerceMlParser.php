@@ -209,7 +209,7 @@ final class CommerceMlParser
 
         $result = [];
         foreach ($children as $tag => $child) {
-            $result[] = ['tag' => $tag, 'node' => $child];
+            $result[] = ['tag' => (string) $tag, 'node' => $child];
         }
 
         return $result;
