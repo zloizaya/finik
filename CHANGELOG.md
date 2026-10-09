@@ -6,6 +6,18 @@
 ## [Unreleased]
 
 ### Добавлено
+- **JS-safe диапазон сумм задокументирован**: OpenAPI-схема `MoneyMinor`
+  (integer/int64, `-2^53+1..2^53-1`) в `IndexAction`, применена через `allOf`
+  к 33 денежным полям request-body (amount/limit/planAmount/creditLimit/
+  initialCost/residualValue/salary/budgetAmount/netAmount/grossAmount —
+  ручной обход, ставки `rate`/`vatRate` и счётчики не тронуты); 29 операций
+  со ссылкой на схему, Swagger 200. API.md — подраздел «Суммы и точность»;
+  AGENTS.md — абзац про JS-safe в «Ключевых правилах». `Money` VO получил
+  опциональную валюту (`?string $currency`) и фабрики `of()`/`zero()`;
+  `add`/`subtract` при разных известных валютах бросают
+  `MoneyCurrencyMismatchException` (422) — валюта подставляется из кошелька
+  (TransactionService) и планового платежа (ScheduledPaymentService).
+  Тесты: `MoneyTest` +6, `MoneyRangeCest`.
 - **Авторазнесение (Этап N5.1)** — расширение модуля Categorization:
   многоусловные правила `conditions[]` (ИЛИ, максимум 20; `description`/`purpose`/
   `counterpartyInn`, операторы contains/equals/startsWith/regex) с метками
@@ -146,6 +158,17 @@
   календарь (`openingBalance`) также переведены на SQL-агрегаты.
 
 ### Исправлено
+- **Денежные дефекты код-ревью (серия, коммиты `6ac4e8c`/`313e321`/`cb417f7`)**:
+  (1) `Money::fromRubles(float|int)` удалён — вся денежная арифметика на
+  целых копейках; `NotificationService::thresholdsPass` сравнивает пороги
+  целочисленно. (2) Округления унифицированы в `src/Shared/Domain/Money/
+  Rounding.php` (`halfUp`/`percentOf`/`assertPercent`) — 13 файлов переведены
+  на общие хелперы; три
+  не-денежных `round()` (retry-delay банка, float-курс ЦБ, confidence
+  авторазнесения) оставлены с комментариями. (3) CHECK-констрейнты БД:
+  миграция `20261010.100000_default_add_check_constraints` (15 проверок знака
+  и неотрицательности) — существующие данные проверены до применения (0
+  нарушений), негативные API-тесты `TransactionSignCest` (422 на ноль/минус).
 - Удаление владельца документа (transaction/invoice/contract/counterparty/
   vat-invoice) через `DELETE` больше не оставляет сирот: записи в `attachments`
   и файлы на диске удаляются каскадно. Tid0359. Реализовано через доменное

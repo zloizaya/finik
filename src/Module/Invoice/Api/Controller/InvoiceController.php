@@ -164,7 +164,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'kind', type: 'string', enum: ['receivable', 'payable']),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 0, description: 'Копейки'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0, description: 'Копейки'),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
@@ -285,7 +285,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'contractId', type: 'integer', nullable: true),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 0),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0),
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
@@ -451,7 +451,7 @@ final readonly class InvoiceController
             content: new OA\JsonContent(
                 required: ['amount', 'walletId', 'date'],
                 properties: [
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Копейки'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Копейки'),
                     new OA\Property(property: 'walletId', type: 'integer'),
                     new OA\Property(property: 'date', type: 'string', format: 'date'),
                     new OA\Property(property: 'transactionId', type: 'integer', nullable: true, description: 'Связать существующую транзакцию вместо создания новой'),

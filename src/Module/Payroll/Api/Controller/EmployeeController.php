@@ -110,7 +110,7 @@ final readonly class EmployeeController
                 new OA\Property(property: 'fullName', type: 'string', example: 'Иванов Иван Иванович'),
                 new OA\Property(property: 'position', type: 'string', example: 'Менеджер по продажам'),
                 new OA\Property(property: 'hireDate', type: 'string', format: 'date', example: '2025-01-15'),
-                new OA\Property(property: 'salary', type: 'integer', description: 'Оклад в копейках в месяц', example: 8000000),
+                new OA\Property(property: 'salary', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], description: 'Оклад в копейках в месяц', example: 8000000),
                 new OA\Property(property: 'currency', type: 'string', example: 'RUB'),
                 new OA\Property(property: 'paymentDay', type: 'integer', example: 10),
                 new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
@@ -192,7 +192,7 @@ final readonly class EmployeeController
             content: new OA\JsonContent(properties: [
                 new OA\Property(property: 'fullName', type: 'string'),
                 new OA\Property(property: 'position', type: 'string'),
-                new OA\Property(property: 'salary', type: 'integer', description: 'Оклад в копейках'),
+                new OA\Property(property: 'salary', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], description: 'Оклад в копейках'),
                 new OA\Property(property: 'currency', type: 'string'),
                 new OA\Property(property: 'paymentDay', type: 'integer'),
                 new OA\Property(property: 'hireDate', type: 'string', format: 'date'),

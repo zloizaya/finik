@@ -153,7 +153,7 @@ final readonly class ScheduledPaymentController
                 required: ['dueDate', 'amount', 'direction'],
                 properties: [
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date', example: '2026-10-15', description: 'Срок платежа (Y-m-d)'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Плановая сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Плановая сумма в копейках'),
                     new OA\Property(property: 'direction', type: 'string', enum: ['in', 'out'], description: 'in — поступление, out — списание'),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', description: 'Валюта (3 буквы)'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
@@ -242,7 +242,7 @@ final readonly class ScheduledPaymentController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date', example: '2026-10-20'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1),
                     new OA\Property(property: 'direction', type: 'string', enum: ['in', 'out']),
                     new OA\Property(property: 'currency', type: 'string'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
@@ -342,7 +342,7 @@ final readonly class ScheduledPaymentController
                 required: ['transactionId', 'amount'],
                 properties: [
                     new OA\Property(property: 'transactionId', type: 'integer', minimum: 1, description: 'ID существующей транзакции (income для in, expense для out)'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Оплачиваемая сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Оплачиваемая сумма в копейках'),
                 ],
                 type: 'object',
             ),

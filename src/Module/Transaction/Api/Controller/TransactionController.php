@@ -253,7 +253,7 @@ $forbidden = $this->ensureWalletAllowed(
                 properties: [
                     new OA\Property(property: 'type', type: 'string', enum: ['income', 'expense'], description: 'Тип операции'),
                     new OA\Property(property: 'walletId', type: 'integer', description: 'ID кошелька'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Сумма в копейках'),
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19', description: 'Дата (Y-m-d)'),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true, description: 'ID категории'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
@@ -383,7 +383,7 @@ $forbidden = $this->ensureWalletAllowed(
                 properties: [
                     new OA\Property(property: 'fromWalletId', type: 'integer', description: 'ID кошелька-источника'),
                     new OA\Property(property: 'toWalletId', type: 'integer', description: 'ID кошелька-получателя'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Сумма в копейках'),
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
                 ],
@@ -471,7 +471,7 @@ $forbidden = $this->ensureWalletAllowed(
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Сумма в копейках'),
                     new OA\Property(property: 'date', type: 'string', format: 'date', example: '2026-09-19'),
                     new OA\Property(property: 'description', type: 'string', maxLength: 500, nullable: true),
                     new OA\Property(property: 'vatRate', type: 'integer', minimum: 0, maximum: 100, nullable: true),

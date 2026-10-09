@@ -138,7 +138,7 @@ final readonly class BudgetController
             content: new OA\JsonContent(
                 required: ['limit', 'periodStart', 'periodEnd'],
                 properties: [
-                    new OA\Property(property: 'limit', type: 'integer', minimum: 1, description: 'Лимит в копейках'),
+                    new OA\Property(property: 'limit', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Лимит в копейках'),
                     new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01', description: 'Начало периода (Y-m-d)'),
                     new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30', description: 'Конец периода (Y-m-d)'),
                     new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100, default: 80, description: 'Порог оповещения (%)'),
@@ -216,7 +216,7 @@ final readonly class BudgetController
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'limit', type: 'integer', minimum: 1, description: 'Лимит в копейках'),
+                    new OA\Property(property: 'limit', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Лимит в копейках'),
                     new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01'),
                     new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30'),
                     new OA\Property(property: 'thresholdPercent', type: 'integer', minimum: 0, maximum: 100),
@@ -413,7 +413,7 @@ final readonly class BudgetController
             content: new OA\JsonContent(
                 required: ['planAmount'],
                 properties: [
-                    new OA\Property(property: 'planAmount', type: 'integer', minimum: 1, nullable: true, description: 'Месячный план в копейках; null — очистить'),
+                    new OA\Property(property: 'planAmount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, nullable: true, description: 'Месячный план в копейках; null — очистить'),
                 ],
                 type: 'object',
             ),

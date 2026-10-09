@@ -146,7 +146,7 @@ final readonly class RecurringController
                     new OA\Property(property: 'endDate', type: 'string', format: 'date', nullable: true),
                     new OA\Property(property: 'template', description: 'Шаблон транзакции', type: 'object', required: ['type', 'amount', 'walletId'], properties: [
                         new OA\Property(property: 'type', type: 'string', enum: ['income', 'expense']),
-                        new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                        new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Сумма в копейках'),
                         new OA\Property(property: 'walletId', type: 'integer', minimum: 1),
                         new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                         new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
@@ -230,7 +230,7 @@ final readonly class RecurringController
                     new OA\Property(property: 'endDate', type: 'string', format: 'date', nullable: true, description: 'null — снять ограничение'),
                     new OA\Property(property: 'template', description: 'Шаблон транзакции', type: 'object', properties: [
                         new OA\Property(property: 'type', type: 'string', enum: ['income', 'expense']),
-                        new OA\Property(property: 'amount', type: 'integer', minimum: 1),
+                        new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1),
                         new OA\Property(property: 'walletId', type: 'integer', minimum: 1),
                         new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                         new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),

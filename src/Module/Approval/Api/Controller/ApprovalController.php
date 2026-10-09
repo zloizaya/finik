@@ -75,7 +75,7 @@ final readonly class ApprovalController
                 properties: [
                     new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
                     new OA\Property(property: 'entityId', type: 'integer', example: 42),
-                    new OA\Property(property: 'amount', type: 'integer', example: 120000),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], example: 120000),
                     new OA\Property(property: 'requestedBy', type: 'integer', description: 'ID инициатора'),
                 ],
                 required: ['entityType', 'entityId', 'amount'],
