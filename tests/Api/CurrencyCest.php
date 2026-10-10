@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
+use App\Tests\Support\Helper\DemoRateBaseline;
 use App\Tests\Support\Helper\CbrRatesStub;
 use Codeception\Util\HttpCode;
 
@@ -46,6 +47,9 @@ final readonly class CurrencyCest
     {
         (new CbrRatesStub())->clear();
         $this->clearRates();
+        // Возвращаем демобазу курсов: валютная транзакция сидов без курса
+        // ломает чужие отчёты (LegalEntity-консолидация и т.п.).
+        DemoRateBaseline::restore($I);
     }
 
     public function createManualRate(ApiTester $I): void

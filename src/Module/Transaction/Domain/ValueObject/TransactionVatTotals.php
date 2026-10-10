@@ -24,7 +24,8 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Domain\ValueObject;
 
 /**
- * Агрегат НДС по операциям со ставкой, сгруппированный по типу/валюте/дню.
+ * Агрегат НДС по операциям со ставкой, сгруппированный по
+ * типу/валюте/дню/ставке/контрагенту (разрезы нужны книге в кассовом методе).
  */
 final readonly class TransactionVatTotals
 {
@@ -37,6 +38,10 @@ final readonly class TransactionVatTotals
         public int $net,
         public int $vat,
         public int $gross,
+        /** Ставка НДС операции (0..100); в SQL фильтруется IS NOT NULL. */
+        public int $vatRate,
+        /** Контрагент операции (null — операция без контрагента). */
+        public ?int $counterpartyId,
     ) {
     }
 }

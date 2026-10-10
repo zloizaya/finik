@@ -10,7 +10,7 @@
 ### Бэкенд
 - [x] Модуль `src/Module/Project/`: сущности `Project` (name unique, code nullable unique, status `active|paused|completed|archived` строковым полем + enum, startsAt/endsAt, budgetAmount nullable копейки, currency, customerId FK→counterparties SET NULL, responsibleUserId FK→users SET NULL, description, `deleted_at` soft delete, created_at/updated_at) и `ProjectMember` (project_id FK CASCADE, user_id FK CASCADE, role `manager|member|viewer`, unique(project_id, user_id)).
 - [x] Enum `ProjectStatus`, `ProjectMemberRole` (string-backed, `::from()`).
-- [ ] Миграция `create_projects` + `create_project_members` (FK/unique — руками, генератор их не переносит); nullable FK `project_id` в `transactions`, `budgets`, `contracts`, `invoices`, `scheduled_payments`, `fixed_assets`, `stock_movements` (отдельная миграция-расширение, `SET NULL`).
+- [x] Миграция `create_projects` + `create_project_members` (FK/unique — руками, генератор их не переносит); nullable FK `project_id` в `transactions`, `budgets`, `contracts`, `invoices`, `scheduled_payments`, `fixed_assets`, `stock_movements` (отдельная миграция-расширение, `SET NULL`).
 - [x] Репозитории `ProjectRepositoryInterface` / `ProjectMemberRepositoryInterface` → Cycle-реализации (`findById/findWithDeleted/findByName/findByCode/findAll/findByIds/findPage/save/delete`; `findByProject/findByProjectAndUser/findProjectIdsByUser/save/delete`).
 - [x] `ProjectServiceInterface` → `ProjectService`: CRUD + `restore` + `planVsFact(projectId, from, to)` + `members`/`addMember`/`removeMember` (автор — автоучастник role `manager`; доступ — через `ProjectAccessServiceInterface::memberProjectIds`, RBAC-спецкейс).
 - [x] VO `ProjectPlanVsFact`: план (budgetAmount, разнесённый по периодам, либо из привязанных Budget) vs факт (SQL-агрегат транзакций с project_id) по категориям, `margin`, `marginPercent`, блок операций вне плана.
@@ -18,7 +18,7 @@
 - [x] Исключения `#[UserException] + extends \RuntimeException` (404/409/422), явный catch в контроллере для статусов.
 - [x] RBAC: префикс `project` у admin + manager; accountant — точечно `project/index|view|plan-vs-fact`; `admin:sync` → 58 items.
 - [x] Объектные ограничения: `allowedProjectIds` из роли (∪ `memberProjectIds` через `ProjectAccessServiceInterface`) — AccessControlMiddleware + `OBJECT_ROUTES`, доступ/403, фильтрация списков транзакций/бюджетов.
-- [ ] **Сквозной фильтр `?projectId=`**: в отчёты + `payment-calendar` (сделано N1-фильтрацией списков транзакций/бюджетов; сквозной — этап N2/N5).
+- [x] **Сквозной фильтр `?projectId=`**: во всех 6 основных отчётах и `payment-calendar` — query-параметр + валидация в контроллерах (`/reports/vat` и `/reports/payroll` — без projectId).
 
 ### Сквозной `projectId` в API-модулях (подготовка к фильтрам)
 - [x] `projectId` добавлен в сущности 5 модулей (Transaction, Budget, Contract, Invoice, ScheduledPayment) + FixedAsset, StockMovement (только сущности): `bigInteger` nullable, `getProjectId()`, `changeProject()`.
@@ -35,7 +35,7 @@
 - [x] Карточка проекта с вкладками «План-факт», «Операции», «Бюджеты», «Команда» (+ «Заявки» — появится в N2).
 - [x] Модалка `project-form-modal` (RHF+zod, `applyServerErrors`, `form.reset`); участник добавляется формой в «Команде» через `POST /projects/{id}/members` (отдельной `project-member-form-modal` нет).
 - [x] Селектор проекта в формах: транзакция, бюджет, договор, счёт, плановый платёж; колонка «Проект» в таблицах и карточках.
-- [ ] Фильтр `projectId` на страницах отчётов (бэкенд — N2/N5, фронт-фильтры вместе с ними).
+- [x] Фильтр `projectId` на страницах отчётов (бэкенд — N2/N5, фронт-фильтры вместе с ними).
 
 ### Тесты и качество
 - [x] `tests/Api/ProjectCest.php`: CRUD, plan-vs-fact, рентабельность, операции вне плана, доступ только к своим проектам, 403/404/409.
@@ -154,39 +154,43 @@
 - [x] Консоль `anomaly:scan` → Notification (правило `anomaly.detected`).
 
 ### N5.4 Ретро-разбор НДС
-- [ ] `VatRetroService` + правила приоритета из `SettingKey: vat.retro_rules` (jsonb): контрагент → категория → регексп описания → кратность суммы.
-- [ ] `POST /vat/retro-analyze` (обязательный dry-run) → suggestions с `matchedRule`/`reason`/`confidence`; `POST /vat/retro-apply` (`{transactionIds}` — только выбранные).
-- [ ] Консоль `vat:retro-analyze [--from=] [--to=]`.
+- [x] `VatRetroService` + правила приоритета из `SettingKey: vat.retro_rules` (jsonb): контрагент → категория → регексп описания → кратность суммы.
+- [x] `POST /vat/retro-analyze` (обязательный dry-run) → suggestions с `matchedRule`/`reason`/`confidence`; `POST /vat/retro-apply` (`{transactionIds}` — только выбранные).
+- [x] Консоль `vat:retro-analyze [--from=] [--to=]`.
 
 ### N5.5 Ассистент-навигатор
 - [x] `AssistantServiceInterface` + `AssistantIntentParser` (регекспы/ключевые слова: период, категория, сумма) + обработка интентов в `AssistantService` (траты за период, кто должен, прогноз, топ-5 контрагентов, аномалии, остатки).
 - [x] `POST /assistant/ask` → `{intent, answer, data, sourceEndpoint}`; нераспознанный → 422 со списком интентов.
 
 ### Общее N5
-- [ ] RBAC для новых маршрутов + `admin:sync`; Swagger (все операции с `responses`).
-- [ ] Фронт: дашборд-виджеты/секции (прогноз разрывов, аномалии, ассистент-чат с кнопками-интентами), dry-run интерфейсы категоризации и ретро-НДС (список предложений с чекбоксами → apply).
-- [ ] Тесты: Unit — `AutoCategorizationServiceTest`, `CashFlowForecastCalculatorTest`, `AnomalyDetectorTest`, `VatRetroAnalyzerTest`, `AssistantIntentParserTest`; API — `CategorizationDryRunCest`, `ForecastCest`, `AnomalyCest`, `VatRetroCest`, `AssistantCest`.
-- [ ] Документация: API.md (разделы), README, CHANGELOG, Postman.
+- [x] RBAC для новых маршрутов + `admin:sync`; Swagger (все операции с `responses`: 187 путей / 0 без responses).
+- [x] Фронт: дашборд-виджеты/секции (прогноз разрывов, аномалии, ассистент-чат с кнопками-интентами), dry-run интерфейсы категоризации и ретро-НДС (список предложений с чекбоксами → apply).
+- [x] Тесты: Unit — `AutoCategorizationServiceTest`, `CashFlowForecastCalculatorTest`, `AnomalyDetectorTest`, `VatRetroAnalyzerTest`, `AssistantIntentParserTest`; API — `CategorizationDryRunCest`, `ForecastCest`, `AnomalyCest`, `VatRetroCest`, `AssistantCest` (все существуют; итоговый прогон — в «Финальной сверке»).
+- [x] Документация: API.md §34–§37, README, CHANGELOG (N5.1–N5.5), Postman (VAT: retro-analyze/apply).
 
 ---
 
 ## Этап N6 — Метод начисления в P&L
 
-- [ ] `ReportServiceInterface::incomeStatement(from, to, baseCurrency, method='cash'|'accrual', projectId, legalEntityId)` — расширить сигнатуру (и остальные отчёты — фильтры N1/N4).
-- [ ] Accrual: выручка/расход по `Invoice.issuedAt`; авансы/частичные оплаты через `InvoicePayment`; операции без счёта — accrual = cash; использовать связи invoice_payments (этап A).
-- [ ] Расширить `VatReport` методом (книга продаж/покупок).
-- [ ] `?method=accrual` во всех 6 отчётах + `report/vat` (валидация: cash|accrual, иначе 422).
-- [ ] **Документировать допущения методологии явно в API.md** (отдельный подраздел).
-- [ ] Unit: `AccrualIncomeStatementTest` (сверка cash vs accrual на фикстурах со счетами и предоплатами).
-- [ ] Фронт: переключатель метода на страницах отчётов (Tabs/Select), сохранение выбора.
-- [ ] Финальный прогон: Psalm/PHPStan, typecheck/lint, полный `make test -- Api`, обновление Swagger-проверки (операции без responses = 0).
+- [x] `ReportServiceInterface::incomeStatement(from, to, baseCurrency, method='cash'|'accrual', projectId, legalEntityId)` — расширить сигнатуру (и остальные отчёты — фильтры N1/N4).
+- [x] Accrual: выручка/расход по `Invoice.issuedAt`; авансы/частичные оплаты через `InvoicePayment`; операции без счёта — accrual = cash; использовать связи invoice_payments (этап A).
+- [x] Расширить `VatReport` методом (книга продаж/покупок).
+- [x] `?method=accrual` во всех 6 отчётах + `report/vat` (валидация: cash|accrual, иначе 422).
+- [x] **Документировать допущения методологии явно в API.md** (отдельный подраздел).
+- [x] Unit: `AccrualIncomeStatementTest` (сверка cash vs accrual на фикстурах со счетами и предоплатами).
+- [x] Фронт: переключатель метода на страницах отчётов (Tabs/Select), сохранение выбора.
+- [x] Финальный прогон: Psalm/PHPStan, typecheck/lint, полный `make test -- Api` — **OK (783 tests, 5268 assertions)**; Swagger: 187 путей / 281 операция / без responses: 0.
 
 ---
 
 ## Финальная сверка (после всех этапов)
 
-- [ ] Полный прогон: Unit + API (`OK (N tests, M assertions)`), Psalm, PHPStan, фронт typecheck/lint/build.
-- [ ] Swagger: `путей: N | операций: M | без responses: 0`.
-- [ ] `migrate:generate` → «No database changes has been detected».
-- [ ] API.md/README/CHANGELOG/Postman доведены до согласованности; таблица ролей обновлена.
-- [ ] Доклад по этапам с фактическими цифрами прогонов.
+- [x] Полный прогон: **Api `OK (783 tests, 5268 assertions)`** (detached-контейнер после `tests/prepare-db.sh`), **Unit `OK (290 tests, 1129 assertions)`**, Psalm «No errors found!», PHPStan `[OK] No errors`, фронт: typecheck 0 ошибок, lint 0 errors / 33 warnings (известный паттерн RHF `watch()`), build OK.
+- [x] Swagger: `путей: 187 | операций: 281 | без responses: 0` (проверено по спецификации `/swagger/json-url`, не грепом).
+- [x] `migrate:generate` — diff обнаружен, но это **известный шум генератора** (804 строки: `CURRENT_TIMESTAMP` в `created_at`, drift размеров varchar, комментарии — тот же паттерн, что зафиксирован для contracts/invoices/budget_plans); ручные миграции авторитетны, сгенерированный файл удалён. Схема согласована: полный прогон миграций + все тесты зелёные.
+- [x] API.md (§34–§37 + «Методы учёта»), README, CHANGELOG (N5.1–N5.6 + фикс сидов курсов), Postman (VAT retro-analyze/apply, отчётный `method`, 284+ запроса) — согласованы; таблица ролей в API.md обновлена.
+- [x] Доклад по этапам с фактическими цифрами прогонов — выдан (2026-10-10/11).
+
+### Итоговый фикс тестовой изоляции (предфинальный, 2026-10-10)
+
+Полный прогон до починки падал на 4 сценариях (shuffle-зависимость): `AssistantCest` (фикстура «Аренда-<suffix>» совпадала подстрочным правилом авторазнесения с сидовой «Аренда») и три падения из-за глобальной чистки курсов (`yii currency:rates:clear` в `CurrencyCest`/`MultiCurrencyCest` уничтожал демобазу: у валютной транзакции сидов не оставалось курса → `warnings` в балансовом/консолидированном отчётах). Лечение: (1) `db:seed` создаёт исторический курс USD на дату валютного поступления сидов (`seedCurrencyRatesForHistory`); (2) тесты восстанавливают демобазу после чистки (`tests/Support/Helper/DemoRateBaseline.php`); (3) сценарий «предупреждений о курсе» переведён на период 2020-01 (раньше демобазы); (4) `ForecastCest` ставит тестовый курс на сегодня (upsert поверх сидового); (5) фикстура `AssistantCest` переименована в `OfficeCost-<suffix>`. Подмножество `AssistantCest|MultiCurrencyCest|LegalEntityCest|TaxLegalEntityCest|ForecastCest|CurrencyCest|ReportCest` — 84 tests, 821 assertions OK; полный сьют — зелёный (см. выше). Подробности — в AGENTS.md, раздел «ГРАБЛЯ (курсы в API-тестах)».

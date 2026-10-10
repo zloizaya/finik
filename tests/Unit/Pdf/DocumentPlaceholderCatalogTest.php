@@ -430,4 +430,13 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
     {
         return [];
     }
+
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
 }

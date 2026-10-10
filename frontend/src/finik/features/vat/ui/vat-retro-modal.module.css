@@ -1,0 +1,14 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tableWrapper {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.suggested {
+  font-weight: 600;
+}

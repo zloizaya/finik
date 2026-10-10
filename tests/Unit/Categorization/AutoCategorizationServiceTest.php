@@ -674,6 +674,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        bool $unlinkedOnly = false,
     ): array {
         return [];
     }

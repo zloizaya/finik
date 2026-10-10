@@ -285,7 +285,9 @@ final class ForecastCest
         // Кошелёк в USD, платёж 100,00 USD; курс USD→RUB 90,00 (в минорных
         // единицах — 9000) на дату события → разрыв -9000,00 RUB = -900000 коп.
         $walletId = $this->createWallet($I, 'USD');
-        $this->createRate($I, 'USD', 'RUB', 9000, $this->yesterday());
+        // Дата курса — сегодня: upsert перекрывает демокурс сидов (та же
+        // пара+дата), иначе выборка «latest ≤ завтра» возьмёт сидовые 95,00.
+        $this->createRate($I, 'USD', 'RUB', 9000, $this->today());
         $this->createScheduledPayment($I, $walletId, $this->tomorrow(), 10000, 'USD');
 
         $I->sendGET('/reports/cash-flow-forecast', ['walletId' => $walletId]);
@@ -313,7 +315,9 @@ final class ForecastCest
         // запроса — USD. resolve('RUB','USD') найдёт пару инверсией:
         // 1000,00 RUB / 90 = 11,11 USD = 1111 коп.
         $walletId = $this->createWallet($I);
-        $this->createRate($I, 'USD', 'RUB', 9000, $this->yesterday());
+        // Дата курса — сегодня: upsert перекрывает демокурс сидов (та же
+        // пара+дата), иначе выборка «latest ≤ завтра» возьмёт сидовые 95,00.
+        $this->createRate($I, 'USD', 'RUB', 9000, $this->today());
         $this->createScheduledPayment($I, $walletId, $this->tomorrow(), 100000);
 
         $I->sendGET('/reports/cash-flow-forecast', [

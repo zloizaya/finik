@@ -6,6 +6,35 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`
+  (`cash`|`accrual`, иначе 422) в семи отчётах: `income-statement`,
+  `cash-flow`, `balance-sheet`, `receivables`, `payables`, `aging`, `vat`;
+  все семь возвращают эхо `data.method` (для `/reports/vat` по умолчанию
+  `accrual`, для остальных — `cash`). Кассовый метод — операции по датам, как
+  раньше; метод начисления: P&L суммирует операции **без привязки к счетам** с
+  выставленными счетами периода (`invoices.issued_at`, статусы кроме
+  `draft`/`cancelled`; `receivable` → доход, `payable` → расход, строка «Без
+  категории»), балансовый отчёт добавляет дебиторку в активы
+  (`receivables`, в `assetsByCurrency` — в валюте счёта) и кредиторку в
+  обязательства (`payables`; `liabilities = payables`,
+  `equity = assets − liabilities`; `exchangeDifference` считается по
+  кошелькам и ОС без ДЗ). Cash Flow и AR/AP-отчёты `method` принимают, но на
+  расчёт не влияют (задокументировано). Книга НДС: `accrual` — по
+  `vat_invoices.issued_at` (статусы `issued`/`paid`), `cash` — по операциям с
+  НДС по датам операций (без контрагента → группа `counterpartyId = 0`),
+  `byTransactions` присутствует в обоих режимах. SQL-агрегаты: расширены
+  `aggregatePeriodTotals` (флаг `unlinkedOnly` → `NOT EXISTS invoice_payments`),
+  `aggregatePeriodVat` (GROUP BY + `vat_rate`/`counterparty_id`), новый
+  `InvoiceRepositoryInterface::aggregateIssuedByPeriod`. Новый unit-тест
+  `AccrualIncomeStatementTest` (4) и API `ReportCest` +4 (метод начисления
+  P&L, баланс с ДЗ/КЗ против AR/AP-отчётов, валидация `method`, книга НДС).
+  Документация: API.md «Методы учёта» + `method` во всех семи эндпоинтах;
+  Postman — выключенный параметр `method` в 7 отчётных запросах. Фронтенд:
+  переключатель «Метод учёта» на странице отчётов (селект рядом с проектом,
+  `data-qa="report-method-select"`, zustand `persist` localStorage
+  `finik.report.method`) — выбор применяется к P&L/ДДС/балансу/ДЗ/КЗ и
+  входит в query-key; в балансе при `accrual` показываются строки «в т. ч.
+  дебиторка/кредиторка».
 - **Ассистент-навигатор (Этап N5.5)** — `POST /assistant/ask` `{question}`
   (3..1000 символов): разговорный вход к отчётам **без LLM** —
   `AssistantIntentParser` (регекспы/ключевые слова) распознаёт шесть
@@ -22,6 +51,25 @@
   admin/accountant/manager, `admin:sync`. Тесты: `AssistantIntentParserTest`
   (unit, 14) + `AssistantCest` (Api, 13: все интенты, 422/401, права
   manager/accountant).
+- **Ретро-разбор НДС (Этап N5.4)** — `POST /vat/retro-analyze` (обязательный
+  dry-run) и `POST /vat/retro-apply` (`{transactionIds}`, до 500 id):
+  пакетное предложение ставки НДС для проведённых операций по
+  детерминированным правилам настройки `vat.retro_rules` (JSON,
+  `SettingKey::VatRetroRules`) — приоритет источников
+  `counterparty → category → description → amount` (порядок настраивается),
+  явные правила по контрагенту (id/ИНН) и категории, regex-правила описания
+  плюс встроенные «НДС N%»/«без НДС», кратность суммы `100 + ставка`;
+  переводы не участвуют. Ответ dry-run — `{suggestions[], summary{total,
+  suggested, unchanged, noRule, truncated}}`, каждое предложение содержит
+  `currentRate`/`suggestedRate`/`suggestedIncluded`, детерминированный
+  `confidence` (0.95/0.85/0.9/0.5 по источнику) и объяснение `reason` на
+  русском; лимит 1000 строк (обрезка — `truncated`), период по умолчанию
+  последний год (max 1825 дней, иначе 422). `apply` пересчитывает правила на
+  сервере (клиент шлёт только id), ошибки отдельных операций не прерывают
+  батч (`applied`/`skipped`/`errors`). Консоль `vat:retro-analyze
+  [--from=][--to=]` — dry-run для cron. RBAC: `vat/retro-analyze|apply` —
+  admin и accountant (явные роуты), manager — 403. Тесты: unit
+  `VatRetroAnalyzerTest` + API `VatRetroCest`.
 - **Детектор аномалий расходов (Этап N5.3)** — `GET /reports/anomalies`
   (`from`/`to`/`k`/`categoryId`/`counterpartyId`/`legalEntityId`): для каждой
   категории и контрагента — среднее/σ расходов за 90 дней до окна (baseline,
@@ -227,6 +275,23 @@
   календарь (`openingBalance`) также переведены на SQL-агрегаты.
 
 ### Исправлено
+- **Сиды: демо-курсы для валютной транзакции + изоляция валютных тестов**:
+  `db:seed` теперь создаёт курс USD→RUB на дату валютного поступления сидов
+  (10-е число месяца за 5 месяцев назад, `SeedCommand::seedCurrencyRatesForHistory`) —
+  без него свежая БД (и `tests/prepare-db.sh`) оставляла транзакцию без курса,
+  и отчёты давали `warnings: currency_rate_unavailable` там, где курс
+  подразумевался. Тестовая изоляция: `CurrencyCest`/`MultiCurrencyCest` чистят
+  таблицу курсов целиком (`currency:rates:clear`), что вперемешку с порядком
+  тестов (`shuffle: true`) ломало чужие сценарии — после чистки база
+  восстанавливается хелпером `tests/Support/Helper/DemoRateBaseline.php`
+  (тот же набор, что у сидов; логин админа внутри — тесты аутентификации
+  оставляют чужой токен). Сценарий «предупреждений о курсе» переведён на
+  период 2020-01 (раньше любой демобазы), `ForecastCest` ставит тестовый курс
+  на сегодня (upsert перекрывает сид), фикстура `AssistantCest` переименована
+  (`OfficeCost-<suffix>` — прежнее «Аренда-<suffix>» совпадало подстрочным
+  правилом авторазнесения с сидовой категорией «Аренда»). Фильтр
+  `AssistantCest|MultiCurrencyCest|LegalEntityCest|TaxLegalEntityCest|
+  ForecastCest|CurrencyCest|ReportCest` — 84 tests, 821 assertions OK.
 - **Денежные дефекты код-ревью (серия, коммиты `6ac4e8c`/`313e321`/`cb417f7`)**:
   (1) `Money::fromRubles(float|int)` удалён — вся денежная арифметика на
   целых копейках; `NotificationService::thresholdsPass` сравнивает пороги

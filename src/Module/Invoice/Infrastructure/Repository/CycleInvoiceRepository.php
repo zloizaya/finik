@@ -25,6 +25,7 @@ namespace App\Module\Invoice\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate;
+use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use Cycle\Database\DatabaseInterface;
@@ -325,6 +326,68 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
                 (int) $row['d31_60'],
                 (int) $row['d61_90'],
                 (int) $row['d90plus'],
+            );
+        }
+
+        return $result;
+    }
+
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT i.kind AS kind,
+                   i.currency AS currency,
+                   DATE(i.issued_at) AS date,
+                   COUNT(*)::int AS count,
+                   SUM(i.amount)::bigint AS total
+            FROM invoices i
+            WHERE i.deleted_at IS NULL
+              AND i.status NOT IN ('draft', 'cancelled')
+              AND i.issued_at >= :from
+              AND i.issued_at <= :to
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+
+        if ($projectId !== null) {
+            $sql .= ' AND i.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach (array_values($legalEntityFilter) as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY i.kind, i.currency, DATE(i.issued_at)
+                  ORDER BY i.kind, i.currency, DATE(i.issued_at)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new InvoicePeriodTotals(
+                (string) $row['kind'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['count'],
+                (int) $row['total'],
             );
         }
 

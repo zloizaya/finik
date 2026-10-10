@@ -19,7 +19,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Card, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Card, Label, Select, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
@@ -53,6 +53,7 @@ import type {
   CashFlow,
   CategorySplit,
   IncomeStatement,
+  ReportMethod,
 } from '../../entities/report';
 import {
   useArApQuery,
@@ -60,10 +61,19 @@ import {
   useCashFlowQuery,
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
+import { useReportMethodStore } from '../../features/reports/model/report-method-store';
 import { navigateToArAp } from '../../app/router';
+import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
+import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import styles from './reports-page.module.css';
 
 type ReportTab = 'pnl' | 'cash' | 'balance' | 'receivables' | 'payables';
+
+/** Опции переключателя метода учёта (этап N6). */
+const METHOD_OPTIONS: { value: ReportMethod; content: string }[] = [
+  { value: 'cash', content: 'Кассовый' },
+  { value: 'accrual', content: 'Начисления' },
+];
 
 interface PeriodRange {
   from: string;
@@ -167,8 +177,8 @@ function SplitTableCard({
 }
 
 /** GET /reports/income-statement — totals plus income/expense tables by category. */
-function PnlSection({ from, to }: PeriodRange) {
-  const query = useIncomeStatementQuery(from, to);
+function PnlSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const query = useIncomeStatementQuery(from, to, true, projectId);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -216,8 +226,8 @@ function PnlSection({ from, to }: PeriodRange) {
 }
 
 /** GET /reports/cash-flow — operating/investing/financing activity totals. */
-function CashFlowSection({ from, to }: PeriodRange) {
-  const query = useCashFlowQuery(from, to);
+function CashFlowSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const query = useCashFlowQuery(from, to, true, projectId);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -267,8 +277,9 @@ function CashFlowSection({ from, to }: PeriodRange) {
 }
 
 /** GET /reports/balance-sheet — assets/liabilities/equity and per-wallet balances. */
-function BalanceSection({ asOf }: { asOf: string }) {
-  const query = useBalanceSheetQuery(asOf);
+function BalanceSection({ asOf, projectId }: { asOf: string; projectId: number | null }) {
+  const query = useBalanceSheetQuery(asOf, true, projectId);
+  const method = useReportMethodStore((s) => s.method);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -309,7 +320,13 @@ function BalanceSection({ asOf }: { asOf: string }) {
         <CardCaption>На дату {formatDateRu(data.asOf)}</CardCaption>
         <div className={styles.statList}>
           <StatRow label="Активы" value={formatKopecks(data.assets)} />
+          {method === 'accrual' ? (
+            <StatRow label="в т. ч. дебиторка" value={formatKopecks(data.receivables)} />
+          ) : null}
           <StatRow label="Обязательства" value={formatKopecks(data.liabilities)} />
+          {method === 'accrual' ? (
+            <StatRow label="в т. ч. кредиторка" value={formatKopecks(data.payables)} />
+          ) : null}
           <StatRow label="Капитал" value={formatKopecks(data.equity)} />
         </div>
       </Card>
@@ -333,9 +350,9 @@ function BalanceSection({ asOf }: { asOf: string }) {
 }
 
 /** GET /reports/receivables и /reports/payables — задолженность по контрагентам с бакетами просрочки. */
-function ArApSection({ kind }: { kind: ArApKind }) {
+function ArApSection({ kind, projectId }: { kind: ArApKind; projectId: number | null }) {
   const [asOf, setAsOf] = useState<string>(() => today());
-  const query = useArApQuery(kind, asOf);
+  const query = useArApQuery(kind, asOf, true, projectId);
 
   const asOfValue = useMemo(() => fromApiDate(asOf), [asOf]);
 
@@ -451,6 +468,22 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   // P&L and cash flow share one period; the default is the current calendar month.
   const [range, setRange] = useState<PeriodRange>(() => currentMonthRange());
   const [asOf, setAsOf] = useState<string>(() => today());
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [vatRetroOpen, setVatRetroOpen] = useState(false);
+  const method = useReportMethodStore((s) => s.method);
+  const setMethod = useReportMethodStore((s) => s.setMethod);
+
+  const projectsQuery = useAllProjectsQuery();
+  const projectOptions = useMemo(
+    () => [
+      { value: '', content: 'Все проекты' },
+      ...(projectsQuery.data ?? []).map((project) => ({
+        value: String(project.id),
+        content: project.name,
+      })),
+    ],
+    [projectsQuery.data],
+  );
 
   const rangeValid = isRangeValid(range.from, range.to);
 
@@ -502,6 +535,33 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     </FilterBar>
   );
 
+  const projectFilter = (
+    <FilterBar>
+      <div className={styles.filterField} data-qa="report-project-select">
+        <span className={styles.filterLabel}>Проект</span>
+        <Select
+          value={[projectId === null ? '' : String(projectId)]}
+          options={projectOptions}
+          onUpdate={(value) => {
+            const raw = value[0] ?? '';
+            setProjectId(raw === '' ? null : Number(raw));
+          }}
+        />
+      </div>
+      <div className={styles.filterField} data-qa="report-method-select">
+        <span className={styles.filterLabel}>Метод учёта</span>
+        <Select
+          value={[method]}
+          options={METHOD_OPTIONS}
+          onUpdate={(value) => {
+            const raw = value[0];
+            if (raw === 'cash' || raw === 'accrual') setMethod(raw);
+          }}
+        />
+      </div>
+    </FilterBar>
+  );
+
   const asOfFilter = (
     <FilterBar>
       <div className={styles.filterField}>
@@ -518,6 +578,11 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
       <PageHeader
         title="Отчёты"
         subtitle="Прибыли и убытки, движение денег и баланс — управленческая отчётность"
+        actions={
+          <Button view="outlined" onClick={() => setVatRetroOpen(true)} qa="report-vat-retro-open">
+            Ретро-НДС
+          </Button>
+        }
       />
 
       <Tabs
@@ -529,38 +594,42 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
         qa="reports-tabs"
       />
 
+      {projectFilter}
+
       {activeTab === 'pnl' ? (
         <div className={styles.tabContent}>
           {periodFilter}
-          <PnlSection from={range.from} to={range.to} />
+          <PnlSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'cash' ? (
         <div className={styles.tabContent}>
           {periodFilter}
-          <CashFlowSection from={range.from} to={range.to} />
+          <CashFlowSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'balance' ? (
         <div className={styles.tabContent}>
           {asOfFilter}
-          <BalanceSection asOf={asOf} />
+          <BalanceSection asOf={asOf} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'receivables' ? (
         <div className={styles.tabContent}>
-          <ArApSection kind="receivable" />
+          <ArApSection kind="receivable" projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'payables' ? (
         <div className={styles.tabContent}>
-          <ArApSection kind="payable" />
+          <ArApSection kind="payable" projectId={projectId} />
         </div>
       ) : null}
+
+      <VatRetroModal open={vatRetroOpen} onClose={() => setVatRetroOpen(false)} />
     </div>
   );
 }

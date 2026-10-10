@@ -198,6 +198,29 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     // resource is admin-only by default: 403 for the other roles
     probe: () => apiRequest('/legal-entities?perPage=1', probeOptions),
   },
+  forecast: {
+    key: 'forecast',
+    routeName: 'report/cash-flow-forecast',
+    // a range starting before today returns 422 when RBAC allows the route,
+    // 403 otherwise (manager has the route explicitly, accountant via report/*)
+    probe: () => apiRequest(`/reports/cash-flow-forecast?${REPORT_PROBE_RANGE}`, probeOptions),
+  },
+  anomalies: {
+    key: 'anomalies',
+    routeName: 'report/anomalies',
+    // a baseline window longer than 365 days returns 422 past RBAC
+    probe: () => apiRequest(`/reports/anomalies?${REPORT_PROBE_RANGE}`, probeOptions),
+  },
+  assistant: {
+    key: 'assistant',
+    routeName: 'assistant/ask',
+    // there is no GET route: a too-short question returns 422 past RBAC
+    probe: () =>
+      apiRequest(
+        '/assistant/ask',
+        { method: 'POST', body: { question: 'x' }, ...probeOptions },
+      ),
+  },
 };
 
 /** True when a probe result means "allowed". */

@@ -115,4 +115,20 @@ interface InvoiceRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
     ): array;
+
+    /**
+     * Агрегат выставленных счетов за период (метод начисления P&L):
+     * счёт учитывается по дате выставления (issuedAt), если он не черновик и
+     * не отменён. Сгруппировано по kind/валюте/дате, стабильный порядок.
+     * Опциональный projectId ограничивает счета проектом.
+     * Опциональный legalEntityFilter ограничивает счета юрлицами.
+     *
+     * @return list<\App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals>
+     */
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
 }

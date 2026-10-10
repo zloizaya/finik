@@ -102,6 +102,9 @@ export interface IncomeStatement {
   warnings: ReportWarning[];
 }
 
+/** Метод учёта отчёта (query `method`): cash — по операциям, accrual — по документам. */
+export type ReportMethod = 'cash' | 'accrual';
+
 /** GET /reports/cash-flow */
 export interface CashFlow {
   period: ReportPeriod;
@@ -118,6 +121,10 @@ export interface BalanceSheet {
   assets: Kopecks;
   liabilities: Kopecks;
   equity: Kopecks;
+  /** Дебиторская задолженность (0 в кассовом методе). */
+  receivables: Kopecks;
+  /** Кредиторская задолженность (0 в кассовом методе). */
+  payables: Kopecks;
   wallets: BalanceSheetWallet[];
   warnings: ReportWarning[];
 }
@@ -237,6 +244,8 @@ export function balanceSheetFromApi(raw: {
   assets: number;
   liabilities: number;
   equity: number;
+  receivables?: number;
+  payables?: number;
   wallets: { id: number; name: string; currency: string; balance: number }[];
   warnings?: ReportWarningRaw[];
 }): BalanceSheet {
@@ -245,6 +254,8 @@ export function balanceSheetFromApi(raw: {
     assets: asKopecks(raw.assets),
     liabilities: asKopecks(raw.liabilities),
     equity: asKopecks(raw.equity),
+    receivables: asKopecks(raw.receivables ?? 0),
+    payables: asKopecks(raw.payables ?? 0),
     wallets: raw.wallets.map((w) => ({
       id: w.id,
       name: w.name,
@@ -322,5 +333,158 @@ export function payrollReportFromApi(raw: {
       net: asKopecks(row.net),
     })),
     warnings: warningsFromApi(raw.warnings),
+  };
+}
+
+/* --- N5. Прогноз кассовых разрывов --- */
+
+export type ForecastRiskLevel = 'ok' | 'warning' | 'critical';
+
+export interface ForecastDay {
+  date: string;
+  openingBalance: Kopecks;
+  inflow: Kopecks;
+  outflow: Kopecks;
+  closingBalance: Kopecks;
+  riskLevel: ForecastRiskLevel;
+}
+
+export interface ForecastCulprit {
+  date: string;
+  source: string;
+  entityType: string;
+  entityId: number;
+  amount: Kopecks;
+}
+
+export interface CashFlowForecast {
+  from: string;
+  to: string;
+  walletId: number | null;
+  horizon: number;
+  days: ForecastDay[];
+  firstNegativeDate: string | null;
+  minBalance: Kopecks;
+  culprits: ForecastCulprit[];
+  baseCurrency: string;
+  warnings: ReportWarning[];
+}
+
+export function forecastFromApi(raw: {
+  from: string;
+  to: string;
+  walletId: number | null;
+  horizon: number;
+  days: {
+    date: string;
+    openingBalance: number;
+    inflow: number;
+    outflow: number;
+    closingBalance: number;
+    riskLevel: ForecastRiskLevel;
+  }[];
+  firstNegativeDate: string | null;
+  minBalance: number;
+  culprits: {
+    date: string;
+    source: string;
+    entityType: string;
+    entityId: number;
+    amount: number;
+  }[];
+  baseCurrency: string;
+  warnings?: ReportWarningRaw[];
+}): CashFlowForecast {
+  return {
+    ...raw,
+    days: raw.days.map((day) => ({
+      ...day,
+      openingBalance: asKopecks(day.openingBalance),
+      inflow: asKopecks(day.inflow),
+      outflow: asKopecks(day.outflow),
+      closingBalance: asKopecks(day.closingBalance),
+    })),
+    minBalance: asKopecks(raw.minBalance),
+    culprits: raw.culprits.map((culprit) => ({ ...culprit, amount: asKopecks(culprit.amount) })),
+    warnings: warningsFromApi(raw.warnings),
+  };
+}
+
+/* --- N5. Детектор аномалий расходов --- */
+
+export interface AnomalyItem {
+  transactionId: number;
+  date: string;
+  scope: 'category' | 'counterparty';
+  categoryId: number | null;
+  categoryName: string | null;
+  counterpartyId: number | null;
+  counterpartyName: string | null;
+  amount: Kopecks;
+  currency: string;
+  mean: Kopecks;
+  stddev: Kopecks;
+  /** null — σ = 0 (любое отклонение от среднего считается аномалией). */
+  deviation: number | null;
+  sampleSize: number;
+  reason: string;
+  description: string | null;
+}
+
+export interface FrequencyAnomaly {
+  date: string;
+  scope: 'category' | 'counterparty';
+  groupId: number;
+  groupName: string;
+  count: number;
+  meanCount: number;
+  stddevCount: number;
+  sampleSize: number;
+  reason: string;
+}
+
+export interface AnomalyReport {
+  from: string;
+  to: string;
+  k: number;
+  baseline: { from: string; to: string };
+  items: AnomalyItem[];
+  frequency: FrequencyAnomaly[];
+  summary: { checkedTransactions: number; anomalies: number; frequencyAnomalies: number };
+}
+
+export function anomalyReportFromApi(raw: {
+  from: string;
+  to: string;
+  k: number;
+  baseline: { from: string; to: string };
+  items: {
+    transactionId: number;
+    date: string;
+    scope: 'category' | 'counterparty';
+    categoryId: number | null;
+    categoryName: string | null;
+    counterpartyId: number | null;
+    counterpartyName: string | null;
+    amount: number;
+    currency: string;
+    mean: number;
+    stddev: number;
+    deviation: number | null;
+    sampleSize: number;
+    reason: string;
+    description: string | null;
+  }[];
+  frequency: FrequencyAnomaly[];
+  summary: { checkedTransactions: number; anomalies: number; frequencyAnomalies: number };
+}): AnomalyReport {
+  return {
+    ...raw,
+    items: raw.items.map((item) => ({
+      ...item,
+      amount: asKopecks(item.amount),
+      mean: asKopecks(item.mean),
+      stddev: asKopecks(item.stddev),
+    })),
   };
 }

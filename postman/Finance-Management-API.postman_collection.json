@@ -1665,6 +1665,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -1711,6 +1717,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -1753,6 +1765,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -1795,6 +1813,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -1837,6 +1861,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -1883,6 +1913,12 @@
                   "key": "legalEntityId",
                   "value": "{{legalEntityId}}",
                   "description": "Фильтр по юрлицу (Этап N4): одно юрлицо, вне доступа → 403. Пусто = все доступные."
+                },
+                {
+                  "key": "method",
+                  "value": "cash",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию cash. Пустая строка = не задан. См. API.md «Методы учёта»."
                 }
               ]
             },
@@ -4530,6 +4566,14 @@
               "path": [
                 "reports",
                 "vat?from=2026-09-01&to=2026-09-30"
+              ],
+              "query": [
+                {
+                  "key": "method",
+                  "value": "accrual",
+                  "disabled": true,
+                  "description": "Метод учёта: cash | accrual. По умолчанию accrual (книга НДС по счетам-фактурам)."
+                }
               ]
             },
             "auth": {
@@ -4946,6 +4990,82 @@
             },
             "description": "Печатная форма счёта-фактуры (УФД/УПД)."
           }
+        },
+        {
+          "name": "Retro analyze (dry-run)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"from\": \"2026-09-01\",\n  \"to\": \"2026-09-30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/vat/retro-analyze",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vat",
+                "retro-analyze"
+              ]
+            },
+            "description": "N5.4 dry-run: ничего не меняет. Оба поля опциональны (по умолчанию последний год, max 1825 дней). Ответ — suggestions[] (matchedRule/confidence/reason) + summary (total/suggested/unchanged/noRule/truncated), лимит 1000 строк."
+          },
+          "response": []
+        },
+        {
+          "name": "Retro apply (selected transactions)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transactionIds\": [101, 102]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/vat/retro-apply",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "vat",
+                "retro-apply"
+              ]
+            },
+            "description": "N5.4: применяет правила к явно выбранным операциям (максимум 500 id). Ставки пересчитываются на сервере — подставьте id из dry-run. Ответ {applied, skipped, errors[]}."
+          },
+          "response": []
         }
       ]
     },

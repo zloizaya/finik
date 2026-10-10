@@ -344,6 +344,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        bool $unlinkedOnly = false,
     ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
@@ -373,6 +374,17 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
+        if ($unlinkedOnly) {
+            // Метод начисления: оплата по счёту уже учитана через выставление
+            // счёта (Invoice.issuedAt) — привязанная операция не нужна.
+            $sql .= <<<'SQL'
+
+                AND NOT EXISTS (
+                    SELECT 1 FROM invoice_payments ip WHERE ip.transaction_id = t.id
+                )
+                SQL;
+        }
+
         $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
 
         /** @var list<array<string, mixed>> $rows */
@@ -396,7 +408,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     }
 
     /**
-     * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day).
+     * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day/vat_rate/counterparty).
      * net/gross вычисляются в SQL по хранимым amount/vat_amount/vat_included.
      *
      * @return list<TransactionVatTotals>
@@ -407,6 +419,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             SELECT t.type AS type,
                    w.currency AS currency,
                    DATE(t.date) AS date,
+                   t.vat_rate AS vat_rate,
+                   t.counterparty_id AS counterparty_id,
                    COUNT(*)::int AS count,
                    SUM(CASE WHEN t.vat_included THEN t.amount - t.vat_amount ELSE t.amount END)::bigint AS net,
                    SUM(t.vat_amount)::bigint AS vat,
@@ -424,7 +438,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
-        $sql .= ' GROUP BY t.type, w.currency, DATE(t.date)';
+        $sql .= ' GROUP BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id
+                  ORDER BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id';
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->database->query($sql, $params)->fetchAll();
@@ -440,6 +455,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (int) $row['net'],
                 (int) $row['vat'],
                 (int) $row['gross'],
+                (int) $row['vat_rate'],
+                isset($row['counterparty_id']) ? (int) $row['counterparty_id'] : null,
             );
         }
 

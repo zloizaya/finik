@@ -65,6 +65,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — по датам операций; accrual — выручка/расход по счетам (issuedAt), оплаты по invoice_payments исключены. Методология — в API.md'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Доходы/расходы/прибыль с разбивкой по категориям. Непересчитанные суммы исключены из итогов и перечислены в warnings'),
@@ -83,12 +84,19 @@ final readonly class ReportController
             return $validated;
         }
 
+        $validated = $this->validateMethod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         $report = $this->reportService->incomeStatement(
             $this->parseDate((string) $data['from']),
             $this->parseDate((string) $data['to']),
             $this->baseCurrency($data),
             $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -103,6 +111,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на ДДС не влияет: движение денег всегда по факту операций (см. API.md)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Операционная деятельность, netChange. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -121,12 +130,19 @@ final readonly class ReportController
             return $validated;
         }
 
+        $validated = $this->validateMethod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         $report = $this->reportService->cashFlow(
             $this->parseDate((string) $data['from']),
             $this->parseDate((string) $data['to']),
             $this->baseCurrency($data),
             $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -141,6 +157,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции и ОС проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — обязательства не ведутся; accrual — ДЗ добавляется в активы, КЗ становится обязательствами (см. API.md)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам. Непересчитанные суммы исключены и перечислены в warnings; при непустых warnings exchangeDifference = null'),
@@ -158,6 +175,7 @@ final readonly class ReportController
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'method' => [new In(['cash', 'accrual'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -169,6 +187,7 @@ final readonly class ReportController
             $this->baseCurrency($data),
             $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -183,6 +202,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -199,11 +219,19 @@ final readonly class ReportController
             return $asOf;
         }
 
+        $data = $request->getQueryParams();
+        $validated = $this->validateMethod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         $report = $this->reportService->receivables(
             $asOf,
-            $this->baseCurrency($request->getQueryParams()),
-            $this->projectId($request->getQueryParams()),
+            $this->baseCurrency($data),
+            $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -218,6 +246,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -234,11 +263,19 @@ final readonly class ReportController
             return $asOf;
         }
 
+        $data = $request->getQueryParams();
+        $validated = $this->validateMethod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         $report = $this->reportService->payables(
             $asOf,
-            $this->baseCurrency($request->getQueryParams()),
-            $this->projectId($request->getQueryParams()),
+            $this->baseCurrency($data),
+            $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -254,6 +291,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'kind', in: 'query', required: true, schema: new OA\Schema(type: 'string', enum: ['receivable', 'payable'])),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -272,6 +310,7 @@ final readonly class ReportController
             'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'method' => [new In(['cash', 'accrual'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -284,6 +323,7 @@ final readonly class ReportController
             $this->baseCurrency($data),
             $this->projectId($data),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'cash'),
         );
 
         return $this->responseFactory->success($report);
@@ -297,6 +337,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'accrual'), description: 'Базис книги: accrual (по умолчанию) — по счетам-фактурам (issuedAt); cash — по операциям с НДС (даты операций). Методология — в API.md'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -315,10 +356,17 @@ final readonly class ReportController
             return $validated;
         }
 
+        $validated = $this->validateMethod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
         $report = $this->reportService->vatReport(
             $this->parseDate((string) $data['from']),
             $this->parseDate((string) $data['to']),
             LegalEntityScope::effectiveList($request),
+            $this->method($data, 'accrual'),
         );
 
         return $this->responseFactory->success($report);
@@ -561,6 +609,35 @@ final readonly class ReportController
         }
 
         return null;
+    }
+
+    /**
+     * Валидация query-параметра `method` (cash|accrual); невалидное значение — 422.
+     * Пустая строка (Postman шлёт `method=`) считается незаданной и берётся дефолт.
+     */
+    private function validateMethod(array $data): ?ResponseInterface
+    {
+        $result = $this->validator->validate($data, [
+            'method' => [new In(['cash', 'accrual'], skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        return null;
+    }
+
+    /**
+     * Метод начисления из query: переданное значение или дефолт отчёта.
+     *
+     * @param array<array-key, mixed> $data
+     */
+    private function method(array $data, string $default): string
+    {
+        $value = $data['method'] ?? '';
+
+        return \is_string($value) && $value !== '' ? $value : $default;
     }
 
     private function parseDate(string $value): DateTimeImmutable

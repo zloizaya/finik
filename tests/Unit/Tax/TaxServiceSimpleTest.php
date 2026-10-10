@@ -40,7 +40,7 @@ class TaxServiceSimpleTest extends Unit
             public function findByCounterparty(int $counterpartyId): array { return []; }
             public function findByInvoice(int $invoiceId): array { return []; }
             public function restore(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
-            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null, bool $unlinkedOnly = false): array { return []; }
             public function aggregatePeriodVat(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
             public function aggregateInOutByDate(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $walletId = null, ?array $legalEntityFilter = null): array { return []; }
             public function aggregateExpenseStatsByCategory(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }

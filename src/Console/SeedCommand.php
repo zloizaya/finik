@@ -126,6 +126,7 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed wallets: %d created', $this->seedWallets()));
         $output->writeln(\sprintf('Seed currency rates: %d created', $this->seedCurrencyRates()));
         $output->writeln(\sprintf('Seed transactions: %d created', $this->seedTransactions()));
+        $output->writeln(\sprintf('Seed rates for history: %d created', $this->seedCurrencyRatesForHistory()));
         $output->writeln(\sprintf('Seed budgets: %d created', $this->seedBudgets()));
         $output->writeln(\sprintf('Seed scheduled payments: %d created', $this->seedScheduledPayments()));
 
@@ -406,6 +407,39 @@ final class SeedCommand extends Command
      * Идемпотентность: сеется только в БД без операций — повторный запуск
      * db:seed пропускает историю. Суммы/даты фиксированы (детерминизм).
      */
+    /**
+     * Курсы на каждую дату валютных операций демо-истории.
+     *
+     * Один курс на сегодня (seedCurrencyRates) не покрывает прошлые даты:
+     * выборка курса — `rate_date <= date`, поэтому операции раньше сегодняшнего
+     * дня давали warnings `currency_rate_unavailable` и ломали отчёты, ожидающие
+     * `warnings: []` (LegalEntity-консолидация, балансовый отчёт MultiCurrencyCest).
+     * Идемпотентно: дата с существующим курсом пропускается.
+     */
+    private function seedCurrencyRatesForHistory(): int
+    {
+        // Те же фиксированные курсы, что и в seedCurrencyRates (детерминизм, без сети).
+        $rates = ['USD' => 9500, 'EUR' => 10450];
+        $created = 0;
+
+        foreach ($this->transactionRepository->findAll() as $transaction) {
+            $currency = $transaction->getWallet()->getCurrency();
+            if (!isset($rates[$currency])) {
+                continue;
+            }
+
+            $date = $transaction->getDate();
+            if ($this->currencyRateRepository->findByPairAndDate($currency, 'RUB', $date) !== null) {
+                continue;
+            }
+
+            $this->currencyRateRepository->save(new CurrencyRate($currency, 'RUB', $rates[$currency], $date));
+            $created++;
+        }
+
+        return $created;
+    }
+
     private function seedTransactions(): int
     {
         if ($this->transactionRepository->findAll() !== []) {

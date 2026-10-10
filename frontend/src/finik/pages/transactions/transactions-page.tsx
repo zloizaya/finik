@@ -52,6 +52,7 @@ import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
 import { TransactionCategoryModal } from '../../features/transactions/ui/transaction-category-modal';
 import { TransferFormModal } from '../../features/transactions/ui/transfer-form-modal';
+import { CategorizationDryRunModal } from '../../features/categorization/ui/categorization-dry-run-modal';
 import styles from './transactions-page.module.css';
 
 const TYPE_META: Record<TransactionType, { label: string; theme: 'success' | 'danger' | 'info' }> = {
@@ -129,6 +130,7 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [categoryTarget, setCategoryTarget] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
+  const [autoCategorizeOpen, setAutoCategorizeOpen] = useState(false);
 
   const apiFilters = useMemo(
     () => ({ ...EMPTY_TRANSACTION_FILTERS, walletId, type: kind, from: period.from, to: period.to }),
@@ -371,6 +373,14 @@ export function TransactionsPage() {
               <ArrowRightArrowLeft width={16} height={16} aria-hidden />
               Перевод
             </Button>
+            <Button
+              view="outlined"
+              onClick={() => setAutoCategorizeOpen(true)}
+              qa="transaction-auto-categorize"
+            >
+              <Tag width={16} height={16} aria-hidden />
+              Авторазнесение
+            </Button>
           </>
         }
       />
@@ -454,6 +464,8 @@ export function TransactionsPage() {
         transaction={categoryTarget}
         onClose={() => setCategoryTarget(null)}
       />
+
+      <CategorizationDryRunModal open={autoCategorizeOpen} onClose={() => setAutoCategorizeOpen(false)} />
 
       <ConfirmDialog
         open={deleting !== null}

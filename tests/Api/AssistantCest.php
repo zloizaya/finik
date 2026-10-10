@@ -49,7 +49,9 @@ final class AssistantCest
     public function _before(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $this->categoryName = 'Аренда-' . $suffix;
+        // Не «Аренда-…»: сид-категория «Аренда» (5 000 000 коп) матчится по
+        // подстроке в categoryMatches и перехватывает агрегат (общая БД сидов).
+        $this->categoryName = 'OfficeCost-' . $suffix;
         $this->counterpartyName = 'Контрагент-' . $suffix;
 
         $I->sendPOST('/wallets', ['name' => 'Ассистент ' . $suffix, 'currency' => 'RUB']);

@@ -40,9 +40,23 @@ interface ReportServiceInterface
      * Управленческий отчёт о прибылях и убытках (P&L) за период.
      * Переводы между кошельками в расчёте не участвуют.
      *
+     * `$method` — метод начисления (подробная методология — в API.md,
+     * раздел «Методология начисления»):
+     * - `cash` (по умолчанию): выручка/расход по дате операции;
+     * - `accrual`: выручка по счетам покупателей (receivable), расход по
+     *   счетам поставщиков (payable), признанным в периоде по дате
+     *   выставления (`Invoice.issuedAt`, черновики и отменённые исключены);
+     *   оплаты, привязанные к этим счетам через `invoice_payments`, в
+     *   операционную часть не попадают (иначе двойной счёт), операции без
+     *   счёта учитываются как в кассовом методе. Счета в разбивке по
+     *   категориям идут как «Без категории» (категория есть только у операций).
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     period: array{from: string, to: string},
      *     baseCurrency: string,
+     *     method: string,
      *     income: int,
      *     expense: int,
      *     profit: int,
@@ -65,6 +79,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
@@ -72,9 +87,16 @@ interface ReportServiceInterface
      * В текущей модели доходы/расходы трактуются как операционная деятельность,
      * переводы между собственными кошельками не меняют суммарный остаток.
      *
+     * ДДС по определению отражает движение ДЕНЕГ, поэтому метод начисления к
+     * нему неприменим: `$method` принимается и валидируется, но на расчёт не
+     * влияет (в ответе эхо `method`).
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     period: array{from: string, to: string},
      *     baseCurrency: string,
+     *     method: string,
      *     operating: int,
      *     investing: int,
      *     financing: int,
@@ -96,6 +118,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
@@ -115,12 +138,25 @@ interface ReportServiceInterface
      * возвращается как `null`: сравнивать неполную текущую оценку с неполной
      * исторической стоимостью бессмысленно.
      *
+     * `$method` — метод начисления (методология — в API.md):
+     * - `cash` (по умолчанию): обязательства не ведутся (0), капитал = активы;
+     * - `accrual`: к активам добавляется непогашенная дебиторка
+     *   (`receivables`), к обязательствам — непогашенная кредиторка
+     *   (`payables`), капитал = активы − обязательства; курсовая разница
+     *   считается только по кошелькам и ОС (ДЗ/КЗ — остатки счетов, их
+     *   исторической стоимости нет).
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     asOf: string,
      *     baseCurrency: string,
+     *     method: string,
      *     assets: int,
      *     liabilities: int,
      *     equity: int,
+     *     receivables: int,
+     *     payables: int,
      *     assetsByCurrency: list<array{currency: string, amount: int}>,
      *     exchangeDifference: int|null,
      *     wallets: list<array{
@@ -161,6 +197,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
@@ -169,10 +206,16 @@ interface ReportServiceInterface
      * сумма — неоплаченный остаток. Просрочено — остаток по счетам с dueAt < asOf.
      * Опциональный projectId ограничивает счета проектом.
      *
+     * Отчёт сам по себе метод-агностичен (это сальдо счетов — вид с методом
+     * начисления): `$method` принимается и валидируется, на расчёт не влияет.
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     asOf: string,
      *     kind: string,
      *     baseCurrency: string,
+     *     method: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -197,16 +240,22 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
      * Кредиторка: задолженность компании перед контрагентами на дату.
      * Учитываются незакрытые счета kind=payable (status sent/partially_paid/overdue).
      *
+     * `$method` принимается и валидируется, на расчёт не влияет (см. receivables).
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     asOf: string,
      *     kind: string,
      *     baseCurrency: string,
+     *     method: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -231,6 +280,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
@@ -238,10 +288,15 @@ interface ReportServiceInterface
      * Бакеты: 0-30, 31-60, 61-90, 90+ дней просрочки (по dueAt относительно asOf).
      * Непросроченные счета входят в amount, но не попадают ни в один бакет.
      *
+     * `$method` принимается и валидируется, на расчёт не влияет (см. receivables).
+     *
+     * @param string $method 'cash'|'accrual'
+     *
      * @return array{
      *     asOf: string,
      *     kind: string,
      *     baseCurrency: string,
+     *     method: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -267,6 +322,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array;
 
     /**
@@ -286,14 +342,23 @@ interface ReportServiceInterface
     ): array;
 
     /**
-     * Книга продаж/покупок по счетам-фактурам за период (статусы issued/paid).
-     * Суммы в рублях (налоговая валюта). Дополнительно — сверка НДС по операциям
-     * (income/expense с заданной ставкой НДС), приведённая к рублям по курсу
-     * на дату операции.
+     * Книга продаж/покупок НДС за период. Суммы в рублях (налоговая валюта).
+     * Дополнительно — сверка НДС по операциям (income/expense с заданной
+     * ставкой НДС), приведённая к рублям по курсу на дату операции.
+     *
+     * `$method` — базис книги (методология — в API.md):
+     * - `accrual` (по умолчанию для этого отчёта): по счетам-фактурам
+     *   (статусы issued/paid, по дате выставления);
+     * - `cash`: по операциям с НДС (по датам операций), разбивки
+     *   byRate/byCounterparty считаются по ставке и контрагенту операций
+     *   (операция без контрагента попадает в группу counterpartyId = 0).
+     *
+     * @param string $method 'cash'|'accrual'
      *
      * @return array{
      *     period: array{from: string, to: string},
      *     currency: string,
+     *     method: string,
      *     sales: array<string, mixed>,
      *     purchases: array<string, mixed>,
      *     payableVat: int,
@@ -313,5 +378,6 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        string $method = 'accrual',
     ): array;
 }

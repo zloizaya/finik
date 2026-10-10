@@ -147,6 +147,11 @@ interface TransactionRepositoryInterface
     /**
      * Агрегат операций за период, сгруппированный по типу/категории/валюте/дню.
      *
+     * `$unlinkedOnly = true` (метод начисления P&L) исключает операции,
+     * привязанные к счетам через `invoice_payments`: их выручка/расход в
+     * accrual-режиме признаются по дате выставления счёта, а не по дате
+     * оплаты (привязанная операция не должна попасть в отчёт дважды).
+     *
      * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals>
      */
     public function aggregatePeriodTotals(
@@ -154,10 +159,13 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        bool $unlinkedOnly = false,
     ): array;
 
     /**
-     * Агрегат НДС по операциям со ставкой, сгруппированный по типу/валюте/дню.
+     * Агрегат НДС по операциям со ставкой, сгруппированный по
+     * типу/валюте/дню/ставке/контрагенту (разрезы по ставке и контрагенту
+     * нужны книге НДС в кассовом методе).
      *
      * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionVatTotals>
      */

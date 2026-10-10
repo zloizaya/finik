@@ -24,6 +24,8 @@ namespace App\Module\Report\Application\Service;
 
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
+use App\Module\Vat\Domain\ValueObject\VatBookAggregateRow;
 use App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface;
@@ -78,13 +80,17 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
         $warnings = new ReportWarningCollector();
+        $isAccrual = $method === 'accrual';
         // Агрегаты тянутся GROUP BY-строками (готовые суммы), без гидратации
         // сущностей — иначе на десятках тысяч операций PHP падает по памяти.
-        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId, $legalEntityFilter);
+        // Метод начисления: оплаты по счетам (invoice_payments) исключаются —
+        // их выручка/расход уже признаны по дате выставления счёта.
+        $totals = $this->transactionRepository->aggregatePeriodTotals($from, $to, $projectId, $legalEntityFilter, $isAccrual);
 
         $income = 0;
         $expense = 0;
@@ -113,12 +119,38 @@ final class ReportService implements ReportServiceInterface
             }
         }
 
+        if ($isAccrual) {
+            // Метод начисления: счета покупателей (receivable) дают выручку,
+            // счета поставщиков (payable) — расход по дате выставления.
+            // У счета нет категории — строка идёт как «Без категории».
+            foreach ($this->invoiceRepository->aggregateIssuedByPeriod($from, $to, $projectId, $legalEntityFilter) as $row) {
+                $amount = $this->toBase(
+                    $row->total,
+                    $row->currency,
+                    $baseCurrency,
+                    new DateTimeImmutable($row->date),
+                    $rateResolver,
+                    $warnings,
+                    $row->count,
+                );
+
+                if ($row->kind === 'receivable') {
+                    $income += $amount;
+                    $this->addToCategoryTotals($incomeByCategory, null, null, $amount);
+                } else {
+                    $expense += $amount;
+                    $this->addToCategoryTotals($expenseByCategory, null, null, $amount);
+                }
+            }
+        }
+
         return [
             'period' => [
                 'from' => $from->format('Y-m-d'),
                 'to' => $to->format('Y-m-d'),
             ],
             'baseCurrency' => $baseCurrency,
+            'method' => $method,
             'income' => $income,
             'expense' => $expense,
             'profit' => $income - $expense,
@@ -134,6 +166,7 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $to);
@@ -167,6 +200,7 @@ final class ReportService implements ReportServiceInterface
                 'to' => $to->format('Y-m-d'),
             ],
             'baseCurrency' => $baseCurrency,
+            'method' => $method,
             'operating' => $operating,
             'investing' => 0,
             'financing' => 0,
@@ -180,6 +214,7 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
@@ -266,6 +301,24 @@ final class ReportService implements ReportServiceInterface
         // в валюте баланса), поэтому ни конвертации, ни влияния на курсовую
         // разницу — историческая стоимость совпадает с текущей.
         $assets += $fixedAssetBookValue;
+        // Портфель «кошельки + ОС»: курсовая разница сравнивает только его
+        // с исторической стоимостью (ДЗ/КЗ — остатки счетов, исторической
+        // стоимости у них нет).
+        $portfolioAssets = $assets;
+        $receivables = 0;
+        $payables = 0;
+
+        if ($method === 'accrual') {
+            foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, 'receivable', $projectId, $legalEntityFilter) as $row) {
+                $receivables += $this->toBase($row->total, $row->currency, $baseCurrency, $asOf, $rateResolver, $warnings, $row->count);
+                // ДЗ увеличивает активы в валюте счета (балансовый отчёт по
+                // каждой валюте обязан остаться в согласии с итогом assets).
+                $assetsByCurrency[$row->currency] = ($assetsByCurrency[$row->currency] ?? 0) + $row->total;
+            }
+
+            $payables = $this->outstandingInBase('payable', $asOf, $baseCurrency, $rateResolver, $warnings, $projectId, $legalEntityFilter);
+            $assets += $receivables;
+        }
 
         ksort($assetsByCurrency);
         $byCurrency = [];
@@ -273,21 +326,48 @@ final class ReportService implements ReportServiceInterface
             $byCurrency[] = ['currency' => $currency, 'amount' => $amount];
         }
 
+        $liabilities = $payables;
+
         return [
             'asOf' => $asOf->format('Y-m-d'),
             'baseCurrency' => $baseCurrency,
+            'method' => $method,
             'assets' => $assets,
-            'liabilities' => 0,
-            'equity' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $assets - $liabilities,
+            'receivables' => $receivables,
+            'payables' => $payables,
             'assetsByCurrency' => $byCurrency,
             // Курсовая разница не считается, если часть активов не пересчитана:
             // сравнивать неполную текущую оценку с неполной исторической стоимостью
             // бессмысленно — вернём null и предупреждение в `warnings`.
-            'exchangeDifference' => $warnings->isEmpty() ? $assets - $historicalCost : null,
+            'exchangeDifference' => $warnings->isEmpty() ? $portfolioAssets - $historicalCost : null,
             'wallets' => $walletData,
             'fixedAssets' => $fixedAssetData,
             'warnings' => $warnings->toArray(),
         ];
+    }
+
+    /**
+     * Непогашенная задолженность по счетам (kind) в базовой валюте на дату —
+     * для балансового отчёта в методе начисления.
+     */
+    private function outstandingInBase(
+        string $kind,
+        DateTimeImmutable $asOf,
+        string $baseCurrency,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
+        ?int $projectId,
+        ?array $legalEntityFilter,
+    ): int {
+        $total = 0;
+
+        foreach ($this->invoiceRepository->aggregateOutstandingByCounterparty($asOf, $kind, $projectId, $legalEntityFilter) as $row) {
+            $total += $this->toBase($row->total, $row->currency, $baseCurrency, $asOf, $rateResolver, $warnings, $row->count);
+        }
+
+        return $total;
     }
 
     /**
@@ -347,8 +427,9 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
-        return $this->buildArAp($asOf, 'receivable', $baseCurrency, $projectId, $legalEntityFilter);
+        return $this->buildArAp($asOf, 'receivable', $baseCurrency, $projectId, $legalEntityFilter, $method);
     }
 
     public function payables(
@@ -356,8 +437,9 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
-        return $this->buildArAp($asOf, 'payable', $baseCurrency, $projectId, $legalEntityFilter);
+        return $this->buildArAp($asOf, 'payable', $baseCurrency, $projectId, $legalEntityFilter, $method);
     }
 
     public function agingReport(
@@ -366,20 +448,32 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
-        return $this->buildArAp($asOf, $kind, $baseCurrency, $projectId, $legalEntityFilter);
+        return $this->buildArAp($asOf, $kind, $baseCurrency, $projectId, $legalEntityFilter, $method);
     }
 
-    public function vatReport(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
-    {
-        $sales = $this->bookTotals(
-            $this->vatInvoiceRepository->aggregateBookTotals($from, $to, VatInvoiceKind::SALE->value),
-        );
-        $purchases = $this->bookTotals(
-            $this->vatInvoiceRepository->aggregateBookTotals($from, $to, VatInvoiceKind::PURCHASE->value),
-        );
-
+    public function vatReport(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        string $method = 'accrual',
+    ): array {
         $warnings = new ReportWarningCollector();
+
+        if ($method === 'cash') {
+            // Кассовый метод: книга строится из операций с НДС по датам операций.
+            $bookRows = $this->transactionBookRows($from, $to, $legalEntityFilter, $warnings);
+            $sales = $this->bookTotals($bookRows['sales']);
+            $purchases = $this->bookTotals($bookRows['purchases']);
+        } else {
+            $sales = $this->bookTotals(
+                $this->vatInvoiceRepository->aggregateBookTotals($from, $to, VatInvoiceKind::SALE->value),
+            );
+            $purchases = $this->bookTotals(
+                $this->vatInvoiceRepository->aggregateBookTotals($from, $to, VatInvoiceKind::PURCHASE->value),
+            );
+        }
 
         return [
             'period' => [
@@ -387,12 +481,56 @@ final class ReportService implements ReportServiceInterface
                 'to' => $to->format('Y-m-d'),
             ],
             'currency' => self::VAT_REPORT_CURRENCY,
+            'method' => $method,
             'sales' => $sales,
             'purchases' => $purchases,
             'payableVat' => $purchases['vatAmount'] - $sales['vatAmount'],
             'byTransactions' => $this->vatByTransactions($from, $to, $warnings, $legalEntityFilter),
             'warnings' => $warnings->toArray(),
         ];
+    }
+
+    /**
+     * Строки книги НДС в кассовом методе: операции со ставкой, приведённые к
+     * рублям по курсу на дату операции. Разрезы ставки/контрагента — из
+     * операций; операция без контрагента попадает в группу counterpartyId = 0.
+     * Сетевой/базовый счётчик (`itemsCount`) отдаётся только нетто — иначе
+     * предупреждение по паре+дате задвоилось бы (НДС и брутто той же строки).
+     *
+     * @return array{sales: list<VatBookAggregateRow>, purchases: list<VatBookAggregateRow>}
+     */
+    private function transactionBookRows(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter,
+        ReportWarningCollector $warnings,
+    ): array {
+        $rateResolver = new ReportRateResolver($this->currencyService, $this->currencyRateRepository, self::VAT_REPORT_CURRENCY, $to);
+        $rows = ['sales' => [], 'purchases' => []];
+
+        foreach ($this->transactionRepository->aggregatePeriodVat($from, $to, $legalEntityFilter) as $row) {
+            if ($row->type === Transaction::TYPE_INCOME) {
+                $key = 'sales';
+            } elseif ($row->type === Transaction::TYPE_EXPENSE) {
+                $key = 'purchases';
+            } else {
+                continue;
+            }
+
+            $date = new DateTimeImmutable($row->date);
+            $currency = $row->currency;
+
+            $rows[$key][] = new VatBookAggregateRow(
+                $row->vatRate,
+                $row->counterpartyId ?? 0,
+                $row->count,
+                $this->toBase($row->net, $currency, self::VAT_REPORT_CURRENCY, $date, $rateResolver, $warnings, $row->count),
+                $this->toBase($row->vat, $currency, self::VAT_REPORT_CURRENCY, $date, $rateResolver, $warnings, 0),
+                $this->toBase($row->gross, $currency, self::VAT_REPORT_CURRENCY, $date, $rateResolver, $warnings, 0),
+            );
+        }
+
+        return $rows;
     }
 
     /**
@@ -444,9 +582,10 @@ final class ReportService implements ReportServiceInterface
             if (!array_key_exists($counterpartyId, $byCounterparty)) {
                 $byCounterparty[$counterpartyId] = [
                     'counterpartyId' => $counterpartyId,
-                    'counterpartyName' => $this->counterpartyRepository
-                        ->findById($counterpartyId)
-                        ?->getName(),
+                    // Группа 0 — операция без контрагента (кассовый метод).
+                    'counterpartyName' => $counterpartyId > 0
+                        ? $this->counterpartyRepository->findById($counterpartyId)?->getName()
+                        : null,
                     'count' => 0,
                     'netAmount' => 0,
                     'vatAmount' => 0,
@@ -544,6 +683,7 @@ final class ReportService implements ReportServiceInterface
      *     asOf: string,
      *     kind: string,
      *     baseCurrency: string,
+     *     method: string,
      *     total: int,
      *     byCounterparty: list<array{
      *         counterpartyId: int,
@@ -569,6 +709,7 @@ final class ReportService implements ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        string $method = 'cash',
     ): array {
         $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
         $rateResolver = $this->rateResolver($baseCurrency, $asOf);
@@ -637,6 +778,7 @@ final class ReportService implements ReportServiceInterface
             'asOf' => $asOf->format('Y-m-d'),
             'kind' => $kind,
             'baseCurrency' => $baseCurrency,
+            'method' => $method,
             'total' => $total,
             'byCounterparty' => $list,
             'warnings' => $warnings->toArray(),
