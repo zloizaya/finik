@@ -167,6 +167,25 @@ interface TransactionRepositoryInterface
         ?array $legalEntityFilter = null,
     ): array;
 
+    /**
+     * Поступления и расходы по дням за период (прогноз кассовых разрывов).
+     *
+     * `inflow` = income + входящие переводы, `outflow` = expense + исходящие
+     * переводы; обе суммы положительные (копейки). Трансферы при суммировании
+     * по всем кошелькам взаимно компенсируются. Ограничение по кошельку и
+     * юрлицам — опционально.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals>
+     */
+    public function aggregateInOutByDate(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
     /** Знаковый итог по кошельку (income/transfer: +amount, expense: −amount). */
     public function sumSignedByWallet(int $walletId): int;
 

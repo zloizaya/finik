@@ -143,10 +143,10 @@
 - [x] Тесты: `CategorizationDryRunCest` (API), `AutoCategorizationServiceTest` (Unit).
 
 ### N5.2 Прогноз кассовых разрывов
-- [ ] `CashFlowForecastService` + `CashFlowForecastCalculator` (unit): скользящее среднее по дням недели (90 дней) + ScheduledPayment + RecurringRule + Invoice (dueAt) + PaymentRequest (approved, unpaid — из N2).
-- [ ] Горизонт 30/60/90, по кошельку и суммарно; ответ `{days: [{date, openingBalance, inflow, outflow, closingBalance, riskLevel}], firstNegativeDate, minBalance, culprits: [...]}`; riskLevel ok/warning/critical.
-- [ ] API `GET /reports/cash-flow-forecast?from=&to=&walletId=&horizon=`.
-- [ ] Консоль `forecast:scan` → `BusinessEvent(balance.forecast_risk)` → `Notification` (новое событие `NotificationEvent`).
+- [x] `CashFlowForecastService` + `CashFlowForecastCalculator` (unit): скользящее среднее по дням недели (90 дней) + ScheduledPayment + RecurringRule + Invoice (dueAt) + PaymentRequest (approved, unpaid — из N2).
+- [x] Горизонт 30/60/90, по кошельку и суммарно; ответ `{days: [{date, openingBalance, inflow, outflow, closingBalance, riskLevel}], firstNegativeDate, minBalance, culprits: [...]}`; riskLevel ok/warning/critical.
+- [x] API `GET /reports/cash-flow-forecast?from=&to=&walletId=&horizon=`.
+- [x] Консоль `forecast:scan` → `BusinessEvent(balance.forecast_risk)` → `Notification` (новое событие `NotificationEvent`).
 
 ### N5.3 Детектор аномалий
 - [ ] `AnomalyDetector`: среднее/σ по категориям/контрагентам за 90 дней (SQL-агрегаты), аномалия `|amount−mean| > k·σ` (k=3, настраивается) или всплеск частоты; ответ с объяснением `{transactionId, ..., reason}`.

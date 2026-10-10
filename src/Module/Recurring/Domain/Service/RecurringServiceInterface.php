@@ -80,4 +80,16 @@ interface RecurringServiceInterface
      *                                     (null — обработать все подходящие правила).
      */
     public function runDue(DateTimeImmutable $asOf, ?array $onlyRuleIds = null): RecurringRunResult;
+
+    /**
+     * Все вхождения правила в диапазоне [from; to] (границы включительно,
+     * с учётом endDate). Используется прогнозом кассовых разрывов.
+     *
+     * @return list<DateTimeImmutable>
+     */
+    public function occurrencesBetween(
+        RecurringRule $rule,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array;
 }

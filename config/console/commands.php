@@ -41,6 +41,7 @@ use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
+use App\Module\Report\Console\ForecastScanCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -63,6 +64,7 @@ return [
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
     'recurring:run' => RecurringRunCommand::class,
     'recurring:list' => RecurringListCommand::class,
+    'forecast:scan' => ForecastScanCommand::class,
     'notification:process' => NotificationProcessCommand::class,
     'notification:scan' => NotificationScanCommand::class,
     'queue:listen' => QueueListenCommand::class,

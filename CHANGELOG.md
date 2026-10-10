@@ -6,6 +6,22 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Прогноз кассовых разрывов (Этап N5.2)** — `GET /reports/cash-flow-forecast`
+  (`from`/`to`/`walletId`/`horizon`/`legalEntityId`): на горизонт 1..90 дней
+  (по умолчанию 30) перекатывается остаток по дням — день 0 берёт факт, дальше
+  среднее по ISO-дню недели за 90 дней; плановые события (плановые платежи,
+  approved-заявки без оплаты, будущие вхождения повторяющихся операций, счета
+  с `dueAt` — последние только в суммарном прогнозе, без задвоения через
+  связки `invoiceId`/`scheduledPaymentId`). Ответ `{days, firstNegativeDate,
+  minBalance, culprits}`; `riskLevel` ok/warning (< 7 средних дневных
+  расходов)/critical (< 0), `culprits` — знаковые события дня разрыва.
+  Консоль `forecast:scan [--from=][--horizon=][--wallet=]` эмитит
+  `BusinessEvent(balance.forecast_risk, dedupe "forecast:{wallet}:{дата}")` →
+  новое событие `NotificationEvent::BALANCE_FORECAST_RISK` + текст в
+  `NotificationMessageFactory` (требует `requiresScan()`); ежедневно по cron
+  рядом с `notification:scan`. RBAC: роут `report/cash-flow-forecast` —
+  admin/accountant (`report/*`) и manager (явно), `admin:sync`.
+  Тесты: `CashFlowForecastCalculatorTest` (unit, 6) + `ForecastCest` (Api, 9).
 - **JS-safe диапазон сумм задокументирован**: OpenAPI-схема `MoneyMinor`
   (integer/int64, `-2^53+1..2^53-1`) в `IndexAction`, применена через `allOf`
   к 33 денежным полям request-body (amount/limit/planAmount/creditLimit/

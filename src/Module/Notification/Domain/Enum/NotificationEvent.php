@@ -39,6 +39,8 @@ enum NotificationEvent: string
     case CONTRACT_EXPIRING = 'contract.expiring';
     /** Заявка на оплату отправлена на согласование (одноразовая ссылка-токен). */
     case PAYMENT_REQUEST_PENDING = 'payment_request.pending';
+    /** Прогноз показал кассовый разрыв в ближайшие дни (скан командой forecast:scan). */
+    case BALANCE_FORECAST_RISK = 'balance.forecast_risk';
 
     /**
      * @return list<string>
@@ -53,10 +55,13 @@ enum NotificationEvent: string
 
     /**
      * События, требующие периодического сканирования (не возникают сами
-     * при изменении данных — проверяются командой `notification:scan`).
+     * при изменении данных — проверяются командами `notification:scan`
+     * и `forecast:scan`).
      */
     public function requiresScan(): bool
     {
-        return $this === self::BALANCE_LOW || $this === self::CONTRACT_EXPIRING;
+        return $this === self::BALANCE_LOW
+            || $this === self::CONTRACT_EXPIRING
+            || $this === self::BALANCE_FORECAST_RISK;
     }
 }

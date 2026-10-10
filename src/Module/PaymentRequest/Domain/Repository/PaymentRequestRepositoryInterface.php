@@ -64,6 +64,15 @@ interface PaymentRequestRepositoryInterface
      */
     public function sumCommitted(int $budgetId, ?int $projectId, DateTimeImmutable $asOf, int $excludeId = 0): int;
 
+    /**
+     * Согласованные, но не оплаченные заявки со сроком <= to (прогноз
+     * кассовых разрывов). Просроченные включаются — они лягут на первые дни
+     * окна. Ограничение по кошельку опционально.
+     *
+     * @return list<PaymentRequest>
+     */
+    public function findApprovedUnpaidUpTo(DateTimeImmutable $to, ?int $walletId = null): array;
+
     public function save(PaymentRequest $paymentRequest): void;
 
     public function delete(PaymentRequest $paymentRequest): void;

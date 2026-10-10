@@ -100,6 +100,25 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         return $payments;
     }
 
+    public function findOpenUpTo(DateTimeImmutable $to, ?int $walletId = null): array
+    {
+        /** @var Select<ScheduledPayment> $select */
+        $select = $this->repository()
+            ->select()
+            ->where('due_date', '<=', $to)
+            ->andWhere('status', 'not in', ['paid', 'cancelled'])
+            ->orderBy('id', 'ASC');
+
+        if ($walletId !== null) {
+            $select->andWhere('wallet_id', $walletId);
+        }
+
+        /** @var list<ScheduledPayment> $payments */
+        $payments = $select->fetchAll();
+
+        return $payments;
+    }
+
     public function save(ScheduledPayment $payment): void
     {
         $this->persist($payment);

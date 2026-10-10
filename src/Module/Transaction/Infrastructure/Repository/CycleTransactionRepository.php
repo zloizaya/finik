@@ -25,6 +25,7 @@ namespace App\Module\Transaction\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
 use App\Module\Transaction\Domain\ValueObject\WalletDateTotals;
@@ -568,6 +569,69 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (string) $row['date'],
                 (int) $row['total'],
                 (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Поступления/расходы по дням за период: один SQL GROUP BY вместо
+     * загрузки операций (прогноз кассовых разрывов). Границы периода
+     * нормализуются к целым суткам: с 00:00:00 первого дня по 23:59:59 последнего.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<TransactionInOutTotals>
+     */
+    public function aggregateInOutByDate(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT DATE(t.date) AS date,
+                   COALESCE(SUM(CASE
+                       WHEN t.type = 'income' THEN t.amount
+                       WHEN t.type = 'transfer' AND t.amount > 0 THEN t.amount
+                       ELSE 0
+                   END), 0)::bigint AS inflow,
+                   COALESCE(SUM(CASE
+                       WHEN t.type = 'expense' THEN t.amount
+                       WHEN t.type = 'transfer' AND t.amount < 0 THEN -t.amount
+                       ELSE 0
+                   END), 0)::bigint AS outflow
+            FROM transactions t
+            WHERE t.deleted_at IS NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        if ($walletId !== null) {
+            $sql .= ' AND t.wallet_id = :walletId';
+            $params['walletId'] = $walletId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY DATE(t.date) ORDER BY DATE(t.date) ASC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new TransactionInOutTotals(
+                (string) $row['date'],
+                (int) $row['inflow'],
+                (int) $row['outflow'],
             );
         }
 

@@ -54,6 +54,15 @@ interface ScheduledPaymentRepositoryInterface
         ?int $projectId = null,
     ): array;
 
+    /**
+     * Открытые (не оплаченные и не отменённые) платежи со сроком <= to:
+     * planned, partially_paid, overdue. Просроченные включаются — для
+     * прогноза они так или иначе лягут на первые дни окна.
+     *
+     * @return list<ScheduledPayment>
+     */
+    public function findOpenUpTo(DateTimeImmutable $to, ?int $walletId = null): array;
+
     public function save(ScheduledPayment $payment): void;
 
     public function delete(ScheduledPayment $payment): void;

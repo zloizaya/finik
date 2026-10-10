@@ -294,6 +294,9 @@ return [
     Route::get('/reports/payroll')
         ->action([ReportController::class, 'payroll'])
         ->name('report/payroll'),
+    Route::get('/reports/cash-flow-forecast')
+        ->action([ReportController::class, 'cashFlowForecast'])
+        ->name('report/cash-flow-forecast'),
 
     Route::get('/tax/profile')
         ->action([TaxController::class, 'profile'])

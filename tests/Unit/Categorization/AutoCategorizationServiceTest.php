@@ -678,6 +678,15 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateInOutByDate(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
     public function sumSignedByWallet(int $walletId): int
     {
         return 0;

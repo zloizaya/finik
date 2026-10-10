@@ -1897,6 +1897,61 @@
               ]
             }
           }
+        },
+        {
+          "name": "Cash flow forecast",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/cash-flow-forecast?horizon=30",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "cash-flow-forecast"
+              ],
+              "query": [
+                {
+                  "key": "horizon",
+                  "value": "30",
+                  "description": "Горизонт в днях 1..90 (по умолчанию 30); from/to задают период явно и перекрывают horizon."
+                },
+                {
+                  "key": "walletId",
+                  "value": "{{walletId}}",
+                  "description": "Кошелёк: прогноз по одному кошельку. Без параметра/пусто — суммарно по всем."
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "description": "Начало периода Y-m-d (по умолчанию сегодня; раньше сегодня → 422)."
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "description": "Конец периода Y-m-d (перекрывает horizon; > 90 дней → 422)."
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу (Этап N4): вне доступа → 403. Пусто = все доступные."
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Прогноз кассовых разрывов (Этап N5.2): {days, firstNegativeDate, minBalance, culprits}; riskLevel ok/warning/critical."
+          }
         }
       ]
     },

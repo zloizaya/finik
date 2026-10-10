@@ -51,6 +51,7 @@ final class NotificationMessageFactory
             NotificationEvent::SCHEDULED_DUE => $this->scheduledDue($event),
             NotificationEvent::CONTRACT_EXPIRING => $this->contractExpiring($event),
             NotificationEvent::PAYMENT_REQUEST_PENDING => $this->paymentRequestPending($event),
+            NotificationEvent::BALANCE_FORECAST_RISK => $this->balanceForecastRisk($event),
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 
@@ -198,6 +199,25 @@ final class NotificationMessageFactory
             'body' => "Заявка {$number} на {$amount} ожидает согласования."
                 . ($link === '' ? '' : "\nСсылка для решения: {$link}")
                 . "\nСсылка действует 24 часа.",
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function balanceForecastRisk(BusinessEvent $event): array
+    {
+        $wallet = $event->getString('walletName') ?? (string) ($event->getInt('walletId') ?? '');
+        $firstNegativeDate = $event->getString('firstNegativeDate') ?? '—';
+        $minBalance = MoneyFormatter::format(
+            $event->getInt('minBalance') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+
+        return [
+            'subject' => "Прогноз кассового разрыва: кошелёк «{$wallet}»",
+            'body' => "По кошельку «{$wallet}» прогнозируется дефицит с {$firstNegativeDate},"
+                . " минимальный остаток на горизонте: {$minBalance}.",
         ];
     }
 

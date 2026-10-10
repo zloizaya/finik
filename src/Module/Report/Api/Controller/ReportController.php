@@ -24,11 +24,14 @@ namespace App\Module\Report\Api\Controller;
 
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use DateTimeImmutable;
 
 use function strtoupper;
 use DateTimeZone;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -45,6 +48,7 @@ final readonly class ReportController
 {
     public function __construct(
         private ReportServiceInterface $reportService,
+        private CashFlowForecastServiceInterface $forecastService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -355,6 +359,70 @@ final readonly class ReportController
         );
 
         return $this->responseFactory->success($report);
+    }
+
+    #[OA\Get(
+        path: '/reports/cash-flow-forecast',
+        summary: 'Прогноз кассовых разрывов',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-10'), description: 'Начало окна (Y-m-d), по умолчанию сегодня; не ранее сегодня'),
+            new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date', example: '2026-11-09'), description: 'Конец окна (Y-m-d); при заданном перекрывает horizon'),
+            new OA\Parameter(name: 'walletId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Прогноз по одному кошельку (без параметра — суммарно по всем)'),
+            new OA\Parameter(name: 'horizon', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 90), description: 'Горизонт в днях, по умолчанию 30 (игнорируется при заданном to)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Прогноз: days (opening/inflow/outflow/closing/riskLevel), firstNegativeDate, minBalance, culprits (событие-виновник разрыва)'),
+            new OA\Response(response: 422, description: 'Ошибка валидации или неверный период/горизонт', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function cashFlowForecast(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'horizon' => [new Integer(min: 1, max: 90, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            // Пустые query-параметры (Postman шлёт `walletId=`) не должны
+            // превращаться в id=0/horizon=0 — это уже 404/422.
+            $fromValue = (string) ($data['from'] ?? '');
+            $toValue = (string) ($data['to'] ?? '');
+            $walletValue = (string) ($data['walletId'] ?? '');
+            $horizonValue = (string) ($data['horizon'] ?? '');
+
+            $forecast = $this->forecastService->forecast(
+                $fromValue !== ''
+                    ? $this->parseDate($fromValue)
+                    : new DateTimeImmutable('today', new DateTimeZone('UTC')),
+                $toValue !== '' ? $this->parseDate($toValue) : null,
+                $walletValue !== '' ? (int) $walletValue : null,
+                $horizonValue !== '' ? (int) $horizonValue : null,
+                LegalEntityScope::effectiveList($request),
+            );
+        } catch (WalletNotFoundException) {
+            return $this->responseFactory->notFound('Wallet not found.');
+        } catch (InvalidArgumentException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory->success($forecast->toArray());
     }
 
     /** @return DateTimeImmutable|ResponseInterface */

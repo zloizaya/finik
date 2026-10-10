@@ -131,6 +131,9 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/invoices',
                 'contract/invoices',
                 'payment-calendar/index',
+                // Прогноз кассовых разрывов — рабочий инструмент менеджера
+                // (как платёжный календарь), бухгалтер получает по префиксу report.
+                'report/cash-flow-forecast',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
                 // ней не может — это прерогатива admin/accountant (TZ.md, L2).
                 'approval/index',

@@ -120,7 +120,9 @@ use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
+use App\Module\Report\Application\Service\CashFlowForecastService;
 use App\Module\Report\Application\Service\ReportService;
+use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -257,6 +259,7 @@ return [
     BudgetRepositoryInterface::class => CycleBudgetRepository::class,
     BudgetServiceInterface::class => BudgetService::class,
     ReportServiceInterface::class => ReportService::class,
+    CashFlowForecastServiceInterface::class => CashFlowForecastService::class,
     ExportServiceInterface::class => ExportService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
     SettingsServiceInterface::class => SettingsService::class,
