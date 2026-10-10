@@ -56,6 +56,9 @@ final class ForecastCest
     /** @var list<int> */
     private array $notificationIds = [];
 
+    /** @var list<int> */
+    private array $rateIds = [];
+
     public function _after(ApiTester $I): void
     {
         foreach ($this->paymentIds as $id) {
@@ -77,6 +80,11 @@ final class ForecastCest
             $I->sendDELETE("/notification-rules/{$id}");
         }
         $this->ruleIds = [];
+
+        foreach ($this->rateIds as $id) {
+            $I->sendDELETE("/currency/rates/{$id}");
+        }
+        $this->rateIds = [];
     }
 
     public function forecastShowsCriticalGapForScheduledPayment(ApiTester $I): void
@@ -272,12 +280,93 @@ final class ForecastCest
         $this->notificationIds[] = (int) $found['id'];
     }
 
-    private function createWallet(ApiTester $I): int
+    public function forecastConvertsForeignCurrencyToBase(ApiTester $I): void
+    {
+        // Кошелёк в USD, платёж 100,00 USD; курс USD→RUB 90,00 (в минорных
+        // единицах — 9000) на дату события → разрыв -9000,00 RUB = -900000 коп.
+        $walletId = $this->createWallet($I, 'USD');
+        $this->createRate($I, 'USD', 'RUB', 9000, $this->yesterday());
+        $this->createScheduledPayment($I, $walletId, $this->tomorrow(), 10000, 'USD');
+
+        $I->sendGET('/reports/cash-flow-forecast', ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->seeResponseContainsJson([
+            'data' => [
+                'baseCurrency' => 'RUB',
+                'firstNegativeDate' => $this->tomorrow(),
+                'minBalance' => -900000,
+                'warnings' => [],
+            ],
+        ]);
+
+        $days = $I->grabDataFromResponseByJsonPath('$.data.days')[0];
+        $I->assertSame(-900000, $days[1]['closingBalance']);
+
+        $culprit = $I->grabDataFromResponseByJsonPath('$.data.culprits[0]')[0];
+        $I->assertSame(-900000, $culprit['amount']);
+    }
+
+    public function forecastConvertsInvertedRate(ApiTester $I): void
+    {
+        // Обратный курс: в БД есть только USD→RUB 90,00, а базовая валюта
+        // запроса — USD. resolve('RUB','USD') найдёт пару инверсией:
+        // 1000,00 RUB / 90 = 11,11 USD = 1111 коп.
+        $walletId = $this->createWallet($I);
+        $this->createRate($I, 'USD', 'RUB', 9000, $this->yesterday());
+        $this->createScheduledPayment($I, $walletId, $this->tomorrow(), 100000);
+
+        $I->sendGET('/reports/cash-flow-forecast', [
+            'walletId' => $walletId,
+            'baseCurrency' => 'USD',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Инверсия: amount * 100 / 9000 = 10000000 / 9000 = 1111.1… → 1111
+        $I->seeResponseContainsJson([
+            'data' => [
+                'baseCurrency' => 'USD',
+                'minBalance' => -1111,
+            ],
+        ]);
+    }
+
+    public function forecastWarnsWhenRateMissing(ApiTester $I): void
+    {
+        // Базовая валюта ZZZ не имеет курсов — суммы не пересчитываются
+        // (0) и попадают в warnings, но запрос успешен (не 422).
+        $walletId = $this->createWallet($I, 'USD');
+        $this->createScheduledPayment($I, $walletId, $this->tomorrow(), 10000, 'USD');
+
+        $I->sendGET('/reports/cash-flow-forecast', [
+            'walletId' => $walletId,
+            'baseCurrency' => 'ZZZ',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $warnings = $I->grabDataFromResponseByJsonPath('$.data.warnings')[0];
+        Assert::assertNotEmpty($warnings);
+        $I->assertSame('currency_rate_unavailable', $warnings[0]['code']);
+        $I->assertSame('USD', $warnings[0]['currency']);
+        $I->assertSame('ZZZ', $warnings[0]['baseCurrency']);
+        $I->assertSame(10000, $warnings[0]['amount']);
+
+        // Без курса платёж не влияет на баланс — разрыва нет.
+        $I->assertSame(null, $I->grabDataFromResponseByJsonPath('$.data.firstNegativeDate')[0]);
+    }
+
+    public function forecastInvalidBaseCurrencyFails(ApiTester $I): void
+    {
+        $I->sendGET('/reports/cash-flow-forecast', ['baseCurrency' => 'RU']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    private function createWallet(ApiTester $I, string $currency = 'RUB'): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/wallets', [
             'name' => 'Forecast-' . bin2hex(random_bytes(4)),
-            'currency' => 'RUB',
+            'currency' => $currency,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
@@ -287,7 +376,7 @@ final class ForecastCest
         return $id;
     }
 
-    private function createScheduledPayment(ApiTester $I, int $walletId, string $dueDate, int $amount): int
+    private function createScheduledPayment(ApiTester $I, int $walletId, string $dueDate, int $amount, string $currency = 'RUB'): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/scheduled-payments', [
@@ -295,12 +384,30 @@ final class ForecastCest
             'amount' => $amount,
             'direction' => 'out',
             'walletId' => $walletId,
+            'currency' => $currency,
             'description' => 'Разрыв ' . bin2hex(random_bytes(4)),
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
         $this->paymentIds[] = $id;
+
+        return $id;
+    }
+
+    private function createRate(ApiTester $I, string $currency, string $baseCurrency, int $rate, string $rateDate): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/currency/rates', [
+            'currency' => $currency,
+            'baseCurrency' => $baseCurrency,
+            'rate' => $rate,
+            'rateDate' => $rateDate,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->rateIds[] = $id;
 
         return $id;
     }

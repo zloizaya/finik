@@ -37,6 +37,7 @@ interface CashFlowForecastServiceInterface
      * @param DateTimeImmutable $to      Окончание периода (Y-m-d); перекрывает $horizon
      * @param int|null          $horizon Горизонт в днях, если $to не задан (по умолчанию 30)
      * @param list<int>|null   $legalEntityFilter Допустимые юрлица (null — все)
+     * @param string|null      $baseCurrency Базовая валюта пересчёта (null — настройка currency.default)
      *
      * @throws WalletNotFoundException    Кошелёк не найден
      * @throws \InvalidArgumentException Невалидный период/горизонт
@@ -47,5 +48,6 @@ interface CashFlowForecastServiceInterface
         ?int $walletId = null,
         ?int $horizon = null,
         ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
     ): ForecastResult;
 }

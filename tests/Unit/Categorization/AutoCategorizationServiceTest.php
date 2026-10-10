@@ -648,6 +648,14 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateTurnoverByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $walletIds = null,
+    ): array {
+        return [];
+    }
+
     public function save(Transaction $transaction): void
     {
         $this->register($transaction);
@@ -684,6 +692,61 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         ?int $walletId = null,
         ?array $legalEntityFilter = null,
     ): array {
+        return [];
+    }
+
+    public function aggregateExpenseStatsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateExpenseStatsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateExpenseDailyCountsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateExpenseDailyCountsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function findExpenseCandidates(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function findVatRetroCandidates(DateTimeImmutable $from, DateTimeImmutable $to, int $limit): array
+    {
         return [];
     }
 

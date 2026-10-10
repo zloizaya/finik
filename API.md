@@ -46,6 +46,8 @@ REST API для системы управленческого финансово
 - [PaymentRequests — заявки на оплату](#32-paymentrequests--заявки-на-оплату-с-бюджетным-светофором)
 - [LegalEntity — группа компаний](#33-legalentity--группа-компаний-несколько-юрлиц)
 - [Прогноз кассовых разрывов](#34-прогноз-кассовых-разрывов-cash-flow-forecast)
+- [Детектор аномалий расходов](#35-детектор-аномалий-расходов-anomaly-detector)
+- [Ассистент-навигатор](#36-ассистент-навигатор)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -4667,7 +4669,7 @@ admin и роли без ограничений — все.
 считается остаток и уровень риска; при разрыве отдаются дата, минимум и
 «виновники».
 
-### GET `/reports/cash-flow-forecast?from=&to=&walletId=&horizon=&legalEntityId=` — прогноз
+### GET `/reports/cash-flow-forecast?from=&to=&walletId=&horizon=&baseCurrency=&legalEntityId=` — прогноз
 
 **Доступ:** admin и accountant (`report/*`), а также manager (роут
 `report/cash-flow-forecast` добавлен в его права).
@@ -4680,9 +4682,10 @@ admin и роли без ограничений — все.
 | `to` | Конец периода (`Y-m-d`), перекрывает `horizon`; `from > to` или период > 90 дней → 422 |
 | `horizon` | Горизонт в днях, 1..90 (по умолчанию 30); игнорируется при заданном `to` |
 | `walletId` | Считать по одному кошельку; без него — суммарно по всем; неизвестный id → 404 |
+| `baseCurrency` | Базовая валюта пересчёта (3 буквы, по умолчанию `currency.default`); как в §6 |
 | `legalEntityId` | Фильтр юрлица (вне разрешённых пользователю → 403, как в §6) |
 
-Ответ (`data`):
+Ответ (`data`) — все суммы в **базовой валюте** (копейки):
 
 ```json
 {
@@ -4697,7 +4700,9 @@ admin и роли без ограничений — все.
   "minBalance": -42000,
   "culprits": [
     {"date": "2026-10-21", "source": "scheduled_payment", "entityType": "scheduled_payment", "entityId": 15, "amount": -50000}
-  ]
+  ],
+  "baseCurrency": "RUB",
+  "warnings": []
 }
 ```
 
@@ -4707,16 +4712,25 @@ admin и роли без ограничений — все.
   разрыва нет);
 - `minBalance` — минимум закрывающего остатка за весь горизонт;
 - `culprits` — плановые события дня `firstNegativeDate` со знаковым `amount`
-  (поступление `+`, платёж `−`); если разрыв даёт не плановый, а фактический
-  дефицит — список пуст.
+  в базовой валюте (поступление `+`, платёж `−`); если разрыв даёт не
+  плановый, а фактический дефицит — список пуст;
+- `baseCurrency` — фактическая базовая валюта пересчёта;
+- `warnings` — непересчитанные суммы (нет курса на дату): формат как в §6
+  (`code: currency_rate_unavailable`, `currency`, `baseCurrency`, `date`,
+  `amount`, `itemsCount`, `truncated`); такая сумма считается нулевой —
+  запрос не падает (не 422).
 
 Методика (осознанные компромиссы):
 
 - день 0 — факт (приходы/расходы) дня `from`, дальше — среднее по ISO-дню
   недели за окно `[from−90; from−1]`; открывающий остаток — сумма проводок на
   конец дня перед `from`;
-- инфлоу = income + входящий перевод, аутфлоу = расход + исходящий перевод
-  (копейки, без пересчёта валют — как в платёжном календаре §14);
+- инфлоу = income + входящий перевод, аутфлоу = расход + исходящий перевод;
+- **все суммы приводятся к базовой валюте** по курсу на дату операции/события
+  (прямой, обратный и кросс-курс — тот же `ReportRateResolver`, что в §6);
+  курсы загружаются одним запросом на весь горизонт; отсутствие курса даёт
+  `warnings`, а не ошибку. Планируемые события конвертируются по курсу на
+  дату платежа (просроченные прижимаются к `from`);
 - плановые события: открытые плановые платежи (`status ∉ {paid, cancelled}`,
   просроченные прижимаются к `from`), заявки на оплату `approved` без оплаты,
   будущие вхождения повторяющихся операций (даты ≥ `nextRunAt`, чтобы не
@@ -4734,20 +4748,224 @@ admin и роли без ограничений — все.
 php yii forecast:scan [--from=YYYY-MM-DD] [--horizon=30] [--wallet=ID]
 ```
 
-Для каждого активного кошелька строится прогноз; при `firstNegativeDate`
-эmitted-ится бизнес-событие `balance.forecast_risk` с контекстом
-`{walletId, walletName, currency, firstNegativeDate, minBalance}` и
-dedupe-суффиксом `forecast:{walletId}:{дата}`. По совпавшим правилам
-уведомлений (новое событие `NotificationEvent::BALANCE_FORECAST_RISK`,
-`requiresScan()`) создаётся in-app уведомление «Прогноз кассового разрыва…»;
-пока дата разрыва не сдвинулась, дубликаты подавляются троттлингом.
-Планируется ежедневно по cron рядом с `notification:scan`.
+Для каждого активного кошелька строится прогноз (в базовой валюте настроек
+`currency.default`); при `firstNegativeDate` эмитится бизнес-событие
+`balance.forecast_risk` с контекстом
+`{walletId, walletName, currency, firstNegativeDate, minBalance}` (суммы и
+валюта — в базовой валюте прогноза) и dedupe-суффиксом
+`forecast:{walletId}:{дата}`. По совпавшим правилам уведомлений (новое
+событие `NotificationEvent::BALANCE_FORECAST_RISK`, `requiresScan()`)
+создаётся in-app уведомление «Прогноз кассового разрыва…»; пока дата разрыва
+не сдвинулась, дубликаты подавляются троттлингом. Планируется ежедневно по
+cron рядом с `notification:scan`.
 
 ### RBAC
 
 | Право | admin | accountant | manager |
 |---|---|---|---|
 | `report/cash-flow-forecast` | ✓ | ✓ | ✓ |
+
+## 35. Детектор аномалий расходов (Anomaly detector)
+
+Объяснимая статистика вместо чёрного ящика (TZ N5.3): для каждой категории
+и контрагента считается среднее и стандартное отклонение (σ) расходов за
+**90 дней до проверяемого окна** (baseline); операция признаётся аномальной,
+если `|amount − mean| > k·σ`, — либо если за день группа получила нетипично
+много операций (`count > mean_count + k·σ_count`). Каждая аномалия
+сопровождается **объяснением**: `mean`, `stddev`, `deviation` (отклонение в
+σ-единицах), `sampleSize`, `reason`.
+
+Суммы сравниваются **в исходной валюте операции** (статистика группируется
+по «группа + валюта») — конвертация и `warnings` тут не нужны, смешивать
+валюты в одном σ бессмысленно. Частота — поведенческий признак, считается
+без разбивки по валютам.
+
+### `GET /reports/anomalies?from=&to=&k=&categoryId=&counterpartyId=&legalEntityId=` — отчёт
+
+Право: `report/anomalies` (admin и manager напрямую; accountant — по префиксу
+`report/*`).
+
+| Параметр | По умолчанию | Описание |
+|---|---|---|
+| `from` | сегодня − 30 дней | Начало проверяемого окна (`Y-m-d`) |
+| `to` | сегодня | Конец окна (`Y-m-d`) |
+| `k` | `3` | Множитель порога k·σ (1..10) |
+| `categoryId` | — | Фильтр населения выборки по категории |
+| `counterpartyId` | — | Фильтр населения выборки по контрагенту |
+| `legalEntityId` | — | Фильтр по юрлицу (без параметра restricted-пользователь видит только доступные юрлица) |
+
+Валидация: `from > to` или окно длиннее **365 дней** → 422; `k` вне 1..10 или
+некорректная дата → 422.
+
+Ответ (`data`):
+
+```json
+{
+  "from": "2026-09-10",
+  "to": "2026-10-10",
+  "k": 3,
+  "baseline": {"from": "2026-06-12", "to": "2026-09-09"},
+  "items": [
+    {
+      "transactionId": 1234,
+      "date": "2026-10-08",
+      "scope": "category",
+      "categoryId": 7,
+      "categoryName": "Аренда",
+      "counterpartyId": 42,
+      "counterpartyName": "ООО Ромашка",
+      "amount": 5000000,
+      "currency": "RUB",
+      "mean": 1000000,
+      "stddev": 0,
+      "deviation": null,
+      "sampleSize": 6,
+      "reason": "amount_deviation",
+      "description": "Аренда офиса за октябрь"
+    }
+  ],
+  "frequency": [
+    {
+      "date": "2026-10-08",
+      "scope": "counterparty",
+      "groupId": 42,
+      "groupName": "ООО Ромашка",
+      "count": 5,
+      "meanCount": 0.2,
+      "stddevCount": 0.45,
+      "sampleSize": 90,
+      "reason": "frequency_burst"
+    }
+  ],
+  "summary": {"checkedTransactions": 42, "anomalies": 1, "frequencyAnomalies": 1}
+}
+```
+
+Правила (все — «объяснимая», а не «чёрная» статистика):
+
+- **Сумма:** `|amount − mean| > k·σ` строго; `mean`/`stddev` — копейки,
+  округлённые в SQL (`ROUND(AVG/STDDEV_SAMP)`), сравнение целочисленное.
+  Группы с `sampleSize < 5` не проверяются (по пяти наблюдениям σ
+  недостоверен). `stddev = 0` (baseline из одинаковых сумм) → порог 0 →
+  любое отличие от среднего аномалия, `deviation = null` (σ-единица не
+  определена).
+- **Частота:** `count > mean_count + k·σ_count` по дневным счётчикам baseline
+  (пустые дни считаются нулевыми, `sampleSize = 90`), и при этом
+  `count >= 2` — одна операция в день никогда не всплеск.
+- **Приоритет разрезов:** одна операция даёт максимум один `items[]`:
+  сначала категория, и только если она не сработала — контрагент.
+- `items[].reason` — `amount_deviation`; `frequency[].reason` —
+  `frequency_burst`; `scope` — `category` | `counterparty`.
+
+Фильтры `?categoryId=`/`?counterpartyId=` ограничивают **население выборки**
+(и базлайн, и проверяемое окно) — удобно для точечной проверки одной
+категории, изолированно от чужих данных.
+
+### Консоль: `anomaly:scan`
+
+```
+php yii anomaly:scan [--from=YYYY-MM-DD] [--to=YYYY-MM-DD] [--k=3] [--category=ID]
+```
+
+По умолчанию проверяется **один вчерашний день** (в отличие от API, где
+окно 30 дней — скан ежедневный). На каждую аномальную сумму эмитится
+бизнес-событие `anomaly.detected` с контекстом
+`{transactionId, date, scope, scopeName, categoryId, counterpartyId, amount,
+currency, mean, stddev, deviation, sampleSize, reason}` и dedupe-суффиксом
+`anomaly:amount:{transactionId}:{scope}`; на всплеск частоты — тот же event
+с `{date, scope, scopeName, groupId, count, meanCount, stddevCount,
+sampleSize, reason}` и суффиксом `anomaly:frequency:{scope}:{groupId}:{date}`.
+По совпавшим правилам уведомлений (новое событие
+`NotificationEvent::ANOMALY_DETECTED`, `requiresScan()`) создаётся in-app
+уведомление «Аномалия расходов…» / «Всплеск операций…»; повторные сканы не
+дублируют уведомление (dedupe + троттлинг). Планируется ежедневно по cron
+рядом с `notification:scan` и `forecast:scan`.
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `report/anomalies` | ✓ | ✓ (по `report/*`) | ✓ |
+
+## 36. Ассистент-навигатор
+
+Натурально-языковой вход к отчётам **без LLM** (TZ N5.5): вопрос парсится
+регулярными выражениями и ключевыми словами (`AssistantIntentParser`), сервис
+(`AssistantService`) собирает данные через существующие отчёты и собирает
+человекочитаемый ответ. Шесть интентов:
+
+| Интент | Типовой вопрос | Источник данных (`sourceEndpoint`) |
+|---|---|---|
+| `spend_by_category` | «сколько потратили на аренду за октябрь» | `GET /reports/income-statement` |
+| `receivables` | «кто нам должен» | `GET /reports/receivables` |
+| `forecast` | «прогноз на месяц» | `GET /reports/cash-flow-forecast` |
+| `top_counterparties` | «топ-5 контрагентов по обороту за 30 дней» | `GET /counterparties/{id}/transactions` (агрегат оборота) |
+| `anomalies` | «покажи аномалии» | `GET /reports/anomalies` |
+| `balances` | «остатки на кошельках» / «сколько денег осталось» | `GET /wallets` (балансы) |
+
+Разбор: из вопроса извлекаются **период** («за 30 дней», «за октябрь», «за
+2026 год», «с 01.01.2026 по 31.01.2026», «вчера» — по умолчанию последние
+30 дней) и **предмет** (после «на»/«в» с отсечкой по периодным словам).
+Предмет сопоставляется с категориями: полное вхождение (без учёта регистра)
+либо грубый стемминг («аренду» ≈ «Аренда»: общий префикс ≥ 5 символов и
+почти равная длина). Для `spend_by_category` предмет обязателен — иначе 422.
+
+### `POST /assistant/ask` — вопрос ассистенту
+
+Право: `assistant/ask` (admin, accountant и manager — префикс `assistant` в
+`RbacService`; права настроены после `admin:sync`).
+
+Тело запроса:
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `question` | string, required, 3..1000 | Вопрос на русском языке |
+
+Ответ (`data`):
+
+```json
+{
+  "intent": "spend_by_category",
+  "answer": "За 01.10.2026–31.10.2026 в категории «Аренда» потрачено 120 000,00 ₽ (6,5% расходов).",
+  "data": {
+    "from": "2026-10-01",
+    "to": "2026-10-31",
+    "categoryName": "Аренда",
+    "amount": 12000000,
+    "totalExpense": 185000000,
+    "sharePercent": 6.5
+  },
+  "sourceEndpoint": "/reports/income-statement"
+}
+```
+
+- `intent` — распознанный интент; `answer` — готовая фраза на русском (суммы
+  форматируются `MoneyFormatter`, копейки → «120 000,00 ₽»); `data` —
+  структура конкретного отчёта (для `balances` — `{items: [{walletId,
+  walletName, balance, currency}]}` с учётом объектных ограничений роли;
+  для `forecast` — `{horizon, days, firstNegativeDate, riskLevel, …}`);
+  `sourceEndpoint` — эндпоинт-источник.
+- Ограничения роли действуют: балансы и отчёты считаются только по
+  доступным кошелькам/юрлицам (`allowedWalletIds` из
+  `AccessControlMiddleware`, префикс `assistant/`).
+
+Валидация и ошибки:
+
+| Условие | Код | Ответ |
+|---|---|---|
+| Вопрос не распознан (нет ни одного интента) | 422 | `{"status": "failed", "error_message": "Не удалось распознать вопрос. Доступные интенты: spend_by_category, receivables, forecast, top_counterparties, anomalies, balances."}` |
+| Нет `question` / короче 3 символов / длиннее 1000 | 422 | стандартная валидация |
+| Нет токена / неверный токен | 401 | `{"status": "failed"}` |
+| Нет права `assistant/ask` | 403 | `{"status": "failed"}` |
+
+Заголовок `Idempotency-Key` не требуется — эндпоинт read-only (не входит в
+список защищённых POST).
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|---|---|---|
+| `assistant/ask` | ✓ | ✓ | ✓ |
 
 ## Приложение: таблица доступа по ролям
 
@@ -4766,6 +4984,8 @@ dedupe-суффиксом `forecast:{walletId}:{дата}`. По совпавш�
 | `scheduled-payment/*` (плановые платежи + `mark-paid`) | ✓ | — | ✓ |
 | `payment-calendar/index` (`GET /reports/payment-calendar`) | ✓ | — | ✓ |
 | `report/cash-flow-forecast` (`GET /reports/cash-flow-forecast`) | ✓ | ✓ | ✓ |
+| `report/anomalies` (`GET /reports/anomalies`) | ✓ | ✓ | ✓ |
+| `assistant/ask` (`POST /assistant/ask`) | ✓ | ✓ | ✓ |
 | `recurring-rule/*` (повторяющиеся операции) | ✓ | — | ✓ |
 | `product/*`, `warehouse/*`, `stock/*` (товары, склады, движения, остатки) | ✓ | — | ✓ |
 | `GET /reports/inventory-valuation` | ✓ | — | ✓ |

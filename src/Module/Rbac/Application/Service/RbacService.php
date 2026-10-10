@@ -66,8 +66,12 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'onec'],
+            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'onec', 'assistant'],
             'routes' => [
+                // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
+                // префикс `vat` отдельно от vat-invoice не даёт прав).
+                'vat/retro-analyze',
+                'vat/retro-apply',
                 'counterparty/index',
                 'counterparty/view',
                 'counterparty/transactions',
@@ -122,7 +126,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route', 'assistant'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -134,6 +138,9 @@ final class RbacService implements RbacServiceInterface
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера
                 // (как платёжный календарь), бухгалтер получает по префиксу report.
                 'report/cash-flow-forecast',
+                // Детектор аномалий расходов — та же логика: рабочий инструмент
+                // менеджера, бухгалтер получает по префиксу report.
+                'report/anomalies',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
                 // ней не может — это прерогатива admin/accountant (TZ.md, L2).
                 'approval/index',

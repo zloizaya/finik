@@ -25,9 +25,14 @@ namespace App\Module\Transaction\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Transaction\Domain\ValueObject\ExpenseCandidateRow;
+use App\Module\Transaction\Domain\ValueObject\ExpenseDailyCount;
+use App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats;
 use App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\CounterpartyTurnoverRow;
+use App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow;
 use App\Module\Transaction\Domain\ValueObject\WalletDateTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -592,6 +597,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     ): array {
         $sql = <<<'SQL'
             SELECT DATE(t.date) AS date,
+                   w.currency AS currency,
                    COALESCE(SUM(CASE
                        WHEN t.type = 'income' THEN t.amount
                        WHEN t.type = 'transfer' AND t.amount > 0 THEN t.amount
@@ -603,6 +609,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                        ELSE 0
                    END), 0)::bigint AS outflow
             FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
             WHERE t.deleted_at IS NULL
               AND t.date >= :from
               AND t.date <= :to
@@ -620,7 +627,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
-        $sql .= ' GROUP BY DATE(t.date) ORDER BY DATE(t.date) ASC';
+        $sql .= ' GROUP BY DATE(t.date), w.currency ORDER BY DATE(t.date) ASC, w.currency ASC';
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->database->query($sql, $params)->fetchAll();
@@ -632,13 +639,330 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (string) $row['date'],
                 (int) $row['inflow'],
                 (int) $row['outflow'],
+                strtoupper((string) $row['currency']),
             );
         }
 
         return $result;
     }
 
-    /** Разница ответа по расходам: единое SUM по периоду/категории; ограничение по проекту учитывается в хвосте SQL. */
+    public function aggregateExpenseStatsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        // ROUND в SQL: среднее/σ сразу целыми копейками (half-away-from-zero),
+        // сравнение k·σ в детекторе идёт без float.
+        $sql = <<<'SQL'
+            SELECT t.category_id AS group_id,
+                   w.currency AS currency,
+                   ROUND(AVG(t.amount))::bigint AS mean,
+                   ROUND(COALESCE(STDDEV_SAMP(t.amount), 0))::bigint AS stddev,
+                   COUNT(*)::int AS sample_size
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND t.category_id IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendExpenseFilters($sql, $categoryId, $counterpartyId, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY t.category_id, w.currency';
+
+        return $this->mapExpenseStats($sql, $params);
+    }
+
+    public function aggregateExpenseStatsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.counterparty_id AS group_id,
+                   w.currency AS currency,
+                   ROUND(AVG(t.amount))::bigint AS mean,
+                   ROUND(COALESCE(STDDEV_SAMP(t.amount), 0))::bigint AS stddev,
+                   COUNT(*)::int AS sample_size
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND t.counterparty_id IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendExpenseFilters($sql, $categoryId, $counterpartyId, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY t.counterparty_id, w.currency';
+
+        return $this->mapExpenseStats($sql, $params);
+    }
+
+    public function aggregateExpenseDailyCountsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT DATE(t.date) AS date,
+                   t.category_id AS group_id,
+                   c.name AS group_name,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            LEFT JOIN category c ON c.id = t.category_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND t.category_id IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendExpenseFilters($sql, $categoryId, $counterpartyId, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY DATE(t.date), t.category_id, c.name ORDER BY DATE(t.date) ASC';
+
+        return $this->mapExpenseDailyCounts($sql, $params);
+    }
+
+    public function aggregateExpenseDailyCountsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT DATE(t.date) AS date,
+                   t.counterparty_id AS group_id,
+                   cp.name AS group_name,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            LEFT JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND t.counterparty_id IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendExpenseFilters($sql, $categoryId, $counterpartyId, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY DATE(t.date), t.counterparty_id, cp.name ORDER BY DATE(t.date) ASC';
+
+        return $this->mapExpenseDailyCounts($sql, $params);
+    }
+
+    public function findExpenseCandidates(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.id AS id,
+                   DATE(t.date) AS date,
+                   t.amount AS amount,
+                   t.category_id AS category_id,
+                   c.name AS category_name,
+                   t.counterparty_id AS counterparty_id,
+                   cp.name AS counterparty_name,
+                   t.description AS description,
+                   w.currency AS currency
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN category c ON c.id = t.category_id
+            LEFT JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendExpenseFilters($sql, $categoryId, $counterpartyId, $legalEntityFilter, $params);
+        $sql .= ' ORDER BY t.date ASC, t.id ASC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new ExpenseCandidateRow(
+                (int) $row['id'],
+                (string) $row['date'],
+                (int) $row['amount'],
+                isset($row['category_id']) ? (int) $row['category_id'] : null,
+                isset($row['category_name']) ? (string) $row['category_name'] : null,
+                isset($row['counterparty_id']) ? (int) $row['counterparty_id'] : null,
+                isset($row['counterparty_name']) ? (string) $row['counterparty_name'] : null,
+                isset($row['description']) ? (string) $row['description'] : null,
+                strtoupper((string) $row['currency']),
+            );
+        }
+
+        return $result;
+    }
+
+    public function findVatRetroCandidates(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        int $limit,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.id AS id,
+                   t.type AS type,
+                   DATE(t.date) AS date,
+                   t.amount AS amount,
+                   w.currency AS currency,
+                   t.description AS description,
+                   t.vat_rate AS vat_rate,
+                   t.vat_included AS vat_included,
+                   t.counterparty_id AS counterparty_id,
+                   cp.name AS counterparty_name,
+                   cp.inn AS counterparty_inn,
+                   t.category_id AS category_id,
+                   c.name AS category_name
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN counterparties cp ON cp.id = t.counterparty_id
+            LEFT JOIN category c ON c.id = t.category_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.date >= :from
+              AND t.date <= :to
+            ORDER BY t.date ASC, t.id ASC
+            LIMIT :limit
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+            'limit' => $limit,
+        ];
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new VatRetroCandidateRow(
+                (int) $row['id'],
+                (string) $row['type'],
+                (string) $row['date'],
+                (int) $row['amount'],
+                strtoupper((string) $row['currency']),
+                isset($row['description']) ? (string) $row['description'] : null,
+                isset($row['vat_rate']) ? (int) $row['vat_rate'] : null,
+                (bool) $row['vat_included'],
+                isset($row['counterparty_id']) ? (int) $row['counterparty_id'] : null,
+                isset($row['counterparty_name']) ? (string) $row['counterparty_name'] : null,
+                isset($row['counterparty_inn']) ? (string) $row['counterparty_inn'] : null,
+                isset($row['category_id']) ? (int) $row['category_id'] : null,
+                isset($row['category_name']) ? (string) $row['category_name'] : null,
+            );
+        }
+
+        return $result;
+    }
+
+    public function aggregateTurnoverByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $walletIds = null,
+    ): array {
+        if ($walletIds === []) {
+            return [];
+        }
+
+        $sql = <<<'SQL'
+            SELECT t.counterparty_id AS counterparty_id,
+                   cp.name AS counterparty_name,
+                   w.currency AS currency,
+                   COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0)::bigint AS inflow,
+                   COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0)::bigint AS outflow
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        if ($walletIds !== null) {
+            $placeholders = [];
+            foreach ($walletIds as $i => $walletId) {
+                $key = 'turnoverWallet' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $walletId;
+            }
+            $sql .= ' AND t.wallet_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        // Postgres не разрешает алиасы SELECT внутри выражения ORDER BY —
+        // повторяем выражение над SUM (обе ноги positive по конвенции знака).
+        $sql .= ' GROUP BY t.counterparty_id, cp.name, w.currency'
+            . ' ORDER BY COALESCE(SUM(CASE WHEN t.type = \'income\' THEN t.amount ELSE 0 END), 0)'
+            . ' + COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN t.amount ELSE 0 END), 0) DESC'
+            . ' LIMIT 50';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CounterpartyTurnoverRow(
+                (int) $row['counterparty_id'],
+                (string) $row['counterparty_name'],
+                strtoupper((string) $row['currency']),
+                (int) $row['inflow'],
+                (int) $row['outflow'],
+            );
+        }
+
+        return $result;
+    }
+
+    /** Разница ответа по расходам: единый SUM по периоду/категории; ограничение по проекту учитывается в хвосте SQL. */
     public function sumExpensesTotal(
         ?int $categoryId,
         DateTimeImmutable $from,
@@ -684,6 +1008,87 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         $row = $this->database->query($sql, $params)->fetch();
 
         return (int) $row['total'];
+    }
+
+    /**
+     * Фильтры населения выборки детектора аномалий (категория/контрагент/юрлица).
+     *
+     * @param non-empty-string   $sql
+     * @param array<string, mixed> $params
+     *
+     * @return non-empty-string
+     */
+    private function appendExpenseFilters(
+        string $sql,
+        ?int $categoryId,
+        ?int $counterpartyId,
+        ?array $legalEntityFilter,
+        array &$params,
+    ): string {
+        if ($categoryId !== null) {
+            $sql .= ' AND t.category_id = :categoryId';
+            $params['categoryId'] = $categoryId;
+        }
+
+        if ($counterpartyId !== null) {
+            $sql .= ' AND t.counterparty_id = :counterpartyId';
+            $params['counterpartyId'] = $counterpartyId;
+        }
+
+        return $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+    }
+
+    /**
+     * @param non-empty-string   $sql
+     * @param array<string, mixed> $params
+     *
+     * @return list<ExpenseGroupStats>
+     */
+    private function mapExpenseStats(string $sql, array $params): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new ExpenseGroupStats(
+                (int) $row['group_id'],
+                strtoupper((string) $row['currency']),
+                (int) $row['mean'],
+                (int) $row['stddev'],
+                (int) $row['sample_size'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param non-empty-string   $sql
+     * @param array<string, mixed> $params
+     *
+     * @return list<ExpenseDailyCount>
+     */
+    private function mapExpenseDailyCounts(string $sql, array $params): array
+    {
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new ExpenseDailyCount(
+                // DATE(t.date) возвращает 'Y-m-d' (или 'Y-m-d 00:00:00' у
+                // отдельных драйверов) — нормализуем до даты.
+                substr((string) $row['date'], 0, 10),
+                (int) $row['group_id'],
+                isset($row['group_name']) ? (string) $row['group_name'] : null,
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
     }
 
     /**

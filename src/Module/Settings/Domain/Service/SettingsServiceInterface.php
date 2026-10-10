@@ -45,6 +45,13 @@ interface SettingsServiceInterface
     public function getBudgetWarningThreshold(): int;
 
     /**
+     * Правила ретро-разбора НДС (JSON-объект) из ключа `vat.retro_rules`.
+     *
+     * @return array<string, mixed>
+     */
+    public function getVatRetroRules(): array;
+
+    /**
      * Известен ли ключ системе.
      */
     public function has(string $key): bool;

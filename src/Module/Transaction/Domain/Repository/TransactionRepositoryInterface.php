@@ -171,9 +171,11 @@ interface TransactionRepositoryInterface
      * Поступления и расходы по дням за период (прогноз кассовых разрывов).
      *
      * `inflow` = income + входящие переводы, `outflow` = expense + исходящие
-     * переводы; обе суммы положительные (копейки). Трансферы при суммировании
-     * по всем кошелькам взаимно компенсируются. Ограничение по кошельку и
-     * юрлицам — опционально.
+     * переводы; обе суммы положительные (копейки, в валюте кошелька). Строки
+     * сгруппированы по (дата, валюта) — каждая группа конвертируется в
+     * базовую валюту по курсу на свою дату. Трансферы при суммировании по
+     * всем кошелькам одной валюты взаимно компенсируются. Ограничение по
+     * кошельку и юрлицам — опционально.
      *
      * @param list<int>|null $legalEntityFilter
      *
@@ -184,6 +186,113 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $to,
         ?int $walletId = null,
         ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Среднее/σ расходов по категориям за период (baseline детектора аномалий).
+     * Группировка по (категория, валюта): сравнение сумм идёт внутри одной
+     * валюты. Опциональные фильтры сужают население выборки.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats>
+     */
+    public function aggregateExpenseStatsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Среднее/σ расходов по контрагентам за период (baseline детектора аномалий).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats>
+     */
+    public function aggregateExpenseStatsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Число расходов по категориям и дням (частота детектора аномалий):
+     * и для baseline, и для анализируемого окна — один метод, разные даты.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\ExpenseDailyCount>
+     */
+    public function aggregateExpenseDailyCountsByCategory(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Число расходов по контрагентам и дням (частота детектора аномалий).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\ExpenseDailyCount>
+     */
+    public function aggregateExpenseDailyCountsByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Расходы периода — кандидаты детектора аномалий (плоские строки
+     * с именами категории/контрагента, без гидратации сущностей).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\ExpenseCandidateRow>
+     */
+    public function findExpenseCandidates(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Доходы/расходы периода — кандидаты ретро-разбора НДС (плоские строки
+     * с реквизитами контрагента, без гидратации сущностей). Только
+     * non-transfer операции без soft-delete, упорядочены по дате/id.
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow>
+     */
+    public function findVatRetroCandidates(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        int $limit,
+    ): array;
+
+    /**
+     * Обороты по контрагентам за период (income/expense, только операции с
+     * контрагентом): суммы в валюте кошелька, группировка «контрагент × валюта»,
+     * убывание оборота, LIMIT 50. Пустой список walletIds = ничего не возвращать.
+     *
+     * @param list<int>|null $walletIds Допустимые кошельки (null — все)
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CounterpartyTurnoverRow>
+     */
+    public function aggregateTurnoverByCounterparty(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $walletIds = null,
     ): array;
 
     /** Знаковый итог по кошельку (income/transfer: +amount, expense: −amount). */

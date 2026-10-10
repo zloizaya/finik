@@ -34,6 +34,8 @@ use App\Module\Auth\Domain\Service\AuthServiceInterface;
 use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
 use App\Module\Auth\Infrastructure\Repository\CycleApiTokenRepository;
 use App\Module\Auth\Infrastructure\Repository\CycleUserRepository;
+use App\Module\Assistant\Application\Service\AssistantService;
+use App\Module\Assistant\Domain\Service\AssistantServiceInterface;
 use App\Module\Budget\Application\Service\BudgetService;
 use App\Module\Budget\Domain\Repository\BudgetPlanRepositoryInterface;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
@@ -120,8 +122,10 @@ use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
+use App\Module\Report\Application\Service\AnomalyDetectionService;
 use App\Module\Report\Application\Service\CashFlowForecastService;
 use App\Module\Report\Application\Service\ReportService;
+use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
@@ -194,9 +198,12 @@ use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Infrastructure\Repository\CycleTransactionRepository;
 use App\Module\Vat\Application\Service\VatInvoiceService;
+use App\Module\Vat\Application\Service\VatRetroAnalyzer;
+use App\Module\Vat\Application\Service\VatRetroService;
 use App\Module\Vat\Application\Service\VatService;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\Vat\Domain\Service\VatRetroServiceInterface;
 use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Vat\Infrastructure\Repository\CycleVatInvoiceRepository;
 use App\Module\Wallet\Application\Service\WalletService;
@@ -260,6 +267,8 @@ return [
     BudgetServiceInterface::class => BudgetService::class,
     ReportServiceInterface::class => ReportService::class,
     CashFlowForecastServiceInterface::class => CashFlowForecastService::class,
+    AnomalyDetectionServiceInterface::class => AnomalyDetectionService::class,
+    AssistantServiceInterface::class => AssistantService::class,
     ExportServiceInterface::class => ExportService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
     SettingsServiceInterface::class => SettingsService::class,
@@ -413,6 +422,8 @@ return [
     VatServiceInterface::class => VatService::class,
     VatInvoiceRepositoryInterface::class => CycleVatInvoiceRepository::class,
     VatInvoiceServiceInterface::class => VatInvoiceService::class,
+    VatRetroAnalyzer::class => VatRetroAnalyzer::class,
+    VatRetroServiceInterface::class => VatRetroService::class,
     CbrRatesClientInterface::class => static function (ContainerInterface $container): CbrRatesClientInterface {
         if (Environment::isTest()) {
             /** @var CbrRatesClientInterface $stub */

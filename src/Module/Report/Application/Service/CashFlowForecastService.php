@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Report\Application\Service;
 
+use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
+use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
@@ -30,7 +32,10 @@ use App\Module\Recurring\Domain\Service\RecurringServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\ValueObject\ForecastEvent;
 use App\Module\Report\Domain\ValueObject\ForecastResult;
+use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Domain\Money\Rounding;
@@ -39,15 +44,15 @@ use DateTimeZone;
 
 use InvalidArgumentException;
 
-use function array_sum;
-
 /**
  * Сбор данных для прогноза: остаток/история — SQL-агрегаты операций,
  * план — открытые плановые платежи, согласованные заявки, неоплаченные
  * счета и вхождения правил повтора. Чистая арифметика — в калькуляторе.
  *
- * Суммы сырые (копейки без пересчёта валют) — как в платёжном календаре:
- * прогноз показывает движение денежных единиц, а не валютную переоценку.
+ * Все суммы приводятся к базовой валюте по курсу на дату операции/события
+ * (`ReportRateResolver`, та же семантика, что в прочих отчётах); при
+ * отсутствии курса сумма считается нулевой, а пропуск попадает в
+ * `warnings` (`currency_rate_unavailable`) — не 422.
  */
 final class CashFlowForecastService implements CashFlowForecastServiceInterface
 {
@@ -60,6 +65,8 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
 
     private const DEFAULT_HORIZON = 30;
 
+    private const MINOR_UNITS = 100;
+
     public function __construct(
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly WalletRepositoryInterface $walletRepository,
@@ -68,6 +75,9 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
         private readonly InvoiceRepositoryInterface $invoiceRepository,
         private readonly RecurringServiceInterface $recurringService,
         private readonly CashFlowForecastCalculator $calculator,
+        private readonly CurrencyServiceInterface $currencyService,
+        private readonly CurrencyRateRepositoryInterface $currencyRateRepository,
+        private readonly SettingsServiceInterface $settingsService,
     ) {
     }
 
@@ -77,6 +87,7 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
         ?int $walletId = null,
         ?int $horizon = null,
         ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
     ): ForecastResult {
         $from = $from->setTime(0, 0, 0);
         $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
@@ -87,19 +98,21 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
 
         $days = $this->resolveDays($from, $to, $horizon);
 
-        if ($walletId !== null && $this->walletRepository->findById($walletId) === null) {
-            throw WalletNotFoundException::forId($walletId);
-        }
+        $base = strtoupper($baseCurrency ?? $this->settingsService->getDefaultCurrency());
+        $lastDate = $from->modify('+' . ($days - 1) . ' days');
 
-        $opening = $this->openingBalance($from, $walletId, $legalEntityFilter);
+        $walletCurrencies = $this->walletCurrencies($walletId);
+        $rateResolver = new ReportRateResolver($this->currencyService, $this->currencyRateRepository, $base, $lastDate);
+        $warnings = new ReportWarningCollector();
+
+        $opening = $this->openingBalance($from, $walletId, $legalEntityFilter, $walletCurrencies, $base, $rateResolver, $warnings);
 
         $historyFrom = $from->modify('-' . self::HISTORY_DAYS . ' days');
         $historyTo = $from->modify('-1 day');
-        $averages = $this->weekdayAverages($historyFrom, $historyTo, $walletId, $legalEntityFilter);
-        $dayTotals = $this->dayTotals($from, $walletId, $legalEntityFilter);
+        $averages = $this->weekdayAverages($historyFrom, $historyTo, $walletId, $legalEntityFilter, $base, $rateResolver, $warnings);
+        $dayTotals = $this->dayTotals($from, $walletId, $legalEntityFilter, $base, $rateResolver, $warnings);
 
-        $lastDate = $from->modify('+' . ($days - 1) . ' days');
-        $events = $this->plannedEvents($from, $lastDate, $walletId);
+        $events = $this->plannedEvents($from, $lastDate, $walletId, $walletCurrencies, $base, $rateResolver, $warnings);
 
         return $this->calculator->calculate(
             $from,
@@ -111,6 +124,8 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
             ['inflow' => $averages['inflow'], 'outflow' => $averages['outflow']],
             $averages['avgDailyOutflow'],
             $events,
+            $base,
+            $warnings->toArray(),
         );
     }
 
@@ -151,12 +166,53 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
     }
 
     /**
-     * Остаток на конец дня перед from — тот же приём, что в платёжном календаре.
+     * Валюты кошельков: при явном walletId — только его, иначе все активные.
+     * Нужны для пересчёта остатков и вхождений повтора (шаблон валюты не хранит).
      *
-     * @param list<int>|null $legalEntityFilter
+     * @return array<int, string> walletId => ISO 4217 (uppercase)
+     *
+     * @throws WalletNotFoundException
      */
-    private function openingBalance(DateTimeImmutable $from, ?int $walletId, ?array $legalEntityFilter): int
+    private function walletCurrencies(?int $walletId): array
     {
+        if ($walletId !== null) {
+            $wallet = $this->walletRepository->findById($walletId);
+
+            if ($wallet === null) {
+                throw WalletNotFoundException::forId($walletId);
+            }
+
+            return [$walletId => strtoupper($wallet->getCurrency())];
+        }
+
+        /** @var array<int, string> $currencies */
+        $currencies = [];
+
+        /** @var list<Wallet> $wallets */
+        $wallets = $this->walletRepository->findAll();
+        foreach ($wallets as $wallet) {
+            $currencies[(int) $wallet->getId()] = strtoupper($wallet->getCurrency());
+        }
+
+        return $currencies;
+    }
+
+    /**
+     * Остаток на конец дня перед from — тот же приём, что в платёжном календаре;
+     * каждая сумма приводится к базовой валюте по курсу на этот день.
+     *
+     * @param array<int, string> $walletCurrencies
+     * @param list<int>|null     $legalEntityFilter
+     */
+    private function openingBalance(
+        DateTimeImmutable $from,
+        ?int $walletId,
+        ?array $legalEntityFilter,
+        array $walletCurrencies,
+        string $base,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
+    ): int {
         $totals = $this->transactionRepository->sumSignedByWalletsUpTo(
             $from->modify('-1 day'),
             $walletId,
@@ -164,16 +220,21 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
             $legalEntityFilter,
         );
 
-        if ($walletId !== null) {
-            return $totals[$walletId] ?? 0;
+        $openingDate = $from->modify('-1 day');
+        $total = 0;
+
+        foreach ($totals as $id => $amount) {
+            $currency = $walletCurrencies[$id] ?? $base;
+            $total += $this->toBase($amount, $currency, $openingDate, $base, $rateResolver, $warnings);
         }
 
-        return array_sum($totals);
+        return $total;
     }
 
     /**
      * Средние движения по дням недели (1..7, ISO) за 90-дневное окно
-     * [from-90; from-1] и средний дневной расход за то же окно.
+     * [from-90; from-1] и средний дневной расход за то же окно — в базовой
+     * валюте (курс на дату каждой операции).
      *
      * @param list<int>|null $legalEntityFilter
      *
@@ -188,6 +249,9 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
         DateTimeImmutable $historyTo,
         ?int $walletId,
         ?array $legalEntityFilter,
+        string $base,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
     ): array {
         $sums = ['inflow' => [], 'outflow' => []];
         $counts = [];
@@ -211,10 +275,13 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
         );
 
         foreach ($rows as $row) {
-            $dow = (int) (new DateTimeImmutable($row->date, new DateTimeZone('UTC')))->format('N');
-            $sums['inflow'][$dow] += $row->inflow;
-            $sums['outflow'][$dow] += $row->outflow;
-            $totalOutflow += $row->outflow;
+            $rowDate = new DateTimeImmutable($row->date, new DateTimeZone('UTC'));
+            $dow = (int) $rowDate->format('N');
+            $inflow = $this->toBase($row->inflow, $row->currency, $rowDate, $base, $rateResolver, $warnings);
+            $outflow = $this->toBase($row->outflow, $row->currency, $rowDate, $base, $rateResolver, $warnings, $inflow === 0 ? 1 : 0);
+            $sums['inflow'][$dow] += $inflow;
+            $sums['outflow'][$dow] += $outflow;
+            $totalOutflow += $outflow;
         }
 
         $inflow = [];
@@ -234,27 +301,34 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
 
     /**
      * Фактическое движение дня from (день мог уже наступить — операции уже
-     * проведены и в средние по дням недели они не входят).
+     * проведены и в средние по дням недели они не входят), в базовой валюте.
      *
      * @param list<int>|null $legalEntityFilter
      *
      * @return array{inflow: int, outflow: int}
      */
-    private function dayTotals(DateTimeImmutable $from, ?int $walletId, ?array $legalEntityFilter): array
-    {
+    private function dayTotals(
+        DateTimeImmutable $from,
+        ?int $walletId,
+        ?array $legalEntityFilter,
+        string $base,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
+    ): array {
         $totals = ['inflow' => 0, 'outflow' => 0];
 
         $rows = $this->transactionRepository->aggregateInOutByDate($from, $from, $walletId, $legalEntityFilter);
         foreach ($rows as $row) {
-            $totals['inflow'] += $row->inflow;
-            $totals['outflow'] += $row->outflow;
+            $inflow = $this->toBase($row->inflow, $row->currency, $from, $base, $rateResolver, $warnings);
+            $totals['inflow'] += $inflow;
+            $totals['outflow'] += $this->toBase($row->outflow, $row->currency, $from, $base, $rateResolver, $warnings, $inflow === 0 ? 1 : 0);
         }
 
         return $totals;
     }
 
     /**
-     * Планируемые события окна [from; to]:
+     * Планируемые события окна [from; to] (суммы — в базовой валюте):
      * - открытые плановые платежи (просроченные прижимаются к from);
      * - согласованные, но не оплаченные заявки без привязанного планового
      *   платежа (иначе двойной счёт);
@@ -263,12 +337,18 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
      * - вхождения активных правил повтора ещё не созданных транзакций
      *   (вхождения до nextRunAt уже превращены в операции).
      *
+     * @param array<int, string> $walletCurrencies
+     *
      * @return list<ForecastEvent>
      */
     private function plannedEvents(
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?int $walletId,
+        array $walletCurrencies,
+        string $base,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
     ): array {
         $events = [];
         /** @var array<int, true> $linkedInvoiceIds */
@@ -284,14 +364,15 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
                 continue;
             }
 
+            $date = $this->clampToWindow($payment->getDueDate(), $from, $to);
             $events[] = new ForecastEvent(
-                $this->clampToWindow($payment->getDueDate(), $from, $to),
+                $date,
                 'scheduled_payment',
                 'scheduled_payment',
                 (int) $payment->getId(),
                 $payment->getDirection(),
-                $outstanding,
-                $payment->getCurrency(),
+                $this->toBase($outstanding, $payment->getCurrency(), $date, $base, $rateResolver, $warnings),
+                $base,
                 $payment->getDescription(),
                 $payment->getWalletId(),
             );
@@ -302,14 +383,15 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
                 continue;
             }
 
+            $date = $this->clampToWindow($request->getDueDate(), $from, $to);
             $events[] = new ForecastEvent(
-                $this->clampToWindow($request->getDueDate(), $from, $to),
+                $date,
                 'payment_request',
                 'payment_request',
                 (int) $request->getId(),
                 'out',
-                $request->getAmount(),
-                $request->getCurrency(),
+                $this->toBase($request->getAmount(), $request->getCurrency(), $date, $base, $rateResolver, $warnings),
+                $base,
                 $request->getDescription(),
                 $request->getWalletId(),
             );
@@ -330,14 +412,15 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
                     continue;
                 }
 
+                $date = $this->clampToWindow($dueAt, $from, $to);
                 $events[] = new ForecastEvent(
-                    $this->clampToWindow($dueAt, $from, $to),
+                    $date,
                     'invoice',
                     'invoice',
                     (int) $invoice->getId(),
                     $invoice->getKind() === InvoiceKind::RECEIVABLE->value ? 'in' : 'out',
-                    $invoice->getOutstanding(),
-                    $invoice->getCurrency(),
+                    $this->toBase($invoice->getOutstanding(), $invoice->getCurrency(), $date, $base, $rateResolver, $warnings),
+                    $base,
                     $invoice->getDescription(),
                 );
             }
@@ -350,19 +433,23 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
                 continue;
             }
 
+            // Шаблон валюту не хранит — берём валюту кошелька правила.
+            $currency = $walletCurrencies[$template->getWalletId()] ?? $base;
+
             foreach ($this->recurringService->occurrencesBetween($rule, $from, $to) as $occurrence) {
                 if ($occurrence < $rule->getNextRunAt()) {
                     continue;
                 }
 
+                $date = $occurrence->setTime(0, 0, 0);
                 $events[] = new ForecastEvent(
-                    $occurrence->setTime(0, 0, 0),
+                    $date,
                     'recurring',
                     'recurring_rule',
                     (int) $rule->getId(),
                     $template->getType() === 'income' ? 'in' : 'out',
-                    $template->getAmount(),
-                    null,
+                    $this->toBase($template->getAmount(), $currency, $date, $base, $rateResolver, $warnings),
+                    $base,
                     $template->getDescription(),
                     $template->getWalletId(),
                 );
@@ -370,6 +457,36 @@ final class CashFlowForecastService implements CashFlowForecastServiceInterface
         }
 
         return $events;
+    }
+
+    /**
+     * Приведение суммы к базовой валюте (та же математика, что в
+     * `ReportService::toBase`): курс — на дату операции/события; нет
+     * курса — 0 и пропуск в warnings.
+     */
+    private function toBase(
+        int $amount,
+        string $currency,
+        DateTimeImmutable $date,
+        string $base,
+        ReportRateResolver $rateResolver,
+        ReportWarningCollector $warnings,
+        int $itemsCount = 1,
+    ): int {
+        if (strtoupper($currency) === $base) {
+            return $amount;
+        }
+
+        $resolved = $rateResolver->resolve($currency, $base, $date);
+        if ($resolved === null) {
+            $warnings->add($currency, $base, $date, $amount, $itemsCount);
+
+            return 0;
+        }
+
+        return $resolved['inverted']
+            ? Rounding::halfUp($amount * self::MINOR_UNITS, $resolved['rate'])
+            : Rounding::halfUp($amount * $resolved['rate'], self::MINOR_UNITS);
     }
 
     /** Дата события внутри окна прогноза: просроченное прижимается к from. */

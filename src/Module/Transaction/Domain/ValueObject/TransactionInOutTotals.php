@@ -23,9 +23,11 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Domain\ValueObject;
 
 /**
- * Поступления и расходы одного дня (SQL-агрегат для прогноза):
- * inflow = income + входящие переводы, outflow = expense + исходящие
- * переводы; обе суммы положительные, копейки.
+ * Поступления и расходы одного дня в валюте кошелька (SQL-агрегат для
+ * прогноза): inflow = income + входящие переводы, outflow = expense +
+ * исходящие переводы; обе суммы положительные, копейки. Строки группируются
+ * по (дата, валюта) — в суммарном прогнозе участвуют кошельки в разных
+ * валютах, каждая группа конвертируется отдельно.
  */
 final readonly class TransactionInOutTotals
 {
@@ -34,6 +36,8 @@ final readonly class TransactionInOutTotals
         public string $date,
         public int $inflow,
         public int $outflow,
+        /** Валюта кошелька (ISO 4217, uppercase) */
+        public string $currency,
     ) {
     }
 }

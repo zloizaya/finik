@@ -30,6 +30,8 @@ final readonly class ForecastResult
     /**
      * @param list<ForecastDay>     $days
      * @param list<ForecastCulprit> $culprits События дня первого разрыва
+     * @param list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}> $warnings
+     *        Непересчитанные суммы (нет курса на дату) — как в прочих отчётах
      */
     public function __construct(
         public string $from,
@@ -40,6 +42,8 @@ final readonly class ForecastResult
         public ?string $firstNegativeDate,
         public int $minBalance,
         public array $culprits,
+        public string $baseCurrency,
+        public array $warnings = [],
     ) {
     }
 
@@ -59,7 +63,9 @@ final readonly class ForecastResult
      *     }>,
      *     firstNegativeDate: string|null,
      *     minBalance: int,
-     *     culprits: list<array{date: string, source: string, entityType: string, entityId: int, amount: int}>
+     *     culprits: list<array{date: string, source: string, entityType: string, entityId: int, amount: int}>,
+     *     baseCurrency: string,
+     *     warnings: list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}>
      * }
      */
     public function toArray(): array
@@ -83,6 +89,8 @@ final readonly class ForecastResult
             'firstNegativeDate' => $this->firstNegativeDate,
             'minBalance' => $this->minBalance,
             'culprits' => $culprits,
+            'baseCurrency' => $this->baseCurrency,
+            'warnings' => $this->warnings,
         ];
     }
 }

@@ -41,6 +41,11 @@ enum NotificationEvent: string
     case PAYMENT_REQUEST_PENDING = 'payment_request.pending';
     /** Прогноз показал кассовый разрыв в ближайшие дни (скан командой forecast:scan). */
     case BALANCE_FORECAST_RISK = 'balance.forecast_risk';
+    /**
+     * Детектор аномалий нашёл выдающуюся операцию/всплеск (скан командой
+     * `anomaly:scan`). `reason` в контексте: `amount_deviation` | `frequency_burst`.
+     */
+    case ANOMALY_DETECTED = 'anomaly.detected';
 
     /**
      * @return list<string>
@@ -62,6 +67,7 @@ enum NotificationEvent: string
     {
         return $this === self::BALANCE_LOW
             || $this === self::CONTRACT_EXPIRING
-            || $this === self::BALANCE_FORECAST_RISK;
+            || $this === self::BALANCE_FORECAST_RISK
+            || $this === self::ANOMALY_DETECTED;
     }
 }

@@ -149,9 +149,9 @@
 - [x] Консоль `forecast:scan` → `BusinessEvent(balance.forecast_risk)` → `Notification` (новое событие `NotificationEvent`).
 
 ### N5.3 Детектор аномалий
-- [ ] `AnomalyDetector`: среднее/σ по категориям/контрагентам за 90 дней (SQL-агрегаты), аномалия `|amount−mean| > k·σ` (k=3, настраивается) или всплеск частоты; ответ с объяснением `{transactionId, ..., reason}`.
-- [ ] API `GET /reports/anomalies?from=&to=&k=&categoryId=`.
-- [ ] Консоль `anomaly:scan` → Notification (правило `anomaly.detected`).
+- [x] `AnomalyDetector`: среднее/σ по категориям/контрагентам за 90 дней (SQL-агрегаты), аномалия `|amount−mean| > k·σ` (k=3, настраивается) или всплеск частоты; ответ с объяснением `{transactionId, ..., reason}`.
+- [x] API `GET /reports/anomalies?from=&to=&k=&categoryId=`.
+- [x] Консоль `anomaly:scan` → Notification (правило `anomaly.detected`).
 
 ### N5.4 Ретро-разбор НДС
 - [ ] `VatRetroService` + правила приоритета из `SettingKey: vat.retro_rules` (jsonb): контрагент → категория → регексп описания → кратность суммы.
@@ -159,8 +159,8 @@
 - [ ] Консоль `vat:retro-analyze [--from=] [--to=]`.
 
 ### N5.5 Ассистент-навигатор
-- [ ] `AssistantServiceInterface` + `AssistantIntentParser` (регекспы/ключевые слова: период, категория, сумма) + `AssistantIntentHandler` по интентам (траты за период, кто должен, прогноз, топ-5 контрагентов, аномалии, остатки).
-- [ ] `POST /assistant/ask` → `{intent, answer, data, sourceEndpoint}`; нераспознанный → 422 со списком интентов.
+- [x] `AssistantServiceInterface` + `AssistantIntentParser` (регекспы/ключевые слова: период, категория, сумма) + обработка интентов в `AssistantService` (траты за период, кто должен, прогноз, топ-5 контрагентов, аномалии, остатки).
+- [x] `POST /assistant/ask` → `{intent, answer, data, sourceEndpoint}`; нераспознанный → 422 со списком интентов.
 
 ### Общее N5
 - [ ] RBAC для новых маршрутов + `admin:sync`; Swagger (все операции с `responses`).

@@ -24,6 +24,7 @@ namespace App\Module\Report\Api\Controller;
 
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -49,6 +50,7 @@ final readonly class ReportController
     public function __construct(
         private ReportServiceInterface $reportService,
         private CashFlowForecastServiceInterface $forecastService,
+        private AnomalyDetectionServiceInterface $anomalyService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -370,10 +372,11 @@ final readonly class ReportController
             new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date', example: '2026-11-09'), description: 'Конец окна (Y-m-d); при заданном перекрывает horizon'),
             new OA\Parameter(name: 'walletId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Прогноз по одному кошельку (без параметра — суммарно по всем)'),
             new OA\Parameter(name: 'horizon', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 90), description: 'Горизонт в днях, по умолчанию 30 (игнорируется при заданном to)'),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Прогноз: days (opening/inflow/outflow/closing/riskLevel), firstNegativeDate, minBalance, culprits (событие-виновник разрыва)'),
+            new OA\Response(response: 200, description: 'Прогноз в базовой валюте: days (opening/inflow/outflow/closing/riskLevel), firstNegativeDate, minBalance, culprits (событие-виновник разрыва), warnings (непересчитанные суммы без курса)'),
             new OA\Response(response: 422, description: 'Ошибка валидации или неверный период/горизонт', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -389,6 +392,7 @@ final readonly class ReportController
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'horizon' => [new Integer(min: 1, max: 90, skipOnEmpty: true)],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
@@ -412,6 +416,7 @@ final readonly class ReportController
                 $walletValue !== '' ? (int) $walletValue : null,
                 $horizonValue !== '' ? (int) $horizonValue : null,
                 LegalEntityScope::effectiveList($request),
+                $this->baseCurrency($data),
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -423,6 +428,77 @@ final readonly class ReportController
         }
 
         return $this->responseFactory->success($forecast->toArray());
+    }
+
+    #[OA\Get(
+        path: '/reports/anomalies',
+        summary: 'Детектор аномалий расходов',
+        description: 'Объяснимая статистика: |amount − mean| > k·σ по категории/контрагенту за 90 дней до окна, либо всплеск частоты (count > mean_count + k·σ_count). Каждая аномалия сопровождается объяснением (mean, stddev, deviation, sampleSize, reason).',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-10'), description: 'Начало проверяемого окна (Y-m-d), по умолчанию сегодня − 30 дней'),
+            new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-10'), description: 'Конец окна (Y-m-d), по умолчанию сегодня; from > to или окно > 365 дней → 422'),
+            new OA\Parameter(name: 'k', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 10, default: 3), description: 'Множитель порога k·σ (по умолчанию 3)'),
+            new OA\Parameter(name: 'categoryId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр населения выборки по категории'),
+            new OA\Parameter(name: 'counterpartyId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр населения выборки по контрагенту'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Отчёт: items (аномальные суммы с объяснением), frequency (всплески частоты), summary, baseline (окно статистики)'),
+            new OA\Response(response: 422, description: 'Ошибка валидации или неверный период', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function anomalies(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'k' => [new Integer(min: 1, max: 10, skipOnEmpty: true)],
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            // Пустые query-параметры (Postman шлёт `k=`) не должны
+            // превращаться в k=0/фильтр id=0 — это уже 422/пустой отчёт.
+            $fromValue = (string) ($data['from'] ?? '');
+            $toValue = (string) ($data['to'] ?? '');
+            $kValue = (string) ($data['k'] ?? '');
+            $categoryValue = (string) ($data['categoryId'] ?? '');
+            $counterpartyValue = (string) ($data['counterpartyId'] ?? '');
+
+            $to = $toValue !== ''
+                ? $this->parseDate($toValue)
+                : new DateTimeImmutable('today', new DateTimeZone('UTC'));
+            $from = $fromValue !== ''
+                ? $this->parseDate($fromValue)
+                : $to->modify('-' . AnomalyDetectionServiceInterface::DEFAULT_PERIOD_DAYS . ' days');
+
+            $report = $this->anomalyService->detect(
+                $from,
+                $to,
+                $kValue !== '' ? (int) $kValue : AnomalyDetectionServiceInterface::DEFAULT_K,
+                $categoryValue !== '' ? (int) $categoryValue : null,
+                $counterpartyValue !== '' ? (int) $counterpartyValue : null,
+                LegalEntityScope::effectiveList($request),
+            );
+        } catch (InvalidArgumentException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory->success($report->toArray());
     }
 
     /** @return DateTimeImmutable|ResponseInterface */

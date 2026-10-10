@@ -6,22 +6,65 @@
 ## [Unreleased]
 
 ### Добавлено
+- **Ассистент-навигатор (Этап N5.5)** — `POST /assistant/ask` `{question}`
+  (3..1000 символов): разговорный вход к отчётам **без LLM** —
+  `AssistantIntentParser` (регекспы/ключевые слова) распознаёт шесть
+  интентов (`spend_by_category`, `receivables`, `forecast`,
+  `top_counterparties`, `anomalies`, `balances`), `AssistantService` считает
+  данные через существующие отчёты с учётом объектных ограничений роли и
+  собирает ответ `{intent, answer, data, sourceEndpoint}` (`answer` — фраза
+  на русском, суммы `MoneyFormatter`; `sourceEndpoint` — эндпоинт-источник).
+  Период по умолчанию — последние 30 дней, из вопроса понимаются «за 30
+  дней», «за октябрь», «за 2026 год», «с … по …», «вчера»; предмет («на
+  аренду») сопоставляется с категориями (вхождение/стемминг «аренду» ≈
+  «Аренда»), без предмета `spend_by_category` → 422. Нераспознанный вопрос →
+  422 со списком интентов в `error_message`. RBAC: префикс `assistant` у
+  admin/accountant/manager, `admin:sync`. Тесты: `AssistantIntentParserTest`
+  (unit, 14) + `AssistantCest` (Api, 13: все интенты, 422/401, права
+  manager/accountant).
+- **Детектор аномалий расходов (Этап N5.3)** — `GET /reports/anomalies`
+  (`from`/`to`/`k`/`categoryId`/`counterpartyId`/`legalEntityId`): для каждой
+  категории и контрагента — среднее/σ расходов за 90 дней до окна (baseline,
+  SQL-агрегаты этапа K); операция аномальна при `|amount − mean| > k·σ`
+  (k=3 по умолчанию, 1..10), всплеск частоты — `count > mean_count +
+  k·σ_count` (и `count >= 2`). Ответ объясняет каждую аномалию: `mean`,
+  `stddev`, `deviation` (σ-единицы; `null` при σ=0), `sampleSize`, `reason`
+  (`amount_deviation`/`frequency_burst`), `scope` (`category`/`counterparty`);
+  одна операция — максимум один item (категория приоритетнее контрагента).
+  Суммы сравниваются в исходной валюте операции (группировка «группа +
+  валюта») — без конвертации и `warnings`; группы с `sampleSize < 5`
+  пропускаются, окно > 365 дней или `from > to` → 422, окно по умолчанию —
+  30 дней. Консоль `anomaly:scan [--from=][--to=][--k=][--category=]`
+  (по умолчанию вчерашний день) эмитит
+  `BusinessEvent(anomaly.detected, dedupe "anomaly:amount:{id}:{scope}" /
+  "anomaly:frequency:{scope}:{groupId}:{дата}")` → новое событие
+  `NotificationEvent::ANOMALY_DETECTED` + тексты «Аномалия расходов…» /
+  «Всплеск операций…» в `NotificationMessageFactory` (требует
+  `requiresScan()`); ежедневно по cron рядом с `notification:scan` и
+  `forecast:scan`. RBAC: роут `report/anomalies` — admin/accountant
+  (`report/*`) и manager (явно), `admin:sync`.
+  Тесты: `AnomalyDetectorTest` (unit, 10) + `AnomalyCest` (Api, 10, изоляция
+  по собственной категории через `?categoryId=`).
 - **Прогноз кассовых разрывов (Этап N5.2)** — `GET /reports/cash-flow-forecast`
-  (`from`/`to`/`walletId`/`horizon`/`legalEntityId`): на горизонт 1..90 дней
-  (по умолчанию 30) перекатывается остаток по дням — день 0 берёт факт, дальше
-  среднее по ISO-дню недели за 90 дней; плановые события (плановые платежи,
-  approved-заявки без оплаты, будущие вхождения повторяющихся операций, счета
-  с `dueAt` — последние только в суммарном прогнозе, без задвоения через
-  связки `invoiceId`/`scheduledPaymentId`). Ответ `{days, firstNegativeDate,
-  minBalance, culprits}`; `riskLevel` ok/warning (< 7 средних дневных
-  расходов)/critical (< 0), `culprits` — знаковые события дня разрыва.
+  (`from`/`to`/`walletId`/`horizon`/`baseCurrency`/`legalEntityId`): на
+  горизонт 1..90 дней (по умолчанию 30) перекатывается остаток по дням — день 0
+  берёт факт, дальше среднее по ISO-дню недели за 90 дней; плановые события
+  (плановые платежи, approved-заявки без оплаты, будущие вхождения повторяющихся
+  операций, счета с `dueAt` — последние только в суммарном прогнозе, без
+  задвоения через связки `invoiceId`/`scheduledPaymentId`). Все суммы
+  приводятся к базовой валюте (`baseCurrency` или `currency.default`) по курсу
+  на дату операции/события (`ReportRateResolver`, прямой/обратный/кросс); нет
+  курса — сумма 0 + `warnings[]` (`currency_rate_unavailable`), как в прочих
+  отчётах. Ответ `{days, firstNegativeDate, minBalance, culprits, baseCurrency,
+  warnings}`; `riskLevel` ok/warning (< 7 средних дневных расходов)/critical
+  (< 0), `culprits` — знаковые события дня разрыва в базовой валюте.
   Консоль `forecast:scan [--from=][--horizon=][--wallet=]` эмитит
   `BusinessEvent(balance.forecast_risk, dedupe "forecast:{wallet}:{дата}")` →
   новое событие `NotificationEvent::BALANCE_FORECAST_RISK` + текст в
   `NotificationMessageFactory` (требует `requiresScan()`); ежедневно по cron
   рядом с `notification:scan`. RBAC: роут `report/cash-flow-forecast` —
   admin/accountant (`report/*`) и manager (явно), `admin:sync`.
-  Тесты: `CashFlowForecastCalculatorTest` (unit, 6) + `ForecastCest` (Api, 9).
+  Тесты: `CashFlowForecastCalculatorTest` (unit, 6) + `ForecastCest` (Api, 14).
 - **JS-safe диапазон сумм задокументирован**: OpenAPI-схема `MoneyMinor`
   (integer/int64, `-2^53+1..2^53-1`) в `IndexAction`, применена через `allOf`
   к 33 денежным полям request-body (amount/limit/planAmount/creditLimit/

@@ -41,7 +41,9 @@ use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
+use App\Module\Report\Console\AnomalyScanCommand;
 use App\Module\Report\Console\ForecastScanCommand;
+use App\Module\Vat\Console\VatRetroAnalyzeCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -65,6 +67,8 @@ return [
     'recurring:run' => RecurringRunCommand::class,
     'recurring:list' => RecurringListCommand::class,
     'forecast:scan' => ForecastScanCommand::class,
+    'anomaly:scan' => AnomalyScanCommand::class,
+    'vat:retro-analyze' => VatRetroAnalyzeCommand::class,
     'notification:process' => NotificationProcessCommand::class,
     'notification:scan' => NotificationScanCommand::class,
     'queue:listen' => QueueListenCommand::class,

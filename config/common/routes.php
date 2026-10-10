@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use App\Api;
+use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
@@ -69,6 +70,7 @@ use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
+use App\Module\Vat\Api\Controller\VatRetroController;
 use App\Module\Wallet\Api\Controller\WalletController;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsHtml;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsJson;
@@ -297,6 +299,13 @@ return [
     Route::get('/reports/cash-flow-forecast')
         ->action([ReportController::class, 'cashFlowForecast'])
         ->name('report/cash-flow-forecast'),
+    Route::get('/reports/anomalies')
+        ->action([ReportController::class, 'anomalies'])
+        ->name('report/anomalies'),
+
+    Route::post('/assistant/ask')
+        ->action([AssistantController::class, 'ask'])
+        ->name('assistant/ask'),
 
     Route::get('/tax/profile')
         ->action([TaxController::class, 'profile'])
@@ -561,6 +570,13 @@ return [
     Route::post('/vat-invoices/{id}/pay')
         ->action([VatInvoiceController::class, 'pay'])
         ->name('vat-invoice/pay'),
+
+    Route::post('/vat/retro-analyze')
+        ->action([VatRetroController::class, 'analyze'])
+        ->name('vat/retro-analyze'),
+    Route::post('/vat/retro-apply')
+        ->action([VatRetroController::class, 'apply'])
+        ->name('vat/retro-apply'),
 
     Route::get('/scheduled-payments')
         ->action([ScheduledPaymentController::class, 'index'])

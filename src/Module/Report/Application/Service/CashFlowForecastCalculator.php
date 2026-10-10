@@ -51,6 +51,8 @@ final class CashFlowForecastCalculator
      *        Средние движения по дням недели (1..7, ISO), копейки
      * @param int                        $avgDailyOutflow  Средний дневной расход за 90 дней
      * @param list<ForecastEvent>        $events           События окна [from; from + days - 1]
+     * @param list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}> $warnings
+     *        Пропуски конвертации (нет курса) — прокидываются в ForecastResult
      */
     public function calculate(
         DateTimeImmutable $from,
@@ -62,6 +64,8 @@ final class CashFlowForecastCalculator
         array $weekdayAverages,
         int $avgDailyOutflow,
         array $events,
+        string $baseCurrency = 'RUB',
+        array $warnings = [],
     ): ForecastResult {
         if ($days < 1) {
             throw new InvalidArgumentException('Forecast horizon must be at least 1 day.');
@@ -159,6 +163,8 @@ final class CashFlowForecastCalculator
             $firstNegativeDate,
             $minBalance,
             $culprits,
+            $baseCurrency,
+            $warnings,
         );
     }
 }

@@ -150,7 +150,9 @@ final class ForecastScanCommand extends Command
                 [
                     'walletId' => $walletId,
                     'walletName' => $wallet->getName(),
-                    'currency' => $wallet->getCurrency(),
+                    // minBalance — в базовой валюте прогноза, валюта в payload
+                    // должна совпадать с тем, в чём сумма.
+                    'currency' => $result->baseCurrency,
                     'firstNegativeDate' => $result->firstNegativeDate,
                     'minBalance' => $result->minBalance,
                 ],
