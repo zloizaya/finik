@@ -59,8 +59,9 @@
     Тесты: `UrlGuardTest` (14 OK), `NotificationCest` +2 (33 OK).
   - **Фронтенд (#15)**: `next` 16.4.0 (критический GHSA-vcvr-r3jv-pc5j),
     `sharp` 0.35.x, `serialize-javascript` overrides ^6.0.2; FrankenPHP
-    закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` — не
-    прогнан (отдельная задача).
+    закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` —
+    8 passed / 3 failed (предсуществующий дрейф UI после nav-групп, не
+    регрессия Фазы 1).
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`

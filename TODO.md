@@ -134,8 +134,11 @@
       Принято: overrides в package.json (serialize-javascript ^6.0.2);
       braces@3.0.3 — accepted-risk (нет exploit в диком дереве).
 - [x] Прогнать: `bun run typecheck && bun run lint && bun run build`,
-      `make test-frontend` (34 passed). **`make test-e2e` — не прогнан**
-      (отдельная задача E2E).
+      `make test-frontend` (34 passed). `make test-e2e` — **8 passed, 3 failed**:
+      падения предсуществующие (дрейф UI после nav-групп: нет
+      `navbar-sidebar-toggle`, моки ролей не покрывают `transactions-table` /
+      `forbidden-page`), фронт-исходники с Фазы 0 не менялись — не регрессия
+      Фазы 1; починка — отдельной задачей E2E.
 - [x] Закрепить базовый образ FrankenPHP по digest в `docker/Dockerfile:3`
       (`dunglas/frankenphp:1-php8.4@sha256:...`) — воспроизводимость патчей.
 
@@ -424,7 +427,7 @@
 | ✅ P0 | 0.1 webhook-секреты | S |
 | ✅ P0 | 0.3 docx-SSRF | S |
 | ✅ P0 | 0.4 prod-compose (Postgres + volumes) | S |
-| ⚠ P0 | 1.1 обновление next/sharp (E2E не прогнан) | S |
+| ⚠ P0 | 1.1 обновление next/sharp (E2E: 8✓/3✗ предсуществ.) | S |
 | ✅ P0 | 0.2 токены → хеш + TTL | M |
 | ✅ P1 | 1.3 идемпотентность + user_id | S |
 | ✅ P1 | 1.2 rate limit на логин | M |
