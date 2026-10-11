@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Environment;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
@@ -78,6 +79,13 @@ final class SeedCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // REPORT #16: демо-данные только для dev/test — в prod команда отказывает.
+        if (Environment::isProd()) {
+            $output->writeln('<error>db:seed is dev/test only.</error>');
+
+            return Command::FAILURE;
+        }
+
         $trees = [
             'expense' => [
                 'Продукты питания',

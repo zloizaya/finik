@@ -135,6 +135,11 @@ make up
 
 6. Откройте **http://localhost** и залогиньтесь (например, `admin@finik.local` / `secret123`).
 
+> **Демо-доступы** (`admin@finik.local`/`secret123`, `manager@finik.local`/`mng123`,
+> `accountant@finik.local`/`acc123`) — только для локальной разработки. В проде
+> команды `db:seed` и `user:seed` отключены; пользователей создавать через
+> `make yii user:create <email> <password> [role]`.
+
 ### Локальный запуск фронтенда (без Docker)
 
 ```bash
@@ -160,6 +165,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `MAILER_FROM_ADDRESS` | адрес отправителя писем с уведомлениями |
 | `TELEGRAM_BOT_TOKEN` | токен Telegram-бота для канала `telegram` (пусто — канал отключён) |
 | `NOTIFICATION_WEBHOOK_URL` | URL по умолчанию для канала `webhook`, если получатель не задан в правиле |
+| `SWAGGER_PUBLIC` | если `1` — Swagger UI доступен без аутентификации (в проде по умолчанию `/swagger*` возвращает 404) |
 
 ### Команды
 

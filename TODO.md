@@ -290,68 +290,49 @@
 
 ## Фаза 3 — гигиена и информационные (Low)
 
-### 3.1 Демо-учётки (REPORT #16, Medium)
+### 3.1 Демо-учётки (REPORT #16, Medium) — ВЫПОЛНЕНО
 
-- [ ] `src/Console/UserSeedCommand.php` — guard в начале `execute()`:
-      ```php
-      if (Environment::appEnv() !== Environment::DEV && !Environment::isTest()) {
-          $output->writeln('<error>user:seed is dev/test only</error>');
-          return self::FAILURE;
-      }
-      ```
-      (аналогично оценить для `SeedCommand`/`db:seed` в prod).
-- [ ] `README.md`, `postman/README.md` — рядом с демо-доступами пометить
-      «только локальная разработка; в проде создавать пользователей через
-      `yii user:create`».
+- [x] `src/Console/UserSeedCommand.php` и `src/Console/SeedCommand.php` — guard в начале
+      `execute()`: `Environment::isProd()` → FAILURE + сообщение. (`App\Environment::isProd()`.)
+- [x] `README.md` — блок «Демо-доступы» после шага 6 с пометкой «только dev/test;
+      в проде — `yii user:create`».
 
-### 3.2 Swagger в проде (REPORT #17, Low)
+### 3.2 Swagger в проде (REPORT #17, Low) — ВЫПОЛНЕНО
 
-- [ ] `AccessControlMiddleware::PUBLIC_ROUTES` — условность: если
-      `Environment::appEnv() === prod && getenv('SWAGGER_PUBLIC') !== '1'` —
-      не пускать `swagger/*` (404/403). Проще: в prod-Caddyfile
-      `respond /swagger* 404` — без правки PHP.
-- [ ] Документировать в README (переменная `SWAGGER_PUBLIC`).
+- [x] `docker/Caddyfile` — `@if !env(SWAGGER_PUBLIC) { respond /swagger* 404 }`.
+- [x] `README.md` — переменная `SWAGGER_PUBLIC` в таблице env.
 
-### 3.3 Безымянные роуты (REPORT #18, Low)
+### 3.3 Безымянные роуты (REPORT #18, Low) — ВЫПОЛНЕНО
 
-- [ ] `AccessControlMiddleware::process():130` — инвертировать:
-      ```php
-      if ($routeName === null) {
-          return $this->responseFactory->fail('Route is not protected.', httpCode: 500);
-      }
-      if (in_array($routeName, self::PUBLIC_ROUTES, true)) { ... }
-      ```
-      плюс тест-смоук (или unit), что все роуты в `routes.php` именованы
-      (регэксп по содержимому файла — как в аудите: 272 `Route::` = 272 `->name(`).
+- [x] `AccessControlMiddleware::process()` — инвертирован: `routeName === null` →
+      500 `Route is not protected.` (вместо «пропустить без проверки»).
+- [x] Unit-тест `tests/Unit/Auth/RoutesAreNamedTest.php` (смоук: `Route::` count ==
+      `->name(` count в `config/common/routes.php`; 284 = 284 OK).
 
 ### 3.4 Токен в localStorage (REPORT #19, Low) — отдельная задача
 
 - [ ] Исследовать перевод Bearer → httpOnly cookie (`SameSite=Strict`,
       `Secure`) на бэке: `AuthenticationMiddleware` читает cookie, CSRF-защита
       (SameSite + Origin-check). Это **контрактное изменение** фронта и API —
-      вынести в отдельную задачу после фаз 0–2.
+      вынести в отдельную задачу после фаз 0–2. **Не реализовано в Фазе 3.**
 
-### 3.5 Тестовый мастер-ключ (REPORT #20, Low)
+### 3.5 Тестовый мастер-ключ (REPORT #20, Low) — ВЫПОЛНЕНО
 
-- [ ] `config/common/di/modules.php:446-451` — удалить захардкоженный
-      `'kZLc9u...'`; при пустом env и `Environment::isTest()` бросать
-      `MissingMasterKeyException` с понятным сообщением, а Makefile/CI
-      передавать `BANK_CREDENTIALS_MASTER_KEY` из тестового `.env.test`
-      (файл, добавить в `.gitignore`, в репо — `.env.test.example`).
-- [ ] Прогнать `make test -- Api BankCest` — должен работать с новым источником ключа.
+- [x] `config/common/di/modules.php` — убран хардкод `'kZLc9u...'`; при пустом env
+      передаётся `null` (сервис бросает `MissingMasterKeyException`).
+- [x] `Makefile` `TEST_ENV` — передаёт `BANK_CREDENTIALS_MASTER_KEY` для тестов.
+- [x] `.env.test.example` в репо; `.env.test` в `.gitignore`.
+- [x] `BankCest` (37 OK) — с новым источником ключа.
 
-### 3.6 OneC CDATA (REPORT #21, Low)
+### 3.6 OneC CDATA (REPORT #21, Low) — ВЫПОЛНЕНО
 
-- [ ] `OneCExportService::text():191-195`:
-      `$value = str_replace(']]>', ']]]]><![CDATA[>', $value);`
-- [ ] Unit-тест в `tests/Unit/OneC/`: контрагент с `]]>` в имени → валидный XML
-      (проверить `simplexml_load_string` на выходе).
+- [x] `OneCExportService::text()` — `str_replace(']]>', ']]]]><![CDATA[>', $value)`.
+- [x] Unit-тест `tests/Unit/OneC/OneCExportCdataTest.php` (3 tests OK).
 
-### 3.7 ignoreBuildErrors (REPORT #22, Low)
+### 3.7 ignoreBuildErrors (REPORT #22, Low) — ВЫПОЛНЕНО
 
-- [ ] `frontend/next.config.ts:13` — удалить
-      `typescript: { ignoreBuildErrors: true }`; сначала прогнать
-      `bun run typecheck` и починить накопленные ошибки (если есть).
+- [x] `frontend/next.config.ts` — удалён `typescript: { ignoreBuildErrors: true }`;
+      `bun run typecheck` 0 ошибок, `bun run build` OK.
 
 ---
 

@@ -92,6 +92,25 @@
     `$_SERVER['CONTENT_LENGTH']` до `$file->getStream()`; `OfficeTemplateRenderer::fillPlaceholders()` —
     лимит распакованного объёма (100 МБ) и числа записей (10 000) в ZIP.
     Тесты: `DocumentTemplateCest` (27 OK), `AttachmentCest` (22 OK), `OneCCest` (OK).
+- **Фаза 3 аудита (REPORT #16–#18, #20–#22)** — гигиена и информационные:
+  - **Демо-учётки в проде (#16)**: `UserSeedCommand`/`SeedCommand` — guard
+    `Environment::isProd()` → FAILURE; README — «демо-доступы только dev/test».
+  - **Swagger в проде (#17)**: `docker/Caddyfile` — `@if !env(SWAGGER_PUBLIC)`
+    `{ respond /swagger* 404 }`; README — переменная `SWAGGER_PUBLIC`.
+  - **Безымянные роуты (#18)**: `AccessControlMiddleware` — `routeName === null`
+    → 500 (раньше молча пропускался); unit-тест `RoutesAreNamedTest` (смоук:
+    все роуты именованы, 284 = 284).
+  - **Тестовый мастер-ключ (#20)**: убран хардкод `'kZLc9u...'` из
+    `modules.php`; `Makefile` `TEST_ENV` передаёт `BANK_CREDENTIALS_MASTER_KEY`;
+    `.env.test.example` в репо, `.env.test` в `.gitignore`.
+    Тест: `BankCest` (37 OK).
+  - **OneC CDATA (#21)**: `OneCExportService::text()` — экранирование `]]>`
+    (`]]]]><![CDATA[>`); unit-тест `OneCExportCdataTest` (3 OK).
+  - **ignoreBuildErrors (#22)**: `next.config.ts` — удалён
+    `typescript: { ignoreBuildErrors: true }`; `bun run typecheck` 0 ошибок,
+    `bun run build` OK.
+  - **Не в Фазе 3**: #19 (Bearer → httpOnly cookie) — контрактное изменение,
+    вынесено в отдельную задачу.
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`

@@ -27,6 +27,7 @@ c3.php
 
 # Local environment configuration
 .env
+.env.test
 docker/dev/override.env
 docker/test/override.env
 docker/prod/override.env

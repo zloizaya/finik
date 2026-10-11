@@ -10,7 +10,6 @@ const withPWA = require('next-pwa')({
 
 const nextConfig: NextConfig = {
   output: 'standalone',
-  typescript: { ignoreBuildErrors: true },
   turbopack: {},
   rewrites: async () => [
     { source: '/finik-api/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/:path*` },

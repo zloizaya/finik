@@ -38,6 +38,12 @@
 		Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	}
 
+	# REPORT #17: Swagger скрыт по умолчанию в проде; включить — SWAGGER_PUBLIC=1
+	# (передаётся как переменная окружения Caddy).
+	@if !env(SWAGGER_PUBLIC) {
+		respond /swagger* 404
+	}
+
 	encode zstd br gzip
 	php_server {
 		root /app/public

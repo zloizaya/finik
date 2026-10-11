@@ -452,9 +452,12 @@ return [
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
-            $masterKey = Environment::isTest() ? 'kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=' : '';
+            $masterKey = '';
         }
 
+        // REPORT #20: в тестах ключ берётся из окружения (tests/prepare-db.sh
+        // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
+        // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
     },
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
