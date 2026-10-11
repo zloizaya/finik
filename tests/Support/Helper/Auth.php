@@ -53,5 +53,18 @@ final class Auth extends Module
         }
 
         $rest->amBearerAuthenticated($this->token);
+
+        // Login ставит httpOnly-cookie (REPORT #19), а BrowserKit-джар
+        // (PhpBrowser) хранит её между запросами внутри теста. Большинство
+        // тестов проверяют семантику «только Bearer» (deleteHeader
+        // ('Authorization') → 401) — вычищаем джар, чтобы cookie молча не
+        // аутентифицировала такие запросы. Cookie-сценарии (AuthCest) ставят
+        // cookie сами явно. clear(), а не resetCookie(name): у stored-cookie
+        // домен = хост URI (127.0.0.1), а resetCookie по умолчанию сравнивает
+        // домен с '' и не удаляет её.
+        $phpBrowser = $this->getModule('PhpBrowser');
+        /** @var \Symfony\Component\BrowserKit\AbstractBrowser $client */
+        $client = $phpBrowser->client;
+        $client->getCookieJar()->clear();
     }
 }

@@ -24,6 +24,9 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
+
+use function implode;
 
 final class AuthCest
 {
@@ -34,6 +37,118 @@ final class AuthCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['status' => 'success']);
         $I->seeResponseJsonMatchesJsonPath('$.data.token');
+    }
+
+    public function loginSetsHttpOnlyAuthCookie(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $cookie = implode("\n", (array) $I->grabHttpHeader('Set-Cookie', false));
+        Assert::assertStringContainsString('finik_auth_token=', $cookie);
+        Assert::assertStringContainsString('HttpOnly', $cookie);
+        Assert::assertStringContainsString('SameSite=Strict', $cookie);
+        Assert::assertStringContainsString('Path=/', $cookie);
+        // В test-окружении Secure не ставится (стенд по http).
+        Assert::assertStringNotContainsString('Secure', $cookie);
+    }
+
+    public function cookieAuthenticatesWithoutBearerHeader(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $token = $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+
+        // Без Authorization — только cookie, как у браузера.
+        $I->deleteHeader('Authorization');
+        $I->haveHttpHeader('Cookie', 'finik_auth_token=' . $token);
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success']);
+
+        $I->deleteHeader('Cookie');
+    }
+
+    public function logoutClearsAuthCookie(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'manager@finik.local', 'password' => 'mng123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $token = $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+
+        $I->deleteHeader('Authorization');
+        $I->haveHttpHeader('Cookie', 'finik_auth_token=' . $token);
+        $I->sendPost('/auth/tokens/revoke');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertStringContainsString(
+            'finik_auth_token=; Path=/; Max-Age=0',
+            implode("\n", (array) $I->grabHttpHeader('Set-Cookie', false)),
+        );
+
+        // Токен отозван — cookie с тем же значением больше не работает.
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+
+        $I->deleteHeader('Cookie');
+    }
+
+    public function csrfRejectsCrossSitePost(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Origin', 'https://evil.example');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->deleteHeader('Origin');
+    }
+
+    public function csrfRejectsCrossSiteSecFetchSite(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Sec-Fetch-Site', 'cross-site');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->deleteHeader('Sec-Fetch-Site');
+    }
+
+    public function csrfAllowsSameOriginPost(ApiTester $I): void
+    {
+        // Host тестового сервера — 127.0.0.1:8080; Origin с тем же хостом проходит.
+        $I->haveHttpHeader('Origin', 'http://127.0.0.1:8080');
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->deleteHeader('Origin');
+    }
+
+    public function csrfHonorsXForwardedHostFromProxy(ApiTester $I): void
+    {
+        // Симуляция прокси Next.js: Host = app:80 (docker), браузерный Origin
+        // localhost — совпадает с X-Forwarded-Host, проброшенным прокси.
+        $I->haveHttpHeader('Host', 'app:80');
+        $I->haveHttpHeader('X-Forwarded-Host', 'localhost');
+        $I->haveHttpHeader('Origin', 'http://localhost');
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->deleteHeader('Host');
+        $I->deleteHeader('X-Forwarded-Host');
+        $I->deleteHeader('Origin');
+    }
+
+    public function csrfAllowsRequestsWithoutOrigin(ApiTester $I): void
+    {
+        // API-клиенты (curl, Postman, Codeception) Origin не шлют — CSRF не мешает.
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function csrfDoesNotApplyToGetRequests(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Origin', 'https://evil.example');
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->deleteHeader('Origin');
     }
 
     public function loginInvalidPasswordFails(ApiTester $I): void

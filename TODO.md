@@ -309,12 +309,30 @@
 - [x] Unit-тест `tests/Unit/Auth/RoutesAreNamedTest.php` (смоук: `Route::` count ==
       `->name(` count в `config/common/routes.php`; 284 = 284 OK).
 
-### 3.4 Токен в localStorage (REPORT #19, Low) — отдельная задача
+### 3.4 Токен в localStorage (REPORT #19, Low) — ВЫПОЛНЕНО
 
-- [ ] Исследовать перевод Bearer → httpOnly cookie (`SameSite=Strict`,
-      `Secure`) на бэке: `AuthenticationMiddleware` читает cookie, CSRF-защита
-      (SameSite + Origin-check). Это **контрактное изменение** фронта и API —
-      вынести в отдельную задачу после фаз 0–2. **Не реализовано в Фазе 3.**
+- [x] **Бэкенд**: `AuthCookie` (`src/Module/Auth/Api/Cookie/AuthCookie.php`) —
+      httpOnly-cookie `finik_auth_token` (SameSite=Strict, Secure в prod,
+      Max-Age по `API_TOKEN_TTL_DAYS`, при ttl=0 — session cookie); login ставит
+      cookie, logout чистит. `AuthenticationMiddleware` читает cookie как
+      fallback после Bearer (Bearer приоритетнее — для API-клиентов).
+- [x] **CSRF**: `CsrfProtectionMiddleware` на мутационные методы
+      (POST/PUT/PATCH/DELETE) — `Sec-Fetch-Site: cross-site` → 403, сверка
+      Origin-хоста с `X-Forwarded-Host` (Next-прокси) затем `Host`; без
+      Origin — пропуск (curl/Postman/вебхуки).
+- [x] **Фронтенд**: токен в JS-коде больше не хранится — только флаг
+      сессии (`sessionActive`) в localStorage; заголовок `Authorization` не
+      формируется (`credentials: 'same-origin'` на всех fetch); вход =
+      login → `/auth/me` → флаг сессии; legacy-ключ `finik.auth.token`
+      удаляется при загрузке.
+- [x] **TTL-баг**: `(int)(getenv(...) ?: 30)` превращал «0» в 30 — заменён на
+      `AuthService::tokenTtlDays()`.
+- [x] **Тесты**: `AuthCest` +10 (cookie-аутентификация, CSRF 403/пропуск,
+      logout-очистка, X-Forwarded-Host; 27 OK). Auth-хелпер чистит
+      Guzzle-джар после логина (иначе cookie из Set-Cookie переживала
+      `deleteHeader('Authorization')`).
+- [x] **Ограничение**: режим `NEXT_PUBLIC_API_URL` (cross-origin) с cookie-auth
+      требует `credentials: 'include'` — задокументировано в README.
 
 ### 3.5 Тестовый мастер-ключ (REPORT #20, Low) — ВЫПОЛНЕНО
 
@@ -372,4 +390,4 @@
 | P2 | 2.4 CSV injection | S |
 | P2 | 2.5 DoS-лимиты | S |
 | P3 | 3.1–3.7 гигиена | S–M |
-| P3 | 3.4 httpOnly-cookie (отдельная задача) | L |
+| P3 | 3.4 httpOnly-cookie (REPORT #19) | L | **ВЫПОЛНЕНО 2026-10-11** |

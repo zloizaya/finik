@@ -8,7 +8,7 @@
 
 ## 1. Резюме
 
-**Общая оценка: Low (все High и Medium устранены; #16–#18, #20–#22 устранены; остаётся Low #19).**
+**Общая оценка: Low — все High, Medium и Low устранены (#1–#23, включая #19 — httpOnly-cookie).**
 
 > **Статус (2026-10-11, Фазы 0–3 из `TODO.md`):** находки **#1, #2, #3, #4,
 > #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15, #16, #17, #18, #20, #21, #22, #23
@@ -17,10 +17,8 @@
 > forUpdate выплат/остатков, next/sharp, роль из ApprovalRule, объектная изоляция
 > документов по проектам, security-заголовки, CSV formula injection, DoS-лимиты
 > тела/ZIP, demo-seed guard, swagger в prod, безымянные роуты, тестовый мастер-ключ,
-> OneC CDATA, ignoreBuildErrors).
-> Остаётся Low **#19** (Bearer → httpOnly cookie) — контрактное изменение фронта
-> и API, вынесено в отдельную задачу. Детали изменений — в
-> `CHANGELOG.md`, раздел «Безопасность».
+> OneC CDATA, ignoreBuildErrors, httpOnly-cookie вместо localStorage-токена).
+> Детали изменений — в `CHANGELOG.md`, раздел «Безопасность».
 
 Код в целом написан аккуратно: raw-SQL через bind-параметры, пароли через
 `password_hash`, токены через CSPRNG, шифрование банковских учётных данных через
@@ -184,7 +182,7 @@ backend-модули).
 | 16 | ✅ Демо-учётки и пароли зашиты в репозиторий и сид-команду (**устранено 2026-10-11, Фаза 3**) | Medium | CWE-798 | `src/Console/UserSeedCommand.php:47,56,65`, `README.md:136`, `postman/*` | `'password' => 'secret123'`, `mng123`, `acc123`; Postman-окружение и README их же | Прод-развёртывание с `yii user:seed` (или забытая демо-БД) → вход по `admin@finik.local/secret123` | **Реализовано**: guard `Environment::isProd()` в `UserSeedCommand`/`SeedCommand` → FAILURE; README — «только dev/test» |
 | 17 | ✅ Swagger UI и JSON-спецификация публичны (**устранено 2026-10-11, Фаза 3**) | Low | CWE-200 | `AccessControlMiddleware.php:52-53` | `swagger/index`, `swagger/json` в `PUBLIC_ROUTES` (осознанно, для кнопки Authorize) | Полная карта API + примеры тел доступна без аутентификации — ускоряет разведку | **Реализовано**: `docker/Caddyfile` — `@if !env(SWAGGER_PUBLIC)` `{ respond /swagger* 404 }` |
 | 18 | ✅ Маршрут без `->name()` проходит авторизацию целиком (**устранено 2026-10-11, Фаза 3**) | Low | CWE-862 | `src/Module/Auth/Api/Middleware/AccessControlMiddleware.php:130` | `if ($routeName === null \|\| in_array($routeName, self::PUBLIC_ROUTES, true))` | Сейчас все 272 роута именованы (проверено), но будущий безымянный роут станет публичным молча | **Реализовано**: инвертировано — `routeName === null` → 500; смоук-тест `RoutesAreNamedTest` (284 = 284) |
-| 19 | Bearer-токен в `localStorage` | Low | CWE-922 | `frontend/src/finik/features/auth/model/auth-store.ts:22,106-113`, `shared/api/http-client.ts:104-111` | `window.localStorage.getItem('finik.auth.token')` | Любая XSS (в т.ч. через будущие зависимости) мгновенно крадёт все сессии | httpOnly cookie (SameSite=Strict) + CSRF, либо вкладка в memory-only storage |
+| 19 | ✅ Bearer-токен в `localStorage` (**устранено 2026-10-11, задача 3.4**) | Low | CWE-922 | `frontend/src/finik/features/auth/model/auth-store.ts`, `shared/api/http-client.ts` | `window.localStorage.getItem('finik.auth.token')` | Любая XSS (в т.ч. через будущие зависимости) мгновенно крадёт все сессии | **Реализовано**: токен — httpOnly-cookie `finik_auth_token` (SameSite=Strict, Secure в prod), фронт хранит только флаг сессии; CSRF — `CsrfProtectionMiddleware` (Origin + Sec-Fetch-Site) + SameSite; Bearer остаётся для API-клиентов |
 | 20 | ✅ Захардкоженный тестовый мастер-ключ шифрования в общем конфиге (**устранено 2026-10-11, Фаза 3**) | Low | CWE-798 | `config/common/di/modules.php:446-451` | `$masterKey = Environment::isTest() ? 'kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=' : '';` — строка попадает в prod-образ | Используется только при `isTest()`, но ключ в коде = компрометация всех test-стендов и риск «скопировать в prod» | **Реализовано**: хардкод убран; `Makefile` `TEST_ENV` передаёт `BANK_CREDENTIALS_MASTER_KEY`; `.env.test.example` в репо, `.env.test` в `.gitignore` |
 | 21 | ✅ Экспорт 1С: CDATA без разрыва `]]>` (**устранено 2026-10-11, Фаза 3**) | Low | CWE-91 | `src/Module/OneC/Application/Service/OneCExportService.php:191-195` | `createCDATASection($value)` без замены `]]>` | Контрагент с `]]>` в имени ломает XML для 1С (DoS интеграции, не RCE) | **Реализовано**: `str_replace(']]>', ']]]]><![CDATA[>', $value)`; unit-тест `OneCExportCdataTest` (3 OK) |
 | 22 | ✅ `typescript: { ignoreBuildErrors: true }` (**устранено 2026-10-11, Фаза 3**) | Low | CWE-1040? (качество) | `frontend/next.config.ts:13` | Сборка не падает на типовых ошибках | Типовые регрессии могут дойти до прода | **Реализовано**: флаг удалён; `bun run typecheck` 0 ошибок, `bun run build` OK (TypeScript-проверка проходит) |
@@ -409,7 +407,9 @@ $requestHash = hash('sha256', $endpoint . "\n" . (string) $request->getBody());
 | 19 | ✅ OneC CDATA: экранирование `]]>` (#21) | Low | **S** |
 | 20 | ✅ `ignoreBuildErrors` удалён (#22) | Low | **S** |
 
-Осталось (отдельная задача): перевод токена с localStorage на httpOnly cookie (#19).
+| 21 | ✅ Токен в httpOnly-cookie + CSRF (#19, задача 3.4) | Low | **M** |
+
+Все находки аудита устранены.
 
 ---
 

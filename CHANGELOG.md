@@ -109,8 +109,31 @@
   - **ignoreBuildErrors (#22)**: `next.config.ts` — удалён
     `typescript: { ignoreBuildErrors: true }`; `bun run typecheck` 0 ошибок,
     `bun run build` OK.
-  - **Не в Фазе 3**: #19 (Bearer → httpOnly cookie) — контрактное изменение,
-    вынесено в отдельную задачу.
+- **Задача 3.4: токен в httpOnly-cookie + CSRF (REPORT #19)** — завершает
+  устранение находок аудита:
+  - **Cookie-аутентификация**: login (`POST /auth/tokens`) ставит httpOnly-cookie
+    `finik_auth_token` (SameSite=Strict, Secure в prod, Max-Age по
+    `API_TOKEN_TTL_DAYS`, при ttl=0 — session cookie); logout чистит её.
+    `AuthenticationMiddleware` читает cookie как fallback после Bearer —
+    Bearer остаётся приоритетным для API-клиентов (Postman/тесты).
+  - **CSRF**: `CsrfProtectionMiddleware` на POST/PUT/PATCH/DELETE —
+    `Sec-Fetch-Site: cross-site` → 403; сверка Origin-хоста с
+    `X-Forwarded-Host` (прокси Next.js) затем `Host`; без Origin — пропуск
+    (curl/Postman/вебхуки). Порядок middleware: CSRF → Authentication →
+    AccessControl.
+  - **Фронтенд**: JS-код больше не хранит токен — только флаг сессии
+    (`sessionActive`) в localStorage; `Authorization` не формируется
+    (`credentials: 'same-origin'` на всех fetch); вход = login → `/auth/me`
+    → флаг; legacy-ключ `finik.auth.token` удаляется при загрузке.
+  - **Попутный фикс TTL**: `(int)(getenv('API_TOKEN_TTL_DAYS') ?: 30)`
+    превращал «0» в 30 — заменён на `AuthService::tokenTtlDays()`.
+  - **Ограничение**: режим `NEXT_PUBLIC_API_URL` (cross-origin) с cookie-auth
+    требует `credentials: 'include'` — задокументировано в README.
+  - Тесты: `AuthCest` +10 (27 OK: cookie-аутентификация, CSRF 403/пропуск,
+    logout-очистка, X-Forwarded-Host); Auth-хелпер чистит Guzzle-джар после
+    логина. Регрессия: `AuthCest|AuditCest|AnomalyCest|ExternalApprovalCest`
+    (61 OK). Фронт: typecheck 0, lint 0 errors (33 RHF-warnings), vitest 34 OK,
+    build OK.
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`

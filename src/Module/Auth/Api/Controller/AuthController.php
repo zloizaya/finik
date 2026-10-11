@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Auth\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Environment;
+use App\Module\Auth\Api\Cookie\AuthCookie;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
 use App\Module\Auth\Domain\Exception\TokenNotFoundException;
@@ -60,7 +62,7 @@ final readonly class AuthController
     #[OA\Post(
         path: '/auth/tokens',
         summary: 'Авторизация (получить токен)',
-        description: 'Публичный эндпоинт. Возвращает Bearer-токен.',
+        description: 'Публичный эндпоинт. Возвращает Bearer-токен и устанавливает httpOnly-cookie `finik_auth_token` (SameSite=Strict) — фронтенд аутентифицируется cookie, API-клиенты могут использовать заголовок Authorization.',
         tags: ['Auth'],
         security: [[]],
         requestBody: new OA\RequestBody(
@@ -77,7 +79,7 @@ final readonly class AuthController
         responses: [
             new OA\Response(
                 response: 200,
-                description: 'Успешная авторизация',
+                description: 'Успешная авторизация; заголовок Set-Cookie содержит auth-cookie',
                 content: new OA\JsonContent(
                     properties: [
                         new OA\Property(property: 'status', type: 'string', example: 'success'),
@@ -116,7 +118,12 @@ final readonly class AuthController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNAUTHORIZED);
         }
 
-        return $this->responseFactory->success(['token' => $token]);
+        $response = $this->responseFactory->success(['token' => $token]);
+
+        return $response->withHeader(
+            'Set-Cookie',
+            AuthCookie::forToken($token, $this->authService->tokenTtlDays(), Environment::isProd()),
+        );
     }
 
     #[OA\Post(
@@ -148,7 +155,7 @@ final readonly class AuthController
     )]
     public function logout(ServerRequestInterface $request): ResponseInterface
     {
-        $token = $this->extractBearerToken($request);
+        $token = $this->extractBearerToken($request) ?? AuthCookie::fromRequest($request);
 
         if ($token === null) {
             return $this->responseFactory->fail(
@@ -163,7 +170,10 @@ final readonly class AuthController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::NOT_FOUND);
         }
 
-        return $this->responseFactory->success(['loggedOut' => true]);
+        // Отозвали токен — заодно убираем его из браузера (Max-Age=0).
+        $response = $this->responseFactory->success(['loggedOut' => true]);
+
+        return $response->withHeader('Set-Cookie', AuthCookie::clear(Environment::isProd()));
     }
 
     #[OA\Get(

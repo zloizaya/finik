@@ -59,7 +59,7 @@ Finik — это open-source платформа для контроля дене
 | Бэкенд: ORM | Cycle ORM |
 | Бэкенд: БД | PostgreSQL 16 |
 | Бэкенд: runtime | FrankenPHP (worker mode) |
-| Бэкенд: аутентификация | API-токены (Bearer) |
+| Бэкенд: аутентификация | API-токены (Bearer + httpOnly-cookie для SPA) |
 | Бэкенд: RBAC | yiisoft/rbac + yiisoft/rbac-cycle-db |
 | Бэкенд: миграции | cycle/migrations |
 | Бэкенд: тесты | Codeception (functional API) |
@@ -157,7 +157,8 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `APP_PORT` | порт бэкенда на хосте (по умолчанию `8080`) |
 | `FRONTEND_PORT` | порт SPA на хосте (по умолчанию `80`) |
 | `FINIK_API_URL` | адрес бэкенда для серверного прокси фронтенда (в Docker — `http://app:80`) |
-| `NEXT_PUBLIC_API_URL` | прямой адрес API из браузера; если задан, прокси не используется |
+| `NEXT_PUBLIC_API_URL` | прямой адрес API из браузера; если задан, прокси не используется. **Внимание:** с cookie-аутентификацией SPA этот режим требует `credentials: 'include'` и CORS с `Access-Control-Allow-Credentials` — в таком режиме токен придётся передавать вручную через `Authorization` |
+| `API_TOKEN_TTL_DAYS` | срок жизни API-токена в днях (по умолчанию 30; `0` — бессрочные токены и session-cookie) |
 | `BANK_CREDENTIALS_MASTER_KEY` | master-ключ (32 байта, base64) для шифрования учётных данных банков; генерация — `yii bank:credentials:generate-key` |
 | `ATTACHMENT_STORAGE_PATH` | каталог хранения загруженных вложений (по умолчанию `/data/attachments`; в Docker — именованный volume `attachment_data`) |
 | `DOCUMENT_TEMPLATE_STORAGE_PATH` | каталог хранения Office-шаблонов печатных форм (по умолчанию `/data/document-templates`; в Docker — именованный volume `document_template_data`) |

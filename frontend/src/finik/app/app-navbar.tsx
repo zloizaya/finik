@@ -84,11 +84,11 @@ export function AppNavbar({
   onToggleSidebar?: () => void;
 }) {
   const grants = useAuthStore((s) => s.grants);
-  const token = useAuthStore((s) => s.token);
+  const sessionActive = useAuthStore((s) => s.sessionActive);
   const meQuery = useMeQuery(true);
   const logout = useLogoutMutation();
   // the bell is shown to every authenticated user, so the badge is polled while a session is alive
-  const unreadQuery = useUnreadNotificationsCountQuery(token !== null);
+  const unreadQuery = useUnreadNotificationsCountQuery(sessionActive);
   const unread = unreadQuery.data ?? 0;
 
   // GET /auth/me payload: prefer the full name, fall back to the email.
