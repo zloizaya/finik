@@ -1,196 +1,440 @@
-# TODO — обгон Fin.IQ (этапы N1–N6 по TZ.md)
+# TODO — устранение уязвимостей (аудит 2026-10-11)
 
-Порядок: N1 → N2 → N3, N4 независим (лучше после N3), N5 зависит от N1/N2, N6 зависит от N1/N4.
-Финал каждого этапа: миграции → `admin:sync` → тесты → Psalm/PHPStan → фронт typecheck/lint → документация → коммит → доклад с цифрами.
+Источник находок: `REPORT.md` (статический аудит безопасности). Здесь — конкретные
+шаги реализации. Оценка трудозатрат: S ≤ 0.5 дня, M ≤ 2 дней, L > 2 дней.
 
----
-
-## Этап N1 — Проекты (сквозная проектная аналитика)
-
-### Бэкенд
-- [x] Модуль `src/Module/Project/`: сущности `Project` (name unique, code nullable unique, status `active|paused|completed|archived` строковым полем + enum, startsAt/endsAt, budgetAmount nullable копейки, currency, customerId FK→counterparties SET NULL, responsibleUserId FK→users SET NULL, description, `deleted_at` soft delete, created_at/updated_at) и `ProjectMember` (project_id FK CASCADE, user_id FK CASCADE, role `manager|member|viewer`, unique(project_id, user_id)).
-- [x] Enum `ProjectStatus`, `ProjectMemberRole` (string-backed, `::from()`).
-- [x] Миграция `create_projects` + `create_project_members` (FK/unique — руками, генератор их не переносит); nullable FK `project_id` в `transactions`, `budgets`, `contracts`, `invoices`, `scheduled_payments`, `fixed_assets`, `stock_movements` (отдельная миграция-расширение, `SET NULL`).
-- [x] Репозитории `ProjectRepositoryInterface` / `ProjectMemberRepositoryInterface` → Cycle-реализации (`findById/findWithDeleted/findByName/findByCode/findAll/findByIds/findPage/save/delete`; `findByProject/findByProjectAndUser/findProjectIdsByUser/save/delete`).
-- [x] `ProjectServiceInterface` → `ProjectService`: CRUD + `restore` + `planVsFact(projectId, from, to)` + `members`/`addMember`/`removeMember` (автор — автоучастник role `manager`; доступ — через `ProjectAccessServiceInterface::memberProjectIds`, RBAC-спецкейс).
-- [x] VO `ProjectPlanVsFact`: план (budgetAmount, разнесённый по периодам, либо из привязанных Budget) vs факт (SQL-агрегат транзакций с project_id) по категориям, `margin`, `marginPercent`, блок операций вне плана.
-- [x] API: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`, `POST /projects/{id}/restore`, `GET /projects/{id}/plan-vs-fact?from=&to=`, `GET/POST /projects/{id}/members`, `DELETE /projects/{id}/members/{userId}`; маршруты `project/*` подключены в `config/common/routes.php`; `#[OA\Get]` + обязательные `#[OA\Response]`, Swagger-тег `Project`.
-- [x] Исключения `#[UserException] + extends \RuntimeException` (404/409/422), явный catch в контроллере для статусов.
-- [x] RBAC: префикс `project` у admin + manager; accountant — точечно `project/index|view|plan-vs-fact`; `admin:sync` → 58 items.
-- [x] Объектные ограничения: `allowedProjectIds` из роли (∪ `memberProjectIds` через `ProjectAccessServiceInterface`) — AccessControlMiddleware + `OBJECT_ROUTES`, доступ/403, фильтрация списков транзакций/бюджетов.
-- [x] **Сквозной фильтр `?projectId=`**: во всех 6 основных отчётах и `payment-calendar` — query-параметр + валидация в контроллерах (`/reports/vat` и `/reports/payroll` — без projectId).
-
-### Сквозной `projectId` в API-модулях (подготовка к фильтрам)
-- [x] `projectId` добавлен в сущности 5 модулей (Transaction, Budget, Contract, Invoice, ScheduledPayment) + FixedAsset, StockMovement (только сущности): `bigInteger` nullable, `getProjectId()`, `changeProject()`.
-- [x] Transaction: `TransactionRepositoryInterface`/`CycleTransactionRepository` — `findPage(+projectId)`, `aggregatePeriodTotals(+projectId)`, `findExpensesByProject`; `TransactionServiceInterface`/`TransactionService` — `findPage(+projectId)`, `createIncome`/`createExpense`/`create(+projectId)` (после vatIncluded); `TransactionController::index` — query-параметр `projectId`, `create` — поле `projectId`; `TransactionPresenter` += `projectId`.
-- [x] Budget: `BudgetServiceInterface`/`BudgetService` — `create(+projectId)`, `update(+projectId, +replaceProject)`; `BudgetController` (OA/валидация/pass-through/404); `BudgetPresenter` += `projectId`.
-- [x] Contract: `ContractServiceInterface`/`ContractService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; `ContractController` (OA/валидация/pass-through/404); `ContractPresenter` += `projectId`.
-- [x] Invoice: `InvoiceServiceInterface`/`InvoiceService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; платёж наследует `projectId` счёта (`registerPayment`); `InvoiceController`; `InvoicePresenter` += `projectId`.
-- [x] ScheduledPayment: интерфейс/сервис — `create(+projectId)`, `update(+projectId)` (`ScheduledPayment::changeDetails` += projectId); контроллер; презентер += `projectId`.
-- [x] Во все сервисы (Transaction/Budget/Contract/Invoice/ScheduledPayment) внедрён `ProjectRepositoryInterface`; проектного id нет → `ProjectNotFoundException` (404 'Project not found.'). DI-привязки Project внесены в `config/common/di/modules.php`.
-
-### Фронт
-- [x] `SectionKey 'projects'` + `emptyGrants` + проба `GET /projects` в `rbac.ts`; `RouteName 'projects'`, `NAV_ITEMS` (группа «Финансы», после «Бюджеты»), `app-root`/`app-shell`.
-- [x] Страница `#/projects`: карточки с фильтром статуса и поиском, delete через ConfirmDialog, `isInteractiveRowClick`.
-- [x] Карточка проекта с вкладками «План-факт», «Операции», «Бюджеты», «Команда» (+ «Заявки» — появится в N2).
-- [x] Модалка `project-form-modal` (RHF+zod, `applyServerErrors`, `form.reset`); участник добавляется формой в «Команде» через `POST /projects/{id}/members` (отдельной `project-member-form-modal` нет).
-- [x] Селектор проекта в формах: транзакция, бюджет, договор, счёт, плановый платёж; колонка «Проект» в таблицах и карточках.
-- [x] Фильтр `projectId` на страницах отчётов (бэкенд — N2/N5, фронт-фильтры вместе с ними).
-
-### Тесты и качество
-- [x] `tests/Api/ProjectCest.php`: CRUD, plan-vs-fact, рентабельность, операции вне плана, доступ только к своим проектам, 403/404/409.
-- [x] `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`.
-- [x] Psalm level 1 чисто, PHPStan level 6 чисто; фронт `bun run typecheck` 0 / `lint` 0 errors (baseline RHF-`watch()` warnings).
-- [x] Прогон `make test -- Api ProjectCest` (17 tests / 180 assertions OK) + Unit (168 tests / 652 assertions OK).
-
-### Документация
-- [x] API.md: новый раздел + оглавление + таблица ролей; README (возможности + дерево); CHANGELOG; Postman (папка Projects + `projectId`).
+Обозначения: `[ ]` не начато, `[~]` в работе, `[x]` готово.
 
 ---
 
-## Этап N2 — Заявки на оплату с бюджетным светофором
+## Фаза 0 — блокеры прод-развёртывания (сделать ДО прода) — ✅ ВЫПОЛЕНЕНА 2026-10-11
 
-### Бэкенд
-- [x] Модуль `src/Module/PaymentRequest/`: сущности `PaymentRequest` (number unique, status `draft|pending|approved|rejected|paid|cancelled`, amount, currency, projectId/budgetId/counterpartyId/walletId/categoryId FK SET NULL, dueDate, description, createdBy FK users, decidedAt, paidAt, scheduledPaymentId FK SET NULL), `PaymentRequestApproval` (request_id FK CASCADE, approverId, order, status, comment, decidedAt, decidedVia `web|email|telegram|max`, unique(request_id, approverId)), `ApprovalRoute` (name, condition jsonb, steps jsonb `{order, role|userId, mode: all|any}`, isActive).
-- [x] Миграции (FK/unique/индексы руками).
-- [x] Репозитории + `ApprovalRouteRepositoryInterface`.
-- [x] VO `BudgetTrafficLight`: `level green|yellow|red`, `budgetAmount, spent, committed, available, requestedAmount, availableAfter`; порог из `SettingKey::budget.warning_threshold` = 30 (+ `SettingsService`).
-- [x] `PaymentRequestServiceInterface`: CRUD, `submit`/`approve`/`reject` (порядок шагов: нельзя решить шаг 2, пока шаг 1 pending; повторное решение → 409; approverId из Bearer), `pay` (создаёт ScheduledPayment или Transaction, заполняет scheduledPaymentId), `getTrafficLight(id)` — остаток бюджета на dueDate **с учётом committed** (согласованные неоплаченные заявки).
-- [x] `ApprovalRouteResolver` (unit-тестируемый): подбор маршрута по condition, построение шагов.
-- [x] API: `GET/POST /payment-requests`, `GET/PATCH/DELETE /payment-requests/{id}`, `POST .../submit|approve|reject|pay`, `GET .../traffic-light`; CRUD `/approval-routes`; маршруты `payment-request/*`, `approval-route/*`; Swagger.
-- [x] RBAC: `payment-request/*` — admin + manager, accountant — `index|view|approve|reject|pay`; `approval-route/*` — admin + manager (уточнено в TZ.md); `admin:sync`.
-- [x] Валидация тела (правила по `array_key_exists` в PATCH), светофор включать в ответ заявки.
-- [x] Селект проекта/бюджета в форме (фронт), вкладка «Заявки» в карточке проекта (N1).
+### 0.1 Webhook-секреты: убрать дефолты и обход (REPORT #1, High) — ✅
 
-### Фронт
-- [x] `SectionKey`/RouteName `payment-requests`, проба `GET /payment-requests`, пункт в NAV (группа «Планирование»/«Документы»).
-- [x] Страница: список со светофором (Label green/yellow/red), карточка с маршрутом согласования и историей решений.
-- [x] Форма создания с селектором проекта/бюджета и **живым превью светофора** (`GET .../traffic-light` при изменении суммы/проекта/даты — `enabled` по заполненности).
-- [x] Модалки + `form.reset`, `isInteractiveRowClick`, `Table width="max"`.
+- [x] `config/common/di/modules.php:530-531` — удалить fallback-значения:
+      ```php
+      // БЫЛО:
+      $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET') ?: 'finik-telegram-secret';
+      $maxSecret      = getenv('MAX_BOT_TOKEN') ?: 'finik-max-secret';
 
-### Тесты и качество
-- [x] `tests/Api/PaymentRequestCest.php`: создание, submit → pending, approve по шагам, reject, 409 повтор/нарушение порядка, pay создаёт транзакцию, светофор green/yellow/red с committed, 403 для accountant на создание.
-- [x] Unit: `BudgetTrafficLightTest`, `ApprovalRouteResolverTest`.
-- [x] Psalm/PHPStan чисто; фронт typecheck/lint.
-- [x] Документация: API.md, README, CHANGELOG, Postman (папка Payment Requests + `paymentRequestId`, `approvalRouteId`).
+      // СТАЛО:
+      $telegramRaw = getenv('TELEGRAM_WEBHOOK_SECRET');
+      $maxRaw      = getenv('MAX_BOT_TOKEN');
+      $telegramSecret = $telegramRaw === false ? '' : trim($telegramRaw);
+      $maxSecret      = $maxRaw === false ? '' : trim($maxRaw);
+      ```
+- [x] `src/Module/PaymentRequest/Api/Controller/WebhookController.php` —
+      в конструкторе добавить флаг `bool $telegramEnabled`/`$maxEnabled`
+      (false, если секрет пуст); в `telegram()`/`max()` при `!$enabled`
+      возвращать `503 Service Unavailable` («webhook disabled»), а не 200/403.
+      (Реализация: 503 по пустому секрету прямо в `telegram()`/`max()`,
+      отдельный флаг в конструкторе не понадобился.)
+- [x] Убрать ветку «пустой секрет = пропуск»:
+      `checkSecret():199-206` — удалить `if ($configured === '') { return true; }`
+      (она станет недостижимой, но мёртвый обход убрать для ясности).
+- [x] `.env.example` — к комментариям добавить: «обязательно задайте
+      непустой секрет, иначе webhook-эндпоинты будут отключены (503)».
+- [x] `Makefile:42` (`TEST_ENV`) — секреты тестов оставить, но проверить, что
+      в тестовом окружении они реально заданы (уже есть).
+- [x] Тест: `tests/Api/` — новый `WebhookSecurityCest` (или в `PaymentRequestCest`):
+      1) без env-секрета → `POST /webhooks/telegram` = 503;
+      2) с секретом и неверным заголовком → 403;
+      3) с секретом и верным заголовком + валидным токеном → 200.
+      (Реализация: `tests/Unit/PaymentRequest/WebhookControllerTest.php`, 7 тестов —
+      503/403/200/бypass-ветка; API-уровень покрыт `ExternalApprovalCest`.)
+- [x] Документация: `API.md` §PaymentRequest — пометить изменение контракта
+      (503 при незаданном секрете); `CHANGELOG.md`.
 
----
+Оценка: **S**. Риск при регрессии: webhook-согласование перестанет работать
+на стенде без секретов — это ожидаемо, сообщение 503 должно быть понятным.
 
-## Этап N3 — Внешнее согласование (email / Telegram / MAX / webhook)
+### 0.2 API-токены: хеш вместо plaintext + TTL (REPORT #2, High) — ✅
 
-### Бэкенд
-- [x] Таблица `approval_tokens`: token unique (`bin2hex(random_bytes(32))`), request_id FK, approverId FK, expiresAt (24 ч), usedAt; миграция.
-- [x] Шаблон уведомления `payment_request.pending` со ссылкой-токеном (`NotificationEvent::PAYMENT_REQUEST_PENDING` + `NotificationMessageFactory::paymentRequestPending`; `ApprovalNotifier` шлёт `in_app` + `email`).
-- [x] HTML-страница одобрения: `GET /approval/{token}` — публичный маршрут, рендер через `Yiisoft\View`, шаблон `resources/templates/approval/` (детали заявки; светофор на странице не показывается).
-- [x] `POST /approval/{token}/approve`, `/reject` — публичные, проверка токена: срок (410), использование (409), соответствие approver (403); `decidedVia = email` (публичные), `web` (внутренний API).
-- [x] Входящие webhook'и: `POST /webhooks/telegram` (проверка `X-Telegram-Bot-Api-Secret-Token`), `POST /webhooks/max` (`X-Max-Bot-Secret`) — парсят `finik;approve|<token>` / «Согласовать <token>», вызывают решение от имени approver, `decidedVia = telegram|max`; публичные (`PUBLIC_ROUTES`), неверный секрет → 403, ошибки решения → `200 {ok:false}` (без ретраев мессенджера).
-- [x] Выдача токенов при переводе заявки в `pending` (на каждого approver текущего шага, повторный выпуск сжигает прежние), повторная отправка — `POST /payment-requests/{id}/resend-approval` (purge всех токенов заявки + новые уведомления, ответ `{resent: N}`).
-- [x] Аудит: IP/User-Agent решения в `AuditAction::approve|reject` (фронт аудита рендерит «Старое → Новое»).
-- [x] RBAC: новые маршруты в `PUBLIC_ROUTES` AccessControlMiddleware; `admin:sync` выполнен (`payment-request/resend-approval` — admin+manager, accountant 403).
+- [x] Миграция `migrations/20261011.100000_0_0_default_change_api_tokens_hash_token.php`:
+      - добавить `token_hash varchar(64) NOT NULL UNIQUE`;
+      - backfill: PHP `hash('sha256', $token)` в цикле (не pgcrypto — raw-SQL-функции
+        БД избегаем);
+      - удалить колонку `token` сразу (совместимость на один релиз).
+- [x] `src/Module/Auth/Domain/Entity/ApiToken.php`:
+      - поле `tokenHash` вместо `token`;
+      - конструктор принимает уже-хеш (хеширует сервис, сущность хранит хеш).
+- [x] `CycleApiTokenRepository::findByTokenHash($hash)` — поиск по
+      `token_hash`.
+- [x] `AuthService::login()` — возвращает клиенту `$plain` один раз, в БД
+      пишет только `hash('sha256', $plain)`.
+- [x] TTL: env `API_TOKEN_TTL_DAYS` (default 30, `0` — бессрочный); в
+      `authenticate()` просроченные токены отклоняются и удаляются.
+- [x] `ApiToken::isExpired()` — `authenticate()` удаляет/отклоняет
+      просроченные токены (закрыт и ранее не работавший баг: TTL не
+      применялся при аутентификации).
+- [x] Ротация: смена пароля (`PATCH /users/{id}`) → `AuthService::revokeTokensForUser`,
+      вызов из `UserManagementService::updateUser` при изменении `password`.
+- [x] Тесты: `tests/Unit/Auth/AuthServiceTest.php` (6: хеш не plaintext,
+      валидный/неизвестный/просроченный токен, logout, revoke-all) +
+      `UsersCest::passwordChangeRevokesExistingSessions` (API: смена пароля
+      инвалидирует старые токены).
+- [x] Data-migration: старые токены пере-хешируются — пользователи не
+      разлогиниваются.
 
-### Фронт
-- [x] В карточке заявки (N2): отображение ссылки-токена (`approvalUrl` — только для своего нерешённого шага) с кнопкой «Копировать».
-- [x] Повторная отправка ссылок: пункт «Повторно отправить ссылки» в меню строки заявки (status `pending`) через ConfirmDialog.
-- [x] Email-шаблон письма (текст со ссылкой) — тело уведомления `payment_request.pending` из `NotificationMessageFactory`.
+Оценка: **M**.
 
-### Тесты и качество
-- [x] `tests/Api/ExternalApprovalCest.php`: валидный токен → approve/reject, использованный → 409, Telegram webhook верный/неверный секрет, MAX webhook, resend (свой шаг/чужой токен/статус/403); статусы 410 (истёкший) и 403 (не тот approver) закрыты unit `tests/Unit/PaymentRequest/ExternalApprovalControllerTest.php`.
-- [x] Psalm/PHPStan чисто; фронт typecheck 0 / lint 0 errors; полный Api-сьют OK (689 tests, 4421 assertions), Unit OK (202 tests, 761 assertions).
-- [x] Документация: API.md §32 (подраздел «Внешнее согласование»), README, CHANGELOG, Postman (папка External Approval, 7 запросов).
+### 0.3 SSRF/чтение файлов через .docx-шаблоны (REPORT #3, High) — ✅
 
----
+- [x] `src/Module/DocumentTemplate/Infrastructure/Office/OfficeTemplateRenderer.php`
+      — в `fillPlaceholders()` (после сборки `$entries`) чистить внешние связи
+      (все `*.rels` пакета, не только `word|xl`: корневой `_rels/.rels` и
+      `xl/drawings/_rels/*` тоже покрыты).
+- [x] Дополнительная защита в глобальную очистку не добавлялась —
+      `setImageLoading(false)` сознательно НЕ применяется (убрал бы и
+      внутренние картинки); достаточно вычистки `TargetMode="External"` до
+      чтения reader'ом (задокументировано в docblock рендерера; негативный
+      контроль: тот же пакет напрямую через `IOFactory::load` даёт
+      `InvalidImageException` — путь действительно SSRF).
+- [x] То же для XLSX: общий `preg_replace` по всем `*.rels` покрывает
+      `xl/worksheets/_rels/*.rels` и `xl/drawings/_rels/*` (тест-паттерн
+      `isRelationshipPart` проверяет).
+- [x] Unit-тесты `tests/Unit/DocumentTemplate/OfficeTemplateRendererTest.php`
+      (+3, всего 9): docx с `TargetMode="External"` на `http://127.0.0.1:9/`
+      → rels вычищен; regex-смоук; `isRelationshipPart` матчит только
+      `*.rels`-части.
+- [x] Регрессия: `DocumentTemplateCest` — OK (27 tests, 123 assertions).
 
-## Этап N4 — Группа компаний (несколько юрлиц)
+Оценка: **S**.
 
-### Бэкенд
-- [x] Модуль `src/Module/LegalEntity/`: сущность `LegalEntity` (name, inn, kpp, ogrn, taxRegime — переиспользовать enum `TaxRegime` из Tax, taxRate, region, currency, isActive, created_at/updated_at); `UserLegalEntityAccess` (user_id, legal_entity_id, unique).
-- [x] Миграции: `legal_entities`, `user_legal_entity_access`, nullable FK `legal_entity_id` в `wallets`, `counterparties`, `contracts`, `invoices`, `fixed_assets`, `employees` (+ транзакции — через кошелёк, либо прямой FK если TZ требует); **миграция данных**: создать юрлицо «Основное» и привязать существующие записи (обратная совместимость).
-- [x] Репозитории + `LegalEntityServiceInterface`: CRUD + `consolidatedReport(from, to)` — сводка (ДДС, P&L, баланс, остатки) по доступным юрлицам, с разбивкой по юрлицам и по налоговым режимам + консолидированный итог.
-- [x] **Tax-модуль:** `TaxProfile` получает `legalEntityId` FK; «один активный профиль на юрлицо»; `GET /tax/calculation?legalEntityId=`; `GET /tax/calculation/consolidated`.
-- [x] Фильтр `?legalEntityId=` во всех отчётах (вместе/вместо `projectId`), платёжном календаре, `GET /tax/calculation`. **Отклонение:** `budget/plan-vs-fact` остался без `legalEntityId` — эндпоинт объектно-скоупится по бюджету (`allowedBudgetIds`), фактический фильтр там `projectId`.
-- [x] API: `GET/POST /legal-entities`, `GET/PATCH/DELETE /legal-entities/{id}`, `GET .../consolidated-report?from=&to=`, `GET/POST/DELETE /legal-entities/{id}/access`; маршруты `legal-entity/*`; Swagger.
-- [x] RBAC: `legal-entity/*` — admin; accountant — `index|view|consolidated-report`; manager — `index|view` (только доступные); объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`; `admin:sync`.
-- [x] Изоляция данных: выборка сущностей/отчётов с учётом доступа пользователя к юрлицам.
+### 0.4 Docker/prod: Postgres и volumes (REPORT #4, #23, High/Low) — ✅
 
-### Фронт
-- [x] Раздел `#/legal-entities` (только admin), CRUD + управление доступом пользователей (модалка «Доступ» — только admin).
-- [x] Селектор юрлица в навбаре — глобальный фильтр («одно окно»), передаётся в отчёты (выбор не применяется к спискам — они серверно ограничены доступом).
-- [x] Дашборд: консолидированная картина + разбивка по юрлицам; колонка «Юрлицо» в таблицах (кошельки, контрагенты, договоры, счета).
-- [x] Проба секции, NAV-группа.
+- [x] `docker-compose.prod.yaml`:
+      - удалить `ports: - "${POSTGRES_PORT:-5432}:5432"` у сервиса `db`;
+      - `POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}`
+        (дефолт убрать — компоуза упадёт при отсутствии, проверено);
+      - вернуть тома в сервис `app` (`runtime`, `attachment_data`,
+        `document_template_data`, `caddy_data`, `caddy_config`) и объявить
+        `attachment_data`, `document_template_data` в `volumes:`.
+- [x] `docker-compose.yaml` (dev) — проброс 5432 оставлен, добавлен комментарий
+      «ТОЛЬКО для локальной разработки; в проде не пробрасывается».
+- [x] Проверка: `docker compose -f docker-compose.prod.yaml config` — OK с
+      заданным паролем, корректная ошибка `:?` без него.
 
-### Тесты и качество
-- [x] `tests/Api/LegalEntityCest.php`: CRUD, доступ по юрлицам, консолидированный отчёт, изоляция (менеджер одного юрлица не видит операции другого).
-- [x] Unit: `ConsolidatedReportCalculatorTest`.
-- [x] Psalm/PHPStan; фронт typecheck/lint.
-- [x] Документация: API.md 33, README, CHANGELOG, Postman (папка Legal Entities + `legalEntityId`).
-
----
-
-## Этап N5 — Финансовый аналитик (без ИИ)
-
-Общее: никаких внешних API/ML/MCP; только правила, статистика, регекспы, SQL-агрегаты.
-
-### N5.1 Авторазнесение (расширение Categorization)
-- [x] Приоритеты правил + `confidence` (доля совпавших условий); условия: описание (contains/regex), контрагент (counterpartyId/inn), сумма (диапазон), тип, счёт, юрлицо.
-- [x] `POST /categorization/dry-run` → `{suggestions: [{transactionId, categoryId, projectId, confidence, matchedRules}], summary}`.
-- [x] `POST /categorization/apply` (батч `transactionIds`, идемпотентно).
-- [x] Миграция расширения `categorization_rules` (новые поля условий/приоритета).
-- [x] ValueObjects: `MatchedRuleRef`, `AutoCategorizationSuggestion`, `DryRunResult`, `ApplyResult`.
-- [x] `AutoCategorizationService` (Application) + интерфейс: фильтры (wallet/legalEntity/type/counterparty/amount range), `conditions[]` (description contains/regex, counterpartyInn equals/contains/startsWith/regex, counterpartyId), приоритет `priority ASC, id ASC`, `confidence = matched/total`.
-- [x] `CategorizationController` (`dryRun`, `apply`) + роуты `categorization/dry-run`, `categorization/apply`.
-- [x] `CategorizationRuleRepositoryInterface::findAllActive()` + реализация в `CycleCategorizationRuleRepository`.
-- [x] Исправить PHPStan-ошибки в `AutoCategorizationService` (getProject→getProjectId, getCategoryId, типизация buildContext, usort).
-- [x] Тесты: `CategorizationDryRunCest` (API), `AutoCategorizationServiceTest` (Unit).
-
-### N5.2 Прогноз кассовых разрывов
-- [x] `CashFlowForecastService` + `CashFlowForecastCalculator` (unit): скользящее среднее по дням недели (90 дней) + ScheduledPayment + RecurringRule + Invoice (dueAt) + PaymentRequest (approved, unpaid — из N2).
-- [x] Горизонт 30/60/90, по кошельку и суммарно; ответ `{days: [{date, openingBalance, inflow, outflow, closingBalance, riskLevel}], firstNegativeDate, minBalance, culprits: [...]}`; riskLevel ok/warning/critical.
-- [x] API `GET /reports/cash-flow-forecast?from=&to=&walletId=&horizon=`.
-- [x] Консоль `forecast:scan` → `BusinessEvent(balance.forecast_risk)` → `Notification` (новое событие `NotificationEvent`).
-
-### N5.3 Детектор аномалий
-- [x] `AnomalyDetector`: среднее/σ по категориям/контрагентам за 90 дней (SQL-агрегаты), аномалия `|amount−mean| > k·σ` (k=3, настраивается) или всплеск частоты; ответ с объяснением `{transactionId, ..., reason}`.
-- [x] API `GET /reports/anomalies?from=&to=&k=&categoryId=`.
-- [x] Консоль `anomaly:scan` → Notification (правило `anomaly.detected`).
-
-### N5.4 Ретро-разбор НДС
-- [x] `VatRetroService` + правила приоритета из `SettingKey: vat.retro_rules` (jsonb): контрагент → категория → регексп описания → кратность суммы.
-- [x] `POST /vat/retro-analyze` (обязательный dry-run) → suggestions с `matchedRule`/`reason`/`confidence`; `POST /vat/retro-apply` (`{transactionIds}` — только выбранные).
-- [x] Консоль `vat:retro-analyze [--from=] [--to=]`.
-
-### N5.5 Ассистент-навигатор
-- [x] `AssistantServiceInterface` + `AssistantIntentParser` (регекспы/ключевые слова: период, категория, сумма) + обработка интентов в `AssistantService` (траты за период, кто должен, прогноз, топ-5 контрагентов, аномалии, остатки).
-- [x] `POST /assistant/ask` → `{intent, answer, data, sourceEndpoint}`; нераспознанный → 422 со списком интентов.
-
-### Общее N5
-- [x] RBAC для новых маршрутов + `admin:sync`; Swagger (все операции с `responses`: 187 путей / 0 без responses).
-- [x] Фронт: дашборд-виджеты/секции (прогноз разрывов, аномалии, ассистент-чат с кнопками-интентами), dry-run интерфейсы категоризации и ретро-НДС (список предложений с чекбоксами → apply).
-- [x] Тесты: Unit — `AutoCategorizationServiceTest`, `CashFlowForecastCalculatorTest`, `AnomalyDetectorTest`, `VatRetroAnalyzerTest`, `AssistantIntentParserTest`; API — `CategorizationDryRunCest`, `ForecastCest`, `AnomalyCest`, `VatRetroCest`, `AssistantCest` (все существуют; итоговый прогон — в «Финальной сверке»).
-- [x] Документация: API.md §34–§37, README, CHANGELOG (N5.1–N5.5), Postman (VAT: retro-analyze/apply).
+Оценка: **S**.
 
 ---
 
-## Этап N6 — Метод начисления в P&L
+## Фаза 1 — ближайший спринт (High/Medium)
 
-- [x] `ReportServiceInterface::incomeStatement(from, to, baseCurrency, method='cash'|'accrual', projectId, legalEntityId)` — расширить сигнатуру (и остальные отчёты — фильтры N1/N4).
-- [x] Accrual: выручка/расход по `Invoice.issuedAt`; авансы/частичные оплаты через `InvoicePayment`; операции без счёта — accrual = cash; использовать связи invoice_payments (этап A).
-- [x] Расширить `VatReport` методом (книга продаж/покупок).
-- [x] `?method=accrual` во всех 6 отчётах + `report/vat` (валидация: cash|accrual, иначе 422).
-- [x] **Документировать допущения методологии явно в API.md** (отдельный подраздел).
-- [x] Unit: `AccrualIncomeStatementTest` (сверка cash vs accrual на фикстурах со счетами и предоплатами).
-- [x] Фронт: переключатель метода на страницах отчётов (Tabs/Select), сохранение выбора.
-- [x] Финальный прогон: Psalm/PHPStan, typecheck/lint, полный `make test -- Api` — **OK (783 tests, 5268 assertions)**; Swagger: 187 путей / 281 операция / без responses: 0.
+### 1.1 Обновление зависимостей фронтенда (REPORT #15, High)
+
+- [ ] `frontend/package.json`: `next` → `^16.3.8` (закрывает critical
+      GHSA-vcvr-r3jv-pc5j + SSRF/caching), `sharp` → `^0.35.5`.
+- [ ] `cd frontend && bun update next sharp` — затем `bun audit` → цель 0 critical/high.
+- [ ] Транзитивные: `braces` ≥3.0.4, `source-map-js` ≥1.2.2 (приедут с обновлением
+      eslint/vite/postcss — проверить `bun.lock`).
+- [ ] `serialize-javascript` (цепочка `next-pwa → workbox`) — если после
+      обновления всё ещё 4.0.0: рассмотреть замену `next-pwa` (не поддерживается)
+      на `@serwist/next` или отключить PWA (решение вынести отдельной задачей).
+- [ ] Прогнать: `bun run typecheck && bun run lint && bun run build`,
+      `make test-frontend`, `make test-e2e`.
+- [ ] Закрепить базовый образ FrankenPHP по digest в `docker/Dockerfile:3`
+      (`dunglas/frankenphp:1-php8.4@sha256:...`) — воспроизводимость патчей.
+
+Оценка: **S**.
+
+### 1.2 Rate limiting на аутентификацию (REPORT #5, Medium)
+
+- [ ] Новый middleware `src/Module/Auth/Api/Middleware/LoginRateLimitMiddleware.php`:
+      - ключ: `login:{email}|{ip}` (hash email, чтобы не писать PII в ключ);
+      - хранилище: таблица `login_attempts` (email_hash, ip, attempted_at,
+        success bool) либо in-memory кэш (FrankenPHP-воркер живёт между
+        запросами — но с 2+ воркерами память не общая → **таблица в БД**);
+      - лимит: 5 неудач за 15 минут на пару email+ip → 429 с `Retry-After`;
+      - при успехе — сброс счётчика.
+- [ ] Миграция `login_attempts` + индекс `(email_hash, attempted_at)`,
+      purge-задача (в `idempotency:purge`-стиле или в `notification:process`).
+- [ ] Повесить на роут `auth/token/create` (`config/common/routes.php:106`)
+      через `->middleware(LoginRateLimitMiddleware::class)` (middleware роута,
+      не глобальный).
+- [ ] Тест: `AuthCest::loginRateLimited` — 6 неверных паролей подряд → 429;
+      верный пароль после лимита тоже 429 до истечения окна.
+
+Оценка: **M**.
+
+### 1.3 Идемпотентность: привязка к пользователю (REPORT #8, Medium)
+
+- [ ] Миграция: `ALTER TABLE idempotency_keys ADD COLUMN user_id varchar(64)`
+      (строка, как в RBAC `Manager::assign`), индекс `(idempotency_key, user_id)`.
+- [ ] `IdempotencyKey` entity + repository: `findByKey($key, $userId)`.
+- [ ] `IdempotencyMiddleware::process():91-92` — брать `$request->getAttribute('userId')`,
+      в `begin()`/`findByKey` передавать владельца; при replay от чужого
+      пользователя — трактовать как незанятый ключ (создать новый record)
+      или 409 «key belongs to another session» (выбрать второе — безопаснее).
+- [ ] `IdempotencyService::begin` — в `catch unique violation` повторный
+      `findByKey` тоже с `$userId`.
+- [ ] Тест: `IdempotencyCest::keyIsBoundToUser` — два токена (admin + manager),
+      одинаковый `Idempotency-Key` и тело → у второго НЕ replay первого ответа.
+
+Оценка: **S**.
+
+### 1.4 Гонки при выплатах и остатках (REPORT #9, Medium)
+
+- [ ] `PayrollService::pay()` (`src/Module/Payroll/Application/Service/PayrollService.php:235+`):
+      обернуть в `Cycle`-транзакцию, статус проверять по свежей строке с
+      блокировкой:
+      ```php
+      $payment = $this->repository->findByIdForUpdate($paymentId); // SELECT ... FOR UPDATE
+      if ($payment->isPaid()) { throw PayrollPaymentAlreadyPaidException::create(); }
+      // ... createExpense + markPaid + save — в одной транзакции
+      ```
+      `CyclePaymentRepository` — добавить метод `findByIdForUpdate` через
+      `$select->where('id', $id)->forUpdate()->fetchOne()` (образец —
+      `CycleJobRepository::reserveNext:134`).
+- [ ] `ScheduledPaymentService::markPaid()` — то же: `findByIdForUpdate`,
+      проверка `outstanding` и `registerPayment` внутри транзакции.
+- [ ] `InvoiceService::registerPayment` — проверить на тот же паттерн
+      (создание Transaction + invoice_payments + пересчёт `paidAmount`).
+- [ ] `StockService::assertBalanceStaysNonNegative` — минимально: внутри
+      транзакции пересчёта вставлять блокировку на уровень «товар+склад»
+      (`pg_advisory_xact_lock(hashtext(product_id||warehouse_id))` через DBAL)
+      или сериализовать операции создания движений через `forUpdate` по
+      последнему движению пары.
+- [ ] Unit/Api-тесты: конкурентные вызовы (два параллельных `POST`) —
+      в Codeception сложно, допустимо покрыть pg-тестом «двойной вызов подряд
+      в транзакции» либо оставить ручной стенд-чек; обязательны регрессионные
+      тесты на последовательный двойной вызов (уже есть частично).
+
+Оценка: **M**.
+
+### 1.5 Валидация URL: webhook-канал и банк (REPORT #6, #7, Medium)
+
+- [ ] Новый shared-хелпер `src/Shared/Domain/Network/UrlGuard.php`:
+      ```php
+      public static function assertSafeExternalUrl(string $url): void;
+      ```
+      - `filter_var($url, FILTER_VALIDATE_URL)` + схема только `http/https`;
+      - resolve хоста (`gethostbynamel`) → каждый IP проверить:
+        приватные/резервные/link-local/CGNAT-диапазоны (10/8, 172.16/12,
+        192.168/16, 127/8, 169.254/16, 100.64/10, ::1, fc00::/7, fe80::/10)
+        → отказ;
+      - (опционально, дальше) повторно после редиректа — но
+        `CURLOPT_FOLLOWLOCATION=false` уже запрещает редиректы.
+- [ ] `NotificationRuleController` (create/update): применять `assertSafeExternalUrl`
+      к каждому `recipients[i]` для `channel=webhook` → иначе 422.
+- [ ] `WebhookChannel::send():56` — вторичная проверка перед запросом
+      (защита, если правило создано до фикса).
+- [ ] `BankConnectionService::assertCredentials():204` — для поля типа
+      `TYPE_URL` (`base_url` у Sber) применять тот же guard → 422 при
+      приватном IP/не-URL.
+- [ ] Тесты: правило с `http://127.0.0.1/` → 422; `http://169.254.169.254/` → 422;
+      банк с `base_url=file:///etc/passwd` → 422.
+
+Оценка: **M**.
 
 ---
 
-## Финальная сверка (после всех этапов)
+## Фаза 2 — усиление авторизации и конфигурации (Medium)
 
-- [x] Полный прогон: **Api `OK (783 tests, 5268 assertions)`** (detached-контейнер после `tests/prepare-db.sh`), **Unit `OK (290 tests, 1129 assertions)`**, Psalm «No errors found!», PHPStan `[OK] No errors`, фронт: typecheck 0 ошибок, lint 0 errors / 33 warnings (известный паттерн RHF `watch()`), build OK.
-- [x] Swagger: `путей: 187 | операций: 281 | без responses: 0` (проверено по спецификации `/swagger/json-url`, не грепом).
-- [x] `migrate:generate` — diff обнаружен, но это **известный шум генератора** (804 строки: `CURRENT_TIMESTAMP` в `created_at`, drift размеров varchar, комментарии — тот же паттерн, что зафиксирован для contracts/invoices/budget_plans); ручные миграции авторитетны, сгенерированный файл удалён. Схема согласована: полный прогон миграций + все тесты зелёные.
-- [x] API.md (§34–§37 + «Методы учёта»), README, CHANGELOG (N5.1–N5.6 + фикс сидов курсов), Postman (VAT retro-analyze/apply, отчётный `method`, 284+ запроса) — согласованы; таблица ролей в API.md обновлена.
-- [x] Доклад по этапам с фактическими цифрами прогонов — выдан (2026-10-10/11).
+### 2.1 Роль из ApprovalRule при решении (REPORT #10, Medium)
 
-### Итоговый фикс тестовой изоляции (предфинальный, 2026-10-10)
+- [ ] `ApprovalService::approve/reject` — загружать правило, по которому была
+      создана заявка (`approval_requests.rule_id` — добавить FK в миграцию,
+      если отсутствует), сверять роль approver'а:
+      ```php
+      $role = $rule?->getRole();
+      if ($role !== null && !$this->rbac->userHasRole($approverId, $role)) {
+          throw ApprovalWrongApproverRoleException(); // 403
+      }
+      ```
+      (в `RbacServiceInterface` проверить наличие `userHasRole`; если нет —
+      `getRolesByUserId` через Manager).
+- [ ] Webhook-путь (`WebhookController::decide` с `approverId=null`) — роль
+      не проверяется (внешний согласующий вне RBAC) — оставить, задокументировать.
+- [ ] Тест: `ApprovalCest::approveRespectsRuleRole` — правило с ролью
+      `accountant`, попытка admin'ом (без accountant-роли) → 403; accountant → 200.
+      Учесть: у demo-admin одна роль (admin) — правило проверять на пользователя
+      с ролью manager.
 
-Полный прогон до починки падал на 4 сценариях (shuffle-зависимость): `AssistantCest` (фикстура «Аренда-<suffix>» совпадала подстрочным правилом авторазнесения с сидовой «Аренда») и три падения из-за глобальной чистки курсов (`yii currency:rates:clear` в `CurrencyCest`/`MultiCurrencyCest` уничтожал демобазу: у валютной транзакции сидов не оставалось курса → `warnings` в балансовом/консолидированном отчётах). Лечение: (1) `db:seed` создаёт исторический курс USD на дату валютного поступления сидов (`seedCurrencyRatesForHistory`); (2) тесты восстанавливают демобазу после чистки (`tests/Support/Helper/DemoRateBaseline.php`); (3) сценарий «предупреждений о курсе» переведён на период 2020-01 (раньше демобазы); (4) `ForecastCest` ставит тестовый курс на сегодня (upsert поверх сидового); (5) фикстура `AssistantCest` переименована в `OfficeCost-<suffix>`. Подмножество `AssistantCest|MultiCurrencyCest|LegalEntityCest|TaxLegalEntityCest|ForecastCest|CurrencyCest|ReportCest` — 84 tests, 821 assertions OK; полный сьют — зелёный (см. выше). Подробности — в AGENTS.md, раздел «ГРАБЛЯ (курсы в API-тестах)».
+### 2.2 Объектная изоляция документов по проектам (REPORT #11, Medium)
+
+- [ ] `AccessControlMiddleware::OBJECT_ROUTES` — расширить
+      `invoice/view|update|delete`, `contract/view|update|delete`,
+      `scheduled-payment/view|update|delete` типом `project` (id берётся из
+      сущности, не из `{id}` роута — нужен отдельный механизм: загрузка
+      сущности в middleware недоступна → вместо OBJECT_ROUTES фильтровать
+      **в контроллерах**, как уже сделано для `TransactionController`).
+- [ ] `InvoiceController::view/update/delete` — после загрузки инвойса:
+      если `allowedProjectIds !== null` и `$invoice->getProjectId() !== null`
+      и не входит в список → 403.
+- [ ] `InvoiceController::index` — фильтр списка по `allowedProjectIds`
+      (SQL `AND project_id IN (...)` — по образцу `TransactionRepository`).
+- [ ] То же для `ContractController` и `ScheduledPaymentController`.
+- [ ] Тесты (в `InvoiceCest`/`ContractCest`): менеджер проекта A получает 403
+      на счёт проекта B и не видит его в списке; счёт без проекта — видит
+      (решение зафиксировать в API.md).
+
+### 2.3 Security-заголовки (REPORT #12, Medium)
+
+- [ ] `frontend/next.config.ts` — секция `headers()`:
+      ```ts
+      headers: async () => [{
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+          { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" },
+        ],
+      }],
+      ```
+      (`script-src 'unsafe-inline'` НЕ добавлять; inline-скриптов во фронте нет —
+      проверено.)
+- [ ] `docker/Caddyfile` (prod) — дубль критичных заголовков на бэкенде
+      (Caddy-директива `header`), т.к. backend отдаёт и swagger, и PDF, и
+      страницу `/approval/{token}`:
+      ```
+      header {
+          X-Content-Type-Options nosniff
+          X-Frame-Options DENY
+          Referrer-Policy strict-origin-when-cross-origin
+          Strict-Transport-Security "max-age=63072000; includeSubDomains"
+      }
+      ```
+- [ ] `resources/templates/approval/view.php` — добавить в `<head>` мета-CSP
+      (страница рендерится без общего layout-заголовка):
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'">`
+      (inline-скрипт на странице есть — `view.php:124`; лучше перевести его
+      во внешний файл `public/assets/approval.js` и поставить строгий CSP).
+- [ ] Проверка: `curl -I http://localhost:8080/` и через фронт на :80 —
+      заголовки присутствуют; E2E не сломаны.
+
+### 2.4 CSV formula injection (REPORT #13, Medium)
+
+- [ ] `ExportService::escapeCsv():139-147` — нейтрализовать опасные префиксы:
+      ```php
+      if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+          $trimmed = "'" . $trimmed;   // апостроф-щит для Excel
+      }
+      ```
+      плюс расширить условие кавычек на `\r`:
+      `!str_contains($trimmed, "\r")` (сейчас только `PHP_EOL`).
+- [ ] Тест в `ExportCest`: контрагент `=1+1` → в CSV значение `'=1+1`.
+
+### 2.5 DoS-лимиты на чтение тела и ZIP (REPORT #14, Medium)
+
+- [ ] Местная проверка `Content-Length` ДО чтения потока:
+      - `AttachmentService::upload():104` — если `$_SERVER['CONTENT_LENGTH']`
+        или `$request->getHeaderLine('Content-Length')` > лимита → сразу 413
+        без `$file->getStream()`;
+      - `OneCController::readDocument():286` — то же до `(string) $request->getBody()`.
+- [ ] `OfficeTemplateRenderer::fillPlaceholders():124` — лимит распакованного
+      объёма: суммировать `strlen($contents)` по записям, при превышении
+      `MAX_UNCOMPRESSED_SIZE` (100 МБ) → `DocumentTemplateRenderFailedException`;
+      заодно лимитировать число записей (например, 10 000).
+- [ ] Опционально (если понадобится глобально): PHP-обёртка
+      `Content-Length`-проверки в middleware — но `post_max_size=24M` уже
+      смягчает; достаточно точечных проверок.
+
+---
+
+## Фаза 3 — гигиена и информационные (Low)
+
+### 3.1 Демо-учётки (REPORT #16, Medium)
+
+- [ ] `src/Console/UserSeedCommand.php` — guard в начале `execute()`:
+      ```php
+      if (Environment::appEnv() !== Environment::DEV && !Environment::isTest()) {
+          $output->writeln('<error>user:seed is dev/test only</error>');
+          return self::FAILURE;
+      }
+      ```
+      (аналогично оценить для `SeedCommand`/`db:seed` в prod).
+- [ ] `README.md`, `postman/README.md` — рядом с демо-доступами пометить
+      «только локальная разработка; в проде создавать пользователей через
+      `yii user:create`».
+
+### 3.2 Swagger в проде (REPORT #17, Low)
+
+- [ ] `AccessControlMiddleware::PUBLIC_ROUTES` — условность: если
+      `Environment::appEnv() === prod && getenv('SWAGGER_PUBLIC') !== '1'` —
+      не пускать `swagger/*` (404/403). Проще: в prod-Caddyfile
+      `respond /swagger* 404` — без правки PHP.
+- [ ] Документировать в README (переменная `SWAGGER_PUBLIC`).
+
+### 3.3 Безымянные роуты (REPORT #18, Low)
+
+- [ ] `AccessControlMiddleware::process():130` — инвертировать:
+      ```php
+      if ($routeName === null) {
+          return $this->responseFactory->fail('Route is not protected.', httpCode: 500);
+      }
+      if (in_array($routeName, self::PUBLIC_ROUTES, true)) { ... }
+      ```
+      плюс тест-смоук (или unit), что все роуты в `routes.php` именованы
+      (регэксп по содержимому файла — как в аудите: 272 `Route::` = 272 `->name(`).
+
+### 3.4 Токен в localStorage (REPORT #19, Low) — отдельная задача
+
+- [ ] Исследовать перевод Bearer → httpOnly cookie (`SameSite=Strict`,
+      `Secure`) на бэке: `AuthenticationMiddleware` читает cookie, CSRF-защита
+      (SameSite + Origin-check). Это **контрактное изменение** фронта и API —
+      вынести в отдельную задачу после фаз 0–2.
+
+### 3.5 Тестовый мастер-ключ (REPORT #20, Low)
+
+- [ ] `config/common/di/modules.php:446-451` — удалить захардкоженный
+      `'kZLc9u...'`; при пустом env и `Environment::isTest()` бросать
+      `MissingMasterKeyException` с понятным сообщением, а Makefile/CI
+      передавать `BANK_CREDENTIALS_MASTER_KEY` из тестового `.env.test`
+      (файл, добавить в `.gitignore`, в репо — `.env.test.example`).
+- [ ] Прогнать `make test -- Api BankCest` — должен работать с новым источником ключа.
+
+### 3.6 OneC CDATA (REPORT #21, Low)
+
+- [ ] `OneCExportService::text():191-195`:
+      `$value = str_replace(']]>', ']]]]><![CDATA[>', $value);`
+- [ ] Unit-тест в `tests/Unit/OneC/`: контрагент с `]]>` в имени → валидный XML
+      (проверить `simplexml_load_string` на выходе).
+
+### 3.7 ignoreBuildErrors (REPORT #22, Low)
+
+- [ ] `frontend/next.config.ts:13` — удалить
+      `typescript: { ignoreBuildErrors: true }`; сначала прогнать
+      `bun run typecheck` и починить накопленные ошибки (если есть).
+
+---
+
+## Чек-лист приёмки (весь бэк)
+
+- [ ] `make test -- Api` — зелёный (после каждой фазы).
+- [ ] `make test -- Unit` — зелёный.
+- [ ] `vendor/bin/psalm --no-cache` — чисто.
+- [ ] `vendor/bin/phpstan analyse` — чисто.
+- [ ] `cd frontend && bun run typecheck && bun run lint && bun run test && bun run build`.
+- [ ] `bun audit` — 0 critical/high.
+- [ ] `composer audit` — прогнать в среде с сетью (CI).
+- [ ] Swagger: `curl -s localhost:8080/swagger/json-url | jq '.paths | length'` —
+      спецификация собирается, операций без `responses` нет.
+- [ ] Ручная проверка RBAC после `admin:sync` (новые маршруты middleware не
+      добавляют, но на всякий случай).
+- [ ] Обновить `REPORT.md` (пометить закрытые находки) и `CHANGELOG.md`.
+
+---
+
+## Порядок выполнения (сводка)
+
+| Приор | Задача | Оценка |
+|---|---|---|
+| ✅ P0 | 0.1 webhook-секреты | S |
+| ✅ P0 | 0.3 docx-SSRF | S |
+| ✅ P0 | 0.4 prod-compose (Postgres + volumes) | S |
+| P0 | 1.1 обновление next/sharp | S |
+| ✅ P0 | 0.2 токены → хеш + TTL | M |
+| P1 | 1.3 идемпотентность + user_id | S |
+| P1 | 1.2 rate limit на логин | M |
+| P1 | 1.5 UrlGuard (webhook + банк) | M |
+| P1 | 1.4 гонки выплат/остатков | M |
+| P2 | 2.1 роль ApprovalRule | M |
+| P2 | 2.2 объектная изоляция документов | M |
+| P2 | 2.3 security-заголовки | S |
+| P2 | 2.4 CSV injection | S |
+| P2 | 2.5 DoS-лимиты | S |
+| P3 | 3.1–3.7 гигиена | S–M |
+| P3 | 3.4 httpOnly-cookie (отдельная задача) | L |

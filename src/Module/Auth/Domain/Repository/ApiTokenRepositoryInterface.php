@@ -26,9 +26,17 @@ use App\Module\Auth\Domain\Entity\ApiToken;
 
 interface ApiTokenRepositoryInterface
 {
-    public function findByToken(string $token): ?ApiToken;
+    /**
+     * Токен по sha256-хешу (в БД хранится только хеш).
+     */
+    public function findByTokenHash(string $tokenHash): ?ApiToken;
 
     public function save(ApiToken $token): void;
 
     public function delete(ApiToken $token): void;
+
+    /**
+     * Удаляет все токены пользователя (отзыв сессий, например при смене пароля).
+     */
+    public function deleteAllForUser(int $userId): void;
 }

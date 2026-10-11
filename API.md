@@ -4530,7 +4530,10 @@ TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-
 
 **Webhook'и**: секрет сверяется заголовком `X-Telegram-Bot-Api-Secret-Token`
 (env `TELEGRAM_WEBHOOK_SECRET`) и `X-Max-Bot-Secret` (env `MAX_BOT_TOKEN`);
-пустое значение в окружении отключает проверку, неверный секрет →
+**незаданный (пустой) секрет отключает webhook-эндпоинт целиком** — запрос
+получает `503 {status:'failed', error_message:'Webhook is disabled.'}`
+(раньше пустой секрет означал «проверка отключена» — дефолтные значения
+секретов удалены, обход убран). Неверный секрет →
 `403 {ok:false, error:'invalid secret'}`. Ошибки самого решения наружу не
 выбрасываются — `200 {ok:false, error:…}` (иначе мессенджер зациклит
 повторы): `unsupported payload`, `invalid callback data`, `invalid text`.

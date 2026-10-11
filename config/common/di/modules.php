@@ -527,13 +527,13 @@ return [
         );
     },
     WebhookController::class => static function (ContainerInterface $container): WebhookController {
-        $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET') ?: 'finik-telegram-secret';
-        $maxSecret = getenv('MAX_BOT_TOKEN') ?: 'finik-max-secret';
+        $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET');
+        $maxSecret = getenv('MAX_BOT_TOKEN');
 
         return new WebhookController(
             $container->get(ExternalApprovalServiceInterface::class),
-            trim($telegramSecret),
-            trim($maxSecret),
+            $telegramSecret === false ? '' : trim($telegramSecret),
+            $maxSecret === false ? '' : trim($maxSecret),
             $container->get(ResponseFactoryInterface::class),
         );
     },

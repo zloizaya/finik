@@ -12,11 +12,14 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Writer\Word2007 as Word2007Writer;
+use ReflectionMethod;
+use ZipArchive;
 
 use function file_get_contents;
 use function bin2hex;
 use function file_put_contents;
 use function md5;
+use function preg_replace;
 use function random_bytes;
 use function str_contains;
 use function glob;
@@ -136,6 +139,61 @@ final class OfficeTemplateRendererTest extends Unit
         $this->renderer->renderToHtml('не zip', OfficeTemplateRenderer::MIME_DOCX, []);
     }
 
+    public function testExternalImageRelationshipIsStripped(): void
+    {
+        // Злонамеренный шаблон: внешняя картинка через TargetMode="External".
+        // PhpWord читает такие цели напрямую (getimagesize по URL/файлу) —
+        // SSRF и чтение локальных файлов. После вычистки .rels рендер
+        // проходит, картинка просто не попадает в документ.
+        $contents = $this->docxWithExternalImage('Счёт {{document.number}}');
+
+        $html = $this->renderer->renderToHtml(
+            $contents,
+            OfficeTemplateRenderer::MIME_DOCX,
+            ['document.number' => 'СЧ-1'],
+        );
+
+        $this->assertStringContainsString('Счёт СЧ-1', $html);
+    }
+
+    public function testStripExternalRelationshipsRegex(): void
+    {
+        $strip = function (string $xml): string {
+            $method = new ReflectionMethod(OfficeTemplateRenderer::class, 'stripExternalRelationships');
+
+            return (string) $method->invoke(new OfficeTemplateRenderer(new OfficeXmlPlaceholderReplacer()), $xml);
+        };
+
+        // Self-closing, другой порядок атрибутов, одинарные кавычки.
+        $this->assertSame(
+            '<Relationships></Relationships>',
+            $strip('<Relationships><Relationship Id="rId1" Target="http://127.0.0.1:9/x.png" TargetMode="External" Type="http://x"/></Relationships>'),
+        );
+        $this->assertSame(
+            '<Relationships></Relationships>',
+            $strip("<Relationships><Relationship TargetMode='External' Id='rId1' Target='file:///etc/hostname'/></Relationships>"),
+        );
+
+        // Внутренние связи (без TargetMode) не трогаются.
+        $internal = '<Relationship Id="rId2" Type="http://t" Target="media/image1.png"/>';
+        $this->assertSame(
+            '<Relationships>' . $internal . '</Relationships>',
+            $strip('<Relationships>' . $internal . '</Relationships>'),
+        );
+    }
+
+    public function testIsRelationshipPartMatchesOnlyRelsFolders(): void
+    {
+        $method = new ReflectionMethod(OfficeTemplateRenderer::class, 'isRelationshipPart');
+        $renderer = new OfficeTemplateRenderer(new OfficeXmlPlaceholderReplacer());
+
+        $this->assertTrue((bool) $method->invoke($renderer, 'word/_rels/document.xml.rels'));
+        $this->assertTrue((bool) $method->invoke($renderer, '_rels/.rels'));
+        $this->assertTrue((bool) $method->invoke($renderer, 'xl/worksheets/_rels/sheet1.xml.rels'));
+        $this->assertFalse((bool) $method->invoke($renderer, 'word/document.xml'));
+        $this->assertFalse((bool) $method->invoke($renderer, 'docProps/core.xml'));
+    }
+
     /** DOCX с одним абзацем через настоящий writer. */
     private function docx(string $text): string
     {
@@ -145,6 +203,47 @@ final class OfficeTemplateRendererTest extends Unit
 
         $path = $this->directory . '/source.docx';
         (new Word2007Writer($phpWord))->save($path);
+
+        return (string) file_get_contents($path);
+    }
+
+    /**
+     * DOCX с вшитой внешней картинкой (TargetMode="External" на URL) —
+     * попытка SSRF/чтения файлов через шаблон. `w:pict` + `v:imagedata` —
+     * ровно та ветка reader'а PhpWord, где внешняя цель грузится напрямую.
+     */
+    private function docxWithExternalImage(string $text): string
+    {
+        $path = $this->directory . '/source-external.docx';
+        file_put_contents($path, $this->docx($text));
+
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            $this->fail('Не удалось открыть DOCX для инъекции внешней картинки.');
+        }
+
+        $document = (string) $zip->getFromName('word/document.xml');
+        // Все нужные namespace (r:, o:, v:) у корня <w:document> уже объявлены.
+        $document = preg_replace(
+            '/<\/w:p>/',
+            '<w:r><w:pict><v:shape style="width:10pt;height:10pt">'
+            . '<v:imagedata r:id="rId99"/></v:shape></w:pict></w:r></w:p>',
+            $document,
+            1,
+        );
+        $zip->addFromString('word/document.xml', (string) $document);
+
+        $rels = (string) $zip->getFromName('word/_rels/document.xml.rels');
+        $rels = preg_replace(
+            '/<\/Relationships>/',
+            '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
+            . ' Target="http://127.0.0.1:9/finik-ssrf-probe.png" TargetMode="External"/></Relationships>',
+            $rels,
+            1,
+        );
+        $zip->addFromString('word/_rels/document.xml.rels', (string) $rels);
+        $zip->close();
 
         return (string) file_get_contents($path);
     }

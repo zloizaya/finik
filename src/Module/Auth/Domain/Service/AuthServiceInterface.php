@@ -34,9 +34,15 @@ interface AuthServiceInterface
     public function logout(string $token): void;
 
     /**
-     * Пользователь по валидному токену.
+     * Пользователь по валидному (не просроченному) токену.
      */
     public function authenticate(string $token): ?User;
+
+    /**
+     * Отзывает все сессии пользователя (удаляет все API-токены).
+     * Вызывается при смене пароля.
+     */
+    public function revokeTokensForUser(int $userId): void;
 
     public function createUser(string $email, string $password): User;
 

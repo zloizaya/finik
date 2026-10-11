@@ -5,6 +5,31 @@
 
 ## [Unreleased]
 
+### Безопасность
+- **Фаза 0 аудита (REPORT #1–#4, #23)** — устранены блокеры прод-развёртывания:
+  - **Webhook-секреты (#1)**: из DI удалены дефолтные значения
+    `finik-telegram-secret`/`finik-max-secret`; незаданный (пустой) секрет
+    отключает webhook-эндпоинты `POST /webhooks/telegram|max`
+    (`503 Service Unavailable` вместо обхода проверки), убрана ветка
+    «пустой секрет = пропуск» в `WebhookController::checkSecret()`.
+  - **API-токены (#2)**: в БД хранится только sha256-хеш (`api_tokens.token_hash`,
+    колонка `token` удалена миграцией `20261011.100000`); `authenticate()`
+    отклоняет и удаляет просроченные сессии (`API_TOKEN_TTL_DAYS`, по умолчанию
+    30 дней, `0` — бессрочные); смена пароля пользователя
+    (`PATCH /users/{id}`, `PATCH /auth/me`) отзывает все его токены
+    (`AuthService::revokeTokensForUser`).
+  - **SSRF через .docx/.xlsx-шаблоны (#3)**: `OfficeTemplateRenderer` вычищает
+    внешние связи (`TargetMode="External"`) из всех `*.rels`-частей пакета до
+    чтения PhpWord/PhpSpreadsheet — картинки/гиперссылки наружу не загружаются.
+  - **Docker/prod (#4, #23)**: `docker-compose.prod.yaml` — Postgres без проброса
+    порта наружу, обязательный `POSTGRES_PASSWORD` (компоуза падает без него),
+    тома `attachment_data`/`document_template_data`/`caddy_*` отделены от
+    системного `/data`; в dev-compose комментарий «порт 5432 — не для прода».
+  - Тесты: `WebhookControllerTest` (7), `AuthServiceTest` (6),
+    `OfficeTemplateRendererTest` +3 (всего 9), `UsersCest` +
+    `passwordChangeRevokesExistingSessions`; регрессия `DocumentTemplateCest`
+    (27 OK), `AuthCest|UsersCest` (37 OK).
+
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`
   (`cash`|`accrual`, иначе 422) в семи отчётах: `income-statement`,

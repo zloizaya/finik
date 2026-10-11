@@ -60,9 +60,10 @@ use const JSON_UNESCAPED_UNICODE;
  *
  * Секрет проверяется заголовками `X-Telegram-Bot-Api-Secret-Token` (env
  * TELEGRAM_WEBHOOK_SECRET) и `X-Max-Bot-Secret` (env MAX_BOT_TOKEN). Пустой
- * секрет в окружении отключает проверку. Неверный секрет → 403; ошибки
- * решения не бросаются наружу: возвращается `200 {ok:false, error: …}`,
- * чтобы мессенджер не зациклил повторы.
+ * секрет в окружении отключает webhook (503) — обхода проверки по умолчанию
+ * больше нет. Неверный секрет → 403; ошибки решения не бросаются наружу:
+ * возвращается `200 {ok:false, error: …}`, чтобы мессенджер не зациклил
+ * повторы.
  */
 final readonly class WebhookController
 {
@@ -106,10 +107,15 @@ final readonly class WebhookController
         responses: [
             new OA\Response(response: 200, description: 'Обработано (ok: true/false)'),
             new OA\Response(response: 403, description: 'Неверный секрет', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Webhook отключён (секрет не задан в окружении)', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function telegram(ServerRequestInterface $request): ResponseInterface
     {
+        if ($this->telegramSecret === '') {
+            return $this->json(Status::SERVICE_UNAVAILABLE, false, 'webhook is disabled');
+        }
+
         if (!$this->checkSecret($request, self::TELEGRAM_HEADER, $this->telegramSecret)) {
             return $this->json(Status::FORBIDDEN, false, 'invalid secret');
         }
@@ -155,10 +161,15 @@ final readonly class WebhookController
         responses: [
             new OA\Response(response: 200, description: 'Обработано (ok: true/false)'),
             new OA\Response(response: 403, description: 'Неверный секрет', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Webhook отключён (секрет не задан в окружении)', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function max(ServerRequestInterface $request): ResponseInterface
     {
+        if ($this->maxSecret === '') {
+            return $this->json(Status::SERVICE_UNAVAILABLE, false, 'webhook is disabled');
+        }
+
         if (!$this->checkSecret($request, self::MAX_HEADER, $this->maxSecret)) {
             return $this->json(Status::FORBIDDEN, false, 'invalid secret');
         }
@@ -197,10 +208,6 @@ final readonly class WebhookController
 
     private function checkSecret(ServerRequestInterface $request, string $header, string $configured): bool
     {
-        if ($configured === '') {
-            return true;
-        }
-
         $present = trim($request->getHeaderLine($header));
 
         return $present !== '' && hash_equals($configured, $present);

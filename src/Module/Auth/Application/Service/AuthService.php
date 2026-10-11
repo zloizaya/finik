@@ -36,6 +36,7 @@ use App\Module\Auth\Domain\Service\AuthServiceInterface;
 
 use function array_filter;
 use function bin2hex;
+use function hash;
 use function implode;
 use function password_hash;
 use function password_verify;
@@ -70,14 +71,15 @@ final class AuthService implements AuthServiceInterface
         if ($ttl > 0) {
             $expiresAt = new \DateTimeImmutable('+' . $ttl . ' days');
         }
-        $this->apiTokenRepository->save(new ApiToken($token, $userId, $expiresAt));
+        // В БД — только хеш: plaintext отдаётся клиенту один раз.
+        $this->apiTokenRepository->save(new ApiToken(hash('sha256', $token), $userId, $expiresAt));
 
         return $token;
     }
 
     public function logout(string $token): void
     {
-        $apiToken = $this->apiTokenRepository->findByToken($token);
+        $apiToken = $this->apiTokenRepository->findByTokenHash(hash('sha256', $token));
         if ($apiToken === null) {
             throw TokenNotFoundException::create();
         }
@@ -87,12 +89,24 @@ final class AuthService implements AuthServiceInterface
 
     public function authenticate(string $token): ?User
     {
-        $apiToken = $this->apiTokenRepository->findByToken($token);
+        $apiToken = $this->apiTokenRepository->findByTokenHash(hash('sha256', $token));
         if ($apiToken === null) {
             return null;
         }
 
+        if ($apiToken->isExpired()) {
+            // Просроченная сессия не авторизует; строку убираем за собой.
+            $this->apiTokenRepository->delete($apiToken);
+
+            return null;
+        }
+
         return $this->userRepository->findById($apiToken->getUserId());
+    }
+
+    public function revokeTokensForUser(int $userId): void
+    {
+        $this->apiTokenRepository->deleteAllForUser($userId);
     }
 
     public function createUser(string $email, string $password): User

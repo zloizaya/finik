@@ -31,8 +31,12 @@ class ApiToken
     #[Column(type: 'primary')]
     private ?int $id = null;
 
-    #[Column(type: 'string(128)', unique: true)]
-    private string $token;
+    /**
+     * sha256-хеш токена (hex, 64 символа). Сам токен в БД не хранится —
+     * утечка базы не даёт рабочих сессий.
+     */
+    #[Column(type: 'string(64)', unique: true)]
+    private string $tokenHash;
 
     #[Column(type: 'integer')]
     private int $userId;
@@ -40,9 +44,9 @@ class ApiToken
     #[Column(type: 'datetime', nullable: true)]
     private ?\DateTimeImmutable $expiresAt = null;
 
-    public function __construct(string $token, int $userId, ?\DateTimeImmutable $expiresAt = null)
+    public function __construct(string $tokenHash, int $userId, ?\DateTimeImmutable $expiresAt = null)
     {
-        $this->token = $token;
+        $this->tokenHash = $tokenHash;
         $this->userId = $userId;
         $this->expiresAt = $expiresAt;
     }
@@ -52,9 +56,9 @@ class ApiToken
         return $this->id;
     }
 
-    public function getToken(): string
+    public function getTokenHash(): string
     {
-        return $this->token;
+        return $this->tokenHash;
     }
 
     public function getUserId(): int

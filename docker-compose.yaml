@@ -96,6 +96,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-finance}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finance}
     ports:
+      # ТОЛЬКО для локальной разработки (psql с хоста). В проде
+      # (docker-compose.prod.yaml) порт наружу не пробрасывается.
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
