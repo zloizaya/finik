@@ -356,18 +356,35 @@
 
 ## Чек-лист приёмки (весь бэк)
 
-- [ ] `make test -- Api` — зелёный (после каждой фазы).
-- [ ] `make test -- Unit` — зелёный.
-- [ ] `vendor/bin/psalm --no-cache` — чисто.
-- [ ] `vendor/bin/phpstan analyse` — чисто.
-- [ ] `cd frontend && bun run typecheck && bun run lint && bun run test && bun run build`.
-- [ ] `bun audit` — 0 critical/high.
-- [ ] `composer audit` — прогнать в среде с сетью (CI).
-- [ ] Swagger: `curl -s localhost:8080/swagger/json-url | jq '.paths | length'` —
-      спецификация собирается, операций без `responses` нет.
-- [ ] Ручная проверка RBAC после `admin:sync` (новые маршруты middleware не
-      добавляют, но на всякий случай).
-- [ ] Обновить `REPORT.md` (пометить закрытые находки) и `CHANGELOG.md`.
+- [x] `make test -- Api` — зелёный: **OK (800 tests, 5387 assertions)** (2026-10-11,
+      detached-контейнер, после остановки `app`/`frontend`).
+- [x] `make test -- Unit` — зелёный: **OK (324 tests, 1213 assertions)** (после
+      починки фейков `findPage` — см. коммит `a49ff00`: у Contract/Invoice
+      репозиториев появился `allowedProjectIds` в этапе N1, фейки в
+      `DocumentPlaceholderCatalogTest`/`AccrualIncomeStatementTest` не были
+      обновлены — сьют фаталился при загрузке).
+- [x] `vendor/bin/psalm --no-cache` — чисто (`No errors found!`, infer 99.76%).
+- [x] `vendor/bin/phpstan analyse` — чисто (`[OK] No errors`).
+- [x] `cd frontend && bun run typecheck && bun run lint && bun run test && bun run build`
+      — typecheck 0 ошибок; lint 0 errors / 33 известных RHF-`watch()` warnings;
+      vitest **34 OK** (один ранний прогон дал 1 флейк — известный transfer-автофилл,
+      три последующих прогона подряд зелёные); build OK.
+- [x] `bun audit` — 1 high: `braces@3.0.3` (GHSA-vfj7-8cjw-p6xm, stack-exhaustion
+      DoS) — транзитивная dev-зависимость (eslint-config-next / next-pwa →
+      micromatch); **фикс-версии не опубликовано** (`braces@3.0.3` — latest,
+      `bun audit fix` без изменений). Принято: dev-only, не попадает в runtime-бандл.
+- [x] `composer audit` — `No security vulnerability advisories found.` (в среде с сетью).
+- [x] Swagger: `curl localhost:8080/swagger/json-url` — **187 путей, 281 операция,
+      0 без `responses`**.
+- [x] Ручная проверка RBAC после `admin:sync` — sync: 0 items (новых маршрутов
+      3.4 не добавлял); проверено живьём: admin `/users` 200, manager `/users` 403,
+      manager `/wallets` 200, accountant `/wallets` 403, accountant
+      `/reports/vat` 200, manager `/reports/vat` 403, без токена 401. Живой
+      smoke 3.4: login ставит `Set-Cookie: finik_auth_token=…; HttpOnly;
+      SameSite=Strict; Max-Age=2592000`; кросс-сайтовый POST → 403,
+      same-origin POST → 201.
+- [x] Обновить `REPORT.md` (пометить закрытые находки) и `CHANGELOG.md` — сделано
+      (все 23 находки закрыты, включая #19).
 
 ---
 
@@ -384,10 +401,16 @@
 | ✅ P1 | 1.2 rate limit на логин | M |
 | ✅ P1 | 1.5 UrlGuard (webhook + банк) | M |
 | ✅ P1 | 1.4 гонки выплат/остатков | M |
-| P2 | 2.1 роль ApprovalRule | M |
-| P2 | 2.2 объектная изоляция документов | M |
-| P2 | 2.3 security-заголовки | S |
-| P2 | 2.4 CSV injection | S |
-| P2 | 2.5 DoS-лимиты | S |
-| P3 | 3.1–3.7 гигиена | S–M |
-| P3 | 3.4 httpOnly-cookie (REPORT #19) | L | **ВЫПОЛНЕНО 2026-10-11** |
+| ✅ P2 | 2.1 роль ApprovalRule | M |
+| ✅ P2 | 2.2 объектная изоляция документов | M |
+| ✅ P2 | 2.3 security-заголовки | S |
+| ✅ P2 | 2.4 CSV injection | S |
+| ✅ P2 | 2.5 DoS-лимиты | S |
+| ✅ P3 | 3.1–3.7 гигиена | S–M |
+| ✅ P3 | 3.4 httpOnly-cookie (REPORT #19) | L | **ВЫПОЛНЕНО 2026-10-11** |
+
+**Итог аудита (2026-10-11): все находки #1–#23 устранены.** Чек-лист приёмки
+выполнен полностью (см. выше): Api 800 OK, Unit 324 OK, Psalm/PHPStan чисто,
+фронт 0 errors/vitest 34 OK/build OK, Swagger 187/281/0, RBAC живьём, `composer audit`
+чисто; единственный остаток `bun audit` — high в `braces@3.0.3` (транзитивная
+dev-зависимость, фикс не опубликован).
