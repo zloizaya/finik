@@ -31,9 +31,6 @@ c3.php
 docker/dev/override.env
 docker/test/override.env
 docker/prod/override.env
-
-# Local agent/developer instructions (project-specific, not committed)
-AGENTS.md
 frontend/worklog.md
 TZ.md
 AUDIT.md
