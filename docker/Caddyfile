@@ -28,6 +28,16 @@
 }
 
 {$SERVER_NAME::80} {
+	# Критичные security-заголовки на бэкенде: backend отдаёт swagger, PDF
+	# и страницу /approval/{token} — фронтовые headers() next.config.ts
+	# на эти ответы не действуют.
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	}
+
 	encode zstd br gzip
 	php_server {
 		root /app/public

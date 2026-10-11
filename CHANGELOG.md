@@ -62,7 +62,7 @@
     закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` —
     8 passed / 3 failed (предсуществующий дрейф UI после nav-групп, не
     регрессия Фазы 1).
-- **Фаза 2 аудита (REPORT #10, #11)** — усиление авторизации документов:
+- **Фаза 2 аудита (REPORT #10, #11, #12, #13, #14)** — усиление авторизации и безопасность:
   - **Роль из ApprovalRule (#10)**: `approval_requests.rule_id` (FK → `approval_rules`,
     миграция `20261011.130000`); `ApprovalService::approve/reject` проверяет
     роль согласующего через `RbacServiceInterface::userHasAnyRole` — если правило
@@ -77,6 +77,21 @@
     (счёт/договор/платёж без проекта виден всем) и возвращают `403` на
     `view/update/delete` чужого объекта. Тест:
     `InvoiceCest::projectObjectScopeRestrictsInvoiceAccess` (32 OK).
+  - **Security-заголовки (#12)**: `frontend/next.config.ts` — секция `headers()`
+    (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, CSP;
+    `script-src 'unsafe-inline'` не добавлялся); `docker/Caddyfile` — дубль
+    критичных заголовков на бэкенде (swagger, PDF, `/approval/{token}`);
+    `resources/templates/approval/view.php` — inline-скрипт вынесен в
+    `public/assets/approval.js`, добавлен мета-CSP
+    `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'`.
+  - **CSV formula injection (#13)**: `ExportService::escapeCsv()` — нейтрализация
+    префиксов `=`, `+`, `-`, `@`, tab, CR апострофом (`'=1+1`); условие кавычек
+    расширено на `\r`. Тест: `ExportCest::exportNeutralizesCsvFormulaInjection` (5 OK).
+  - **DoS-лимиты (#14)**: `OneCController::readDocument()` — проверка
+    `Content-Length` до чтения потока; `AttachmentService::upload()` — проверка
+    `$_SERVER['CONTENT_LENGTH']` до `$file->getStream()`; `OfficeTemplateRenderer::fillPlaceholders()` —
+    лимит распакованного объёма (100 МБ) и числа записей (10 000) в ZIP.
+    Тесты: `DocumentTemplateCest` (27 OK), `AttachmentCest` (22 OK), `OneCCest` (OK).
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`

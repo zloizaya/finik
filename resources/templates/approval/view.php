@@ -24,6 +24,7 @@ $approverName = $approverName === '' ? ($approver?->getEmail() ?? 'Соглас�
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'">
     <title>Заявка <?= $e($issue->getNumber()) ?> — согласование</title>
     <style>
         body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; background: #f3f4f6; margin: 0; padding: 32px 16px; color: #1a1a1a; }
@@ -82,41 +83,6 @@ $approverName = $approverName === '' ? ($approver?->getEmail() ?? 'Соглас�
     <?php } ?>
     <div class="foot">Finik — система управленческого финансового учёта</div>
 </div>
-<script>
-(function () {
-    var page = document.querySelector('[data-qa="approval-page"]');
-    var result = document.getElementById('result');
-    var approveBtn = document.querySelector('[data-qa="approval-approve"]');
-    var rejectBtn = document.querySelector('[data-qa="approval-reject"]');
-    var comment = document.getElementById('comment');
-    var base = window.location.pathname.replace(/\/$/, '');
-
-    function decide(action) {
-        var payload = {comment: comment ? comment.value : ''};
-        fetch(base + '/' + action, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload)
-        }).then(function (r) {
-            return r.json().catch(function () { return null; }).then(function (data) { return {ok: r.ok, data: data}; });
-        }).then(function (res) {
-            result.style.display = 'block';
-            if (res.ok) {
-                result.className = 'ok';
-                result.textContent = 'Решение принято.';
-                approveBtn.disabled = true;
-                rejectBtn.disabled = true;
-                if (comment) comment.disabled = true;
-            } else {
-                result.className = 'err';
-                result.textContent = (res.data && res.data.error_message) ? res.data.error_message : 'Ошибка. Попробуйте позже.';
-            }
-        });
-    }
-
-    if (approveBtn) approveBtn.addEventListener('click', function () { decide('approve'); });
-    if (rejectBtn) rejectBtn.addEventListener('click', function () { decide('reject'); });
-})();
-</script>
+<script src="/assets/approval.js"></script>
 </body>
 </html>

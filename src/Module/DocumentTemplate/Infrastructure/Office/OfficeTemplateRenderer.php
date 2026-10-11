@@ -42,6 +42,7 @@ use function preg_replace;
 use function rename;
 use function rmdir;
 use function sprintf;
+use function strlen;
 use function sys_get_temp_dir;
 use function unlink;
 use function uniqid;
@@ -86,6 +87,12 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
     public const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     private const READER_DOCX = 'Word2007';
+
+    /** Лимит распакованного объёма ZIP (REPORT #14, DoS «zip bomb»). */
+    private const MAX_UNCOMPRESSED_SIZE = 104_857_600;
+
+    /** Лимит числа записей в ZIP-пакете (REPORT #14, DoS «zip bomb»). */
+    private const MAX_ZIP_ENTRIES = 10_000;
 
     public function __construct(
         private OfficeXmlPlaceholderReplacer $replacer,
@@ -133,12 +140,26 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 
         $entries = [];
 
+        if ($source->numFiles > self::MAX_ZIP_ENTRIES) {
+            $source->close();
+            throw new RuntimeException('Template ZIP has too many entries.');
+        }
+
+        $uncompressedSize = 0;
+
         for ($index = 0; $index < $source->numFiles; ++$index) {
             $name = $source->getNameIndex($index);
             $contents = $source->getFromIndex($index);
 
             if ($name === false || $contents === false) {
                 continue;
+            }
+
+            $uncompressedSize += strlen($contents);
+
+            if ($uncompressedSize > self::MAX_UNCOMPRESSED_SIZE) {
+                $source->close();
+                throw new RuntimeException('Template ZIP uncompressed size exceeds limit.');
             }
 
             $entries[$name] = $contents;

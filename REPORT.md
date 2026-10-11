@@ -8,14 +8,15 @@
 
 ## 1. Резюме
 
-**Общая оценка: Medium (все High устранены; #10 и #11 устранены; остаются Medium #12–#14 и Low).**
+**Общая оценка: Medium (все High устранены; #10–#14 устранены; остаются Low #16–#22).**
 
 > **Статус (2026-10-11, Фазы 0, 1 и 2 из `TODO.md`):** находки **#1, #2, #3, #4,
-> #5, #6, #7, #8, #9, #10, #11, #15, #23 устранены** (webhook-секреты, хеш API-токенов +
+> #5, #6, #7, #8, #9, #10, #11, #12, #13, #14, #15, #23 устранены** (webhook-секреты, хеш API-токенов +
 > TTL + revoke, docx-SSRF, prod-compose, rate limit логина, идемпотентность +
 > user_id, UrlGuard webhook/банк, транзакции + forUpdate выплат/остатков,
-> next/sharp, роль из ApprovalRule, объектная изоляция документов по проектам).
-> Остаются Medium/Low (#12–#14, #16–#22). Детали изменений — в
+> next/sharp, роль из ApprovalRule, объектная изоляция документов по проектам,
+> security-заголовки, CSV formula injection, DoS-лимиты тела/ZIP).
+> Остаются Low (#16–#22). Детали изменений — в
 > `CHANGELOG.md`, раздел «Безопасность».
 
 Код в целом написан аккуратно: raw-SQL через bind-параметры, пароли через
@@ -393,12 +394,13 @@ $requestHash = hash('sha256', $endpoint . "\n" . (string) $request->getBody());
 | 7 | ✅ Привязать идемпотентность к `user_id` (#8) | Medium | **S** |
 | 8 | ✅ Транзакции + `forUpdate` в `PayrollService::pay`, `ScheduledPaymentService::markPaid`, пересчёт остатков под блокировкой (#9) | Medium | **M** |
 | 9 | ✅ Валидация URL webhook-канала и `base_url` банка (приватные диапазоны, allowlist) (#6, #7) | Medium | **M** |
-| 10 | ✅ Security-заголовки (CSP/HSTS/XFO/XCTO) в Caddy и `next.config.headers()`; guard `user:seed` от prod; swagger за env-флагом (#12, #16, #17) | Medium | **M** |
+| 10 | ✅ Security-заголовки (CSP/HSTS/XFO/XCTO) в Caddy и `next.config.headers()` (#12) | Medium | **M** |
 | 11 | ✅ Роль из ApprovalRule при решении (#10) — 403 при несоответствии роли | Medium | **S** |
 | 12 | ✅ Объектная изоляция документов по проектам (#11) — Invoice/Contract/ScheduledPayment фильтр + 403 | Medium | **M** |
+| 13 | ✅ CSV formula injection (#13) — нейтрализация `=`, `+`, `-`, `@` в `ExportService::escapeCsv()` | Medium | **S** |
+| 14 | ✅ DoS-лимиты тела/ZIP (#14) — Content-Length до чтения, лимит распакованного объёма | Medium | **S** |
 
-Опционально (следующий спринт): CSV formula-injection (#13), лимиты на
-чтение тела/ZIP (#14), перевод токена с localStorage на httpOnly cookie (#19),
+Опционально (следующий спринт): перевод токена с localStorage на httpOnly cookie (#19),
 откат `ignoreBuildErrors` (#22).
 
 ---

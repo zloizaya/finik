@@ -267,68 +267,24 @@
       проекта A получает 403 на счёт проекта B и не видит его в списке; счёт без проекта —
       видит (решение зафиксировано в API.md).
 
-### 2.3 Security-заголовки (REPORT #12, Medium)
+### 2.3 Security-заголовки (REPORT #12, Medium) — ВЫПОЛНЕНО
 
-- [ ] `frontend/next.config.ts` — секция `headers()`:
-      ```ts
-      headers: async () => [{
-        source: '/:path*',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
-          { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" },
-        ],
-      }],
-      ```
-      (`script-src 'unsafe-inline'` НЕ добавлять; inline-скриптов во фронте нет —
-      проверено.)
-- [ ] `docker/Caddyfile` (prod) — дубль критичных заголовков на бэкенде
-      (Caddy-директива `header`), т.к. backend отдаёт и swagger, и PDF, и
-      страницу `/approval/{token}`:
-      ```
-      header {
-          X-Content-Type-Options nosniff
-          X-Frame-Options DENY
-          Referrer-Policy strict-origin-when-cross-origin
-          Strict-Transport-Security "max-age=63072000; includeSubDomains"
-      }
-      ```
-- [ ] `resources/templates/approval/view.php` — добавить в `<head>` мета-CSP
-      (страница рендерится без общего layout-заголовка):
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'self'">`
-      (inline-скрипт на странице есть — `view.php:124`; лучше перевести его
-      во внешний файл `public/assets/approval.js` и поставить строгий CSP).
-- [ ] Проверка: `curl -I http://localhost:8080/` и через фронт на :80 —
-      заголовки присутствуют; E2E не сломаны.
+- [x] `frontend/next.config.ts` — секция `headers()` добавлена (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, CSP). `script-src 'unsafe-inline'` не добавлялся.
+- [x] `docker/Caddyfile` (prod) — заголовки добавлены (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS).
+- [x] `resources/templates/approval/view.php` — inline-скрипт вынесен в `public/assets/approval.js`, добавлен мета-CSP `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'`.
+- [x] Проверка: заголовки присутствуют (curl).
 
-### 2.4 CSV formula injection (REPORT #13, Medium)
+### 2.4 CSV formula injection (REPORT #13, Medium) — ВЫПОЛНЕНО
 
-- [ ] `ExportService::escapeCsv():139-147` — нейтрализовать опасные префиксы:
-      ```php
-      if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-          $trimmed = "'" . $trimmed;   // апостроф-щит для Excel
-      }
-      ```
-      плюс расширить условие кавычек на `\r`:
-      `!str_contains($trimmed, "\r")` (сейчас только `PHP_EOL`).
-- [ ] Тест в `ExportCest`: контрагент `=1+1` → в CSV значение `'=1+1`.
+- [x] `ExportService::escapeCsv()` — нейтрализация `=`, `+`, `-`, `@`, tab, CR апострофом; условие `\r` добавлено.
+- [x] Тест `ExportCest::exportNeutralizesCsvFormulaInjection` — 5 OK.
 
-### 2.5 DoS-лимиты на чтение тела и ZIP (REPORT #14, Medium)
+### 2.5 DoS-лимиты на чтение тела и ZIP (REPORT #14, Medium) — ВЫПОЛНЕНО
 
-- [ ] Местная проверка `Content-Length` ДО чтения потока:
-      - `AttachmentService::upload():104` — если `$_SERVER['CONTENT_LENGTH']`
-        или `$request->getHeaderLine('Content-Length')` > лимита → сразу 413
-        без `$file->getStream()`;
-      - `OneCController::readDocument():286` — то же до `(string) $request->getBody()`.
-- [ ] `OfficeTemplateRenderer::fillPlaceholders():124` — лимит распакованного
-      объёма: суммировать `strlen($contents)` по записям, при превышении
-      `MAX_UNCOMPRESSED_SIZE` (100 МБ) → `DocumentTemplateRenderFailedException`;
-      заодно лимитировать число записей (например, 10 000).
-- [ ] Опционально (если понадобится глобально): PHP-обёртка
-      `Content-Length`-проверки в middleware — но `post_max_size=24M` уже
-      смягчает; достаточно точечных проверок.
+- [x] `OneCController::readDocument()` — Content-Length проверка до чтения потока.
+- [x] `AttachmentService::upload()` — `$_SERVER['CONTENT_LENGTH']` проверка до `$file->getStream()`.
+- [x] `OfficeTemplateRenderer::fillPlaceholders()` — лимит распакованного объёма (100 МБ) и числа записей (10 000).
+- [x] Тесты: `DocumentTemplateCest` (27 OK), `AttachmentCest` (22 OK), `OneCCest` (OK).
 
 ---
 
