@@ -323,6 +323,7 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -410,6 +411,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }

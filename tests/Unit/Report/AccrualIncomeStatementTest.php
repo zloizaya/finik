@@ -282,7 +282,7 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
     public function findUnpaid(): array { return []; }
     public function findByContract(int $contractId): array { return []; }
     public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null, ?array $allowedProjectIds = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool { return false; }
     public function save(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
     public function delete(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
