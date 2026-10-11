@@ -130,9 +130,18 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
+        if (($allowedProjectIds !== null && $allowedProjectIds === [])
+            || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
+            /** @var PaginatedResult<Contract> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
         return $this->paginate(
-            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, $legalEntityFilter),
+            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, $legalEntityFilter, $allowedProjectIds),
             ['id' => 'ASC'],
             $params,
         );
@@ -147,6 +156,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         ?int $expiringDays,
         bool $includeDeleted,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): Select {
         /** @var Select<Contract> $select */
         $select = $includeDeleted
@@ -163,6 +173,12 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+
+        if ($allowedProjectIds !== null) {
+            $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
+                $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
+            });
         }
 
         if ($expiringDays !== null) {

@@ -1835,6 +1835,11 @@ Query-параметры:
 
 Доступ: CRUD — admin и manager; accountant — только просмотр (`GET`).
 
+**Объектная изоляция по проектам (Фаза 2 аудита):** если у пользователя ограничены
+проекты (участник `project_members`), `GET /contracts` фильтруется — в списке только
+договоры его проектов и договоры **без** проекта; `GET/PATCH/DELETE /contracts/{id}`
+чужого договора → `403`. Договор без привязки к проекту — доступен всем.
+
 ### GET `/contracts?counterpartyId=&status=&expiringDays=` — список договоров
 
 > Список постраничный: `?page=1&perPage=50` (см. [Пагинация](#пагинация)), фильтры применяются до пагинации.
@@ -1850,7 +1855,7 @@ Query-параметры:
 
 ```
 { id, number, counterpartyId, counterpartyName, signedAt, validFrom, validTo,
-  amount, currency, subject, status, description, createdAt, updatedAt }
+  amount, currency, subject, status, description, projectId, createdAt, updatedAt }
 ```
 
 ### GET `/contracts/{id}` — договор по id
@@ -1887,6 +1892,16 @@ Query-параметры:
 
 Доступ: CRUD + оплата — admin и manager; accountant — просмотр, список платежей и остаток.
 
+**Объектная изоляция по проектам:** если у пользователя ограничена область доступа
+к проектам (участник `project_members` или роль с `projectIds` через
+`rbac_role_object_scope`), то:
+- список (`GET /invoices`) фильтруется — счёт с `projectId` вне области не попадает
+  в `items` (счёт **без** проекта — виден всем);
+- `GET/PATCH/DELETE /invoices/{id}` счёта вне области → `403` (счёт без проекта — доступен).
+
+Счёт без привязки к проекту (`projectId = null`) всегда доступен всем, кому открыт
+маршрут `invoice/*`.
+
 ### GET `/invoices?kind=&status=&counterpartyId=&contractId=&overdue=&from=&to=` — список счетов
 
 > Список постраничный: `?page=1&perPage=50` (см. [Пагинация](#пагинация)), фильтры применяются до пагинации.
@@ -1906,7 +1921,7 @@ Query-параметры:
 ```
 { id, number, counterpartyId, counterpartyName, contractId, kind, status,
   issuedAt, dueAt, amount, paidAmount, outstanding, currency, description,
-  createdAt, updatedAt }
+  projectId, createdAt, updatedAt }
 ```
 
 ### GET `/invoices/{id}` — счёт по id / `DELETE /invoices/{id}` — удалить
@@ -1960,6 +1975,11 @@ Invoice (`config/common/events/invoice.php`) — прямой зависимос
 
 Плановый платёж участвует в прогнозе платёжного календаря: входящие (`in`) увеличивают поступления,
 исходящие (`out`) — платежи. Платежи со статусом `cancelled` и `paid` в прогноз не попадают.
+
+**Объектная изоляция по проектам (Фаза 2 аудита):** если у пользователя ограничены проекты
+(участник `project_members`), `GET /scheduled-payments` фильтруется — в списке только платежи
+его проектов и платежи **без** проекта; `GET/PATCH/DELETE /scheduled-payments/{id}` чужого
+платежа → `403`. Платёж без привязки к проекту — доступен всем.
 
 Поля планового платежа:
 

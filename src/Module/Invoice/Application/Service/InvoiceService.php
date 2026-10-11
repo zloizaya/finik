@@ -91,6 +91,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
     }
 
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return PaginatedResult<Invoice>
+     */
     public function findPage(
         PaginationParams $params,
         ?string $kind = null,
@@ -102,6 +106,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -117,6 +122,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $to,
             $includeDeleted,
             $legalEntityFilter,
+            $allowedProjectIds,
         );
     }
 

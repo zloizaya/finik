@@ -50,6 +50,7 @@ interface InvoiceServiceInterface
      * Постраничный счёт с теми же фильтрами, что и findAll().
      *
      * @param PaginationParams $params
+     * @param list<int>|null $allowedProjectIds
      * @return PaginatedResult<Invoice>
      */
     public function findPage(
@@ -63,6 +64,7 @@ interface InvoiceServiceInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult;
 
     /**

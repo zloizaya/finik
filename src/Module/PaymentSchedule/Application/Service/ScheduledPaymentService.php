@@ -64,16 +64,21 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     ) {
     }
 
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return list<ScheduledPayment>
+     */
     public function findAll(
         ?int $walletId = null,
         ?string $direction = null,
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array {
         $this->overdueDetection(new DateTimeImmutable('today'));
 
-        return $this->scheduledPayments->findAll($walletId, $direction, $status, $from, $to);
+        return $this->scheduledPayments->findAll($walletId, $direction, $status, $from, $to, $allowedProjectIds);
     }
 
     public function findById(int $id): ?ScheduledPayment

@@ -29,6 +29,9 @@ class ApprovalRequest
     #[Column(type: 'integer', nullable: true)]
     private ?int $requestedBy = null;
 
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $ruleId = null;
+
     /**
      * Статус хранится строкой (`ApprovalStatus::value`), а не
      * `#[Column(type: 'enum')]`: во всех остальных сущностях проекта
@@ -62,11 +65,17 @@ class ApprovalRequest
     public function getEntityType(): string { return $this->entityType; }
     public function getEntityId(): int { return $this->entityId; }
     public function getRequestedBy(): ?int { return $this->requestedBy; }
+    public function getRuleId(): ?int { return $this->ruleId; }
     public function getStatus(): ApprovalStatus { return ApprovalStatus::from($this->status); }
     public function getApproverId(): ?int { return $this->approverId; }
     public function getComment(): ?string { return $this->comment; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
     public function getDecidedAt(): ?DateTimeImmutable { return $this->decidedAt; }
+
+    public function setRuleId(?int $ruleId): void
+    {
+        $this->ruleId = $ruleId;
+    }
 
     public function approve(int $approverId, ?string $comment = null): void
     {

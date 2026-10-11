@@ -71,6 +71,25 @@ final readonly class ContractController
 
     private const STATUS_LIST = ['draft', 'active', 'expired', 'terminated'];
 
+    /**
+     * @return list<int>|null null = без ограничения
+     */
+    private function allowedProjectIds(ServerRequestInterface $request): ?array
+    {
+        $allowed = $request->getAttribute('allowedProjectIds');
+
+        return is_array($allowed) ? array_values(array_map(intval(...), $allowed)) : null;
+    }
+
+    private function ensureProjectAllowed(?array $allowedProjectIds, ?int $projectContractId): bool
+    {
+        if ($allowedProjectIds === null || $projectContractId === null) {
+            return true;
+        }
+
+        return in_array($projectContractId, $allowedProjectIds, true);
+    }
+
     #[OA\Get(
         path: '/contracts',
         summary: 'Список договоров',
@@ -112,6 +131,7 @@ final readonly class ContractController
             isset($query['expiringDays']) ? (int) $query['expiringDays'] : null,
             ($query['includeDeleted'] ?? '') === 'true' || ($query['includeDeleted'] ?? '') === '1',
             LegalEntityScope::effectiveList($request),
+            $this->allowedProjectIds($request),
         );
 
         return $this->responseFactory->paginated(
@@ -220,12 +240,16 @@ final readonly class ContractController
             new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function view(#[RouteArgument] int $id): ResponseInterface
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $contract = $this->service->findById($id);
 
         if ($contract === null) {
             return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $contract->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
@@ -269,6 +293,10 @@ final readonly class ContractController
 
         if ($contract === null) {
             return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $contract->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         $body = $request->getParsedBody();
@@ -450,10 +478,15 @@ final readonly class ContractController
             new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function delete(#[RouteArgument] int $id): ResponseInterface
+    public function delete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->service->findById($id) === null) {
+        $contract = $this->service->findById($id);
+        if ($contract === null) {
             return $this->responseFactory->notFound('Contract not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $contract->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         $this->service->delete($id);

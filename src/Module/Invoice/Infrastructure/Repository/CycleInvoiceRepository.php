@@ -28,9 +28,10 @@ use App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate;
 use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
-use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select\QueryBuilder;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
@@ -175,9 +176,18 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
+        if (($allowedProjectIds !== null && $allowedProjectIds === [])
+            || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
+            /** @var PaginatedResult<Invoice> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
         return $this->paginate(
-            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter),
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds),
             ['id' => 'ASC'],
             $params,
         );
@@ -195,6 +205,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to,
         bool $includeDeleted,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -215,6 +226,12 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+        if ($allowedProjectIds !== null) {
+            // Счета без проекта (project_id IS NULL) видны всем — как в транзакциях.
+            $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
+                $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
+            });
         }
         if ($from !== null) {
             $select->andWhere('issued_at', '>=', $from);

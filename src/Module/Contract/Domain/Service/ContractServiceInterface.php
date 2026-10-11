@@ -39,6 +39,10 @@ interface ContractServiceInterface
      * @param PaginationParams $params
      * @return PaginatedResult<Contract>
      */
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return PaginatedResult<Contract>
+     */
     public function findPage(
         PaginationParams $params,
         ?int $counterpartyId = null,
@@ -46,6 +50,7 @@ interface ContractServiceInterface
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult;
 
     public function findById(int $id): ?Contract;

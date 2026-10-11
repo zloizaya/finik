@@ -26,6 +26,7 @@ use App\Module\PaymentSchedule\Domain\Entity\ScheduledPayment;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
+use Cycle\ORM\Select\QueryBuilder;
 use DateTimeImmutable;
 
 final class CycleScheduledPaymentRepository extends AbstractCycleRepository implements ScheduledPaymentRepositoryInterface
@@ -60,6 +61,7 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array {
         $select = $this->repository()->select()->orderBy('id', 'ASC');
 
@@ -77,6 +79,11 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         }
         if ($to !== null) {
             $select->andWhere('due_date', '<=', $to);
+        }
+        if ($allowedProjectIds !== null) {
+            $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
+                $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
+            });
         }
 
         /** @var list<ScheduledPayment> $payments */

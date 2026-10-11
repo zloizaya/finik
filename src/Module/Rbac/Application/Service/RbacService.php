@@ -399,6 +399,20 @@ final class RbacService implements RbacServiceInterface
         return $this->manager->userHasPermission($userId, $permissionName);
     }
 
+    public function userHasAnyRole(string $userId, array $roles): bool
+    {
+        if ($roles === []) {
+            return true;
+        }
+        $userRoles = $this->getRolesByUser($userId);
+        foreach ($roles as $role) {
+            if (in_array($role, $userRoles, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function getAllowedResourceIds(string $userId, string $resourceType): array|null
     {
         $roles = $this->getRolesByUser($userId);

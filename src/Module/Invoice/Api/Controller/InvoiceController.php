@@ -73,6 +73,29 @@ final readonly class InvoiceController
     ) {
     }
 
+    /**
+     * @return list<int>|null null = без ограничения
+     */
+    private function allowedProjectIds(ServerRequestInterface $request): ?array
+    {
+        $allowed = $request->getAttribute('allowedProjectIds');
+
+        return is_array($allowed) ? array_values(array_map(intval(...), $allowed)) : null;
+    }
+
+    /**
+     * Объектная проверка: если у роли ограничены проекты, счёт с привязкой
+     * к чужому проекту недоступен (403). Счёт без проекта — доступен.
+     */
+    private function ensureProjectAllowed(?array $allowedProjectIds, ?int $invoiceProjectId): bool
+    {
+        if ($allowedProjectIds === null || $invoiceProjectId === null) {
+            return true;
+        }
+
+        return in_array($invoiceProjectId, $allowedProjectIds, true);
+    }
+
     #[OA\Get(
         path: '/invoices',
         summary: 'Список счетов',
@@ -134,6 +157,7 @@ final readonly class InvoiceController
             $to,
             $isTruthy('includeDeleted'),
             LegalEntityScope::effectiveList($request),
+            $this->allowedProjectIds($request),
         );
 
         return $this->responseFactory->paginated(
@@ -258,12 +282,16 @@ final readonly class InvoiceController
             new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function view(#[RouteArgument] int $id): ResponseInterface
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $invoice = $this->service->findById($id);
 
         if ($invoice === null) {
             return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $invoice->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
@@ -304,8 +332,13 @@ final readonly class InvoiceController
     public function update(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
     {
         try {
-            if ($this->service->findById($id) === null) {
+            $existing = $this->service->findById($id);
+            if ($existing === null) {
                 return $this->responseFactory->notFound('Invoice not found.');
+            }
+
+            if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $existing->getProjectId())) {
+                return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
             }
 
             $body = $request->getParsedBody();
@@ -632,10 +665,15 @@ final readonly class InvoiceController
             new OA\Response(response: 409, description: 'Есть платежи', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function delete(#[RouteArgument] int $id): ResponseInterface
+    public function delete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
-        if ($this->service->findById($id) === null) {
+        $existing = $this->service->findById($id);
+        if ($existing === null) {
             return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $existing->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         try {

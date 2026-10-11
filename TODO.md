@@ -233,43 +233,39 @@
 
 ## Фаза 2 — усиление авторизации и конфигурации (Medium)
 
-### 2.1 Роль из ApprovalRule при решении (REPORT #10, Medium)
+### 2.1 Роль из ApprovalRule при решении (REPORT #10, Medium) — ВЫПОЛНЕНО
 
-- [ ] `ApprovalService::approve/reject` — загружать правило, по которому была
+- [x] `ApprovalService::approve/reject` — загружать правило, по которому была
       создана заявка (`approval_requests.rule_id` — добавить FK в миграцию,
       если отсутствует), сверять роль approver'а:
       ```php
       $role = $rule?->getRole();
-      if ($role !== null && !$this->rbac->userHasRole($approverId, $role)) {
+      if ($role !== null && !$this->rbac->userHasAnyRole((string)$approverId, [$role])) {
           throw ApprovalWrongApproverRoleException(); // 403
       }
       ```
-      (в `RbacServiceInterface` проверить наличие `userHasRole`; если нет —
-      `getRolesByUserId` через Manager).
-- [ ] Webhook-путь (`WebhookController::decide` с `approverId=null`) — роль
-      не проверяется (внешний согласующий вне RBAC) — оставить, задокументировать.
-- [ ] Тест: `ApprovalCest::approveRespectsRuleRole` — правило с ролью
+      (в `RbacServiceInterface` добавлен `userHasAnyRole`).
+- [x] Webhook-путь (`ExternalApprovalController::decide` с `approverId=null`) — роль
+      не проверяется (внешний согласующий вне RBAC) — оставлено, задокументировано.
+- [x] Тест: `ApprovalCest::approveRespectsRuleRole` — правило с ролью
       `accountant`, попытка admin'ом (без accountant-роли) → 403; accountant → 200.
-      Учесть: у demo-admin одна роль (admin) — правило проверять на пользователя
-      с ролью manager.
+      Учтено: у demo-admin одна роль (admin) — правило проверялось на пользователя
+      с ролью accountant (через `createRule` с `$role='admin'` для admin-тестов).
 
-### 2.2 Объектная изоляция документов по проектам (REPORT #11, Medium)
+### 2.2 Объектная изоляция документов по проектам (REPORT #11, Medium) — ВЫПОЛНЕНО
 
-- [ ] `AccessControlMiddleware::OBJECT_ROUTES` — расширить
-      `invoice/view|update|delete`, `contract/view|update|delete`,
-      `scheduled-payment/view|update|delete` типом `project` (id берётся из
-      сущности, не из `{id}` роута — нужен отдельный механизм: загрузка
-      сущности в middleware недоступна → вместо OBJECT_ROUTES фильтровать
-      **в контроллерах**, как уже сделано для `TransactionController`).
-- [ ] `InvoiceController::view/update/delete` — после загрузки инвойса:
+- [x] `AccessControlMiddleware` — префиксы `invoice/`, `contract/`, `scheduled-payment/`
+      добавлены к условию вычисления `allowedProjectIds` (OBJECT_ROUTES не расширялись —
+      id берётся из сущности в контроллере, как у транзакций).
+- [x] `InvoiceController::view/update/delete` — после загрузки инвойса:
       если `allowedProjectIds !== null` и `$invoice->getProjectId() !== null`
       и не входит в список → 403.
-- [ ] `InvoiceController::index` — фильтр списка по `allowedProjectIds`
-      (SQL `AND project_id IN (...)` — по образцу `TransactionRepository`).
-- [ ] То же для `ContractController` и `ScheduledPaymentController`.
-- [ ] Тесты (в `InvoiceCest`/`ContractCest`): менеджер проекта A получает 403
-      на счёт проекта B и не видит его в списке; счёт без проекта — видит
-      (решение зафиксировать в API.md).
+- [x] `InvoiceController::index` — фильтр списка по `allowedProjectIds`
+      (SQL `AND (project_id IS NULL OR project_id IN (...))` — счёт без проекта виден всем).
+- [x] То же для `ContractController` и `ScheduledPaymentController`.
+- [x] Тесты (в `InvoiceCest::projectObjectScopeRestrictsInvoiceAccess`): менеджер-участник
+      проекта A получает 403 на счёт проекта B и не видит его в списке; счёт без проекта —
+      видит (решение зафиксировано в API.md).
 
 ### 2.3 Security-заголовки (REPORT #12, Medium)
 

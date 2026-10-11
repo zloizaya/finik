@@ -183,6 +183,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
             || str_starts_with($routeName, 'transaction/')
             || str_starts_with($routeName, 'project/')
             || str_starts_with($routeName, 'assistant/')
+            || str_starts_with($routeName, 'invoice/')
+            || str_starts_with($routeName, 'contract/')
+            || str_starts_with($routeName, 'scheduled-payment/')
         ) {
             $allowedWalletIds = $this->rbacService->getAllowedResourceIds($userId, 'wallet');
             $allowedBudgetIds = $this->rbacService->getAllowedResourceIds($userId, 'budget');

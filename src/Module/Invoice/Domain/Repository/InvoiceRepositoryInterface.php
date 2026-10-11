@@ -83,6 +83,7 @@ interface InvoiceRepositoryInterface
      * Постраничный срез списка счетов с теми же фильтрами, что и findAll().
      *
      * @param PaginationParams $params
+     * @param list<int>|null $allowedProjectIds null = без ограничения, [] = ни одного
      * @return PaginatedResult<Invoice>
      */
     public function findPage(
@@ -95,6 +96,7 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */

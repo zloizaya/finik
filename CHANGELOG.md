@@ -62,6 +62,21 @@
     закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` —
     8 passed / 3 failed (предсуществующий дрейф UI после nav-групп, не
     регрессия Фазы 1).
+- **Фаза 2 аудита (REPORT #10, #11)** — усиление авторизации документов:
+  - **Роль из ApprovalRule (#10)**: `approval_requests.rule_id` (FK → `approval_rules`,
+    миграция `20261011.130000`); `ApprovalService::approve/reject` проверяет
+    роль согласующего через `RbacServiceInterface::userHasAnyRole` — если правило
+    требует роль `X`, а у согласующего её нет → `403`
+    (`ApprovalWrongApproverRoleException`). Webhook-путь (`ExternalApprovalController`)
+    не проверяет роль (внешний согласующий вне RBAC). Тест:
+    `ApprovalCest::approveRespectsRuleRole` (36 OK).
+  - **Объектная изоляция документов по проектам (#11)**: `AccessControlMiddleware`
+    вычисляет `allowedProjectIds` для маршрутов `invoice/`, `contract/`,
+    `scheduled-payment/`; контроллеры `InvoiceController`, `ContractController`,
+    `ScheduledPaymentController` фильтруют `index` по `allowedProjectIds`
+    (счёт/договор/платёж без проекта виден всем) и возвращают `403` на
+    `view/update/delete` чужого объекта. Тест:
+    `InvoiceCest::projectObjectScopeRestrictsInvoiceAccess` (32 OK).
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`
