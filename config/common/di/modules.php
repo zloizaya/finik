@@ -26,13 +26,17 @@ use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
 use App\Module\Auth\Application\Service\AuthService;
+use App\Module\Auth\Application\Service\LoginRateLimitService;
 use App\Module\Auth\Application\Service\UserManagementService;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Repository\LoginAttemptRepositoryInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Module\Auth\Domain\Service\LoginRateLimitServiceInterface;
 use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
 use App\Module\Auth\Infrastructure\Repository\CycleApiTokenRepository;
+use App\Module\Auth\Infrastructure\Repository\CycleLoginAttemptRepository;
 use App\Module\Auth\Infrastructure\Repository\CycleUserRepository;
 use App\Module\Assistant\Application\Service\AssistantService;
 use App\Module\Assistant\Domain\Service\AssistantServiceInterface;
@@ -276,8 +280,10 @@ return [
     RoleObjectScopeRepositoryInterface::class => CycleRoleObjectScopeRepository::class,
     UserRepositoryInterface::class => CycleUserRepository::class,
     ApiTokenRepositoryInterface::class => CycleApiTokenRepository::class,
+    LoginAttemptRepositoryInterface::class => CycleLoginAttemptRepository::class,
     AuthServiceInterface::class => AuthService::class,
     UserManagementServiceInterface::class => UserManagementService::class,
+    LoginRateLimitServiceInterface::class => LoginRateLimitService::class,
     BankConnectionRepositoryInterface::class => CycleBankConnectionRepository::class,
     BankStatementImportRepositoryInterface::class => CycleBankStatementImportRepository::class,
     BankSyncLogRepositoryInterface::class => CycleBankSyncLogRepository::class,

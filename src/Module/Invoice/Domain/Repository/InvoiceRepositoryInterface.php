@@ -31,6 +31,13 @@ interface InvoiceRepositoryInterface
 {
     public function findById(int $id): ?Invoice;
 
+    /**
+     * Тот же `findById`, но с блокировкой строки `SELECT ... FOR UPDATE`:
+     * вызывать внутри DB-транзакции перед регистрацией оплаты, чтобы два
+     * параллельных платежа не прошли проверку `outstanding` на одной строке.
+     */
+    public function findByIdForUpdate(int $id): ?Invoice;
+
     public function findWithDeleted(int $id): ?Invoice;
 
     /**

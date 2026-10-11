@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use App\Console;
+use App\Module\Auth\Console\LoginAttemptsPurgeCommand;
 use App\Module\Bank\Console\BankConnectionsListCommand;
 use App\Module\Bank\Console\BankCorrespondentSyncCommand;
 use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
@@ -75,4 +76,5 @@ return [
     'queue:run' => QueueRunCommand::class,
     'queue:purge' => QueuePurgeCommand::class,
     'idempotency:purge' => IdempotencyPurgeCommand::class,
+    'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
 ];

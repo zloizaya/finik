@@ -39,4 +39,9 @@ final class BankInvalidCredentialsException extends \RuntimeException
     {
         return new self('Missing required credential fields: ' . implode(', ', $missingFields) . '.');
     }
+
+    public static function forUnsafeUrl(string $field, string $reason): self
+    {
+        return new self("Credential field '{$field}' is not a safe external URL: {$reason}");
+    }
 }

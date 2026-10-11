@@ -257,4 +257,31 @@ final class AuthCest
         $I->sendGet('/');
         $I->seeResponseCodeIs(HttpCode::OK);
     }
+
+    /**
+     * Rate limiting входа: 5 неудач на пару email+ip за 15 минут → 429
+     * с Retry-After. Используется одноразовый e-mail, чтобы не заблокировать
+     * admin для остальных тестов общего БД.
+     */
+    public function loginRateLimitedAfterTooManyFailures(ApiTester $I): void
+    {
+        $email = 'rl-' . bin2hex(random_bytes(8)) . '@test.local';
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        for ($i = 0; $i < 5; $i++) {
+            $I->sendPost('/auth/tokens', ['email' => $email, 'password' => 'wrong-password']);
+            $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        }
+
+        $I->sendPost('/auth/tokens', ['email' => $email, 'password' => 'wrong-password']);
+        $I->seeResponseCodeIs(HttpCode::TOO_MANY_REQUESTS);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+        $I->seeHttpHeader('Retry-After');
+
+        // Другая пара email+ip не затронута — admin логинится как обычно.
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        exec('php ' . dirname(__DIR__, 2) . '/yii login-attempts:purge --email=' . escapeshellarg($email) . ' 2>&1');
+    }
 }

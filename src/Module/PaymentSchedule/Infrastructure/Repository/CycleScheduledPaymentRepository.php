@@ -42,6 +42,18 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         return $payment instanceof ScheduledPayment ? $payment : null;
     }
 
+    public function findByIdForUpdate(int $id): ?ScheduledPayment
+    {
+        /** @var ScheduledPayment|null $payment */
+        $payment = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->forUpdate()
+            ->fetchOne();
+
+        return $payment;
+    }
+
     public function findAll(
         ?int $walletId = null,
         ?string $direction = null,

@@ -23,12 +23,13 @@ class ChangeApiTokensHashToken extends Migration
 
     public function up(): void
     {
+        // Колонка добавляется nullable: при NOT NULL PostgreSQL отвергает
+        // ALTER, пока в таблице есть строки (backfill идёт после).
         $this->table('api_tokens')
             ->addColumn('token_hash', 'string', [
-                'nullable' => false,
+                'nullable' => true,
                 'size' => 64,
             ])
-            ->addIndex(['token_hash'], ['name' => 'api_tokens_index_token_hash', 'unique' => true])
             ->update();
 
         $rows = $this->database()->query('SELECT id, token FROM api_tokens')->fetchAll();
@@ -41,6 +42,15 @@ class ChangeApiTokensHashToken extends Migration
                 ],
             );
         }
+
+        // После backfill: NOT NULL + unique-индекс.
+        $this->table('api_tokens')
+            ->alterColumn('token_hash', 'string', [
+                'nullable' => false,
+                'size' => 64,
+            ])
+            ->addIndex(['token_hash'], ['name' => 'api_tokens_index_token_hash', 'unique' => true])
+            ->update();
 
         $this->table('api_tokens')->dropColumn('token')->update();
     }

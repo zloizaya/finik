@@ -48,14 +48,14 @@ final readonly class IdempotencyService implements IdempotencyServiceInterface
         private IdempotencyKeyRepositoryInterface $repository,
     ) {}
 
-    public function begin(string $key, string $endpoint, string $requestHash): IdempotencyDecision
+    public function begin(string $key, string $endpoint, string $requestHash, string|null $userId = null): IdempotencyDecision
     {
         $now = new DateTimeImmutable();
 
-        $existing = $this->repository->findByKey($key);
+        $existing = $this->repository->findByKey($key, $userId);
 
         if ($existing !== null) {
-            return $this->decide($existing, $requestHash, $now);
+            return $this->decide($existing, $requestHash, $now, $userId);
         }
 
         $record = new IdempotencyKey(
@@ -64,6 +64,7 @@ final readonly class IdempotencyService implements IdempotencyServiceInterface
             $requestHash,
             $now,
             $now->modify('+' . self::TTL_HOURS . ' hours'),
+            $userId,
         );
 
         try {
@@ -73,12 +74,12 @@ final readonly class IdempotencyService implements IdempotencyServiceInterface
                 throw $e;
             }
 
-            $raced = $this->repository->findByKey($key);
+            $raced = $this->repository->findByKey($key, $userId);
             if ($raced === null) {
                 throw $e;
             }
 
-            return $this->decide($raced, $requestHash, new DateTimeImmutable());
+            return $this->decide($raced, $requestHash, new DateTimeImmutable(), $userId);
         }
 
         return IdempotencyDecision::proceed($record);
@@ -107,13 +108,13 @@ final readonly class IdempotencyService implements IdempotencyServiceInterface
     /**
      * Решение по уже существующей записи ключа.
      */
-    private function decide(IdempotencyKey $existing, string $requestHash, DateTimeImmutable $now): IdempotencyDecision
+    private function decide(IdempotencyKey $existing, string $requestHash, DateTimeImmutable $now, string|null $userId): IdempotencyDecision
     {
         // Срок жизни истёк — ключ свободен: тело больше не важно, освобождаем и начинаем заново.
         if ($existing->isExpired($now)) {
             $this->repository->delete($existing);
 
-            return $this->begin($existing->getKey(), $existing->getEndpoint(), $requestHash);
+            return $this->begin($existing->getKey(), $existing->getEndpoint(), $requestHash, $userId);
         }
 
         if (!$existing->matchesRequest($requestHash)) {

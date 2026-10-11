@@ -44,6 +44,71 @@ final readonly class IdempotencyCest
 {
     private const DATE = '2026-09-01';
 
+    public function keyIsBoundToUser(ApiTester $I): void
+    {
+        // Два разных менеджера используют одну и ту же строку Idempotency-Key:
+        // ключ уникален в паре с пользователем, конфликта быть не должно.
+        $emailA = 'idem-a-' . bin2hex(random_bytes(6)) . '@test.local';
+        $emailB = 'idem-b-' . bin2hex(random_bytes(6)) . '@test.local';
+        $userIdA = $this->createUser($I, $emailA);
+        $userIdB = $this->createUser($I, $emailB);
+
+        $tokenA = $this->loginAs($I, $emailA, 'pass123');
+        $tokenB = $this->loginAs($I, $emailB, 'pass123');
+
+        $key = $this->uniqueKey();
+        $walletId = $this->createWallet($I);
+
+        // Пользователь A создаёт операцию с ключом.
+        $I->amBearerAuthenticated($tokenA);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->haveHttpHeader('Idempotency-Key', $key);
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $walletId,
+            'amount' => 10000,
+            'date' => self::DATE,
+            'description' => 'Идемпотентность A',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeHttpHeader('Idempotency-Replayed', 'false');
+        $idA = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // Пользователь B с тем же ключом и тем же телом — своя операция, без replay.
+        $I->amBearerAuthenticated($tokenB);
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $walletId,
+            'amount' => 10000,
+            'date' => self::DATE,
+            'description' => 'Идемпотентность A',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeHttpHeader('Idempotency-Replayed', 'false');
+        $idB = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->assertNotSame($idA, $idB);
+
+        // Повтор пользователя A — его собственный сохранённый ответ, не ответ B.
+        $I->amBearerAuthenticated($tokenA);
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $walletId,
+            'amount' => 10000,
+            'date' => self::DATE,
+            'description' => 'Идемпотентность A',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeHttpHeader('Idempotency-Replayed', 'true');
+        $I->assertSame($idA, (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0]);
+
+        $I->deleteHeader('Idempotency-Key');
+        // Возврат admin-токена Auth-хелпера для подчистки.
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $this->deleteWallet($I, $walletId);
+        $this->deleteUser($I, $userIdA);
+        $this->deleteUser($I, $userIdB);
+    }
+
     public function replayReturnsSavedResponse(ApiTester $I): void
     {
         $walletId = $this->createWallet($I);
@@ -368,6 +433,34 @@ final readonly class IdempotencyCest
     private function uniqueKey(): string
     {
         return 'idem-' . bin2hex(random_bytes(8));
+    }
+
+    private function createUser(ApiTester $I, string $email): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/users', [
+            'email' => $email,
+            'password' => 'pass123',
+            'role' => 'manager',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+    }
+
+    private function loginAs(ApiTester $I, string $email, string $password): string
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => $password]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+    }
+
+    private function deleteUser(ApiTester $I, int $userId): void
+    {
+        $I->sendDELETE('/users/' . $userId);
+        $I->seeResponseCodeIs(HttpCode::OK);
     }
 
     private function uniqueNumber(string $prefix): string

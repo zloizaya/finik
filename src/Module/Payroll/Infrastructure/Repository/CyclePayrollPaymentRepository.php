@@ -58,6 +58,18 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
         return $payment instanceof PayrollPayment ? $payment : null;
     }
 
+    public function findByIdForUpdate(int $id): ?PayrollPayment
+    {
+        /** @var PayrollPayment|null $payment */
+        $payment = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->forUpdate()
+            ->fetchOne();
+
+        return $payment;
+    }
+
     public function findAll(
         ?int $employeeId = null,
         ?string $status = null,

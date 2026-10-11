@@ -27,6 +27,8 @@ use App\Module\Notification\Domain\Enum\NotificationChannel;
 use App\Module\Notification\Domain\Exception\ChannelDeliveryException;
 use App\Module\Notification\Domain\Service\NotificationChannelInterface;
 use App\Shared\Domain\Json\JsonCodec;
+use App\Shared\Domain\Network\UrlGuard;
+use InvalidArgumentException;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -57,6 +59,13 @@ final class WebhookChannel implements NotificationChannelInterface
 
         if ($url === '') {
             throw new ChannelDeliveryException('Webhook URL is not configured (NOTIFICATION_WEBHOOK_URL).');
+        }
+
+        // Вторичная проверка: правило могло быть создано до введения UrlGuard.
+        try {
+            UrlGuard::assertSafeExternalUrl($url);
+        } catch (InvalidArgumentException $e) {
+            throw new ChannelDeliveryException('Unsafe webhook URL: ' . $e->getMessage(), 0, $e);
         }
 
         $payload = JsonCodec::encode([

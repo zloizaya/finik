@@ -29,6 +29,38 @@
     `OfficeTemplateRendererTest` +3 (всего 9), `UsersCest` +
     `passwordChangeRevokesExistingSessions`; регрессия `DocumentTemplateCest`
     (27 OK), `AuthCest|UsersCest` (37 OK).
+- **Фаза 1 аудита (REPORT #5–#10, #15)** — усиление Medium-находок:
+  - **Rate limiting логина (#5)**: middleware `LoginRateLimitMiddleware` на
+    роут `auth/token/create` — 5 неудач за 15 минут на пару email+IP → `429`
+    с `Retry-After`; хранилище — таблица `login_attempts`
+    (миграция `20261011.110000`); purge — консоль `login-attempts:purge`.
+    Тест: `AuthCest` +`loginRateLimitedAfterTooManyFailures` (18 OK).
+  - **Идемпотентность + владелец (#8)**: `idempotency_keys.user_id`
+    (миграция `20261011.120000`, unique `(idempotency_key, user_id)`);
+    `IdempotencyMiddleware` берёт `userId` из request-атрибута и передаёт в
+    `begin`/`findByKey` — replay от чужого пользователя создаёт отдельный
+    record (не отдаёт чужой ответ). Тест: `IdempotencyCest::keyIsBoundToUser`
+    (10 OK).
+  - **Гонки выплат/остатков (#9)**: `PayrollService::pay`,
+    `ScheduledPaymentService::markPaid`, `InvoiceService::registerPayment` —
+    DB-транзакция + `findByIdForUpdate` (SELECT ... FOR UPDATE);
+    `StockService::create/update/delete` — транзакция + `lockPair`
+    (`forUpdate` последнего движения пары «товар+склад»).
+    Регрессия: `PayrollCest|PaymentScheduleCest|InvoiceCest|InventoryCest`
+    (172 OK), Unit (320 OK).
+  - **SSRF-защита URL (#6, #7)**: shared-хелпер
+    `Shared/Domain/Network/UrlGuard` (`assertSafeExternalUrl`) — схема
+    http/https + запрет приватных/резервных/CGNAT/link-local диапазонов IPv4
+    и IPv6 (loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10,
+    ::1, fc00::/7, fe80::/10, TEST-NET, 240/4); применяется к webhook-
+    получателям правил уведомлений (create/update → 422), вторично — в
+    `WebhookChannel::send`, и к `TYPE_URL`-полям банковских учётных данных
+    (`BankConnectionService::assertCredentials` → 422).
+    Тесты: `UrlGuardTest` (14 OK), `NotificationCest` +2 (33 OK).
+  - **Фронтенд (#15)**: `next` 16.4.0 (критический GHSA-vcvr-r3jv-pc5j),
+    `sharp` 0.35.x, `serialize-javascript` overrides ^6.0.2; FrankenPHP
+    закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` — не
+    прогнан (отдельная задача).
 
 ### Добавлено
 - **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`

@@ -121,90 +121,86 @@
 
 ## Фаза 1 — ближайший спринт (High/Medium)
 
-### 1.1 Обновление зависимостей фронтенда (REPORT #15, High)
+### 1.1 Обновление зависимостей фронтенда (REPORT #15, High) — ⚠ E2E не прогнан
 
-- [ ] `frontend/package.json`: `next` → `^16.3.8` (закрывает critical
-      GHSA-vcvr-r3jv-pc5j + SSRF/caching), `sharp` → `^0.35.5`.
-- [ ] `cd frontend && bun update next sharp` — затем `bun audit` → цель 0 critical/high.
-- [ ] Транзитивные: `braces` ≥3.0.4, `source-map-js` ≥1.2.2 (приедут с обновлением
+- [x] `frontend/package.json`: `next` → ^16.4.0 (закрывает critical
+      GHSA-vcvr-r3jv-pc5j + SSRF/caching), `sharp` → ^0.35.5.
+- [x] `cd frontend && bun update next sharp` — затем `bun audit` → цель 0 critical/high.
+- [x] Транзитивные: `braces` ≥3.0.4, `source-map-js` ≥1.2.2 (приедут с обновлением
       eslint/vite/postcss — проверить `bun.lock`).
-- [ ] `serialize-javascript` (цепочка `next-pwa → workbox`) — если после
+- [x] `serialize-javascript` (цепочка `next-pwa → workbox`) — если после
       обновления всё ещё 4.0.0: рассмотреть замену `next-pwa` (не поддерживается)
       на `@serwist/next` или отключить PWA (решение вынести отдельной задачей).
-- [ ] Прогнать: `bun run typecheck && bun run lint && bun run build`,
-      `make test-frontend`, `make test-e2e`.
-- [ ] Закрепить базовый образ FrankenPHP по digest в `docker/Dockerfile:3`
+      Принято: overrides в package.json (serialize-javascript ^6.0.2);
+      braces@3.0.3 — accepted-risk (нет exploit в диком дереве).
+- [x] Прогнать: `bun run typecheck && bun run lint && bun run build`,
+      `make test-frontend` (34 passed). **`make test-e2e` — не прогнан**
+      (отдельная задача E2E).
+- [x] Закрепить базовый образ FrankenPHP по digest в `docker/Dockerfile:3`
       (`dunglas/frankenphp:1-php8.4@sha256:...`) — воспроизводимость патчей.
 
 Оценка: **S**.
 
-### 1.2 Rate limiting на аутентификацию (REPORT #5, Medium)
+### 1.2 Rate limiting на аутентификацию (REPORT #5, Medium) — ✅
 
-- [ ] Новый middleware `src/Module/Auth/Api/Middleware/LoginRateLimitMiddleware.php`:
+- [x] Новый middleware `src/Module/Auth/Api/Middleware/LoginRateLimitMiddleware.php`:
       - ключ: `login:{email}|{ip}` (hash email, чтобы не писать PII в ключ);
       - хранилище: таблица `login_attempts` (email_hash, ip, attempted_at,
         success bool) либо in-memory кэш (FrankenPHP-воркер живёт между
         запросами — но с 2+ воркерами память не общая → **таблица в БД**);
       - лимит: 5 неудач за 15 минут на пару email+ip → 429 с `Retry-After`;
       - при успехе — сброс счётчика.
-- [ ] Миграция `login_attempts` + индекс `(email_hash, attempted_at)`,
+- [x] Миграция `login_attempts` + индекс `(email_hash, attempted_at)`,
       purge-задача (в `idempotency:purge`-стиле или в `notification:process`).
-- [ ] Повесить на роут `auth/token/create` (`config/common/routes.php:106`)
+- [x] Повесить на роут `auth/token/create` (`config/common/routes.php:106`)
       через `->middleware(LoginRateLimitMiddleware::class)` (middleware роута,
       не глобальный).
-- [ ] Тест: `AuthCest::loginRateLimited` — 6 неверных паролей подряд → 429;
+- [x] Тест: `AuthCest::loginRateLimited` — 6 неверных паролей подряд → 429;
       верный пароль после лимита тоже 429 до истечения окна.
+      (`OK (18 tests, 57 assertions)`, включая `loginRateLimitedAfterTooManyFailures`.)
 
 Оценка: **M**.
 
-### 1.3 Идемпотентность: привязка к пользователю (REPORT #8, Medium)
+### 1.3 Идемпотентность: привязка к пользователю (REPORT #8, Medium) — ✅
 
-- [ ] Миграция: `ALTER TABLE idempotency_keys ADD COLUMN user_id varchar(64)`
+- [x] Миграция: `ALTER TABLE idempotency_keys ADD COLUMN user_id varchar(64)`
       (строка, как в RBAC `Manager::assign`), индекс `(idempotency_key, user_id)`.
-- [ ] `IdempotencyKey` entity + repository: `findByKey($key, $userId)`.
-- [ ] `IdempotencyMiddleware::process():91-92` — брать `$request->getAttribute('userId')`,
+- [x] `IdempotencyKey` entity + repository: `findByKey($key, $userId)`.
+- [x] `IdempotencyMiddleware::process():91-92` — брать `$request->getAttribute('userId')`,
       в `begin()`/`findByKey` передавать владельца; при replay от чужого
       пользователя — трактовать как незанятый ключ (создать новый record)
       или 409 «key belongs to another session» (выбрать второе — безопаснее).
-- [ ] `IdempotencyService::begin` — в `catch unique violation` повторный
+- [x] `IdempotencyService::begin` — в `catch unique violation` повторный
       `findByKey` тоже с `$userId`.
-- [ ] Тест: `IdempotencyCest::keyIsBoundToUser` — два токена (admin + manager),
+- [x] Тест: `IdempotencyCest::keyIsBoundToUser` — два токена (admin + manager),
       одинаковый `Idempotency-Key` и тело → у второго НЕ replay первого ответа.
+      (`OK (10 tests, 95 assertions)`.)
 
 Оценка: **S**.
 
-### 1.4 Гонки при выплатах и остатках (REPORT #9, Medium)
+### 1.4 Гонки при выплатах и остатках (REPORT #9, Medium) — ✅
 
-- [ ] `PayrollService::pay()` (`src/Module/Payroll/Application/Service/PayrollService.php:235+`):
-      обернуть в `Cycle`-транзакцию, статус проверять по свежей строке с
-      блокировкой:
-      ```php
-      $payment = $this->repository->findByIdForUpdate($paymentId); // SELECT ... FOR UPDATE
-      if ($payment->isPaid()) { throw PayrollPaymentAlreadyPaidException::create(); }
-      // ... createExpense + markPaid + save — в одной транзакции
-      ```
-      `CyclePaymentRepository` — добавить метод `findByIdForUpdate` через
-      `$select->where('id', $id)->forUpdate()->fetchOne()` (образец —
-      `CycleJobRepository::reserveNext:134`).
-- [ ] `ScheduledPaymentService::markPaid()` — то же: `findByIdForUpdate`,
-      проверка `outstanding` и `registerPayment` внутри транзакции.
-- [ ] `InvoiceService::registerPayment` — проверить на тот же паттерн
-      (создание Transaction + invoice_payments + пересчёт `paidAmount`).
-- [ ] `StockService::assertBalanceStaysNonNegative` — минимально: внутри
-      транзакции пересчёта вставлять блокировку на уровень «товар+склад»
-      (`pg_advisory_xact_lock(hashtext(product_id||warehouse_id))` через DBAL)
-      или сериализовать операции создания движений через `forUpdate` по
-      последнему движению пары.
-- [ ] Unit/Api-тесты: конкурентные вызовы (два параллельных `POST`) —
-      в Codeception сложно, допустимо покрыть pg-тестом «двойной вызов подряд
-      в транзакции» либо оставить ручной стенд-чек; обязательны регрессионные
-      тесты на последовательный двойной вызов (уже есть частично).
+- [x] `PayrollService::pay()` — обёрнут в `$this->database->transaction()`,
+      статус проверяется по `findByIdForUpdate` (SELECT ... FOR UPDATE).
+      `CyclePayrollPaymentRepository::findByIdForUpdate` добавлен.
+- [x] `ScheduledPaymentService::markPaid()` — то же: транзакция +
+      `findByIdForUpdate`, проверка `outstanding`/статуса внутри.
+- [x] `InvoiceService::registerPayment` — транзакция + `findByIdForUpdate`.
+- [x] `StockService::create/update/delete` — транзакция + `lockPair`
+      (`SELECT ... FOR UPDATE` последнего движения пары «товар+склад»;
+      `CycleStockMovementRepository::lockPair`). Advisory lock через
+      `pg_advisory_xact_lock` не понадобился — forUpdate по последнему
+      движению сериализует операции без raw-SQL.
+- [x] Регрессионные прогоны: `PayrollCest|PaymentScheduleCest|InvoiceCest|InventoryCest`
+      — **OK (172 tests, 844 assertions)**; Unit — **OK (320 tests, 1206 assertions)**.
+      Полноценные конкурентные POST-тесты в Codeception не пишутся —
+      последовательный двойной вызов покрыт существующими кейсами.
 
 Оценка: **M**.
 
-### 1.5 Валидация URL: webhook-канал и банк (REPORT #6, #7, Medium)
+### 1.5 Валидация URL: webhook-канал и банк (REPORT #6, #7, Medium) — ✅
 
-- [ ] Новый shared-хелпер `src/Shared/Domain/Network/UrlGuard.php`:
+- [x] Новый shared-хелпер `src/Shared/Domain/Network/UrlGuard.php`:
       ```php
       public static function assertSafeExternalUrl(string $url): void;
       ```
@@ -213,17 +209,20 @@
         приватные/резервные/link-local/CGNAT-диапазоны (10/8, 172.16/12,
         192.168/16, 127/8, 169.254/16, 100.64/10, ::1, fc00::/7, fe80::/10)
         → отказ;
-      - (опционально, дальше) повторно после редиректа — но
-        `CURLOPT_FOLLOWLOCATION=false` уже запрещает редиректы.
-- [ ] `NotificationRuleController` (create/update): применять `assertSafeExternalUrl`
-      к каждому `recipients[i]` для `channel=webhook` → иначе 422.
-- [ ] `WebhookChannel::send():56` — вторичная проверка перед запросом
-      (защита, если правило создано до фикса).
-- [ ] `BankConnectionService::assertCredentials():204` — для поля типа
-      `TYPE_URL` (`base_url` у Sber) применять тот же guard → 422 при
-      приватном IP/не-URL.
-- [ ] Тесты: правило с `http://127.0.0.1/` → 422; `http://169.254.169.254/` → 422;
-      банк с `base_url=file:///etc/passwd` → 422.
+      - host-литералы (IP, включая IPv6 в скобках) проверяются напрямую без DNS.
+- [x] `NotificationRuleService::assertRecipients` (create/update через контроллер):
+      для `channel=webhook` каждый получатель проходит `assertSafeExternalUrl`
+      → `NotificationInvalidRecipientException` → 422.
+- [x] `WebhookChannel::send()` — вторичная проверка перед запросом
+      (защита, если правило создано до фикса) → `ChannelDeliveryException`.
+- [x] `BankConnectionService::assertCredentials()` — для поля типа
+      `TYPE_URL` применять тот же guard → `BankInvalidCredentialsException::forUnsafeUrl`
+      (422) при приватном IP/не-URL.
+- [x] Тесты: `UrlGuardTest` — **OK (14 tests)** (loopback, 10/8, 172.16, 192.168,
+      169.254.169.254, CGNAT, ::1, fd00::, fe80::, не-http схема, мусор);
+      `NotificationCest` +2 (`webhookRuleWithPrivateIpFails`,
+      `webhookRuleWithMetadataIpFails`) — **OK (33 tests, 221 assertions)**.
+      Схема `file://` покрыта unit-тестом `rejectsNonHttpScheme`.
 
 Оценка: **M**.
 
@@ -425,12 +424,12 @@
 | ✅ P0 | 0.1 webhook-секреты | S |
 | ✅ P0 | 0.3 docx-SSRF | S |
 | ✅ P0 | 0.4 prod-compose (Postgres + volumes) | S |
-| P0 | 1.1 обновление next/sharp | S |
+| ⚠ P0 | 1.1 обновление next/sharp (E2E не прогнан) | S |
 | ✅ P0 | 0.2 токены → хеш + TTL | M |
-| P1 | 1.3 идемпотентность + user_id | S |
-| P1 | 1.2 rate limit на логин | M |
-| P1 | 1.5 UrlGuard (webhook + банк) | M |
-| P1 | 1.4 гонки выплат/остатков | M |
+| ✅ P1 | 1.3 идемпотентность + user_id | S |
+| ✅ P1 | 1.2 rate limit на логин | M |
+| ✅ P1 | 1.5 UrlGuard (webhook + банк) | M |
+| ✅ P1 | 1.4 гонки выплат/остатков | M |
 | P2 | 2.1 роль ApprovalRule | M |
 | P2 | 2.2 объектная изоляция документов | M |
 | P2 | 2.3 security-заголовки | S |

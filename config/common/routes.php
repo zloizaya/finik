@@ -23,6 +23,7 @@ declare(strict_types=1);
 use App\Api;
 use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
+use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
@@ -104,6 +105,7 @@ return [
         ->name('onec/sync'),
 
     Route::post('/auth/tokens')
+        ->middleware(LoginRateLimitMiddleware::class)
         ->action([AuthController::class, 'login'])
         ->name('auth/token/create'),
     Route::post('/auth/tokens/revoke')

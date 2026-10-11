@@ -30,6 +30,13 @@ interface ScheduledPaymentRepositoryInterface
     public function findById(int $id): ?ScheduledPayment;
 
     /**
+     * Тот же `findById`, но с блокировкой строки `SELECT ... FOR UPDATE`:
+     * вызывать внутри DB-транзакции перед оплатой, чтобы два параллельных
+     * запроса не прошли проверку `outstanding` на одной и той же строке.
+     */
+    public function findByIdForUpdate(int $id): ?ScheduledPayment;
+
+    /**
      * Список плановых платежей с фильтрами (все опциональны), стабильный порядок.
      *
      * @return list<ScheduledPayment>

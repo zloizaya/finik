@@ -30,8 +30,11 @@ use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankProviderInterface;
+use App\Module\Bank\Domain\Service\BankSettingField;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
+use App\Shared\Domain\Network\UrlGuard;
+use InvalidArgumentException;
 
 use function array_merge;
 use function count;
@@ -217,6 +220,25 @@ final class BankConnectionService implements BankConnectionServiceInterface
 
         if (count($missing) > 0) {
             throw BankInvalidCredentialsException::forMissing($missing);
+        }
+
+        // URL-поля (например, base_url у Sber) проверяются на SSRF: приватные
+        // и зарезервированные адреса запрещены.
+        foreach ($provider->getSettingFields() as $field) {
+            if ($field->getType() !== BankSettingField::TYPE_URL) {
+                continue;
+            }
+
+            $value = $credentials[$field->getKey()] ?? null;
+            if (!is_string($value) || trim($value) === '') {
+                continue;
+            }
+
+            try {
+                UrlGuard::assertSafeExternalUrl(trim($value));
+            } catch (InvalidArgumentException $e) {
+                throw BankInvalidCredentialsException::forUnsafeUrl($field->getKey(), $e->getMessage());
+            }
         }
     }
 

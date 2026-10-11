@@ -275,6 +275,7 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
 
     public int $outstandingCalls = 0;
     public function findById(int $id): ?\App\Module\Invoice\Domain\Entity\Invoice { return null; }
+    public function findByIdForUpdate(int $id): ?\App\Module\Invoice\Domain\Entity\Invoice { return null; }
     public function findWithDeleted(int $id): ?\App\Module\Invoice\Domain\Entity\Invoice { return null; }
     public function findByCounterparty(int $counterpartyId): array { return []; }
     public function findOverdue(DateTimeImmutable $asOf): array { return []; }
@@ -420,6 +421,7 @@ final class FakeDepreciationEntryRepository implements \App\Module\FixedAsset\Do
 final class FakePayrollPaymentRepository implements \App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface
 {
     public function findById(int $id): ?\App\Module\Payroll\Domain\Entity\PayrollPayment { return null; }
+    public function findByIdForUpdate(int $id): ?\App\Module\Payroll\Domain\Entity\PayrollPayment { return null; }
     public function findAll(?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): array { return []; }
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array { return []; }

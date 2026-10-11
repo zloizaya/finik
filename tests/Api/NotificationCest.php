@@ -271,6 +271,32 @@ final class NotificationCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function webhookRuleWithPrivateIpFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/notification-rules', [
+            'name' => 'Webhook loopback ' . bin2hex(random_bytes(4)),
+            'event' => 'budget.threshold',
+            'channel' => 'webhook',
+            'recipients' => ['http://127.0.0.1/hook'],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
+    public function webhookRuleWithMetadataIpFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/notification-rules', [
+            'name' => 'Webhook metadata ' . bin2hex(random_bytes(4)),
+            'event' => 'budget.threshold',
+            'channel' => 'webhook',
+            'recipients' => ['http://169.254.169.254/latest/meta-data'],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['status' => 'failed']);
+    }
+
     public function createRuleUnknownEventFails(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -718,9 +744,10 @@ final class NotificationCest
     public function failedDeliveryCanBeRetriedByOwner(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $endpoint = 'http://127.0.0.1:9/finik';
-
-        // Порт 9 (discard) недоступен — доставка webhook гарантированно падает.
+        // Публичный хост, на котором POST завершится HTTP-ошибкой (или сетевым
+        // отказом) — доставка webhook гарантированно падает, а UrlGuard
+        // пропускает такие адреса.
+        $endpoint = 'http://example.com/finik-delivery-test-' . $suffix;
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/notification-rules', [
             'name' => 'Webhook ' . $suffix,

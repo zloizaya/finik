@@ -32,6 +32,14 @@ interface StockMovementRepositoryInterface
     public function findById(int $id): ?StockMovement;
 
     /**
+     * Захватывает блокировку на пару «товар + склад» через `SELECT ... FOR UPDATE`
+     * по последнему движению пары. Два параллельных создания/правки/удаления
+     * одного остатка сериализуются. Если движений нет — блокировать нечего,
+     * метод — no-op. Вызывать внутри DB-транзакции.
+     */
+    public function lockPair(int $productId, int $warehouseId): void;
+
+    /**
      * @return list<StockMovement>
      */
     public function findAll(): array;

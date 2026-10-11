@@ -32,8 +32,9 @@ interface IdempotencyServiceInterface
      * Зарезервировать ключ под текущий запрос либо вернуть решение о повторе/конфликте.
      *
      * @param string $endpoint `METHOD /path`
+     * @param string|null $userId ключ уникален в паре с пользователем
      */
-    public function begin(string $key, string $endpoint, string $requestHash): IdempotencyDecision;
+    public function begin(string $key, string $endpoint, string $requestHash, string|null $userId = null): IdempotencyDecision;
 
     /**
      * Сохранить успешный ответ: последующие повторы с тем же ключом его воспроизведут.

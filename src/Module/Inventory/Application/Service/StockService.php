@@ -43,6 +43,7 @@ use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\DatabaseInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -60,6 +61,7 @@ final class StockService implements StockServiceInterface
         private readonly WarehouseRepositoryInterface $warehouseRepository,
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly InventoryValuationCalculator $valuationCalculator,
+        private readonly DatabaseInterface $database,
     ) {
     }
 
@@ -202,126 +204,144 @@ final class StockService implements StockServiceInterface
         DateTimeImmutable $date,
         ?int $transactionId = null,
     ): StockMovement {
-        $product = $this->findProduct($productId);
-        $warehouse = $this->findWarehouse($warehouseId);
+        // FOR UPDATE по последнему движению пары сериализует параллельные
+        // создания: проверка «остаток не уходит в минус» видит чужую запись.
+        return $this->database->transaction(function () use ($productId, $warehouseId, $type, $quantity, $unitCost, $date, $transactionId): StockMovement {
+            $this->movementRepository->lockPair($productId, $warehouseId);
 
-        if ($unitCost !== null && $unitCost < 0) {
-            throw new InvalidArgumentException('Unit cost must not be negative.');
-        }
+            $product = $this->findProduct($productId);
+            $warehouse = $this->findWarehouse($warehouseId);
 
-        // Нехватка остатка проверяется по остатку на дату движения: списание
-        // задним числом не должно уводить остаток «на тот день» в минус.
-        // Проверяются оба уменьшающих типа — расход и инвентаризация
-        // (уменьшение факта тоже может выйти за пределы остатка).
-        $signed = $type === StockMovementType::OUT ? -$quantity : $quantity;
-
-        if ($signed < 0) {
-            $available = $this->movementRepository->findQuantity($productId, $warehouseId, $date);
-
-            if ($available + $signed < 0) {
-                throw InsufficientStockException::forProduct($product->getName(), -$signed, $available);
+            if ($unitCost !== null && $unitCost < 0) {
+                throw new InvalidArgumentException('Unit cost must not be negative.');
             }
-        }
 
-        $movement = new StockMovement(
-            product: $product,
-            warehouse: $warehouse,
-            type: $type,
-            quantity: $quantity,
-            date: $date,
-            unitCost: $unitCost,
-            transaction: $transactionId === null ? null : $this->findTransaction($transactionId),
-        );
+            // Нехватка остатка проверяется по остатку на дату движения: списание
+            // задним числом не должно уводить остаток «на тот день» в минус.
+            // Проверяются оба уменьшающих типа — расход и инвентаризация
+            // (уменьшение факта тоже может выйти за пределы остатка).
+            $signed = $type === StockMovementType::OUT ? -$quantity : $quantity;
 
-        $this->movementRepository->save($movement);
+            if ($signed < 0) {
+                $available = $this->movementRepository->findQuantity($productId, $warehouseId, $date);
 
-        return $movement;
+                if ($available + $signed < 0) {
+                    throw InsufficientStockException::forProduct($product->getName(), -$signed, $available);
+                }
+            }
+
+            $movement = new StockMovement(
+                product: $product,
+                warehouse: $warehouse,
+                type: $type,
+                quantity: $quantity,
+                date: $date,
+                unitCost: $unitCost,
+                transaction: $transactionId === null ? null : $this->findTransaction($transactionId),
+            );
+
+            $this->movementRepository->save($movement);
+
+            return $movement;
+        });
     }
 
     public function update(int $id, array $fields): StockMovement
     {
-        $movement = $this->findOrFail($id);
-
-        // Движение инвентаризации задано разницей: менять его нельзя — иначе
-        // «фактический» остаток перестал бы сходиться с остатком по движениям.
-        if ($movement->getTypeEnum() === StockMovementType::ADJUSTMENT) {
-            throw new StockMovementNotEditableException();
-        }
-
-        $newDate = array_key_exists('date', $fields)
-            ? new DateTimeImmutable((string) $fields['date'], new DateTimeZone('UTC'))
-            : $movement->getDate();
-
-        $warehouse = array_key_exists('warehouseId', $fields)
-            ? $this->findWarehouse((int) $fields['warehouseId'])
-            : $movement->getWarehouse();
-
-        $quantity = array_key_exists('quantity', $fields)
-            ? (int) $fields['quantity']
-            : $movement->getQuantity();
-
-        // Проверка нехватки: остаток на новую дату считается БЕЗ самого движения
-        // (иначе оно учитывалось бы дважды), и к нему прибавляется новое значение.
-        $movementId = $movement->getId() ?? 0;
-
-        if ($movement->getTypeEnum() === StockMovementType::OUT) {
-            $available = $this->movementRepository->findQuantity(
+        return $this->database->transaction(function () use ($id, $fields): StockMovement {
+            $movement = $this->findOrFail($id);
+            $this->movementRepository->lockPair(
                 $movement->getProduct()->getId() ?? 0,
-                $warehouse->getId() ?? 0,
-                $newDate,
-                $movementId,
+                $movement->getWarehouse()->getId() ?? 0,
             );
 
-            if ($available < $quantity) {
-                throw InsufficientStockException::forProduct(
-                    $movement->getProduct()->getName(),
-                    $quantity,
-                    $available,
+            // Движение инвентаризации задано разницей: менять его нельзя — иначе
+            // «фактический» остаток перестал бы сходиться с остатком по движениям.
+            if ($movement->getTypeEnum() === StockMovementType::ADJUSTMENT) {
+                throw new StockMovementNotEditableException();
+            }
+
+            $newDate = array_key_exists('date', $fields)
+                ? new DateTimeImmutable((string) $fields['date'], new DateTimeZone('UTC'))
+                : $movement->getDate();
+
+            $warehouse = array_key_exists('warehouseId', $fields)
+                ? $this->findWarehouse((int) $fields['warehouseId'])
+                : $movement->getWarehouse();
+
+            $quantity = array_key_exists('quantity', $fields)
+                ? (int) $fields['quantity']
+                : $movement->getQuantity();
+
+            // Проверка нехватки: остаток на новую дату считается БЕЗ самого движения
+            // (иначе оно учитывалось бы дважды), и к нему прибавляется новое значение.
+            $movementId = $movement->getId() ?? 0;
+
+            if ($movement->getTypeEnum() === StockMovementType::OUT) {
+                $available = $this->movementRepository->findQuantity(
+                    $movement->getProduct()->getId() ?? 0,
+                    $warehouse->getId() ?? 0,
+                    $newDate,
+                    $movementId,
+                );
+
+                if ($available < $quantity) {
+                    throw InsufficientStockException::forProduct(
+                        $movement->getProduct()->getName(),
+                        $quantity,
+                        $available,
+                    );
+                }
+            }
+
+            // Проверка на дату движения выше не покрывает случай «остаток держался
+            // более поздним расходом»: уменьшение прихода или перенос даты тоже
+            // могут увести остаток в минус на последующих датах.
+            $this->assertBalanceStaysNonNegative(
+                $movement,
+                $warehouse->getId() ?? 0,
+                $movement->signedQuantityFor($quantity),
+                $newDate,
+            );
+
+            $movement->changeDate($newDate);
+            $movement->changeWarehouse($warehouse);
+            $movement->changeQuantity($quantity);
+
+            if (array_key_exists('unitCost', $fields)) {
+                $unitCost = $fields['unitCost'];
+                $movement->changeUnitCost($unitCost === null ? null : (int) $unitCost);
+            }
+
+            if (array_key_exists('transactionId', $fields)) {
+                $transactionId = $fields['transactionId'];
+                $movement->changeTransaction(
+                    $transactionId === null ? null : $this->findTransaction((int) $transactionId),
                 );
             }
-        }
 
-        // Проверка на дату движения выше не покрывает случай «остаток держался
-        // более поздним расходом»: уменьшение прихода или перенос даты тоже
-        // могут увести остаток в минус на последующих датах.
-        $this->assertBalanceStaysNonNegative(
-            $movement,
-            $warehouse->getId() ?? 0,
-            $movement->signedQuantityFor($quantity),
-            $newDate,
-        );
+            $this->movementRepository->save($movement);
 
-        $movement->changeDate($newDate);
-        $movement->changeWarehouse($warehouse);
-        $movement->changeQuantity($quantity);
-
-        if (array_key_exists('unitCost', $fields)) {
-            $unitCost = $fields['unitCost'];
-            $movement->changeUnitCost($unitCost === null ? null : (int) $unitCost);
-        }
-
-        if (array_key_exists('transactionId', $fields)) {
-            $transactionId = $fields['transactionId'];
-            $movement->changeTransaction(
-                $transactionId === null ? null : $this->findTransaction((int) $transactionId),
-            );
-        }
-
-        $this->movementRepository->save($movement);
-
-        return $movement;
+            return $movement;
+        });
     }
 
     public function delete(int $id): void
     {
-        $movement = $this->findOrFail($id);
+        $this->database->transaction(function () use ($id): void {
+            $movement = $this->findOrFail($id);
+            $this->movementRepository->lockPair(
+                $movement->getProduct()->getId() ?? 0,
+                $movement->getWarehouse()->getId() ?? 0,
+            );
 
-        // Удаление прихода обнуляет остаток на его дату, и расход, который его
-        // покрывал, оказывается проведённым «в минус» — ищем нарушение по всем
-        // датам, а не только по дате удаляемого движения.
-        $this->assertBalanceStaysNonNegative($movement, $movement->getWarehouse()->getId() ?? 0, null);
+            // Удаление прихода обнуляет остаток на его дату, и расход, который его
+            // покрывал, оказывается проведённым «в минус» — ищем нарушение по всем
+            // датам, а не только по дате удаляемого движения.
+            $this->assertBalanceStaysNonNegative($movement, $movement->getWarehouse()->getId() ?? 0, null);
 
-        $this->movementRepository->delete($movement);
+            $this->movementRepository->delete($movement);
+        });
     }
 
     public function getBalance(

@@ -358,6 +358,11 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         );
     }
 
+    public function findByIdForUpdate(int $id): ?Invoice
+    {
+        return $this->findById($id);
+    }
+
     public function findWithDeleted(int $id): ?Invoice
     {
         return $this->findById($id);

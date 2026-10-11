@@ -63,6 +63,19 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         return $invoice instanceof Invoice ? $invoice : null;
     }
 
+    public function findByIdForUpdate(int $id): ?Invoice
+    {
+        /** @var Invoice|null $invoice */
+        $invoice = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->forUpdate()
+            ->fetchOne();
+
+        return $invoice;
+    }
+
     public function findWithDeleted(int $id): ?Invoice
     {
         $invoice = $this->repository()->findByPK($id);
