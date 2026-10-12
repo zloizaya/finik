@@ -31,6 +31,12 @@ export const metadata: Metadata = {
   },
 };
 
+// nonce-based CSP (proxy.ts) работает только при рантайм-рендере: статический
+// пререндер инлайн-бутстрап Next делает на этапе сборки, где nonce ещё нет,
+// и CSP блокирует гидрацию. Приложение — hash-SPA с единственной страницей,
+// динамический рендер ничего не стоит.
+export const dynamic = "force-dynamic";
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,

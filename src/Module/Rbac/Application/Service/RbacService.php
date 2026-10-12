@@ -126,7 +126,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route', 'assistant'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route', 'assistant', 'import'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

@@ -39,6 +39,7 @@ import { NotificationRulesPage } from '../pages/notifications/notification-rules
 import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
 import { ReportsPage } from '../pages/reports/reports-page';
 import { ExportPage } from '../pages/export/export-page';
+import { ImportsPage } from '../pages/imports/imports-page';
 import { SettingsPage } from '../pages/settings/settings-page';
 import { AuditPage } from '../pages/audit/audit-page';
 import { RbacPage } from '../pages/rbac/rbac-page';
@@ -80,6 +81,7 @@ const ROUTE_SECTION: Record<
   reports: 'reports',
   receivables: 'reports',
   payables: 'reports',
+  imports: 'imports',
   export: 'export',
   settings: 'settings',
   audit: 'audit',
@@ -120,6 +122,7 @@ const ROUTE_PAGE: Record<
   reports: () => <ReportsPage key="reports" />,
   receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,
   payables: () => <ReportsPage key="payables" initialTab="payables" />,
+  imports: () => <ImportsPage />,
   export: () => <ExportPage />,
   settings: () => <SettingsPage key="settings" />,
   audit: () => <AuditPage />,

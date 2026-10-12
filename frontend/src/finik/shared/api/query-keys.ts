@@ -199,6 +199,10 @@ export const qk = {
 
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
 
+  imports: (filters: { page?: number; perPage?: number }) => ['imports', filters] as const,
+  importsAll: ['imports'] as const,
+  importSession: (id: number) => ['import', id] as const,
+
   auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
   auditLog: (id: number) => ['audit', 'log', id] as const,
   auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,

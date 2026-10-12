@@ -104,6 +104,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     // invalid range returns 422 when RBAC allows the route, 403 otherwise
     probe: () => apiRequest(`/reports/payment-calendar?${REPORT_PROBE_RANGE}`, probeOptions),
   },
+  imports: {
+    key: 'imports',
+    routeName: 'import/index',
+    probe: () => apiRequest('/imports?perPage=1', probeOptions),
+  },
   reports: {
     key: 'reports',
     routeName: 'report/income-statement',

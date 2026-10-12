@@ -5,6 +5,45 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Фронтенд не гидрировался за статическим CSP** (регрессия фазы 2 аудита):
+  `script-src 'self'` из `next.config.ts` блокировал инлайн-бутстрап Next.js
+  App Router — страница висела на «Загрузка приложения…». CSP перенесена в
+  `frontend/src/proxy.ts` (Next 16) с per-request nonce и `'strict-dynamic'`;
+  Gravity `fonts.css` (Google Fonts) разрешён в `style-src`/`font-src`;
+  корневой layout получил `dynamic = 'force-dynamic'` (иначе статический
+  пререндер делает инлайн-скрипты на сборке, где nonce ещё нет). Проверено
+  Playwright-пробой (мастер импорта: загрузка CSV → сопоставление колонок).
+
+### Added
+- **Import — импорт операций из CSV/XLSX** (мастер в три шага):
+  - Бэкенд-модуль `src/Module/Import/`: сессии предпросмотра
+    (`import_sessions`, миграция `20261012.100000`), парсеры CSV
+    (автоопределение разделителя `; , | \\t` и кодировки UTF-8/Windows-1251,
+    срез BOM) и XLSX (PhpSpreadsheet: даты по серийнику/формату ячейки,
+    формулы считаются, битые — как текст), стейдж-хранилище на диске
+    (`IMPORT_STORAGE_PATH`, дефолт `/data/imports`, том `import_data`).
+  - API: `GET /imports` (журнал, пагинация), `GET /imports/{id}`,
+    `POST /imports/preview` (multipart, 201 — колонки, первые строки,
+    предложенный маппинг, кодировка/разделитель), `POST /imports/commit`
+    (`{sessionId, mapping, defaults:{walletId, categoryId?}}` →
+    `{imported, skipped, errors}`; поддерживает `Idempotency-Key`; файл
+    удаляется после успеха). Ошибки строки не прерывают импорт. Консоль
+    `import:purge --days=N` (0 — все).
+  - RBAC: префикс `import` у admin и manager (accountant — 403);
+    `admin:sync` → 12 items.
+  - Фронтенд: секция «Импорт» (`#/imports`, группа «Аналитика»), журнал
+    загрузок + мастер (`ImportWizardModal`: файл → маппинг колонок с
+    предзаполнением эвристики и превью первых строк → итог со списком
+    ошибок), клиентский лимит 10 МБ.
+  - Тесты: unit `CsvParserTest`/`XlsxParserTest`/`ImportMappingTest`/
+    `ImportRowTest` (Итого Unit `OK (358 tests, 1339 assertions)`), Api
+    `ImportCest` (21 test, 82 assertions — happy-path CSV/XLSX, cp1251,
+    ошибки 404/409/413/422, идемпотентность, RBAC). Psalm `No errors found!`,
+    PHPStan `[OK] No errors`.
+  - Документация: API.md §38 (+ строка в таблице ролей), Postman-папка
+    **Import** (preview/commit/журнал).
+
 ### Безопасность
 - **Фаза 0 аудита (REPORT #1–#4, #23)** — устранены блокеры прод-развёртывания:
   - **Webhook-секреты (#1)**: из DI удалены дефолтные значения

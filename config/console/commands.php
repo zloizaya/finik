@@ -35,6 +35,7 @@ use App\Module\FixedAsset\Console\AssetClearCommand;
 use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
+use App\Module\Import\Console\ImportPurgeCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
@@ -76,5 +77,6 @@ return [
     'queue:run' => QueueRunCommand::class,
     'queue:purge' => QueuePurgeCommand::class,
     'idempotency:purge' => IdempotencyPurgeCommand::class,
+    'import:purge' => ImportPurgeCommand::class,
     'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
 ];

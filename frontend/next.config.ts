@@ -24,7 +24,8 @@ const nextConfig: NextConfig = {
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
-        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'" },
+        // CSP вынесен в proxy.ts (nonce-based): статический script-src 'self'
+        // блокировал инлайн-скрипты Next.js App Router, и приложение не гидрировалось.
       ],
     },
   ],

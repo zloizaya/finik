@@ -140,6 +140,15 @@ use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
+use App\Module\Import\Application\Service\ImportParserRegistry;
+use App\Module\Import\Application\Service\ImportService;
+use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
+use App\Module\Import\Domain\Service\ImportServiceInterface;
+use App\Module\Import\Domain\Service\ImportStorageInterface;
+use App\Module\Import\Infrastructure\Parser\CsvParser;
+use App\Module\Import\Infrastructure\Parser\XlsxParser;
+use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
+use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
 use App\Module\Inventory\Application\Service\ProductService;
 use App\Module\Inventory\Application\Service\StockService;
 use App\Module\Inventory\Application\Service\WarehouseService;
@@ -421,6 +430,16 @@ return [
         $path = getenv('ATTACHMENT_STORAGE_PATH');
 
         return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
+    },
+    ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
+    ImportServiceInterface::class => ImportService::class,
+    ImportStorageInterface::class => static function (): ImportStorageInterface {
+        $path = getenv('IMPORT_STORAGE_PATH');
+
+        return new LocalImportStorage($path === false || trim($path) === '' ? '/data/imports' : $path);
+    },
+    ImportParserRegistry::class => static function (): ImportParserRegistry {
+        return new ImportParserRegistry(new XlsxParser(), new CsvParser());
     },
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,

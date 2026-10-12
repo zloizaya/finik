@@ -49,6 +49,7 @@ REST API для системы управленческого финансово
 - [Детектор аномалий расходов](#35-детектор-аномалий-расходов-anomaly-detector)
 - [Ассистент-навигатор](#36-ассистент-навигатор)
 - [Ретро-разбор НДС](#37-ретро-разбор-ндс-vat-retro-analysis)
+- [Import — импорт операций из CSV/XLSX](#38-import--импорт-операций-из-csvxlsx)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5183,6 +5184,116 @@ Dry-run для cron/аудита: печатает сводку (`total`/`sugges
 | `vat/retro-analyze` | ✓ | ✓ | — |
 | `vat/retro-apply` | ✓ | ✓ | — |
 
+## 38. Import — импорт операций из CSV/XLSX
+
+Мастер импорта в три шага: загрузка файла (`preview`) → сопоставление колонок
+на клиенте → применение (`commit`). Загруженный файл лежит в стейдж-хранилище
+(`IMPORT_STORAGE_PATH`, дефолт `/data/imports`); после успешного `commit`
+удаляется, в журнале остаётся сессия. Отдельная cron-задача `import:purge
+--days=N` чистит незавершённые сессии (0 — все).
+
+Ошибки строки (дата/сумма/валюта и т.п.) **не прерывают импорт**: строка
+попадает в `skipped`, причина — в `errors` формата `row N: причина`.
+
+Поддерживаемые форматы: CSV (разделитель `;`, `,`, `|`, таб; кодировки UTF-8
+и Windows-1251 — определяются автоматически) и XLSX (PhpSpreadsheet; даты
+распознаются по числу-серийнику и формату ячейки). Лимит файла — 10 МБ
+(`ImportService::MAX_FILE_SIZE`).
+
+### `GET /imports` — журнал загрузок
+
+Право: `import/index` (admin и manager; accountant — 403). Постраничный
+ответ `{items, total, page, perPage, pages}` (как в §E1), порядок — `created_at
+DESC, id DESC`.
+
+Элемент `items`:
+
+| Поле | Описание |
+|---|---|
+| `id` | id сессии (строка) |
+| `fileName` | санитизированное имя файла |
+| `size` | размер в байтах |
+| `status` / `statusLabel` | `previewed`/`committed` + подпись |
+| `columns` | заголовки первой строки файла |
+| `suggestedMapping` | карта `поле → индекс колонки`, предложенная эвристикой |
+| `importedCount` / `skippedCount` | итог commit (0 для previewed) |
+| `errors` | построчные ошибки commit |
+| `createdBy` | userId загрузившего (строка) |
+| `createdAt` / `committedAt` | ISO 8601; `committedAt` null до commit |
+
+### `GET /imports/{id}` — одна сессия
+
+Право: `import/view` (admin и manager). Ответ — элемент журнала, не найдено → 404.
+
+### `POST /imports/preview` — загрузка и предпросмотр
+
+Право: `import/preview` (admin и manager). Тело — `multipart/form-data` с
+полем `file` (CSV/XLSX). **201 Created.**
+
+Ответ (`data`):
+
+| Поле | Описание |
+|---|---|
+| `sessionId` | id сессии — передаётся в `commit` |
+| `fileName` / `columns` | имя файла и заголовки |
+| `sampleRows` | первые строки файла (до 5), для подсказки в UI |
+| `suggestedMapping` | карта `поле → индекс колонки` по ключевым словам заголовков |
+| `detectedEncoding` | `UTF-8` / `Windows-1251` (CSV) или null (XLSX) |
+| `detectedDelimiter` | найденный разделитель (CSV) или null |
+| `rowCount` | число строк данных (без заголовка) |
+
+Поля маппинга: `date`, `type`, `amount` (обязательные), `currency`,
+`counterpartyName`, `counterpartyInn`, `category`, `project`, `description`
+(опциональные). `type` в файле — `income`/`expense` (и русские синонимы
+«доход»/«расход»).
+
+### `POST /imports/commit` — применение маппинга
+
+Право: `import/commit` (admin и manager). Поддерживает `Idempotency-Key`
+(шапка, как в §23 — только этот endpoint из модуля).
+
+Тело:
+
+```json
+{
+  "sessionId": 123,
+  "mapping": {"date": 0, "type": 1, "amount": 2, "counterpartyName": 3},
+  "defaults": {"walletId": 5, "categoryId": null}
+}
+```
+
+`mapping` — `поле → индекс колонки` (0-based); обязательные поля пропущены →
+422. `defaults.walletId` — кошелёк, на который пишутся операции (обязателен);
+`defaults.categoryId` — категория по умолчанию для строк без своей категории
+(тип категории должен совпадать с типом операции строки, иначе строка в
+`skipped`).
+
+Ответ (`data`): `{imported, skipped, errors}`. Дополнительные проверки:
+
+| Условие | Код | Ответ |
+|---|---|---|
+| Сессия не найдена / файл удалён | 404 | `Import session not found.` / `Import file not found.` |
+| Сессия уже применена | 409 | `Import session already committed (status 'committed').` |
+| Кошелёк не найден | 404 | `Wallet not found.` |
+| Валюта строки ≠ валюта кошелька | строка в `skipped` | `row N: currency mismatch...` |
+| Невалидный маппинг (нет обязательного поля) | 422 | `Import invalid mapping...` |
+
+### Ошибки загрузки
+
+| Условие | Код | Ответ |
+|---|---|---|
+| Файл больше 10 МБ (`Content-Length` до чтения) | 413 | `{"status": "failed", "error_message": "..."}` |
+| Не CSV/XLSX / пустой файл / нет заголовков | 422 | `Unsupported file type...` |
+| Нет поля `file` в multipart | 422 | `"file" is required.` |
+| Нет токена / неверный токен | 401 | `{"status": "failed"}` |
+| Нет права (accountant) | 403 | `{"status": "failed"}` |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `import/*` (index, view, preview, commit) | ✓ | — | ✓ |
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -5208,6 +5319,7 @@ Dry-run для cron/аудита: печатает сводку (`total`/`sugges
 | `GET /reports/inventory-valuation` | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `employee/*`, `payroll/*` (кадры и ФОТ) | ✓ | ✓ | — |
+| `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
 | `export/*` | ✓ | ✓ | — |
 | `currency/*` (курсы валют, импорт ЦБ) | ✓ | ✓ | — |
 | `vat-invoice/*` (счета-фактуры НДС) | ✓ | ✓ | — |

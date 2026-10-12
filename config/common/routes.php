@@ -40,6 +40,7 @@ use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
+use App\Module\Import\Api\Controller\ImportController;
 use App\Module\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
@@ -212,6 +213,23 @@ return [
     Route::delete('/attachments/{id}')
         ->action([AttachmentController::class, 'delete'])
         ->name('attachment/delete'),
+
+    // Импорт операций: литералы до /imports/{id}, иначе «preview» поймает {id}.
+    // preview без IdempotencyMiddleware: multipart-тело содержит случайный
+    // boundary — хеш тела не повторяется, повтор дал бы ложный 409.
+    Route::get('/imports')
+        ->action([ImportController::class, 'index'])
+        ->name('import/index'),
+    Route::post('/imports/preview')
+        ->action([ImportController::class, 'preview'])
+        ->name('import/preview'),
+    Route::post('/imports/commit')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ImportController::class, 'commit'])
+        ->name('import/commit'),
+    Route::get('/imports/{id}')
+        ->action([ImportController::class, 'view'])
+        ->name('import/view'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])
