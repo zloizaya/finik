@@ -31,6 +31,13 @@ RUN mkdir -p /data/attachments /data/document-templates /data/imports
 
 COPY docker/php/99-finik.ini /usr/local/etc/php/conf.d/99-finik.ini
 
+# Корневой сертификат Russian Trusted Root CA: API российских банков (Модульбанк)
+# выдаёт цепочку с этим самоподписанным корнем, которого нет в стандартном
+# trust-store Debian — без него TLS-верификация падает
+# с "SSL certificate problem: self-signed certificate in certificate chain".
+COPY docker/ca/*.crt /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+
 #
 # Development
 #

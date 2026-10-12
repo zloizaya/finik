@@ -253,19 +253,29 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
               <div className={styles.credentials}>
                 <div className={styles.credentialsTitle}>Учётные данные</div>
                 <div className={styles.grid}>
-                  {providerFields.map((field) => (
-                    <TextInput
-                      key={field.key}
-                      label={`${field.label}${field.required ? ' *' : ''}`}
-                      type={field.type === 'password' ? 'password' : 'text'}
-                      placeholder={
-                        field.placeholder ??
-                        (isEdit && field.secret ? 'Оставьте пустым, чтобы сохранить текущее' : '')
-                      }
-                      {...credFieldProps(field)}
-                      qa={`bank-credential-${field.key}`}
-                    />
-                  ))}
+                  {providerFields.map((field) =>
+                    field.type === 'boolean' ? (
+                      <Checkbox
+                        key={field.key}
+                        checked={(credentials[field.key] ?? field.default ?? '0') === '1'}
+                        onUpdate={(checked) => setCredential(field.key, checked ? '1' : '0')}
+                        content={field.label}
+                        qa={`bank-credential-${field.key}`}
+                      />
+                    ) : (
+                      <TextInput
+                        key={field.key}
+                        label={`${field.label}${field.required ? ' *' : ''}`}
+                        type={field.type === 'password' ? 'password' : 'text'}
+                        placeholder={
+                          field.placeholder ??
+                          (isEdit && field.secret ? 'Оставьте пустым, чтобы сохранить текущее' : '')
+                        }
+                        {...credFieldProps(field)}
+                        qa={`bank-credential-${field.key}`}
+                      />
+                    ),
+                  )}
                 </div>
                 {isEdit ? (
                   <div className={styles.credentialsHint}>

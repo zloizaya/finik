@@ -200,6 +200,7 @@ use App\Module\Bank\Domain\Repository\BankSyncLogRepositoryInterface;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCorrespondentSyncServiceInterface;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
+use App\Module\Bank\Infrastructure\Provider\Modulbank\ModulbankBankProvider;
 use App\Module\Bank\Infrastructure\Provider\SberBankProvider;
 use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
@@ -502,6 +503,12 @@ return [
             $provider = $container->get(SberBankProvider::class);
             $providers[] = $provider;
         }
+
+        // Модульбанк регистрируется во всех окружениях (в тестах тоже —
+        // понадобится unit-прогон и проверка списка провайдеров).
+        /** @var \App\Module\Bank\Domain\Service\BankProviderInterface $modulbank */
+        $modulbank = $container->get(ModulbankBankProvider::class);
+        $providers[] = $modulbank;
 
         return new BankProviderRegistry(...$providers);
     },

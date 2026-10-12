@@ -20,7 +20,7 @@
 export interface BankSettingField {
   key: string;
   label: string;
-  /** string | password | url */
+  /** string | password | url | boolean */
   type: string;
   required: boolean;
   secret: boolean;

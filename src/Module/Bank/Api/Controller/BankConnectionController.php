@@ -30,6 +30,10 @@ use App\Module\Bank\Domain\Exception\BankAuthenticationException;
 use App\Module\Bank\Domain\Exception\BankConnectionAlreadyExistsException;
 use App\Module\Bank\Domain\Exception\BankConnectionNotFoundException;
 use App\Module\Bank\Domain\Exception\BankInvalidCredentialsException;
+use App\Module\Bank\Domain\Exception\BankProviderSystemException;
+use App\Module\Bank\Domain\Exception\ModulbankAccountNotFoundException;
+use App\Module\Bank\Domain\Exception\ModulbankInvalidCredentialsException;
+use App\Module\Bank\Domain\Exception\ModulbankRateLimitException;
 use App\Module\Bank\Domain\Exception\UnknownBankProviderException;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -50,6 +54,7 @@ use Throwable;
 
 use function array_key_exists;
 use function is_array;
+use function is_bool;
 use function is_string;
 use function trim;
 
@@ -139,6 +144,12 @@ final readonly class BankConnectionController
         $body = $request->getParsedBody();
         $data = is_array($body) ? $body : [];
 
+        // Булевы значения учётных данных ({"sandbox": true}) приходят из JSON
+        // как bool — приводим к '1'/'0' до валидации Each(StringValue).
+        if (array_key_exists('credentials', $data)) {
+            $data['credentials'] = $this->normalizeCredentialBooleans($data['credentials']);
+        }
+
         $result = $this->validator->validate($data, [
             'providerCode' => [new Required(), new StringValue(), new Length(min: 2, max: 32)],
             'walletId' => [new Required(), new Integer(min: 1)],
@@ -225,6 +236,7 @@ final readonly class BankConnectionController
             $rules['isActive'] = [new BooleanValue(skipOnEmpty: true)];
         }
         if (array_key_exists('credentials', $data)) {
+            $data['credentials'] = $this->normalizeCredentialBooleans($data['credentials']);
             $rules['credentials'] = [new Each(new StringValue(), skipOnEmpty: true)];
         }
 
@@ -303,8 +315,11 @@ final readonly class BankConnectionController
         ],
         responses: [
             new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(example: ['ok' => true])),
-            new OA\Response(response: 404, description: 'Подключение не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Подключение не найдено / счёт не найден у провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Аутентификация не удалась', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Неверный токен провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 502, description: 'Ошибка API провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Лимит запросов / сервисные работы API', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function test(#[RouteArgument] int $id): ResponseInterface
@@ -328,6 +343,10 @@ final readonly class BankConnectionController
             $this->logger->warning('Bank connection test failed.', ['error' => $e->getMessage()]);
 
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNAUTHORIZED);
+        } catch (BankProviderSystemException $e) {
+            $this->logger->warning('Bank connection test failed.', ['error' => $e->getMessage()]);
+
+            return $this->providerErrorResponse($e);
         } catch (Throwable $e) {
             $this->logger->warning('Bank connection test failed.', ['error' => $e->getMessage()]);
 
@@ -364,5 +383,51 @@ final readonly class BankConnectionController
     private function nullableString(mixed $value): ?string
     {
         return is_string($value) ? $value : null;
+    }
+
+    /**
+     * Учётные данные из JSON: булевы значения ({"sandbox": true}) приводятся
+     * к строкам '1'/'0', остальное не трогаем. Не массив — отдаём как есть
+     * (валидация Each(StringValue) сама вернёт корректную 422).
+     *
+     * @param mixed $value
+     *
+     * @return mixed
+     */
+    private function normalizeCredentialBooleans(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        $result = [];
+        foreach ($value as $key => $item) {
+            if (!is_string($key)) {
+                continue;
+            }
+            $result[$key] = is_bool($item) ? ($item ? '1' : '0') : $item;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Системная ошибка провайдера банка → HTTP-ответ.
+     *
+     * Маппинг статусов: неверный токен → 422 (не 401, иначе фронт разлогинит
+     * сессию Finik), счёт не найден у провайдера → 404, лимит запросов → 503,
+     * сервисные работы API (503) → 503, прочие сбои → 502.
+     */
+    private function providerErrorResponse(BankProviderSystemException $e): ResponseInterface
+    {
+        $status = match (true) {
+            $e instanceof ModulbankInvalidCredentialsException => Status::UNPROCESSABLE_ENTITY,
+            $e instanceof ModulbankAccountNotFoundException => Status::NOT_FOUND,
+            $e instanceof ModulbankRateLimitException => Status::SERVICE_UNAVAILABLE,
+            $e->getCode() === 503 => Status::SERVICE_UNAVAILABLE,
+            default => Status::BAD_GATEWAY,
+        };
+
+        return $this->responseFactory->fail($e->getMessage(), httpCode: $status);
     }
 }

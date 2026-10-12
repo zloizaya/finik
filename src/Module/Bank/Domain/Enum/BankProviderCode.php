@@ -29,12 +29,14 @@ enum BankProviderCode: string
 {
     case SBER = 'sber';
     case STUB = 'stub';
+    case MODULBANK = 'modulbank';
 
     public function label(): string
     {
         return match ($this) {
             self::SBER => 'СберБизнес',
             self::STUB => 'Тестовый провайдер (Stub)',
+            self::MODULBANK => 'Модульбанк',
         };
     }
 }
