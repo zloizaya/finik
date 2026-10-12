@@ -16,6 +16,28 @@
   Playwright-пробой (мастер импорта: загрузка CSV → сопоставление колонок).
 
 ### Added
+- **Рентабельность по клиентам и когортный аналитика** (этап P1):
+  - `GET /reports/customer-profitability` — доход/прямые расходы/маржа по
+    контрагентам за период: методология `direct_costs_only` (косвенные не
+    распределяются), сортировка `margin|income|ltv`, постраничные строки
+    (`byCounterparty` + `total/page/perPage/pages`, итоги — по всем),
+    фильтры `projectId`/`legalEntityId`/`counterpartyId`, конвертация в
+    базовую валюту с `warnings` при отсутствии курса.
+  - `GET /reports/customer-cohorts` — матрица когорт «месяц первой оплаты ×
+    месяц окна»: `newCustomers`/`activeCustomers`/`retainedCustomers`,
+    `retentionPercent`, накопленный `ltv` (1..36 месяцев).
+  - Backend: SQL-агрегаты `aggregateByCounterpartyPeriod`/`firstIncomeByCounterparty`
+    (`CycleTransactionRepository`), VO `CustomerProfitability{,Report}`/
+    `CustomerCohort{,Report}`, `CustomerAnalyticsCalculator` (unit-тесты) и
+    `CustomerAnalyticsService`; RBAC-роуты у manager (accountant — по
+    `report/*`), `admin:sync`.
+  - Frontend: вкладка «Клиенты» на странице отчётов (итоги + таблица +
+    пагинация + матрица когорт с графиком LTV) и вкладка «Рентабельность»
+    в карточке контрагента (окно 12 месяцев); entity/хуки
+    `customer-analytics`.
+  - Тесты: unit `CustomerAnalyticsCalculatorTest` (10), Api
+    `CustomerAnalyticsCest` (9, в т.ч. RBAC и `currency_rate_unavailable`
+    на CHF-кошельке).
 - **Import — поддержка банковских выписок** (1С «Клиент-Банк» + Statement XLSX,
   демо-образцы из `files_demo/`):
   - `ClientBankExchangeParser` — формат `1CClientBankExchange` (CP1251,

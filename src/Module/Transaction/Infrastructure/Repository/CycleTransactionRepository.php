@@ -31,6 +31,7 @@ use App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats;
 use App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\CounterpartyPeriodAggregate;
 use App\Module\Transaction\Domain\ValueObject\CounterpartyTurnoverRow;
 use App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow;
 use App\Module\Transaction\Domain\ValueObject\WalletDateTotals;
@@ -974,6 +975,117 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (int) $row['inflow'],
                 (int) $row['outflow'],
             );
+        }
+
+        return $result;
+    }
+
+    public function aggregateByCounterpartyPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $counterpartyIds = null,
+        ?array $walletIds = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        if ($counterpartyIds === [] || $walletIds === []) {
+            return [];
+        }
+
+        $sql = <<<'SQL'
+            SELECT t.counterparty_id AS counterparty_id,
+                   cp.name AS counterparty_name,
+                   DATE(t.date) AS date,
+                   t.type AS type,
+                   w.currency AS currency,
+                   COALESCE(SUM(t.amount), 0)::bigint AS amount,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.type IN ('income', 'expense')
+              AND t.counterparty_id IS NOT NULL
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->setTime(0, 0, 0)->format('Y-m-d H:i:s'),
+            'to' => $to->setTime(23, 59, 59)->format('Y-m-d H:i:s'),
+        ];
+
+        if ($counterpartyIds !== null) {
+            $placeholders = [];
+            foreach ($counterpartyIds as $i => $counterpartyId) {
+                $key = 'cpPeriod' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $counterpartyId;
+            }
+            $sql .= ' AND t.counterparty_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($walletIds !== null) {
+            $placeholders = [];
+            foreach ($walletIds as $i => $walletId) {
+                $key = 'cpWallet' . $i;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $walletId;
+            }
+            $sql .= ' AND t.wallet_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($projectId !== null) {
+            $sql .= ' AND t.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        // Стабильный порядок строк: контрагент, затем хронология операций.
+        $sql .= ' GROUP BY t.counterparty_id, cp.name, DATE(t.date), t.type, w.currency'
+            . ' ORDER BY t.counterparty_id, DATE(t.date), t.type, w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CounterpartyPeriodAggregate(
+                (int) $row['counterparty_id'],
+                (string) $row['counterparty_name'],
+                (string) $row['date'],
+                (string) $row['type'],
+                strtoupper((string) $row['currency']),
+                (int) $row['amount'],
+                (int) $row['count'],
+            );
+        }
+
+        return $result;
+    }
+
+    public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array
+    {
+        $sql = 'SELECT t.counterparty_id AS counterparty_id, DATE(MIN(t.date)) AS first_date '
+            . 'FROM transactions t '
+            . 'WHERE t.deleted_at IS NULL '
+            . 'AND t.type = \'income\' '
+            . 'AND t.counterparty_id IS NOT NULL';
+        $params = [];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        $sql .= ' GROUP BY t.counterparty_id';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[(int) $row['counterparty_id']] = (string) $row['first_date'];
         }
 
         return $result;

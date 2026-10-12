@@ -70,6 +70,13 @@
   white-space: nowrap;
 }
 
+.amountDanger {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-danger);
+  font-weight: 500;
+}
+
 .tabs {
   align-self: flex-start;
 }

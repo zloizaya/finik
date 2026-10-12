@@ -50,6 +50,7 @@ REST API для системы управленческого финансово
 - [Ассистент-навигатор](#36-ассистент-навигатор)
 - [Ретро-разбор НДС](#37-ретро-разбор-ндс-vat-retro-analysis)
 - [Import — импорт операций из CSV/XLSX и банковских выписок](#38-import--импорт-операций-из-csvxlsx-и-банковских-выписок)
+- [Рентабельность по клиентам и когортный анализ](#39-рентабельность-по-клиентам-и-когортный-аналитика-customer-analytics)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5309,6 +5310,132 @@ DESC, id DESC`.
 |---|:---:|:---:|:---:|
 | `import/*` (index, view, preview, commit) | ✓ | — | ✓ |
 
+## 39. Рентабельность по клиентам и когортный аналитика (Customer analytics)
+
+Два отчёта по контрагентам-покупателям: маржа по прямым расходам за период
+и когортный анализ (Retention/LTV) по месяцам первой оплаты.
+
+**Методология** закреплена в ответе (`methodology: "direct_costs_only"`):
+доход = Σ поступлений (`type=income`) контрагента, прямые расходы = Σ расходов
+(`type=expense`) контрагента; переводы не участвуют, косвенные расходы
+(аренда, ФОТ и т.п.) не распределяются. Все суммы — копейки в базовой
+валюте (`baseCurrency`), курс — на дату операции; отсутствующий курс даёт
+`warnings` (§6), а не 422.
+
+### `GET /reports/customer-profitability?from=&to=&baseCurrency=&projectId=&legalEntityId=&counterpartyId=&sort=&page=&perPage=` — рентабельность
+
+Право: `report/customer-profitability` (admin и manager напрямую; accountant —
+по префиксу `report/*`).
+
+Обязательные параметры: `from`, `to` (`Y-m-d`, `from ≤ to`, иначе 422).
+Опциональные:
+
+| Параметр | Описание |
+|---|---|
+| `baseCurrency` | базовая валюта (по умолчанию настройка `currency.default`) |
+| `projectId` | только операции проекта |
+| `legalEntityId` | фильтр по юрлицу (без параметра restricted-пользователь видит только доступные юрлица — §33) |
+| `counterpartyId` | ограничение одним контрагентом (мини-виджет в карточке) |
+| `sort` | `margin` (по умолчанию, маржа ASC — худшие сверху), `income` (доход DESC), `ltv` (в этом отчёте отображается как маржа) |
+| `page`, `perPage` | пагинация строк (дефолт 1/50, максимум 200 — §«Пагинация») |
+
+Ответ (элементы `byCounterparty` — страница, `totals` считаются по **всем**
+контрагентам, `total`/`pages` — по всем строкам):
+
+```json
+{
+  "status": "success",
+  "data": {
+    "from": "2026-09-01",
+    "to": "2026-09-30",
+    "baseCurrency": "RUB",
+    "methodology": "direct_costs_only",
+    "totals": {"income": 5000000, "expense": 3100000, "margin": 1900000, "marginPercent": 38, "customers": 12},
+    "byCounterparty": [
+      {
+        "counterpartyId": 3,
+        "counterpartyName": "ПАО Газпром",
+        "income": 2500000,
+        "directExpense": 1600000,
+        "margin": 900000,
+        "marginPercent": 36,
+        "invoiceCount": 4,
+        "avgInvoiceAmount": 625000,
+        "firstIncomeAt": "2026-09-05",
+        "lastIncomeAt": "2026-09-27",
+        "lifetimeDays": 22,
+        "currency": "RUB",
+        "warning": null
+      }
+    ],
+    "warnings": [],
+    "page": 1,
+    "perPage": 50,
+    "total": 12,
+    "pages": 1
+  }
+}
+```
+
+- `marginPercent` — целые проценты, округление half-up; `null`, если доход за
+  период равен нулю (в JSON — `null`).
+- `warning: "currency_rate_unavailable"` в строке — непересчитанные суммы
+  именно этого контрагента; те же позиции попадают в общий `warnings[]` (§6).
+- Пустой период/нет данных → `byCounterparty: []`, `totals` с нулями.
+
+### `GET /reports/customer-cohorts?months=&baseCurrency=&legalEntityId=` — когорты и LTV
+
+Право: `report/customer-cohorts` (admin и manager напрямую; accountant — по
+префиксу `report/*`).
+
+Параметры (все опциональны): `months` — окно в месяцах до текущего
+включительно (1..36, дефолт 12; пустая строка `months=` не считается за 0),
+`baseCurrency`, `legalEntityId` — как выше.
+
+Когорта — контрагенты с **первой** оплатой в данном месяце (`YYYY-MM-01`).
+Для каждой пары «когорта × месяц окна» считается активность и накопленный
+LTV (Σ маржи когорты с её старта по этот месяц / `newCustomers`).
+
+```json
+{
+  "status": "success",
+  "data": {
+    "from": "2025-11-01",
+    "to": "2026-10-01",
+    "baseCurrency": "RUB",
+    "months": ["2025-11-01", "2025-12-01", "…"],
+    "cohorts": [
+      {
+        "cohortMonth": "2026-03-01",
+        "month": "2026-03-01",
+        "newCustomers": 5,
+        "activeCustomers": 5,
+        "retainedCustomers": 5,
+        "retentionPercent": 100,
+        "income": 800000,
+        "margin": 300000,
+        "ltv": 60000
+      }
+    ],
+    "warnings": []
+  }
+}
+```
+
+- `retentionPercent` — целые проценты (half-up): доля контрагентов когорты с
+  поступлениями в `month` от всех `newCustomers` (0, если `newCustomers = 0`).
+- `ltv` — накопленная маржа на одного клиента когорты по `month` (копейки,
+  целочисленное округление).
+- Строка присутствует только для пар, где у когорты есть данные (месяцы без
+  события пропускаются — для «лесенки» используйте `months`).
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ (по `report/*`) | ✓ |
+| `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ (по `report/*`) | ✓ |
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -5335,6 +5462,8 @@ DESC, id DESC`.
 | `report/*` | ✓ | ✓ | — |
 | `employee/*`, `payroll/*` (кадры и ФОТ) | ✓ | ✓ | — |
 | `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
+| `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ | ✓ |
+| `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ | ✓ |
 | `export/*` | ✓ | ✓ | — |
 | `currency/*` (курсы валют, импорт ЦБ) | ✓ | ✓ | — |
 | `vat-invoice/*` (счета-фактуры НДС) | ✓ | ✓ | — |

@@ -86,6 +86,30 @@ export const qk = {
     ['report', 'cash-flow-forecast', from, to, horizon, legalEntityId ?? 0] as const,
   anomalies: (from: string, to: string, k: number | null, legalEntityId?: number | null) =>
     ['report', 'anomalies', from, to, k ?? 0, legalEntityId ?? 0] as const,
+  customerProfitability: (
+    from: string,
+    to: string,
+    projectId: number | null,
+    legalEntityId: number | null,
+    page: number,
+    perPage: number,
+    sort: string,
+    counterpartyId: number | null = null,
+  ) =>
+    [
+      'report',
+      'customer-profitability',
+      from,
+      to,
+      projectId ?? 0,
+      legalEntityId ?? 0,
+      page,
+      perPage,
+      sort,
+      counterpartyId ?? 0,
+    ] as const,
+  customerCohorts: (months: number, legalEntityId?: number | null) =>
+    ['report', 'customer-cohorts', months, legalEntityId ?? 0] as const,
 
   contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,

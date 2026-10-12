@@ -23,7 +23,7 @@ Finik — это open-source платформа для контроля дене
 - **Транзакции** — доходы, расходы и переводы между кошельками. Суммы хранятся в копейках (целые числа) для точности расчётов.
 - **Категории** — иерархическая структура для классификации доходов и расходов.
 - **Бюджеты** — лимиты по категориям с порогами оповещения.
-- **Отчёты** — Income Statement (P&L), Cash Flow, Balance Sheet (управленческий), а также **Дебиторка/кредиторка** (AR/AP) с разбивкой по срокам просрочки (Aging) и **прогноз кассовых разрывов** на 90 дней (дни риска, «виновники» разрыва, уведомления).
+- **Отчёты** — Income Statement (P&L), Cash Flow, Balance Sheet (управленческий), а также **Дебиторка/кредиторка** (AR/AP) с разбивкой по срокам просрочки (Aging), **прогноз кассовых разрывов** на 90 дней (дни риска, «виновники» разрыва, уведомления) и **рентабельность по клиентам** с когортным анализом (Retention/LTV по месяцам первой оплаты).
 - **Контрагенты** — справочник с реквизитами, ролями «покупатель/поставщик», кредитным лимитом и сроком оплаты.
 - **Договоры** — реестр договоров со статусами (draft/active/expired/terminated), активация/расторжение, привязка к контрагентам и счетам (`#/contracts`).
 - **Счета на оплату** — выписка счетов (`receivable`/`payable`), оплата частями с созданием транзакций, статусы, остаток к оплате и просрочка (`#/invoices`).
@@ -282,7 +282,8 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
     │   │                   # budgets, contracts, invoices, counterparties, reports, export,
     │   │                   # settings, rbac, users, notifications, recurring, payment-calendar,
     │   │                   # currency, bank, attachments, pdf, fixed-asset, payroll, inventory,
-    │   │                   # audit, document-template, projects, payment-requests, approval-routes
+    │   │                   # audit, document-template, projects, payment-requests, approval-routes,
+    │   │                   # customer-analytics
     │   ├── entities/       # доменные типы: Wallet, Category, Transaction, Budget, User, …
     │   └── shared/         # api-клиент, Деньги/Даты, RBAC, UI-композиция
     └── styles/             # бренд-токены (Gravity UI)

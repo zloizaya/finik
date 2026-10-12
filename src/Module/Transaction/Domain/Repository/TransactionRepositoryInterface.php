@@ -303,6 +303,38 @@ interface TransactionRepositoryInterface
         ?array $walletIds = null,
     ): array;
 
+    /**
+     * Агрегат доходов/расходов по контрагентам за период (рентабельность
+     * клиентов): только операции с контрагентом, переводы исключены,
+     * GROUP BY «контрагент × день × тип × валюта», стабильный порядок.
+     * Дневная гранулярность — для пересчёта по курсу на дату операции
+     * и бакетизации в когорты.
+     *
+     * @param list<int>|null $counterpartyIds   Ограничение контрагентами (null — все; [] — ничего)
+     * @param list<int>|null $walletIds         Допустимые кошельки (null — все; [] — ничего)
+     * @param list<int>|null $legalEntityFilter Допустимые юрлица (null — все)
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CounterpartyPeriodAggregate>
+     */
+    public function aggregateByCounterpartyPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $counterpartyIds = null,
+        ?array $walletIds = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Дата первой income-операции каждого контрагента за всё время
+     * (назначение когорты клиента). Операции с контрагентом без soft-delete.
+     *
+     * @param list<int>|null $legalEntityFilter Допустимые юрлица (null — все)
+     *
+     * @return array<int, string> counterpartyId => Y-m-d
+     */
+    public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array;
+
     /** Знаковый итог по кошельку (income/transfer: +amount, expense: −amount). */
     public function sumSignedByWallet(int $walletId): int;
 

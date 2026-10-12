@@ -97,6 +97,11 @@
   font-weight: 500;
 }
 
+.chartContainer {
+  height: 280px;
+  padding: 0 16px 8px;
+}
+
 @media (max-width: 767px) {
   .tablesGrid {
     grid-template-columns: 1fr;

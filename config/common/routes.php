@@ -322,6 +322,12 @@ return [
     Route::get('/reports/anomalies')
         ->action([ReportController::class, 'anomalies'])
         ->name('report/anomalies'),
+    Route::get('/reports/customer-profitability')
+        ->action([ReportController::class, 'customerProfitability'])
+        ->name('report/customer-profitability'),
+    Route::get('/reports/customer-cohorts')
+        ->action([ReportController::class, 'customerCohorts'])
+        ->name('report/customer-cohorts'),
 
     Route::post('/assistant/ask')
         ->action([AssistantController::class, 'ask'])

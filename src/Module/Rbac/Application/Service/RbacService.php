@@ -141,6 +141,10 @@ final class RbacService implements RbacServiceInterface
                 // Детектор аномалий расходов — та же логика: рабочий инструмент
                 // менеджера, бухгалтер получает по префиксу report.
                 'report/anomalies',
+                // Отчёты по клиентам (рентабельность/когорты) — рабочий
+                // инструмент менеджера, бухгалтер получает по префиксу report.
+                'report/customer-profitability',
+                'report/customer-cohorts',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
                 // ней не может — это прерогатива admin/accountant (TZ.md, L2).
                 'approval/index',

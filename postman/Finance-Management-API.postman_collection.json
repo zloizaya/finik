@@ -1993,6 +1993,126 @@
       },
       "description": "Прогноз кассовых разрывов (Этап N5.2): {days, firstNegativeDate, minBalance, culprits}; riskLevel ok/warning/critical."
      }
+    },
+    {
+     "name": "Customer profitability",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/reports/customer-profitability?from=2026-09-01&to=2026-09-30&baseCurrency=RUB&sort=margin&legalEntityId={{legalEntityId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "reports",
+        "customer-profitability"
+       ],
+       "query": [
+        {
+         "key": "from",
+         "value": "2026-09-01",
+         "description": "Начало периода Y-m-d (обязательно, from ≤ to, иначе 422)."
+        },
+        {
+         "key": "to",
+         "value": "2026-09-30",
+         "description": "Конец периода Y-m-d (обязательно)."
+        },
+        {
+         "key": "baseCurrency",
+         "value": "RUB",
+         "description": "Базовая валюта отчёта (по умолчанию настройка currency.default)."
+        },
+        {
+         "key": "projectId",
+         "value": "",
+         "description": "Фильтр: только операции проекта."
+        },
+        {
+         "key": "counterpartyId",
+         "value": "",
+         "description": "Ограничение одним контрагентом (мини-виджет в карточке)."
+        },
+        {
+         "key": "sort",
+         "value": "margin",
+         "description": "margin (по умолчанию, маржа ASC), income (доход DESC), ltv (= маржа)."
+        },
+        {
+         "key": "page",
+         "value": "1",
+         "description": "Страница строк byCounterparty (totals считаются по всем)."
+        },
+        {
+         "key": "perPage",
+         "value": "50",
+         "description": "Размер страницы (до 200)."
+        },
+        {
+         "key": "legalEntityId",
+         "value": "{{legalEntityId}}",
+         "description": "Фильтр по юрлицу (этап N4). Пусто = все доступные."
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "description": "Рентабельность по клиентам (этап P1): {from, to, baseCurrency, methodology: direct_costs_only, totals{income, expense, margin, marginPercent, customers}, byCounterparty[], warnings, page, perPage, total, pages}. Строки с непересчитанными курсами имеют warning: currency_rate_unavailable."
+    },
+    {
+     "name": "Customer cohorts (Retention/LTV)",
+     "request": {
+      "method": "GET",
+      "header": [],
+      "url": {
+       "raw": "{{baseUrl}}/reports/customer-cohorts?months=12&legalEntityId={{legalEntityId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "reports",
+        "customer-cohorts"
+       ],
+       "query": [
+        {
+         "key": "months",
+         "value": "12",
+         "description": "Окно в месяцах до текущего включительно (1..36, дефолт 12)."
+        },
+        {
+         "key": "baseCurrency",
+         "value": "",
+         "description": "Базовая валюта (по умолчанию currency.default)."
+        },
+        {
+         "key": "legalEntityId",
+         "value": "{{legalEntityId}}",
+         "description": "Фильтр по юрлицу (этап N4). Пусто = все доступные."
+        }
+       ]
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{token}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "description": "Когортный анализ (этап P1): строки cohorts на пары «когорта × месяц окна» с newCustomers/activeCustomers/retainedCustomers/retentionPercent/income/margin/ltv (накопленная маржа на клиента)."
     }
    ]
   },

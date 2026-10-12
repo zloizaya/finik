@@ -128,9 +128,11 @@ use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
 use App\Module\Report\Application\Service\AnomalyDetectionService;
 use App\Module\Report\Application\Service\CashFlowForecastService;
+use App\Module\Report\Application\Service\CustomerAnalyticsService;
 use App\Module\Report\Application\Service\ReportService;
 use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
+use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -283,6 +285,7 @@ return [
     ReportServiceInterface::class => ReportService::class,
     CashFlowForecastServiceInterface::class => CashFlowForecastService::class,
     AnomalyDetectionServiceInterface::class => AnomalyDetectionService::class,
+    CustomerAnalyticsServiceInterface::class => CustomerAnalyticsService::class,
     AssistantServiceInterface::class => AssistantService::class,
     ExportServiceInterface::class => ExportService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,

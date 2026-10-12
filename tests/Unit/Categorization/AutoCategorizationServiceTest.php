@@ -656,6 +656,22 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateByCounterpartyPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $counterpartyIds = null,
+        ?array $walletIds = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array
+    {
+        return [];
+    }
+
     public function save(Transaction $transaction): void
     {
         $this->register($transaction);

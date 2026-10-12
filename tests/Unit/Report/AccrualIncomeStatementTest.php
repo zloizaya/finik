@@ -251,6 +251,8 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
     public function findExpenseCandidates(DateTimeImmutable $from, DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
     public function findVatRetroCandidates(DateTimeImmutable $from, DateTimeImmutable $to, int $limit): array { return []; }
     public function aggregateTurnoverByCounterparty(DateTimeImmutable $from, DateTimeImmutable $to, ?array $walletIds = null): array { return []; }
+    public function aggregateByCounterpartyPeriod(DateTimeImmutable $from, DateTimeImmutable $to, ?array $counterpartyIds = null, ?array $walletIds = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+    public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array { return []; }
     public function sumSignedByWallet(int $walletId): int { return 0; }
     public function sumSignedByWalletInPeriod(int $walletId, DateTimeImmutable $from, DateTimeImmutable $to): int { return 0; }
     public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }

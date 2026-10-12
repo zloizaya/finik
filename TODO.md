@@ -38,32 +38,35 @@
 
 ## ЭТАП P1. Рентабельность по клиентам + когортный анализ / LTV
 
-- [ ] Прочитать AGENTS.md (этап K: SQL-агрегация отчётов, ReportRateResolver, warnings).
-- [ ] Модуль: добавить в `src/Module/Report/` (или новый `CustomerAnalytics`, если разрастётся):
-  - [ ] VO `CustomerProfitability` (`counterpartyId, counterpartyName, income, directExpense, margin, marginPercent, invoiceCount, avgInvoiceAmount, firstIncomeAt, lastIncomeAt, lifetimeDays, currency, warning`).
-  - [ ] VO `CustomerCohort` (`cohortMonth (Y-m-01), newCustomers, activeCustomers, retainedCustomers, retentionPercent, income, margin, ltv`).
-  - [ ] VO `CustomerProfitabilityReport` (`{from, to, baseCurrency, totals, byCounterparty[], warnings[]}`).
-  - [ ] VO `CustomerCohortReport` (`{cohorts[], baseCurrency, warnings[]}`).
-- [ ] Методология (закрепить в коде и API.md): доход = SUM income по `counterparty_id`; прямые расходы = SUM expense по `counterparty_id`; переводы исключены; косвенные не распределяются; `methodology: "direct_costs_only"`.
-- [ ] Репозиторий: `TransactionRepositoryInterface::aggregateByCounterpartyPeriod(from, to, ?counterpartyIds, ?walletIds): list<CounterpartyPeriodAggregate>` (JOIN counterparties, `transfer_group_id IS NULL`, GROUP BY counterparty+type+currency, `SUM::bigint`).
-- [ ] Сервис `CustomerAnalyticsServiceInterface` → `CustomerAnalyticsService`:
-  - [ ] `profitability(from, to, ?baseCurrency, ?projectId, ?legalEntityId)`; конвертация через `ReportRateResolver` (локальный кэш + warnings).
-  - [ ] `cohorts(monthsBack = 12, ?baseCurrency)` — когорта = месяц первой income; retention M+N; LTV = SUM(margin) / COUNT(DISTINCT counterparty).
-- [ ] API:
-  - [ ] `GET /reports/customer-profitability?from=&to=&baseCurrency=&projectId=&legalEntityId=&page=&perPage=` — `success()` с `totals` + пагинация внутри `data.byCounterparty` (не `paginated()`).
-  - [ ] `GET /reports/customer-cohorts?months=12&baseCurrency=&legalEntityId=`.
-  - [ ] Сортировка `margin ASC` по умолчанию, параметр `?sort=margin|income|ltv`.
-  - [ ] RBAC: accountant (через `report/*`) + manager (явные маршруты); `admin:sync`.
-- [ ] Тесты:
-  - [ ] Unit: `CustomerProfitabilityCalculatorTest` (маржа, %, клиент без расходов, отрицательная маржа, warning без курса, retention).
-  - [ ] Api: `CustomerAnalyticsCest` — 8–10 тестов (два клиента — прибыльный/убыточный, фильтр по проекту, пагинация, `baseCurrency=USD` через POST/DELETE `/currency/rates`, cohorts, RBAC manager/accountant 200, 401).
-- [ ] Фронтенд:
-  - [ ] Вкладка «Клиенты» в `pages/reports/reports-page.tsx` (Tabs legacy): таблица по контрагентам (маржа отрицательная — `styles.negative`, ссылка на `#/counterparties/{id}`).
-  - [ ] Блок «Когорты»: таблица месяц × доход/маржа/LTV + retention; `Bar` из `@gravity-ui/charts`.
-  - [ ] `features/customer-analytics/api/*` (`useCustomerProfitabilityQuery`, `useCustomerCohortsQuery`), `entities/customer-analytics.ts`, `qk.customerProfitability/customerCohorts`.
-  - [ ] Вкладка «Рентабельность» в карточке контрагента (мини-виджет).
-  - [ ] typecheck/lint/build.
-- [ ] Документация: API.md §36 (+TOC+роли), CHANGELOG, Postman «Report → Customer profitability/cohorts».
+- [x] Прочитать AGENTS.md (этап K: SQL-агрегация отчётов, ReportRateResolver, warnings).
+- [x] Модуль: добавить в `src/Module/Report/` (или новый `CustomerAnalytics`, если разрастётся):
+  - [x] VO `CustomerProfitability` (`counterpartyId, counterpartyName, income, directExpense, margin, marginPercent, invoiceCount, avgInvoiceAmount, firstIncomeAt, lastIncomeAt, lifetimeDays, currency, warning`).
+  - [x] VO `CustomerCohort` (`cohortMonth (Y-m-01), newCustomers, activeCustomers, retainedCustomers, retentionPercent, income, margin, ltv`).
+  - [x] VO `CustomerProfitabilityReport` (`{from, to, baseCurrency, totals, byCounterparty[], warnings[]}`).
+  - [x] VO `CustomerCohortReport` (`{cohorts[], baseCurrency, warnings[]}`).
+- [x] Методология (закрепить в коде и API.md): доход = SUM income по `counterparty_id`; прямые расходы = SUM expense по `counterparty_id`; переводы исключены; косвенные не распределяются; `methodology: "direct_costs_only"`.
+- [x] Репозиторий: `TransactionRepositoryInterface::aggregateByCounterpartyPeriod(from, to, ?counterpartyIds, ?walletIds): list<CounterpartyPeriodAggregate>` (JOIN counterparties, `transfer_group_id IS NULL`, GROUP BY counterparty+type+currency, `SUM::bigint`).
+- [x] Сервис `CustomerAnalyticsServiceInterface` → `CustomerAnalyticsService`:
+  - [x] `profitability(from, to, ?baseCurrency, ?projectId, ?legalEntityId)`; конвертация через `ReportRateResolver` (локальный кэш + warnings).
+  - [x] `cohorts(monthsBack = 12, ?baseCurrency)` — когорта = месяц первой income; retention M+N; LTV = SUM(margin) / COUNT(DISTINCT counterparty).
+- [x] API:
+  - [x] `GET /reports/customer-profitability?from=&to=&baseCurrency=&projectId=&legalEntityId=&page=&perPage=` — `success()` с `totals` + пагинация внутри `data.byCounterparty` (не `paginated()`).
+  - [x] `GET /reports/customer-cohorts?months=12&baseCurrency=&legalEntityId=`.
+  - [x] Сортировка `margin ASC` по умолчанию, параметр `?sort=margin|income|ltv`.
+  - [x] RBAC: accountant (через `report/*`) + manager (явные маршруты); `admin:sync`.
+- [x] Тесты:
+  - [x] Unit: `CustomerProfitabilityCalculatorTest` (маржа, %, клиент без расходов, отрицательная маржа, warning без курса, retention).
+  - [x] Api: `CustomerAnalyticsCest` — 8–10 тестов (два клиента — прибыльный/убыточный, фильтр по проекту, пагинация, `baseCurrency=USD` через POST/DELETE `/currency/rates`, cohorts, RBAC manager/accountant 200, 401).
+- [x] Фронтенд:
+  - [x] Вкладка «Клиенты» в `pages/reports/reports-page.tsx` (Tabs legacy): таблица по контрагентам (маржа отрицательная — `styles.negative`, ссылка на `#/counterparties/{id}`).
+  - [x] Блок «Когорты»: таблица месяц × доход/маржа/LTV + retention; `Bar` из `@gravity-ui/charts`.
+  - [x] `features/customer-analytics/api/*` (`useCustomerProfitabilityQuery`, `useCustomerCohortsQuery`), `entities/customer-analytics.ts`, `qk.customerProfitability/customerCohorts`.
+  - [x] Вкладка «Рентабельность» в карточке контрагента (мини-виджет).
+  - [x] typecheck/lint/build.
+- [x] Документация: API.md §39 (+TOC+роли) — §36 занят ассистентом, CHANGELOG, Postman «Report → Customer profitability/cohorts».
+
+---
+- [x] **Выполнено (2026-10-12):** модуль в `Report` (VO + `CustomerAnalyticsCalculator` + `CustomerAnalyticsService`), SQL-агрегаты `aggregateByCounterpartyPeriod`/`firstIncomeByCounterparty`, `GET /reports/customer-profitability` (пагинация внутри `data`, `sort=margin|income|ltv`) и `GET /reports/customer-cohorts`, RBAC manager-явные/accountant-по-`report/*`, `admin:sync`. Фронт: вкладка «Клиенты» (итоги, таблица, пагинация, когорты + bar-x LTV) и вкладка «Рентабельность» в карточке контрагента. Тесты: unit `CustomerAnalyticsCalculatorTest` 10 (фейки 3 репо дополнены методами), Api `CustomerAnalyticsCest` 9. Итог проверок: полный Api-сьют **OK (833 tests, 5588 assertions)**, Unit **OK (380 tests, 1464 assertions)**, Psalm (no-cache) чисто, PHPStan `[OK] No errors`, Swagger 193 пути / 287 операций / 0 без responses, фронт typecheck 0 / lint 0 errors / build OK (vitest: известный флейк transfer-теста, воспроизводится на чистом чекауте).
 
 ---
 

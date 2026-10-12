@@ -26,8 +26,10 @@ use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
+use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
+use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 
 use function strtoupper;
@@ -51,6 +53,7 @@ final readonly class ReportController
         private ReportServiceInterface $reportService,
         private CashFlowForecastServiceInterface $forecastService,
         private AnomalyDetectionServiceInterface $anomalyService,
+        private CustomerAnalyticsServiceInterface $customerAnalytics,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {
@@ -545,6 +548,119 @@ final readonly class ReportController
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
+
+        return $this->responseFactory->success($report->toArray());
+    }
+
+    #[OA\Get(
+        path: '/reports/customer-profitability',
+        summary: 'Рентабельность клиентов',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', maxLength: 3), description: 'Базовая валюта отчёта (по умолчанию настройка currency.default)'),
+            new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+            new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Ограничение одним контрагентом (мини-виджет в карточке)'),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['margin', 'income', 'ltv'], default: 'margin'), description: 'Сортировка: margin (по возрастанию маржи, по умолчанию), income (по убыванию дохода); ltv в этом отчёте отображается как margin'),
+            new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 1)),
+            new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 50, maximum: 200)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итоги + строки по контрагентам (постранично: byCounterparty + total/page/perPage/pages). Непересчитанные суммы перечислены в warnings и в построчном warning'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function customerProfitability(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $validated = $this->validatePeriod($data);
+
+        if ($validated !== null) {
+            return $validated;
+        }
+
+        $result = $this->validator->validate($data, [
+            'sort' => [new In(['margin', 'income', 'ltv'], skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            ...PaginationParams::rules(),
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $counterpartyValue = (string) ($data['counterpartyId'] ?? '');
+        $sortValue = (string) ($data['sort'] ?? '');
+        $pagination = PaginationParams::fromQuery($data);
+
+        $report = $this->customerAnalytics->profitability(
+            $this->parseDate((string) $data['from']),
+            $this->parseDate((string) $data['to']),
+            $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
+            $counterpartyValue !== '' ? (int) $counterpartyValue : null,
+            $sortValue !== '' ? $sortValue : 'margin',
+        );
+
+        // Постраничный срез делает контроллер: итоги (totals) считаются по
+        // ВСЕМ контрагентам, страница отрезается после расчёта.
+        $payload = $report->toArray();
+        /** @var list<array<string, mixed>> $allRows */
+        $allRows = $payload['byCounterparty'];
+        $total = count($allRows);
+        $payload['byCounterparty'] = array_slice($allRows, $pagination->offset(), $pagination->perPage);
+        $payload['total'] = $total;
+        $payload['page'] = $pagination->page;
+        $payload['perPage'] = $pagination->perPage;
+        $payload['pages'] = $total > 0 ? (int) ceil($total / $pagination->perPage) : 0;
+
+        return $this->responseFactory->success($payload);
+    }
+
+    #[OA\Get(
+        path: '/reports/customer-cohorts',
+        summary: 'Когортный анализ клиентов (Retention/LTV)',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'months', in: 'query', required: false, schema: new OA\Schema(type: 'integer', default: 12, minimum: 1, maximum: 36), description: 'Окно в месяцах до текущего включительно'),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', maxLength: 3), description: 'Базовая валюта отчёта (по умолчанию настройка currency.default)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Матрица когорт: строки на пары «когорта × месяц» (месяцы окна + ячейки cohorts). Непересчитанные суммы перечислены в warnings'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function customerCohorts(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'months' => [new Integer(min: 1, max: CustomerAnalyticsServiceInterface::MAX_MONTHS, skipOnEmpty: true)],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        // Пустые query-значения (Postman шлёт `months=`) не должны давать 0.
+        $monthsValue = (string) ($data['months'] ?? '');
+
+        $report = $this->customerAnalytics->cohorts(
+            $monthsValue !== '' ? (int) $monthsValue : CustomerAnalyticsServiceInterface::DEFAULT_MONTHS,
+            $this->baseCurrency($data),
+            LegalEntityScope::effectiveList($request),
+        );
 
         return $this->responseFactory->success($report->toArray());
     }
