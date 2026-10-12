@@ -145,6 +145,8 @@ use App\Module\Import\Application\Service\ImportService;
 use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
 use App\Module\Import\Domain\Service\ImportServiceInterface;
 use App\Module\Import\Domain\Service\ImportStorageInterface;
+use App\Module\Import\Infrastructure\Parser\BankStatementXlsxParser;
+use App\Module\Import\Infrastructure\Parser\ClientBankExchangeParser;
 use App\Module\Import\Infrastructure\Parser\CsvParser;
 use App\Module\Import\Infrastructure\Parser\XlsxParser;
 use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
@@ -438,8 +440,15 @@ return [
 
         return new LocalImportStorage($path === false || trim($path) === '' ? '/data/imports' : $path);
     },
+    // Порядок важен: специализированные форматы (Клиент-Банк, банковская
+    // выписка) проверяются ДО универсальных CSV/XLSX.
     ImportParserRegistry::class => static function (): ImportParserRegistry {
-        return new ImportParserRegistry(new XlsxParser(), new CsvParser());
+        return new ImportParserRegistry(
+            new ClientBankExchangeParser(),
+            new BankStatementXlsxParser(),
+            new XlsxParser(),
+            new CsvParser(),
+        );
     },
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,

@@ -32,6 +32,7 @@
 - [x] Фронтенд: `#/imports` (группа «Аналитика», иконка `ArrowDownFromLine`), `ImportWizardModal` (file → mapping → result), секция/пробы RBAC, e2e `DENIED_PREFIXES.accountant`.
 - [x] Документация: API.md §38 (+TOC+роли), CHANGELOG, README, Postman папка Import (5 запросов, `importSessionId`).
 - Отклонения от черновика: API.md §38 (не §39), NAV_ITEM в «Аналитика» (не «Финансы»), `docs/import.md` не создавался (секции API.md/README достаточно), `Idempotency-Key` только на commit (preview — multipart, хеш тела всегда различается).
+- [x] **Банковские выписки (2026-10-12):** `ClientBankExchangeParser` (1С «Клиент-Банк», CP1251) + `BankStatementXlsxParser` (Statement XLSX) — оба нормализуются в стандартные колонки, `suggestedMapping` работает без правок. DI-порядок: специализированные парсеры до универсальных CSV/XLSX. Тесты: unit +11 (47 в Import), `ImportCest` 24 tests OK (preview/commit на реальных файлах из `files_demo/`, 155 строк). Итог проверок: Unit 370 OK, Psalm/PHPStan чисто, Swagger 191 пути / 0 без responses, фронт typecheck 0 / lint 0 errors / vitest 34 OK.
 
 ---
 

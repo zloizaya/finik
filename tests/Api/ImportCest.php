@@ -28,6 +28,8 @@ use Codeception\Util\HttpCode;
 use function bin2hex;
 use function dirname;
 use function exec;
+use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function is_dir;
 use function mb_convert_encoding;
@@ -60,6 +62,16 @@ final class ImportCest
 
     /** Маппинг колонок фикстуры (те же индексы, что в SUGGESTED_MAPPING). */
     private const FIXTURE_MAPPING = [
+        'date' => 0,
+        'type' => 1,
+        'amount' => 2,
+        'counterpartyName' => 3,
+        'counterpartyInn' => 4,
+        'description' => 5,
+    ];
+
+    /** Автоподхват нормализованных колонок банковских выписок (Клиент-Банк / Statement XLSX). */
+    private const BANK_MAPPING = [
         'date' => 0,
         'type' => 1,
         'amount' => 2,
@@ -136,6 +148,71 @@ final class ImportCest
                 'columns' => ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН', 'Описание'],
             ],
         ]);
+    }
+
+    public function previewParsesClientBankExchangeFile(ApiTester $I): void
+    {
+        $path = dirname(__DIR__, 2) . '/files_demo/kl_to_1c.txt';
+
+        if (!file_exists($path)) {
+            codecept_debug('files_demo/kl_to_1c.txt not found — skipping.');
+            return;
+        }
+
+        $this->upload($I, (string) file_get_contents($path), 'kl_to_1c.txt');
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'columns' => ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа'],
+                'rowCount' => 155,
+                'detectedEncoding' => 'Windows-1251',
+                'suggestedMapping' => self::BANK_MAPPING,
+            ],
+        ]);
+    }
+
+    public function previewParsesBankStatementXlsxFile(ApiTester $I): void
+    {
+        $path = dirname(__DIR__, 2) . '/files_demo/Statement 40702810570010391067 01.01.2026-12.10.2026.xlsx';
+
+        if (!file_exists($path)) {
+            codecept_debug('files_demo/Statement …xlsx not found — skipping.');
+            return;
+        }
+
+        $this->upload($I, (string) file_get_contents($path), 'statement.xlsx');
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'columns' => ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа'],
+                'rowCount' => 155,
+                'suggestedMapping' => self::BANK_MAPPING,
+            ],
+        ]);
+    }
+
+    public function commitClientBankExchangeCreatesTransactions(ApiTester $I): void
+    {
+        $path = dirname(__DIR__, 2) . '/files_demo/kl_to_1c.txt';
+
+        if (!file_exists($path)) {
+            codecept_debug('files_demo/kl_to_1c.txt not found — skipping.');
+            return;
+        }
+
+        $walletId = $this->createWallet($I);
+        $this->upload($I, (string) file_get_contents($path), 'kl_to_1c.txt');
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $sessionId = (int) $I->grabDataFromResponseByJsonPath('$.data.sessionId')[0];
+
+        $this->commit($I, $sessionId, $walletId, self::BANK_MAPPING);
+
+        // Все 155 операций файла импортированы без ошибок.
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 155, 'skipped' => 0],
+        ]);
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 1]);
+        $I->seeResponseContainsJson(['data' => ['total' => 155]]);
     }
 
     public function previewWithoutFileReturnsUnprocessable(ApiTester $I): void

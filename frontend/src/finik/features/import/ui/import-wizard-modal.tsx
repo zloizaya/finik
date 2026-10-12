@@ -71,7 +71,8 @@ interface ImportWizardModalProps {
 }
 
 /**
- * Мастер импорта операций из CSV/XLSX.
+ * Мастер импорта операций из CSV/XLSX и банковских выписок
+ * (1С «Клиент-Банк» .txt, Statement .xlsx).
  *
  * Три шага: загрузка файла → предпросмотр с маппингом колонок → итог импорта.
  * Маппинг предзаполняется эвристикой бэкенда (`suggestedMapping`), обязательные
@@ -150,7 +151,7 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
 
   async function handleUpload() {
     if (!file) {
-      notifyError('Выберите файл', 'Поддерживаются CSV и XLSX до 10 МБ.');
+      notifyError('Выберите файл', 'Поддерживаются CSV, XLSX и банковские выписки до 10 МБ.');
       return;
     }
     try {
@@ -238,8 +239,10 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
         {step === 'file' ? (
           <div className={styles.step}>
             <p className={styles.hint}>
-              Загрузите CSV (разделитель «;» или «,», кодировки UTF-8/Windows-1251) или XLSX.
-              На следующем шаге вы сопоставите колонки файла с полями операций.
+              Загрузите CSV (разделитель «;» или «,», кодировки UTF-8/Windows-1251), XLSX
+              или выписку банка (1С «Клиент-Банк» .txt, Statement .xlsx) — колонки
+              подхватятся автоматически. На следующем шаге вы сопоставите колонки файла
+              с полями операций.
             </p>
             <input
               type="file"

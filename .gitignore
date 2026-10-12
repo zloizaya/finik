@@ -35,5 +35,6 @@ frontend/worklog.md
 TZ.md
 AUDIT.md
 REPORT.MD
+Modulbank.md
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

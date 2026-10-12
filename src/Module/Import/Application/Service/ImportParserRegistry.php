@@ -32,8 +32,9 @@ use function str_starts_with;
  * Реестр парсеров файлов импорта.
  *
  * Variadic-конструктор не автовайнится контейнером — привязка собирается
- * вручную в `config/common/di/modules.php` (порядок не важен: `supports()`
- * парсеров взаимоисключающие — zip идёт в XlsxParser, остальное в CsvParser).
+ * вручную в `config/common/di/modules.php`. **Порядок важен**: специализированные
+ * форматы (Клиент-Банк, банковская выписка) проверяются до универсальных
+ * CSV/XLSX, иначе CsvParser (поддерживает любой текст) их перехватит.
  */
 final readonly class ImportParserRegistry
 {
@@ -61,7 +62,7 @@ final readonly class ImportParserRegistry
         }
 
         throw ImportUnsupportedFileException::forReason(
-            'Unsupported file type: expected CSV or XLSX workbook.',
+            'Unsupported file type: expected CSV, XLSX workbook, 1C ClientBankExchange or bank statement.',
         );
     }
 
