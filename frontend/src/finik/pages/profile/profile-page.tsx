@@ -28,6 +28,7 @@ import { applyServerErrors } from '../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { useMeQuery, useUpdateProfileMutation } from '../../features/auth/api/auth-api';
+import { BotLinkCard } from '../../features/bot/ui/bot-link-card';
 import styles from './profile-page.module.css';
 
 const PROFILE_SCHEMA = z.object({
@@ -189,6 +190,7 @@ export function ProfilePage() {
         subtitle="Ваши персональные данные: фамилия, имя, отчество, email и номер телефона"
       />
       {content}
+      {meQuery.data ? <BotLinkCard roles={meQuery.data.roles} /> : null}
     </div>
   );
 }

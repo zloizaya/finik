@@ -87,9 +87,86 @@ final class AssistantIntentParserTest extends Unit
         self::assertSame('софт', $intent->subject);
     }
 
-    public function testSpendWithoutCategoryIsNotRecognized(): void
+    public function testSpendWithoutCategoryIsRecognized(): void
     {
-        self::assertNull($this->parser->parse('сколько потратили за январь'));
+        // Раньше отвечал «Не понял вопрос» — категория теперь опциональна.
+        $intent = $this->parser->parse('сколько потратили за январь');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame('spend_by_category', $intent->name);
+        self::assertNull($intent->subject);
+        self::assertSame('01', $intent->from->format('d'));
+        self::assertSame('31', $intent->to->format('d'));
+        self::assertSame('01-31', $intent->to->format('m-d'));
+    }
+
+    public function testSpendThisMonthQuickChip(): void
+    {
+        // Подсказка на дашборде: «Сколько потратили в этом месяце?».
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $intent = $this->parser->parse('Сколько потратили в этом месяце?');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame('spend_by_category', $intent->name);
+        self::assertNull($intent->subject);
+        self::assertSame($today->format('Y-m-01'), $intent->from->format('Y-m-d'));
+        self::assertSame($today->format('Y-m-d'), $intent->to->format('Y-m-d'));
+    }
+
+    public function testSpendLastMonth(): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $intent = $this->parser->parse('сколько потратили в прошлом месяце');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame('spend_by_category', $intent->name);
+        self::assertNull($intent->subject);
+        self::assertSame($today->modify('first day of last month')->format('Y-m-d'), $intent->from->format('Y-m-d'));
+        self::assertSame($today->modify('last day of last month')->format('Y-m-d'), $intent->to->format('Y-m-d'));
+    }
+
+    public function testSpendSinceStartOfYear(): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $intent = $this->parser->parse('сколько потратили с начала года');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame($today->format('Y') . '-01-01', $intent->from->format('Y-m-d'));
+        self::assertSame($today->format('Y-m-d'), $intent->to->format('Y-m-d'));
+    }
+
+    public function testSpendThisYear(): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $intent = $this->parser->parse('расходы в этом году');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame('spend_by_category', $intent->name);
+        self::assertNull($intent->subject);
+        self::assertSame($today->format('Y') . '-01-01', $intent->from->format('Y-m-d'));
+        self::assertSame($today->format('Y-m-d'), $intent->to->format('Y-m-d'));
+    }
+
+    public function testSpendLastYear(): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $year = (int) $today->format('Y') - 1;
+        $intent = $this->parser->parse('сколько потратили в прошлом году');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame($year . '-01-01', $intent->from->format('Y-m-d'));
+        self::assertSame($year . '-12-31', $intent->to->format('Y-m-d'));
+    }
+
+    public function testSpendThisWeek(): void
+    {
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $intent = $this->parser->parse('на этой неделе потратили на аренду');
+
+        self::assertInstanceOf(ParsedIntent::class, $intent);
+        self::assertSame($today->modify('-7 days')->format('Y-m-d'), $intent->from->format('Y-m-d'));
+        self::assertSame($today->format('Y-m-d'), $intent->to->format('Y-m-d'));
+        self::assertSame('аренду', $intent->subject);
     }
 
     public function testReceivablesQuestions(): void

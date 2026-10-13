@@ -191,6 +191,9 @@ export const qk = {
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
 
+  botSettings: ['bot-settings'] as const,
+  botLinks: ['bot-links'] as const,
+
   documentTemplatesAll: ['document-templates'] as const,
   documentTemplates: (params: Record<string, unknown>) => ['document-templates', params] as const,
   documentTemplate: (id: number) => ['document-template', id] as const,

@@ -36,6 +36,18 @@ final class Auth extends Module
     /** @var string|null */
     private ?string $token = null;
 
+    /**
+     * Очистить cookie-jar браузера.
+     *
+     * Логин ставит httpOnly-cookie (REPORT #19), а Guzzle-джар хранит её между
+     * запросами внутри теста: без очистки `deleteHeader('Authorization')` не
+     * деаутентифицирует — запрос проходит по cookie. Нужна тестам на 401.
+     */
+    public function clearCookies(): void
+    {
+        $this->getModule('PhpBrowser')->client->getCookieJar()->clear();
+    }
+
     public function _before(TestInterface $test): void
     {
         $rest = $this->getModule('REST');

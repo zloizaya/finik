@@ -29,9 +29,19 @@ import { NextRequest, NextResponse } from "next/server";
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
 
+  // `'unsafe-eval'` нужен только в dev: React в development-режиме вызывает
+  // eval() для отладочных фич (восстановление call stack) и без него пишет
+  // в консоль «eval() is not supported in this environment». В production
+  // React eval() не использует (проверено: 0 вхождений в .next/static/chunks),
+  // поэтому прод-CSP остаётся строгим.
+  const scriptSrc =
+    process.env.NODE_ENV === "production"
+      ? `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`
+      : `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'unsafe-eval'`;
+
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+    scriptSrc,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data:",

@@ -195,6 +195,22 @@ use App\Module\Attachment\Infrastructure\Storage\LocalStorage;
 use App\Module\Bank\Application\Service\BankConnectionService;
 use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
 use App\Module\Bank\Application\Service\BankCredentialService;
+use App\Shared\Security\SecretBox;
+use App\Module\Bot\Application\Service\BotOperationExecutor;
+use App\Module\Bot\Application\Service\BotProviderRegistry;
+use App\Module\Bot\Application\Service\BotService;
+use App\Module\Bot\Application\Service\BotSettingsService;
+use App\Module\Bot\Domain\Repository\BotLinkCodeRepositoryInterface;
+use App\Module\Bot\Domain\Repository\BotProcessedUpdateRepositoryInterface;
+use App\Module\Bot\Domain\Repository\BotUserLinkRepositoryInterface;
+use App\Module\Bot\Domain\Service\BotOperationExecutorInterface;
+use App\Module\Bot\Domain\Service\BotServiceInterface;
+use App\Module\Bot\Domain\Service\BotSettingsServiceInterface;
+use App\Module\Bot\Infrastructure\Provider\MaxBotProvider;
+use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
+use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
+use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
+use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -486,6 +502,20 @@ return [
         );
     },
     ClientInterface::class => CurlHttpClient::class,
+    // Мастер-ключ шифрования секретов: APP_MASTER_KEY (общий) с fallback на
+    // исторический BANK_CREDENTIALS_MASTER_KEY — старые установки продолжают
+    // работать без перенастройки.
+    SecretBox::class => static function (): SecretBox {
+        $masterKey = getenv('APP_MASTER_KEY');
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = '';
+        }
+
+        return new SecretBox($masterKey !== '' ? (string) $masterKey : null);
+    },
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
@@ -496,6 +526,23 @@ return [
         // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
         // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
+    },
+    // Модуль Bot: репозитории привязок, настройки и транспорт мессенджеров.
+    // SecretBox — общий мастер-ключ шифрования секретов (APP_MASTER_KEY с
+    // fallback на исторический BANK_CREDENTIALS_MASTER_KEY).
+    BotUserLinkRepositoryInterface::class => CycleBotUserLinkRepository::class,
+    BotLinkCodeRepositoryInterface::class => CycleBotLinkCodeRepository::class,
+    BotProcessedUpdateRepositoryInterface::class => CycleBotProcessedUpdateRepository::class,
+    BotSettingsServiceInterface::class => BotSettingsService::class,
+    BotOperationExecutorInterface::class => BotOperationExecutor::class,
+    BotServiceInterface::class => BotService::class,
+    BotProviderRegistry::class => static function (ContainerInterface $container): BotProviderRegistry {
+        /** @var \App\Module\Bot\Infrastructure\Provider\TelegramBotProvider $telegram */
+        $telegram = $container->get(TelegramBotProvider::class);
+        /** @var \App\Module\Bot\Infrastructure\Provider\MaxBotProvider $max */
+        $max = $container->get(MaxBotProvider::class);
+
+        return new BotProviderRegistry($telegram, $max);
     },
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
         $providers = [];

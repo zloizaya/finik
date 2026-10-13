@@ -206,6 +206,12 @@
 			"key": "importSessionId",
 			"value": "",
 			"type": "string"
+		},
+		{
+			"key": "botWebhookSecret",
+			"value": "finik-telegram-secret",
+			"type": "string",
+			"description": "Секрет webhook'а бота: `php yii bot:webhook:secret telegram` (генерируется командой bot:webhook:setup). Значение по умолчанию — тестовый секрет из TEST_ENV Makefile."
 		}
 	],
 	"item": [
@@ -12072,6 +12078,346 @@
 							]
 						},
 						"description": "Нераспознанный вопрос → 422 со списком интентов в error_message: spend_by_category, receivables, forecast, top_counterparties, anomalies, balances."
+					}
+				}
+			]
+		},
+		{
+			"name": "Bots",
+			"description": "Боты для Telegram и MAX (Этап P6): ввод операций из мессенджера. Порядок: настройте бота (токен → PATCH settings), зарегистрируйте webhook (`php yii bot:webhook:setup telegram`) и подставьте секрет в переменную `botWebhookSecret`; затем выдайте код привязки и отправьте его боту командой `/link <код>` в самом мессенджере. Затем webhook-запросы создают операции. Подробности — docs/bots.md, API.md §41.",
+			"item": [
+				{
+					"name": "Get settings — состояние провайдеров",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/settings",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"settings"
+							]
+						},
+						"description": "Список провайдеров (enabled/tokenConfigured/webhookConfigured/linkInstructions) и глобальные настройки (defaultWalletId, defaultDirection, allowedChatIds). Секреты в ответ не отдаются — только признаки наличия. Доступ: только admin."
+					}
+				},
+				{
+					"name": "Update settings — включить Telegram и задать токен",
+					"request": {
+						"method": "PATCH",
+						"header": [],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/settings",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"settings"
+							]
+						},
+						"description": "Передаются только изменяемые поля. Токен шифруется и в ответе не показывается (появится tokenConfigured=true). `allowedChatIds: []` снимает ограничение по чатам; `botToken: \"\"` удаляет токен. Несуществующий defaultWalletId → 422.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"provider\": \"telegram\",\n  \"enabled\": 1,\n  \"botToken\": \"123456789:AAPostmanDemoToken\",\n  \"defaultWalletId\": null,\n  \"defaultDirection\": \"expense\",\n  \"allowedChatIds\": []\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Webhook — расход из Telegram",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "noauth"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/webhook/telegram/{{botWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"webhook",
+								"telegram",
+								"{{botWebhookSecret}}"
+							]
+						},
+						"description": "Публичный endpoint: вместо Bearer — секрет в URL (и/или заголовок X-Telegram-Bot-Api-Secret-Token). Всегда 200 (кроме 401 неверный секрет / 404 неизвестный провайдер): мессенджер ретраит вызов, пока не получит быстрый 200. Поле `ok=true` — сообщение обработано (в т.ч. штатные отказы с подсказкой в `reply`), `ok=false` — ошибка конфигурации. Повтор того же update_id отвечает «Повторное обновление проигнорировано.» и НЕ создаёт дубликат транзакции. Требуется привязанный аккаунт (`/link <код>`) и включённый бот.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"update_id\": 900001,\n  \"message\": {\n    \"message_id\": 1,\n    \"chat\": {\n      \"id\": 1\n    },\n    \"from\": {\n      \"id\": \"tg-employee-1\"\n    },\n    \"text\": \"-5000 такси до офиса\"\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Webhook — повтор того же update_id (идемпотентность)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "noauth"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/webhook/telegram/{{botWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"webhook",
+								"telegram",
+								"{{botWebhookSecret}}"
+							]
+						},
+						"description": "Тот же update_id, что и в предыдущем запросе: должен вернуться `reply: \"Повторное обновление проигнорировано.\"`, а транзакция не создаться повторно. Проверяет таблицу bot_processed_updates (уникальный индекс (provider, update_id)). Очистка журнала — `php yii bot:updates:purge`.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"update_id\": 900001,\n  \"message\": {\n    \"message_id\": 1,\n    \"chat\": {\n      \"id\": 1\n    },\n    \"from\": {\n      \"id\": \"tg-employee-1\"\n    },\n    \"text\": \"-5000 такси до офиса\"\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Webhook — поступление из MAX",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "noauth"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/webhook/max/{{botWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"webhook",
+								"max",
+								"{{botWebhookSecret}}"
+							]
+						},
+						"description": "Тот же контракт, что и у Telegram, но формат тела MAX: event_id/type/payload. Мессенджер подписывает запрос заголовком X-Max-Bot-Secret. Знак `+` задаёт поступление (income); без знака направление берётся из defaultDirection.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"event_id\": \"evt-postman-1\",\n  \"type\": \"message.created\",\n  \"payload\": {\n    \"message\": {\n      \"chat\": {\n        \"id\": 1\n      },\n      \"sender\": {\n        \"user_id\": \"max-employee-1\"\n      },\n      \"text\": \"+30000 оплата за услуги\"\n    }\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Webhook — неверный секрет → 401",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "noauth"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/webhook/telegram/wrong-secret",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"webhook",
+								"telegram",
+								"wrong-secret"
+							]
+						},
+						"description": "Неверный сегмент {secret} в URL → 401 и `ok=false`. Единственный случай, когда webhook отвечает не 200 (плюс 404 для неизвестного провайдера).",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"update_id\": 900001,\n  \"message\": {\n    \"message_id\": 1,\n    \"chat\": {\n      \"id\": 1\n    },\n    \"from\": {\n      \"id\": \"tg-employee-1\"\n    },\n    \"text\": \"-5000 такси до офиса\"\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Webhook — неизвестный провайдер → 404",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "noauth"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/webhook/foobar/{{botWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"webhook",
+								"foobar",
+								"{{botWebhookSecret}}"
+							]
+						},
+						"description": "`/bot/webhook/foobar/{secret}` отвечает 404: провайдер вне [telegram, max]. Секрет в URL при этом корректный — 404 важнее 401.",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"update_id\": 900001,\n  \"message\": {\n    \"message_id\": 1,\n    \"chat\": {\n      \"id\": 1\n    },\n    \"from\": {\n      \"id\": \"tg-employee-1\"\n    },\n    \"text\": \"-5000 такси до офиса\"\n  }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						}
+					}
+				},
+				{
+					"name": "Create link code — код привязки",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/link-code",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"link-code"
+							]
+						},
+						"description": "Одноразовый код из 6 цифр (100000–999999), действует 10 минут; заменяет прежний код пользователя. Ответ 201: {code, expiresAt, expiresInSeconds, expiresInMinutes}. Доступен любому аутентифицированному пользователю (грант RBAC не проверяется). Сотрудник отправляет боту `/link <код>`; после этого операции принимаются."
+					}
+				},
+				{
+					"name": "Get links — привязанные аккаунты",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/links",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"links"
+							]
+						},
+						"description": "Список привязок {items, total} с пользователями Finik (userId — строка). Доступ: только admin. Используйте, чтобы проверить, кто может вводить операции."
+					}
+				},
+				{
+					"name": "Delete link — отвязать аккаунты",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/bot/link",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bot",
+								"link"
+							]
+						},
+						"description": "Удаляет привязки ТЕКУЩЕГО пользователя во всех мессенджерах. Ответ {removed: <int>} (0 — не был привязан). Альтернатива — команда `/unlink` в чате с ботом."
 					}
 				}
 			]

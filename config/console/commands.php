@@ -26,6 +26,10 @@ use App\Module\Bank\Console\BankConnectionsListCommand;
 use App\Module\Bank\Console\BankCorrespondentSyncCommand;
 use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
 use App\Module\Bank\Console\BankStatementSyncCommand;
+use App\Module\Bot\Console\BotUpdatesPurgeCommand;
+use App\Module\Bot\Console\BotWebhookDeleteCommand;
+use App\Module\Bot\Console\BotWebhookSecretCommand;
+use App\Module\Bot\Console\BotWebhookSetupCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencySeedCommand;
@@ -79,4 +83,8 @@ return [
     'idempotency:purge' => IdempotencyPurgeCommand::class,
     'import:purge' => ImportPurgeCommand::class,
     'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
+    'bot:webhook:setup' => BotWebhookSetupCommand::class,
+    'bot:updates:purge' => BotUpdatesPurgeCommand::class,
+    'bot:webhook:delete' => BotWebhookDeleteCommand::class,
+    'bot:webhook:secret' => BotWebhookSecretCommand::class,
 ];

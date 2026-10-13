@@ -89,27 +89,35 @@
 
 ---
 
-## ЭТАП P6. Боты для Telegram и MAX (ввод операций)
+## ЭТАП P6. Боты для Telegram и MAX (ввод операций) — ВЫПОЛНЕН
 
-- [ ] Прочитать AGENTS.md (этап 27: BankProviderRegistry; J1: CategorizationService; security: webhook-секреты, rate limit).
-- [ ] Модуль `src/Module/Bot/` по структуре из TZ (Enum BotProvider, VO IncomingMessage/BotReply/BotUserLink, BotProviderInterface, BotServiceInterface, ...).
-- [ ] Таблицы `bot_user_links` (unique `(provider, external_user_id)`) и `bot_link_codes` (код, TTL 10 мин); миграция.
-- [ ] Реализация общего `CommandParser` (знак −/+/по умолчанию; суммы «5000», «5 000,50», «5к», «5к500»; параметры `/категория`, `/кошелёк`, `/проект`, `/дата`; автокатегоризация через `CategorizationServiceInterface`).
-- [ ] Провайдеры: `TelegramBotProvider` + `TelegramApiClient` (PSR-18), `MaxBotProvider` + `MaxApiClient`; `BotProviderRegistry`.
-- [ ] Settings: `bot.provider.enabled.{telegram|max}`, `bot.webhook_secret.{provider}` (генерация в setup), `bot.bot_token.{provider}` (шифрование как bank credentials), `bot.default_wallet_id`, `bot.default_direction`, `bot.allowed_chat_ids`.
-- [ ] API:
-  - [ ] `POST /bot/webhook/{provider}/{secret}` — публичный bypass в `AccessControlMiddleware` по префиксу `bot/webhook/`, всегда 200.
-  - [ ] `POST /bot/link-code` (аутентифицированный), `DELETE /bot/link`, `GET /bot/links` (admin).
-  - [ ] Маршруты `bot/webhook|link-code|link-delete|link-list`; RBAC + `admin:sync`.
-- [ ] Консоль: `bot:webhook:setup {provider}` (setWebhook + секрет), `bot:webhook:delete {provider}`.
-- [ ] Тесты:
-  - [ ] Unit: `CommandParserTest` (15 кейсов), `TelegramUpdateParserTest`, `MaxUpdateParserTest`.
-  - [ ] Api: `BotCest` — 12 тестов (telegram/max создают транзакцию; неверный secret → 401; непривязанный пользователь → подсказка; `/link`, `/balance`; автокатегоризация; `/unlink`; повтор `update_id` → без дубля; RBAC; неподдерживаемый provider → ошибка).
-- [ ] Фронтенд:
-  - [ ] Вкладка «Мессенджеры» в `#/settings`: карточки Telegram/MAX (bot_token, «Подключить», привязанные пользователи, генерация кода привязки с модалкой).
-  - [ ] В `#/profile` — блок «Мессенджеры» (статус + «Отвязать»).
-  - [ ] typecheck/lint/build.
-- [ ] Документация: `docs/bots.md` (BotFather, MAX бизнес-кабинет, setup, команды для сотрудников), API.md (+TOC+роли), CHANGELOG, Postman.
+- [x] Прочитать AGENTS.md (этап 27: BankProviderRegistry; J1: CategorizationService; security: webhook-секреты, rate limit).
+- [x] Модуль `src/Module/Bot/` по структуре из TZ (Enum BotProvider, VO IncomingMessage/BotReply/BotUserLink, BotProviderInterface, BotServiceInterface, ...).
+- [x] Таблицы `bot_user_links` (unique `(provider, external_user_id)`) и `bot_link_codes` (код, TTL 10 мин); миграция.
+- [x] Реализация общего `CommandParser` (знак −/+/по умолчанию; суммы «5000», «5 000,50», «5к», «5к500»; параметры `/категория`, `/кошелёк`, `/проект`, `/дата`; автокатегоризация через `CategorizationServiceInterface`).
+- [x] Провайдеры: `TelegramBotProvider` + `TelegramApiClient` (PSR-18), `MaxBotProvider` + `MaxApiClient`; `BotProviderRegistry`.
+- [x] Settings: `bot.provider.enabled.{telegram|max}`, `bot.webhook_secret.{provider}` (генерация в setup), `bot.bot_token.{provider}` (шифрование как bank credentials), `bot.default_wallet_id`, `bot.default_direction`, `bot.allowed_chat_ids`.
+- [x] API:
+  - [x] `POST /bot/webhook/{provider}/{secret}` — публичный bypass в `AccessControlMiddleware` по префиксу `bot/webhook/`, всегда 200.
+  - [x] `POST /bot/link-code` (аутентифицированный), `DELETE /bot/link`, `GET /bot/links` (admin).
+  - [x] Маршруты `bot/webhook|link-code|link-delete|link-list`; RBAC + `admin:sync`.
+- [x] Консоль: `bot:webhook:setup {provider}` (setWebhook + секрет), `bot:webhook:delete {provider}`.
+- [x] Тесты:
+  - [x] Unit: `CommandParserTest` (29 кейсов), `TelegramUpdateParserTest` (8), `MaxUpdateParserTest` (7).
+  - [x] Api: `BotCest` — 31 тест (telegram/max создают транзакцию; неверный secret → 401; непривязанный пользователь → подсказка; `/link`, `/balance`, `/unlink`; автокатегоризация; повтор `update_id` → без дубля; RBAC; неподдерживаемый provider → 404; настройки).
+- [x] Фронтенд:
+  - [x] Вкладка «Мессенджеры» в `#/settings`: таблица провайдеров (вкл/выкл, токен, webhook, дефолтный кошелёк/направление, разрешённые чаты).
+  - [x] В `#/profile` — блок «Мессенджеры»: генерация кода привязки, отвязка, admin-список привязок.
+  - [x] typecheck/lint/build.
+- [x] Документация: `docs/bots.md` (BotFather, MAX бизнес-кабинет, setup, команды для сотрудников), API.md §41 (+TOC+роли), CHANGELOG, Postman.
+
+> **Дополнительно сверх ТЗ:** идемпотентность webhook'а — повтор того же
+> `update_id`/`event_id` (мессенджер ретраит вызов, пока не получил быстрый 200)
+> не создаёт дубликат транзакции: таблица `bot_processed_updates` с уникальным
+> индексом `(provider, update_id)`, захват записи до обработки, очистка —
+> `bot:updates:purge [--days=30]`. Семантика поля `ok`: `true` — сообщение
+> обработано ботом (в т.ч. штатные отказы с подсказкой), `false` — ошибка
+> конфигурации/разбора; вебхук отвечает 200 всегда, кроме 401/404.
 
 ---
 

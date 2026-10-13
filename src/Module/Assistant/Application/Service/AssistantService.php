@@ -90,9 +90,39 @@ final readonly class AssistantService implements AssistantServiceInterface
         $pl = $this->reportService->incomeStatement($intent->from, $intent->to, null, null, $legalEntityFilter);
         $entries = $pl['expenseByCategory'];
         $total = $pl['expense'];
-        $subject = (string) $intent->subject;
+        $subject = $intent->subject;
         $period = $intent->period();
-        $periodText = $period['from'] . '..' . $period['to'];
+        $periodText = $this->formatPeriod($intent);
+        $top = $this->topCategories($entries);
+        $names = $this->formatCategories($top, $base);
+
+        // Вопрос без категории («сколько потратили в этом месяце?») — общий итог
+        // плюс крупнейшие статьи. Парсер предмет в этом случае не спрашивает.
+        if ($subject === null) {
+            if ($top === []) {
+                $answer = sprintf('За %s расходов нет.', $periodText);
+            } else {
+                $answer = sprintf(
+                    'За %s расходы — %s. Крупнейшие статьи: %s.',
+                    $periodText,
+                    MoneyFormatter::format($total, $base),
+                    $names,
+                );
+            }
+
+            return new AssistantAnswer(
+                'spend_by_category',
+                $answer,
+                [
+                    'period' => $period,
+                    'subject' => null,
+                    'byCategory' => $top,
+                    'totalExpense' => $total,
+                    'baseCurrency' => $base,
+                ],
+                '/reports/income-statement',
+            );
+        }
 
         $matched = null;
         foreach ($entries as $entry) {
@@ -103,26 +133,14 @@ final readonly class AssistantService implements AssistantServiceInterface
         }
 
         if ($matched === null) {
-            $top = [];
-            foreach (array_slice($entries, 0, 5) as $entry) {
-                $top[] = [
-                    'categoryName' => $entry['categoryName'],
-                    'amount' => $entry['amount'],
-                ];
-            }
-
             if ($top === []) {
                 $answer = sprintf('За %s расходов нет.', $periodText);
             } else {
-                $names = [];
-                foreach ($top as $entry) {
-                    $names[] = $entry['categoryName'] . ' — ' . MoneyFormatter::format($entry['amount'], $base);
-                }
                 $answer = sprintf(
                     'За %s не нашёл категорию, похожую на «%s». Крупнейшие расходы: %s.',
                     $periodText,
                     $subject,
-                    implode('; ', $names),
+                    $names,
                 );
             }
 
@@ -132,7 +150,7 @@ final readonly class AssistantService implements AssistantServiceInterface
                 [
                     'period' => $period,
                     'subject' => $subject,
-                    'topCategories' => $top,
+                    'topCategories' => $this->presentCategories($top),
                     'totalExpense' => $total,
                     'baseCurrency' => $base,
                 ],
@@ -163,6 +181,54 @@ final readonly class AssistantService implements AssistantServiceInterface
             ],
             '/reports/income-statement',
         );
+    }
+
+    /**
+     * Крупнейшие статьи расходов по убыванию суммы (не больше пяти).
+     *
+     * @param list<array{categoryId: int|null, categoryName: string, amount: int}> $entries
+     * @return list<array{categoryId: int|null, categoryName: string, amount: int}>
+     */
+    private function topCategories(array $entries): array
+    {
+        usort($entries, static fn (array $a, array $b): int => $b['amount'] <=> $a['amount']);
+
+        return array_slice($entries, 0, 5);
+    }
+
+    /**
+     * @param list<array{categoryId: int|null, categoryName: string, amount: int}> $entries
+     * @return list<array{categoryName: string, amount: int}>
+     */
+    private function presentCategories(array $entries): array
+    {
+        $presented = [];
+        foreach ($entries as $entry) {
+            $presented[] = [
+                'categoryName' => $entry['categoryName'],
+                'amount' => $entry['amount'],
+            ];
+        }
+
+        return $presented;
+    }
+
+    /**
+     * @param list<array{categoryId: int|null, categoryName: string, amount: int}> $entries
+     */
+    private function formatCategories(array $entries, string $base): string
+    {
+        $names = [];
+        foreach ($entries as $entry) {
+            $names[] = $entry['categoryName'] . ' — ' . MoneyFormatter::format($entry['amount'], $base);
+        }
+
+        return implode('; ', $names);
+    }
+
+    private function formatPeriod(ParsedIntent $intent): string
+    {
+        return sprintf('период с %s по %s', $intent->from->format('Y-m-d'), $intent->to->format('Y-m-d'));
     }
 
     /**

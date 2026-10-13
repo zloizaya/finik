@@ -27,6 +27,9 @@ use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
+use App\Module\Bot\Api\Controller\BotLinkController;
+use App\Module\Bot\Api\Controller\BotSettingsController;
+use App\Module\Bot\Api\Controller\BotWebhookController;
 use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
@@ -1013,6 +1016,29 @@ return [
     Route::delete('/approval-routes/{id}')
         ->action([ApprovalRouteController::class, 'delete'])
         ->name('approval-route/delete'),
+
+    // --- Модуль Bot: боты мессенджеров для ввода операций (этап P6) ---
+    // Webhook публичный: доступ определяется секретом (URL + заголовок мессенджера).
+    Route::post('/bot/webhook/{provider}/{secret}')
+        ->action([BotWebhookController::class, 'webhook'])
+        ->name('bot/webhook'),
+    // Привязка аккаунта: любой аутентифицированный сотрудник.
+    Route::post('/bot/link-code')
+        ->action([BotLinkController::class, 'createCode'])
+        ->name('bot/link-code'),
+    Route::delete('/bot/link')
+        ->action([BotLinkController::class, 'deleteLinks'])
+        ->name('bot/link-delete'),
+    Route::get('/bot/links')
+        ->action([BotLinkController::class, 'listLinks'])
+        ->name('bot/link-list'),
+    // Настройки ботов — admin.
+    Route::get('/bot/settings')
+        ->action([BotSettingsController::class, 'index'])
+        ->name('bot/settings'),
+    Route::patch('/bot/settings')
+        ->action([BotSettingsController::class, 'update'])
+        ->name('bot/settings/update'),
 
     Group::create(
         '/swagger',
