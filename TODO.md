@@ -72,20 +72,20 @@
 
 ## ЭТАП P4. Дашборд собственника («Сколько я могу вывести»)
 
-- [ ] Прочитать AGENTS.md (отчёты: vat/payroll/payables, scheduled_payments, approvals, warnings).
-- [ ] Домен `src/Module/Report/` (или новый модуль):
-  - [ ] VO/калькулятор `OwnerDashboardCalculator`: чистая прибыль (income-statement); свободный кэш = остаток кошельков − резерв (НДС `payableVat` за квартал; НДФЛ/взносы ФОТ `totalCost` за месяц; ФОТ net невыплаченных; плановые платежи 30 дней; approved `payment_requests`; кредиторка `payables` dueAt ≤ +30 дней); запас прочности = свободный кэш / средний месячный операционный расход за 3 месяца; дивидендный потенциал = min(YTD-прибыль − выплаченные дивиденды, свободный кэш × safeRatio).
-- [ ] Настройка `dividend.safe_ratio` (дефолт 0.5) в `SettingKey`; опционально кошелёк «дивиденды» + категория типа `dividend` в `db:seed`.
-- [ ] API `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` → `{asOf, baseCurrency, cash {total, byWallet[], reserved {...}}, freeCash, profit {...}, dividends {declared, paid, potential, safeRatio}, safetyMonths, warnings[], methodology}`.
-  - [ ] RBAC: только admin + accountant (явная строка маршрута `report/owner-dashboard` у accountant; manager — нет); `admin:sync`.
-- [ ] Тесты:
-  - [ ] Unit: `OwnerDashboardCalculatorTest` (резерв из моков отчётов, safeRatio, пустой период).
-  - [ ] Api: `OwnerDashboardCest` — 6 тестов (базовый расчёт; нет долгов → свободный кэш = cash; approved approvals → резерв растёт; нет курса → warnings; manager 403; accountant 200).
-- [ ] Фронтенд:
-  - [ ] Секция `owner` (`#/owner-dashboard`, видна при `roles.admin || roles.accountant`).
-  - [ ] Карточки: «Свободные деньги», «Чистая прибыль (YTD)», «Можно вывести», «Запас прочности, мес»; stacked bar cash vs reserved; блок «Из чего состоит резерв».
-  - [ ] Кнопка «Сформировать решение о дивидендах» → PDF (добавить вид `dividend-decision` в `document-template`).
-- [ ] Документация: API.md §38 (+TOC+роли), `docs/owner-dashboard.md` (методология), CHANGELOG, Postman.
+- [x] Прочитать AGENTS.md (отчёты: vat/payroll/payables, scheduled_payments, approvals, warnings).
+- [x] Домен `src/Module/Report/` (или новый модуль):
+  - [x] VO/калькулятор `OwnerDashboardCalculator`: чистая прибыль (income-statement); свободный кэш = остаток кошельков − резерв (НДС `payableVat` за квартал; НДФЛ/взносы ФОТ `totalCost` за месяц; ФОТ net невыплаченных; плановые платежи 30 дней; approved `payment_requests`; кредиторка `payables` dueAt ≤ +30 дней); запас прочности = свободный кэш / средний месячный операционный расход за 3 месяца; дивидендный потенциал = min(YTD-прибыль − выплаченные дивиденды, свободный кэш × safeRatio).
+- [x] Настройка `dividend.safe_ratio` (дефолт 0.5) в `SettingKey`; опционально кошелёк «дивиденды» + категория типа `dividend` в `db:seed`.
+- [x] API `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` → `{asOf, baseCurrency, cash {total, byWallet[], reserved {...}}, freeCash, profit {...}, dividends {declared, paid, potential, safeRatio}, safetyMonths, warnings[], methodology}`.
+  - [x] RBAC: только admin + accountant (явная строка маршрута `report/owner-dashboard` у accountant; manager — нет); `admin:sync`.
+- [x] Тесты:
+  - [x] Unit: `OwnerDashboardCalculatorTest` (резерв из моков отчётов, safeRatio, пустой период).
+  - [x] Api: `OwnerDashboardCest` — 6 тестов (базовый расчёт; нет долгов → свободный кэш = cash; approved approvals → резерв растёт; нет курса → warnings; manager 403; accountant 200).
+- [x] Фронтенд:
+  - [x] Секция `owner` (`#/owner-dashboard`, видна при `roles.admin || roles.accountant`).
+  - [x] Карточки: «Свободные деньги», «Чистая прибыль (YTD)», «Можно вывести», «Запас прочности, мес»; stacked bar cash vs reserved; блок «Из чего состоит резерв».
+  - [x] Кнопка «Сформировать решение о дивидендах» → PDF (добавить вид `dividend-decision` в `document-template`).
+- [x] Документация: API.md §40 (+TOC+роли), `docs/owner-dashboard.md` (методология), CHANGELOG, Postman.
 
 ---
 

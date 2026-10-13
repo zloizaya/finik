@@ -60,7 +60,17 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             DocumentType::ACT => $this->invoiceDefinitions(),
             DocumentType::VAT_INVOICE => $this->vatInvoiceDefinitions(),
             DocumentType::CONTRACT => $this->contractDefinitions(),
+            DocumentType::DIVIDEND_DECISION => $this->dividendDecisionDefinitions(),
         };
+
+        if ($documentType === DocumentType::DIVIDEND_DECISION) {
+            // В решении о дивидендах контрагента нет — не обещаем ключ,
+            // который при подстановке остался бы пустым (см. paymentDefinitions).
+            $common = array_values(array_filter(
+                $common,
+                static fn (PlaceholderDefinition $definition): bool => $definition->key !== 'counterparty.name',
+            ));
+        }
 
         return [...$common, ...$byType];
     }
@@ -192,6 +202,33 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             new PlaceholderDefinition('document.currency', 'Валюта', 'Код валюты договора.', 'RUB'),
             new PlaceholderDefinition('amount.total', 'Сумма договора', 'Сумма с разделителями.', '120 000,00 ₽'),
             new PlaceholderDefinition('amount.total_raw', 'Сумма (числом)', 'Сумма числом.', '120 000,00'),
+        ];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function dividendDecisionDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('document.date', 'Дата решения', 'Дата среза дашборда (asOf).', '13.10.2026'),
+            new PlaceholderDefinition('document.base_currency', 'Базовая валюта', 'Код базовой валюты расчёта.', 'RUB'),
+            new PlaceholderDefinition('document.period_start', 'Прибыль с', 'Начало окна P&L (3 месяца).', '13.07.2026'),
+            new PlaceholderDefinition('document.period_end', 'Прибыль по', 'Конец окна P&L.', '13.10.2026'),
+            new PlaceholderDefinition('cash.total', 'Остатки кошельков', 'Суммарный остаток всех кошельков.', '500 000,00 ₽'),
+            new PlaceholderDefinition('cash.free', 'Свободные деньги', 'Остатки минус резервы (freeCash).', '320 000,00 ₽'),
+            new PlaceholderDefinition('reserved.total', 'Резерв (итого)', 'Сумма всех резервов.', '180 000,00 ₽'),
+            new PlaceholderDefinition('reserved.vat', 'Резерв: НДС', 'НДС к уплате за текущий квартал.', '44 000,00 ₽'),
+            new PlaceholderDefinition('reserved.payroll', 'Резерв: НДФЛ/взносы ФОТ', 'НДФЛ и взносы за текущий месяц.', '60 000,00 ₽'),
+            new PlaceholderDefinition('reserved.payroll_payable', 'Резерв: ФОТ к выплате', 'Невыплаченный net ФОТ за месяц.', '90 000,00 ₽'),
+            new PlaceholderDefinition('reserved.scheduled', 'Резерв: плановые платежи', 'Плановые платежи в горизонте 30 дней.', '50 000,00 ₽'),
+            new PlaceholderDefinition('reserved.approvals', 'Резерв: согласованные заявки', 'Одобренные заявки на оплату в горизонте.', '20 000,00 ₽'),
+            new PlaceholderDefinition('reserved.payables', 'Резерв: кредиторка', 'Счета к оплате со сроком ≤ 30 дней.', '30 000,00 ₽'),
+            new PlaceholderDefinition('profit.window', 'Прибыль за окно', 'Чистая прибыль (3 месяца + выплаченные дивиденды).', '150 000,00 ₽'),
+            new PlaceholderDefinition('profit.ytd', 'Прибыль с начала года', 'Чистая прибыль YTD (netProfit YTD).', '600 000,00 ₽'),
+            new PlaceholderDefinition('dividends.potential', 'Можно вывести', 'Рекомендуемая сумма выплаты (potential).', '160 000,00 ₽'),
+            new PlaceholderDefinition('dividends.paid', 'Выплачено', 'Уже выплачено дивидендов с начала года.', '100 000,00 ₽'),
+            new PlaceholderDefinition('dividends.declared', 'Объявлено', 'Выплачено + открытые плановые дивиденды.', '120 000,00 ₽'),
+            new PlaceholderDefinition('dividends.safe_ratio', 'Безопасная доля', 'Доля свободного кэша под выплату (настройка).', '0,50'),
+            new PlaceholderDefinition('safety_months', 'Запас прочности', 'Месяцев жизни при текущем темпе расходов.', '7'),
         ];
     }
 }

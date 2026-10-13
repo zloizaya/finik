@@ -1,0 +1,77 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filterLabel {
+  font-size: 12px;
+  color: var(--g-color-text-secondary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.paddedCard {
+  padding: 16px;
+}
+
+.cardTitle {
+  display: block;
+  margin: 0 0 8px;
+}
+
+.cardCaption {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.statList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 460px;
+}
+
+.tablesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tableCardHeader {
+  padding: 16px 16px 8px;
+}
+
+.chartContainer {
+  margin-top: 16px;
+  height: 220px;
+}
+
+@media (max-width: 767px) {
+  .tablesGrid {
+    grid-template-columns: 1fr;
+  }
+}

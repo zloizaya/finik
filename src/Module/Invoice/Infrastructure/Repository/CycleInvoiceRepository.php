@@ -362,6 +362,69 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         return $result;
     }
 
+    /**
+     * Остаток к оплате по неоплаченным счетам kind со сроком до `$dueUpTo`
+     * включительно, свёрнутый по валюте (резерв кредиторки дашборда
+     * собственника, горизонт 30 дней от даты состояния).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<array{currency: string, total: int, count: int}>
+     */
+    public function aggregateOutstandingDueUpTo(
+        DateTimeImmutable $dueUpTo,
+        string $kind,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT i.currency AS currency,
+                   SUM(i.amount - i.paid_amount)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM invoices i
+            WHERE i.deleted_at IS NULL
+              AND i.kind = :kind
+              AND i.status NOT IN ('draft', 'paid', 'cancelled')
+              AND (i.amount - i.paid_amount) > 0
+              AND i.due_at IS NOT NULL
+              AND i.due_at <= :dueUpTo
+            SQL;
+
+        $params = [
+            'kind' => $kind,
+            'dueUpTo' => $dueUpTo->format('Y-m-d'),
+        ];
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach ($legalEntityFilter as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY i.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = [
+                'currency' => (string) $row['currency'],
+                'total' => (int) $row['total'],
+                'count' => (int) $row['count'],
+            ];
+        }
+
+        return $result;
+    }
+
     public function aggregateIssuedByPeriod(
         DateTimeImmutable $from,
         DateTimeImmutable $to,

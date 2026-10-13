@@ -35,11 +35,19 @@ enum SettingKey: string
     case DefaultCurrency = 'currency.default';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
+    case DividendSafeRatio = 'dividend.safe_ratio';
 
     public const DEFAULT_VAT_RATE = 22;
     public const DEFAULT_CURRENCY = 'RUB';
     public const DEFAULT_EXPORT_FORMAT = 'csv';
     public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
+
+    /**
+     * Безопасная доля выплаты дивидендов от свободного кэша (этап P4):
+     * десятичная доля (0; 1], хранится строкой — в дашборде приводится к
+     * пермиллям целочисленно (0.5 → 500), чтобы не считать деньги во float.
+     */
+    public const DEFAULT_DIVIDEND_SAFE_RATIO = '0.5';
 
     /**
      * Правила ретро-разбора НДС (этап N5.4): приоритет источников правил,
@@ -63,6 +71,7 @@ enum SettingKey: string
             self::DefaultCurrency => 'Валюта по умолчанию',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
+            self::DividendSafeRatio => 'Безопасная доля дивидендов',
         };
     }
 
@@ -71,7 +80,7 @@ enum SettingKey: string
         return match ($this) {
             self::VatRate, self::BudgetWarningThreshold => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::ExportFormat => self::TYPE_STRING,
+            self::DefaultCurrency, self::ExportFormat, self::DividendSafeRatio => self::TYPE_STRING,
         };
     }
 
@@ -91,6 +100,7 @@ enum SettingKey: string
             self::DefaultCurrency => self::DEFAULT_CURRENCY,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
+            self::DividendSafeRatio => self::DEFAULT_DIVIDEND_SAFE_RATIO,
         };
     }
 }

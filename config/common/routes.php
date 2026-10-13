@@ -328,6 +328,12 @@ return [
     Route::get('/reports/customer-cohorts')
         ->action([ReportController::class, 'customerCohorts'])
         ->name('report/customer-cohorts'),
+    Route::get('/reports/owner-dashboard')
+        ->action([ReportController::class, 'ownerDashboard'])
+        ->name('report/owner-dashboard'),
+    Route::get('/reports/dividend-decision/pdf')
+        ->action([ReportController::class, 'dividendDecisionPdf'])
+        ->name('report/dividend-decision-pdf'),
 
     Route::post('/assistant/ask')
         ->action([AssistantController::class, 'ask'])

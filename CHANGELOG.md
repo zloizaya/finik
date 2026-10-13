@@ -16,6 +16,30 @@
   Playwright-пробой (мастер импорта: загрузка CSV → сопоставление колонок).
 
 ### Added
+- **Дашборд собственника «Сколько я могу вывести»** (этап P4):
+  - `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` —
+    свободный кэш (остатки кошельков − резерв: НДС к уплате за квартал,
+    НДФЛ/взносы и невыплаченный net ФОТ за месяц, плановые платежи и
+    одобренные заявки на 30 дней, кредиторка по счетам `payable`), чистая
+    прибыль (3 мес. и YTD, с добавлением обратно выплаченных дивидендов),
+    дивидендный потенциал `min(YTD-прибыль − выплачено, freeCash ×
+    safeRatio)` и запас прочности в месяцах. Методология закреплена полем
+    `methodology` (`free_cash_reserves`) и в `docs/owner-dashboard.md`.
+    Защита от двойного счёта: плановые платежи с `invoiceId` и одобренные
+    заявки с linked payment не попадают в резерв повторно.
+  - Настройка `dividend.safe_ratio` (дефолт 0.5); `db:seed` создаёт
+    категорию типа `dividend` («Дивиденды»); выплата собственнику —
+    expense-операция с этой категорией.
+  - `GET /reports/dividend-decision/pdf` — печатное решение о дивидендах
+    (встроенная форма + поддержка шаблонов вида `dividend-decision`).
+  - Frontend: секция `#/owner-dashboard` (admin/accountant): карточки
+    «Рекомендуемая выплата/Свободные деньги/Остатки/Зарезервировано»,
+    stacked bar cash vs reserved, расшифровка резерва, прибыль и
+    дивиденды, фильтр «На дату», кнопка PDF.
+  - RBAC: `report/owner-dashboard` и `report/dividend-decision-pdf` —
+    admin и accountant (manager — 403); `admin:sync`.
+  - Тесты: unit `OwnerDashboardCalculatorTest`, Api `OwnerDashboardCest`.
+
 - **Провайдер Модульбанк в модуле Bank** (по `Modulbank.md`):
   - `modulbank` в `GET /bank/providers`: поля `token` (секрет) и `sandbox`
     (булево — заголовок `sandbox: on`; JSON-булево в `credentials`

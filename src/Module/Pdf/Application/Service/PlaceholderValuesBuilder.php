@@ -176,6 +176,68 @@ final readonly class PlaceholderValuesBuilder
         ];
     }
 
+    /**
+     * Значения плейсхолдеров решения о дивидендах по дашборду собственника.
+     * Ключи обязаны совпадать с `DocumentPlaceholderCatalog` (DIVIDEND_DECISION).
+     *
+     * @param array<string, mixed> $dashboard результат `OwnerDashboardServiceInterface::dashboard()`
+     *
+     * @return array<string, string>
+     */
+    public function forDividendDecision(array $dashboard): array
+    {
+        $base = (string) ($dashboard['baseCurrency'] ?? 'RUB');
+        /** @var array<string, mixed> $cash */
+        $cash = \is_array($dashboard['cash'] ?? null) ? $dashboard['cash'] : [];
+        /** @var array<string, mixed> $reserved */
+        $reserved = \is_array($cash['reserved'] ?? null) ? $cash['reserved'] : [];
+        /** @var array<string, mixed> $profit */
+        $profit = \is_array($dashboard['profit'] ?? null) ? $dashboard['profit'] : [];
+        /** @var array<string, mixed> $dividends */
+        $dividends = \is_array($dashboard['dividends'] ?? null) ? $dashboard['dividends'] : [];
+        $safetyMonths = $dashboard['safetyMonths'] ?? null;
+        $ratio = $dividends['safeRatio'] ?? null;
+
+        return [
+            'generated_at' => $this->generatedAt(),
+            'document.date' => $this->ruDate((string) ($dashboard['asOf'] ?? '')),
+            'document.base_currency' => $base,
+            'document.period_start' => $this->ruDate((string) ($profit['periodStart'] ?? '')),
+            'document.period_end' => $this->ruDate((string) ($profit['periodEnd'] ?? '')),
+            'cash.total' => MoneyFormatter::format((int) ($cash['total'] ?? 0), $base),
+            'cash.free' => MoneyFormatter::format((int) ($dashboard['freeCash'] ?? 0), $base),
+            'reserved.total' => MoneyFormatter::format((int) ($reserved['totalReserved'] ?? 0), $base),
+            'reserved.vat' => MoneyFormatter::format((int) ($reserved['vat'] ?? 0), $base),
+            'reserved.payroll' => MoneyFormatter::format((int) ($reserved['payroll'] ?? 0), $base),
+            'reserved.payroll_payable' => MoneyFormatter::format((int) ($reserved['payrollPayable'] ?? 0), $base),
+            'reserved.scheduled' => MoneyFormatter::format((int) ($reserved['scheduled'] ?? 0), $base),
+            'reserved.approvals' => MoneyFormatter::format((int) ($reserved['approvals'] ?? 0), $base),
+            'reserved.payables' => MoneyFormatter::format((int) ($reserved['payables'] ?? 0), $base),
+            'profit.window' => MoneyFormatter::format((int) ($profit['netProfit'] ?? 0), $base),
+            'profit.ytd' => MoneyFormatter::format((int) ($profit['ytdNetProfit'] ?? 0), $base),
+            'dividends.potential' => MoneyFormatter::format((int) ($dividends['potential'] ?? 0), $base),
+            'dividends.paid' => MoneyFormatter::format((int) ($dividends['paid'] ?? 0), $base),
+            'dividends.declared' => MoneyFormatter::format((int) ($dividends['declared'] ?? 0), $base),
+            'dividends.safe_ratio' => is_numeric($ratio)
+                ? number_format((float) $ratio, 2, ',', ' ')
+                : self::EMPTY,
+            'safety_months' => $safetyMonths === null
+                ? self::EMPTY
+                : (string) (int) $safetyMonths,
+        ];
+    }
+
+    /** '2026-10-13' → '13.10.2026'; пустое — прочерк. */
+    private function ruDate(string $value): string
+    {
+        if ($value === '') {
+            return self::EMPTY;
+        }
+        $formatted = preg_replace('/^(\d{4})-(\d{2})-(\d{2})$/', '$3.$2.$1', $value);
+
+        return $formatted === null || $formatted === '' ? $value : $formatted;
+    }
+
     private function contractNumber(?int $contractId): string
     {
         if ($contractId === null) {

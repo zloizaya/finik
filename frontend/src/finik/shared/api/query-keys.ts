@@ -110,6 +110,7 @@ export const qk = {
     ] as const,
   customerCohorts: (months: number, legalEntityId?: number | null) =>
     ['report', 'customer-cohorts', months, legalEntityId ?? 0] as const,
+  ownerDashboard: (asOf: string) => ['report', 'owner-dashboard', asOf] as const,
 
   contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,

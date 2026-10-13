@@ -190,6 +190,60 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
         ]);
     }
 
+    public function dividendDecision(array $dashboard): string
+    {
+        $custom = $this->renderCustom(
+            DocumentType::DIVIDEND_DECISION,
+            $this->placeholderValues->forDividendDecision($dashboard),
+        );
+
+        if ($custom !== null) {
+            return $custom;
+        }
+
+        // Встроенный бланк: параметры плоские (PHP-переменные шаблона не
+        // умеют в точки), значения — уже отформатированные строки.
+        $base = (string) ($dashboard['baseCurrency'] ?? 'RUB');
+        /** @var array<string, mixed> $cash */
+        $cash = \is_array($dashboard['cash'] ?? null) ? $dashboard['cash'] : [];
+        /** @var array<string, mixed> $reserved */
+        $reserved = \is_array($cash['reserved'] ?? null) ? $cash['reserved'] : [];
+        /** @var array<string, mixed> $profit */
+        $profit = \is_array($dashboard['profit'] ?? null) ? $dashboard['profit'] : [];
+        /** @var array<string, mixed> $dividends */
+        $dividends = \is_array($dashboard['dividends'] ?? null) ? $dashboard['dividends'] : [];
+        $safetyMonths = $dashboard['safetyMonths'] ?? null;
+        $safeRatio = \is_float($dividends['safeRatio'] ?? null)
+            ? number_format((float) $dividends['safeRatio'], 2, ',', ' ')
+            : '—';
+
+        return $this->renderBuiltin('dividend-decision', 'Решение о дивидендах', [
+            'asOf' => self::ruDate((string) ($dashboard['asOf'] ?? '')),
+            'baseCurrency' => $base,
+            'period' => self::ruDate((string) ($profit['periodStart'] ?? ''))
+                . ' — '
+                . self::ruDate((string) ($profit['periodEnd'] ?? '')),
+            'cashTotal' => MoneyFormatter::format((int) ($cash['total'] ?? 0), $base),
+            'totalReserved' => MoneyFormatter::format((int) ($reserved['totalReserved'] ?? 0), $base),
+            'freeCash' => MoneyFormatter::format((int) ($dashboard['freeCash'] ?? 0), $base),
+            'ytdProfit' => MoneyFormatter::format((int) ($profit['ytdNetProfit'] ?? 0), $base),
+            'windowNet' => MoneyFormatter::format((int) ($profit['netProfit'] ?? 0), $base),
+            'potential' => MoneyFormatter::format((int) ($dividends['potential'] ?? 0), $base),
+            'paid' => MoneyFormatter::format((int) ($dividends['paid'] ?? 0), $base),
+            'declared' => MoneyFormatter::format((int) ($dividends['declared'] ?? 0), $base),
+            'safeRatio' => $safeRatio,
+            'safetyMonths' => $safetyMonths === null ? '—' : (string) (int) $safetyMonths,
+        ]);
+    }
+
+    /** '2026-10-13' → '13.10.2026'; иначе — как есть. */
+    private static function ruDate(string $value): string
+    {
+        $formatted = preg_replace('/^(\d{4})-(\d{2})-(\d{2})$/', '$3.$2.$1', $value);
+
+        return $formatted === null || $formatted === '' ? $value : $formatted;
+    }
+
     /**
      * @param array<string, string> $values
      * @return string|null null — активного шаблона нет, печатаем встроенный

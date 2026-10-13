@@ -27,7 +27,9 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
+use App\Module\Report\Domain\Service\OwnerDashboardServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -35,6 +37,7 @@ use DateTimeImmutable;
 use function strtoupper;
 use DateTimeZone;
 use InvalidArgumentException;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
@@ -54,7 +57,10 @@ final readonly class ReportController
         private CashFlowForecastServiceInterface $forecastService,
         private AnomalyDetectionServiceInterface $anomalyService,
         private CustomerAnalyticsServiceInterface $customerAnalytics,
+        private OwnerDashboardServiceInterface $ownerDashboard,
+        private PdfGeneratorInterface $pdfGenerator,
         private ResponseFactory $responseFactory,
+        private ResponseFactoryInterface $psrResponseFactory,
         private ValidatorInterface $validator,
     ) {
     }
@@ -663,6 +669,105 @@ final readonly class ReportController
         );
 
         return $this->responseFactory->success($report->toArray());
+    }
+
+    #[OA\Get(
+        path: '/reports/owner-dashboard',
+        summary: 'Дашборд собственника: сколько я могу вывести',
+        description: 'Свободный кэш (остатки − резервы под обязательства в горизонте 30 дней), чистая прибыль '
+            . '(3 месяца и YTD), дивидендный потенциал и запас прочности в месяцах. Методология закреплена в '
+            . 'поле methodology (free_cash_reserves) и описана в API.md §40.',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата среза (Y-m-d), по умолчанию сегодня (UTC)'),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'cash (total/byWallet/reserved), freeCash, profit, dividends, safetyMonths, warnings, methodology'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function ownerDashboard(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'asOf' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        // Пустая строка (Postman шлёт `asOf=`) — это «сегодня», не 422.
+        $asOfValue = (string) ($data['asOf'] ?? '');
+        $asOf = $asOfValue !== ''
+            ? $this->parseDate($asOfValue)
+            : new DateTimeImmutable('today', new DateTimeZone('UTC'));
+
+        $dashboard = $this->ownerDashboard->dashboard(
+            $asOf,
+            $this->baseCurrency($data),
+            LegalEntityScope::effectiveList($request),
+        );
+
+        return $this->responseFactory->success($dashboard);
+    }
+
+    #[OA\Get(
+        path: '/reports/dividend-decision/pdf',
+        summary: 'Решение о дивидендах в PDF',
+        description: 'Печатная форма по данным дашборда собственника. Если для вида «Решение о дивидендах» '
+            . 'загружен активный шаблон документа — печатается он, иначе встроенная форма.',
+        tags: ['Report'],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата среза (Y-m-d), по умолчанию сегодня (UTC)'),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', required: false, schema: new OA\Schema(type: 'string', example: 'RUB'), description: 'Базовая валюта пересчёта (по умолчанию currency.default)'),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу'),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'PDF-документ', content: new OA\MediaType(mediaType: 'application/pdf')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function dividendDecisionPdf(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+
+        $result = $this->validator->validate($data, [
+            'asOf' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $asOfValue = (string) ($data['asOf'] ?? '');
+        $asOf = $asOfValue !== ''
+            ? $this->parseDate($asOfValue)
+            : new DateTimeImmutable('today', new DateTimeZone('UTC'));
+
+        $dashboard = $this->ownerDashboard->dashboard(
+            $asOf,
+            $this->baseCurrency($data),
+            LegalEntityScope::effectiveList($request),
+        );
+
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($this->pdfGenerator->dividendDecision($dashboard));
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Disposition', 'attachment; filename="dividend_decision_' . $dashboard['asOf'] . '.pdf"');
     }
 
     /** @return DateTimeImmutable|ResponseInterface */

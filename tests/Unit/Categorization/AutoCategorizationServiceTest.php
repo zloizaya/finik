@@ -672,6 +672,15 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateExpenseByCategoryType(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        string $categoryType,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
     public function save(Transaction $transaction): void
     {
         $this->register($transaction);

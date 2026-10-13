@@ -409,6 +409,60 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     }
 
     /**
+     * Расходные операции категории типа `$categoryType`, свёрнутые по валюте:
+     * одна строка на валюту (дашборд собственника — выплаченные дивиденды).
+     * Суммы в копейках; курс на дату операции применяет вызывающая сторона.
+     *
+     * @param string          $categoryType
+     * @param list<int>|null  $legalEntityFilter
+     *
+     * @return list<array{currency: string, total: int, count: int}>
+     */
+    public function aggregateExpenseByCategoryType(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        string $categoryType,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT w.currency AS currency,
+                   SUM(t.amount)::bigint AS total,
+                   COUNT(*)::int AS count
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            JOIN category c ON c.id = t.category_id
+            WHERE t.deleted_at IS NULL
+              AND t.type = 'expense'
+              AND c.type = :categoryType
+              AND t.date >= :from
+              AND t.date <= :to
+            SQL;
+        $params = [
+            'categoryType' => $categoryType,
+            'from' => $from->format('Y-m-d H:i:s'),
+            'to' => $to->format('Y-m-d H:i:s'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = [
+                'currency' => (string) $row['currency'],
+                'total' => (int) $row['total'],
+                'count' => (int) $row['count'],
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day/vat_rate/counterparty).
      * net/gross вычисляются в SQL по хранимым amount/vat_amount/vat_included.
      *

@@ -52,6 +52,7 @@ class TaxServiceSimpleTest extends Unit
             public function aggregateTurnoverByCounterparty(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $walletIds = null): array { return []; }
             public function aggregateByCounterpartyPeriod(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $counterpartyIds = null, ?array $walletIds = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
             public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array { return []; }
+            public function aggregateExpenseByCategoryType(\DateTimeImmutable $from, \DateTimeImmutable $to, string $categoryType, ?array $legalEntityFilter = null): array { return []; }
             public function sumSignedByWallet(int $walletId): int { return 0; }
             public function sumSignedByWalletInPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
             public function sumSignedByWalletsUpTo(?\DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }

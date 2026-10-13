@@ -51,6 +51,7 @@ REST API для системы управленческого финансово
 - [Ретро-разбор НДС](#37-ретро-разбор-ндс-vat-retro-analysis)
 - [Import — импорт операций из CSV/XLSX и банковских выписок](#38-import--импорт-операций-из-csvxlsx-и-банковских-выписок)
 - [Рентабельность по клиентам и когортный анализ](#39-рентабельность-по-клиентам-и-когортный-аналитика-customer-analytics)
+- [Дашборд собственника](#40-дашборд-собственника-сколько-я-могу-вывести-owner-dashboard)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5477,6 +5478,101 @@ LTV (Σ маржи когорты с её старта по этот месяц 
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ (по `report/*`) | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ (по `report/*`) | ✓ |
 
+## 40. Дашборд собственника («Сколько я могу вывести», owner-dashboard)
+
+Экран собственника: сколько денег **можно безопасно вывести** из бизнеса.
+Методология полностью описана в `docs/owner-dashboard.md`; идентификатор —
+поле `methodology` (`free_cash_reserves`). Все суммы — целые копейки в
+базовой валюте.
+
+### `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` — дашборд
+
+| Параметр | Тип | Обязательный | Описание |
+|---|---|:---:|---|
+| `asOf` | `Y-m-d` | нет | Дата среза (по умолчанию сегодня, UTC) |
+| `baseCurrency` | 3 буквы | нет | Базовая валюта пересчёта (по умолчанию `currency.default`) |
+| `legalEntityId` | integer | нет | Фильтр по юрлицу (без параметра restricted-пользователь видит только доступные юрлица — §33) |
+
+**Ответ `data`:**
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `asOf` | `Y-m-d` | Фактическая дата среза |
+| `baseCurrency` | string | ISO 4217 |
+| `methodology` | string | Всегда `free_cash_reserves` |
+| `cash.total` | int | Остатки всех кошельков в базовой валюте |
+| `cash.byWallet[]` | array | `{walletId, name, currency, balance, balanceBase, rate}` |
+| `cash.reserved.vat` | int | НДС к уплате за текущий квартал (§18) |
+| `cash.reserved.payroll` | int | НДФЛ + страховые взносы ФОТ за текущий месяц (§25) |
+| `cash.reserved.payrollPayable` | int | Невыплаченный net ФОТ за текущий месяц |
+| `cash.reserved.scheduled` | int | Плановые платежи в горизонте 30 дней (`scheduled_payments` status ≠ paid/cancelled, без привязки к счёту) |
+| `cash.reserved.approvals` | int | Одобренные заявки на оплату (`payment_requests` approved, без linked scheduled payment) |
+| `cash.reserved.payables` | int | Кредиторка: остатки к оплате по счетам `kind=payable` со сроком ≤ +30 дней (§13) |
+| `cash.reserved.totalReserved` | int | Сумма шести статей резерва |
+| `freeCash` | int | `cash.total − totalReserved`; может быть отрицательным |
+| `profit.periodStart`/`periodEnd` | `Y-m-d` | Окно P&L за 3 календарных месяца до `asOf` |
+| `profit.netProfit` | int | Чистая прибыль за 3 мес. **с учётом дивидендов** (P&L + выплаченные дивиденды периода) |
+| `profit.ytdNetProfit` | int | То же с 1 января года `asOf` |
+| `dividends.declared` | int | Выплачено YTD + открытые плановые дивиденды (scheduled payments с категорией типа `dividend`) |
+| `dividends.paid` | int | Фактические выплаты YTD (операции `expense` с категорией типа `dividend`) |
+| `dividends.potential` | int | Рекомендуемая выплата: `max(0, min(ytdNetProfit − paid, freeCash × safeRatio))` |
+| `dividends.safeRatio` | float | Доля свободного кэша под выплату (настройка `dividend.safe_ratio`, дефолт 0.5) |
+| `safetyMonths` | int\|null | `freeCash / (средний месячный операционный расход за 3 мес.)`; `null`, если расходов не было |
+| `warnings[]` | array | Предупреждения формата §6 (`currency_rate_unavailable` и др.) |
+
+**Ключевые правила расчёта:**
+
+- Резерв вычитается из остатков; каждая статья считается в базовой валюте
+  по курсу на `asOf` (нет курса → сумма 0 + `warnings`, не 422).
+- Плановые платежи **с привязкой к счёту** (`invoiceId !== null`) в
+  `scheduled` не входят — их остаток уже учтён в `payables` (иначе двойной
+  счёт). Согласованные заявки **с linked scheduled payment** не входят в
+  `approvals` по той же причине.
+- Выплаты собственника — операции `expense` с категорией типа `dividend`
+  (`Category::TYPE_DIVIDEND`); в P&L они уменьшают прибыль, а калькулятор
+  добавляет их обратно, чтобы `netProfit` был прибылью **до** выплаты
+  дивидендов.
+- Ограничение по доступу: без `legalEntityId` в расчёт попадают только
+  кошельки/платежи допущенных юрлиц (`LegalEntityScope::effectiveList`).
+
+Ошибки: невалидный формат даты/валюты → `422`; без токена → `401`; роль
+без права → `403`.
+
+### `GET /reports/dividend-decision/pdf?asOf=&baseCurrency=&legalEntityId=` — решение о дивидендах (PDF)
+
+Сырой PDF-ответ (`Content-Type: application/pdf`,
+`Content-Disposition: attachment; filename="dividend_decision_<asOf>.pdf"`),
+**не** JSON-обёртка. Параметры те же, что у `owner-dashboard`.
+
+Если для вида документа `dividend-decision` (§30) загружен активный
+Office-шаблон — печатается он (с плейсхолдерами `cash.*`/`dividends.*`/
+`profit.*`, справочник: `GET /document-templates/placeholders?documentType=dividend-decision`),
+иначе встроенная форма `resources/templates/pdf/dividend-decision.php`.
+Ошибка рендера шаблона → `400` (как в §30).
+
+### Категория «Дивиденды»
+
+`db:seed` создаёт категорию типа `dividend` («Дивиденды»). Выплата
+собственнику — обычная расходная операция с этой категорией; в форме
+операции она доступна как expense-категория. Плановые выплаты —
+`scheduled_payments` с той же категорией (`dividends.declared`).
+
+### Настройка
+
+| Ключ | Дефолт | Описание |
+|---|---|---|
+| `dividend.safe_ratio` | `0.5` | Доля свободного кэша, которую можно вывести без ущерба обязательствам (0..1) |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `report/owner-dashboard` (`GET /reports/owner-dashboard`) | ✓ | ✓ (по `report/*`) | — |
+| `report/dividend-decision-pdf` (`GET /reports/dividend-decision/pdf`) | ✓ | ✓ (по `report/*`) | — |
+
+Дашборд — прерогатива собственника/бухгалтерии: у manager прав нет
+(маршрут не в его префиксах и не в явных строках).
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -5505,6 +5601,8 @@ LTV (Σ маржи когорты с её старта по этот месяц 
 | `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ | ✓ |
+| `report/owner-dashboard` (`GET /reports/owner-dashboard`) | ✓ | ✓ | — |
+| `report/dividend-decision-pdf` (`GET /reports/dividend-decision/pdf`) | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
 | `currency/*` (курсы валют, импорт ЦБ) | ✓ | ✓ | — |
 | `vat-invoice/*` (счета-фактуры НДС) | ✓ | ✓ | — |

@@ -40,6 +40,7 @@ import {
   Persons,
   Receipt,
   Route,
+  Vault,
   Wallet,
 } from '@gravity-ui/icons';
 import type { SectionKey } from '../features/auth/model/auth-store';
@@ -176,6 +177,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'company',
   },
 
+  {
+    route: 'owner-dashboard',
+    section: 'owner-dashboard',
+    title: 'Сколько вывести',
+    icon: Vault,
+    groupId: 'analytics',
+  },
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine, groupId: 'analytics' },
   {
     route: 'imports',

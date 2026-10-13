@@ -163,6 +163,21 @@ interface TransactionRepositoryInterface
     ): array;
 
     /**
+     * Сумма расходных операций категории заданного типа, свёрнутая по валюте
+     * (дашборд собственника: выплаченные дивиденды — категория type=dividend).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<array{currency: string, total: int, count: int}>
+     */
+    public function aggregateExpenseByCategoryType(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        string $categoryType,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
      * Агрегат НДС по операциям со ставкой, сгруппированный по
      * типу/валюте/дню/ставке/контрагенту (разрезы по ставке и контрагенту
      * нужны книге НДС в кассовом методе).

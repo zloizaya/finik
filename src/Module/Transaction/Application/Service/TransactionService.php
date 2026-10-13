@@ -586,7 +586,12 @@ final class TransactionService implements TransactionServiceInterface
     {
         $category = $this->getCategory($categoryId);
 
-        if ($category->getType() !== $transactionType) {
+        // Дивиденды (этап P4) — расходная категория особого типа: выплата
+        // собственнику проводится операцией expense с категорией type=dividend.
+        $typeMatches = $category->getType() === $transactionType
+            || ($transactionType === 'expense' && $category->getType() === Category::TYPE_DIVIDEND);
+
+        if (!$typeMatches) {
             throw TransactionCategoryMismatchException::create(
                 $transactionType,
                 $category->getType(),
