@@ -44,6 +44,7 @@ use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\DatabaseInterface;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\InvoiceEvent;
 use DateTimeImmutable;
@@ -64,6 +65,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private EventDispatcherInterface $eventDispatcher,
         private ProjectRepositoryInterface $projectRepository,
         private LegalEntityRepositoryInterface $legalEntityRepository,
+        private DatabaseInterface $database,
     ) {
     }
 
@@ -89,6 +91,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
     }
 
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return PaginatedResult<Invoice>
+     */
     public function findPage(
         PaginationParams $params,
         ?string $kind = null,
@@ -100,6 +106,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -115,6 +122,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $to,
             $includeDeleted,
             $legalEntityFilter,
+            $allowedProjectIds,
         );
     }
 
@@ -351,70 +359,74 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         int $walletId,
         ?int $transactionId = null,
     ): InvoicePayment {
-        $invoice = $this->invoices->findById($invoiceId);
-        if ($invoice === null) {
-            throw InvoiceNotFoundException::forId($invoiceId);
-        }
-        if ($invoice->isCancelled()) {
-            throw InvoiceCannotBeCancelledException::create();
-        }
-
-        $outstanding = $invoice->getOutstanding();
-        if ($outstanding <= 0) {
-            throw InvoiceAlreadyPaidException::create();
-        }
-        if ($amount > $outstanding) {
-            throw InvoicePaymentExceedsAmountException::create();
-        }
-
-        if ($transactionId === null) {
-            $description = 'Оплата счёта ' . $invoice->getNumber();
-            if ($invoice->getKind() === InvoiceKind::RECEIVABLE->value) {
-                $transaction = $this->transactions->createIncome(
-                    $walletId,
-                    $amount,
-                    $date,
-                    description: $description,
-                    counterpartyId: $invoice->getCounterpartyId(),
-                    projectId: $invoice->getProjectId(),
-                );
-            } else {
-                $transaction = $this->transactions->createExpense(
-                    $walletId,
-                    $amount,
-                    $date,
-                    description: $description,
-                    counterpartyId: $invoice->getCounterpartyId(),
-                    projectId: $invoice->getProjectId(),
-                );
+        // FOR UPDATE внутри транзакции: два параллельных платежа по одному счёту
+        // не превысят outstanding — второй увидит уже обновлённую строку.
+        return $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId): InvoicePayment {
+            $invoice = $this->invoices->findByIdForUpdate($invoiceId);
+            if ($invoice === null) {
+                throw InvoiceNotFoundException::forId($invoiceId);
             }
-            $transactionId = $transaction->getId();
-        }
+            if ($invoice->isCancelled()) {
+                throw InvoiceCannotBeCancelledException::create();
+            }
 
-        if ($transactionId === null) {
-            throw new \RuntimeException('Failed to create payment transaction.');
-        }
+            $outstanding = $invoice->getOutstanding();
+            if ($outstanding <= 0) {
+                throw InvoiceAlreadyPaidException::create();
+            }
+            if ($amount > $outstanding) {
+                throw InvoicePaymentExceedsAmountException::create();
+            }
 
-        $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date);
-        $this->payments->save($payment);
+            if ($transactionId === null) {
+                $description = 'Оплата счёта ' . $invoice->getNumber();
+                if ($invoice->getKind() === InvoiceKind::RECEIVABLE->value) {
+                    $transaction = $this->transactions->createIncome(
+                        $walletId,
+                        $amount,
+                        $date,
+                        description: $description,
+                        counterpartyId: $invoice->getCounterpartyId(),
+                        projectId: $invoice->getProjectId(),
+                    );
+                } else {
+                    $transaction = $this->transactions->createExpense(
+                        $walletId,
+                        $amount,
+                        $date,
+                        description: $description,
+                        counterpartyId: $invoice->getCounterpartyId(),
+                        projectId: $invoice->getProjectId(),
+                    );
+                }
+                $transactionId = $transaction->getId();
+            }
 
-        $paidBefore = $invoice->getPaidAmount();
-        $statusBefore = $invoice->getStatus();
-        $invoice->registerPayment($amount);
-        $this->invoices->save($invoice);
+            if ($transactionId === null) {
+                throw new \RuntimeException('Failed to create payment transaction.');
+            }
 
-        $this->auditService->log(
-            self::ENTITY_TYPE,
-            (string) $invoice->getId(),
-            AuditAction::Update,
-            null,
-            [
-                'paidAmount' => ['from' => $paidBefore, 'to' => $invoice->getPaidAmount()],
-                'status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()],
-            ],
-        );
+            $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date);
+            $this->payments->save($payment);
 
-        return $payment;
+            $paidBefore = $invoice->getPaidAmount();
+            $statusBefore = $invoice->getStatus();
+            $invoice->registerPayment($amount);
+            $this->invoices->save($invoice);
+
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                (string) $invoice->getId(),
+                AuditAction::Update,
+                null,
+                [
+                    'paidAmount' => ['from' => $paidBefore, 'to' => $invoice->getPaidAmount()],
+                    'status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()],
+                ],
+            );
+
+            return $payment;
+        });
     }
 
     public function getPayments(int $invoiceId): array

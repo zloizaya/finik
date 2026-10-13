@@ -48,6 +48,7 @@ use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\DatabaseInterface;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -67,6 +68,7 @@ final class PayrollService implements PayrollServiceInterface
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly TransactionServiceInterface $transactionService,
         private readonly AuditServiceInterface $auditService,
+        private readonly DatabaseInterface $database,
     ) {
     }
 
@@ -234,61 +236,69 @@ final class PayrollService implements PayrollServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
     ): PayrollPayment {
-        $payment = $this->findOrFail($paymentId);
+        // FOR UPDATE внутри транзакции: два параллельных POST /pay не создадут
+        // двойную выплату — второй увидит статус paid на заблокированной строке.
+        return $this->database->transaction(function () use ($paymentId, $walletId, $date, $categoryId): PayrollPayment {
+            $payment = $this->paymentRepository->findByIdForUpdate($paymentId);
 
-        if ($payment->isPaid()) {
-            throw PayrollPaymentAlreadyPaidException::create();
-        }
+            if ($payment === null) {
+                throw PayrollPaymentNotFoundException::forId($paymentId);
+            }
 
-        if ($payment->isCancelled()) {
-            throw PayrollPaymentCancelledException::create();
-        }
+            if ($payment->isPaid()) {
+                throw PayrollPaymentAlreadyPaidException::create();
+            }
 
-        $wallet = $this->walletRepository->findById($walletId);
+            if ($payment->isCancelled()) {
+                throw PayrollPaymentCancelledException::create();
+            }
 
-        if ($wallet === null) {
-            throw WalletNotFoundException::forId($walletId);
-        }
+            $wallet = $this->walletRepository->findById($walletId);
 
-        if ($wallet->getCurrency() !== $payment->getCurrency()) {
-            throw PayrollCurrencyMismatchException::create();
-        }
+            if ($wallet === null) {
+                throw WalletNotFoundException::forId($walletId);
+            }
 
-        $date ??= new DateTimeImmutable('today', new DateTimeZone('UTC'));
+            if ($wallet->getCurrency() !== $payment->getCurrency()) {
+                throw PayrollCurrencyMismatchException::create();
+            }
 
-        $category = $categoryId === null ? null : $this->findExpenseCategory($categoryId);
+            $date ??= new DateTimeImmutable('today', new DateTimeZone('UTC'));
 
-        $transaction = $this->transactionService->createExpense(
-            $walletId,
-            $payment->getNetAmount(),
-            $date,
-            $category?->getId(),
-            $this->describe($payment),
-        );
+            $category = $categoryId === null ? null : $this->findExpenseCategory($categoryId);
 
-        $transactionId = $transaction->getId();
+            $transaction = $this->transactionService->createExpense(
+                $walletId,
+                $payment->getNetAmount(),
+                $date,
+                $category?->getId(),
+                $this->describe($payment),
+            );
 
-        if ($transactionId === null) {
-            throw new InvalidArgumentException('Failed to create payroll transaction.');
-        }
+            $transactionId = $transaction->getId();
 
-        $payment->markPaid($date, $wallet, $transaction);
-        $this->paymentRepository->save($payment);
+            if ($transactionId === null) {
+                throw new InvalidArgumentException('Failed to create payroll transaction.');
+            }
 
-        $this->auditService->log(
-            self::ENTITY_TYPE,
-            (string) $paymentId,
-            AuditAction::Update,
-            null,
-            [
-                'status' => ['from' => PayrollPaymentStatus::CALCULATED->value, 'to' => PayrollPaymentStatus::PAID->value],
-                'walletId' => $walletId,
-                'transactionId' => $transactionId,
-                'net' => $payment->getNetAmount(),
-            ],
-        );
+            $payment->markPaid($date, $wallet, $transaction);
+            $this->paymentRepository->save($payment);
 
-        return $payment;
+            $this->auditService->log(
+                self::ENTITY_TYPE,
+                (string) $paymentId,
+                AuditAction::Update,
+                null,
+                [
+                    'status' => ['from' => PayrollPaymentStatus::CALCULATED->value, 'to' => PayrollPaymentStatus::PAID->value],
+                    'walletId' => $walletId,
+                    'transactionId' => $transactionId,
+                    'net' => $payment->getNetAmount(),
+                ],
+            );
+
+            return $payment;
+        });
     }
 
     public function cancel(int $id): PayrollPayment

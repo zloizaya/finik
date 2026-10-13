@@ -212,6 +212,37 @@ final readonly class UsersCest
         $I->seeResponseCodeIs(HttpCode::OK);
     }
 
+    public function passwordChangeRevokesExistingSessions(ApiTester $I): void
+    {
+        $email = $this->uniqueEmail();
+        $id = $this->createUser($I, $email);
+
+        // Сессия пользователя до смены пароля работает.
+        $userToken = $this->loginAs($I, $email, 'pass123');
+        $I->amBearerAuthenticated($userToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Админ меняет пароль — старая сессия закрывается.
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/users/' . $id, ['password' => 'revoked99']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->amBearerAuthenticated($userToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+
+        // Новый пароль входит и создаёт рабочую сессию.
+        $I->amBearerAuthenticated($this->loginAs($I, $email, 'revoked99'));
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->sendDELETE('/users/' . $id);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     public function updateUserNotFound(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

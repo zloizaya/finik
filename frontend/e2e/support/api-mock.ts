@@ -114,6 +114,7 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
     '/reports/inventory-valuation',
   ],
   accountant: [
+    '/imports',
     '/users',
     '/rbac/',
     '/settings',

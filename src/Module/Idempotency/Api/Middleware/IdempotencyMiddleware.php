@@ -91,7 +91,12 @@ final readonly class IdempotencyMiddleware implements MiddlewareInterface
         $endpoint = strtoupper($request->getMethod()) . ' ' . $path;
         $requestHash = hash('sha256', $endpoint . "\n" . (string) $request->getBody());
 
-        $decision = $this->service->begin($key, $endpoint, $requestHash);
+        // Ключ уникален в паре с пользователем: AuthenticationMiddleware кладёт
+        // userId (string) до этого middleware; анонимные запросы получают null.
+        $userId = $request->getAttribute('userId');
+        $userId = is_string($userId) && $userId !== '' ? $userId : null;
+
+        $decision = $this->service->begin($key, $endpoint, $requestHash, $userId);
 
         if ($decision->isConflict()) {
             return $this->responseFactory

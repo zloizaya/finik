@@ -7,6 +7,7 @@ namespace App\Module\Approval\Api\Controller;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Approval\Application\Service\ApprovalServiceInterface;
 use App\Module\Approval\Domain\Exception\ApprovalRequestAlreadyDecidedException;
+use App\Module\Approval\Domain\Exception\ApprovalWrongApproverRoleException;
 use App\Module\Approval\Domain\Entity\ApprovalRequest;
 use App\Module\Approval\Domain\Entity\ApprovalRule;
 use App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface;
@@ -75,7 +76,7 @@ final readonly class ApprovalController
                 properties: [
                     new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice']),
                     new OA\Property(property: 'entityId', type: 'integer', example: 42),
-                    new OA\Property(property: 'amount', type: 'integer', example: 120000),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], example: 120000),
                     new OA\Property(property: 'requestedBy', type: 'integer', description: 'ID инициатора'),
                 ],
                 required: ['entityType', 'entityId', 'amount'],
@@ -291,6 +292,11 @@ final readonly class ApprovalController
             $approvalRequest = $approve
                 ? $this->service->approve($id, $approverId, $comment)
                 : $this->service->reject($id, $approverId, $comment);
+        } catch (ApprovalWrongApproverRoleException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
+                httpCode: Status::FORBIDDEN,
+            );
         } catch (ApprovalRequestAlreadyDecidedException $e) {
             return $this->responseFactory->fail(
                 $e->getMessage(),

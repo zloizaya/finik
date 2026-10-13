@@ -127,7 +127,16 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
     {
         $routeName = $this->currentRoute->getName();
 
-        if ($routeName === null || in_array($routeName, self::PUBLIC_ROUTES, true)) {
+        // REPORT #18: безымянный роут — ошибка конфигурации, а не «пропуск».
+        // Раньше null-имя молча пускало запрос мимо RBAC (fail-open).
+        if ($routeName === null) {
+            return $this->responseFactory->fail(
+                'Route is not protected.',
+                httpCode: Status::INTERNAL_SERVER_ERROR,
+            );
+        }
+
+        if (in_array($routeName, self::PUBLIC_ROUTES, true)) {
             return $handler->handle($request);
         }
 
@@ -182,6 +191,10 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
             || str_starts_with($routeName, 'budget/')
             || str_starts_with($routeName, 'transaction/')
             || str_starts_with($routeName, 'project/')
+            || str_starts_with($routeName, 'assistant/')
+            || str_starts_with($routeName, 'invoice/')
+            || str_starts_with($routeName, 'contract/')
+            || str_starts_with($routeName, 'scheduled-payment/')
         ) {
             $allowedWalletIds = $this->rbacService->getAllowedResourceIds($userId, 'wallet');
             $allowedBudgetIds = $this->rbacService->getAllowedResourceIds($userId, 'budget');

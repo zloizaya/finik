@@ -50,7 +50,11 @@ import {
   useAllTransactionsQuery,
   useTransactionsQuery,
 } from '../../features/transactions/api/transaction-api';
-import { useAuthStore, type SectionKey } from '../../features/auth/model/auth-store';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useSectionGrant } from './use-section-grant';
+import { ForecastSection } from './forecast-section';
+import { AnomaliesSection } from './anomalies-section';
+import { AssistantSection } from './assistant-section';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import {
   useLegalEntityConsolidatedQuery,
@@ -87,15 +91,6 @@ const TYPE_LABEL_THEMES: Record<TransactionType, 'success' | 'danger' | 'info'> 
  * из-за чего парсится «сейчас» — поэтому здесь корректный объектный вызов
  * dateTime({input, format}).
  */
-/**
- * Грант секции: `undefined` — ещё идут пробы RBAC, `false` — доступа нет.
- * Запросы виджетов запускаются только при `true`, иначе глобальный обработчик
- * 403 уводил бы со страницы при каждом входе в приложение.
- */
-function useSectionGrant(section: SectionKey): boolean {
-  return useAuthStore((s) => s.grants[section]) === true;
-}
-
 function formatDateRu(value: string): string {
   const parsed = dateTime({ input: value, format: API_DATE_FORMAT });
   return parsed.isValid() ? parsed.format(UI_DATE_FORMAT) : value;
@@ -719,10 +714,13 @@ export function DashboardPage() {
         </>
       )}
       <ArApSection />
+      <ForecastSection />
+      <AnomaliesSection />
       <ConsolidatedSection />
       <MonthlyChartSection />
       <BudgetsSection />
       <RecentTransactionsSection />
+      <AssistantSection />
     </div>
   );
 }

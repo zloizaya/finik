@@ -45,6 +45,17 @@ use Psr\Http\Message\ResponseInterface;
     ],
 )]
 #[OA\Schema(
+    schema: 'MoneyMinor',
+    description: 'Сумма в минорных единицах (копейки). Безопасна '
+        . 'для JavaScript только до 2^53-1 = 9007199254740991. '
+        . 'При превышении клиент обязан использовать '
+        . 'BigInt/строку.',
+    type: 'integer',
+    format: 'int64',
+    minimum: -9007199254740991, // JS-safe
+    maximum: 9007199254740991,
+)]
+#[OA\Schema(
     schema: 'ErrorResponse',
     type: 'object',
     required: ['status', 'error_message'],

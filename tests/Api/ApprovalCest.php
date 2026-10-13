@@ -61,14 +61,14 @@ final readonly class ApprovalCest
         }
     }
 
-    private function createRule(ApiTester $I, string $entityType, int $threshold = 100000): int
+    private function createRule(ApiTester $I, string $entityType, int $threshold = 100000, string $role = 'admin'): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $this->clearRules($I, $entityType);
         $I->sendPOST('/approval-rules', [
             'entityType' => $entityType,
             'thresholdAmount' => $threshold,
-            'role' => 'manager',
+            'role' => $role,
         ]);
         $I->seeResponseCodeIs(HttpCode::OK);
 
@@ -85,7 +85,7 @@ final readonly class ApprovalCest
             'data' => [
                 'entityType' => $entityType,
                 'thresholdAmount' => 500000,
-                'role' => 'manager',
+                'role' => 'admin',
                 'isActive' => true,
             ],
         ]);
@@ -477,6 +477,106 @@ final readonly class ApprovalCest
         ]);
         $approverId = (int) $I->grabDataFromResponseByJsonPath('$.data.approverId')[0];
         $I->assertNotSame(999999, $approverId);
+    }
+
+    private function uniqueEmail(): string
+    {
+        return 'u' . bin2hex(random_bytes(6)) . '@example.com';
+    }
+
+    /**
+     * Создаёт пользователя через API и возвращает его ID.
+     *
+     * @param array<string, mixed> $overrides
+     */
+    private function createUser(ApiTester $I, string $email, array $overrides = []): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/users', array_merge([
+            'email' => $email,
+            'password' => 'pass123',
+            'lastName' => 'Тестов',
+            'firstName' => 'Тест',
+            'role' => 'manager',
+        ], $overrides));
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+    }
+
+    /**
+     * Логинится под пользователем и возвращает токен.
+     */
+    private function loginAs(ApiTester $I, string $email, string $password): string
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => $password]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+    }
+
+    /**
+     * Роль согласования в правилах должна соблюдаться при решении: заявка,
+     * созданная по правилу с ролью `accountant`, не может быть согласована
+     * пользователем без этой роли (403); пользователь с ролью — может (200).
+     */
+    public function approveRespectsRuleRole(ApiTester $I): void
+    {
+        $entityType = 'invoice';
+        $this->clearRules($I, $entityType);
+
+        // Правило с ролью accountant
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/approval-rules', [
+            'entityType' => $entityType,
+            'thresholdAmount' => 100000,
+            'role' => 'accountant',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $ruleId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // Заявка (admin создаёт, у него нет роли accountant)
+        $I->sendPOST('/approvals', [
+            'entityType' => $entityType,
+            'entityId' => 1,
+            'amount' => 900000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $requestId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // Admin (роль admin, без accountant) пытается согласовать → 403
+        $I->sendPOST("/approvals/{$requestId}/approve", []);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        // Создаём пользователя с ролью accountant и логинимся
+        $email = $this->uniqueEmail();
+        $this->createUser($I, $email, ['role' => 'accountant']);
+        $token = $this->loginAs($I, $email, 'pass123');
+        $I->amBearerAuthenticated($token);
+
+        // Accountant согласовывает → 200
+        $I->sendPOST("/approvals/{$requestId}/approve", []);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'approved']]);
+
+        // Возвращаем admin-токен: удаление правила и пользователя — только admin
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($adminToken);
+
+        $I->sendDELETE("/approval-rules/{$ruleId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/users');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $emails = $I->grabDataFromResponseByJsonPath('$.data[*].email');
+        $ids = $I->grabDataFromResponseByJsonPath('$.data[*].userId');
+        foreach (array_combine($ids, $emails) as $userId => $userEmail) {
+            if ($userEmail === $email) {
+                $I->sendDELETE('/users/' . (int) $userId);
+                $I->seeResponseCodeIs(HttpCode::OK);
+            }
+        }
     }
 
     private function createWallet(ApiTester $I): int

@@ -451,8 +451,12 @@ final class LegalEntityCest
             'role' => $role,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
+        $userId = (string) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+        // Обязательно в трекинг: пользователь с ролью иначе навсегда остаётся
+        // в БД и расширяет role-шаги маршрутов согласования (PaymentRequestCest).
+        $this->createdUsers[] = $userId;
 
-        return (string) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+        return $userId;
     }
 
     private function createEntity(ApiTester $I, array $overrides = []): int

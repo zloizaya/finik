@@ -25,6 +25,7 @@ namespace App\Module\Categorization\Api\Controller;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Categorization\Api\Presenter\CategorizationMatchPresenter;
 use App\Module\Categorization\Api\Presenter\CategorizationRulePresenter;
+use App\Module\Categorization\Domain\Exception\CategorizationInvalidAmountRangeException;
 use App\Module\Categorization\Domain\Exception\CategorizationInvalidConditionException;
 use App\Module\Categorization\Domain\Exception\CategorizationRuleNotFoundException;
 use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
@@ -32,7 +33,10 @@ use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
 use App\Module\Categorization\Domain\ValueObject\CategorizationContext;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
+use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
@@ -42,12 +46,14 @@ use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function array_values;
 use function filter_var;
 use function is_array;
 
@@ -72,6 +78,15 @@ final readonly class CategorizationRuleController
         'categoryId',
         'counterpartyId',
         'isActive',
+        'name',
+        'description',
+        'conditions',
+        'walletId',
+        'legalEntityId',
+        'projectId',
+        'transactionType',
+        'minAmount',
+        'maxAmount',
     ];
 
     public function __construct(
@@ -160,20 +175,47 @@ final readonly class CategorizationRuleController
                     new OA\Property(
                         property: 'condition',
                         type: 'object',
-                        description: 'Условие: поле (description|purpose|counterpartyInn), оператор (contains|equals|startsWith|regex) и значение. '
-                            . 'description и purpose — синонимы текста операции; сравнение регистронезависимое.',
+                        description: 'Legacy-условие (одно): поле (description|purpose|counterpartyInn), оператор (contains|equals|startsWith|regex) и значение. '
+                            . 'description и purpose — синонимы текста операции; сравнение регистронезависимое. '
+                            . 'Если задан `conditions`, это условие не используется.',
                         example: ['field' => 'description', 'operator' => 'contains', 'value' => 'аренд'],
                     ),
                     new OA\Property(property: 'categoryId', type: 'integer', example: 12, description: 'Категория, которую проставляет правило'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true, example: null, description: 'Необязательное ограничение правила одним контрагентом'),
                     new OA\Property(property: 'isActive', type: 'boolean', example: true),
+                    new OA\Property(property: 'name', type: 'string', nullable: true, maxLength: 120, example: 'Аренда офиса', description: 'Название правила'),
+                    new OA\Property(property: 'description', type: 'string', nullable: true, example: 'Регулярные платежи арендодателю'),
+                    new OA\Property(
+                        property: 'conditions',
+                        type: 'array',
+                        description: 'Многоусловный список (ИЛИ): матчится, если совпало любое условие; confidence = доля совпавших. '
+                            . 'Максимум 20 условий. Поле условия: `description`/`purpose` (текст операции), `counterpartyInn` '
+                            . '(операторы contains|equals|startsWith|regex), `counterpartyId` (только equals). '
+                            . 'Сумма/тип/счёт/юрлицо — это фильтры `minAmount`/`maxAmount`/`transactionType`/`walletId`/`legalEntityId` '
+                            . 'правила, а не условия. Если задан — legacy `condition` не используется.',
+                        items: new OA\Items(
+                            type: 'object',
+                            properties: [
+                                new OA\Property(property: 'field', type: 'string', example: 'description'),
+                                new OA\Property(property: 'operator', type: 'string', example: 'contains'),
+                                new OA\Property(property: 'value', type: 'string', example: 'аренд'),
+                            ],
+                        ),
+                        maxItems: 20,
+                    ),
+                    new OA\Property(property: 'walletId', type: 'integer', nullable: true, example: null, description: 'Ограничение правила кошельком'),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, example: null, description: 'Ограничение правила юрлицом'),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true, example: null, description: 'Ограничение правила проектом'),
+                    new OA\Property(property: 'transactionType', type: 'string', nullable: true, enum: ['income', 'expense'], example: 'expense', description: 'Ограничение типа операции (правило с категорией другого типа и так пропускается)'),
+                    new OA\Property(property: 'minAmount', type: 'integer', nullable: true, minimum: 0, example: null, description: 'Минимальная сумма операции, копейки'),
+                    new OA\Property(property: 'maxAmount', type: 'integer', nullable: true, minimum: 0, example: null, description: 'Максимальная сумма операции, копейки (min ≤ max)'),
                 ],
                 required: ['priority', 'condition', 'categoryId'],
             ),
         ),
         responses: [
             new OA\Response(response: 201, description: 'Созданное правило', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
-            new OA\Response(response: 404, description: 'Категория или контрагент не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Категория, контрагент, кошелёк, юрлицо или проект не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
         security: [['bearerAuth' => []]],
@@ -189,6 +231,14 @@ final readonly class CategorizationRuleController
                 'categoryId' => [new Required(), new Integer(min: 1)],
                 'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'isActive' => [new BooleanValue(skipOnEmpty: true)],
+                'name' => [new StringValue(skipOnEmpty: true), new Length(max: 120, skipOnEmpty: true)],
+                'description' => [new StringValue(skipOnEmpty: true)],
+                'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'transactionType' => [new In([Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE], skipOnEmpty: true)],
+                'minAmount' => [new Integer(min: 0, skipOnEmpty: true)],
+                'maxAmount' => [new Integer(min: 0, skipOnEmpty: true)],
             ],
         );
 
@@ -198,15 +248,30 @@ final readonly class CategorizationRuleController
 
         try {
             $rule = $this->service->create(
-                (int) $data['priority'],
-                $this->condition($data),
-                (int) $data['categoryId'],
-                isset($data['counterpartyId']) ? (int) $data['counterpartyId'] : null,
-                isset($data['isActive']) ? filter_var($data['isActive'], FILTER_VALIDATE_BOOL) : true,
+                priority: (int) $data['priority'],
+                condition: $this->condition($data),
+                categoryId: (int) $data['categoryId'],
+                counterpartyId: isset($data['counterpartyId']) ? (int) $data['counterpartyId'] : null,
+                isActive: isset($data['isActive']) ? filter_var($data['isActive'], FILTER_VALIDATE_BOOL) : true,
+                name: isset($data['name']) ? (string) $data['name'] : null,
+                description: isset($data['description']) ? (string) $data['description'] : null,
+                conditions: $this->conditions($data),
+                walletId: isset($data['walletId']) ? (int) $data['walletId'] : null,
+                legalEntityId: isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
+                projectId: isset($data['projectId']) ? (int) $data['projectId'] : null,
+                transactionType: isset($data['transactionType']) ? (string) $data['transactionType'] : null,
+                minAmount: isset($data['minAmount']) ? (int) $data['minAmount'] : null,
+                maxAmount: isset($data['maxAmount']) ? (int) $data['maxAmount'] : null,
             );
-        } catch (CategorizationInvalidConditionException $e) {
+        } catch (CategorizationInvalidConditionException|CategorizationInvalidAmountRangeException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
-        } catch (CategoryNotFoundException|CounterpartyNotFoundException $e) {
+        } catch (
+            CategoryNotFoundException
+            | CounterpartyNotFoundException
+            | WalletNotFoundException
+            | LegalEntityNotFoundException
+            | ProjectNotFoundException $e
+        ) {
             return $this->responseFactory->notFound($e->getMessage());
         }
 
@@ -218,7 +283,8 @@ final readonly class CategorizationRuleController
         path: '/categorization-rules/{id}',
         summary: 'Изменить правило категоризации',
         description: 'Все поля опциональны, хотя бы одно должно быть передано. '
-            . '`"counterpartyId": null` снимает ограничение правила по контрагенту.',
+            . '`null` у nullable-полей (`counterpartyId`, `name`, `description`, `conditions`, `walletId`, `legalEntityId`, '
+            . '`projectId`, `transactionType`, `minAmount`, `maxAmount`) снимает значение; `minAmount`/`maxAmount` проверяются на min ≤ max.',
         tags: ['Categorization'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         requestBody: new OA\RequestBody(
@@ -234,12 +300,35 @@ final readonly class CategorizationRuleController
                     new OA\Property(property: 'categoryId', type: 'integer'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
                     new OA\Property(property: 'isActive', type: 'boolean'),
+                    new OA\Property(property: 'name', type: 'string', nullable: true, maxLength: 120),
+                    new OA\Property(property: 'description', type: 'string', nullable: true),
+                    new OA\Property(
+                        property: 'conditions',
+                        type: 'array',
+                        nullable: true,
+                        description: 'Список условий (ИЛИ), максимум 20; `null`/`[]` — вернуться к legacy `condition`',
+                        items: new OA\Items(
+                            type: 'object',
+                            properties: [
+                                new OA\Property(property: 'field', type: 'string'),
+                                new OA\Property(property: 'operator', type: 'string'),
+                                new OA\Property(property: 'value', type: 'string'),
+                            ],
+                        ),
+                        maxItems: 20,
+                    ),
+                    new OA\Property(property: 'walletId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'projectId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'transactionType', type: 'string', nullable: true, enum: ['income', 'expense']),
+                    new OA\Property(property: 'minAmount', type: 'integer', nullable: true, minimum: 0),
+                    new OA\Property(property: 'maxAmount', type: 'integer', nullable: true, minimum: 0),
                 ],
             ),
         ),
         responses: [
             new OA\Response(response: 200, description: 'Изменённое правило', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
-            new OA\Response(response: 404, description: 'Правило, категория или контрагент не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Правило, категория, контрагент, кошелёк, юрлицо или проект не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
         security: [['bearerAuth' => []]],
@@ -260,6 +349,30 @@ final readonly class CategorizationRuleController
         }
         if (array_key_exists('isActive', $data)) {
             $rules['isActive'] = [new BooleanValue()];
+        }
+        if (array_key_exists('name', $data) && $data['name'] !== null) {
+            $rules['name'] = [new StringValue(), new Length(max: 120)];
+        }
+        if (array_key_exists('description', $data) && $data['description'] !== null) {
+            $rules['description'] = [new StringValue()];
+        }
+        if (array_key_exists('walletId', $data) && $data['walletId'] !== null) {
+            $rules['walletId'] = [new Integer(min: 1)];
+        }
+        if (array_key_exists('legalEntityId', $data) && $data['legalEntityId'] !== null) {
+            $rules['legalEntityId'] = [new Integer(min: 1)];
+        }
+        if (array_key_exists('projectId', $data) && $data['projectId'] !== null) {
+            $rules['projectId'] = [new Integer(min: 1)];
+        }
+        if (array_key_exists('transactionType', $data) && $data['transactionType'] !== null) {
+            $rules['transactionType'] = [new In([Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE])];
+        }
+        if (array_key_exists('minAmount', $data) && $data['minAmount'] !== null) {
+            $rules['minAmount'] = [new Integer(min: 0)];
+        }
+        if (array_key_exists('maxAmount', $data) && $data['maxAmount'] !== null) {
+            $rules['maxAmount'] = [new Integer(min: 0)];
         }
 
         $hasKnownField = false;
@@ -284,20 +397,20 @@ final readonly class CategorizationRuleController
         }
 
         try {
-            $rule = $this->service->update(
-                $id,
-                array_key_exists('priority', $data) ? (int) $data['priority'] : null,
-                array_key_exists('condition', $data) ? $this->condition($data) : null,
-                array_key_exists('categoryId', $data) ? (int) $data['categoryId'] : null,
-                array_key_exists('counterpartyId', $data) ? $this->counterpartyId($data) : null,
-                array_key_exists('counterpartyId', $data),
-                array_key_exists('isActive', $data) ? filter_var($data['isActive'], FILTER_VALIDATE_BOOL) : null,
-            );
+            $changes = $this->changes($data);
+
+            $rule = $this->service->update($id, $changes);
         } catch (CategorizationRuleNotFoundException) {
             return $this->responseFactory->notFound('Categorization rule not found.');
-        } catch (CategorizationInvalidConditionException $e) {
+        } catch (CategorizationInvalidConditionException|CategorizationInvalidAmountRangeException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
-        } catch (CategoryNotFoundException|CounterpartyNotFoundException $e) {
+        } catch (
+            CategoryNotFoundException
+            | CounterpartyNotFoundException
+            | WalletNotFoundException
+            | LegalEntityNotFoundException
+            | ProjectNotFoundException $e
+        ) {
             return $this->responseFactory->notFound($e->getMessage());
         }
 
@@ -403,20 +516,120 @@ final readonly class CategorizationRuleController
     }
 
     /**
-     * `counterpartyId: null` означает «снять ограничение», любое другое
-     * значение приводится к int (валидация уже отсекла мусор).
+     * `conditions` в теле запроса: `null`/отсутствие = нет значения, не-массив
+     * → 422 (`forListShape`), элемент-не-массив → 422 (`forShape`). Канонизацию
+     * и доп. валидацию полей условий делает сервис.
      *
      * @param array<array-key, mixed> $data
+     * @return list<array<array-key, mixed>>|null
+     *
+     * @throws CategorizationInvalidConditionException
      */
-    private function counterpartyId(array $data): ?int
+    private function conditions(array $data): ?array
     {
-        $value = $data['counterpartyId'] ?? null;
+        $conditions = $data['conditions'] ?? null;
+        if ($conditions === null) {
+            return null;
+        }
+        if (!is_array($conditions)) {
+            throw CategorizationInvalidConditionException::forListShape();
+        }
 
+        $items = [];
+        foreach (array_values($conditions) as $item) {
+            if (!is_array($item)) {
+                throw CategorizationInvalidConditionException::forShape();
+            }
+
+            /** @var array<array-key, mixed> $item */
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * Собирает карту изменений для `CategorizationService::update`: только ключи,
+     * реально присутствующие в теле (отсутствующий ключ = не менять).
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<string, mixed>
+     *
+     * @throws CategorizationInvalidConditionException
+     */
+    private function changes(array $data): array
+    {
+        $changes = [];
+
+        if (array_key_exists('priority', $data)) {
+            $changes['priority'] = (int) $data['priority'];
+        }
+        if (array_key_exists('condition', $data)) {
+            $changes['condition'] = $this->condition($data);
+        }
+        if (array_key_exists('categoryId', $data)) {
+            $changes['categoryId'] = (int) $data['categoryId'];
+        }
+        if (array_key_exists('counterpartyId', $data)) {
+            $changes['counterpartyId'] = self::nullableInt($data['counterpartyId']);
+        }
+        if (array_key_exists('isActive', $data)) {
+            $changes['isActive'] = filter_var($data['isActive'], FILTER_VALIDATE_BOOL);
+        }
+        if (array_key_exists('name', $data)) {
+            $changes['name'] = self::nullableText($data['name']);
+        }
+        if (array_key_exists('description', $data)) {
+            $changes['description'] = self::nullableText($data['description']);
+        }
+        if (array_key_exists('conditions', $data)) {
+            $changes['conditions'] = $this->conditions($data);
+        }
+        if (array_key_exists('walletId', $data)) {
+            $changes['walletId'] = self::nullableInt($data['walletId']);
+        }
+        if (array_key_exists('legalEntityId', $data)) {
+            $changes['legalEntityId'] = self::nullableInt($data['legalEntityId']);
+        }
+        if (array_key_exists('projectId', $data)) {
+            $changes['projectId'] = self::nullableInt($data['projectId']);
+        }
+        if (array_key_exists('transactionType', $data)) {
+            $changes['transactionType'] = self::nullableText($data['transactionType']);
+        }
+        if (array_key_exists('minAmount', $data)) {
+            $changes['minAmount'] = self::nullableInt($data['minAmount']);
+        }
+        if (array_key_exists('maxAmount', $data)) {
+            $changes['maxAmount'] = self::nullableInt($data['maxAmount']);
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Nullable-число в теле PATCH: `null`/пустая строка = очистить поле.
+     */
+    private static function nullableInt(mixed $value): ?int
+    {
         if ($value === null || $value === '') {
             return null;
         }
 
         return (int) $value;
+    }
+
+    /**
+     * Nullable-текст в теле PATCH: `null` = очистить поле, остальное — строка
+     * (валидация уже отсекла не-строки).
+     */
+    private static function nullableText(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return (string) $value;
     }
 
     /**

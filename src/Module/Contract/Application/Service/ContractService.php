@@ -66,6 +66,10 @@ final class ContractService implements ContractServiceInterface
         return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
     }
 
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return PaginatedResult<Contract>
+     */
     public function findPage(
         PaginationParams $params,
         ?int $counterpartyId = null,
@@ -73,6 +77,7 @@ final class ContractService implements ContractServiceInterface
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         return $this->contractRepository->findPage(
             $params,
@@ -81,6 +86,7 @@ final class ContractService implements ContractServiceInterface
             $expiringDays,
             $includeDeleted,
             $legalEntityFilter,
+            $allowedProjectIds,
         );
     }
 

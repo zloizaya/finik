@@ -64,6 +64,25 @@ final readonly class ScheduledPaymentController
     ) {
     }
 
+    /**
+     * @return list<int>|null null = без ограничения
+     */
+    private function allowedProjectIds(ServerRequestInterface $request): ?array
+    {
+        $allowed = $request->getAttribute('allowedProjectIds');
+
+        return is_array($allowed) ? array_values(array_map(intval(...), $allowed)) : null;
+    }
+
+    private function ensureProjectAllowed(?array $allowedProjectIds, ?int $projectId): bool
+    {
+        if ($allowedProjectIds === null || $projectId === null) {
+            return true;
+        }
+
+        return in_array($projectId, $allowedProjectIds, true);
+    }
+
     #[OA\Get(
         path: '/scheduled-payments',
         summary: 'Список плановых платежей',
@@ -110,6 +129,7 @@ final readonly class ScheduledPaymentController
             isset($data['status']) ? (string) $data['status'] : null,
             isset($data['from']) ? $this->parseDate((string) $data['from']) : null,
             isset($data['to']) ? $this->parseDate((string) $data['to']) : null,
+            $this->allowedProjectIds($request),
         );
 
         return $this->responseFactory->success(
@@ -132,12 +152,16 @@ final readonly class ScheduledPaymentController
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function view(#[RouteArgument] int $id): ResponseInterface
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $payment = $this->scheduledPaymentService->findById($id);
 
         if ($payment === null) {
             return $this->responseFactory->notFound('Scheduled payment not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $payment->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
         return $this->responseFactory->success($payment, new ScheduledPaymentPresenter());
@@ -153,7 +177,7 @@ final readonly class ScheduledPaymentController
                 required: ['dueDate', 'amount', 'direction'],
                 properties: [
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date', example: '2026-10-15', description: 'Срок платежа (Y-m-d)'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Плановая сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Плановая сумма в копейках'),
                     new OA\Property(property: 'direction', type: 'string', enum: ['in', 'out'], description: 'in — поступление, out — списание'),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', description: 'Валюта (3 буквы)'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
@@ -242,7 +266,7 @@ final readonly class ScheduledPaymentController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date', example: '2026-10-20'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1),
                     new OA\Property(property: 'direction', type: 'string', enum: ['in', 'out']),
                     new OA\Property(property: 'currency', type: 'string'),
                     new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
@@ -267,6 +291,15 @@ final readonly class ScheduledPaymentController
     )]
     public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
+        $existing = $this->scheduledPaymentService->findById($id);
+        if ($existing === null) {
+            return $this->responseFactory->notFound('Scheduled payment not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $existing->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
+        }
+
         $body = $request->getParsedBody();
         $data = is_array($body) ? $body : [];
 
@@ -342,7 +375,7 @@ final readonly class ScheduledPaymentController
                 required: ['transactionId', 'amount'],
                 properties: [
                     new OA\Property(property: 'transactionId', type: 'integer', minimum: 1, description: 'ID существующей транзакции (income для in, expense для out)'),
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Оплачиваемая сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Оплачиваемая сумма в копейках'),
                 ],
                 type: 'object',
             ),
@@ -401,8 +434,17 @@ final readonly class ScheduledPaymentController
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function delete(#[RouteArgument] int $id): ResponseInterface
+    public function delete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
+        $existing = $this->scheduledPaymentService->findById($id);
+        if ($existing === null) {
+            return $this->responseFactory->notFound('Scheduled payment not found.');
+        }
+
+        if (!$this->ensureProjectAllowed($this->allowedProjectIds($request), $existing->getProjectId())) {
+            return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
+        }
+
         try {
             $this->scheduledPaymentService->delete($id);
         } catch (ScheduledPaymentNotFoundException) {

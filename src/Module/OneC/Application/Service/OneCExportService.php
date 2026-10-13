@@ -190,6 +190,9 @@ final readonly class OneCExportService implements OneCExportServiceInterface
     {
         $node = $document->createElement($tag);
         if ($value !== '') {
+            // REPORT #21: `]]>` внутри значения разрывает CDATA-секцию.
+            // Стандартное решение — разбить на несколько CDATA-узлов.
+            $value = str_replace(']]>', ']]]]><![CDATA[>', $value);
             $node->appendChild($document->createCDATASection($value));
         }
 

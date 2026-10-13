@@ -51,6 +51,8 @@ final class NotificationMessageFactory
             NotificationEvent::SCHEDULED_DUE => $this->scheduledDue($event),
             NotificationEvent::CONTRACT_EXPIRING => $this->contractExpiring($event),
             NotificationEvent::PAYMENT_REQUEST_PENDING => $this->paymentRequestPending($event),
+            NotificationEvent::BALANCE_FORECAST_RISK => $this->balanceForecastRisk($event),
+            NotificationEvent::ANOMALY_DETECTED => $this->anomalyDetected($event),
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 
@@ -198,6 +200,64 @@ final class NotificationMessageFactory
             'body' => "Заявка {$number} на {$amount} ожидает согласования."
                 . ($link === '' ? '' : "\nСсылка для решения: {$link}")
                 . "\nСсылка действует 24 часа.",
+        ];
+    }
+
+    /**
+     * @return array{subject: string, body: string}
+     */
+    private function balanceForecastRisk(BusinessEvent $event): array
+    {
+        $wallet = $event->getString('walletName') ?? (string) ($event->getInt('walletId') ?? '');
+        $firstNegativeDate = $event->getString('firstNegativeDate') ?? '—';
+        $minBalance = MoneyFormatter::format(
+            $event->getInt('minBalance') ?? 0,
+            $event->getString('currency') ?? 'RUB',
+        );
+
+        return [
+            'subject' => "Прогноз кассового разрыва: кошелёк «{$wallet}»",
+            'body' => "По кошельку «{$wallet}» прогнозируется дефицит с {$firstNegativeDate},"
+                . " минимальный остаток на горизонте: {$minBalance}.",
+        ];
+    }
+
+    /**
+     * Детектор аномалий расходов (событие эмитит `anomaly:scan`; `reason`
+     * в контексте — часть контракта `anomaly.detected`, значения совпадают
+     * с `AnomalyDetector::REASON_*`, но модуль Notification не зависит от
+     * Report и сравнивает строки напрямую).
+     *
+     * @return array{subject: string, body: string}
+     */
+    private function anomalyDetected(BusinessEvent $event): array
+    {
+        $scopeName = $event->getString('scopeName') ?? '—';
+        $date = $event->getString('date') ?? '—';
+
+        if ($event->getString('reason') === 'frequency_burst') {
+            $count = $event->getInt('count') ?? 0;
+            $meanCount = $event->get('meanCount');
+            $stddevCount = $event->get('stddevCount');
+
+            return [
+                'subject' => "Всплеск операций: {$scopeName}",
+                'body' => "Группа «{$scopeName}»: {$count} операций за {$date} при среднем "
+                    . "{$meanCount} ± {$stddevCount} в день.",
+            ];
+        }
+
+        $amount = MoneyFormatter::format($event->getInt('amount') ?? 0, $event->getString('currency') ?? 'RUB');
+        $mean = MoneyFormatter::format($event->getInt('mean') ?? 0, $event->getString('currency') ?? 'RUB');
+        $deviation = $event->get('deviation');
+        $sampleSize = $event->getInt('sampleSize') ?? 0;
+
+        return [
+            'subject' => "Аномалия расходов: {$scopeName}",
+            'body' => "Операция от {$date} на сумму {$amount} в «{$scopeName}» сильно отличается"
+                . ' от среднего ' . $mean
+                . ($deviation === null ? '' : " (отклонение {$deviation}σ)")
+                . ", наблюдений: {$sampleSize}.",
         ];
     }
 

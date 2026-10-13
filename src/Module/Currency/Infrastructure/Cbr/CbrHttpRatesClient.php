@@ -101,20 +101,24 @@ final class CbrHttpRatesClient implements CbrRatesClientInterface
 
         $rates = [];
 
-        foreach ($element->Valute as $valute) {
-            $code = strtoupper(trim((string) $valute->CharCode));
-            $nominal = (int) $valute->Nominal;
-            $value = (float) str_replace(',', '.', trim((string) $valute->Value));
+        $valutes = $element->Valute ?? null;
+        if ($valutes !== null) {
+            foreach ($valutes as $valute) {
+                /** @var SimpleXMLElement $valute */
+                $code = strtoupper(trim((string) $valute->CharCode));
+                $nominal = (int) $valute->Nominal;
+                $value = (float) str_replace(',', '.', trim((string) $valute->Value));
 
-            if (strlen($code) !== 3 || $nominal < 1 || $value <= 0) {
-                continue;
+                if (strlen($code) !== 3 || $nominal < 1 || $value <= 0) {
+                    continue;
+                }
+
+                $rates[] = [
+                    'currency' => $code,
+                    'nominal' => $nominal,
+                    'value' => $value,
+                ];
             }
-
-            $rates[] = [
-                'currency' => $code,
-                'nominal' => $nominal,
-                'value' => $value,
-            ];
         }
 
         if ($rates === []) {

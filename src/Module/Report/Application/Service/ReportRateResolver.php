@@ -25,6 +25,7 @@ namespace App\Module\Report\Application\Service;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 
 /**
@@ -129,7 +130,7 @@ final class ReportRateResolver
                 continue;
             }
 
-            $rate = (int) round($fromRate * 100 / $toRate);
+            $rate = Rounding::halfUp($fromRate * 100, $toRate);
 
             if ($rate > 0) {
                 return $rate;

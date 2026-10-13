@@ -1,6 +1,8 @@
 FROM composer/composer:2-bin AS composer
 
-FROM dunglas/frankenphp:1-php8.4 AS base
+# Закреплено по digest (воспроизводимость патчей, REPORT #15). Обновлять
+# осознанно: docker buildx imagetools inspect dunglas/frankenphp:1-php8.4.
+FROM dunglas/frankenphp:1-php8.4@sha256:7027c395e4a3b9f0624fd2091989eeaa1a5b7f7bd74677992df31a07a6655312 AS base
 
 RUN apt update && apt -y install \
     unzip
@@ -24,10 +26,17 @@ RUN install-php-extensions \
 
 ENV LC_ALL=C.UTF-8
 
-# Хранилища файлов: вложения и шаблоны документов — томами в docker-compose.
-RUN mkdir -p /data/attachments /data/document-templates
+# Хранилища файлов: вложения, шаблоны документов и стейджинг импорта — томами в docker-compose.
+RUN mkdir -p /data/attachments /data/document-templates /data/imports
 
 COPY docker/php/99-finik.ini /usr/local/etc/php/conf.d/99-finik.ini
+
+# Корневой сертификат Russian Trusted Root CA: API российских банков (Модульбанк)
+# выдаёт цепочку с этим самоподписанным корнем, которого нет в стандартном
+# trust-store Debian — без него TLS-верификация падает
+# с "SSL certificate problem: self-signed certificate in certificate chain".
+COPY docker/ca/*.crt /usr/local/share/ca-certificates/
+RUN update-ca-certificates
 
 #
 # Development
@@ -70,8 +79,8 @@ RUN \
     useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
 	# Add additional capability to bind to port 80 and 443
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
-	# Give write access to /data/caddy, /data/attachments and /config/caddy
-	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+	# Give write access to /data/caddy, /data/attachments, /data/document-templates, /data/imports and /config/caddy
+	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 USER ${USER_NAME}
 
 COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
@@ -97,7 +106,7 @@ RUN \
 	groupadd --gid ${GROUP_ID} ${GROUP_NAME}; \
     useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
-	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
 USER ${USER_NAME}

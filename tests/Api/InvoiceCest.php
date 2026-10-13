@@ -694,6 +694,119 @@ final readonly class InvoiceCest
         return is_array($matches[0] ?? null) ? $matches[0] : [];
     }
 
+    /**
+     * Объектная изоляция: пользователь-участник проекта A не видит счёт проекта B (403),
+     * но видит счёт без проекта. Список фильтруется.
+     */
+    public function projectObjectScopeRestrictsInvoiceAccess(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент Скоуп-' . $suffix);
+        $walletId = $this->createWallet($I);
+
+        // два проекта
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/projects', ['name' => 'Проект A-' . $suffix, 'status' => 'active']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $projectA = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/projects', ['name' => 'Проект B-' . $suffix, 'status' => 'active']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $projectB = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // три счёта: A, B, без проекта
+        $invoiceA = $this->createInvoiceInProject($I, $suffix . 'a', $counterpartyId, $projectA);
+        $invoiceB = $this->createInvoiceInProject($I, $suffix . 'b', $counterpartyId, $projectB);
+        $invoiceNoProject = $this->createInvoice($I, $suffix . 'n', $counterpartyId, 'receivable', 100000);
+
+        // роль manager + пользователь, участник только проекта A
+        $roleName = 'invoice-user-' . $suffix;
+        $I->sendPOST('/rbac/roles', [
+            'name' => $roleName,
+            'description' => 'Manager role for invoice scope test.',
+            'permissions' => ['invoice/index', 'invoice/view', 'invoice/update', 'invoice/delete', 'project/index'],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $email = $roleName . '@example.com';
+        $I->sendPOST('/users', ['email' => $email, 'password' => 'pass123', 'role' => 'manager']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $userId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        // добавляем пользователя участником только проекта A
+        $I->sendPOST('/projects/' . $projectA . '/members', ['userId' => (string) $userId, 'role' => 'member']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => 'pass123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $token = (string) $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+        $I->amBearerAuthenticated($token);
+
+        // видит свой счёт и счёт без проекта
+        $I->sendGET('/invoices/' . $invoiceA);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/invoices/' . $invoiceNoProject);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // чужой счёт — 403
+        $I->sendGET('/invoices/' . $invoiceB);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        // список фильтруется
+        $I->sendGET('/invoices');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $invoiceA]]]]);
+        $I->dontSeeResponseJsonMatchesJsonPath('$.data.items[?(@.id==' . $invoiceB . ')]');
+
+        // update/delete чужого счёта — 403
+        $I->sendPATCH('/invoices/' . $invoiceB, ['description' => 'x']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->sendDELETE('/invoices/' . $invoiceB);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        // cleanup под admin
+        $I->sendPOST('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->amBearerAuthenticated((string) $I->grabDataFromResponseByJsonPath('$.data.token')[0]);
+
+        $I->sendDELETE('/projects/' . $projectA . '/members/' . $userId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendDELETE('/users/' . $userId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->cleanupInvoice($I, $invoiceA, $walletId);
+        $this->cleanupInvoice($I, $invoiceNoProject);
+        $I->sendDELETE('/invoices/' . $invoiceB);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendDELETE('/projects/' . $projectA);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE('/projects/' . $projectB);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    private function createInvoiceInProject(ApiTester $I, string $suffix, int $counterpartyId, int $projectId): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-09-01',
+            'amount' => 250000,
+            'projectId' => $projectId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
     private function createWallet(ApiTester $I): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

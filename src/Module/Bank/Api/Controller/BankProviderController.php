@@ -66,7 +66,7 @@ final readonly class BankProviderController
                                     properties: [
                                         new OA\Property(property: 'key', type: 'string'),
                                         new OA\Property(property: 'label', type: 'string'),
-                                        new OA\Property(property: 'type', type: 'string', enum: ['string', 'password', 'url']),
+                                        new OA\Property(property: 'type', type: 'string', enum: ['string', 'password', 'url', 'boolean']),
                                         new OA\Property(property: 'required', type: 'boolean'),
                                         new OA\Property(property: 'secret', type: 'boolean'),
                                         new OA\Property(property: 'placeholder', type: 'string', nullable: true),

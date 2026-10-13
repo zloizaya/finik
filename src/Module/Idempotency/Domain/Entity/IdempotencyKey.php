@@ -43,6 +43,10 @@ class IdempotencyKey
     #[Column(name: 'idempotency_key', type: 'string(255)')]
     private string $key;
 
+    /** Пользователь, создавший ключ; null — анонимный запрос (без аутентификации). */
+    #[Column(name: 'user_id', type: 'string(64)', nullable: true)]
+    private string|null $userId;
+
     /** `METHOD /path`, для которого был создан ключ. */
     #[Column(type: 'string(255)')]
     private string $endpoint;
@@ -75,6 +79,7 @@ class IdempotencyKey
         string $requestHash,
         DateTimeImmutable $createdAt,
         DateTimeImmutable $expiresAt,
+        string|null $userId = null,
         int|null $responseStatus = null,
         string|null $responseBody = null,
         string|null $responseContentType = null,
@@ -84,6 +89,7 @@ class IdempotencyKey
         $this->requestHash = $requestHash;
         $this->createdAt = $createdAt;
         $this->expiresAt = $expiresAt;
+        $this->userId = $userId;
         $this->responseStatus = $responseStatus;
         $this->responseBody = $responseBody;
         $this->responseContentType = $responseContentType;
@@ -97,6 +103,11 @@ class IdempotencyKey
     public function getKey(): string
     {
         return $this->key;
+    }
+
+    public function getUserId(): string|null
+    {
+        return $this->userId;
     }
 
     public function getEndpoint(): string

@@ -27,7 +27,7 @@ use DateTimeImmutable;
 
 interface IdempotencyKeyRepositoryInterface
 {
-    public function findByKey(string $key): IdempotencyKey|null;
+    public function findByKey(string $key, string|null $userId): IdempotencyKey|null;
 
     public function save(IdempotencyKey $idempotencyKey): void;
 

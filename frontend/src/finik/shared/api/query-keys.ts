@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { ReportMethod } from '../../entities/report';
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
 import type { RecurringRuleFilters } from '@/finik/entities/recurring';
 import type { AuditFilters } from '@/finik/entities/audit';
@@ -71,16 +72,44 @@ export const qk = {
   notificationRule: (id: number) => ['notification-rule', id] as const,
 
   reports: ['report'] as const,
-  incomeStatement: (from: string, to: string, legalEntityId?: number | null) =>
-    ['report', 'income-statement', from, to, legalEntityId ?? 0] as const,
-  cashFlow: (from: string, to: string, legalEntityId?: number | null) =>
-    ['report', 'cash-flow', from, to, legalEntityId ?? 0] as const,
-  balanceSheet: (asOf: string, legalEntityId?: number | null) =>
-    ['report', 'balance-sheet', asOf, legalEntityId ?? 0] as const,
-  receivables: (asOf: string, legalEntityId?: number | null) =>
-    ['report', 'receivables', asOf, legalEntityId ?? 0] as const,
-  payables: (asOf: string, legalEntityId?: number | null) =>
-    ['report', 'payables', asOf, legalEntityId ?? 0] as const,
+  incomeStatement: (from: string, to: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
+    ['report', 'income-statement', from, to, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  cashFlow: (from: string, to: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
+    ['report', 'cash-flow', from, to, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  balanceSheet: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
+    ['report', 'balance-sheet', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  receivables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
+    ['report', 'receivables', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  payables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
+    ['report', 'payables', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  cashFlowForecast: (from: string, to: string, horizon: number, legalEntityId?: number | null) =>
+    ['report', 'cash-flow-forecast', from, to, horizon, legalEntityId ?? 0] as const,
+  anomalies: (from: string, to: string, k: number | null, legalEntityId?: number | null) =>
+    ['report', 'anomalies', from, to, k ?? 0, legalEntityId ?? 0] as const,
+  customerProfitability: (
+    from: string,
+    to: string,
+    projectId: number | null,
+    legalEntityId: number | null,
+    page: number,
+    perPage: number,
+    sort: string,
+    counterpartyId: number | null = null,
+  ) =>
+    [
+      'report',
+      'customer-profitability',
+      from,
+      to,
+      projectId ?? 0,
+      legalEntityId ?? 0,
+      page,
+      perPage,
+      sort,
+      counterpartyId ?? 0,
+    ] as const,
+  customerCohorts: (months: number, legalEntityId?: number | null) =>
+    ['report', 'customer-cohorts', months, legalEntityId ?? 0] as const,
 
   contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,
@@ -193,6 +222,10 @@ export const qk = {
   bankConnection: (id: number) => ['bank', 'connection', id] as const,
 
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
+
+  imports: (filters: { page?: number; perPage?: number }) => ['imports', filters] as const,
+  importsAll: ['imports'] as const,
+  importSession: (id: number) => ['import', id] as const,
 
   auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
   auditLog: (id: number) => ['audit', 'log', id] as const,

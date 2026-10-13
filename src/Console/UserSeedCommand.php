@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Environment;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -81,6 +82,13 @@ final class UserSeedCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        // REPORT #16: демо-учётки только для dev/test — в prod команда отказывает.
+        if (Environment::isProd()) {
+            $output->writeln('<error>user:seed is dev/test only. In production create users via "yii user:create".</error>');
+
+            return Command::FAILURE;
+        }
+
         $created = 0;
 
         foreach (self::USERS as $seed) {

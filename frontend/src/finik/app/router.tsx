@@ -40,6 +40,7 @@ export type RouteName =
   | 'reports'
   | 'receivables'
   | 'payables'
+  | 'imports'
   | 'export'
   | 'settings'
   | 'audit'
@@ -82,6 +83,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   'reports/payables': 'payables',
   receivables: 'receivables',
   payables: 'payables',
+  imports: 'imports',
   export: 'export',
   settings: 'settings',
   audit: 'audit',

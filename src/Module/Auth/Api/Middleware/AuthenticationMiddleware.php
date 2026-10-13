@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Auth\Api\Middleware;
 
+use App\Module\Auth\Api\Cookie\AuthCookie;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use Psr\Http\Message\ResponseInterface;
@@ -33,7 +34,12 @@ use function str_starts_with;
 use function substr;
 
 /**
- * Извлекает Bearer-токен из заголовка Authorization и кладёт userId в атрибут запроса.
+ * Извлекает API-токен и кладёт userId в атрибут запроса.
+ *
+ * Источники токена (в порядке приоритета):
+ * 1. заголовок `Authorization: Bearer <token>` — API-клиенты (Postman, тесты);
+ * 2. httpOnly-cookie `finik_auth_token` (REPORT #19) — фронтенд: браузер шлёт
+ *    её автоматически на same-origin запросы, JS к токену не имеет доступа.
  */
 final readonly class AuthenticationMiddleware implements MiddlewareInterface
 {
@@ -47,7 +53,7 @@ final readonly class AuthenticationMiddleware implements MiddlewareInterface
     {
         $this->currentUserIdHolder->set(null);
 
-        $token = $this->extractBearerToken($request);
+        $token = $this->extractBearerToken($request) ?? AuthCookie::fromRequest($request);
 
         if ($token === null) {
             return $handler->handle($request);

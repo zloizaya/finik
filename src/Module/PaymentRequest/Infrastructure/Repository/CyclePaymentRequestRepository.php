@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\PaymentRequest\Infrastructure\Repository;
 
 use App\Module\PaymentRequest\Domain\Entity\PaymentRequest;
+use App\Module\PaymentRequest\Domain\Enum\PaymentRequestStatus;
 use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -134,6 +135,26 @@ final class CyclePaymentRequestRepository extends AbstractCycleRepository implem
         $row = $this->database->query($sql, $params)->fetch();
 
         return (int) $row['total'];
+    }
+
+    public function findApprovedUnpaidUpTo(DateTimeImmutable $to, ?int $walletId = null): array
+    {
+        /** @var Select<PaymentRequest> $select */
+        $select = $this->repository()
+            ->select()
+            ->where('status', PaymentRequestStatus::APPROVED->value)
+            ->andWhere('paid_at', null)
+            ->andWhere('due_date', '<=', $to)
+            ->orderBy('id', 'ASC');
+
+        if ($walletId !== null) {
+            $select->andWhere('wallet_id', $walletId);
+        }
+
+        /** @var list<PaymentRequest> $requests */
+        $requests = iterator_to_array($select->fetchAll(), false);
+
+        return $requests;
     }
 
     public function save(PaymentRequest $paymentRequest): void

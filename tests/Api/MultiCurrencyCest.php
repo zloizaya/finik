@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
+use App\Tests\Support\Helper\DemoRateBaseline;
 use Codeception\Util\HttpCode;
 
 use function array_column;
@@ -37,17 +38,44 @@ use function sort;
  * Мультивалютность: переводы между кошельками разных валют
  * (toAmount/toCurrency/rate в обеих ногах) и отчёты с конвертацией в базовую
  * валюту, включая обратный курс и курсовую разницу балансового отчёта.
+ * Агрегаты отчётов глобальные, поэтому всё созданное подчищается в `_after`
+ * (включая случай обрыва теста) — иначе сироты ломают точные итоги соседних
+ * прогонов на общей БД.
  */
-final readonly class MultiCurrencyCest
+final class MultiCurrencyCest
 {
+    /** @var list<int> */
+    private array $createdWallets = [];
+
+    /** @var list<int> */
+    private array $createdTransactions = [];
+
     public function _before(ApiTester $I): void
     {
+        // Codeception переиспользует инстанс Cest — обнуляем трекинг каждого теста.
+        $this->createdWallets = [];
+        $this->createdTransactions = [];
+        // Чистая таблица курсов + восстановление демобазы: валютная транзакция
+        // сидов иначе остаётся без курса и чужие отчёты (LegalEntity) падают
+        // на warnings — независимо от порядка цестов.
         $this->clearRates();
+        DemoRateBaseline::restore($I);
     }
 
     public function _after(ApiTester $I): void
     {
+        // Без ассертов: повторные удаления возвращают 404, после успешного
+        // сценария очистка уже сделана в теле теста.
+        foreach ($this->createdTransactions as $id) {
+            $I->sendDELETE('/transactions/' . $id);
+        }
+        foreach ($this->createdWallets as $id) {
+            $I->sendDELETE('/wallets/' . $id);
+        }
+        $this->createdWallets = [];
+        $this->createdTransactions = [];
         $this->clearRates();
+        DemoRateBaseline::restore($I);
     }
 
     public function transferBetweenCurrenciesStoresBothLegs(ApiTester $I): void
@@ -65,6 +93,7 @@ final readonly class MultiCurrencyCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $incomeId;
 
         $I->sendPOST('/transactions/transfer', [
             'fromWalletId' => $usdWalletId,
@@ -98,6 +127,8 @@ final readonly class MultiCurrencyCest
 
         $outgoingId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
         $incomingId = (int) $I->grabDataFromResponseByJsonPath('$.data[1].id')[0];
+        $this->createdTransactions[] = $outgoingId;
+        $this->createdTransactions[] = $incomingId;
         $transferGroupId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].transferGroupId')[0];
         $I->assertSame(
             $transferGroupId,
@@ -218,6 +249,7 @@ final readonly class MultiCurrencyCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $usdIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $usdIncomeId;
 
         $I->sendPOST('/transactions', [
             'type' => 'income',
@@ -227,6 +259,7 @@ final readonly class MultiCurrencyCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $rubIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $rubIncomeId;
 
         $I->sendGET('/reports/income-statement?from=2031-03-01&to=2031-03-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
@@ -285,6 +318,7 @@ final readonly class MultiCurrencyCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $incomeId;
 
         $rubWalletId = $this->createWallet($I, 'Кошелёк RUB баланс F2', 'RUB');
         $I->sendPOST('/transactions/transfer', [
@@ -297,6 +331,7 @@ final readonly class MultiCurrencyCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $outgoingId = (int) $I->grabDataFromResponseByJsonPath('$.data[0].id')[0];
+        $this->createdTransactions[] = $outgoingId;
 
         $rateId = $this->createRate($I, 'USD', 'RUB', 9500, '2031-02-20');
 
@@ -370,8 +405,8 @@ final readonly class MultiCurrencyCest
 
     public function reportWarnsWhenRateUnavailable(ApiTester $I): void
     {
-        // Период 2031-04 свободен от операций других сценариев: агрегаты отчёта
-        // глобальные, поэтому итоги здесь можно проверять точно.
+        // Период 2020-01: раньше любой демобазы (курсы сидов датированы 2026+),
+        // поэтому «отсутствие курса» здесь не зависит от восстановленной базы.
         $usdWalletId = $this->createWallet($I, 'Кошелёк USD без курса P&L', 'USD');
         $rubWalletId = $this->createWallet($I, 'Кошелёк RUB P&L без курса', 'RUB');
 
@@ -380,23 +415,25 @@ final readonly class MultiCurrencyCest
             'type' => 'income',
             'walletId' => $usdWalletId,
             'amount' => 20000,
-            'date' => '2031-04-05',
+            'date' => '2020-01-05',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $incomeId;
 
         $I->sendPOST('/transactions', [
             'type' => 'income',
             'walletId' => $rubWalletId,
             'amount' => 50000,
-            'date' => '2031-04-06',
+            'date' => '2020-01-06',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $rubIncomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdTransactions[] = $rubIncomeId;
 
         // Отчёт считается по доступным курсам: непересчитанная сумма не входит
         // в итог, но перечислена в warnings.
-        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $I->sendGET('/reports/income-statement?from=2020-01-01&to=2020-01-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
@@ -412,7 +449,7 @@ final readonly class MultiCurrencyCest
                     'code' => 'currency_rate_unavailable',
                     'currency' => 'USD',
                     'baseCurrency' => 'RUB',
-                    'date' => '2031-04-05',
+                    'date' => '2020-01-05',
                     'amount' => 20000,
                     'itemsCount' => 1,
                     'truncated' => false,
@@ -421,14 +458,14 @@ final readonly class MultiCurrencyCest
             $this->warnings($I),
         );
 
-        $I->sendGET('/reports/cash-flow?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $I->sendGET('/reports/cash-flow?from=2020-01-01&to=2020-01-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['status' => 'success', 'data' => ['netChange' => 50000]]);
         $I->assertSame('USD', $this->warnings($I)[0]['currency'] ?? null);
 
         // Балансовый отчёт: остаток кошелька в базовой валюте нулевой, курсовая
         // разница не считается (null), пропуск — в warnings.
-        $I->sendGET('/reports/balance-sheet?asOf=2031-04-30&baseCurrency=RUB');
+        $I->sendGET('/reports/balance-sheet?asOf=2020-01-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $data = json_decode($I->grabResponse(), true);
         $I->assertIsArray($data);
@@ -441,22 +478,22 @@ final readonly class MultiCurrencyCest
 
         // Базовая валюта в корректном формате, но курсов к ней нет: отчёт 200
         // с предупреждениями по каждой незакрытой паре, а не 422.
-        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=ZZZ');
+        $I->sendGET('/reports/income-statement?from=2020-01-01&to=2020-01-31&baseCurrency=ZZZ');
         $I->seeResponseCodeIs(HttpCode::OK);
         $currencies = array_column($this->warnings($I), 'currency');
         sort($currencies);
         $I->assertSame(['RUB', 'USD'], $currencies);
 
         // С курсом предупреждений нет, сумма попадает в итог.
-        $this->createRate($I, 'USD', 'RUB', 9250, '2031-04-01');
-        $I->sendGET('/reports/income-statement?from=2031-04-01&to=2031-04-30&baseCurrency=RUB');
+        $this->createRate($I, 'USD', 'RUB', 9250, '2020-01-01');
+        $I->sendGET('/reports/income-statement?from=2020-01-01&to=2020-01-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'status' => 'success',
             'data' => ['income' => 1900000, 'profit' => 1900000, 'warnings' => []],
         ]);
 
-        $I->sendGET('/reports/balance-sheet?asOf=2031-04-30&baseCurrency=RUB');
+        $I->sendGET('/reports/balance-sheet?asOf=2020-01-31&baseCurrency=RUB');
         $I->seeResponseCodeIs(HttpCode::OK);
         $data = json_decode($I->grabResponse(), true);
         $I->assertIsArray($data);
@@ -513,8 +550,10 @@ final readonly class MultiCurrencyCest
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/wallets', ['name' => $name, 'currency' => $currency]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
+        $walletId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $this->createdWallets[] = $walletId;
 
-        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        return $walletId;
     }
 
     private function createRate(

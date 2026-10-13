@@ -351,6 +351,128 @@ final readonly class ReportCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    /**
+     * Метод начисления P&L (этап N6): cash — только операции, accrual —
+     * операции + выставленные счета. Месяц 2031-05 не пересекается с другими
+     * отчётными сценариями (2031-02/03/04) и со сидовыми счетами (2026).
+     */
+    public function incomeStatementAccrualRecognizesIssuedInvoices(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I, 'Кошелёк N6');
+        $incomeCategoryId = $this->createCategory($I, 'ТестДоходN6', 'income');
+        $expenseCategoryId = $this->createCategory($I, 'ТестРасходN6', 'expense');
+        $txIncome = $this->createTransaction($I, $walletId, 'income', 70000, '2031-05-05', $incomeCategoryId);
+        $txExpense = $this->createTransaction($I, $walletId, 'expense', 25000, '2031-05-10', $expenseCategoryId);
+
+        $suffix = bin2hex(random_bytes(4));
+        $cpId = $this->createCounterparty($I, 'Контрагент N6 - ' . $suffix);
+        $ar = $this->createInvoice($I, 'N6AR-' . $suffix, $cpId, 'receivable', 300000, null, true, '2031-05-15');
+        $ap = $this->createInvoice($I, 'N6AP-' . $suffix, $cpId, 'payable', 100000, null, true, '2031-05-18');
+
+        // Кассовый метод: счета не учитываются.
+        $I->sendGET('/reports/income-statement?from=2031-05-01&to=2031-05-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['method' => 'cash', 'income' => 70000, 'expense' => 25000, 'profit' => 45000],
+        ]);
+
+        // Метод начисления: к операциям добавлены выставленные счета.
+        $I->sendGET('/reports/income-statement?from=2031-05-01&to=2031-05-31&method=accrual');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'method' => 'accrual',
+                'income' => 370000,
+                'expense' => 125000,
+                'profit' => 245000,
+                'incomeByCategory' => [
+                    ['categoryId' => null, 'categoryName' => 'Без категории', 'amount' => 300000],
+                ],
+            ],
+        ]);
+
+        $this->cleanup($I, [$txIncome, $txExpense], [$incomeCategoryId, $expenseCategoryId], $walletId);
+        $this->cleanupInvoicesContracts($I, [$ar, $ap]);
+    }
+
+    /** Невалидный `method` → 422 на всех эндпоинтах, принимающих параметр. */
+    public function reportMethodValidationFails(ApiTester $I): void
+    {
+        $I->sendGET('/reports/income-statement?from=2031-05-01&to=2031-05-31&method=accrual-only');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/reports/balance-sheet?asOf=2031-05-31&method=wrong');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/reports/vat?from=2031-05-01&to=2031-05-31&method=WRONG');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Пустая строка (Postman шлёт `method=`) = параметр не задан.
+        $I->sendGET('/reports/cash-flow?from=2031-05-01&to=2031-05-31&method=');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['method' => 'cash']]);
+    }
+
+    /**
+     * Баланс в методе начисления: ДЗ в активах, КЗ в обязательствах; активы
+     * совпадают с кассовыми + ДЗ, долг равен отчёту дебиторки/кредиторки.
+     */
+    public function balanceSheetAccrualAddsOutstandingInvoices(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $cpId = $this->createCounterparty($I, 'Контрагент N6Б - ' . $suffix);
+        $ar = $this->createInvoice($I, 'N6BAR-' . $suffix, $cpId, 'receivable', 300000, null, true, '2031-05-15');
+        $ap = $this->createInvoice($I, 'N6BAP-' . $suffix, $cpId, 'payable', 120000, null, true, '2031-05-20');
+
+        // Эталонные суммы — из AR/AP-отчётов на ту же дату (тот же источник).
+        $I->sendGET('/reports/receivables?asOf=2031-05-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $receivablesTotal = (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0];
+
+        $I->sendGET('/reports/payables?asOf=2031-05-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $payablesTotal = (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0];
+
+        $I->sendGET('/reports/balance-sheet?asOf=2031-05-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $cashAssets = (int) $I->grabDataFromResponseByJsonPath('$.data.assets')[0];
+        $I->seeResponseContainsJson([
+            'data' => ['method' => 'cash', 'receivables' => 0, 'payables' => 0, 'liabilities' => 0],
+        ]);
+        $I->assertSame($cashAssets, (int) $I->grabDataFromResponseByJsonPath('$.data.equity')[0]);
+
+        $I->sendGET('/reports/balance-sheet?asOf=2031-05-31&method=accrual');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'method' => 'accrual',
+                'receivables' => $receivablesTotal,
+                'payables' => $payablesTotal,
+                'liabilities' => $payablesTotal,
+            ],
+        ]);
+        $accrualAssets = (int) $I->grabDataFromResponseByJsonPath('$.data.assets')[0];
+        $accrualEquity = (int) $I->grabDataFromResponseByJsonPath('$.data.equity')[0];
+        $I->assertSame($cashAssets + $receivablesTotal, $accrualAssets);
+        $I->assertSame($accrualAssets - $payablesTotal, $accrualEquity);
+
+        $this->cleanupInvoicesContracts($I, [$ar, $ap]);
+    }
+
+    /** Книга НДС: по умолчанию метод начисления, cash-режим тоже доступен. */
+    public function vatReportSupportsMethodParameter(ApiTester $I): void
+    {
+        $I->sendGET('/reports/vat?from=2031-05-01&to=2031-05-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertSame('accrual', $I->grabDataFromResponseByJsonPath('$.data.method')[0]);
+
+        $I->sendGET('/reports/vat?from=2031-05-01&to=2031-05-31&method=cash');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertSame('cash', $I->grabDataFromResponseByJsonPath('$.data.method')[0]);
+        // Сверка по операциям присутствует в обоих режимах.
+        $I->seeResponseContainsJson(['data' => ['byTransactions' => ['sales' => [], 'purchases' => []]]]);
+    }
+
     private function createWallet(ApiTester $I, string $name): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -430,13 +552,14 @@ final readonly class ReportCest
         int $amount,
         ?string $dueAt = null,
         bool $send = false,
+        ?string $issuedAt = null,
     ): int {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/invoices', [
             'number' => $number,
             'counterpartyId' => $counterpartyId,
             'kind' => $kind,
-            'issuedAt' => '2026-09-01',
+            'issuedAt' => $issuedAt ?? '2026-09-01',
             'dueAt' => $dueAt,
             'amount' => $amount,
         ]);

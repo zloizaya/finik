@@ -1,0 +1,131 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 560px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.fileMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.sampleWrap {
+  overflow-x: auto;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.sampleTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sampleTable th,
+.sampleTable td {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  white-space: nowrap;
+}
+
+.sampleTable th {
+  background: var(--g-color-base-generic-ultralight);
+  font-weight: 600;
+}
+
+.sampleTable tr:last-child td {
+  border-bottom: none;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-3) var(--g-spacing-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.fieldLabel {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.required {
+  color: var(--g-color-text-danger);
+}
+
+.stats {
+  display: flex;
+  gap: var(--g-spacing-6);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 120px;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.statValue {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.statLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.errors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.errorList {
+  margin: 0;
+  padding: var(--g-spacing-3);
+  max-height: 200px;
+  overflow-y: auto;
+  list-style: disc inside;
+  border: 1px solid var(--g-color-line-danger);
+  border-radius: 6px;
+  background: var(--g-color-base-danger-light);
+  font-size: 12px;
+}

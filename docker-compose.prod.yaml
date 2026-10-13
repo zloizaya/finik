@@ -20,8 +20,10 @@ services:
       - "${APP_PORT:-8080}:80"
     volumes:
       - runtime:/app/runtime
-      - caddy_data:/data
-      - caddy_config:/config
+      - attachment_data:/data/attachments
+      - document_template_data:/data/document-templates
+      - caddy_data:/data/caddy
+      - caddy_config:/config/caddy
     read_only: true
     tmpfs:
       - /tmp
@@ -70,9 +72,11 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-finance}
       POSTGRES_USER: ${POSTGRES_USER:-finance}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finance}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      # Пароль обязателен в .env: прод без сетевой изоляции и со слабым
+      # дефолтом — критический риск. Порт наружу НЕ пробрасывается (см. ниже).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # Никаких ports: БД доступна только сервисам внутри compose-сети.
+    # Локальный доступ при необходимости: docker compose exec db psql -U finance.
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -89,6 +93,8 @@ services:
 volumes:
   runtime:
   db_data:
+  attachment_data:
+  document_template_data:
   caddy_data:
   caddy_config:
   # frontend_node_modules:  # Раскомментируйте, если добавляете сервис frontend

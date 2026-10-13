@@ -29,6 +29,10 @@ use DateTimeImmutable;
  *
  * Сумма передаётся в копейках (как и в Finik) со знаком направления:
  * отрицательная — расход (дебет), положительная — доход (кредит).
+ *
+ * `currency` — информационное поле (нормализованная валюта операции,
+ * например `RUR` → `RUB`): синхронизация оперирует валютой кошелька,
+ * поле нужно для проверки/логов провайдера.
  */
 final readonly class BankOperationDto
 {
@@ -41,6 +45,7 @@ final readonly class BankOperationDto
         private ?string $paymentPurpose = null,
         private ?string $payerInn = null,
         private ?string $recipientInn = null,
+        private ?string $currency = null,
     ) {
     }
 
@@ -82,5 +87,10 @@ final readonly class BankOperationDto
     public function getRecipientInn(): ?string
     {
         return $this->recipientInn;
+    }
+
+    public function getCurrency(): ?string
+    {
+        return $this->currency;
     }
 }

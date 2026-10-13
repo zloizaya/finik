@@ -61,6 +61,7 @@ interface ContractRepositoryInterface
      * Постраничный срез списка договоров с теми же фильтрами, что и findAll().
      *
      * @param PaginationParams $params
+     * @param list<int>|null $allowedProjectIds null = без ограничения
      * @return PaginatedResult<Contract>
      */
     public function findPage(
@@ -70,6 +71,7 @@ interface ContractRepositoryInterface
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */

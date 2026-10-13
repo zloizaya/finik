@@ -40,8 +40,18 @@ class TaxServiceSimpleTest extends Unit
             public function findByCounterparty(int $counterpartyId): array { return []; }
             public function findByInvoice(int $invoiceId): array { return []; }
             public function restore(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
-            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null, bool $unlinkedOnly = false): array { return []; }
             public function aggregatePeriodVat(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregateInOutByDate(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $walletId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregateExpenseStatsByCategory(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregateExpenseStatsByCounterparty(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregateExpenseDailyCountsByCategory(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregateExpenseDailyCountsByCounterparty(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function findExpenseCandidates(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function findVatRetroCandidates(\DateTimeImmutable $from, \DateTimeImmutable $to, int $limit): array { return []; }
+            public function aggregateTurnoverByCounterparty(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $walletIds = null): array { return []; }
+            public function aggregateByCounterpartyPeriod(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $counterpartyIds = null, ?array $walletIds = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function firstIncomeByCounterparty(?array $legalEntityFilter = null): array { return []; }
             public function sumSignedByWallet(int $walletId): int { return 0; }
             public function sumSignedByWalletInPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
             public function sumSignedByWalletsUpTo(?\DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }

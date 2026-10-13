@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use App\Console;
+use App\Module\Auth\Console\LoginAttemptsPurgeCommand;
 use App\Module\Bank\Console\BankConnectionsListCommand;
 use App\Module\Bank\Console\BankCorrespondentSyncCommand;
 use App\Module\Bank\Console\BankCredentialsGenerateKeyCommand;
@@ -34,6 +35,7 @@ use App\Module\FixedAsset\Console\AssetClearCommand;
 use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
+use App\Module\Import\Console\ImportPurgeCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
@@ -41,6 +43,9 @@ use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
+use App\Module\Report\Console\AnomalyScanCommand;
+use App\Module\Report\Console\ForecastScanCommand;
+use App\Module\Vat\Console\VatRetroAnalyzeCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
@@ -63,10 +68,15 @@ return [
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
     'recurring:run' => RecurringRunCommand::class,
     'recurring:list' => RecurringListCommand::class,
+    'forecast:scan' => ForecastScanCommand::class,
+    'anomaly:scan' => AnomalyScanCommand::class,
+    'vat:retro-analyze' => VatRetroAnalyzeCommand::class,
     'notification:process' => NotificationProcessCommand::class,
     'notification:scan' => NotificationScanCommand::class,
     'queue:listen' => QueueListenCommand::class,
     'queue:run' => QueueRunCommand::class,
     'queue:purge' => QueuePurgeCommand::class,
     'idempotency:purge' => IdempotencyPurgeCommand::class,
+    'import:purge' => ImportPurgeCommand::class,
+    'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
 ];

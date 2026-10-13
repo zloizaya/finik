@@ -323,6 +323,7 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         ?int $expiringDays = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -356,6 +357,11 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
             new DateTimeImmutable('2026-09-01'),
             100_00,
         );
+    }
+
+    public function findByIdForUpdate(int $id): ?Invoice
+    {
+        return $this->findById($id);
     }
 
     public function findWithDeleted(int $id): ?Invoice
@@ -405,6 +411,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -428,6 +435,15 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
 
     public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null, ?array $legalEntityFilter = null): array
     {
+        return [];
+    }
+
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
         return [];
     }
 }

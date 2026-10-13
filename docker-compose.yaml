@@ -37,6 +37,7 @@ services:
       - runtime:/app/runtime
       - attachment_data:/data/attachments
       - document_template_data:/data/document-templates
+      - import_data:/data/imports
       - caddy_data:/data
       - caddy_config:/config
     tty: true
@@ -96,6 +97,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-finance}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-finance}
     ports:
+      # ТОЛЬКО для локальной разработки (psql с хоста). В проде
+      # (docker-compose.prod.yaml) порт наружу не пробрасывается.
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
@@ -109,6 +112,7 @@ volumes:
   runtime:
   attachment_data:
   document_template_data:
+  import_data:
   db_data:
   caddy_data:
   caddy_config:

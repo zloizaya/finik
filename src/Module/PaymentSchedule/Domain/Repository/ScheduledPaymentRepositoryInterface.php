@@ -30,8 +30,19 @@ interface ScheduledPaymentRepositoryInterface
     public function findById(int $id): ?ScheduledPayment;
 
     /**
+     * Тот же `findById`, но с блокировкой строки `SELECT ... FOR UPDATE`:
+     * вызывать внутри DB-транзакции перед оплатой, чтобы два параллельных
+     * запроса не прошли проверку `outstanding` на одной и той же строке.
+     */
+    public function findByIdForUpdate(int $id): ?ScheduledPayment;
+
+    /**
      * Список плановых платежей с фильтрами (все опциональны), стабильный порядок.
      *
+     * @return list<ScheduledPayment>
+     */
+    /**
+     * @param list<int>|null $allowedProjectIds null = без ограничения
      * @return list<ScheduledPayment>
      */
     public function findAll(
@@ -40,6 +51,7 @@ interface ScheduledPaymentRepositoryInterface
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array;
 
     /**
@@ -53,6 +65,15 @@ interface ScheduledPaymentRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
     ): array;
+
+    /**
+     * Открытые (не оплаченные и не отменённые) платежи со сроком <= to:
+     * planned, partially_paid, overdue. Просроченные включаются — для
+     * прогноза они так или иначе лягут на первые дни окна.
+     *
+     * @return list<ScheduledPayment>
+     */
+    public function findOpenUpTo(DateTimeImmutable $to, ?int $walletId = null): array;
 
     public function save(ScheduledPayment $payment): void;
 

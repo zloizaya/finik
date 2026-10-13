@@ -26,6 +26,10 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
 use App\Module\Bank\Domain\Exception\BankConnectionNotFoundException;
 use App\Module\Bank\Domain\Exception\BankInvalidPeriodException;
+use App\Module\Bank\Domain\Exception\BankProviderSystemException;
+use App\Module\Bank\Domain\Exception\ModulbankAccountNotFoundException;
+use App\Module\Bank\Domain\Exception\ModulbankInvalidCredentialsException;
+use App\Module\Bank\Domain\Exception\ModulbankRateLimitException;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
 use App\Module\Job\Api\Presenter\JobPresenter;
@@ -88,7 +92,9 @@ final readonly class BankStatementController
             new OA\Response(response: 202, description: 'Задача поставлена в очередь (async: true)'),
             new OA\Response(response: 401, description: 'Ошибка аутентификации у провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Подключение не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-            new OA\Response(response: 422, description: 'Ошибка валидации/периода', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации/периода/неверный токен провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 502, description: 'Ошибка API провайдера', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Лимит запросов / сервисные работы API', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function sync(ServerRequestInterface $request): ResponseInterface
@@ -155,6 +161,8 @@ final readonly class BankStatementController
                 $e->getMessage(),
                 httpCode: Status::UNAUTHORIZED,
             );
+        } catch (BankProviderSystemException $e) {
+            return $this->providerErrorResponse($e);
         }
 
         return $this->responseFactory->success($syncResult->toArray());
@@ -165,5 +173,25 @@ final readonly class BankStatementController
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
 
         return $date !== false ? $date : new DateTimeImmutable($value);
+    }
+
+    /**
+     * Системная ошибка провайдера банка → HTTP-ответ.
+     *
+     * Маппинг статусов: неверный токен → 422 (не 401, иначе фронт разлогинит
+     * сессию Finik), счёт не найден у провайдера → 404, лимит запросов → 503,
+     * сервисные работы API (503) → 503, прочие сбои → 502.
+     */
+    private function providerErrorResponse(BankProviderSystemException $e): ResponseInterface
+    {
+        $status = match (true) {
+            $e instanceof ModulbankInvalidCredentialsException => Status::UNPROCESSABLE_ENTITY,
+            $e instanceof ModulbankAccountNotFoundException => Status::NOT_FOUND,
+            $e instanceof ModulbankRateLimitException => Status::SERVICE_UNAVAILABLE,
+            $e->getCode() === 503 => Status::SERVICE_UNAVAILABLE,
+            default => Status::BAD_GATEWAY,
+        };
+
+        return $this->responseFactory->fail($e->getMessage(), httpCode: $status);
     }
 }

@@ -171,6 +171,41 @@ final readonly class ExportCest
         );
     }
 
+    public function exportNeutralizesCsvFormulaInjection(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I, 'Экспорт CSV-инъекция');
+        $incomeCategoryId = $this->createCategory($I, 'ТестЭкспФормула', 'income');
+
+        $counterpartyId = $this->createCounterparty($I, '=1+1', null);
+
+        $incomeId = $this->createTransaction(
+            $I,
+            $walletId,
+            'income',
+            10000,
+            '2026-09-15',
+            $incomeCategoryId,
+            '=2+2',
+            $counterpartyId,
+            null,
+        );
+
+        $I->sendGET('/export?from=2026-09-01&to=2026-09-30');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // REPORT #13: опасные префиксы экранируются апострофом — Excel
+        // интерпретирует значение как текст, а не как формулу.
+        $I->seeResponseContains("'=1+1");
+        $I->seeResponseContains("'=2+2");
+
+        $this->cleanup(
+            $I,
+            [$incomeId],
+            [$incomeCategoryId],
+            $walletId,
+        );
+    }
+
     public function exportValidationFails(ApiTester $I): void
     {
         $I->sendGET('/export');

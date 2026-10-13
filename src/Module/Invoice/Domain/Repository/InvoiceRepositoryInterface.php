@@ -31,6 +31,13 @@ interface InvoiceRepositoryInterface
 {
     public function findById(int $id): ?Invoice;
 
+    /**
+     * Тот же `findById`, но с блокировкой строки `SELECT ... FOR UPDATE`:
+     * вызывать внутри DB-транзакции перед регистрацией оплаты, чтобы два
+     * параллельных платежа не прошли проверку `outstanding` на одной строке.
+     */
+    public function findByIdForUpdate(int $id): ?Invoice;
+
     public function findWithDeleted(int $id): ?Invoice;
 
     /**
@@ -76,6 +83,7 @@ interface InvoiceRepositoryInterface
      * Постраничный срез списка счетов с теми же фильтрами, что и findAll().
      *
      * @param PaginationParams $params
+     * @param list<int>|null $allowedProjectIds null = без ограничения, [] = ни одного
      * @return PaginatedResult<Invoice>
      */
     public function findPage(
@@ -88,6 +96,7 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
@@ -112,6 +121,22 @@ interface InvoiceRepositoryInterface
     public function aggregateOutstandingByCounterparty(
         DateTimeImmutable $asOf,
         string $kind,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Агрегат выставленных счетов за период (метод начисления P&L):
+     * счёт учитывается по дате выставления (issuedAt), если он не черновик и
+     * не отменён. Сгруппировано по kind/валюте/дате, стабильный порядок.
+     * Опциональный projectId ограничивает счета проектом.
+     * Опциональный legalEntityFilter ограничивает счета юрлицами.
+     *
+     * @return list<\App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals>
+     */
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
     ): array;

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 use App\Module\Auth\Api\Middleware\AccessControlMiddleware;
 use App\Module\Auth\Api\Middleware\AuthenticationMiddleware;
+use App\Module\Auth\Api\Middleware\CsrfProtectionMiddleware;
 use Yiisoft\Config\Config;
 use Yiisoft\Router\Group;
 use Yiisoft\Router\RouteCollection;
@@ -35,7 +36,7 @@ return [
         static fn(RouteCollectorInterface $collector) => new RouteCollection(
             $collector->addRoute(
                 Group::create()
-                    ->middleware(AuthenticationMiddleware::class, AccessControlMiddleware::class)
+                    ->middleware(CsrfProtectionMiddleware::class, AuthenticationMiddleware::class, AccessControlMiddleware::class)
                     ->routes(...$config->get('routes')),
             ),
         ),

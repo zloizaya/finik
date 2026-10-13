@@ -37,10 +37,13 @@ final class CycleIdempotencyKeyRepository extends AbstractCycleRepository implem
         return IdempotencyKey::class;
     }
 
-    public function findByKey(string $key): IdempotencyKey|null
+    public function findByKey(string $key, string|null $userId): IdempotencyKey|null
     {
         /** @var IdempotencyKey|null $record */
-        $record = $this->repository()->findOne(['idempotency_key' => $key]);
+        $record = $this->repository()->findOne([
+            'idempotency_key' => $key,
+            'user_id' => $userId ?? '',
+        ]);
 
         return $record;
     }

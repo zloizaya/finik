@@ -76,15 +76,16 @@ export const authApi = {
   users: () => apiRequest<User[]>('/users'),
 };
 
-/** POST /auth/tokens: stores the token, resolves the user and RBAC grants. */
+/** POST /auth/tokens: the server sets the httpOnly auth cookie (REPORT #19);
+ * the JSON `token` field remains for API clients (Postman/tests) and is
+ * ignored here — the browser cannot read the cookie. */
 export function useLoginMutation() {
   const setSession = useAuthStore((s) => s.setSession);
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
-      const { token } = await authApi.login(payload);
-      setSession(token, null);
+      await authApi.login(payload);
       const me = await authApi.me();
-      setSession(token, me.userId);
+      setSession(me.userId);
       await probeAllSections();
       return me;
     },

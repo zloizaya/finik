@@ -36,4 +36,9 @@ final class NotificationInvalidRecipientException extends RuntimeException
     {
         return new self("Channel {$channel} requires at least one recipient.");
     }
+
+    public static function forUnsafeUrl(string $url, string $reason): self
+    {
+        return new self("Unsafe webhook recipient '{$url}': {$reason}");
+    }
 }

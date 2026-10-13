@@ -18,11 +18,13 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
-import { Card, Label, Table, Text } from '@gravity-ui/uikit';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, Label, Select, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { Chart } from '@gravity-ui/charts';
+import type { ChartData } from '@gravity-ui/charts';
 import { DatePicker, RangeDatePicker } from '@gravity-ui/date-components';
 import type { RangeValue } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
@@ -35,8 +37,9 @@ import {
   toApiDate,
   today,
 } from '../../shared/lib/date';
-import { formatKopecks } from '../../shared/lib/money';
+import { asKopecks, formatKopecks, kopecksToRubles, type Kopecks } from '../../shared/lib/money';
 import {
+  DataPagination,
   EmptyState,
   ErrorState,
   FilterBar,
@@ -45,6 +48,7 @@ import {
   SectionLoader,
   StatRow,
 } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
 import type {
   ArApCounterpartyRow,
   ArApKind,
@@ -53,17 +57,33 @@ import type {
   CashFlow,
   CategorySplit,
   IncomeStatement,
+  ReportMethod,
 } from '../../entities/report';
+import type { CustomerCohortCell, CustomerProfitabilityRow } from '../../entities/customer-analytics';
 import {
   useArApQuery,
   useBalanceSheetQuery,
   useCashFlowQuery,
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
-import { navigateToArAp } from '../../app/router';
+import {
+  useCustomerCohortsQuery,
+  useCustomerProfitabilityQuery,
+  type CustomerProfitabilitySort,
+} from '../../features/customer-analytics/api/customer-analytics-api';
+import { useReportMethodStore } from '../../features/reports/model/report-method-store';
+import { navigateToArAp, navigateToCounterparty } from '../../app/router';
+import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
+import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import styles from './reports-page.module.css';
 
-type ReportTab = 'pnl' | 'cash' | 'balance' | 'receivables' | 'payables';
+type ReportTab = 'pnl' | 'cash' | 'balance' | 'receivables' | 'payables' | 'customers';
+
+/** Опции переключателя метода учёта (этап N6). */
+const METHOD_OPTIONS: { value: ReportMethod; content: string }[] = [
+  { value: 'cash', content: 'Кассовый' },
+  { value: 'accrual', content: 'Начисления' },
+];
 
 interface PeriodRange {
   from: string;
@@ -76,6 +96,7 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'balance', title: 'Баланс' },
   { id: 'receivables', title: 'Дебиторка' },
   { id: 'payables', title: 'Кредиторка' },
+  { id: 'customers', title: 'Клиенты' },
 ];
 
 const AR_AP_KIND_LABELS: Record<ArApKind, string> = {
@@ -94,7 +115,8 @@ function isReportTab(value: string): value is ReportTab {
     value === 'cash' ||
     value === 'balance' ||
     value === 'receivables' ||
-    value === 'payables'
+    value === 'payables' ||
+    value === 'customers'
   );
 }
 
@@ -167,8 +189,8 @@ function SplitTableCard({
 }
 
 /** GET /reports/income-statement — totals plus income/expense tables by category. */
-function PnlSection({ from, to }: PeriodRange) {
-  const query = useIncomeStatementQuery(from, to);
+function PnlSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const query = useIncomeStatementQuery(from, to, true, projectId);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -216,8 +238,8 @@ function PnlSection({ from, to }: PeriodRange) {
 }
 
 /** GET /reports/cash-flow — operating/investing/financing activity totals. */
-function CashFlowSection({ from, to }: PeriodRange) {
-  const query = useCashFlowQuery(from, to);
+function CashFlowSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const query = useCashFlowQuery(from, to, true, projectId);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -267,8 +289,9 @@ function CashFlowSection({ from, to }: PeriodRange) {
 }
 
 /** GET /reports/balance-sheet — assets/liabilities/equity and per-wallet balances. */
-function BalanceSection({ asOf }: { asOf: string }) {
-  const query = useBalanceSheetQuery(asOf);
+function BalanceSection({ asOf, projectId }: { asOf: string; projectId: number | null }) {
+  const query = useBalanceSheetQuery(asOf, true, projectId);
+  const method = useReportMethodStore((s) => s.method);
 
   if (query.isLoading) return <SectionLoader />;
   if (query.isError) {
@@ -309,7 +332,13 @@ function BalanceSection({ asOf }: { asOf: string }) {
         <CardCaption>На дату {formatDateRu(data.asOf)}</CardCaption>
         <div className={styles.statList}>
           <StatRow label="Активы" value={formatKopecks(data.assets)} />
+          {method === 'accrual' ? (
+            <StatRow label="в т. ч. дебиторка" value={formatKopecks(data.receivables)} />
+          ) : null}
           <StatRow label="Обязательства" value={formatKopecks(data.liabilities)} />
+          {method === 'accrual' ? (
+            <StatRow label="в т. ч. кредиторка" value={formatKopecks(data.payables)} />
+          ) : null}
           <StatRow label="Капитал" value={formatKopecks(data.equity)} />
         </div>
       </Card>
@@ -333,9 +362,9 @@ function BalanceSection({ asOf }: { asOf: string }) {
 }
 
 /** GET /reports/receivables и /reports/payables — задолженность по контрагентам с бакетами просрочки. */
-function ArApSection({ kind }: { kind: ArApKind }) {
+function ArApSection({ kind, projectId }: { kind: ArApKind; projectId: number | null }) {
   const [asOf, setAsOf] = useState<string>(() => today());
-  const query = useArApQuery(kind, asOf);
+  const query = useArApQuery(kind, asOf, true, projectId);
 
   const asOfValue = useMemo(() => fromApiDate(asOf), [asOf]);
 
@@ -445,12 +474,343 @@ function ArApSection({ kind }: { kind: ArApKind }) {
   );
 }
 
+/** Опции сортировки таблицы рентабельности (`?sort=`, этап P1). */
+const CUSTOMER_SORT_OPTIONS: { value: CustomerProfitabilitySort; content: string }[] = [
+  { value: 'margin', content: 'По марже' },
+  { value: 'income', content: 'По доходу' },
+  { value: 'ltv', content: 'По LTV' },
+];
+
+/** LTV когорт — брендовый синий Finik. */
+const COHORT_LTV_COLOR = '#2563eb';
+
+/** «YYYY-MM-01» → «YYYY-MM» для заголовков когортной матрицы. */
+function formatMonth(value: string): string {
+  return value.slice(0, 7);
+}
+
+/** GET /reports/customer-cohorts — когортная матрица (этап P1). */
+function CohortsCard() {
+  const query = useCustomerCohortsQuery(12);
+
+  const cells = useMemo(() => {
+    const rows = query.data?.cohorts ?? [];
+    return [...rows].sort(
+      (a, b) => a.cohortMonth.localeCompare(b.cohortMonth) || a.month.localeCompare(b.month),
+    );
+  }, [query.data]);
+
+  const chartData = useMemo<ChartData | null>(() => {
+    if (cells.length === 0) return null;
+    // LTV у всех ячеек когорты одинаков — берём первое вхождение.
+    const ltvByCohort = new Map<string, Kopecks>();
+    for (const cell of cells) {
+      if (!ltvByCohort.has(cell.cohortMonth)) ltvByCohort.set(cell.cohortMonth, cell.ltv);
+    }
+    const categories = [...ltvByCohort.keys()].sort();
+    return {
+      xAxis: { type: 'category', categories: categories.map(formatMonth) },
+      legend: { enabled: false },
+      series: {
+        data: [
+          {
+            type: 'bar-x',
+            name: 'LTV',
+            color: COHORT_LTV_COLOR,
+            data: categories.map((month) => ({
+              x: formatMonth(month),
+              y: kopecksToRubles(ltvByCohort.get(month) ?? asKopecks(0)),
+            })),
+          },
+        ],
+      },
+    };
+  }, [cells]);
+
+  const columns: TableColumnConfig<CustomerCohortCell>[] = [
+    {
+      id: 'cohortMonth',
+      name: 'Когорта',
+      template: (cell) => <span className={styles.walletName}>{formatMonth(cell.cohortMonth)}</span>,
+    },
+    { id: 'month', name: 'Месяц', template: (cell) => formatMonth(cell.month) },
+    { id: 'newCustomers', name: 'Новых', align: 'end' },
+    { id: 'activeCustomers', name: 'Активных', align: 'end' },
+    { id: 'retainedCustomers', name: 'С поступлениями', align: 'end' },
+    {
+      id: 'retentionPercent',
+      name: 'Retention, %',
+      align: 'end',
+      template: (cell) => `${cell.retentionPercent}%`,
+    },
+    {
+      id: 'income',
+      name: 'Доход',
+      align: 'end',
+      template: (cell) => <span className={styles.amount}>{formatKopecks(cell.income)}</span>,
+    },
+    {
+      id: 'margin',
+      name: 'Маржа',
+      align: 'end',
+      template: (cell) => (
+        <span className={cell.margin < 0 ? styles.amountDanger : styles.amount}>
+          {formatKopecks(cell.margin)}
+        </span>
+      ),
+    },
+    {
+      id: 'ltv',
+      name: 'LTV',
+      align: 'end',
+      template: (cell) => <span className={styles.amount}>{formatKopecks(cell.ltv)}</span>,
+    },
+  ];
+
+  let content: React.ReactNode;
+  if (query.isLoading) {
+    content = <SectionLoader />;
+  } else if (query.isError) {
+    content = (
+      <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+    );
+  } else if (cells.length === 0) {
+    content = (
+      <EmptyState
+        title="Когорт пока нет"
+        description="За последние 12 месяцев не было ни одной оплаты"
+      />
+    );
+  } else {
+    content = (
+      <>
+        {chartData ? (
+          <div className={styles.chartContainer} data-qa="cohort-chart">
+            <Chart data={chartData} lang="ru" />
+          </div>
+        ) : null}
+        <Table
+          columns={columns}
+          data={cells}
+          qa="cohort-table"
+          width="max"
+          getRowId={(cell) => `${cell.cohortMonth}|${cell.month}`}
+        />
+      </>
+    );
+  }
+
+  return (
+    <Card view="raised" className={styles.tableCard}>
+      <div className={styles.tableCardHeader}>
+        <CardTitle>Когорты и LTV</CardTitle>
+        <CardCaption>
+          Когорта — месяцы первой оплаты; Retention — доля клиентов с поступлениями в месяце
+        </CardCaption>
+      </div>
+      <ReportWarnings warnings={query.data?.warnings ?? []} qa="cohort-report-warnings" />
+      {content}
+    </Card>
+  );
+}
+
+/** GET /reports/customer-profitability — вкладка «Клиенты» (этап P1). */
+function CustomersSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const pageState = usePageState(50);
+  const [sort, setSort] = useState<CustomerProfitabilitySort>('margin');
+  const query = useCustomerProfitabilityQuery(from, to, true, {
+    projectId,
+    ...pageState.params,
+    sort,
+  });
+
+  // Смена периода/сортировки/проекта возвращает на первую страницу.
+  useEffect(() => {
+    pageState.reset();
+  }, [from, to, projectId, sort, pageState]);
+
+  const columns: TableColumnConfig<CustomerProfitabilityRow>[] = [
+    {
+      id: 'counterpartyName',
+      name: 'Контрагент',
+      template: (row) => <span className={styles.walletName}>{row.counterpartyName}</span>,
+    },
+    {
+      id: 'income',
+      name: 'Доход',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.income)}</span>,
+    },
+    {
+      id: 'directExpense',
+      name: 'Прямые расходы',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.directExpense)}</span>,
+    },
+    {
+      id: 'margin',
+      name: 'Маржа',
+      align: 'end',
+      template: (row) => (
+        <span className={row.margin < 0 ? styles.amountDanger : styles.amount}>
+          {formatKopecks(row.margin)}
+        </span>
+      ),
+    },
+    {
+      id: 'marginPercent',
+      name: 'Маржа, %',
+      align: 'end',
+      template: (row) =>
+        row.marginPercent === null ? <Text color="secondary">—</Text> : `${row.marginPercent}%`,
+    },
+    { id: 'invoiceCount', name: 'Оплат', align: 'end' },
+    {
+      id: 'avgInvoiceAmount',
+      name: 'Средний чек',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.avgInvoiceAmount)}</span>,
+    },
+    {
+      id: 'firstIncomeAt',
+      name: 'Первая оплата',
+      template: (row) =>
+        row.firstIncomeAt ? formatDateRu(row.firstIncomeAt) : <Text color="secondary">—</Text>,
+    },
+    {
+      id: 'lastIncomeAt',
+      name: 'Последняя оплата',
+      template: (row) =>
+        row.lastIncomeAt ? formatDateRu(row.lastIncomeAt) : <Text color="secondary">—</Text>,
+    },
+    {
+      id: 'lifetimeDays',
+      name: 'Жизнь, дн.',
+      align: 'end',
+      template: (row) =>
+        row.lifetimeDays === null ? <Text color="secondary">—</Text> : row.lifetimeDays,
+    },
+    {
+      id: 'currency',
+      name: 'Валюта',
+      template: (row) =>
+        row.warning === null ? (
+          <Label theme="info" size="xs">
+            {row.currency}
+          </Label>
+        ) : (
+          <Label theme="warning" size="xs" qa={`customers-warning-${row.counterpartyId}`}>
+            {row.currency} ⚠
+          </Label>
+        ),
+    },
+  ];
+
+  if (query.isLoading) return <SectionLoader />;
+  if (query.isError) {
+    return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
+  }
+  if (!query.data) {
+    return <EmptyState title="Нет данных" description="За выбранный период операций не было" />;
+  }
+
+  const data = query.data;
+  const marginTone: 'success' | 'danger' = data.totals.margin >= 0 ? 'success' : 'danger';
+
+  return (
+    <div className={styles.section}>
+      <Card view="raised" className={styles.paddedCard}>
+        <CardTitle>Итоги по клиентам</CardTitle>
+        <CardCaption>
+          {formatDateRu(data.from)} — {formatDateRu(data.to)} · только прямые расходы по
+          контрагенту
+        </CardCaption>
+        <div className={styles.statList} data-qa="customers-totals">
+          <StatRow label="Доходы" value={formatKopecks(data.totals.income)} tone="success" />
+          <StatRow label="Прямые расходы" value={formatKopecks(data.totals.expense)} tone="danger" />
+          <StatRow label="Маржа" value={formatKopecks(data.totals.margin)} tone={marginTone} />
+          <StatRow
+            label="Маржа, %"
+            value={data.totals.marginPercent === null ? '—' : `${data.totals.marginPercent}%`}
+            tone={marginTone}
+          />
+          <StatRow label="Клиентов" value={String(data.totals.customers)} />
+        </div>
+      </Card>
+
+      <ReportWarnings warnings={data.warnings} qa="customers-report-warnings" />
+
+      <Card view="raised" className={styles.tableCard}>
+        <div className={styles.tableCardHeader}>
+          <CardTitle>Рентабельность по контрагентам</CardTitle>
+          <div className={styles.filterField} data-qa="customers-sort-select">
+            <span className={styles.filterLabel}>Сортировка</span>
+            <Select
+              value={[sort]}
+              options={CUSTOMER_SORT_OPTIONS}
+              onUpdate={(value) => {
+                const raw = value[0];
+                if (raw === 'margin' || raw === 'income' || raw === 'ltv') setSort(raw);
+              }}
+            />
+          </div>
+        </div>
+        {data.byCounterparty.length === 0 ? (
+          <div className={styles.tableCardEmpty}>
+            <EmptyState
+              title="Нет клиентов"
+              description="За выбранный период не было поступлений по контрагентам"
+            />
+          </div>
+        ) : (
+          <Table
+            columns={columns}
+            data={data.byCounterparty}
+            qa="customers-table"
+            width="max"
+            getRowId={(row) => String(row.counterpartyId)}
+            onRowClick={(row) => navigateToCounterparty(row.counterpartyId)}
+          />
+        )}
+        <DataPagination
+          page={{
+            items: data.byCounterparty,
+            total: data.total,
+            page: data.page,
+            perPage: data.perPage,
+            pages: data.pages,
+          }}
+          onPageChange={pageState.onPageChange}
+        />
+      </Card>
+
+      <CohortsCard />
+    </div>
+  );
+}
+
 /** Reports page: P&L and cash flow for a shared period, balance sheet as of a date. */
 export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const [activeTab, setActiveTab] = useState<ReportTab>(initialTab ?? 'pnl');
   // P&L and cash flow share one period; the default is the current calendar month.
   const [range, setRange] = useState<PeriodRange>(() => currentMonthRange());
   const [asOf, setAsOf] = useState<string>(() => today());
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [vatRetroOpen, setVatRetroOpen] = useState(false);
+  const method = useReportMethodStore((s) => s.method);
+  const setMethod = useReportMethodStore((s) => s.setMethod);
+
+  const projectsQuery = useAllProjectsQuery();
+  const projectOptions = useMemo(
+    () => [
+      { value: '', content: 'Все проекты' },
+      ...(projectsQuery.data ?? []).map((project) => ({
+        value: String(project.id),
+        content: project.name,
+      })),
+    ],
+    [projectsQuery.data],
+  );
 
   const rangeValid = isRangeValid(range.from, range.to);
 
@@ -502,6 +862,33 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     </FilterBar>
   );
 
+  const projectFilter = (
+    <FilterBar>
+      <div className={styles.filterField} data-qa="report-project-select">
+        <span className={styles.filterLabel}>Проект</span>
+        <Select
+          value={[projectId === null ? '' : String(projectId)]}
+          options={projectOptions}
+          onUpdate={(value) => {
+            const raw = value[0] ?? '';
+            setProjectId(raw === '' ? null : Number(raw));
+          }}
+        />
+      </div>
+      <div className={styles.filterField} data-qa="report-method-select">
+        <span className={styles.filterLabel}>Метод учёта</span>
+        <Select
+          value={[method]}
+          options={METHOD_OPTIONS}
+          onUpdate={(value) => {
+            const raw = value[0];
+            if (raw === 'cash' || raw === 'accrual') setMethod(raw);
+          }}
+        />
+      </div>
+    </FilterBar>
+  );
+
   const asOfFilter = (
     <FilterBar>
       <div className={styles.filterField}>
@@ -518,6 +905,11 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
       <PageHeader
         title="Отчёты"
         subtitle="Прибыли и убытки, движение денег и баланс — управленческая отчётность"
+        actions={
+          <Button view="outlined" onClick={() => setVatRetroOpen(true)} qa="report-vat-retro-open">
+            Ретро-НДС
+          </Button>
+        }
       />
 
       <Tabs
@@ -529,38 +921,49 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
         qa="reports-tabs"
       />
 
+      {projectFilter}
+
       {activeTab === 'pnl' ? (
         <div className={styles.tabContent}>
           {periodFilter}
-          <PnlSection from={range.from} to={range.to} />
+          <PnlSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'cash' ? (
         <div className={styles.tabContent}>
           {periodFilter}
-          <CashFlowSection from={range.from} to={range.to} />
+          <CashFlowSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'balance' ? (
         <div className={styles.tabContent}>
           {asOfFilter}
-          <BalanceSection asOf={asOf} />
+          <BalanceSection asOf={asOf} projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'receivables' ? (
         <div className={styles.tabContent}>
-          <ArApSection kind="receivable" />
+          <ArApSection kind="receivable" projectId={projectId} />
         </div>
       ) : null}
 
       {activeTab === 'payables' ? (
         <div className={styles.tabContent}>
-          <ArApSection kind="payable" />
+          <ArApSection kind="payable" projectId={projectId} />
         </div>
       ) : null}
+
+      {activeTab === 'customers' ? (
+        <div className={styles.tabContent}>
+          {periodFilter}
+          <CustomersSection from={range.from} to={range.to} projectId={projectId} />
+        </div>
+      ) : null}
+
+      <VatRetroModal open={vatRetroOpen} onClose={() => setVatRetroOpen(false)} />
     </div>
   );
 }

@@ -137,7 +137,7 @@ final readonly class PaymentRequestController
             content: new OA\JsonContent(
                 required: ['amount', 'currency', 'dueDate'],
                 properties: [
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1, description: 'Сумма в копейках'),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1, description: 'Сумма в копейках'),
                     new OA\Property(property: 'currency', type: 'string', example: 'RUB', description: 'Валюта: RUB|USD|EUR'),
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date', example: '2026-12-01'),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true),
@@ -293,7 +293,7 @@ final readonly class PaymentRequestController
             required: true,
             content: new OA\JsonContent(
                 properties: [
-                    new OA\Property(property: 'amount', type: 'integer', minimum: 1),
+                    new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 1),
                     new OA\Property(property: 'currency', type: 'string', example: 'RUB'),
                     new OA\Property(property: 'dueDate', type: 'string', format: 'date'),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true),

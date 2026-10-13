@@ -26,22 +26,30 @@ use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
 use App\Module\Auth\Application\Service\AuthService;
+use App\Module\Auth\Application\Service\LoginRateLimitService;
 use App\Module\Auth\Application\Service\UserManagementService;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Repository\LoginAttemptRepositoryInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Module\Auth\Domain\Service\LoginRateLimitServiceInterface;
 use App\Module\Auth\Domain\Service\UserManagementServiceInterface;
 use App\Module\Auth\Infrastructure\Repository\CycleApiTokenRepository;
+use App\Module\Auth\Infrastructure\Repository\CycleLoginAttemptRepository;
 use App\Module\Auth\Infrastructure\Repository\CycleUserRepository;
+use App\Module\Assistant\Application\Service\AssistantService;
+use App\Module\Assistant\Domain\Service\AssistantServiceInterface;
 use App\Module\Budget\Application\Service\BudgetService;
 use App\Module\Budget\Domain\Repository\BudgetPlanRepositoryInterface;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetPlanRepository;
 use App\Module\Budget\Infrastructure\Repository\CycleBudgetRepository;
+use App\Module\Categorization\Application\Service\AutoCategorizationService;
 use App\Module\Categorization\Application\Service\CategorizationService;
 use App\Module\Categorization\Domain\Repository\CategorizationRuleRepositoryInterface;
+use App\Module\Categorization\Domain\Service\AutoCategorizationServiceInterface;
 use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
 use App\Module\Categorization\Infrastructure\Repository\CycleCategorizationRuleRepository;
 use App\Module\Category\Application\Service\CategoryService;
@@ -118,7 +126,13 @@ use App\Module\Rbac\Application\Service\RbacService;
 use App\Module\Rbac\Domain\Repository\RoleObjectScopeRepositoryInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
+use App\Module\Report\Application\Service\AnomalyDetectionService;
+use App\Module\Report\Application\Service\CashFlowForecastService;
+use App\Module\Report\Application\Service\CustomerAnalyticsService;
 use App\Module\Report\Application\Service\ReportService;
+use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
+use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
+use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -128,6 +142,17 @@ use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
+use App\Module\Import\Application\Service\ImportParserRegistry;
+use App\Module\Import\Application\Service\ImportService;
+use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
+use App\Module\Import\Domain\Service\ImportServiceInterface;
+use App\Module\Import\Domain\Service\ImportStorageInterface;
+use App\Module\Import\Infrastructure\Parser\BankStatementXlsxParser;
+use App\Module\Import\Infrastructure\Parser\ClientBankExchangeParser;
+use App\Module\Import\Infrastructure\Parser\CsvParser;
+use App\Module\Import\Infrastructure\Parser\XlsxParser;
+use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
+use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
 use App\Module\Inventory\Application\Service\ProductService;
 use App\Module\Inventory\Application\Service\StockService;
 use App\Module\Inventory\Application\Service\WarehouseService;
@@ -175,6 +200,7 @@ use App\Module\Bank\Domain\Repository\BankSyncLogRepositoryInterface;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCorrespondentSyncServiceInterface;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
+use App\Module\Bank\Infrastructure\Provider\Modulbank\ModulbankBankProvider;
 use App\Module\Bank\Infrastructure\Provider\SberBankProvider;
 use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
@@ -190,9 +216,12 @@ use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Infrastructure\Repository\CycleTransactionRepository;
 use App\Module\Vat\Application\Service\VatInvoiceService;
+use App\Module\Vat\Application\Service\VatRetroAnalyzer;
+use App\Module\Vat\Application\Service\VatRetroService;
 use App\Module\Vat\Application\Service\VatService;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\Vat\Domain\Service\VatRetroServiceInterface;
 use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Vat\Infrastructure\Repository\CycleVatInvoiceRepository;
 use App\Module\Wallet\Application\Service\WalletService;
@@ -255,6 +284,10 @@ return [
     BudgetRepositoryInterface::class => CycleBudgetRepository::class,
     BudgetServiceInterface::class => BudgetService::class,
     ReportServiceInterface::class => ReportService::class,
+    CashFlowForecastServiceInterface::class => CashFlowForecastService::class,
+    AnomalyDetectionServiceInterface::class => AnomalyDetectionService::class,
+    CustomerAnalyticsServiceInterface::class => CustomerAnalyticsService::class,
+    AssistantServiceInterface::class => AssistantService::class,
     ExportServiceInterface::class => ExportService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
     SettingsServiceInterface::class => SettingsService::class,
@@ -262,8 +295,10 @@ return [
     RoleObjectScopeRepositoryInterface::class => CycleRoleObjectScopeRepository::class,
     UserRepositoryInterface::class => CycleUserRepository::class,
     ApiTokenRepositoryInterface::class => CycleApiTokenRepository::class,
+    LoginAttemptRepositoryInterface::class => CycleLoginAttemptRepository::class,
     AuthServiceInterface::class => AuthService::class,
     UserManagementServiceInterface::class => UserManagementService::class,
+    LoginRateLimitServiceInterface::class => LoginRateLimitService::class,
     BankConnectionRepositoryInterface::class => CycleBankConnectionRepository::class,
     BankStatementImportRepositoryInterface::class => CycleBankStatementImportRepository::class,
     BankSyncLogRepositoryInterface::class => CycleBankSyncLogRepository::class,
@@ -297,6 +332,7 @@ return [
     ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
     CategorizationRuleRepositoryInterface::class => CycleCategorizationRuleRepository::class,
     CategorizationServiceInterface::class => CategorizationService::class,
+    AutoCategorizationServiceInterface::class => AutoCategorizationService::class,
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     PdfGeneratorInterface::class => static function (ContainerInterface $c): PdfGeneratorInterface {
@@ -401,12 +437,31 @@ return [
 
         return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
     },
+    ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
+    ImportServiceInterface::class => ImportService::class,
+    ImportStorageInterface::class => static function (): ImportStorageInterface {
+        $path = getenv('IMPORT_STORAGE_PATH');
+
+        return new LocalImportStorage($path === false || trim($path) === '' ? '/data/imports' : $path);
+    },
+    // Порядок важен: специализированные форматы (Клиент-Банк, банковская
+    // выписка) проверяются ДО универсальных CSV/XLSX.
+    ImportParserRegistry::class => static function (): ImportParserRegistry {
+        return new ImportParserRegistry(
+            new ClientBankExchangeParser(),
+            new BankStatementXlsxParser(),
+            new XlsxParser(),
+            new CsvParser(),
+        );
+    },
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
     CurrencyServiceInterface::class => CurrencyService::class,
     VatServiceInterface::class => VatService::class,
     VatInvoiceRepositoryInterface::class => CycleVatInvoiceRepository::class,
     VatInvoiceServiceInterface::class => VatInvoiceService::class,
+    VatRetroAnalyzer::class => VatRetroAnalyzer::class,
+    VatRetroServiceInterface::class => VatRetroService::class,
     CbrRatesClientInterface::class => static function (ContainerInterface $container): CbrRatesClientInterface {
         if (Environment::isTest()) {
             /** @var CbrRatesClientInterface $stub */
@@ -429,9 +484,12 @@ return [
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
-            $masterKey = Environment::isTest() ? 'kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=' : '';
+            $masterKey = '';
         }
 
+        // REPORT #20: в тестах ключ берётся из окружения (tests/prepare-db.sh
+        // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
+        // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
     },
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
@@ -445,6 +503,12 @@ return [
             $provider = $container->get(SberBankProvider::class);
             $providers[] = $provider;
         }
+
+        // Модульбанк регистрируется во всех окружениях (в тестах тоже —
+        // понадобится unit-прогон и проверка списка провайдеров).
+        /** @var \App\Module\Bank\Domain\Service\BankProviderInterface $modulbank */
+        $modulbank = $container->get(ModulbankBankProvider::class);
+        $providers[] = $modulbank;
 
         return new BankProviderRegistry(...$providers);
     },
@@ -510,13 +574,13 @@ return [
         );
     },
     WebhookController::class => static function (ContainerInterface $container): WebhookController {
-        $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET') ?: 'finik-telegram-secret';
-        $maxSecret = getenv('MAX_BOT_TOKEN') ?: 'finik-max-secret';
+        $telegramSecret = getenv('TELEGRAM_WEBHOOK_SECRET');
+        $maxSecret = getenv('MAX_BOT_TOKEN');
 
         return new WebhookController(
             $container->get(ExternalApprovalServiceInterface::class),
-            trim($telegramSecret),
-            trim($maxSecret),
+            $telegramSecret === false ? '' : trim($telegramSecret),
+            $maxSecret === false ? '' : trim($maxSecret),
             $container->get(ResponseFactoryInterface::class),
         );
     },

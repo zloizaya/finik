@@ -31,6 +31,7 @@ use DateTimeImmutable;
 
 use function array_map;
 use function implode;
+use function in_array;
 use function json_encode;
 use function str_contains;
 use function str_replace;
@@ -140,7 +141,15 @@ final class ExportService implements ExportServiceInterface
     {
         $trimmed = trim($value);
 
-        if (!str_contains($trimmed, ';') && !str_contains($trimmed, '"') && !str_contains($trimmed, PHP_EOL)) {
+        // CSV formula injection (REPORT #13): нейтрализуем опасные префиксы
+        // (=, +, -, @, tab, CR), которые Excel/LibreOffice интерпретируют
+        // как формулу. Апостроф — «щит»: Excel показывает значение как текст.
+        if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            $trimmed = "'" . $trimmed;
+        }
+
+        if (!str_contains($trimmed, ';') && !str_contains($trimmed, '"')
+            && !str_contains($trimmed, PHP_EOL) && !str_contains($trimmed, "\r")) {
             return $trimmed;
         }
 

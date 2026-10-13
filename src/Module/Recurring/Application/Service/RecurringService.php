@@ -302,7 +302,7 @@ final class RecurringService implements RecurringServiceInterface
      * @return list<DateTimeImmutable> Все вхождения правила в диапазоне [from; to]
      *                                 (границы включительно, с учётом endDate).
      */
-    private function occurrencesBetween(
+    public function occurrencesBetween(
         RecurringRule $rule,
         DateTimeImmutable $from,
         DateTimeImmutable $to,

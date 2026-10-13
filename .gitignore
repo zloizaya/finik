@@ -27,14 +27,14 @@ c3.php
 
 # Local environment configuration
 .env
+.env.test
 docker/dev/override.env
 docker/test/override.env
 docker/prod/override.env
-
-# Local agent/developer instructions (project-specific, not committed)
-AGENTS.md
 frontend/worklog.md
 TZ.md
 AUDIT.md
+REPORT.MD
+Modulbank.md
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

@@ -47,6 +47,7 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Domain\Money\Money;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\TransactionEvent;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -188,11 +189,11 @@ final class TransactionService implements TransactionServiceInterface
         ?int $toAmount = null,
         ?int $rate = null,
     ): array {
-        $money = Money::fromKopecks($amount);
-
-        $this->assertPositiveAmount($money);
         $fromWallet = $this->getWallet($fromWalletId);
         $toWallet = $this->getWallet($toWalletId);
+        $money = Money::fromKopecks($amount, $fromWallet->getCurrency());
+
+        $this->assertPositiveAmount($money);
 
         if ($fromWalletId === $toWalletId) {
             throw TransactionTransferToSameWalletException::create($fromWalletId);
@@ -285,7 +286,7 @@ final class TransactionService implements TransactionServiceInterface
         $before = $this->snapshot($transaction);
 
         if ($amount !== null) {
-            $money = Money::fromKopecks($amount);
+            $money = Money::fromKopecks($amount, $transaction->getWallet()->getCurrency());
             $this->assertPositiveAmount($money);
             $transaction->setAmount($money->toKopecks());
         }
@@ -424,10 +425,10 @@ final class TransactionService implements TransactionServiceInterface
         bool $vatIncluded = true,
         ?int $projectId = null,
     ): Transaction {
-        $money = Money::fromKopecks($amount);
+        $wallet = $this->getWallet($walletId);
+        $money = Money::fromKopecks($amount, $wallet->getCurrency());
 
         $this->assertPositiveAmount($money);
-        $wallet = $this->getWallet($walletId);
         $category = $categoryId === null ? null : $this->getCategoryOfType($type, $categoryId);
 
         if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
@@ -564,7 +565,7 @@ final class TransactionService implements TransactionServiceInterface
             throw TransactionInvalidTransferCurrencyException::invalidRate();
         }
 
-        $expected = (int) round($amount * $rate / self::MINOR_UNITS);
+        $expected = Rounding::halfUp($amount * $rate, self::MINOR_UNITS);
         if (abs($expected - $toAmount) > 1) {
             throw TransactionInvalidTransferCurrencyException::invalidRate();
         }

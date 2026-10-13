@@ -97,6 +97,7 @@ abstract class AbstractBankProvider implements BankProviderInterface
         return $statusCode === 429 || ($statusCode >= 500 && $statusCode < 600);
     }
 
+    /** Задержка между ретраями в микросекундах (не денежное значение). */
     private function retryDelay(int $attempt): int
     {
         return (int) round(500000 * (2 ** ($attempt - 1)));

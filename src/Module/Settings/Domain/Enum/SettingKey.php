@@ -31,6 +31,7 @@ namespace App\Module\Settings\Domain\Enum;
 enum SettingKey: string
 {
     case VatRate = 'vat.rate';
+    case VatRetroRules = 'vat.retro_rules';
     case DefaultCurrency = 'currency.default';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
@@ -40,8 +41,17 @@ enum SettingKey: string
     public const DEFAULT_EXPORT_FORMAT = 'csv';
     public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
 
+    /**
+     * Правила ретро-разбора НДС (этап N5.4): приоритет источников правил,
+     * явные правила по контрагенту/категории/описанию и кандидаты кратности суммы.
+     * Хранится как JSON-строка (jsonb в БД), дефолт — fallback в коде.
+     */
+    public const DEFAULT_VAT_RETRO_RULES = '{"priority":["counterparty","category","description","amount"],'
+        . '"counterpartyRules":[],"categoryRules":[],"descriptionRules":[],"amountRates":[20,18,10,22,5]}';
+
     public const TYPE_INT = 'int';
     public const TYPE_STRING = 'string';
+    public const TYPE_JSON = 'json';
 
     public const EXPORT_FORMATS = ['csv', 'json'];
 
@@ -49,6 +59,7 @@ enum SettingKey: string
     {
         return match ($this) {
             self::VatRate => 'Ставка НДС',
+            self::VatRetroRules => 'Правила ретро-разбора НДС',
             self::DefaultCurrency => 'Валюта по умолчанию',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
@@ -59,6 +70,7 @@ enum SettingKey: string
     {
         return match ($this) {
             self::VatRate, self::BudgetWarningThreshold => self::TYPE_INT,
+            self::VatRetroRules => self::TYPE_JSON,
             self::DefaultCurrency, self::ExportFormat => self::TYPE_STRING,
         };
     }
@@ -75,6 +87,7 @@ enum SettingKey: string
     {
         return match ($this) {
             self::VatRate => self::DEFAULT_VAT_RATE,
+            self::VatRetroRules => self::DEFAULT_VAT_RETRO_RULES,
             self::DefaultCurrency => self::DEFAULT_CURRENCY,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,

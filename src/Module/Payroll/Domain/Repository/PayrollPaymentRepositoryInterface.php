@@ -32,6 +32,13 @@ interface PayrollPaymentRepositoryInterface
     public function findById(int $id): ?PayrollPayment;
 
     /**
+     * Тот же `findById`, но с блокировкой строки `SELECT ... FOR UPDATE`:
+     * вызывать внутри DB-транзакции перед выплатой, чтобы два параллельных
+     * запроса не прошли проверку `isPaid()` на одной и той же строке.
+     */
+    public function findByIdForUpdate(int $id): ?PayrollPayment;
+
+    /**
      * @return list<PayrollPayment>
      */
     public function findAll(

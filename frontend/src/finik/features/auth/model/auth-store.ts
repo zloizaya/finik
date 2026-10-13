@@ -18,8 +18,16 @@
 
 import { create } from 'zustand';
 
-/** localStorage key mirrored by the http client (avoids import cycles). */
-export const AUTH_TOKEN_STORAGE_KEY = 'finik.auth.token';
+/**
+ * localStorage key with the session flag (REPORT #19: the API token itself
+ * lives only in an httpOnly cookie and is invisible to JS). The flag means
+ * «a cookie session probably exists» — it is confirmed on boot via /auth/me;
+ * the server is the source of truth and can invalidate the cookie anytime.
+ */
+export const AUTH_SESSION_STORAGE_KEY = 'finik.auth.session';
+
+/** Pre-cookie-auth key holding the raw token — removed on load (migration). */
+const LEGACY_TOKEN_STORAGE_KEY = 'finik.auth.token';
 
 /** Application sections gated by RBAC (route names come from API.md «Rbac»). */
 export type SectionKey =
@@ -34,6 +42,7 @@ export type SectionKey =
   | 'notification-rules'
   | 'payment-calendar'
   | 'reports'
+  | 'imports'
   | 'export'
   | 'settings'
   | 'audit'
@@ -50,18 +59,22 @@ export type SectionKey =
   | 'stock'
   | 'payment-requests'
   | 'approval-routes'
-  | 'legal-entities';
+  | 'legal-entities'
+  | 'forecast'
+  | 'anomalies'
+  | 'assistant';
 
 export type Grants = Record<SectionKey, boolean | undefined>;
 
 interface AuthState {
-  token: string | null;
+  /** true when a cookie session is believed to exist (confirmed via /auth/me on boot). */
+  sessionActive: boolean;
   userId: string | null;
   grants: Grants;
-  /** true right after token restore, until /auth/me confirms it. */
+  /** true right after session restore starts, until /auth/me confirms it. */
   checking: boolean;
   setChecking: (checking: boolean) => void;
-  setSession: (token: string, userId: string | null) => void;
+  setSession: (userId: string | null) => void;
   setGrant: (section: SectionKey, allowed: boolean) => void;
   clear: () => void;
 }
@@ -78,6 +91,7 @@ const emptyGrants: Grants = {
   'notification-rules': undefined,
   'payment-calendar': undefined,
   reports: undefined,
+  imports: undefined,
   export: undefined,
   settings: undefined,
   audit: undefined,
@@ -95,42 +109,48 @@ const emptyGrants: Grants = {
   'payment-requests': undefined,
   'approval-routes': undefined,
   'legal-entities': undefined,
+  forecast: undefined,
+  anomalies: undefined,
+  assistant: undefined,
 };
 
-export function readStoredToken(): string | null {
-  if (typeof window === 'undefined') return null;
+function readSessionFlag(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+    // Migration: the pre-cookie-auth token lived in localStorage. Drop it —
+    // it is dead weight and a (revoked) secret we no longer want to keep.
+    window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
+    return window.localStorage.getItem(AUTH_SESSION_STORAGE_KEY) === '1';
   } catch {
-    return null;
+    return false;
   }
 }
 
-function persistToken(token: string | null): void {
+function persistSessionFlag(active: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    if (token) window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
-    else window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    if (active) window.localStorage.setItem(AUTH_SESSION_STORAGE_KEY, '1');
+    else window.localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
   } catch {
     // storage unavailable (private mode) — session simply won't survive reload
   }
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
-  token: typeof window !== 'undefined' ? readStoredToken() : null,
+  sessionActive: readSessionFlag(),
   userId: null,
   grants: { ...emptyGrants },
-  checking: typeof window !== 'undefined' && readStoredToken() !== null,
+  checking: readSessionFlag(),
   setChecking: (checking) => set({ checking }),
-  setSession: (token, userId) => {
-    persistToken(token);
-    set({ token, userId, grants: { ...emptyGrants } });
+  setSession: (userId) => {
+    persistSessionFlag(true);
+    set({ sessionActive: true, userId, grants: { ...emptyGrants } });
   },
   setGrant: (section, allowed) =>
     set((state) => ({ grants: { ...state.grants, [section]: allowed } })),
   clear: () => {
-    persistToken(null);
-    set({ token: null, userId: null, grants: { ...emptyGrants }, checking: false });
+    persistSessionFlag(false);
+    set({ sessionActive: false, userId: null, grants: { ...emptyGrants }, checking: false });
   },
 }));
 

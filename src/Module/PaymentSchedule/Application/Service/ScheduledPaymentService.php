@@ -43,6 +43,7 @@ use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Domain\Money\Money;
 use App\Shared\Event\BusinessEvent;
+use Cycle\Database\DatabaseInterface;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -59,19 +60,25 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         private readonly CategoryRepositoryInterface $categories,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly DatabaseInterface $database,
     ) {
     }
 
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return list<ScheduledPayment>
+     */
     public function findAll(
         ?int $walletId = null,
         ?string $direction = null,
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array {
         $this->overdueDetection(new DateTimeImmutable('today'));
 
-        return $this->scheduledPayments->findAll($walletId, $direction, $status, $from, $to);
+        return $this->scheduledPayments->findAll($walletId, $direction, $status, $from, $to, $allowedProjectIds);
     }
 
     public function findById(int $id): ?ScheduledPayment
@@ -93,7 +100,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         ?int $projectId = null,
     ): ScheduledPayment {
         $this->assertDirection($direction);
-        $this->assertPositiveAmount($amount);
+        $this->assertPositiveAmount($amount, $currency);
         $this->assertCurrency($currency);
         if ($walletId !== null) {
             $this->getWallet($walletId);
@@ -153,7 +160,10 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         }
         if (array_key_exists('amount', $fields) && $fields['amount'] !== null && $fields['amount'] !== '') {
             $amount = (int) $fields['amount'];
-            $this->assertPositiveAmount($amount);
+            $newCurrency = array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== ''
+                ? (string) $fields['currency']
+                : $payment->getCurrency();
+            $this->assertPositiveAmount($amount, $newCurrency);
         }
         if (array_key_exists('direction', $fields) && $fields['direction'] !== null && $fields['direction'] !== '') {
             $direction = (string) $fields['direction'];
@@ -225,43 +235,51 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
 
     public function markPaid(int $scheduledId, int $transactionId, int $amount): ScheduledPayment
     {
-        $payment = $this->getPayment($scheduledId);
+        // FOR UPDATE внутри транзакции: два параллельных POST не превысят
+        // outstanding — второй увидит уже обновлённую строку.
+        return $this->database->transaction(function () use ($scheduledId, $transactionId, $amount): ScheduledPayment {
+            $payment = $this->scheduledPayments->findByIdForUpdate($scheduledId);
 
-        if ($payment->getStatus() === ScheduledPaymentStatus::CANCELLED->value) {
-            throw ScheduledPaymentStateException::forMessage('Cannot pay a cancelled scheduled payment.');
-        }
-        if ($payment->getStatus() === ScheduledPaymentStatus::PAID->value) {
-            throw ScheduledPaymentStateException::forMessage('Scheduled payment is already paid.');
-        }
-        if ($amount <= 0) {
-            throw new InvalidArgumentException('Payment amount must be positive.');
-        }
+            if ($payment === null) {
+                throw ScheduledPaymentNotFoundException::forId($scheduledId);
+            }
 
-        $transaction = $this->transactions->findById($transactionId);
-        if ($transaction === null) {
-            throw TransactionNotFoundException::forId($transactionId);
-        }
+            if ($payment->getStatus() === ScheduledPaymentStatus::CANCELLED->value) {
+                throw ScheduledPaymentStateException::forMessage('Cannot pay a cancelled scheduled payment.');
+            }
+            if ($payment->getStatus() === ScheduledPaymentStatus::PAID->value) {
+                throw ScheduledPaymentStateException::forMessage('Scheduled payment is already paid.');
+            }
+            if ($amount <= 0) {
+                throw new InvalidArgumentException('Payment amount must be positive.');
+            }
 
-        $expectedType = $payment->getDirection() === ScheduledPaymentDirection::IN->value
-            ? Transaction::TYPE_INCOME
-            : Transaction::TYPE_EXPENSE;
-        if ($transaction->getType() !== $expectedType) {
-            throw ScheduledPaymentStateException::forMessage(sprintf(
-                'Transaction type must be "%s" for this payment direction.',
-                $expectedType,
-            ));
-        }
+            $transaction = $this->transactions->findById($transactionId);
+            if ($transaction === null) {
+                throw TransactionNotFoundException::forId($transactionId);
+            }
 
-        if ($amount > $payment->getOutstanding()) {
-            throw ScheduledPaymentStateException::forMessage(
-                'Payment amount exceeds outstanding balance.',
-            );
-        }
+            $expectedType = $payment->getDirection() === ScheduledPaymentDirection::IN->value
+                ? Transaction::TYPE_INCOME
+                : Transaction::TYPE_EXPENSE;
+            if ($transaction->getType() !== $expectedType) {
+                throw ScheduledPaymentStateException::forMessage(sprintf(
+                    'Transaction type must be "%s" for this payment direction.',
+                    $expectedType,
+                ));
+            }
 
-        $payment->registerPayment($amount);
-        $this->scheduledPayments->save($payment);
+            if ($amount > $payment->getOutstanding()) {
+                throw ScheduledPaymentStateException::forMessage(
+                    'Payment amount exceeds outstanding balance.',
+                );
+            }
 
-        return $payment;
+            $payment->registerPayment($amount);
+            $this->scheduledPayments->save($payment);
+
+            return $payment;
+        });
     }
 
     public function delete(int $id): void
@@ -408,9 +426,9 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         }
     }
 
-    private function assertPositiveAmount(int $amount): void
+    private function assertPositiveAmount(int $amount, ?string $currency = null): void
     {
-        if (!Money::fromKopecks($amount)->isPositive()) {
+        if (!Money::fromKopecks($amount, $currency)->isPositive()) {
             throw new InvalidArgumentException('Amount must be positive.');
         }
     }

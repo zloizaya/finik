@@ -25,6 +25,7 @@ namespace App\Module\Payroll\Domain\Service;
 use App\Module\Payroll\Domain\Entity\Employee;
 use App\Module\Payroll\Domain\Exception\PayrollEmployeeNotWorkingException;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 
 /**
@@ -39,8 +40,6 @@ final class PayrollCalculator
 {
     public const NDFL_RATE_PERCENT = 13;
     public const CONTRIBUTION_RATE_PERCENT = 30;
-
-    private const MINOR_UNITS = 100;
 
     /**
      * @throws PayrollEmployeeNotWorkingException сотрудник не работал в периоде
@@ -57,8 +56,8 @@ final class PayrollCalculator
         }
 
         $gross = $employee->getSalary() * $months;
-        $ndfl = self::percentOf($gross, self::NDFL_RATE_PERCENT);
-        $contributions = self::percentOf($gross, self::CONTRIBUTION_RATE_PERCENT);
+        $ndfl = Rounding::percentOf($gross, self::NDFL_RATE_PERCENT);
+        $contributions = Rounding::percentOf($gross, self::CONTRIBUTION_RATE_PERCENT);
 
         return new PayrollAmount(
             $gross,
@@ -68,13 +67,5 @@ final class PayrollCalculator
             $employee->getCurrency(),
             $months,
         );
-    }
-
-    /**
-     * Сумма налога/взноса с округлением half-up.
-     */
-    private static function percentOf(int $amount, int $percent): int
-    {
-        return intdiv($amount * $percent * 2 + self::MINOR_UNITS, self::MINOR_UNITS * 2);
     }
 }

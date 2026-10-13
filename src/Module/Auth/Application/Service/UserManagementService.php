@@ -124,6 +124,10 @@ final class UserManagementService implements UserManagementServiceInterface
 
         if ($password !== null && $password !== '') {
             $user->changePassword(password_hash($password, PASSWORD_DEFAULT));
+            /** @var int $sessionsUserId */
+            $sessionsUserId = $user->getId();
+            // Смена пароля закрывает все открытые сессии пользователя.
+            $this->authService->revokeTokensForUser($sessionsUserId);
         }
 
         $this->userRepository->save($user);

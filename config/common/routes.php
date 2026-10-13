@@ -21,7 +21,9 @@ declare(strict_types=1);
  */
 
 use App\Api;
+use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
+use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
@@ -31,12 +33,14 @@ use App\Module\Bank\Api\Controller\BankProviderController;
 use App\Module\Bank\Api\Controller\BankStatementController;
 use App\Module\Idempotency\Api\Middleware\IdempotencyMiddleware;
 use App\Module\Budget\Api\Controller\BudgetController;
+use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
+use App\Module\Import\Api\Controller\ImportController;
 use App\Module\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
@@ -68,6 +72,7 @@ use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
+use App\Module\Vat\Api\Controller\VatRetroController;
 use App\Module\Wallet\Api\Controller\WalletController;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsHtml;
 use Yiisoft\DataResponse\Middleware\FormatDataResponseAsJson;
@@ -101,6 +106,7 @@ return [
         ->name('onec/sync'),
 
     Route::post('/auth/tokens')
+        ->middleware(LoginRateLimitMiddleware::class)
         ->action([AuthController::class, 'login'])
         ->name('auth/token/create'),
     Route::post('/auth/tokens/revoke')
@@ -208,6 +214,23 @@ return [
         ->action([AttachmentController::class, 'delete'])
         ->name('attachment/delete'),
 
+    // Импорт операций: литералы до /imports/{id}, иначе «preview» поймает {id}.
+    // preview без IdempotencyMiddleware: multipart-тело содержит случайный
+    // boundary — хеш тела не повторяется, повтор дал бы ложный 409.
+    Route::get('/imports')
+        ->action([ImportController::class, 'index'])
+        ->name('import/index'),
+    Route::post('/imports/preview')
+        ->action([ImportController::class, 'preview'])
+        ->name('import/preview'),
+    Route::post('/imports/commit')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ImportController::class, 'commit'])
+        ->name('import/commit'),
+    Route::get('/imports/{id}')
+        ->action([ImportController::class, 'view'])
+        ->name('import/view'),
+
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])
         ->name('transaction/index'),
@@ -293,6 +316,22 @@ return [
     Route::get('/reports/payroll')
         ->action([ReportController::class, 'payroll'])
         ->name('report/payroll'),
+    Route::get('/reports/cash-flow-forecast')
+        ->action([ReportController::class, 'cashFlowForecast'])
+        ->name('report/cash-flow-forecast'),
+    Route::get('/reports/anomalies')
+        ->action([ReportController::class, 'anomalies'])
+        ->name('report/anomalies'),
+    Route::get('/reports/customer-profitability')
+        ->action([ReportController::class, 'customerProfitability'])
+        ->name('report/customer-profitability'),
+    Route::get('/reports/customer-cohorts')
+        ->action([ReportController::class, 'customerCohorts'])
+        ->name('report/customer-cohorts'),
+
+    Route::post('/assistant/ask')
+        ->action([AssistantController::class, 'ask'])
+        ->name('assistant/ask'),
 
     Route::get('/tax/profile')
         ->action([TaxController::class, 'profile'])
@@ -558,6 +597,13 @@ return [
         ->action([VatInvoiceController::class, 'pay'])
         ->name('vat-invoice/pay'),
 
+    Route::post('/vat/retro-analyze')
+        ->action([VatRetroController::class, 'analyze'])
+        ->name('vat/retro-analyze'),
+    Route::post('/vat/retro-apply')
+        ->action([VatRetroController::class, 'apply'])
+        ->name('vat/retro-apply'),
+
     Route::get('/scheduled-payments')
         ->action([ScheduledPaymentController::class, 'index'])
         ->name('scheduled-payment/index'),
@@ -660,6 +706,13 @@ return [
     Route::delete('/categorization-rules/{id}')
         ->action([CategorizationRuleController::class, 'delete'])
         ->name('categorization-rule/delete'),
+
+    Route::post('/categorization/dry-run')
+        ->action([CategorizationController::class, 'dryRun'])
+        ->name('categorization/dry-run'),
+    Route::post('/categorization/apply')
+        ->action([CategorizationController::class, 'apply'])
+        ->name('categorization/apply'),
 
     Route::get('/jobs')
         ->action([JobController::class, 'index'])

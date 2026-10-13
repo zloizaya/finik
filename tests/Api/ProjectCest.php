@@ -107,9 +107,9 @@ final readonly class ProjectCest
     public function createProjectDuplicateCodeFails(ApiTester $I): void
     {
         $code = 'DUP-' . $this->suffix();
-        $projectId = $this->createProject($I, ['name' => 'Первый', 'code' => $code]);
+        $projectId = $this->createProject($I, ['name' => 'Первый ' . $this->suffix(), 'code' => $code]);
 
-        $I->sendPOST('/projects', ['name' => 'Второй', 'code' => $code]);
+        $I->sendPOST('/projects', ['name' => 'Второй ' . $this->suffix(), 'code' => $code]);
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
 
         $this->cleanupProjects($I, [$projectId]);
@@ -180,16 +180,19 @@ final readonly class ProjectCest
     public function updateProjectChangesFields(ApiTester $I): void
     {
         $projectId = $this->createProject($I, ['name' => 'До ' . $this->suffix(), 'code' => 'U-' . $this->suffix()]);
+        // Имя-цель тоже суффиксуем: глобальная уникальность name ломает
+        // тест на сироте от любого прерванного прогона.
+        $afterName = 'После ' . $this->suffix();
 
         $I->sendPATCH("/projects/{$projectId}", [
-            'name' => 'После',
+            'name' => $afterName,
             'status' => 'paused',
             'budgetAmount' => 700000,
             'description' => null,
         ]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
-            'data' => ['name' => 'После', 'status' => 'paused', 'budgetAmount' => 700000, 'description' => null],
+            'data' => ['name' => $afterName, 'status' => 'paused', 'budgetAmount' => 700000, 'description' => null],
         ]);
 
         $I->sendPATCH('/projects/9999999', ['name' => 'x']);

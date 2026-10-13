@@ -169,7 +169,7 @@ export function useDeleteTransactionMutation() {
 }
 
 /** Transactions move money: refresh lists, wallet balances, budget usage and reports. */
-function invalidateTransactionData(queryClient: QueryClient): void {
+export function invalidateTransactionData(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.transactionsAll });
   void queryClient.invalidateQueries({ queryKey: ['transaction'] });
   void queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });

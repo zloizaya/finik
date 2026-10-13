@@ -31,6 +31,7 @@ import {
 import { useContractsQuery } from '../../features/contracts/api/contracts-api';
 import { useInvoicesQuery } from '../../features/invoices/api/invoices-api';
 import { useArApQuery } from '../../features/reports/api/report-api';
+import { useCustomerProfitabilityQuery } from '../../features/customer-analytics/api/customer-analytics-api';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
@@ -49,7 +50,7 @@ import {
   navigateToInvoice,
 } from '../../app/router';
 import { ApiError } from '../../shared/api/http-client';
-import { today, formatDateRu } from '../../shared/lib/date';
+import { today, formatDateRu, lastMonthsRanges } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
 import {
   ContentCard,
@@ -57,6 +58,7 @@ import {
   EmptyState,
   ErrorState,
   PageHeader,
+  ReportWarnings,
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
@@ -67,13 +69,14 @@ import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'attachments' | 'history';
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'profitability' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
   { id: 'contracts', title: 'Договоры' },
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
+  { id: 'profitability', title: 'Рентабельность' },
   { id: 'attachments', title: 'Вложения' },
 ];
 
@@ -85,6 +88,7 @@ function isTabId(value: string): value is TabId {
     value === 'contracts' ||
     value === 'invoices' ||
     value === 'debt' ||
+    value === 'profitability' ||
     value === 'attachments' ||
     value === 'history'
   );
@@ -161,6 +165,119 @@ function DebtView({ counterpartyId }: { counterpartyId: number }) {
         </Text>
       </div>
     </div>
+  );
+}
+
+/** Мини-виджет «Рентабельность» (этап P1): маржа контрагента за 12 месяцев. */
+function ProfitabilityView({ counterpartyId }: { counterpartyId: number }) {
+  const from = lastMonthsRanges(12)[0].from;
+  const to = today();
+  const query = useCustomerProfitabilityQuery(from, to, true, { counterpartyId, perPage: 1 });
+
+  if (query.isLoading) return <SectionLoader />;
+  if (query.isError) {
+    return (
+      <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+    );
+  }
+
+  const data = query.data;
+  const row = data?.byCounterparty[0];
+  if (!data || !row) {
+    return (
+      <EmptyState
+        title="Нет данных"
+        description="За последние 12 месяцев по контрагенту не было поступлений"
+      />
+    );
+  }
+
+  const marginTone: 'success' | 'danger' = row.margin >= 0 ? 'success' : 'danger';
+
+  return (
+    <>
+      <div className={styles.debtGrid} data-qa="counterparty-profitability">
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Доход
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {formatKopecks(row.income)}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Прямые расходы
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {formatKopecks(row.directExpense)}
+        </Text>
+      </div>
+      <div className={marginTone === 'success' ? styles.debtCardPositive : styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Маржа
+        </Text>
+        <Text variant="subheader-3" className={row.margin < 0 ? styles.amountDanger : styles.amount}>
+          {formatKopecks(row.margin)}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Маржа, %
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {row.marginPercent === null ? '—' : `${row.marginPercent}%`}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Оплат
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {row.invoiceCount}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Средний чек
+        </Text>
+        <Text variant="subheader-3" className={styles.amount}>
+          {formatKopecks(row.avgInvoiceAmount)}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Первая оплата
+        </Text>
+        <Text variant="subheader-3">
+          {row.firstIncomeAt ? formatDateRu(row.firstIncomeAt) : '—'}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Последняя оплата
+        </Text>
+        <Text variant="subheader-3">
+          {row.lastIncomeAt ? formatDateRu(row.lastIncomeAt) : '—'}
+        </Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Жизнь, дн.
+        </Text>
+        <Text variant="subheader-3">{row.lifetimeDays ?? '—'}</Text>
+      </div>
+      <div className={styles.debtCard}>
+        <Text variant="caption-1" color="secondary">
+          Период
+        </Text>
+        <Text variant="subheader-3">
+          {formatDateRu(from)} — {formatDateRu(to)}
+        </Text>
+      </div>
+      </div>
+      <ReportWarnings warnings={data.warnings} qa="counterparty-profitability-warnings" />
+    </>
   );
 }
 
@@ -409,6 +526,12 @@ export function CounterpartyDetailPage() {
       'Вложения',
       'counterparty-attachments',
       <RoleAwareAttachmentsPanel entityType="counterparty" entityId={id} />,
+    );
+  } else if (activeTab === 'profitability') {
+    tabsContent = id !== null ? (
+      <ProfitabilityView counterpartyId={id} />
+    ) : (
+      <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (activeTab === 'history' && id !== null) {
     tabsContent = tabCard(

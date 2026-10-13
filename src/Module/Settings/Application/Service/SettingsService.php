@@ -92,6 +92,26 @@ final class SettingsService implements SettingsServiceInterface
         return (int) $threshold;
     }
 
+    /**
+     * Правила ретро-разбора НДС (JSON-объект): приоритет источников и явные правила.
+     *
+     * @return array<string, mixed>
+     */
+    public function getVatRetroRules(): array
+    {
+        $raw = $this->get(SettingKey::VatRetroRules->value);
+
+        $decoded = json_decode((string) $raw, true);
+
+        if (!is_array($decoded)) {
+            // Повреждённый оверрайд не должен ронять анализ — откат к дефолту.
+            $decoded = json_decode(SettingKey::DEFAULT_VAT_RETRO_RULES, true);
+        }
+
+        /** @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+
     public function has(string $key): bool
     {
         return SettingKey::tryFrom($key) !== null;
@@ -217,6 +237,15 @@ final class SettingsService implements SettingsServiceInterface
         if ($key->isInt()) {
             if (!is_numeric($value) || (int) $value <= 0) {
                 throw SettingInvalidValueException::forKey($key->value, 'must be a positive integer');
+            }
+
+            return;
+        }
+
+        if ($key === SettingKey::VatRetroRules) {
+            // json_decode без assoc: объект → stdClass, JSON-массив → array.
+            if (!is_object(json_decode((string) $value))) {
+                throw SettingInvalidValueException::forKey($key->value, 'must be a JSON object');
             }
 
             return;

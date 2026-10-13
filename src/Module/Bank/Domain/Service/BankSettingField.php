@@ -30,6 +30,7 @@ final readonly class BankSettingField
     public const TYPE_STRING = 'string';
     public const TYPE_PASSWORD = 'password';
     public const TYPE_URL = 'url';
+    public const TYPE_BOOLEAN = 'boolean';
 
     public function __construct(
         private string $key,

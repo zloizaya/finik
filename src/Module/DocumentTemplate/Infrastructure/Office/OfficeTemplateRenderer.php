@@ -37,9 +37,12 @@ use function file_put_contents;
 use function glob;
 use function is_dir;
 use function mkdir;
+use function preg_match;
+use function preg_replace;
 use function rename;
 use function rmdir;
 use function sprintf;
+use function strlen;
 use function sys_get_temp_dir;
 use function unlink;
 use function uniqid;
@@ -67,6 +70,15 @@ use function var_export;
  * То есть шаблон задаёт состав и порядок блоков документа, а не его
  * пиксельную вёрстку. Все значения при этом подставляются полностью и
  * экранируются.
+ *
+ * ### Безопасность: внешние связи вычищаются
+ *
+ * PhpWord при чтении `w:pict` с `TargetMode="External"` грузит образ по
+ * URL напрямую (`Image` → `getimagesize($source)`), то есть .docx может
+ * содержать SSRF/чтение локальных файлов (`http://169.254.169.254/…`,
+ * `file:///etc/passwd`). Поэтому при пересборке пакета из всех `*.rels`
+ * удаляются Relationship с `TargetMode="External"` — reader их просто не
+ * увидит. Внутренние картинки (`media/…`) остаются нетронутыми.
  */
 final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 {
@@ -75,6 +87,12 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
     public const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
     private const READER_DOCX = 'Word2007';
+
+    /** Лимит распакованного объёма ZIP (REPORT #14, DoS «zip bomb»). */
+    private const MAX_UNCOMPRESSED_SIZE = 104_857_600;
+
+    /** Лимит числа записей в ZIP-пакете (REPORT #14, DoS «zip bomb»). */
+    private const MAX_ZIP_ENTRIES = 10_000;
 
     public function __construct(
         private OfficeXmlPlaceholderReplacer $replacer,
@@ -122,6 +140,13 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 
         $entries = [];
 
+        if ($source->numFiles > self::MAX_ZIP_ENTRIES) {
+            $source->close();
+            throw new RuntimeException('Template ZIP has too many entries.');
+        }
+
+        $uncompressedSize = 0;
+
         for ($index = 0; $index < $source->numFiles; ++$index) {
             $name = $source->getNameIndex($index);
             $contents = $source->getFromIndex($index);
@@ -130,12 +155,24 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
                 continue;
             }
 
+            $uncompressedSize += strlen($contents);
+
+            if ($uncompressedSize > self::MAX_UNCOMPRESSED_SIZE) {
+                $source->close();
+                throw new RuntimeException('Template ZIP uncompressed size exceeds limit.');
+            }
+
             $entries[$name] = $contents;
         }
 
         $source->close();
 
         foreach (array_keys($entries) as $name) {
+            if ($this->isRelationshipPart($name)) {
+                $entries[$name] = $this->stripExternalRelationships($entries[$name]);
+                continue;
+            }
+
             if ($this->replacer->isTextPart($name)) {
                 $entries[$name] = $this->replacer->replaceInPart($entries[$name], $values);
             }
@@ -157,6 +194,30 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
         if (!rename($filledPath, $path)) {
             throw new RuntimeException('Failed to replace template with filled copy.');
         }
+    }
+
+    /** Любой `.rels` внутри папки `_rels` пакета (word, xl, корень `.rels`). */
+    private function isRelationshipPart(string $name): bool
+    {
+        return preg_match('#(?:^|/)_rels/[^/]*\.rels$#', $name) === 1;
+    }
+
+    /**
+     * Удаляет Relationship с `TargetMode="External"`: внешние картинки и
+     * OLE-объекты иначе читаются reader'ом по URL/файловому пути (SSRF,
+     * чтение локальных файлов). Гиперссылки тоже вычищаются — в печатной
+     * форме они не нужны. Порядок атрибутов и вид кавычек не важны
+     * (lookahead по `TargetMode`).
+     */
+    private function stripExternalRelationships(string $contents): string
+    {
+        $stripped = preg_replace(
+            '#<Relationship\b(?=[^>]*\bTargetMode\s*=\s*["\']External["\'])[^>]*?(?:/>|></Relationship>)#iu',
+            '',
+            $contents,
+        );
+
+        return $stripped ?? $contents;
     }
 
     private function docxToHtml(string $path): string

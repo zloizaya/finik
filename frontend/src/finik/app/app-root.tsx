@@ -39,6 +39,7 @@ import { NotificationRulesPage } from '../pages/notifications/notification-rules
 import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
 import { ReportsPage } from '../pages/reports/reports-page';
 import { ExportPage } from '../pages/export/export-page';
+import { ImportsPage } from '../pages/imports/imports-page';
 import { SettingsPage } from '../pages/settings/settings-page';
 import { AuditPage } from '../pages/audit/audit-page';
 import { RbacPage } from '../pages/rbac/rbac-page';
@@ -80,6 +81,7 @@ const ROUTE_SECTION: Record<
   reports: 'reports',
   receivables: 'reports',
   payables: 'reports',
+  imports: 'imports',
   export: 'export',
   settings: 'settings',
   audit: 'audit',
@@ -120,6 +122,7 @@ const ROUTE_PAGE: Record<
   reports: () => <ReportsPage key="reports" />,
   receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,
   payables: () => <ReportsPage key="payables" initialTab="payables" />,
+  imports: () => <ImportsPage />,
   export: () => <ExportPage />,
   settings: () => <SettingsPage key="settings" />,
   audit: () => <AuditPage />,
@@ -163,7 +166,7 @@ export function FinikApp() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- намеренный skip SSR-рендера для чисто клиентского SPA (без него hydration-mismatch)
   useEffect(() => setMounted(true), []);
 
-  const token = useAuthStore((s) => s.token);
+  const sessionActive = useAuthStore((s) => s.sessionActive);
   const checking = useAuthStore((s) => s.checking);
   const route = useHashRoute();
 
@@ -174,7 +177,7 @@ export function FinikApp() {
       navigate('login');
     };
     const onForbidden = () => {
-      if (useAuthStore.getState().token) navigate('forbidden');
+      if (useAuthStore.getState().sessionActive) navigate('forbidden');
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     window.addEventListener(FORBIDDEN_EVENT, onForbidden);
@@ -184,15 +187,16 @@ export function FinikApp() {
     };
   }, []);
 
-  // session restore: validate the stored token once, then resolve RBAC grants
+  // session restore: the auth cookie is httpOnly (REPORT #19), so the only way
+  // to validate it is calling /auth/me; the response also resolves the user.
   useEffect(() => {
-    if (!token) return;
+    if (!sessionActive) return;
     let cancelled = false;
     void (async () => {
       try {
         const me = await authApi.me();
         if (cancelled) return;
-        useAuthStore.getState().setSession(token, me.userId);
+        useAuthStore.getState().setSession(me.userId);
         await probeAllSections();
       } catch (error) {
         // 401 already triggers global logout; other errors (backend down, 5xx)
@@ -207,19 +211,19 @@ export function FinikApp() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [sessionActive]);
 
   // route guards: anonymous -> login; logged-in on login -> dashboard
   useEffect(() => {
-    if (!token && route !== 'login') replaceRoute('login');
-    if (token && !checking && route === 'login') replaceRoute('dashboard');
-  }, [token, checking, route]);
+    if (!sessionActive && route !== 'login') replaceRoute('login');
+    if (sessionActive && !checking && route === 'login') replaceRoute('dashboard');
+  }, [sessionActive, checking, route]);
 
   if (!mounted) {
     return <SectionLoader label="Загрузка приложения…" />;
   }
 
-  if (!token) {
+  if (!sessionActive) {
     return <LoginPage />;
   }
 

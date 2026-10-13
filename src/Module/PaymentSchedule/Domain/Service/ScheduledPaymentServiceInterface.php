@@ -31,12 +31,17 @@ interface ScheduledPaymentServiceInterface
     /**
      * @return list<ScheduledPayment>
      */
+    /**
+     * @param list<int>|null $allowedProjectIds
+     * @return list<ScheduledPayment>
+     */
     public function findAll(
         ?int $walletId = null,
         ?string $direction = null,
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array;
 
     public function findById(int $id): ?ScheduledPayment;

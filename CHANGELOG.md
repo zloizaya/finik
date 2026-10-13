@@ -5,7 +5,371 @@
 
 ## [Unreleased]
 
+### Fixed
+- **Фронтенд не гидрировался за статическим CSP** (регрессия фазы 2 аудита):
+  `script-src 'self'` из `next.config.ts` блокировал инлайн-бутстрап Next.js
+  App Router — страница висела на «Загрузка приложения…». CSP перенесена в
+  `frontend/src/proxy.ts` (Next 16) с per-request nonce и `'strict-dynamic'`;
+  Gravity `fonts.css` (Google Fonts) разрешён в `style-src`/`font-src`;
+  корневой layout получил `dynamic = 'force-dynamic'` (иначе статический
+  пререндер делает инлайн-скрипты на сборке, где nonce ещё нет). Проверено
+  Playwright-пробой (мастер импорта: загрузка CSV → сопоставление колонок).
+
+### Added
+- **Провайдер Модульбанк в модуле Bank** (по `Modulbank.md`):
+  - `modulbank` в `GET /bank/providers`: поля `token` (секрет) и `sandbox`
+    (булево — заголовок `sandbox: on`; JSON-булево в `credentials`
+    нормализуется в `"1"`/`"0"`, чекбокс в форме подключения на фронте).
+  - REST API `https://api.modulbank.ru/v1` (Bearer, все `POST`):
+    `account-info` (проверка подключения + резолв id счёта) и
+    `operation-history` с пагинацией `records`/`skip`; контрагенты
+    возвращаются пустыми (у API нет справочника). Не реализовано:
+    `operation-upload`/`sign`, QR Pay, номинальные счета, веб-хуки, OAuth.
+  - Коды ошибок провайдера для `test`/`sync`: `422` — неверный токен,
+    `404` — счёт не найден, `502` — ошибка API (в т.ч. TLS), `503` — лимит;
+    системный сбой прерывает синхронизацию с логом `failed`, а не повторяется
+    в каждом дне периода.
+  - TLS: в образ добавлен корень Russian Trusted Root CA (`docker/ca/`,
+    whitelist в `.dockerignore`) — без него `api.modulbank.ru` падает с
+    `self-signed certificate in certificate chain`.
+  - Песочница: токен `sandboxtoken`, даты игнорируются, id операций
+    регенерируются на каждый запрос (повторный sync дублирует — особенность
+    демо-данных, в проде id стабильны).
+
+- **Рентабельность по клиентам и когортный аналитика** (этап P1):
+  - `GET /reports/customer-profitability` — доход/прямые расходы/маржа по
+    контрагентам за период: методология `direct_costs_only` (косвенные не
+    распределяются), сортировка `margin|income|ltv`, постраничные строки
+    (`byCounterparty` + `total/page/perPage/pages`, итоги — по всем),
+    фильтры `projectId`/`legalEntityId`/`counterpartyId`, конвертация в
+    базовую валюту с `warnings` при отсутствии курса.
+  - `GET /reports/customer-cohorts` — матрица когорт «месяц первой оплаты ×
+    месяц окна»: `newCustomers`/`activeCustomers`/`retainedCustomers`,
+    `retentionPercent`, накопленный `ltv` (1..36 месяцев).
+  - Backend: SQL-агрегаты `aggregateByCounterpartyPeriod`/`firstIncomeByCounterparty`
+    (`CycleTransactionRepository`), VO `CustomerProfitability{,Report}`/
+    `CustomerCohort{,Report}`, `CustomerAnalyticsCalculator` (unit-тесты) и
+    `CustomerAnalyticsService`; RBAC-роуты у manager (accountant — по
+    `report/*`), `admin:sync`.
+  - Frontend: вкладка «Клиенты» на странице отчётов (итоги + таблица +
+    пагинация + матрица когорт с графиком LTV) и вкладка «Рентабельность»
+    в карточке контрагента (окно 12 месяцев); entity/хуки
+    `customer-analytics`.
+  - Тесты: unit `CustomerAnalyticsCalculatorTest` (10), Api
+    `CustomerAnalyticsCest` (9, в т.ч. RBAC и `currency_rate_unavailable`
+    на CHF-кошельке).
+- **Import — поддержка банковских выписок** (1С «Клиент-Банк» + Statement XLSX,
+  демо-образцы из `files_demo/`):
+  - `ClientBankExchangeParser` — формат `1CClientBankExchange` (CP1251,
+    секции `СекцияДокумент`/`КонецДокумента`); направление определяется по
+    расчётным счетам (`ПлательщикСчет`/`ПолучательСчет` против `РасчСчет`),
+    дата — по `ДатаПоступило`/`ДатаСписано` (дата исполнения, а не платёжки),
+    имя контрагента склеивается из `Плательщик1/2/3` (или `Получатель1/2/3`).
+  - `BankStatementXlsxParser` — выписка Statement с двухуровневой шапкой
+    «Обороты» → `Приход`/`Расход`; строка с ненулевым оборотом = одна
+    операция; ИНН очищается от КПП после запятой; итоги без дат пропускаются.
+  - Оба парсера нормализуются в стандартные колонки (`Дата`, `Тип`, `Сумма`,
+    `Контрагент`, `ИНН контрагента`, `Назначение платежа`), поэтому
+    `suggestedMapping` подхватывает их без правок UI. Реестр парсеров
+    (`ImportParserRegistry`) теперь проверяет специализированные форматы до
+    универсальных CSV/XLSX (порядок в DI важен).
+  - Тесты: unit `ClientBankExchangeParserTest`/`BankStatementXlsxParserTest`
+    (фикстуры + реальные файлы из `files_demo/`, skip при отсутствии), Api
+    `ImportCest` +3 (preview/commit обоих форматов на реальных файлах).
+- **Import — импорт операций из CSV/XLSX** (мастер в три шага):
+  - Бэкенд-модуль `src/Module/Import/`: сессии предпросмотра
+    (`import_sessions`, миграция `20261012.100000`), парсеры CSV
+    (автоопределение разделителя `; , | \\t` и кодировки UTF-8/Windows-1251,
+    срез BOM) и XLSX (PhpSpreadsheet: даты по серийнику/формату ячейки,
+    формулы считаются, битые — как текст), стейдж-хранилище на диске
+    (`IMPORT_STORAGE_PATH`, дефолт `/data/imports`, том `import_data`).
+  - API: `GET /imports` (журнал, пагинация), `GET /imports/{id}`,
+    `POST /imports/preview` (multipart, 201 — колонки, первые строки,
+    предложенный маппинг, кодировка/разделитель), `POST /imports/commit`
+    (`{sessionId, mapping, defaults:{walletId, categoryId?}}` →
+    `{imported, skipped, errors}`; поддерживает `Idempotency-Key`; файл
+    удаляется после успеха). Ошибки строки не прерывают импорт. Консоль
+    `import:purge --days=N` (0 — все).
+  - RBAC: префикс `import` у admin и manager (accountant — 403);
+    `admin:sync` → 12 items.
+  - Фронтенд: секция «Импорт» (`#/imports`, группа «Аналитика»), журнал
+    загрузок + мастер (`ImportWizardModal`: файл → маппинг колонок с
+    предзаполнением эвристики и превью первых строк → итог со списком
+    ошибок), клиентский лимит 10 МБ.
+  - Тесты: unit `CsvParserTest`/`XlsxParserTest`/`ImportMappingTest`/
+    `ImportRowTest` (Итого Unit `OK (358 tests, 1339 assertions)`), Api
+    `ImportCest` (21 test, 82 assertions — happy-path CSV/XLSX, cp1251,
+    ошибки 404/409/413/422, идемпотентность, RBAC). Psalm `No errors found!`,
+    PHPStan `[OK] No errors`.
+  - Документация: API.md §38 (+ строка в таблице ролей), Postman-папка
+    **Import** (preview/commit/журнал).
+
+### Безопасность
+- **Фаза 0 аудита (REPORT #1–#4, #23)** — устранены блокеры прод-развёртывания:
+  - **Webhook-секреты (#1)**: из DI удалены дефолтные значения
+    `finik-telegram-secret`/`finik-max-secret`; незаданный (пустой) секрет
+    отключает webhook-эндпоинты `POST /webhooks/telegram|max`
+    (`503 Service Unavailable` вместо обхода проверки), убрана ветка
+    «пустой секрет = пропуск» в `WebhookController::checkSecret()`.
+  - **API-токены (#2)**: в БД хранится только sha256-хеш (`api_tokens.token_hash`,
+    колонка `token` удалена миграцией `20261011.100000`); `authenticate()`
+    отклоняет и удаляет просроченные сессии (`API_TOKEN_TTL_DAYS`, по умолчанию
+    30 дней, `0` — бессрочные); смена пароля пользователя
+    (`PATCH /users/{id}`, `PATCH /auth/me`) отзывает все его токены
+    (`AuthService::revokeTokensForUser`).
+  - **SSRF через .docx/.xlsx-шаблоны (#3)**: `OfficeTemplateRenderer` вычищает
+    внешние связи (`TargetMode="External"`) из всех `*.rels`-частей пакета до
+    чтения PhpWord/PhpSpreadsheet — картинки/гиперссылки наружу не загружаются.
+  - **Docker/prod (#4, #23)**: `docker-compose.prod.yaml` — Postgres без проброса
+    порта наружу, обязательный `POSTGRES_PASSWORD` (компоуза падает без него),
+    тома `attachment_data`/`document_template_data`/`caddy_*` отделены от
+    системного `/data`; в dev-compose комментарий «порт 5432 — не для прода».
+  - Тесты: `WebhookControllerTest` (7), `AuthServiceTest` (6),
+    `OfficeTemplateRendererTest` +3 (всего 9), `UsersCest` +
+    `passwordChangeRevokesExistingSessions`; регрессия `DocumentTemplateCest`
+    (27 OK), `AuthCest|UsersCest` (37 OK).
+- **Фаза 1 аудита (REPORT #5–#10, #15)** — усиление Medium-находок:
+  - **Rate limiting логина (#5)**: middleware `LoginRateLimitMiddleware` на
+    роут `auth/token/create` — 5 неудач за 15 минут на пару email+IP → `429`
+    с `Retry-After`; хранилище — таблица `login_attempts`
+    (миграция `20261011.110000`); purge — консоль `login-attempts:purge`.
+    Тест: `AuthCest` +`loginRateLimitedAfterTooManyFailures` (18 OK).
+  - **Идемпотентность + владелец (#8)**: `idempotency_keys.user_id`
+    (миграция `20261011.120000`, unique `(idempotency_key, user_id)`);
+    `IdempotencyMiddleware` берёт `userId` из request-атрибута и передаёт в
+    `begin`/`findByKey` — replay от чужого пользователя создаёт отдельный
+    record (не отдаёт чужой ответ). Тест: `IdempotencyCest::keyIsBoundToUser`
+    (10 OK).
+  - **Гонки выплат/остатков (#9)**: `PayrollService::pay`,
+    `ScheduledPaymentService::markPaid`, `InvoiceService::registerPayment` —
+    DB-транзакция + `findByIdForUpdate` (SELECT ... FOR UPDATE);
+    `StockService::create/update/delete` — транзакция + `lockPair`
+    (`forUpdate` последнего движения пары «товар+склад»).
+    Регрессия: `PayrollCest|PaymentScheduleCest|InvoiceCest|InventoryCest`
+    (172 OK), Unit (320 OK).
+  - **SSRF-защита URL (#6, #7)**: shared-хелпер
+    `Shared/Domain/Network/UrlGuard` (`assertSafeExternalUrl`) — схема
+    http/https + запрет приватных/резервных/CGNAT/link-local диапазонов IPv4
+    и IPv6 (loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10,
+    ::1, fc00::/7, fe80::/10, TEST-NET, 240/4); применяется к webhook-
+    получателям правил уведомлений (create/update → 422), вторично — в
+    `WebhookChannel::send`, и к `TYPE_URL`-полям банковских учётных данных
+    (`BankConnectionService::assertCredentials` → 422).
+    Тесты: `UrlGuardTest` (14 OK), `NotificationCest` +2 (33 OK).
+  - **Фронтенд (#15)**: `next` 16.4.0 (критический GHSA-vcvr-r3jv-pc5j),
+    `sharp` 0.35.x, `serialize-javascript` overrides ^6.0.2; FrankenPHP
+    закреплён по digest. `make test-frontend` 34 OK; `make test-e2e` —
+    8 passed / 3 failed (предсуществующий дрейф UI после nav-групп, не
+    регрессия Фазы 1).
+- **Фаза 2 аудита (REPORT #10, #11, #12, #13, #14)** — усиление авторизации и безопасность:
+  - **Роль из ApprovalRule (#10)**: `approval_requests.rule_id` (FK → `approval_rules`,
+    миграция `20261011.130000`); `ApprovalService::approve/reject` проверяет
+    роль согласующего через `RbacServiceInterface::userHasAnyRole` — если правило
+    требует роль `X`, а у согласующего её нет → `403`
+    (`ApprovalWrongApproverRoleException`). Webhook-путь (`ExternalApprovalController`)
+    не проверяет роль (внешний согласующий вне RBAC). Тест:
+    `ApprovalCest::approveRespectsRuleRole` (36 OK).
+  - **Объектная изоляция документов по проектам (#11)**: `AccessControlMiddleware`
+    вычисляет `allowedProjectIds` для маршрутов `invoice/`, `contract/`,
+    `scheduled-payment/`; контроллеры `InvoiceController`, `ContractController`,
+    `ScheduledPaymentController` фильтруют `index` по `allowedProjectIds`
+    (счёт/договор/платёж без проекта виден всем) и возвращают `403` на
+    `view/update/delete` чужого объекта. Тест:
+    `InvoiceCest::projectObjectScopeRestrictsInvoiceAccess` (32 OK).
+  - **Security-заголовки (#12)**: `frontend/next.config.ts` — секция `headers()`
+    (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, CSP;
+    `script-src 'unsafe-inline'` не добавлялся); `docker/Caddyfile` — дубль
+    критичных заголовков на бэкенде (swagger, PDF, `/approval/{token}`);
+    `resources/templates/approval/view.php` — inline-скрипт вынесен в
+    `public/assets/approval.js`, добавлен мета-CSP
+    `default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'`.
+  - **CSV formula injection (#13)**: `ExportService::escapeCsv()` — нейтрализация
+    префиксов `=`, `+`, `-`, `@`, tab, CR апострофом (`'=1+1`); условие кавычек
+    расширено на `\r`. Тест: `ExportCest::exportNeutralizesCsvFormulaInjection` (5 OK).
+  - **DoS-лимиты (#14)**: `OneCController::readDocument()` — проверка
+    `Content-Length` до чтения потока; `AttachmentService::upload()` — проверка
+    `$_SERVER['CONTENT_LENGTH']` до `$file->getStream()`; `OfficeTemplateRenderer::fillPlaceholders()` —
+    лимит распакованного объёма (100 МБ) и числа записей (10 000) в ZIP.
+    Тесты: `DocumentTemplateCest` (27 OK), `AttachmentCest` (22 OK), `OneCCest` (OK).
+- **Фаза 3 аудита (REPORT #16–#18, #20–#22)** — гигиена и информационные:
+  - **Демо-учётки в проде (#16)**: `UserSeedCommand`/`SeedCommand` — guard
+    `Environment::isProd()` → FAILURE; README — «демо-доступы только dev/test».
+  - **Swagger в проде (#17)**: `docker/Caddyfile` — `@if !env(SWAGGER_PUBLIC)`
+    `{ respond /swagger* 404 }`; README — переменная `SWAGGER_PUBLIC`.
+  - **Безымянные роуты (#18)**: `AccessControlMiddleware` — `routeName === null`
+    → 500 (раньше молча пропускался); unit-тест `RoutesAreNamedTest` (смоук:
+    все роуты именованы, 284 = 284).
+  - **Тестовый мастер-ключ (#20)**: убран хардкод `'kZLc9u...'` из
+    `modules.php`; `Makefile` `TEST_ENV` передаёт `BANK_CREDENTIALS_MASTER_KEY`;
+    `.env.test.example` в репо, `.env.test` в `.gitignore`.
+    Тест: `BankCest` (37 OK).
+  - **OneC CDATA (#21)**: `OneCExportService::text()` — экранирование `]]>`
+    (`]]]]><![CDATA[>`); unit-тест `OneCExportCdataTest` (3 OK).
+  - **ignoreBuildErrors (#22)**: `next.config.ts` — удалён
+    `typescript: { ignoreBuildErrors: true }`; `bun run typecheck` 0 ошибок,
+    `bun run build` OK.
+- **Задача 3.4: токен в httpOnly-cookie + CSRF (REPORT #19)** — завершает
+  устранение находок аудита:
+  - **Cookie-аутентификация**: login (`POST /auth/tokens`) ставит httpOnly-cookie
+    `finik_auth_token` (SameSite=Strict, Secure в prod, Max-Age по
+    `API_TOKEN_TTL_DAYS`, при ttl=0 — session cookie); logout чистит её.
+    `AuthenticationMiddleware` читает cookie как fallback после Bearer —
+    Bearer остаётся приоритетным для API-клиентов (Postman/тесты).
+  - **CSRF**: `CsrfProtectionMiddleware` на POST/PUT/PATCH/DELETE —
+    `Sec-Fetch-Site: cross-site` → 403; сверка Origin-хоста с
+    `X-Forwarded-Host` (прокси Next.js) затем `Host`; без Origin — пропуск
+    (curl/Postman/вебхуки). Порядок middleware: CSRF → Authentication →
+    AccessControl.
+  - **Фронтенд**: JS-код больше не хранит токен — только флаг сессии
+    (`sessionActive`) в localStorage; `Authorization` не формируется
+    (`credentials: 'same-origin'` на всех fetch); вход = login → `/auth/me`
+    → флаг; legacy-ключ `finik.auth.token` удаляется при загрузке.
+  - **Попутный фикс TTL**: `(int)(getenv('API_TOKEN_TTL_DAYS') ?: 30)`
+    превращал «0» в 30 — заменён на `AuthService::tokenTtlDays()`.
+  - **Ограничение**: режим `NEXT_PUBLIC_API_URL` (cross-origin) с cookie-auth
+    требует `credentials: 'include'` — задокументировано в README.
+  - Тесты: `AuthCest` +10 (27 OK: cookie-аутентификация, CSRF 403/пропуск,
+    logout-очистка, X-Forwarded-Host); Auth-хелпер чистит Guzzle-джар после
+    логина. Регрессия: `AuthCest|AuditCest|AnomalyCest|ExternalApprovalCest`
+    (61 OK). Фронт: typecheck 0, lint 0 errors (33 RHF-warnings), vitest 34 OK,
+    build OK.
+
 ### Добавлено
+- **Методы учёта cash/accrual (Этап N6)** — query-параметр `method`
+  (`cash`|`accrual`, иначе 422) в семи отчётах: `income-statement`,
+  `cash-flow`, `balance-sheet`, `receivables`, `payables`, `aging`, `vat`;
+  все семь возвращают эхо `data.method` (для `/reports/vat` по умолчанию
+  `accrual`, для остальных — `cash`). Кассовый метод — операции по датам, как
+  раньше; метод начисления: P&L суммирует операции **без привязки к счетам** с
+  выставленными счетами периода (`invoices.issued_at`, статусы кроме
+  `draft`/`cancelled`; `receivable` → доход, `payable` → расход, строка «Без
+  категории»), балансовый отчёт добавляет дебиторку в активы
+  (`receivables`, в `assetsByCurrency` — в валюте счёта) и кредиторку в
+  обязательства (`payables`; `liabilities = payables`,
+  `equity = assets − liabilities`; `exchangeDifference` считается по
+  кошелькам и ОС без ДЗ). Cash Flow и AR/AP-отчёты `method` принимают, но на
+  расчёт не влияют (задокументировано). Книга НДС: `accrual` — по
+  `vat_invoices.issued_at` (статусы `issued`/`paid`), `cash` — по операциям с
+  НДС по датам операций (без контрагента → группа `counterpartyId = 0`),
+  `byTransactions` присутствует в обоих режимах. SQL-агрегаты: расширены
+  `aggregatePeriodTotals` (флаг `unlinkedOnly` → `NOT EXISTS invoice_payments`),
+  `aggregatePeriodVat` (GROUP BY + `vat_rate`/`counterparty_id`), новый
+  `InvoiceRepositoryInterface::aggregateIssuedByPeriod`. Новый unit-тест
+  `AccrualIncomeStatementTest` (4) и API `ReportCest` +4 (метод начисления
+  P&L, баланс с ДЗ/КЗ против AR/AP-отчётов, валидация `method`, книга НДС).
+  Документация: API.md «Методы учёта» + `method` во всех семи эндпоинтах;
+  Postman — выключенный параметр `method` в 7 отчётных запросах. Фронтенд:
+  переключатель «Метод учёта» на странице отчётов (селект рядом с проектом,
+  `data-qa="report-method-select"`, zustand `persist` localStorage
+  `finik.report.method`) — выбор применяется к P&L/ДДС/балансу/ДЗ/КЗ и
+  входит в query-key; в балансе при `accrual` показываются строки «в т. ч.
+  дебиторка/кредиторка».
+- **Ассистент-навигатор (Этап N5.5)** — `POST /assistant/ask` `{question}`
+  (3..1000 символов): разговорный вход к отчётам **без LLM** —
+  `AssistantIntentParser` (регекспы/ключевые слова) распознаёт шесть
+  интентов (`spend_by_category`, `receivables`, `forecast`,
+  `top_counterparties`, `anomalies`, `balances`), `AssistantService` считает
+  данные через существующие отчёты с учётом объектных ограничений роли и
+  собирает ответ `{intent, answer, data, sourceEndpoint}` (`answer` — фраза
+  на русском, суммы `MoneyFormatter`; `sourceEndpoint` — эндпоинт-источник).
+  Период по умолчанию — последние 30 дней, из вопроса понимаются «за 30
+  дней», «за октябрь», «за 2026 год», «с … по …», «вчера»; предмет («на
+  аренду») сопоставляется с категориями (вхождение/стемминг «аренду» ≈
+  «Аренда»), без предмета `spend_by_category` → 422. Нераспознанный вопрос →
+  422 со списком интентов в `error_message`. RBAC: префикс `assistant` у
+  admin/accountant/manager, `admin:sync`. Тесты: `AssistantIntentParserTest`
+  (unit, 14) + `AssistantCest` (Api, 13: все интенты, 422/401, права
+  manager/accountant).
+- **Ретро-разбор НДС (Этап N5.4)** — `POST /vat/retro-analyze` (обязательный
+  dry-run) и `POST /vat/retro-apply` (`{transactionIds}`, до 500 id):
+  пакетное предложение ставки НДС для проведённых операций по
+  детерминированным правилам настройки `vat.retro_rules` (JSON,
+  `SettingKey::VatRetroRules`) — приоритет источников
+  `counterparty → category → description → amount` (порядок настраивается),
+  явные правила по контрагенту (id/ИНН) и категории, regex-правила описания
+  плюс встроенные «НДС N%»/«без НДС», кратность суммы `100 + ставка`;
+  переводы не участвуют. Ответ dry-run — `{suggestions[], summary{total,
+  suggested, unchanged, noRule, truncated}}`, каждое предложение содержит
+  `currentRate`/`suggestedRate`/`suggestedIncluded`, детерминированный
+  `confidence` (0.95/0.85/0.9/0.5 по источнику) и объяснение `reason` на
+  русском; лимит 1000 строк (обрезка — `truncated`), период по умолчанию
+  последний год (max 1825 дней, иначе 422). `apply` пересчитывает правила на
+  сервере (клиент шлёт только id), ошибки отдельных операций не прерывают
+  батч (`applied`/`skipped`/`errors`). Консоль `vat:retro-analyze
+  [--from=][--to=]` — dry-run для cron. RBAC: `vat/retro-analyze|apply` —
+  admin и accountant (явные роуты), manager — 403. Тесты: unit
+  `VatRetroAnalyzerTest` + API `VatRetroCest`.
+- **Детектор аномалий расходов (Этап N5.3)** — `GET /reports/anomalies`
+  (`from`/`to`/`k`/`categoryId`/`counterpartyId`/`legalEntityId`): для каждой
+  категории и контрагента — среднее/σ расходов за 90 дней до окна (baseline,
+  SQL-агрегаты этапа K); операция аномальна при `|amount − mean| > k·σ`
+  (k=3 по умолчанию, 1..10), всплеск частоты — `count > mean_count +
+  k·σ_count` (и `count >= 2`). Ответ объясняет каждую аномалию: `mean`,
+  `stddev`, `deviation` (σ-единицы; `null` при σ=0), `sampleSize`, `reason`
+  (`amount_deviation`/`frequency_burst`), `scope` (`category`/`counterparty`);
+  одна операция — максимум один item (категория приоритетнее контрагента).
+  Суммы сравниваются в исходной валюте операции (группировка «группа +
+  валюта») — без конвертации и `warnings`; группы с `sampleSize < 5`
+  пропускаются, окно > 365 дней или `from > to` → 422, окно по умолчанию —
+  30 дней. Консоль `anomaly:scan [--from=][--to=][--k=][--category=]`
+  (по умолчанию вчерашний день) эмитит
+  `BusinessEvent(anomaly.detected, dedupe "anomaly:amount:{id}:{scope}" /
+  "anomaly:frequency:{scope}:{groupId}:{дата}")` → новое событие
+  `NotificationEvent::ANOMALY_DETECTED` + тексты «Аномалия расходов…» /
+  «Всплеск операций…» в `NotificationMessageFactory` (требует
+  `requiresScan()`); ежедневно по cron рядом с `notification:scan` и
+  `forecast:scan`. RBAC: роут `report/anomalies` — admin/accountant
+  (`report/*`) и manager (явно), `admin:sync`.
+  Тесты: `AnomalyDetectorTest` (unit, 10) + `AnomalyCest` (Api, 10, изоляция
+  по собственной категории через `?categoryId=`).
+- **Прогноз кассовых разрывов (Этап N5.2)** — `GET /reports/cash-flow-forecast`
+  (`from`/`to`/`walletId`/`horizon`/`baseCurrency`/`legalEntityId`): на
+  горизонт 1..90 дней (по умолчанию 30) перекатывается остаток по дням — день 0
+  берёт факт, дальше среднее по ISO-дню недели за 90 дней; плановые события
+  (плановые платежи, approved-заявки без оплаты, будущие вхождения повторяющихся
+  операций, счета с `dueAt` — последние только в суммарном прогнозе, без
+  задвоения через связки `invoiceId`/`scheduledPaymentId`). Все суммы
+  приводятся к базовой валюте (`baseCurrency` или `currency.default`) по курсу
+  на дату операции/события (`ReportRateResolver`, прямой/обратный/кросс); нет
+  курса — сумма 0 + `warnings[]` (`currency_rate_unavailable`), как в прочих
+  отчётах. Ответ `{days, firstNegativeDate, minBalance, culprits, baseCurrency,
+  warnings}`; `riskLevel` ok/warning (< 7 средних дневных расходов)/critical
+  (< 0), `culprits` — знаковые события дня разрыва в базовой валюте.
+  Консоль `forecast:scan [--from=][--horizon=][--wallet=]` эмитит
+  `BusinessEvent(balance.forecast_risk, dedupe "forecast:{wallet}:{дата}")` →
+  новое событие `NotificationEvent::BALANCE_FORECAST_RISK` + текст в
+  `NotificationMessageFactory` (требует `requiresScan()`); ежедневно по cron
+  рядом с `notification:scan`. RBAC: роут `report/cash-flow-forecast` —
+  admin/accountant (`report/*`) и manager (явно), `admin:sync`.
+  Тесты: `CashFlowForecastCalculatorTest` (unit, 6) + `ForecastCest` (Api, 14).
+- **JS-safe диапазон сумм задокументирован**: OpenAPI-схема `MoneyMinor`
+  (integer/int64, `-2^53+1..2^53-1`) в `IndexAction`, применена через `allOf`
+  к 33 денежным полям request-body (amount/limit/planAmount/creditLimit/
+  initialCost/residualValue/salary/budgetAmount/netAmount/grossAmount —
+  ручной обход, ставки `rate`/`vatRate` и счётчики не тронуты); 29 операций
+  со ссылкой на схему, Swagger 200. API.md — подраздел «Суммы и точность»;
+  AGENTS.md — абзац про JS-safe в «Ключевых правилах». `Money` VO получил
+  опциональную валюту (`?string $currency`) и фабрики `of()`/`zero()`;
+  `add`/`subtract` при разных известных валютах бросают
+  `MoneyCurrencyMismatchException` (422) — валюта подставляется из кошелька
+  (TransactionService) и планового платежа (ScheduledPaymentService).
+  Тесты: `MoneyTest` +6, `MoneyRangeCest`.
+- **Авторазнесение (Этап N5.1)** — расширение модуля Categorization:
+  многоусловные правила `conditions[]` (ИЛИ, максимум 20; `description`/`purpose`/
+  `counterpartyInn`, операторы contains/equals/startsWith/regex) с метками
+  совпавших условий и `confidence` (доля совпавших, legacy-правило всегда 1.0),
+  фильтры-ограничения `minAmount`/`maxAmount`/`transactionType`/`walletId`/
+  `legalEntityId`/`projectId`, метаданные `name`/`description`; неизвестный ключ
+  условия → 422. `POST /categorization/dry-run` — батч-предпросмотр подбора
+  категорий (`suggestions[]` с `categoryId`/`projectId`/`confidence`/
+  `matchedRules` + `summary`); `POST /categorization/apply` — батч-применение
+  к операциям без категории (`applied`/`skipped`/`errors`, идемпотентно).
+  `PATCH` правил — семантика «изменения» (`null` очищает nullable-поле).
+  Миграция `20261009.110000_0_0_default_change_categorization_rules_add_conditions_and_meta`.
+  RBAC: `categorization/*` — admin и manager (оба префикса `categorization-rule`
+  и `categorization`). Тесты: unit `AutoCategorizationServiceTest` (18),
+  API `CategorizationDryRunCest` (13) + 6 CRUD-кейсов новых полей в
+  `CategorizationCest` — всего 29 тестов / 205 assertions OK.
 - **Группа компаний (Этап N4)** — модуль `src/Module/LegalEntity/`:
   справочник юрлиц (название, ИНН/КПП/ОГРН, налоговый режим `TaxRegime`
   из Tax, ставка, регион, валюта, `isActive`), таблицы `legal_entities` и
@@ -104,6 +468,16 @@
   `updateProjectPeriodAndTransactionProject`, `budgetsAreFilteredByProject`.
 
 ### Изменено
+- **Баланс кошелька — замеры вместо оптимизации (пункт 6 дефект-ревью)**:
+  баланс уже считается одним SQL-агрегатом через Cycle DBAL
+  (`sumSignedByWallet(InPeriod)`), снапшоты НЕ вводятся. Замер на 60k
+  операций (`db:seed-perf`): `GET /wallets/{id}/balance` на кошельке с
+  20 197 операциями — 35–43 мс (сам SQL ~15 мс), `EXPLAIN ANALYZE` —
+  Bitmap/Index Scan по `transactions_index_wallet_id...` и
+  `transactions_index_wallet_date`, Seq Scan отсутствует; периодный
+  баланс — 13.6 мс. Список кошельков 44 мс, income-statement за год
+  ~1.3–1.5 с, balance-sheet ~1.8 с. Вывод: <50 мс на 60k — оптимизация
+  и снапшоты не требуются, зафиксировано в AGENTS.md («Ключевые правила»).
 - Таймаут-пробема отчётов (Task 1): все отчёты переведены на SQL-агрегацию —
   репозитории больше не гидратируют десятки тысяч сущностей Transaction/Invoice/
   VatInvoice/PayrollPayment, а возвращают готовые DTO/VO со сгруппированными суммами
@@ -130,6 +504,34 @@
   календарь (`openingBalance`) также переведены на SQL-агрегаты.
 
 ### Исправлено
+- **Сиды: демо-курсы для валютной транзакции + изоляция валютных тестов**:
+  `db:seed` теперь создаёт курс USD→RUB на дату валютного поступления сидов
+  (10-е число месяца за 5 месяцев назад, `SeedCommand::seedCurrencyRatesForHistory`) —
+  без него свежая БД (и `tests/prepare-db.sh`) оставляла транзакцию без курса,
+  и отчёты давали `warnings: currency_rate_unavailable` там, где курс
+  подразумевался. Тестовая изоляция: `CurrencyCest`/`MultiCurrencyCest` чистят
+  таблицу курсов целиком (`currency:rates:clear`), что вперемешку с порядком
+  тестов (`shuffle: true`) ломало чужие сценарии — после чистки база
+  восстанавливается хелпером `tests/Support/Helper/DemoRateBaseline.php`
+  (тот же набор, что у сидов; логин админа внутри — тесты аутентификации
+  оставляют чужой токен). Сценарий «предупреждений о курсе» переведён на
+  период 2020-01 (раньше любой демобазы), `ForecastCest` ставит тестовый курс
+  на сегодня (upsert перекрывает сид), фикстура `AssistantCest` переименована
+  (`OfficeCost-<suffix>` — прежнее «Аренда-<suffix>» совпадало подстрочным
+  правилом авторазнесения с сидовой категорией «Аренда»). Фильтр
+  `AssistantCest|MultiCurrencyCest|LegalEntityCest|TaxLegalEntityCest|
+  ForecastCest|CurrencyCest|ReportCest` — 84 tests, 821 assertions OK.
+- **Денежные дефекты код-ревью (серия, коммиты `6ac4e8c`/`313e321`/`cb417f7`)**:
+  (1) `Money::fromRubles(float|int)` удалён — вся денежная арифметика на
+  целых копейках; `NotificationService::thresholdsPass` сравнивает пороги
+  целочисленно. (2) Округления унифицированы в `src/Shared/Domain/Money/
+  Rounding.php` (`halfUp`/`percentOf`/`assertPercent`) — 13 файлов переведены
+  на общие хелперы; три
+  не-денежных `round()` (retry-delay банка, float-курс ЦБ, confidence
+  авторазнесения) оставлены с комментариями. (3) CHECK-констрейнты БД:
+  миграция `20261010.100000_default_add_check_constraints` (15 проверок знака
+  и неотрицательности) — существующие данные проверены до применения (0
+  нарушений), негативные API-тесты `TransactionSignCest` (422 на ноль/минус).
 - Удаление владельца документа (transaction/invoice/contract/counterparty/
   vat-invoice) через `DELETE` больше не оставляет сирот: записи в `attachments`
   и файлы на диске удаляются каскадно. Tid0359. Реализовано через доменное

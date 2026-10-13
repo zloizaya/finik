@@ -25,11 +25,13 @@ namespace App\Module\Invoice\Infrastructure\Repository;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate;
+use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
-use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use Cycle\ORM\Select\QueryBuilder;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
@@ -60,6 +62,19 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
             ->fetchOne();
 
         return $invoice instanceof Invoice ? $invoice : null;
+    }
+
+    public function findByIdForUpdate(int $id): ?Invoice
+    {
+        /** @var Invoice|null $invoice */
+        $invoice = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->andWhere('deleted_at', null)
+            ->forUpdate()
+            ->fetchOne();
+
+        return $invoice;
     }
 
     public function findWithDeleted(int $id): ?Invoice
@@ -161,9 +176,18 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): PaginatedResult {
+        if (($allowedProjectIds !== null && $allowedProjectIds === [])
+            || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
+            /** @var PaginatedResult<Invoice> $empty */
+            $empty = PaginatedResult::empty($params->page, $params->perPage);
+
+            return $empty;
+        }
+
         return $this->paginate(
-            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter),
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds),
             ['id' => 'ASC'],
             $params,
         );
@@ -181,6 +205,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to,
         bool $includeDeleted,
         ?array $legalEntityFilter = null,
+        ?array $allowedProjectIds = null,
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -201,6 +226,12 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+        if ($allowedProjectIds !== null) {
+            // Счета без проекта (project_id IS NULL) видны всем — как в транзакциях.
+            $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
+                $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
+            });
         }
         if ($from !== null) {
             $select->andWhere('issued_at', '>=', $from);
@@ -325,6 +356,68 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
                 (int) $row['d31_60'],
                 (int) $row['d61_90'],
                 (int) $row['d90plus'],
+            );
+        }
+
+        return $result;
+    }
+
+    public function aggregateIssuedByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT i.kind AS kind,
+                   i.currency AS currency,
+                   DATE(i.issued_at) AS date,
+                   COUNT(*)::int AS count,
+                   SUM(i.amount)::bigint AS total
+            FROM invoices i
+            WHERE i.deleted_at IS NULL
+              AND i.status NOT IN ('draft', 'cancelled')
+              AND i.issued_at >= :from
+              AND i.issued_at <= :to
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+
+        if ($projectId !== null) {
+            $sql .= ' AND i.project_id = :projectId';
+            $params['projectId'] = $projectId;
+        }
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach (array_values($legalEntityFilter) as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY i.kind, i.currency, DATE(i.issued_at)
+                  ORDER BY i.kind, i.currency, DATE(i.issued_at)';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new InvoicePeriodTotals(
+                (string) $row['kind'],
+                (string) $row['currency'],
+                (string) $row['date'],
+                (int) $row['count'],
+                (int) $row['total'],
             );
         }
 

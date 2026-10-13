@@ -1,186 +1,194 @@
-# TODO — обгон Fin.IQ (этапы N1–N6 по TZ.md)
+# TODO — реализация TZ.md (этапы P1–P7)
 
-Порядок: N1 → N2 → N3, N4 независим (лучше после N3), N5 зависит от N1/N2, N6 зависит от N1/N4.
-Финал каждого этапа: миграции → `admin:sync` → тесты → Psalm/PHPStan → фронт typecheck/lint → документация → коммит → доклад с цифрами.
+Порядок взят из раздела «Порядок реализации» TZ (от «быстро к ценности»):
+**P5 → P1 → P4 → P6 → P3 → P2 → P7**.
 
----
+## Общие правила (проверять в каждом этапе)
 
-## Этап N1 — Проекты (сквозная проектная аналитика)
-
-### Бэкенд
-- [x] Модуль `src/Module/Project/`: сущности `Project` (name unique, code nullable unique, status `active|paused|completed|archived` строковым полем + enum, startsAt/endsAt, budgetAmount nullable копейки, currency, customerId FK→counterparties SET NULL, responsibleUserId FK→users SET NULL, description, `deleted_at` soft delete, created_at/updated_at) и `ProjectMember` (project_id FK CASCADE, user_id FK CASCADE, role `manager|member|viewer`, unique(project_id, user_id)).
-- [x] Enum `ProjectStatus`, `ProjectMemberRole` (string-backed, `::from()`).
-- [ ] Миграция `create_projects` + `create_project_members` (FK/unique — руками, генератор их не переносит); nullable FK `project_id` в `transactions`, `budgets`, `contracts`, `invoices`, `scheduled_payments`, `fixed_assets`, `stock_movements` (отдельная миграция-расширение, `SET NULL`).
-- [x] Репозитории `ProjectRepositoryInterface` / `ProjectMemberRepositoryInterface` → Cycle-реализации (`findById/findWithDeleted/findByName/findByCode/findAll/findByIds/findPage/save/delete`; `findByProject/findByProjectAndUser/findProjectIdsByUser/save/delete`).
-- [x] `ProjectServiceInterface` → `ProjectService`: CRUD + `restore` + `planVsFact(projectId, from, to)` + `members`/`addMember`/`removeMember` (автор — автоучастник role `manager`; доступ — через `ProjectAccessServiceInterface::memberProjectIds`, RBAC-спецкейс).
-- [x] VO `ProjectPlanVsFact`: план (budgetAmount, разнесённый по периодам, либо из привязанных Budget) vs факт (SQL-агрегат транзакций с project_id) по категориям, `margin`, `marginPercent`, блок операций вне плана.
-- [x] API: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`, `POST /projects/{id}/restore`, `GET /projects/{id}/plan-vs-fact?from=&to=`, `GET/POST /projects/{id}/members`, `DELETE /projects/{id}/members/{userId}`; маршруты `project/*` подключены в `config/common/routes.php`; `#[OA\Get]` + обязательные `#[OA\Response]`, Swagger-тег `Project`.
-- [x] Исключения `#[UserException] + extends \RuntimeException` (404/409/422), явный catch в контроллере для статусов.
-- [x] RBAC: префикс `project` у admin + manager; accountant — точечно `project/index|view|plan-vs-fact`; `admin:sync` → 58 items.
-- [x] Объектные ограничения: `allowedProjectIds` из роли (∪ `memberProjectIds` через `ProjectAccessServiceInterface`) — AccessControlMiddleware + `OBJECT_ROUTES`, доступ/403, фильтрация списков транзакций/бюджетов.
-- [ ] **Сквозной фильтр `?projectId=`**: в отчёты + `payment-calendar` (сделано N1-фильтрацией списков транзакций/бюджетов; сквозной — этап N2/N5).
-
-### Сквозной `projectId` в API-модулях (подготовка к фильтрам)
-- [x] `projectId` добавлен в сущности 5 модулей (Transaction, Budget, Contract, Invoice, ScheduledPayment) + FixedAsset, StockMovement (только сущности): `bigInteger` nullable, `getProjectId()`, `changeProject()`.
-- [x] Transaction: `TransactionRepositoryInterface`/`CycleTransactionRepository` — `findPage(+projectId)`, `aggregatePeriodTotals(+projectId)`, `findExpensesByProject`; `TransactionServiceInterface`/`TransactionService` — `findPage(+projectId)`, `createIncome`/`createExpense`/`create(+projectId)` (после vatIncluded); `TransactionController::index` — query-параметр `projectId`, `create` — поле `projectId`; `TransactionPresenter` += `projectId`.
-- [x] Budget: `BudgetServiceInterface`/`BudgetService` — `create(+projectId)`, `update(+projectId, +replaceProject)`; `BudgetController` (OA/валидация/pass-through/404); `BudgetPresenter` += `projectId`.
-- [x] Contract: `ContractServiceInterface`/`ContractService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; `ContractController` (OA/валидация/pass-through/404); `ContractPresenter` += `projectId`.
-- [x] Invoice: `InvoiceServiceInterface`/`InvoiceService` — `create(+projectId)`, `update(+projectId)`, `changeProject`; платёж наследует `projectId` счёта (`registerPayment`); `InvoiceController`; `InvoicePresenter` += `projectId`.
-- [x] ScheduledPayment: интерфейс/сервис — `create(+projectId)`, `update(+projectId)` (`ScheduledPayment::changeDetails` += projectId); контроллер; презентер += `projectId`.
-- [x] Во все сервисы (Transaction/Budget/Contract/Invoice/ScheduledPayment) внедрён `ProjectRepositoryInterface`; проектного id нет → `ProjectNotFoundException` (404 'Project not found.'). DI-привязки Project внесены в `config/common/di/modules.php`.
-
-### Фронт
-- [x] `SectionKey 'projects'` + `emptyGrants` + проба `GET /projects` в `rbac.ts`; `RouteName 'projects'`, `NAV_ITEMS` (группа «Финансы», после «Бюджеты»), `app-root`/`app-shell`.
-- [x] Страница `#/projects`: карточки с фильтром статуса и поиском, delete через ConfirmDialog, `isInteractiveRowClick`.
-- [x] Карточка проекта с вкладками «План-факт», «Операции», «Бюджеты», «Команда» (+ «Заявки» — появится в N2).
-- [x] Модалка `project-form-modal` (RHF+zod, `applyServerErrors`, `form.reset`); участник добавляется формой в «Команде» через `POST /projects/{id}/members` (отдельной `project-member-form-modal` нет).
-- [x] Селектор проекта в формах: транзакция, бюджет, договор, счёт, плановый платёж; колонка «Проект» в таблицах и карточках.
-- [ ] Фильтр `projectId` на страницах отчётов (бэкенд — N2/N5, фронт-фильтры вместе с ними).
-
-### Тесты и качество
-- [x] `tests/Api/ProjectCest.php`: CRUD, plan-vs-fact, рентабельность, операции вне плана, доступ только к своим проектам, 403/404/409.
-- [x] `tests/Unit/Project/ProjectPlanVsFactCalculatorTest.php`.
-- [x] Psalm level 1 чисто, PHPStan level 6 чисто; фронт `bun run typecheck` 0 / `lint` 0 errors (baseline RHF-`watch()` warnings).
-- [x] Прогон `make test -- Api ProjectCest` (17 tests / 180 assertions OK) + Unit (168 tests / 652 assertions OK).
-
-### Документация
-- [x] API.md: новый раздел + оглавление + таблица ролей; README (возможности + дерево); CHANGELOG; Postman (папка Projects + `projectId`).
+- `declare(strict_types=1)` во всех новых файлах.
+- Raw SQL запрещён (исключение — SQL-агрегаты в `Cycle*Repository` через Cycle DBAL, `:named`-плейсхолдеры).
+- Сущности Cycle НЕ `final`, PK `private ?int $id = null`, `getId(): ?int`.
+- `findAll/findRoot/findChildren` — всегда со стабильной сортировкой (`['id' => 'ASC']`).
+- Списки — через `PaginationParams`/`PaginatedResult` + `ResponseFactory::paginated()`.
+- Валидация — вручную через `ValidatorInterface` в контроллере; `Date(format: 'php:Y-m-d')`; `StringValue` без `max` (длина — отдельным `Length`); опциональные поля — `skipOnEmpty: true`; очистка в null — через `array_key_exists` (не `isset`).
+- Доменные исключения: `extends \RuntimeException` + `#[UserException]` + явный catch в контроллере (404/409/422). `UserException` не наследовать.
+- Деньги — целые копейки, `Money` VO, округление `Rounding::halfUp()`, без float.
+- Мультивалютность: агрегации через `toBase()` с **локальным** `$rateCache` (не свойство сервиса!) + `ReportWarningCollector` (нет курса → `warnings[]`, не 422).
+- Маршруты — в `config/common/routes.php`; литеральные пути ДО параметрических (`{id}`).
+- OpenAPI: каждая операция имеет ≥1 `#[OA\Response]` (иначе весь `/swagger/json-url` отдаёт 500).
+- `Idempotency-Key` — на POST-эндпоинтах, создающих ресурсы.
+- RBAC: новые префиксы/маршруты в `RbacService::DEFAULT_ROLES`, затем `admin:sync`.
+- `#[Column(type: 'enum')` НЕ использовать — только string-backed свойства (`Invoice::$status`).
+- Тесты: `tests/Api/*Cest.php` (Bearer admin через Helper Auth), `tests/Unit/**`; не полагаться на seeded id, подчищать за собой (общая БД).
+- Общие критерии приёмки этапа: `make test -- Api <NewCest>` зелёный; `make codecept -- run Unit` зелёный; Psalm `--no-cache` чисто; PHPStan level 6 чисто; фронт `typecheck`/`lint`/`build` без errors; Swagger — 0 операций без `responses`; API.md (§ + TOC + таблица ролей), CHANGELOG `[Unreleased]`, README (если новый модуль), Postman — папка; секретов в коде нет.
 
 ---
 
-## Этап N2 — Заявки на оплату с бюджетным светофором
+## ЭТАП P5. Импорт из Excel / CSV — ВЫПОЛНЕНО (2026-10-12)
 
-### Бэкенд
-- [x] Модуль `src/Module/PaymentRequest/`: сущности `PaymentRequest` (number unique, status `draft|pending|approved|rejected|paid|cancelled`, amount, currency, projectId/budgetId/counterpartyId/walletId/categoryId FK SET NULL, dueDate, description, createdBy FK users, decidedAt, paidAt, scheduledPaymentId FK SET NULL), `PaymentRequestApproval` (request_id FK CASCADE, approverId, order, status, comment, decidedAt, decidedVia `web|email|telegram|max`, unique(request_id, approverId)), `ApprovalRoute` (name, condition jsonb, steps jsonb `{order, role|userId, mode: all|any}`, isActive).
-- [x] Миграции (FK/unique/индексы руками).
-- [x] Репозитории + `ApprovalRouteRepositoryInterface`.
-- [x] VO `BudgetTrafficLight`: `level green|yellow|red`, `budgetAmount, spent, committed, available, requestedAmount, availableAfter`; порог из `SettingKey::budget.warning_threshold` = 30 (+ `SettingsService`).
-- [x] `PaymentRequestServiceInterface`: CRUD, `submit`/`approve`/`reject` (порядок шагов: нельзя решить шаг 2, пока шаг 1 pending; повторное решение → 409; approverId из Bearer), `pay` (создаёт ScheduledPayment или Transaction, заполняет scheduledPaymentId), `getTrafficLight(id)` — остаток бюджета на dueDate **с учётом committed** (согласованные неоплаченные заявки).
-- [x] `ApprovalRouteResolver` (unit-тестируемый): подбор маршрута по condition, построение шагов.
-- [x] API: `GET/POST /payment-requests`, `GET/PATCH/DELETE /payment-requests/{id}`, `POST .../submit|approve|reject|pay`, `GET .../traffic-light`; CRUD `/approval-routes`; маршруты `payment-request/*`, `approval-route/*`; Swagger.
-- [x] RBAC: `payment-request/*` — admin + manager, accountant — `index|view|approve|reject|pay`; `approval-route/*` — admin + manager (уточнено в TZ.md); `admin:sync`.
-- [x] Валидация тела (правила по `array_key_exists` в PATCH), светофор включать в ответ заявки.
-- [x] Селект проекта/бюджета в форме (фронт), вкладка «Заявки» в карточке проекта (N1).
-
-### Фронт
-- [x] `SectionKey`/RouteName `payment-requests`, проба `GET /payment-requests`, пункт в NAV (группа «Планирование»/«Документы»).
-- [x] Страница: список со светофором (Label green/yellow/red), карточка с маршрутом согласования и историей решений.
-- [x] Форма создания с селектором проекта/бюджета и **живым превью светофора** (`GET .../traffic-light` при изменении суммы/проекта/даты — `enabled` по заполненности).
-- [x] Модалки + `form.reset`, `isInteractiveRowClick`, `Table width="max"`.
-
-### Тесты и качество
-- [x] `tests/Api/PaymentRequestCest.php`: создание, submit → pending, approve по шагам, reject, 409 повтор/нарушение порядка, pay создаёт транзакцию, светофор green/yellow/red с committed, 403 для accountant на создание.
-- [x] Unit: `BudgetTrafficLightTest`, `ApprovalRouteResolverTest`.
-- [x] Psalm/PHPStan чисто; фронт typecheck/lint.
-- [x] Документация: API.md, README, CHANGELOG, Postman (папка Payment Requests + `paymentRequestId`, `approvalRouteId`).
+- [x] Модуль `src/Module/Import/`: VO (`ImportMapping`/`ImportRow`/`ImportPreview`/`ImportResult`/`ImportEncoding`/`ImportDelimiter`), CsvParser (BOM, `;`,`,`,`\t`,`|`, cp1251), XlsxParser (PhpSpreadsheet: даты по серийнику/формату), `ImportSession` + миграция `20261012.100000`, `ImportService` (preview/commit/purge), стейдж-хранилище `IMPORT_STORAGE_PATH` (дефолт `/data/imports`, том `import_data`).
+- [x] API: `POST /imports/preview` (201), `POST /imports/commit` (`Idempotency-Key`), `GET /imports` (пагинация), `GET /imports/{id}`; `import:purge --days=N`; RBAC префикс `import` (admin+manager), `admin:sync` 12 items.
+- [x] Тесты: Unit 4 файла (358 Unit OK всего), `ImportCest` 21 test / 82 assertions OK. Psalm/PHPStan чисто.
+- [x] Фронтенд: `#/imports` (группа «Аналитика», иконка `ArrowDownFromLine`), `ImportWizardModal` (file → mapping → result), секция/пробы RBAC, e2e `DENIED_PREFIXES.accountant`.
+- [x] Документация: API.md §38 (+TOC+роли), CHANGELOG, README, Postman папка Import (5 запросов, `importSessionId`).
+- Отклонения от черновика: API.md §38 (не §39), NAV_ITEM в «Аналитика» (не «Финансы»), `docs/import.md` не создавался (секции API.md/README достаточно), `Idempotency-Key` только на commit (preview — multipart, хеш тела всегда различается).
+- [x] **Банковские выписки (2026-10-12):** `ClientBankExchangeParser` (1С «Клиент-Банк», CP1251) + `BankStatementXlsxParser` (Statement XLSX) — оба нормализуются в стандартные колонки, `suggestedMapping` работает без правок. DI-порядок: специализированные парсеры до универсальных CSV/XLSX. Тесты: unit +11 (47 в Import), `ImportCest` 24 tests OK (preview/commit на реальных файлах из `files_demo/`, 155 строк). Итог проверок: Unit 370 OK, Psalm/PHPStan чисто, Swagger 191 пути / 0 без responses, фронт typecheck 0 / lint 0 errors / vitest 34 OK.
 
 ---
 
-## Этап N3 — Внешнее согласование (email / Telegram / MAX / webhook)
+## ЭТАП P1. Рентабельность по клиентам + когортный анализ / LTV
 
-### Бэкенд
-- [x] Таблица `approval_tokens`: token unique (`bin2hex(random_bytes(32))`), request_id FK, approverId FK, expiresAt (24 ч), usedAt; миграция.
-- [x] Шаблон уведомления `payment_request.pending` со ссылкой-токеном (`NotificationEvent::PAYMENT_REQUEST_PENDING` + `NotificationMessageFactory::paymentRequestPending`; `ApprovalNotifier` шлёт `in_app` + `email`).
-- [x] HTML-страница одобрения: `GET /approval/{token}` — публичный маршрут, рендер через `Yiisoft\View`, шаблон `resources/templates/approval/` (детали заявки; светофор на странице не показывается).
-- [x] `POST /approval/{token}/approve`, `/reject` — публичные, проверка токена: срок (410), использование (409), соответствие approver (403); `decidedVia = email` (публичные), `web` (внутренний API).
-- [x] Входящие webhook'и: `POST /webhooks/telegram` (проверка `X-Telegram-Bot-Api-Secret-Token`), `POST /webhooks/max` (`X-Max-Bot-Secret`) — парсят `finik;approve|<token>` / «Согласовать <token>», вызывают решение от имени approver, `decidedVia = telegram|max`; публичные (`PUBLIC_ROUTES`), неверный секрет → 403, ошибки решения → `200 {ok:false}` (без ретраев мессенджера).
-- [x] Выдача токенов при переводе заявки в `pending` (на каждого approver текущего шага, повторный выпуск сжигает прежние), повторная отправка — `POST /payment-requests/{id}/resend-approval` (purge всех токенов заявки + новые уведомления, ответ `{resent: N}`).
-- [x] Аудит: IP/User-Agent решения в `AuditAction::approve|reject` (фронт аудита рендерит «Старое → Новое»).
-- [x] RBAC: новые маршруты в `PUBLIC_ROUTES` AccessControlMiddleware; `admin:sync` выполнен (`payment-request/resend-approval` — admin+manager, accountant 403).
+- [x] Прочитать AGENTS.md (этап K: SQL-агрегация отчётов, ReportRateResolver, warnings).
+- [x] Модуль: добавить в `src/Module/Report/` (или новый `CustomerAnalytics`, если разрастётся):
+  - [x] VO `CustomerProfitability` (`counterpartyId, counterpartyName, income, directExpense, margin, marginPercent, invoiceCount, avgInvoiceAmount, firstIncomeAt, lastIncomeAt, lifetimeDays, currency, warning`).
+  - [x] VO `CustomerCohort` (`cohortMonth (Y-m-01), newCustomers, activeCustomers, retainedCustomers, retentionPercent, income, margin, ltv`).
+  - [x] VO `CustomerProfitabilityReport` (`{from, to, baseCurrency, totals, byCounterparty[], warnings[]}`).
+  - [x] VO `CustomerCohortReport` (`{cohorts[], baseCurrency, warnings[]}`).
+- [x] Методология (закрепить в коде и API.md): доход = SUM income по `counterparty_id`; прямые расходы = SUM expense по `counterparty_id`; переводы исключены; косвенные не распределяются; `methodology: "direct_costs_only"`.
+- [x] Репозиторий: `TransactionRepositoryInterface::aggregateByCounterpartyPeriod(from, to, ?counterpartyIds, ?walletIds): list<CounterpartyPeriodAggregate>` (JOIN counterparties, `transfer_group_id IS NULL`, GROUP BY counterparty+type+currency, `SUM::bigint`).
+- [x] Сервис `CustomerAnalyticsServiceInterface` → `CustomerAnalyticsService`:
+  - [x] `profitability(from, to, ?baseCurrency, ?projectId, ?legalEntityId)`; конвертация через `ReportRateResolver` (локальный кэш + warnings).
+  - [x] `cohorts(monthsBack = 12, ?baseCurrency)` — когорта = месяц первой income; retention M+N; LTV = SUM(margin) / COUNT(DISTINCT counterparty).
+- [x] API:
+  - [x] `GET /reports/customer-profitability?from=&to=&baseCurrency=&projectId=&legalEntityId=&page=&perPage=` — `success()` с `totals` + пагинация внутри `data.byCounterparty` (не `paginated()`).
+  - [x] `GET /reports/customer-cohorts?months=12&baseCurrency=&legalEntityId=`.
+  - [x] Сортировка `margin ASC` по умолчанию, параметр `?sort=margin|income|ltv`.
+  - [x] RBAC: accountant (через `report/*`) + manager (явные маршруты); `admin:sync`.
+- [x] Тесты:
+  - [x] Unit: `CustomerProfitabilityCalculatorTest` (маржа, %, клиент без расходов, отрицательная маржа, warning без курса, retention).
+  - [x] Api: `CustomerAnalyticsCest` — 8–10 тестов (два клиента — прибыльный/убыточный, фильтр по проекту, пагинация, `baseCurrency=USD` через POST/DELETE `/currency/rates`, cohorts, RBAC manager/accountant 200, 401).
+- [x] Фронтенд:
+  - [x] Вкладка «Клиенты» в `pages/reports/reports-page.tsx` (Tabs legacy): таблица по контрагентам (маржа отрицательная — `styles.negative`, ссылка на `#/counterparties/{id}`).
+  - [x] Блок «Когорты»: таблица месяц × доход/маржа/LTV + retention; `Bar` из `@gravity-ui/charts`.
+  - [x] `features/customer-analytics/api/*` (`useCustomerProfitabilityQuery`, `useCustomerCohortsQuery`), `entities/customer-analytics.ts`, `qk.customerProfitability/customerCohorts`.
+  - [x] Вкладка «Рентабельность» в карточке контрагента (мини-виджет).
+  - [x] typecheck/lint/build.
+- [x] Документация: API.md §39 (+TOC+роли) — §36 занят ассистентом, CHANGELOG, Postman «Report → Customer profitability/cohorts».
 
-### Фронт
-- [x] В карточке заявки (N2): отображение ссылки-токена (`approvalUrl` — только для своего нерешённого шага) с кнопкой «Копировать».
-- [x] Повторная отправка ссылок: пункт «Повторно отправить ссылки» в меню строки заявки (status `pending`) через ConfirmDialog.
-- [x] Email-шаблон письма (текст со ссылкой) — тело уведомления `payment_request.pending` из `NotificationMessageFactory`.
-
-### Тесты и качество
-- [x] `tests/Api/ExternalApprovalCest.php`: валидный токен → approve/reject, использованный → 409, Telegram webhook верный/неверный секрет, MAX webhook, resend (свой шаг/чужой токен/статус/403); статусы 410 (истёкший) и 403 (не тот approver) закрыты unit `tests/Unit/PaymentRequest/ExternalApprovalControllerTest.php`.
-- [x] Psalm/PHPStan чисто; фронт typecheck 0 / lint 0 errors; полный Api-сьют OK (689 tests, 4421 assertions), Unit OK (202 tests, 761 assertions).
-- [x] Документация: API.md §32 (подраздел «Внешнее согласование»), README, CHANGELOG, Postman (папка External Approval, 7 запросов).
+---
+- [x] **Выполнено (2026-10-12):** модуль в `Report` (VO + `CustomerAnalyticsCalculator` + `CustomerAnalyticsService`), SQL-агрегаты `aggregateByCounterpartyPeriod`/`firstIncomeByCounterparty`, `GET /reports/customer-profitability` (пагинация внутри `data`, `sort=margin|income|ltv`) и `GET /reports/customer-cohorts`, RBAC manager-явные/accountant-по-`report/*`, `admin:sync`. Фронт: вкладка «Клиенты» (итоги, таблица, пагинация, когорты + bar-x LTV) и вкладка «Рентабельность» в карточке контрагента. Тесты: unit `CustomerAnalyticsCalculatorTest` 10 (фейки 3 репо дополнены методами), Api `CustomerAnalyticsCest` 9. Итог проверок: полный Api-сьют **OK (833 tests, 5588 assertions)**, Unit **OK (380 tests, 1464 assertions)**, Psalm (no-cache) чисто, PHPStan `[OK] No errors`, Swagger 193 пути / 287 операций / 0 без responses, фронт typecheck 0 / lint 0 errors / build OK (vitest: известный флейк transfer-теста, воспроизводится на чистом чекауте).
 
 ---
 
-## Этап N4 — Группа компаний (несколько юрлиц)
+## ЭТАП P4. Дашборд собственника («Сколько я могу вывести»)
 
-### Бэкенд
-- [x] Модуль `src/Module/LegalEntity/`: сущность `LegalEntity` (name, inn, kpp, ogrn, taxRegime — переиспользовать enum `TaxRegime` из Tax, taxRate, region, currency, isActive, created_at/updated_at); `UserLegalEntityAccess` (user_id, legal_entity_id, unique).
-- [x] Миграции: `legal_entities`, `user_legal_entity_access`, nullable FK `legal_entity_id` в `wallets`, `counterparties`, `contracts`, `invoices`, `fixed_assets`, `employees` (+ транзакции — через кошелёк, либо прямой FK если TZ требует); **миграция данных**: создать юрлицо «Основное» и привязать существующие записи (обратная совместимость).
-- [x] Репозитории + `LegalEntityServiceInterface`: CRUD + `consolidatedReport(from, to)` — сводка (ДДС, P&L, баланс, остатки) по доступным юрлицам, с разбивкой по юрлицам и по налоговым режимам + консолидированный итог.
-- [x] **Tax-модуль:** `TaxProfile` получает `legalEntityId` FK; «один активный профиль на юрлицо»; `GET /tax/calculation?legalEntityId=`; `GET /tax/calculation/consolidated`.
-- [x] Фильтр `?legalEntityId=` во всех отчётах (вместе/вместо `projectId`), платёжном календаре, `GET /tax/calculation`. **Отклонение:** `budget/plan-vs-fact` остался без `legalEntityId` — эндпоинт объектно-скоупится по бюджету (`allowedBudgetIds`), фактический фильтр там `projectId`.
-- [x] API: `GET/POST /legal-entities`, `GET/PATCH/DELETE /legal-entities/{id}`, `GET .../consolidated-report?from=&to=`, `GET/POST/DELETE /legal-entities/{id}/access`; маршруты `legal-entity/*`; Swagger.
-- [x] RBAC: `legal-entity/*` — admin; accountant — `index|view|consolidated-report`; manager — `index|view` (только доступные); объектные ограничения `getAllowedResourceIds(userId, 'legal-entity')`; `admin:sync`.
-- [x] Изоляция данных: выборка сущностей/отчётов с учётом доступа пользователя к юрлицам.
-
-### Фронт
-- [x] Раздел `#/legal-entities` (только admin), CRUD + управление доступом пользователей (модалка «Доступ» — только admin).
-- [x] Селектор юрлица в навбаре — глобальный фильтр («одно окно»), передаётся в отчёты (выбор не применяется к спискам — они серверно ограничены доступом).
-- [x] Дашборд: консолидированная картина + разбивка по юрлицам; колонка «Юрлицо» в таблицах (кошельки, контрагенты, договоры, счета).
-- [x] Проба секции, NAV-группа.
-
-### Тесты и качество
-- [x] `tests/Api/LegalEntityCest.php`: CRUD, доступ по юрлицам, консолидированный отчёт, изоляция (менеджер одного юрлица не видит операции другого).
-- [x] Unit: `ConsolidatedReportCalculatorTest`.
-- [x] Psalm/PHPStan; фронт typecheck/lint.
-- [x] Документация: API.md 33, README, CHANGELOG, Postman (папка Legal Entities + `legalEntityId`).
+- [ ] Прочитать AGENTS.md (отчёты: vat/payroll/payables, scheduled_payments, approvals, warnings).
+- [ ] Домен `src/Module/Report/` (или новый модуль):
+  - [ ] VO/калькулятор `OwnerDashboardCalculator`: чистая прибыль (income-statement); свободный кэш = остаток кошельков − резерв (НДС `payableVat` за квартал; НДФЛ/взносы ФОТ `totalCost` за месяц; ФОТ net невыплаченных; плановые платежи 30 дней; approved `payment_requests`; кредиторка `payables` dueAt ≤ +30 дней); запас прочности = свободный кэш / средний месячный операционный расход за 3 месяца; дивидендный потенциал = min(YTD-прибыль − выплаченные дивиденды, свободный кэш × safeRatio).
+- [ ] Настройка `dividend.safe_ratio` (дефолт 0.5) в `SettingKey`; опционально кошелёк «дивиденды» + категория типа `dividend` в `db:seed`.
+- [ ] API `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` → `{asOf, baseCurrency, cash {total, byWallet[], reserved {...}}, freeCash, profit {...}, dividends {declared, paid, potential, safeRatio}, safetyMonths, warnings[], methodology}`.
+  - [ ] RBAC: только admin + accountant (явная строка маршрута `report/owner-dashboard` у accountant; manager — нет); `admin:sync`.
+- [ ] Тесты:
+  - [ ] Unit: `OwnerDashboardCalculatorTest` (резерв из моков отчётов, safeRatio, пустой период).
+  - [ ] Api: `OwnerDashboardCest` — 6 тестов (базовый расчёт; нет долгов → свободный кэш = cash; approved approvals → резерв растёт; нет курса → warnings; manager 403; accountant 200).
+- [ ] Фронтенд:
+  - [ ] Секция `owner` (`#/owner-dashboard`, видна при `roles.admin || roles.accountant`).
+  - [ ] Карточки: «Свободные деньги», «Чистая прибыль (YTD)», «Можно вывести», «Запас прочности, мес»; stacked bar cash vs reserved; блок «Из чего состоит резерв».
+  - [ ] Кнопка «Сформировать решение о дивидендах» → PDF (добавить вид `dividend-decision` в `document-template`).
+- [ ] Документация: API.md §38 (+TOC+роли), `docs/owner-dashboard.md` (методология), CHANGELOG, Postman.
 
 ---
 
-## Этап N5 — Финансовый аналитик (без ИИ)
+## ЭТАП P6. Боты для Telegram и MAX (ввод операций)
 
-Общее: никаких внешних API/ML/MCP; только правила, статистика, регекспы, SQL-агрегаты.
-
-### N5.1 Авторазнесение (расширение Categorization)
-- [ ] Приоритеты правил + `confidence` (доля совпавших условий); условия: описание (contains/regex), контрагент (counterpartyId/inn), сумма (диапазон), тип, счёт, юрлицо.
-- [ ] `POST /categorization/dry-run` → `{suggestions: [{transactionId, categoryId, projectId, confidence, matchedRules}], summary}`.
-- [ ] `POST /categorization/apply` (батч `transactionIds`, идемпотентно).
-- [ ] Миграция расширения `categorization_rules` (новые поля условий/приоритета).
-
-### N5.2 Прогноз кассовых разрывов
-- [ ] `CashFlowForecastService` + `CashFlowForecastCalculator` (unit): скользящее среднее по дням недели (90 дней) + ScheduledPayment + RecurringRule + Invoice (dueAt) + PaymentRequest (approved, unpaid — из N2).
-- [ ] Горизонт 30/60/90, по кошельку и суммарно; ответ `{days: [{date, openingBalance, inflow, outflow, closingBalance, riskLevel}], firstNegativeDate, minBalance, culprits: [...]}`; riskLevel ok/warning/critical.
-- [ ] API `GET /reports/cash-flow-forecast?from=&to=&walletId=&horizon=`.
-- [ ] Консоль `forecast:scan` → `BusinessEvent(balance.forecast_risk)` → `Notification` (новое событие `NotificationEvent`).
-
-### N5.3 Детектор аномалий
-- [ ] `AnomalyDetector`: среднее/σ по категориям/контрагентам за 90 дней (SQL-агрегаты), аномалия `|amount−mean| > k·σ` (k=3, настраивается) или всплеск частоты; ответ с объяснением `{transactionId, ..., reason}`.
-- [ ] API `GET /reports/anomalies?from=&to=&k=&categoryId=`.
-- [ ] Консоль `anomaly:scan` → Notification (правило `anomaly.detected`).
-
-### N5.4 Ретро-разбор НДС
-- [ ] `VatRetroService` + правила приоритета из `SettingKey: vat.retro_rules` (jsonb): контрагент → категория → регексп описания → кратность суммы.
-- [ ] `POST /vat/retro-analyze` (обязательный dry-run) → suggestions с `matchedRule`/`reason`/`confidence`; `POST /vat/retro-apply` (`{transactionIds}` — только выбранные).
-- [ ] Консоль `vat:retro-analyze [--from=] [--to=]`.
-
-### N5.5 Ассистент-навигатор
-- [ ] `AssistantServiceInterface` + `AssistantIntentParser` (регекспы/ключевые слова: период, категория, сумма) + `AssistantIntentHandler` по интентам (траты за период, кто должен, прогноз, топ-5 контрагентов, аномалии, остатки).
-- [ ] `POST /assistant/ask` → `{intent, answer, data, sourceEndpoint}`; нераспознанный → 422 со списком интентов.
-
-### Общее N5
-- [ ] RBAC для новых маршрутов + `admin:sync`; Swagger (все операции с `responses`).
-- [ ] Фронт: дашборд-виджеты/секции (прогноз разрывов, аномалии, ассистент-чат с кнопками-интентами), dry-run интерфейсы категоризации и ретро-НДС (список предложений с чекбоксами → apply).
-- [ ] Тесты: Unit — `AutoCategorizationServiceTest`, `CashFlowForecastCalculatorTest`, `AnomalyDetectorTest`, `VatRetroAnalyzerTest`, `AssistantIntentParserTest`; API — `CategorizationDryRunCest`, `ForecastCest`, `AnomalyCest`, `VatRetroCest`, `AssistantCest`.
-- [ ] Документация: API.md (разделы), README, CHANGELOG, Postman.
+- [ ] Прочитать AGENTS.md (этап 27: BankProviderRegistry; J1: CategorizationService; security: webhook-секреты, rate limit).
+- [ ] Модуль `src/Module/Bot/` по структуре из TZ (Enum BotProvider, VO IncomingMessage/BotReply/BotUserLink, BotProviderInterface, BotServiceInterface, ...).
+- [ ] Таблицы `bot_user_links` (unique `(provider, external_user_id)`) и `bot_link_codes` (код, TTL 10 мин); миграция.
+- [ ] Реализация общего `CommandParser` (знак −/+/по умолчанию; суммы «5000», «5 000,50», «5к», «5к500»; параметры `/категория`, `/кошелёк`, `/проект`, `/дата`; автокатегоризация через `CategorizationServiceInterface`).
+- [ ] Провайдеры: `TelegramBotProvider` + `TelegramApiClient` (PSR-18), `MaxBotProvider` + `MaxApiClient`; `BotProviderRegistry`.
+- [ ] Settings: `bot.provider.enabled.{telegram|max}`, `bot.webhook_secret.{provider}` (генерация в setup), `bot.bot_token.{provider}` (шифрование как bank credentials), `bot.default_wallet_id`, `bot.default_direction`, `bot.allowed_chat_ids`.
+- [ ] API:
+  - [ ] `POST /bot/webhook/{provider}/{secret}` — публичный bypass в `AccessControlMiddleware` по префиксу `bot/webhook/`, всегда 200.
+  - [ ] `POST /bot/link-code` (аутентифицированный), `DELETE /bot/link`, `GET /bot/links` (admin).
+  - [ ] Маршруты `bot/webhook|link-code|link-delete|link-list`; RBAC + `admin:sync`.
+- [ ] Консоль: `bot:webhook:setup {provider}` (setWebhook + секрет), `bot:webhook:delete {provider}`.
+- [ ] Тесты:
+  - [ ] Unit: `CommandParserTest` (15 кейсов), `TelegramUpdateParserTest`, `MaxUpdateParserTest`.
+  - [ ] Api: `BotCest` — 12 тестов (telegram/max создают транзакцию; неверный secret → 401; непривязанный пользователь → подсказка; `/link`, `/balance`; автокатегоризация; `/unlink`; повтор `update_id` → без дубля; RBAC; неподдерживаемый provider → ошибка).
+- [ ] Фронтенд:
+  - [ ] Вкладка «Мессенджеры» в `#/settings`: карточки Telegram/MAX (bot_token, «Подключить», привязанные пользователи, генерация кода привязки с модалкой).
+  - [ ] В `#/profile` — блок «Мессенджеры» (статус + «Отвязать»).
+  - [ ] typecheck/lint/build.
+- [ ] Документация: `docs/bots.md` (BotFather, MAX бизнес-кабинет, setup, команды для сотрудников), API.md (+TOC+роли), CHANGELOG, Postman.
 
 ---
 
-## Этап N6 — Метод начисления в P&L
+## ЭТАП P3. Передача платежей в банк «на исполнение» (без ЭЦП)
 
-- [ ] `ReportServiceInterface::incomeStatement(from, to, baseCurrency, method='cash'|'accrual', projectId, legalEntityId)` — расширить сигнатуру (и остальные отчёты — фильтры N1/N4).
-- [ ] Accrual: выручка/расход по `Invoice.issuedAt`; авансы/частичные оплаты через `InvoicePayment`; операции без счёта — accrual = cash; использовать связи invoice_payments (этап A).
-- [ ] Расширить `VatReport` методом (книга продаж/покупок).
-- [ ] `?method=accrual` во всех 6 отчётах + `report/vat` (валидация: cash|accrual, иначе 422).
-- [ ] **Документировать допущения методологии явно в API.md** (отдельный подраздел).
-- [ ] Unit: `AccrualIncomeStatementTest` (сверка cash vs accrual на фикстурах со счетами и предоплатами).
-- [ ] Фронт: переключатель метода на страницах отчётов (Tabs/Select), сохранение выбора.
-- [ ] Финальный прогон: Psalm/PHPStan, typecheck/lint, полный `make test -- Api`, обновление Swagger-проверки (операции без responses = 0).
+- [ ] Прочитать AGENTS.md (этап 27: Bank; Approval; OneC 1CClientBankExchange; security: секреты, шифрование).
+- [ ] Зафиксировать границы: ЭЦП НЕ реализуется; подпись — в интернет-банке; API-интеграция только для 1–2 банков (Точка приоритет), остальное — файл `1CClientBankExchange`.
+- [ ] Модуль `src/Module/PaymentExecution/`:
+  - [ ] VO `PaymentOrder` (плательщик/получатель с реквизитами, purpose, vatRate/vatAmount, связи).
+  - [ ] Enum `PaymentStatus` (`pending_signature|signed|executed|rejected|failed`), VO `PaymentSubmissionResult`.
+  - [ ] `PaymentChannelInterface` (`getCode/getDisplayName/submit/status`).
+  - [ ] Сущности `PaymentSubmission` и `PaymentExport` + миграции.
+  - [ ] Каналы: `FileExportChannel` (`file_1c`), `BankApiChannel` (`bank_api:{providerCode}`, добавить `submitPayment()` в `BankProviderInterface` — Точка реальная, остальные `NotImplemented`), `WebhookChannel` (`webhook`).
+- [ ] Расширить `LegalEntity`: миграция + сущность + PATCH/GET + `LegalEntityPresenter` — `bank_account`, `bank_bik`, `bank_name`.
+- [ ] API:
+  - [ ] `POST /payment-requests/{id}/submit` (file_1c → сырой файл + `PaymentExport`, статус `sent`; bank_api:* → 202 + `PaymentSubmission` `pending_signature`).
+  - [ ] `POST /payment-requests/{id}/unsubmit` (409, если уже signed|executed).
+  - [ ] `GET /payment-submissions`, `GET /payment-exports` (постранично, admin+accountant).
+  - [ ] `POST /bank/webhook/{provider}/{secret}` — публичный bypass; секрет в settings (шифрование).
+  - [ ] Маршруты `payment-request/submit|unsubmit`, `payment-submission/index`, `payment-export/index`, `bank/webhook`; RBAC + `admin:sync`.
+- [ ] Настройки: `payment.execution.default_channel` (file_1c), `payment.execution.channels`, `bank.webhook_secret.{provider}`.
+- [ ] Консоль: `payment:status:poll` (опрос pending_signature → при executed: заявка `paid` + Transaction expense), `bank:webhook:generate {provider}`.
+- [ ] Тесты:
+  - [ ] Unit: `OneCClientBankExchangeFormatterTest` (секции, кириллица, НДС, рубли с копейками), `PaymentOrderBuilderTest`, `PaymentStatusTransitionTest`.
+  - [ ] Api: `PaymentExecutionCest` — 10 тестов (submit файлом из approved; 409 из paid; unsubmit; bank_api → pending_signature; webhook executed → paid + транзакция; RBAC; постраничный журнал; повтор с тем же Idempotency-Key → тот же ответ).
+- [ ] Фронтенд: кнопка «Передать в банк» с DropdownMenu (Файл 1С / Точка API / Webhook); раздел/вкладка «Платёжные поручения» (журналы submissions/exports); блок «Статус в банке» с externalId + «Обновить статус»; вкладка «Банки» — секция «Webhook от банка».
+- [ ] Документация: `docs/payment-execution.md`, API.md (+TOC+роли), CHANGELOG, Postman.
 
 ---
 
-## Финальная сверка (после всех этапов)
+## ЭТАП P2. Интеграция с amoCRM / Битрикс24 («Сделка выиграна → план-факт в Finik»)
 
-- [ ] Полный прогон: Unit + API (`OK (N tests, M assertions)`), Psalm, PHPStan, фронт typecheck/lint/build.
-- [ ] Swagger: `путей: N | операций: M | без responses: 0`.
-- [ ] `migrate:generate` → «No database changes has been detected».
-- [ ] API.md/README/CHANGELOG/Postman доведены до согласованности; таблица ролей обновлена.
-- [ ] Доклад по этапам с фактическими цифрами прогонов.
+- [ ] Прочитать AGENTS.md (этап 27: реестр провайдеров; security: webhook-секреты, rate limit, SSRF UrlGuard; Bank: resolveForOperation).
+- [ ] Зафиксировать: SDK CRM в ядро не тянуть; модуль `src/Module/Crm/` с реестром провайдеров.
+- [ ] Домен: `CrmProviderInterface` (`getCode/getDisplayName/verifySignature/normalizeWebhook`), `CrmProviderRegistry`, VO `CrmEvent` (`providerCode, externalId, type deal_won|deal_lost|deal_stage_changed, amount, currency, counterparty {...}, dealName, closesAt, rawPayload`).
+- [ ] Таблица `crm_events` с unique-индексом (`externalId + provider + eventType`) — идемпотентность ретраев CRM.
+- [ ] Поведение: `deal_won` → `ScheduledPayment` (in, dueDate = closesAt или +`crm.default_due_days`), контрагент через `resolveForOperation(name, inn, email)` (расширить резолв по email/телефону — unique-индекс `counterparties.email` или справочник контактов); `deal_lost` → отмена `planned`-платежа; `deal_stage_changed` → опционально по настройке.
+- [ ] Настройки: `crm.provider.enabled.{amocrm|bitrix24}` (false), `crm.webhook_secret.{provider}` (генерация консолью), `crm.default_due_days` (0), `crm.default_wallet_id`.
+- [ ] API:
+  - [ ] `POST /crm/webhook/{provider}/{secret}` — публичный (собственный bypass в `AccessControlMiddleware` по префиксу `crm/webhook/`), 202.
+  - [ ] `GET /crm/events` (admin), `GET /crm/providers` (admin).
+  - [ ] Маршруты + RBAC + `admin:sync`.
+- [ ] Консоль: `crm:webhook:generate {provider}`, `crm:event:replay {eventId}`.
+- [ ] Тесты:
+  - [ ] Unit: `CrmWebhookNormalizerTest` (amo/bitrix payload → CrmEvent), `CrmEventProcessorTest` (won создаёт, lost отменяет, повтор externalId идемпотентен).
+  - [ ] Api: `CrmCest` — 10 тестов (webhook без секрета → 401; неверная подпись → 401; won создаёт плановую; lost отменяет; повтор без дубля; контрагент по ИНН; `GET /crm/events` admin 200 / manager 403).
+- [ ] Фронтенд: вкладка «CRM» в `#/settings` (таблица подключений, secret-маска `***`, «Скопировать URL вебхука», форма due_days/wallet); вкладка «Сделки из CRM» в карточке контрагента.
+- [ ] Документация: API.md §37 (+TOC+роли), `docs/crm-integration.md` (настройка webhooks в amoCRM и Bitrix24), CHANGELOG, Postman.
+
+---
+
+## ЭТАП P7. Прямая загрузка в 1С:Бухгалтерию (EnterpriseData)
+
+- [ ] Прочитать AGENTS.md (этап L3: OneC CommerceML; P3: `OneCClientBankExchangeFormatter` — переиспользовать).
+- [ ] Расширить `src/Module/OneC/`:
+  - [ ] `OneCBuhExportServiceInterface` → `OneCBuhExportService` (`exportCounterparties/exportInvoices/exportBankDocuments`, каждый → `GeneratedDocument {fileName, content, contentType}`).
+  - [ ] Форматтеры: `EnterpriseDataFormatter` (подмножество XDTO: `Catalog_Контрагенты`, `Document_СчетФактураВыданный`, `Document_ПоступлениеНаРасчетныйСчет`), `OneCClientBankExchangeFormatter` (из P3).
+  - [ ] `OneCFormatRegistry`.
+- [ ] API:
+  - [ ] `GET /1c/export/enterprise-data?from=&to=&types=counterparties,invoices,payments` — сырой XML.
+  - [ ] `GET /1c/export/client-bank?from=&to=` — сырой текстовый файл.
+  - [ ] `POST /1c/push/{target}` — на webhook 1С (`1c.webhook_url` из настроек); без URL → 422.
+  - [ ] Маршруты `onec/enterprise-data|client-bank|push`; RBAC: префикс `onec` (admin+accountant); `admin:sync`.
+- [ ] Тесты:
+  - [ ] Unit: `EnterpriseDataFormatterTest`, `OneCClientBankExchangeFormatterTest`.
+  - [ ] Api: `OneCBuhExportCest` — 8 тестов (валидный формат, фильтр по типам, RBAC, пустой период, push без URL → 422).
+- [ ] Фронтенд: `#/settings` → вкладка «1С» (формат, период, «Выгрузить», список последних выгрузок).
+- [ ] Документация: `docs/1c-enterprise-data.md` (настройка обмена в 1С:Бухгалтерии, ограничения подмножества), API.md (+TOC+роли), CHANGELOG, Postman.
+
+---
+
+## Что важно НЕ делать (из TZ)
+
+- `#[Column(type: 'enum')]` — только string-backed свойства.
+- Кэш курсов в свойстве сервиса (FrankenPHP worker).
+- `isset` для очистки в null — только `array_key_exists`.
+- `StringValue` с `max` — длина через `Length`; не забывать `skipOnEmpty: true`.
+- Полагаться на id из сидов в тестах.
+- Наследовать `UserException` (`@final`) — только атрибут `#[UserException]`.
+- Литеральные маршруты после `{id}`.
+- Подписывать платежи / хранить ЭЦП (P3 только доводит документ).
+- Дублировать логику ботов — общий `CommandParser`/`BotService`, различается только транспорт.

@@ -26,6 +26,8 @@ use App\Module\Auth\Domain\Entity\ApiToken;
 use App\Module\Auth\Domain\Repository\ApiTokenRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 
+use function iterator_to_array;
+
 final class CycleApiTokenRepository extends AbstractCycleRepository implements ApiTokenRepositoryInterface
 {
     protected function entityClass(): string
@@ -33,9 +35,9 @@ final class CycleApiTokenRepository extends AbstractCycleRepository implements A
         return ApiToken::class;
     }
 
-    public function findByToken(string $token): ?ApiToken
+    public function findByTokenHash(string $tokenHash): ?ApiToken
     {
-        $apiToken = $this->repository()->findOne(['token' => $token]);
+        $apiToken = $this->repository()->findOne(['tokenHash' => $tokenHash]);
 
         return $apiToken instanceof ApiToken ? $apiToken : null;
     }
@@ -48,5 +50,18 @@ final class CycleApiTokenRepository extends AbstractCycleRepository implements A
     public function delete(ApiToken $token): void
     {
         $this->deleteEntity($token);
+    }
+
+    public function deleteAllForUser(int $userId): void
+    {
+        /** @var list<ApiToken> $tokens */
+        $tokens = iterator_to_array(
+            $this->repository()->select()->where('userId', $userId)->fetchAll(),
+            false,
+        );
+
+        foreach ($tokens as $token) {
+            $this->deleteEntity($token);
+        }
     }
 }

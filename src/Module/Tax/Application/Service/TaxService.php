@@ -9,6 +9,7 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\ValidatorInterface;
@@ -38,7 +39,7 @@ final readonly class TaxService implements TaxServiceInterface
         if ($regime === 'usn_income_expense') {
             $taxBase = max($incomeSum - $expensesSum, 0);
         }
-        $taxAmount = self::percentage($taxBase, $rate);
+        $taxAmount = Rounding::percentOf($taxBase, $rate);
         $contributions = 0;
         $totalToPay = max($taxAmount - $contributions, 0);
         $dueDates = [$end->modify('first day of next month')->format('Y-m-01')];
@@ -85,7 +86,7 @@ final readonly class TaxService implements TaxServiceInterface
             if ($regime === 'usn_income_expense') {
                 $taxBase = max($incomeSum - $expensesSum, 0);
             }
-            $taxAmount = self::percentage($taxBase, $rate);
+            $taxAmount = Rounding::percentOf($taxBase, $rate);
             $totalToPay = max($taxAmount, 0);
 
             $byEntity[] = [
@@ -171,18 +172,6 @@ final readonly class TaxService implements TaxServiceInterface
         return [$regime, $rate];
     }
 
-    /**
-     * Процент от целого числа копеек, округление half-up (как в НДС).
-     *
-     * Float-деление здесь недопустимо: суммы хранятся в копейках, а `(int)` от
-     * float отбрасывает дробную часть вниз и теряет точность на больших базах.
-     */
-    private static function percentage(int $amount, int $percent): int
-    {
-        $sign = $amount < 0 ? -1 : 1;
-        $abs = abs($amount);
-        return $sign * intdiv($abs * $percent * 2 + 100, 200);
-    }
 
     private function validateDates(string $from, string $to): void
     {

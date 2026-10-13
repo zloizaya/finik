@@ -19,7 +19,6 @@
 import { API_BASE } from '../config/env';
 import type { ApiEnvelope } from './types';
 import { formatDateRu } from '../lib/date';
-import { AUTH_TOKEN_STORAGE_KEY } from '@/finik/features/auth/model/auth-store';
 
 /** Domain error of the Finik API with HTTP status and field validation data. */
 export class ApiError extends Error {
@@ -101,15 +100,6 @@ export const UNAUTHORIZED_EVENT = 'finik:unauthorized';
 /** Fired when the API answers 403 on a data request mid-session. */
 export const FORBIDDEN_EVENT = 'finik:forbidden';
 
-function readToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
 function notifyUnauthorized(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
@@ -123,6 +113,31 @@ function notifyForbidden(): void {
 }
 
 export type QueryValue = string | number | boolean | null | undefined;
+
+/**
+ * Warns about integers beyond the JS-safe range (2^53-1) anywhere in an
+ * API response. Money sums are `Kopecks` numbers — above the safe range
+ * JSON.parse has already lost precision, so we only signal to the console
+ * (never throw: breaking UX on a large balance would be worse). Caught in
+ * tests/e2e as a canary for the future bigint migration.
+ */
+function warnUnsafeIntegers(value: unknown, path = '$'): void {
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      console.warn('[money] unsafe integer from API:', value, 'at', path);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) warnUnsafeIntegers(value[i], `${path}[${i}]`);
+    return;
+  }
+  if (value !== null && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) {
+      warnUnsafeIntegers(child, `${path}.${key}`);
+    }
+  }
+}
 
 export function buildQuery(params: Record<string, QueryValue>): string {
   const search = new URLSearchParams();
@@ -154,8 +169,6 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const { method = 'GET', body, params, signal, silentForbidden = false } = options;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = readToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
@@ -165,6 +178,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
+      credentials: 'same-origin',
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
@@ -201,6 +215,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     );
   }
 
+  warnUnsafeIntegers(envelope.data);
   return envelope.data as T;
 }
 
@@ -217,8 +232,6 @@ export async function apiUpload<T>(path: string, formData: FormData, options: Up
   const { params, signal } = options;
 
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = readToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
@@ -227,6 +240,7 @@ export async function apiUpload<T>(path: string, formData: FormData, options: Up
       headers,
       body: formData,
       signal,
+      credentials: 'same-origin',
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
@@ -258,6 +272,7 @@ export async function apiUpload<T>(path: string, formData: FormData, options: Up
     );
   }
 
+  warnUnsafeIntegers(envelope.data);
   return envelope.data as T;
 }
 
@@ -299,12 +314,15 @@ export async function apiDownload(
 ): Promise<DownloadResult> {
   const { fallbackFilename = 'export', silentForbidden = false, signal } = options;
   const headers: Record<string, string> = { Accept: '*/*' };
-  const token = readToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, { method: 'GET', headers, signal });
+    response = await fetch(`${API_BASE}${path}${buildQuery(params)}`, {
+      method: 'GET',
+      headers,
+      signal,
+      credentials: 'same-origin',
+    });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'Не удалось подключиться к серверу API. Проверьте, что бэкенд запущен.');

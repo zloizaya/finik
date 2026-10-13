@@ -34,6 +34,8 @@ use App\Module\Notification\Domain\Repository\NotificationRuleRepositoryInterfac
 use App\Module\Notification\Domain\Service\NotificationRuleServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Domain\Network\UrlGuard;
+use InvalidArgumentException;
 
 use function is_scalar;
 use function trim;
@@ -197,6 +199,8 @@ final class NotificationRuleService implements NotificationRuleServiceInterface
     /**
      * @param list<string> $recipients
      * @return list<string>
+     * @throws NotificationInvalidRecipientException если получатель пуст или
+     *         webhook-адрес указывает на приватную сеть (SSRF, UrlGuard)
      */
     private function assertRecipients(NotificationChannel $channel, array $recipients): array
     {
@@ -204,6 +208,13 @@ final class NotificationRuleService implements NotificationRuleServiceInterface
         foreach ($recipients as $recipient) {
             $recipient = trim($recipient);
             if ($recipient !== '') {
+                if ($channel === NotificationChannel::WEBHOOK) {
+                    try {
+                        UrlGuard::assertSafeExternalUrl($recipient);
+                    } catch (InvalidArgumentException $e) {
+                        throw NotificationInvalidRecipientException::forUnsafeUrl($recipient, $e->getMessage());
+                    }
+                }
                 $clean[] = $recipient;
             }
         }

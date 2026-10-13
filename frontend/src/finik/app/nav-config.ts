@@ -18,6 +18,7 @@
 
 import type { FunctionComponent, SVGProps } from 'react';
 import {
+  ArrowDownFromLine,
   Box,
   Briefcase,
   Calculator,
@@ -176,6 +177,13 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
 
   { route: 'reports', section: 'reports', title: 'Отчёты', icon: ChartLine, groupId: 'analytics' },
+  {
+    route: 'imports',
+    section: 'imports',
+    title: 'Импорт',
+    icon: ArrowDownFromLine,
+    groupId: 'analytics',
+  },
   {
     route: 'export',
     section: 'export',

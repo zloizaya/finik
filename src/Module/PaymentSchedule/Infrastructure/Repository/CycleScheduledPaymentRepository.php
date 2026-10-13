@@ -26,6 +26,7 @@ use App\Module\PaymentSchedule\Domain\Entity\ScheduledPayment;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
+use Cycle\ORM\Select\QueryBuilder;
 use DateTimeImmutable;
 
 final class CycleScheduledPaymentRepository extends AbstractCycleRepository implements ScheduledPaymentRepositoryInterface
@@ -42,12 +43,25 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         return $payment instanceof ScheduledPayment ? $payment : null;
     }
 
+    public function findByIdForUpdate(int $id): ?ScheduledPayment
+    {
+        /** @var ScheduledPayment|null $payment */
+        $payment = $this->repository()
+            ->select()
+            ->where('id', $id)
+            ->forUpdate()
+            ->fetchOne();
+
+        return $payment;
+    }
+
     public function findAll(
         ?int $walletId = null,
         ?string $direction = null,
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?array $allowedProjectIds = null,
     ): array {
         $select = $this->repository()->select()->orderBy('id', 'ASC');
 
@@ -65,6 +79,11 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         }
         if ($to !== null) {
             $select->andWhere('due_date', '<=', $to);
+        }
+        if ($allowedProjectIds !== null) {
+            $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
+                $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
+            });
         }
 
         /** @var list<ScheduledPayment> $payments */
@@ -92,6 +111,25 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
 
         if ($projectId !== null) {
             $select->andWhere('project_id', $projectId);
+        }
+
+        /** @var list<ScheduledPayment> $payments */
+        $payments = $select->fetchAll();
+
+        return $payments;
+    }
+
+    public function findOpenUpTo(DateTimeImmutable $to, ?int $walletId = null): array
+    {
+        /** @var Select<ScheduledPayment> $select */
+        $select = $this->repository()
+            ->select()
+            ->where('due_date', '<=', $to)
+            ->andWhere('status', 'not in', ['paid', 'cancelled'])
+            ->orderBy('id', 'ASC');
+
+        if ($walletId !== null) {
+            $select->andWhere('wallet_id', $walletId);
         }
 
         /** @var list<ScheduledPayment> $payments */

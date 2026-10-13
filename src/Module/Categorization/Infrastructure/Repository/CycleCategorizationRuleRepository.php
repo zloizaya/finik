@@ -92,4 +92,18 @@ final class CycleCategorizationRuleRepository extends AbstractCycleRepository im
     {
         $this->deleteEntity($rule);
     }
+
+    /**
+     * @return iterable<CategorizationRule>
+     */
+    public function findAllActive(): iterable
+    {
+        $query = $this->repository()->select();
+        $query = $query->where('is_active', true);
+        $query = $query->orderBy(['priority' => 'ASC', 'id' => 'ASC']);
+        /** @var list<CategorizationRule> $rules */
+        $rules = $query->fetchAll();
+
+        return $rules;
+    }
 }

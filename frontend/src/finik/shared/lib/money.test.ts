@@ -82,4 +82,15 @@ describe('formatKopecks', () => {
   it('formats chart axes without kopecks', () => {
     expect(formatKopecksShort(asKopecks(150000))).toBe(`1${NBSP}500${NBSP}₽`);
   });
+
+  it('keeps the integer part exact at the JS-safe boundary (2^53-1)', () => {
+    const jsSafeMax = 9007199254740991;
+    const out = formatKopecks(asKopecks(jsSafeMax));
+    // Целая часть (рубли) точна; float-деление на 100 у самой границы
+    // теряет хвост после запятой (documented limitation, см. money.ts).
+    expect(out).toContain(`90${NBSP}071${NBSP}992${NBSP}547${NBSP}409`);
+    expect(out).toContain('₽');
+    expect(Number.isNaN(kopecksToRubles(asKopecks(jsSafeMax)))).toBe(false);
+    expect(kopecksToRubles(asKopecks(jsSafeMax))).toBe(90071992547409.91);
+  });
 });

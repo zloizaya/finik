@@ -25,6 +25,9 @@ namespace App\Module\Categorization\Domain\Entity;
 use App\Module\Categorization\Domain\Enum\CategorizationField;
 use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
 use App\Module\Category\Domain\Entity\Category;
+use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\Project\Domain\Entity\Project;
+use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Shared\Domain\Json\JsonCodec;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
@@ -61,6 +64,9 @@ class CategorizationRule
     #[Column(type: 'text')]
     private string $condition;
 
+    #[Column(type: 'integer')]
+    private int $categoryId;
+
     #[RefersTo(target: Category::class, innerKey: 'category_id', fkAction: 'CASCADE')]
     private Category $category;
 
@@ -70,6 +76,42 @@ class CategorizationRule
 
     #[Column(type: 'boolean', defaultValue: true)]
     private bool $isActive = true;
+
+    #[Column(type: 'string', length: 120, nullable: true)]
+    private ?string $name = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $description = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $conditions = null;
+
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $walletId = null;
+
+    #[RefersTo(target: Wallet::class, innerKey: 'wallet_id', nullable: true, fkAction: 'SET NULL')]
+    private ?Wallet $wallet = null;
+
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $legalEntityId = null;
+
+    #[RefersTo(target: LegalEntity::class, innerKey: 'legal_entity_id', nullable: true, fkAction: 'SET NULL')]
+    private ?LegalEntity $legalEntity = null;
+
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $projectId = null;
+
+    #[RefersTo(target: Project::class, innerKey: 'project_id', nullable: true, fkAction: 'SET NULL')]
+    private ?Project $project = null;
+
+    #[Column(type: 'string', length: 10, nullable: true)]
+    private ?string $transactionType = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $minAmount = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $maxAmount = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -87,6 +129,7 @@ class CategorizationRule
         $this->priority = $priority;
         $this->condition = $condition->toJson();
         $this->category = $category;
+        $this->categoryId = $category->getId() ?? 0;
         $this->counterpartyId = $counterpartyId;
         $this->isActive = $isActive;
         $this->createdAt = new DateTimeImmutable();
@@ -107,14 +150,72 @@ class CategorizationRule
         return CategorizationCondition::fromJson($this->condition);
     }
 
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    public function getConditions(): ?array
+    {
+        if ($this->conditions === null) {
+            return null;
+        }
+        /** @var array<array-key, mixed> $decoded */
+        $decoded = JsonCodec::decode($this->conditions);
+        return $decoded;
+    }
+
+    public function getName(): ?string
+    {
+        return $this->name;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
     public function getCategory(): Category
     {
         return $this->category;
     }
 
+    public function getCategoryId(): ?int
+    {
+        return $this->categoryId;
+    }
+
     public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function getWalletId(): ?int
+    {
+        return $this->walletId;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function getProjectId(): ?int
+    {
+        return $this->projectId;
+    }
+
+    public function getTransactionType(): ?string
+    {
+        return $this->transactionType;
+    }
+
+    public function getMinAmount(): ?int
+    {
+        return $this->minAmount;
+    }
+
+    public function getMaxAmount(): ?int
+    {
+        return $this->maxAmount;
     }
 
     public function isActive(): bool
@@ -145,11 +246,60 @@ class CategorizationRule
     public function changeCategory(Category $category): void
     {
         $this->category = $category;
+        // Держим скалярный ключ в синхроне с relation: при persist Cycle
+        // пишет именно его (см. dual-mapping categoryId/category_id).
+        $this->categoryId = $category->getId() ?? 0;
     }
 
     public function changeCounterparty(?int $counterpartyId): void
     {
         $this->counterpartyId = $counterpartyId;
+    }
+
+    public function changeName(?string $name): void
+    {
+        $this->name = $name;
+    }
+
+    public function changeDescription(?string $description): void
+    {
+        $this->description = $description;
+    }
+
+    /**
+     * @param list<array{field: string, operator: string, value: string}>|null $conditions
+     */
+    public function changeConditions(?array $conditions): void
+    {
+        $this->conditions = $conditions === null || $conditions === []
+            ? null
+            : JsonCodec::encode($conditions);
+    }
+
+    public function changeWallet(?int $walletId): void
+    {
+        $this->walletId = $walletId;
+    }
+
+    public function changeLegalEntity(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId;
+    }
+
+    public function changeProject(?int $projectId): void
+    {
+        $this->projectId = $projectId;
+    }
+
+    public function changeTransactionType(?string $transactionType): void
+    {
+        $this->transactionType = $transactionType;
+    }
+
+    public function changeAmountRange(?int $minAmount, ?int $maxAmount): void
+    {
+        $this->minAmount = $minAmount;
+        $this->maxAmount = $maxAmount;
     }
 
     public function activate(): void

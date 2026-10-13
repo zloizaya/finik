@@ -29,6 +29,7 @@ use App\Module\Bank\Domain\Enum\BankSyncStatus;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
 use App\Module\Bank\Domain\Exception\BankConnectionNotFoundException;
 use App\Module\Bank\Domain\Exception\BankInvalidPeriodException;
+use App\Module\Bank\Domain\Exception\BankProviderSystemException;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Bank\Domain\Repository\BankStatementImportRepositoryInterface;
 use App\Module\Bank\Domain\Repository\BankSyncLogRepositoryInterface;
@@ -117,7 +118,11 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
 
                     ++$imported;
                 }
-            } catch (BankAuthenticationException $e) {
+            } catch (BankAuthenticationException | BankProviderSystemException $e) {
+                // Системный сбой провайдера (неверный токен, лимит, 5xx, счёт
+                // не найден) повторится в каждый день периода — прерываем
+                // синхронизацию со статусом FAILED, контроллер отдаст
+                // подходящий HTTP-код (422/404/502/503).
                 $this->saveLog(
                     $connection,
                     BankSyncStatus::FAILED->value,

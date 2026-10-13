@@ -289,6 +289,249 @@ final readonly class CategorizationCest
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
     }
 
+    public function createRuleWithConditionsAndFilters(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+        $walletId = $this->createWallet($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/categorization-rules', [
+            'name' => 'Аренда офиса',
+            'description' => 'Регулярные платежи арендодателю',
+            'priority' => 7,
+            'condition' => ['field' => 'description', 'operator' => 'contains', 'value' => 'Аренд'],
+            'conditions' => [
+                ['field' => 'description', 'operator' => 'contains', 'value' => 'офис'],
+                ['field' => 'counterpartyInn', 'operator' => 'equals', 'value' => '7707083893'],
+            ],
+            'categoryId' => $categoryId,
+            'walletId' => $walletId,
+            'transactionType' => 'expense',
+            'minAmount' => 100,
+            'maxAmount' => 10000000,
+            'isActive' => true,
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => 'Аренда офиса',
+                'description' => 'Регулярные платежи арендодателю',
+                'walletId' => $walletId,
+                'transactionType' => 'expense',
+                'minAmount' => 100,
+                'maxAmount' => 10000000,
+            ],
+        ]);
+
+        /** @var list<array<string, mixed>> $conditions */
+        $conditions = $I->grabDataFromResponseByJsonPath('$.data.conditions')[0];
+        $I->assertCount(2, $conditions);
+        $I->assertSame('description', $conditions[0]['field']);
+        $I->assertSame('counterpartyInn', $conditions[1]['field']);
+
+        $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET("/categorization-rules/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => 'Аренда офиса',
+                'walletId' => $walletId,
+                'transactionType' => 'expense',
+                'minAmount' => 100,
+                'maxAmount' => 10000000,
+            ],
+        ]);
+
+        $this->deleteRule($I, $id);
+        $this->deleteCategory($I, $categoryId);
+        $I->sendDELETE("/wallets/{$walletId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function createRuleInvalidConditionsFails(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+        $condition = ['field' => 'description', 'operator' => 'contains', 'value' => 'офис'];
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        // `conditions` — не массив.
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'conditions' => 'not-an-array',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Элемент `conditions` — не объект.
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'conditions' => [1, 2],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Неизвестное поле условия.
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'conditions' => [['field' => 'amount', 'operator' => 'contains', 'value' => '100']],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Больше 20 условий.
+        $tooMany = [];
+        for ($i = 0; $i < 21; $i++) {
+            $tooMany[] = ['field' => 'description', 'operator' => 'contains', 'value' => 'офис' . $i];
+        }
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'conditions' => $tooMany,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->deleteCategory($I, $categoryId);
+    }
+
+    public function createRuleAmountRangeFails(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => ['field' => 'description', 'operator' => 'contains', 'value' => 'офис'],
+            'categoryId' => $categoryId,
+            'minAmount' => 1000,
+            'maxAmount' => 500,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->deleteCategory($I, $categoryId);
+    }
+
+    public function createRuleUnknownReferencesReturnNotFound(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+        $condition = ['field' => 'description', 'operator' => 'contains', 'value' => 'офис'];
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'walletId' => 99999999,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'legalEntityId' => 99999999,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendPOST('/categorization-rules', [
+            'priority' => 1,
+            'condition' => $condition,
+            'categoryId' => $categoryId,
+            'projectId' => 99999999,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->deleteCategory($I, $categoryId);
+    }
+
+    public function updateRuleNewFieldsAndClears(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+        $walletId = $this->createWallet($I);
+        $ruleId = $this->createRule($I, $categoryId, 10, 'Аренд', true);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/categorization-rules/{$ruleId}", [
+            'name' => 'Новое имя',
+            'description' => 'Новое описание',
+            'conditions' => [
+                ['field' => 'purpose', 'operator' => 'equals', 'value' => 'Оплата аренды'],
+            ],
+            'walletId' => $walletId,
+            'transactionType' => 'expense',
+            'minAmount' => 500,
+            'maxAmount' => 5000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => 'Новое имя',
+                'description' => 'Новое описание',
+                'walletId' => $walletId,
+                'transactionType' => 'expense',
+                'minAmount' => 500,
+                'maxAmount' => 5000,
+            ],
+        ]);
+
+        /** @var list<array<string, mixed>> $conditions */
+        $conditions = $I->grabDataFromResponseByJsonPath('$.data.conditions')[0];
+        $I->assertCount(1, $conditions);
+        $I->assertSame('purpose', $conditions[0]['field']);
+
+        // `null` очищает nullable-поля.
+        $I->sendPATCH("/categorization-rules/{$ruleId}", [
+            'name' => null,
+            'description' => null,
+            'conditions' => null,
+            'walletId' => null,
+            'transactionType' => null,
+            'minAmount' => null,
+            'maxAmount' => null,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => null,
+                'description' => null,
+                'conditions' => null,
+                'walletId' => null,
+                'transactionType' => null,
+                'minAmount' => null,
+                'maxAmount' => null,
+            ],
+        ]);
+
+        $this->deleteRule($I, $ruleId);
+        $this->deleteCategory($I, $categoryId);
+        $I->sendDELETE("/wallets/{$walletId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function updateRuleAmountRangeFails(ApiTester $I): void
+    {
+        $categoryId = $this->createCategory($I, 'expense');
+        $ruleId = $this->createRule($I, $categoryId, 10, 'Аренд', true);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/categorization-rules/{$ruleId}", ['maxAmount' => 500]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // min > max после частичного обновления — 422.
+        $I->sendPATCH("/categorization-rules/{$ruleId}", ['minAmount' => 1000]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->deleteRule($I, $ruleId);
+        $this->deleteCategory($I, $categoryId);
+    }
+
     private function createCategory(ApiTester $I, string $type): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -368,5 +611,17 @@ final readonly class CategorizationCest
         $I->seeResponseCodeIs(HttpCode::OK);
 
         return (string) $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+    }
+
+    private function createWallet(ApiTester $I): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/wallets', [
+            'name' => 'Кошелёк J1-' . substr(bin2hex(random_bytes(4)), 0, 8),
+            'currency' => 'RUB',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
     }
 }

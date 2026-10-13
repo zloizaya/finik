@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Project\Application\Service;
 
 use App\Module\Project\Domain\ValueObject\ProjectPlanVsFact;
+use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
 
 /**
@@ -162,7 +163,7 @@ final class ProjectPlanVsFactCalculator
             income: $income,
             expense: $expense,
             margin: $margin,
-            marginPercent: $income !== 0 ? (int) round($margin / $income * 100) : null,
+            marginPercent: $income !== 0 ? Rounding::halfUp($margin * 100, $income) : null,
             variance: $plan - $expense,
             outOfPlanAmount: $outOfPlanAmount,
             outOfPlanCount: count($outOfPlan),
@@ -217,7 +218,7 @@ final class ProjectPlanVsFactCalculator
             }
 
             $key = $budget['categoryId'] ?? -1;
-            $result[$key] = ($result[$key] ?? 0) + (int) round($budget['limit'] * $overlap / $duration);
+            $result[$key] = ($result[$key] ?? 0) + Rounding::halfUp($budget['limit'] * $overlap, $duration);
         }
 
         return $result;
@@ -260,7 +261,7 @@ final class ProjectPlanVsFactCalculator
             return 0;
         }
 
-        return (int) round($budgetAmount * $overlap / $duration);
+        return Rounding::halfUp($budgetAmount * $overlap, $duration);
     }
 
     /**

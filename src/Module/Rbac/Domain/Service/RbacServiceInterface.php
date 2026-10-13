@@ -149,6 +149,13 @@ interface RbacServiceInterface
     public function userHasPermission(string $userId, string $permissionName): bool;
 
     /**
+     * Есть ли у пользователя хотя бы одна из указанных ролей (точное имя).
+     *
+     * @param list<string> $roles
+     */
+    public function userHasAnyRole(string $userId, array $roles): bool;
+
+    /**
      * ID объектов заданного типа, к которым ограничен пользователь своими ролями.
      *
      * Семантика «ограничение сверху»: если хотя бы одна роль пользователя не имеет
