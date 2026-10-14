@@ -53,6 +53,7 @@ REST API для системы управленческого финансово
 - [Рентабельность по клиентам и когортный анализ](#39-рентабельность-по-клиентам-и-когортный-аналитика-customer-analytics)
 - [Дашборд собственника](#40-дашборд-собственника-сколько-я-могу-вывести-owner-dashboard)
 - [Боты для Telegram и MAX](#41-боты-для-telegram-и-max-ввод-операций)
+- [PaymentExecution — передача согласованных заявок в банк](#42-paymentexecution--передача-согласованных-заявок-в-банк)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5722,6 +5723,108 @@ Bearer — секрет в URL/заголовке). `bot/link-code`/`bot/link` �
 аккаунт, грант RBAC не проверяется. После добавления маршрутов прогнать
 `php ./yii admin:sync`.
 
+## 42. PaymentExecution — передача согласованных заявок в банк
+
+Модуль `src/Module/PaymentExecution/`. Согласованная заявка на оплату
+(`status=approved`) передаётся «на исполнение» в банк выбранным каналом;
+статус передачи отслеживается отдельно от статуса заявки. Новые таблицы
+`payment_submissions` (журнал передач) и `payment_exports` (файлы выгрузки
+1С), миграции `20261013.110000/120000/121000`.
+
+### Статусы передачи (`PaymentStatus`)
+
+`pending_signature` (ожидает подписи) → `sent` (передан) → `signed`
+(подписан) → `executed` (исполнен); `rejected` (отклонён банком/отозван),
+`failed` (ошибка). Терминальные: `executed`, `rejected`, `failed` — после
+них можно передать заявку повторно. Активная передача (не терминальная) у
+заявки одна: повторный `submit` → `409`.
+
+### Каналы передачи
+
+| Код | Поведение |
+|---|---|
+| `file_1c` | Создаёт файл «Клиент-Банк» (`1CClientBankExchange`), сохраняет в `payment_exports`, статус сразу `pending_signature`, внешнего id нет |
+| `bank_api` | Передаёт через подключение банка (`bankConnectionId` в теле); валидация учётных данных провайдера |
+| `webhook` | HTTP-callback банку; внешний id — `FINIK-{number}` заявки, статус `pending_signature`, статус приходит обратным webhook'ом |
+
+Канал по умолчанию — настройка `payment.execution.default_channel`
+(дефолт `file_1c`). Для `bank_api` передать `bankConnectionId` (иначе
+`422`).
+
+### Эндпоинты
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/payment-requests/{id}/bank/submit` | Передать заявку в банк. Тело `{channel?, bankConnectionId?}`; без `channel` — из настройки |
+| `POST` | `/payment-requests/{id}/bank/unsubmit` | Отозвать активную передачу → статус `rejected` («отозван пользователем») |
+| `GET` | `/payment-requests/{id}/bank/status` | Последняя передача заявки; `null` — ещё не передавалась |
+| `GET` | `/payment-submissions` | Список передач (постраничный). Фильтры `channel`, `status`, `paymentRequestId` |
+| `GET` | `/payment-exports/{id}` | Сырой файл выгрузки 1С (`Content-Disposition: attachment`) |
+| `POST` | `/bank/webhook/{provider}/{secret}` | Webhook банка: смена статуса по внешнему id. **Публичный** (секрет в URL) |
+
+### Презентер передачи
+
+```json
+{
+  "id": "12",
+  "paymentRequestId": 7,
+  "channel": "file_1c",
+  "status": "pending_signature",
+  "statusLabel": "Ожидает подписи",
+  "externalId": "FINIK-ПР-2026-0007",
+  "exportId": 3,
+  "message": null,
+  "payload": {"fileName": "payment_7_20261013.txt", "content": "…"},
+  "createdBy": "1",
+  "createdAt": "2026-10-13T12:00:00+00:00",
+  "updatedAt": null
+}
+```
+
+### Webhook банка
+
+`POST /bank/webhook/{provider}/{secret}` — тело `{externalId, status}`;
+`status` — новое значение `PaymentStatus`. Секрет сверяется с настройкой
+`bank.webhook_secret.{provider}` (зашифрован SecretBox, см. консоль ниже).
+**Банк всегда получает HTTP 200** (чтобы не повторять доставку), различия
+в `data.accepted`: `true` + новый статус; `false` + `reason` (`invalid
+secret`, `unknown payment or status`, `status transition not allowed`).
+Невалидное тело (нет `externalId`/`status`) → `400`. Неизвестный провайдер
+(нет секрета) → `accepted:false`, не 404.
+
+### Ошибки
+
+| Случай | Код |
+|---|---|
+| Заявка не в статусе `approved` | `409` |
+| Активная передача уже есть | `409` |
+| Отзыв: активной передачи нет / терминальный статус | `409` |
+| Неизвестный канал; `bank_api` без `bankConnectionId` | `422` |
+| Отсутствуют банковские реквизиты плательщика/получателя | `422` |
+| Невалидный канал в настройке/провайдере | `422` |
+| Заявка/выгрузка не найдена | `404` |
+| Невалидный `status` перехода в webhook | `200` + `accepted:false` |
+
+### Консоль
+
+| Команда | Назначение |
+|---|---|
+| `payment:status:poll [--limit=100]` | Опрашивает `bank_api`-передачи с внешним id и обновляет статусы (cron) |
+| `bank:webhook:secret {provider} [--secret=]` | Генерирует/устанавливает и показывает секрет webhook'а (шифруется SecretBox) |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `payment-request/bank-submit\|bank-unsubmit\|bank-status` | ✓ | ✓ | ✓ (префикс) |
+| `payment-submission/index`, `payment-export/view` | ✓ | ✓ | ✓ (префикс) |
+| `POST /bank/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
+
+Передача согласованной заявки — компетенция бухгалтерии (как подписание и
+оплата); менеджер получает по префиксу `payment-request`/`payment-submission`
+(созданные им заявки). После добавления маршрутов прогнать
+`php ./yii admin:sync`.
+
 ## Приложение: таблица доступа по ролям
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
@@ -5787,6 +5890,7 @@ Bearer — секрет в URL/заголовке). `bot/link-code`/`bot/link` �
 | `payment-request/index\|view\|traffic-light\|traffic-light-preview` (списки, карточка, светофор) | ✓ | ✓ | ✓ |
 | `payment-request/create\|update\|delete\|submit` (подача заявок) | ✓ | — | ✓ |
 | `payment-request/approve\|reject\|pay` (решение и оплата) | ✓ | ✓ | ✓ |
+| `payment-request/bank-submit\|bank-unsubmit\|bank-status`, `payment-submission/*`, `payment-export/view` (передача в банк) | ✓ | ✓ | ✓ |
 | `approval-route/*` (маршруты согласования) | ✓ | — | ✓ |
 | `legal-entity/index\|view` (список, карточка юрлица) | ✓ | ✓ | ✓ |
 | `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |

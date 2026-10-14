@@ -77,6 +77,12 @@ final readonly class LegalEntityController
 
     private const REGION_MAX = 20;
 
+    private const BANK_ACCOUNT_MAX = 34;
+
+    private const BANK_BIK_MAX = 9;
+
+    private const BANK_NAME_MAX = 255;
+
     public function __construct(
         private LegalEntityServiceInterface $legalEntityService,
         private LegalEntityAccessServiceInterface $accessService,
@@ -528,6 +534,9 @@ final readonly class LegalEntityController
             'region' => [new StringValue(skipOnEmpty: true), new Length(max: self::REGION_MAX, skipOnEmpty: true)],
             'currency' => [new In(['RUB', 'USD', 'EUR'], skipOnEmpty: true)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
+            'bankAccount' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_ACCOUNT_MAX, skipOnEmpty: true)],
+            'bankBik' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_BIK_MAX, skipOnEmpty: true)],
+            'bankName' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_NAME_MAX, skipOnEmpty: true)],
         ];
     }
 

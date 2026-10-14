@@ -59,6 +59,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         // Бот мессенджера: доступ определяется секретом в URL/заголовке,
         // а не пользователем Finik (проверку делает BotWebhookController).
         'bot/webhook',
+        // Webhook банка: доступ определяется секретом в URL
+        // (проверку делает BankWebhookController).
+        'bank/webhook',
     ];
 
     /**

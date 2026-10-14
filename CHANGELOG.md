@@ -5,6 +5,31 @@
 
 ## [Unreleased]
 
+### Added
+- **PaymentExecution (P3) — передача согласованных заявок в банк.** Модуль
+  `src/Module/PaymentExecution/`: таблицы `payment_submissions` и
+  `payment_exports` (миграции `20261013.110000/120000/121000`). Три канала
+  передачи: `file_1c` (файл «Клиент-Банк» через `GET /payment-exports/{id}`),
+  `bank_api` (через подключение банка + `payment:status:poll`), `webhook`
+  (HTTP-callback, обратный статус — публичный
+  `POST /bank/webhook/{provider}/{secret}` с секретом из настройки
+  `bank.webhook_secret.{provider}`, SecretBox). Статусы передачи:
+  `pending_signature → sent → signed → executed` + терминальные
+  `rejected`/`failed`; повторная передача возможна только после терминального
+  статуса, отзыв активной передачи — `POST .../bank/unsubmit`.
+  API: `POST /payment-requests/{id}/bank/submit|unsubmit`,
+  `GET /payment-requests/{id}/bank/status`, `GET /payment-submissions`
+  (пагинация + фильтры channel/status/paymentRequestId), `GET /payment-exports/{id}`.
+  Настройка `payment.execution.default_channel` (дефолт `file_1c`).
+  Консоль: `payment:status:poll`, `bank:webhook:secret`.
+  RBAC: бухгалтер (и менеджер по префиксу) — передача/статус; webhook —
+  публичный с секретом в URL. Документация — API.md §42.
+- **Фронтенд:** в карточке заявки на оплату (`#/payment-requests`) секция
+  «Передача в банк»: выбор канала, отправка, отзыв, статус последней передачи
+  и скачивание файла выгрузки 1С. Хуки `useBankStatusQuery`,
+  `useBankSubmitMutation`, `useBankUnsubmitMutation`,
+  `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
+
 ### Fixed
 - **Чип «Сколько потратили в этом месяце?» в ассистенте отвечал «Не понял
   вопрос»** — парсер не знал ни относительных периодов («в этом месяце»,

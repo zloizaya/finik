@@ -25,7 +25,7 @@ namespace App\Tests\Unit\OneC;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
-use App\Module\OneC\Application\Service\OneCExportService;
+use App\Module\Job\OneC\Application\Service\OneCExportService;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;

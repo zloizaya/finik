@@ -88,6 +88,9 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             region: $this->nullableString($data['region'] ?? null),
             currency: (string) ($data['currency'] ?? 'RUB'),
             isActive: !array_key_exists('isActive', $data) || (bool) $data['isActive'],
+            bankAccount: $this->nullableString($data['bankAccount'] ?? null),
+            bankBik: $this->nullableString($data['bankBik'] ?? null),
+            bankName: $this->nullableString($data['bankName'] ?? null),
         );
 
         $this->legalEntityRepository->save($legalEntity);
@@ -154,6 +157,15 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
         }
         if (array_key_exists('isActive', $changes)) {
             $legalEntity->setActive((bool) $changes['isActive']);
+        }
+        if (array_key_exists('bankAccount', $changes)) {
+            $legalEntity->changeBankAccount($this->nullableString($changes['bankAccount']));
+        }
+        if (array_key_exists('bankBik', $changes)) {
+            $legalEntity->changeBankBik($this->nullableString($changes['bankBik']));
+        }
+        if (array_key_exists('bankName', $changes)) {
+            $legalEntity->changeBankName($this->nullableString($changes['bankName']));
         }
 
         $this->legalEntityRepository->save($legalEntity);
@@ -320,6 +332,9 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             'region' => $legalEntity->getRegion(),
             'currency' => $legalEntity->getCurrency(),
             'isActive' => $legalEntity->isActive(),
+            'bankAccount' => $legalEntity->getBankAccount(),
+            'bankBik' => $legalEntity->getBankBik(),
+            'bankName' => $legalEntity->getBankName(),
         ];
     }
 

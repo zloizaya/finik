@@ -22,7 +22,10 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Domain\Service;
 
+use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
+use App\Module\Bank\Domain\Exception\BankNotSupportedException;
+use App\Module\Bank\Domain\Exception\BankProviderSystemException;
 use DateTimeImmutable;
 
 /**
@@ -84,4 +87,48 @@ interface BankProviderInterface
         BankCredentials $credentials,
         BankAccessToken $accessToken,
     ): iterable;
+
+    /**
+     * Передача платежного поручения в банк («на исполнение», без ЭЦП).
+     *
+     * Банк принимает платёж как черновик/поручение на подпись: подписание
+     * квалифицированной подписью в проекте не реализуется — подпись ставится
+     * в интернет-банке. Провайдер, не умеющий приём платежей, бросает
+     * `BankNotSupportedException`.
+     *
+     * @throws BankAuthenticationException
+     * @throws BankNotSupportedException
+     * @throws BankProviderSystemException
+     */
+    public function submitPayment(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        BankPaymentOrder $order,
+    ): BankPaymentSubmissionResult;
+
+    /**
+     * Текущий статус платежа у банка по внешнему идентификатору.
+     *
+     * `null` — провайдер не умеет опрашивать статус одиночного платежа
+     * (например, у Модульбанка нет метода «платёж по Id»): статус придёт
+     * webhook'ом или будет выставлен вручную.
+     *
+     * @throws BankAuthenticationException
+     * @throws BankNotSupportedException
+     * @throws BankProviderSystemException
+     */
+    public function paymentStatus(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        string $externalId,
+    ): ?BankPaymentStatus;
+
+    /**
+     * Опрашивает ли провайдер статус одиночного платежа (`paymentStatus`).
+     *
+     * `false` — метод `paymentStatus` не поддерживается (например, у
+     * Модульбанка нет эндпоинта «платёж по Id»): опрос пропускается, статус
+     * придёт webhook'ом или будет выставлен вручную.
+     */
+    public function supportsPaymentStatusPoll(): bool;
 }

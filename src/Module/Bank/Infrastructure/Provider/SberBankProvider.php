@@ -22,13 +22,17 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Infrastructure\Provider;
 
+use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankAccessDeniedException;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
+use App\Module\Bank\Domain\Exception\BankNotSupportedException;
 use App\Module\Bank\Domain\Exception\BankOperationMappingException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
 use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankOperationDto;
+use App\Module\Bank\Domain\Service\BankPaymentOrder;
+use App\Module\Bank\Domain\Service\BankPaymentSubmissionResult;
 use App\Module\Bank\Domain\Service\BankSettingField;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
 use App\Shared\Infrastructure\Http\Exception\HttpNetworkException;
@@ -296,6 +300,38 @@ final class SberBankProvider extends AbstractBankProvider
 
             yield $dto;
         }
+    }
+
+    /**
+     * Приём платежей в СберБизнес API не подключён: передача «на исполнение»
+     * доступна через канал выгрузки файлом (`file_1c`) или webhook.
+     */
+    public function submitPayment(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        BankPaymentOrder $order,
+    ): BankPaymentSubmissionResult {
+        throw BankNotSupportedException::create(
+            'СберБизнес: передача платежей через API не поддерживается, используйте канал «Файл 1С».',
+        );
+    }
+
+    /**
+     * Опрос статуса платежа недоступен (см. `submitPayment`).
+     */
+    public function paymentStatus(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        string $externalId,
+    ): ?BankPaymentStatus {
+        throw BankNotSupportedException::create(
+            'СберБизнес: опрос статуса платежа не поддерживается.',
+        );
+    }
+
+    public function supportsPaymentStatusPoll(): bool
+    {
+        return false;
     }
 
     private function refreshAccessToken(BankCredentials $credentials, string $refreshToken): string

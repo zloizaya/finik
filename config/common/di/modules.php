@@ -254,6 +254,22 @@ use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Project\Domain\Service\ProjectServiceInterface;
 use App\Module\Project\Infrastructure\Repository\CycleProjectMemberRepository;
 use App\Module\Project\Infrastructure\Repository\CycleProjectRepository;
+use App\Module\PaymentExecution\Api\Controller\BankWebhookController;
+use App\Module\PaymentExecution\Api\Controller\PaymentExecutionController;
+use App\Module\PaymentExecution\Api\Presenter\PaymentSubmissionPresenter;
+use App\Module\PaymentExecution\Application\Service\BankWebhookSecretService;
+use App\Module\PaymentExecution\Application\Service\PaymentExecutionService;
+use App\Module\PaymentExecution\Domain\Repository\PaymentExportRepositoryInterface;
+use App\Module\PaymentExecution\Domain\Repository\PaymentSubmissionRepositoryInterface;
+use App\Module\PaymentExecution\Domain\Service\BankWebhookSecretServiceInterface;
+use App\Module\PaymentExecution\Domain\Service\PaymentChannelRegistry;
+use App\Module\PaymentExecution\Domain\Service\PaymentExecutionServiceInterface;
+use App\Module\PaymentExecution\Infrastructure\Channel\BankApiChannel;
+use App\Module\PaymentExecution\Infrastructure\Channel\FileExportChannel;
+use App\Module\PaymentExecution\Infrastructure\Channel\WebhookChannel as PaymentExecutionWebhookChannel;
+use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentExportRepository;
+use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentSubmissionRepository;
+use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
 use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
@@ -575,8 +591,8 @@ return [
     App\Module\Approval\Application\Service\ApprovalServiceInterface::class => App\Module\Approval\Application\Service\ApprovalService::class,
 
     // 1C (CommerceML)
-    App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
-    App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
+    App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCImportService::class,
+    App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCExportService::class,
 
     // Project
     ProjectRepositoryInterface::class => CycleProjectRepository::class,
@@ -602,6 +618,45 @@ return [
     ApprovalTokenRepositoryInterface::class => CycleApprovalTokenRepository::class,
     ApprovalTokenServiceInterface::class => ApprovalTokenService::class,
     ExternalApprovalServiceInterface::class => ExternalApprovalService::class,
+
+    // PaymentExecution — передача согласованных заявок «на исполнение» в банк (P3)
+    PaymentSubmissionRepositoryInterface::class => CyclePaymentSubmissionRepository::class,
+    PaymentExportRepositoryInterface::class => CyclePaymentExportRepository::class,
+    PaymentChannelRegistry::class => static function (ContainerInterface $container): PaymentChannelRegistry {
+        return new PaymentChannelRegistry(
+            $container->get(FileExportChannel::class),
+            $container->get(BankApiChannel::class),
+            $container->get(PaymentExecutionWebhookChannel::class),
+        );
+    },
+    PaymentExecutionServiceInterface::class => PaymentExecutionService::class,
+    BankWebhookSecretServiceInterface::class => BankWebhookSecretService::class,
+    OneCClientBankExchangeFormatter::class => static fn (): OneCClientBankExchangeFormatter => new OneCClientBankExchangeFormatter(),
+    FileExportChannel::class => static fn (ContainerInterface $container): FileExportChannel => new FileExportChannel(
+        $container->get(OneCClientBankExchangeFormatter::class),
+    ),
+    BankApiChannel::class => static fn (ContainerInterface $container): BankApiChannel => new BankApiChannel(
+        $container->get(BankProviderRegistry::class),
+        $container->get(BankConnectionServiceInterface::class),
+    ),
+    PaymentExecutionWebhookChannel::class => static fn (): PaymentExecutionWebhookChannel => new PaymentExecutionWebhookChannel(),
+    PaymentExecutionController::class => static function (ContainerInterface $container): PaymentExecutionController {
+        return new PaymentExecutionController(
+            $container->get(PaymentExecutionServiceInterface::class),
+            $container->get(PaymentExportRepositoryInterface::class),
+            $container->get(PaymentSubmissionPresenter::class),
+            $container->get(ResponseFactory::class),
+            $container->get(ResponseFactoryInterface::class),
+            $container->get(SettingsServiceInterface::class),
+        );
+    },
+    BankWebhookController::class => static function (ContainerInterface $container): BankWebhookController {
+        return new BankWebhookController(
+            $container->get(PaymentSubmissionRepositoryInterface::class),
+            $container->get(BankWebhookSecretServiceInterface::class),
+            $container->get(ResponseFactory::class),
+        );
+    },
     ApprovalNotifier::class => static function (ContainerInterface $container): ApprovalNotifier {
         $baseUrl = getenv('APP_PUBLIC_BASE_URL');
 

@@ -135,6 +135,7 @@ export const qk = {
     filters: { status?: string | null; projectId?: number | null; page?: number; perPage?: number },
   ) => ['payment-requests', filters] as const,
   paymentRequest: (id: number) => ['payment-request', id] as const,
+  paymentBankStatus: (id: number) => ['payment-request', id, 'bank-status'] as const,
   trafficLightPreview: (amount: number, budgetId: number, dueDate: string) =>
     ['payment-request', 'traffic-light', amount, budgetId, dueDate] as const,
 

@@ -30,6 +30,8 @@ use App\Module\Bot\Console\BotUpdatesPurgeCommand;
 use App\Module\Bot\Console\BotWebhookDeleteCommand;
 use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
+use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
+use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencySeedCommand;
@@ -87,4 +89,7 @@ return [
     'bot:updates:purge' => BotUpdatesPurgeCommand::class,
     'bot:webhook:delete' => BotWebhookDeleteCommand::class,
     'bot:webhook:secret' => BotWebhookSecretCommand::class,
+    // Передача платежей в банк (P3)
+    'payment:status:poll' => PaymentStatusPollCommand::class,
+    'bank:webhook:secret' => BankWebhookSecretCommand::class,
 ];

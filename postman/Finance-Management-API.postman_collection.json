@@ -212,6 +212,18 @@
 			"value": "finik-telegram-secret",
 			"type": "string",
 			"description": "Секрет webhook'а бота: `php yii bot:webhook:secret telegram` (генерируется командой bot:webhook:setup). Значение по умолчанию — тестовый секрет из TEST_ENV Makefile."
+		},
+		{
+			"key": "paymentSubmissionId",
+			"value": ""
+		},
+		{
+			"key": "paymentExportId",
+			"value": ""
+		},
+		{
+			"key": "bankWebhookSecret",
+			"value": "finik-webhook-secret"
 		}
 	],
 	"item": [
@@ -10433,7 +10445,7 @@
 								"type": "text/javascript",
 								"exec": [
 									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
-									"const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('id', String(body.data.id));"
+									"const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('id', String(body.data.id)); pm.collectionVariables.set('paymentRequestId', String(body.data.id));"
 								]
 							}
 						}
@@ -11143,6 +11155,451 @@
 							]
 						}
 					}
+				}
+			]
+		},
+		{
+			"name": "Payment Execution",
+			"item": [
+				{
+					"name": "Submit to bank (file_1c)",
+					"request": {
+						"method": "POST",
+						"url": {
+							"raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/bank/submit",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-requests",
+								"{{paymentRequestId}}",
+								"bank",
+								"submit"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"channel\": \"file_1c\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"description": "Передача согласованной заявки в банк каналом file_1c (файл «Клиент-Банк»). Требует status=approved."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+									"const body = pm.response.json(); if (body && body.data && body.data.id !== undefined) pm.collectionVariables.set('paymentSubmissionId', String(body.data.id)); if (body && body.data && body.data.exportId !== null && body.data.exportId !== undefined) pm.collectionVariables.set('paymentExportId', String(body.data.exportId));"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Submit to bank (webhook)",
+					"request": {
+						"method": "POST",
+						"url": {
+							"raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/bank/submit",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-requests",
+								"{{paymentRequestId}}",
+								"bank",
+								"submit"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"channel\": \"webhook\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"description": "Канал webhook: внешний id = FINIK-{number}, статус приходит обратным POST /bank/webhook/{provider}/{secret}."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Unsubmit (отозвать передачу)",
+					"request": {
+						"method": "POST",
+						"url": {
+							"raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/bank/unsubmit",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-requests",
+								"{{paymentRequestId}}",
+								"bank",
+								"unsubmit"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"description": "Отзыв активной передачи → статус rejected («отозван пользователем»)."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Bank status (статус передачи)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/payment-requests/{{paymentRequestId}}/bank/status",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-requests",
+								"{{paymentRequestId}}",
+								"bank",
+								"status"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "List submissions",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/payment-submissions?page=1&perPage=50",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-submissions"
+							],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "perPage",
+									"value": "50"
+								},
+								{
+									"key": "channel",
+									"value": "file_1c",
+									"disabled": true
+								},
+								{
+									"key": "status",
+									"value": "pending_signature",
+									"disabled": true
+								},
+								{
+									"key": "paymentRequestId",
+									"value": "{{paymentRequestId}}",
+									"disabled": true
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Download export (файл 1С)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/payment-exports/{{paymentExportId}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"payment-exports",
+								"{{paymentExportId}}"
+							]
+						},
+						"header": [
+							{
+								"key": "Accept",
+								"value": "*/*"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						}
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Webhook: статус от банка",
+					"request": {
+						"method": "POST",
+						"url": {
+							"raw": "{{baseUrl}}/bank/webhook/modulbank/{{bankWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bank",
+								"webhook",
+								"modulbank",
+								"{{bankWebhookSecret}}"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"externalId\": \"FINIK-ПР-2026-0001\",\n  \"status\": \"sent\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"description": "Публичный endpoint (секрет в URL). Банк всегда получает HTTP 200; accepted=true — статус принят, false + reason — отклонён."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+									"pm.test(\"Accepted\", function () { const b = pm.response.json(); if (!b.data || b.data.accepted !== true) throw new Error(JSON.stringify(b)); });"
+								]
+							}
+						}
+					]
+				},
+				{
+					"name": "Webhook: битое тело (400)",
+					"request": {
+						"method": "POST",
+						"url": {
+							"raw": "{{baseUrl}}/bank/webhook/modulbank/{{bankWebhookSecret}}",
+							"host": [
+								"{{baseUrl}}"
+							],
+							"path": [
+								"bank",
+								"webhook",
+								"modulbank",
+								"{{bankWebhookSecret}}"
+							]
+						},
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{token}}"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"auth": {
+							"type": "bearer",
+							"bearer": [
+								{
+									"key": "token",
+									"value": "{{token}}",
+									"type": "string"
+								}
+							]
+						},
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"externalId\": \"FINIK-ПР-2026-0001\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"description": "Нет status → 400 (намеренный пример ошибки)."
+					},
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Status code is 2xx or 3xx\", function () { if (pm.response.code >= 299) throw new Error(\"HTTP \" + pm.response.code); });",
+									"pm.test(\"Bad request\", function () { if (pm.response.code !== 400) throw new Error(\"HTTP \" + pm.response.code); });"
+								]
+							}
+						}
+					]
 				}
 			]
 		},

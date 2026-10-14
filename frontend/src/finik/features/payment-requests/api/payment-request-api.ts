@@ -19,16 +19,19 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../shared/api/http-client';
+import { apiDownload, apiRequest } from '../../../shared/api/http-client';
 import {
   PaginatedResponse,
   withPagination,
   MAX_PER_PAGE,
 } from '../../../shared/api/pagination';
 import { qk } from '../../../shared/api/query-keys';
+import { triggerBlobDownload } from '../../../shared/lib/download';
+import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import {
   approvalRouteFromApi,
   paymentRequestFromApi,
+  paymentSubmissionFromApi,
   trafficLightFromApi,
   type ApprovalRoute,
   type ApprovalRouteFilters,
@@ -38,6 +41,8 @@ import {
   type PaymentRequestDetail,
   type PaymentRequestFilters,
   type PayPaymentRequestPayload,
+  type PaymentSubmission,
+  type PaymentSubmissionChannel,
 } from '../../../entities/payment-request';
 
 type PaymentRequestApi = Parameters<typeof paymentRequestFromApi>[0];
@@ -192,6 +197,72 @@ export function usePayPaymentRequestMutation() {
       invalidatePaymentTasks(queryClient, vars.id);
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       queryClient.invalidateQueries({ queryKey: ['scheduled-payments'] });
+    },
+  });
+}
+
+/** GET /payment-requests/{id}/bank/status (последняя передача в банк, null — не передавалась). */
+export function useBankStatusQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.paymentBankStatus(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof paymentSubmissionFromApi>[0] | null>(
+        `/payment-requests/${id}/bank/status`,
+      );
+      return raw === null ? null : paymentSubmissionFromApi(raw);
+    },
+    enabled: id !== null,
+  });
+}
+
+/** POST /payment-requests/{id}/bank/submit (тело: {channel}). */
+export function useBankSubmitMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, channel }: { id: number; channel: PaymentSubmissionChannel }) =>
+      apiRequest<Parameters<typeof paymentSubmissionFromApi>[0]>(
+        `/payment-requests/${id}/bank/submit`,
+        { method: 'POST', body: { channel } },
+      ),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: qk.paymentBankStatus(vars.id) });
+      invalidatePaymentTasks(queryClient, vars.id);
+    },
+  });
+}
+
+/** POST /payment-requests/{id}/bank/unsubmit (отзыв передачи). */
+export function useBankUnsubmitMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiRequest<Parameters<typeof paymentSubmissionFromApi>[0]>(
+        `/payment-requests/${id}/bank/unsubmit`,
+        { method: 'POST' },
+      ),
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: qk.paymentBankStatus(id) });
+      invalidatePaymentTasks(queryClient, id);
+    },
+  });
+}
+
+/** GET /payment-exports/{id} (файл выгрузки 1С) + сохранение в браузере. */
+export function useDownloadPaymentExportMutation() {
+  return useMutation({
+    mutationFn: async (exportId: number) => {
+      const { blob, filename } = await apiDownload(
+        `/payment-exports/${exportId}`,
+        {},
+        { fallbackFilename: `payment_export_${exportId}.txt` },
+      );
+      return triggerBlobDownload(blob, filename);
+    },
+    onSuccess: () => {
+      notifySuccess('Файл выгрузки скачан');
+    },
+    onError: (error) => {
+      notifyError('Не удалось скачать файл выгрузки', error.message);
     },
   });
 }

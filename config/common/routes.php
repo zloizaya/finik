@@ -44,7 +44,7 @@ use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Import\Api\Controller\ImportController;
-use App\Module\OneC\Api\Controller\OneCController;
+use App\Module\Job\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
@@ -70,6 +70,8 @@ use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Project\Api\Controller\ProjectController;
 use App\Module\PaymentRequest\Api\Controller\ApprovalRouteController;
 use App\Module\PaymentRequest\Api\Controller\ExternalApprovalController;
+use App\Module\PaymentExecution\Api\Controller\BankWebhookController;
+use App\Module\PaymentExecution\Api\Controller\PaymentExecutionController;
 use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
 use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
@@ -984,6 +986,26 @@ return [
     Route::get('/payment-requests/{id}/traffic-light')
         ->action([PaymentRequestController::class, 'trafficLight'])
         ->name('payment-request/traffic-light'),
+
+    // Передача согласованных заявок «на исполнение» в банк (P3).
+    Route::post('/payment-requests/{id}/bank/submit')
+        ->action([PaymentExecutionController::class, 'submit'])
+        ->name('payment-request/bank-submit'),
+    Route::post('/payment-requests/{id}/bank/unsubmit')
+        ->action([PaymentExecutionController::class, 'unsubmit'])
+        ->name('payment-request/bank-unsubmit'),
+    Route::get('/payment-requests/{id}/bank/status')
+        ->action([PaymentExecutionController::class, 'bankStatus'])
+        ->name('payment-request/bank-status'),
+    Route::get('/payment-submissions')
+        ->action([PaymentExecutionController::class, 'index'])
+        ->name('payment-submission/index'),
+    Route::get('/payment-exports/{id}')
+        ->action([PaymentExecutionController::class, 'export'])
+        ->name('payment-export/view'),
+    Route::post('/bank/webhook/{provider}/{secret}')
+        ->action([BankWebhookController::class, 'handle'])
+        ->name('bank/webhook'),
 
     Route::get('/approval/{token}')
         ->action([ExternalApprovalController::class, 'view'])
