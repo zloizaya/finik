@@ -6,6 +6,24 @@
 ## [Unreleased]
 
 ### Added
+- **Crm (P2) — интеграция с amoCRM / Битрикс24 («сделка выиграна → плановый
+  платёж»).** Модуль `src/Module/Crm/`: таблица `crm_events` (миграции
+  `20261014.100000`/`110000`), unique-индекс `(provider, external_id,
+  event_type)` — идемпотентность ретраев CRM. Публичный
+  `POST /crm/webhook/{provider}/{secret}` принимает событие сделки и создаёт
+  `ScheduledPayment` (направление `in`): `deal_won` — платёж (дата
+  `deal.closes_at` или `today + crm.default_due_days`), `deal_lost` — отмена
+  `planned`-платежа, `deal_stage_changed` — опционально по настройке.
+  Контрагент резолвится по ИНН → email → названию. Провайдеры — реестр
+  (`amocrm`, `bitrix24`), SDK CRM в ядро не тянется. Заголовок `X-Signature`
+  (HMAC-SHA256, необязательный). API: `GET /crm/events`, `GET /crm/providers`,
+  `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`,
+  `GET /counterparties/{id}/crm-events`; консоль `crm:webhook:generate`,
+  `crm:event:replay`. Настройки — динамические ключи `crm.*` (таблица
+  `settings`). Также карточка контрагента получила nullable-поля `email`
+  (unique) и `phone`. RBAC: `crm/*` — только admin (журнал контрагента —
+  accountant/manager), `crm/webhook` — публичный. Документация — API.md §43 и
+  `docs/crm-integration.md`.
 - **PaymentExecution (P3) — передача согласованных заявок в банк.** Модуль
   `src/Module/PaymentExecution/`: таблицы `payment_submissions` и
   `payment_exports` (миграции `20261013.110000/120000/121000`). Три канала

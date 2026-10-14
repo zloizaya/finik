@@ -349,13 +349,17 @@ final class FakeCounterpartyRepository implements \App\Module\Counterparty\Domai
     public function findWithDeleted(int $id): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findByExternalId(?string $externalId): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findByInn(?string $inn): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+
+    public function findByEmail(?string $email): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+
+    public function existsEmail(string $email, ?int $exceptId = null): bool { return false; }
     public function findByName(?string $name): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findByCompositeKey(?string $inn, ?string $accountNumber): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function save(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function delete(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function restore(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function searchPage(\App\Shared\Api\Pagination\PaginationParams $params, string $query, ?string $role = null, bool $includeDeleted = false): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
-    public function resolveForOperation(?string $inn, ?string $name): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function deleteAll(): void {}
 }
 

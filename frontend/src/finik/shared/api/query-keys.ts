@@ -24,6 +24,7 @@ import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entit
 import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
+import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
 
 /** Параметры постраничной выдачи списочных эндпоинтов (E1). */
 export interface PageParams {
@@ -194,6 +195,11 @@ export const qk = {
 
   botSettings: ['bot-settings'] as const,
   botLinks: ['bot-links'] as const,
+
+  crmProviders: ['crm-providers'] as const,
+  crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
+  crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
+  counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 
   documentTemplatesAll: ['document-templates'] as const,
   documentTemplates: (params: Record<string, unknown>) => ['document-templates', params] as const,

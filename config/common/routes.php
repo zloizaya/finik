@@ -39,6 +39,8 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Crm\Api\Controller\CrmController;
+use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -499,6 +501,9 @@ return [
     Route::get('/counterparties/{id}/contracts')
         ->action([CounterpartyController::class, 'contracts'])
         ->name('counterparty/contracts'),
+    Route::get('/counterparties/{id}/crm-events')
+        ->action([CrmController::class, 'counterpartyEvents'])
+        ->name('counterparty/crm-events'),
 
     Route::get('/contracts')
         ->action([ContractController::class, 'index'])
@@ -1061,6 +1066,25 @@ return [
     Route::patch('/bot/settings')
         ->action([BotSettingsController::class, 'update'])
         ->name('bot/settings/update'),
+
+    // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
+    // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.
+    Route::post('/crm/webhook/{provider}/{secret}')
+        ->action([CrmWebhookController::class, 'webhook'])
+        ->name('crm/webhook'),
+    // Настройки и журнал — admin (права из префикса crm/*).
+    Route::get('/crm/events')
+        ->action([CrmController::class, 'index'])
+        ->name('crm/events'),
+    Route::get('/crm/providers')
+        ->action([CrmController::class, 'providers'])
+        ->name('crm/providers'),
+    Route::patch('/crm/settings')
+        ->action([CrmController::class, 'update'])
+        ->name('crm/settings/update'),
+    Route::get('/crm/webhook-url/{provider}')
+        ->action([CrmController::class, 'webhookUrl'])
+        ->name('crm/webhook-url'),
 
     Group::create(
         '/swagger',

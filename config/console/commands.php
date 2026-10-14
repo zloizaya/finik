@@ -30,6 +30,8 @@ use App\Module\Bot\Console\BotUpdatesPurgeCommand;
 use App\Module\Bot\Console\BotWebhookDeleteCommand;
 use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
+use App\Module\Crm\Console\CrmEventReplayCommand;
+use App\Module\Crm\Console\CrmWebhookGenerateCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
@@ -92,4 +94,7 @@ return [
     // Передача платежей в банк (P3)
     'payment:status:poll' => PaymentStatusPollCommand::class,
     'bank:webhook:secret' => BankWebhookSecretCommand::class,
+    // Интеграция с CRM (P2)
+    'crm:webhook:generate' => CrmWebhookGenerateCommand::class,
+    'crm:event:replay' => CrmEventReplayCommand::class,
 ];

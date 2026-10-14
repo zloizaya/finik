@@ -95,6 +95,14 @@ class Counterparty
     #[Column(type: 'text', nullable: true)]
     private ?string $notes = null;
 
+    /** E-mail контрагента (идентификатор для интеграций CRM; уникален). */
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $email = null;
+
+    /** Телефон контрагента (справочно, для сопоставления не используется). */
+    #[Column(type: 'string(32)', nullable: true)]
+    private ?string $phone = null;
+
     /** Справочный id юрлица (группа компаний). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
@@ -126,6 +134,8 @@ class Counterparty
         ?int $paymentTermDays = null,
         ?string $notes = null,
         ?int $legalEntityId = null,
+        ?string $email = null,
+        ?string $phone = null,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -144,6 +154,8 @@ class Counterparty
         $this->paymentTermDays = $paymentTermDays;
         $this->notes = $notes;
         $this->legalEntityId = $legalEntityId;
+        $this->email = $email;
+        $this->phone = $phone;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -232,6 +244,16 @@ class Counterparty
         return $this->notes;
     }
 
+    public function getEmail(): ?string
+    {
+        return $this->email;
+    }
+
+    public function getPhone(): ?string
+    {
+        return $this->phone;
+    }
+
     public function changeRoles(bool $isCustomer, bool $isSupplier): void
     {
         $this->isCustomer = $isCustomer;
@@ -251,6 +273,16 @@ class Counterparty
     public function changeNotes(?string $notes): void
     {
         $this->notes = $notes;
+    }
+
+    public function changeEmail(?string $email): void
+    {
+        $this->email = $email;
+    }
+
+    public function changePhone(?string $phone): void
+    {
+        $this->phone = $phone;
     }
 
     public function getLegalEntityId(): ?int

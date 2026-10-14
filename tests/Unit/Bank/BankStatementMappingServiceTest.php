@@ -196,6 +196,22 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findByEmail(?string $email): ?Counterparty
+    {
+        foreach ($this->known as $counterparty) {
+            if ($email !== null && $counterparty->getEmail() === $email) {
+                return $counterparty;
+            }
+        }
+
+        return null;
+    }
+
+    public function existsEmail(string $email, ?int $exceptId = null): bool
+    {
+        return $this->findByEmail($email) !== null;
+    }
+
     public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty
     {
         foreach ($this->known as $counterparty) {
@@ -242,7 +258,7 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         // Мягкое удаление в фейке не моделируется.
     }
 
-    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
     {
         if ($inn !== null) {
             $found = $this->findByInn($inn);

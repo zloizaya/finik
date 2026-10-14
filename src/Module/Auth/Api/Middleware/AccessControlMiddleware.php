@@ -62,6 +62,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         // Webhook банка: доступ определяется секретом в URL
         // (проверку делает BankWebhookController).
         'bank/webhook',
+        // Webhook CRM: доступ определяется секретом в URL и подписью провайдера
+        // (проверку делает CrmWebhookController).
+        'crm/webhook',
     ];
 
     /**

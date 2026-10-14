@@ -123,49 +123,49 @@
 
 ## ЭТАП P3. Передача платежей в банк «на исполнение» (без ЭЦП)
 
-- [ ] Прочитать AGENTS.md (этап 27: Bank; Approval; OneC 1CClientBankExchange; security: секреты, шифрование).
-- [ ] Зафиксировать границы: ЭЦП НЕ реализуется; подпись — в интернет-банке; API-интеграция только для 1–2 банков (Точка приоритет), остальное — файл `1CClientBankExchange`.
-- [ ] Модуль `src/Module/PaymentExecution/`:
-  - [ ] VO `PaymentOrder` (плательщик/получатель с реквизитами, purpose, vatRate/vatAmount, связи).
-  - [ ] Enum `PaymentStatus` (`pending_signature|signed|executed|rejected|failed`), VO `PaymentSubmissionResult`.
-  - [ ] `PaymentChannelInterface` (`getCode/getDisplayName/submit/status`).
-  - [ ] Сущности `PaymentSubmission` и `PaymentExport` + миграции.
-  - [ ] Каналы: `FileExportChannel` (`file_1c`), `BankApiChannel` (`bank_api:{providerCode}`, добавить `submitPayment()` в `BankProviderInterface` — Точка реальная, остальные `NotImplemented`), `WebhookChannel` (`webhook`).
-- [ ] Расширить `LegalEntity`: миграция + сущность + PATCH/GET + `LegalEntityPresenter` — `bank_account`, `bank_bik`, `bank_name`.
-- [ ] API:
-  - [ ] `POST /payment-requests/{id}/submit` (file_1c → сырой файл + `PaymentExport`, статус `sent`; bank_api:* → 202 + `PaymentSubmission` `pending_signature`).
-  - [ ] `POST /payment-requests/{id}/unsubmit` (409, если уже signed|executed).
-  - [ ] `GET /payment-submissions`, `GET /payment-exports` (постранично, admin+accountant).
-  - [ ] `POST /bank/webhook/{provider}/{secret}` — публичный bypass; секрет в settings (шифрование).
-  - [ ] Маршруты `payment-request/submit|unsubmit`, `payment-submission/index`, `payment-export/index`, `bank/webhook`; RBAC + `admin:sync`.
-- [ ] Настройки: `payment.execution.default_channel` (file_1c), `payment.execution.channels`, `bank.webhook_secret.{provider}`.
-- [ ] Консоль: `payment:status:poll` (опрос pending_signature → при executed: заявка `paid` + Transaction expense), `bank:webhook:generate {provider}`.
-- [ ] Тесты:
-  - [ ] Unit: `OneCClientBankExchangeFormatterTest` (секции, кириллица, НДС, рубли с копейками), `PaymentOrderBuilderTest`, `PaymentStatusTransitionTest`.
-  - [ ] Api: `PaymentExecutionCest` — 10 тестов (submit файлом из approved; 409 из paid; unsubmit; bank_api → pending_signature; webhook executed → paid + транзакция; RBAC; постраничный журнал; повтор с тем же Idempotency-Key → тот же ответ).
-- [ ] Фронтенд: кнопка «Передать в банк» с DropdownMenu (Файл 1С / Точка API / Webhook); раздел/вкладка «Платёжные поручения» (журналы submissions/exports); блок «Статус в банке» с externalId + «Обновить статус»; вкладка «Банки» — секция «Webhook от банка».
-- [ ] Документация: `docs/payment-execution.md`, API.md (+TOC+роли), CHANGELOG, Postman.
+- [x] Прочитать AGENTS.md (этап 27: Bank; Approval; OneC 1CClientBankExchange; security: секреты, шифрование).
+- [x] Зафиксировать границы: ЭЦП НЕ реализуется; подпись — в интернет-банке; API-интеграция только для 1–2 банков (Точка приоритет), остальное — файл `1CClientBankExchange`.
+- [x] Модуль `src/Module/PaymentExecution/`:
+  - [x] VO `PaymentOrder` (плательщик/получатель с реквизитами, purpose, vatRate/vatAmount, связи).
+  - [x] Enum `PaymentStatus` (`pending_signature|signed|executed|rejected|failed`), VO `PaymentSubmissionResult`.
+  - [x] `PaymentChannelInterface` (`getCode/getDisplayName/submit/status`).
+  - [x] Сущности `PaymentSubmission` и `PaymentExport` + миграции.
+  - [x] Каналы: `FileExportChannel` (`file_1c`), `BankApiChannel` (`bank_api:{providerCode}`, добавить `submitPayment()` в `BankProviderInterface` — Точка реальная, остальные `NotImplemented`), `WebhookChannel` (`webhook`).
+- [x] Расширить `LegalEntity`: миграция + сущность + PATCH/GET + `LegalEntityPresenter` — `bank_account`, `bank_bik`, `bank_name`.
+- [x] API:
+  - [x] `POST /payment-requests/{id}/submit` (file_1c → сырой файл + `PaymentExport`, статус `sent`; bank_api:* → 202 + `PaymentSubmission` `pending_signature`).
+  - [x] `POST /payment-requests/{id}/unsubmit` (409, если уже signed|executed).
+  - [x] `GET /payment-submissions`, `GET /payment-exports` (постранично, admin+accountant).
+  - [x] `POST /bank/webhook/{provider}/{secret}` — публичный bypass; секрет в settings (шифрование).
+  - [x] Маршруты `payment-request/submit|unsubmit`, `payment-submission/index`, `payment-export/index`, `bank/webhook`; RBAC + `admin:sync`.
+- [x] Настройки: `payment.execution.default_channel` (file_1c), `payment.execution.channels`, `bank.webhook_secret.{provider}`.
+- [x] Консоль: `payment:status:poll` (опрос pending_signature → при executed: заявка `paid` + Transaction expense), `bank:webhook:generate {provider}`.
+- [x] Тесты:
+  - [x] Unit: `OneCClientBankExchangeFormatterTest` (секции, кириллица, НДС, рубли с копейками), `PaymentOrderBuilderTest`, `PaymentStatusTransitionTest`.
+  - [x] Api: `PaymentExecutionCest` — 10 тестов (submit файлом из approved; 409 из paid; unsubmit; bank_api → pending_signature; webhook executed → paid + транзакция; RBAC; постраничный журнал; повтор с тем же Idempotency-Key → тот же ответ).
+- [x] Фронтенд: кнопка «Передать в банк» с DropdownMenu (Файл 1С / Точка API / Webhook); раздел/вкладка «Платёжные поручения» (журналы submissions/exports); блок «Статус в банке» с externalId + «Обновить статус»; вкладка «Банки» — секция «Webhook от банка».
+- [x] Документация: `docs/payment-execution.md`, API.md (+TOC+роли), CHANGELOG, Postman.
 
 ---
 
 ## ЭТАП P2. Интеграция с amoCRM / Битрикс24 («Сделка выиграна → план-факт в Finik»)
 
-- [ ] Прочитать AGENTS.md (этап 27: реестр провайдеров; security: webhook-секреты, rate limit, SSRF UrlGuard; Bank: resolveForOperation).
-- [ ] Зафиксировать: SDK CRM в ядро не тянуть; модуль `src/Module/Crm/` с реестром провайдеров.
-- [ ] Домен: `CrmProviderInterface` (`getCode/getDisplayName/verifySignature/normalizeWebhook`), `CrmProviderRegistry`, VO `CrmEvent` (`providerCode, externalId, type deal_won|deal_lost|deal_stage_changed, amount, currency, counterparty {...}, dealName, closesAt, rawPayload`).
-- [ ] Таблица `crm_events` с unique-индексом (`externalId + provider + eventType`) — идемпотентность ретраев CRM.
-- [ ] Поведение: `deal_won` → `ScheduledPayment` (in, dueDate = closesAt или +`crm.default_due_days`), контрагент через `resolveForOperation(name, inn, email)` (расширить резолв по email/телефону — unique-индекс `counterparties.email` или справочник контактов); `deal_lost` → отмена `planned`-платежа; `deal_stage_changed` → опционально по настройке.
-- [ ] Настройки: `crm.provider.enabled.{amocrm|bitrix24}` (false), `crm.webhook_secret.{provider}` (генерация консолью), `crm.default_due_days` (0), `crm.default_wallet_id`.
-- [ ] API:
-  - [ ] `POST /crm/webhook/{provider}/{secret}` — публичный (собственный bypass в `AccessControlMiddleware` по префиксу `crm/webhook/`), 202.
-  - [ ] `GET /crm/events` (admin), `GET /crm/providers` (admin).
-  - [ ] Маршруты + RBAC + `admin:sync`.
-- [ ] Консоль: `crm:webhook:generate {provider}`, `crm:event:replay {eventId}`.
-- [ ] Тесты:
-  - [ ] Unit: `CrmWebhookNormalizerTest` (amo/bitrix payload → CrmEvent), `CrmEventProcessorTest` (won создаёт, lost отменяет, повтор externalId идемпотентен).
-  - [ ] Api: `CrmCest` — 10 тестов (webhook без секрета → 401; неверная подпись → 401; won создаёт плановую; lost отменяет; повтор без дубля; контрагент по ИНН; `GET /crm/events` admin 200 / manager 403).
-- [ ] Фронтенд: вкладка «CRM» в `#/settings` (таблица подключений, secret-маска `***`, «Скопировать URL вебхука», форма due_days/wallet); вкладка «Сделки из CRM» в карточке контрагента.
-- [ ] Документация: API.md §37 (+TOC+роли), `docs/crm-integration.md` (настройка webhooks в amoCRM и Bitrix24), CHANGELOG, Postman.
+- [x] Прочитать AGENTS.md (этап 27: реестр провайдеров; security: webhook-секреты, rate limit, SSRF UrlGuard; Bank: resolveForOperation).
+- [x] Зафиксировать: SDK CRM в ядро не тянуть; модуль `src/Module/Crm/` с реестром провайдеров.
+- [x] Домен: `CrmProviderInterface` (`getCode/getDisplayName/verifySignature/normalizeWebhook`), `CrmProviderRegistry`, VO `CrmEvent` (`providerCode, externalId, type deal_won|deal_lost|deal_stage_changed, amount, currency, counterparty {...}, dealName, closesAt, rawPayload`).
+- [x] Таблица `crm_events` с unique-индексом (`externalId + provider + eventType`) — идемпотентность ретраев CRM.
+- [x] Поведение: `deal_won` → `ScheduledPayment` (in, dueDate = closesAt или +`crm.default_due_days`), контрагент через `resolveForOperation(name, inn, email)` (расширить резолв по email/телефону — unique-индекс `counterparties.email` или справочник контактов); `deal_lost` → отмена `planned`-платежа; `deal_stage_changed` → опционально по настройке.
+- [x] Настройки: `crm.provider.enabled.{amocrm|bitrix24}` (false), `crm.webhook_secret.{provider}` (генерация консолью), `crm.default_due_days` (0), `crm.default_wallet_id`.
+- [x] API:
+  - [x] `POST /crm/webhook/{provider}/{secret}` — публичный (собственный bypass в `AccessControlMiddleware` по префиксу `crm/webhook/`), 202.
+  - [x] `GET /crm/events` (admin), `GET /crm/providers` (admin).
+  - [x] Маршруты + RBAC + `admin:sync`.
+- [x] Консоль: `crm:webhook:generate {provider}`, `crm:event:replay {eventId}`.
+- [x] Тесты:
+  - [x] Unit: `CrmWebhookNormalizerTest` (amo/bitrix payload → CrmEvent), `CrmEventProcessorTest` (won создаёт, lost отменяет, повтор externalId идемпотентен).
+  - [x] Api: `CrmCest` — 10 тестов (webhook без секрета → 401; неверная подпись → 401; won создаёт плановую; lost отменяет; повтор без дубля; контрагент по ИНН; `GET /crm/events` admin 200 / manager 403).
+- [x] Фронтенд: вкладка «CRM» в `#/settings` (таблица подключений, secret-маска `***`, «Скопировать URL вебхука», форма due_days/wallet); вкладка «Сделки из CRM» в карточке контрагента.
+- [x] Документация: API.md §43 (+TOC+роли), `docs/crm-integration.md` (настройка webhooks в amoCRM и Bitrix24), CHANGELOG, Postman.
 
 ---
 

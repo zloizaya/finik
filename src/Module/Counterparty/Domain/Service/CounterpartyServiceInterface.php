@@ -43,6 +43,8 @@ interface CounterpartyServiceInterface
         ?int $paymentTermDays = null,
         ?string $notes = null,
         ?int $legalEntityId = null,
+        ?string $email = null,
+        ?string $phone = null,
     ): Counterparty;
 
     /**

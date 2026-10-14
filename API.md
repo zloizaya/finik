@@ -54,6 +54,7 @@ REST API для системы управленческого финансово
 - [Дашборд собственника](#40-дашборд-собственника-сколько-я-могу-вывести-owner-dashboard)
 - [Боты для Telegram и MAX](#41-боты-для-telegram-и-max-ввод-операций)
 - [PaymentExecution — передача согласованных заявок в банк](#42-paymentexecution--передача-согласованных-заявок-в-банк)
+- [Crm — интеграция с amoCRM / Битрикс24](#43-crm--интеграция-с-amocrm--битрикс24)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5825,7 +5826,143 @@ secret`, `unknown payment or status`, `status transition not allowed`).
 (созданные им заявки). После добавления маршрутов прогнать
 `php ./yii admin:sync`.
 
-## Приложение: таблица доступа по ролям
+## 43. Crm — интеграция с amoCRM / Битрикс24
+
+Модуль `src/Module/Crm/`. Внешняя CRM присылает событие сделки на webhook;
+Finik создаёт плановый платёж (`ScheduledPayment`, направление `in`),
+отменяет его при проигрыше сделки или (опционально) обновляет по смене
+стадии. Журнал событий — таблица `crm_events` (миграции
+`20261014.100000`/`110000`); unique-индекс `(provider, external_id,
+event_type)` обеспечивает идемпотентность ретраев CRM.
+
+Провайдеры — реестр `CrmProviderRegistry`, коды `amocrm` и `bitrix24`. SDK
+CRM в ядро не тянется: каждый провайдер сам нормализует payload в
+`CrmWebhookEvent`.
+
+### Типы событий (`event_type`)
+
+| Тип | Поведение |
+|---|---|
+| `deal_won` | Создаёт плановый платёж `in`: `dueDate` = `deal.closes_at` или `today + crm.default_due_days`, сумма из сделки (обязательна, `> 0`) |
+| `deal_lost` | Отменяет связанный плановый платёж (найденный по `deal_won` той же сделки), если он ещё в статусе `planned` |
+| `deal_stage_changed` | Обрабатывается только при `handleStageChanged` (по умолчанию выключено): обновляет существующий `planned`-платёж или создаёт новый |
+
+### Статусы журнала (`status`)
+
+`received` → `processed` (обработано) / `skipped` (штатно пропущено: нет
+суммы, нет связанного платежа, платёж уже не `planned` и т.п.) / `failed`
+(непредвиденная ошибка; webhook всё равно отвечает `202`).
+
+### Идемпотентность
+
+Повтор доставки того же события (тот же `provider` + `externalId` + тип) не
+создаёт дубль: в ответе `duplicate: true`, `status` — итог первого разбора,
+`eventId`/`scheduledPaymentId`/`counterpartyId` повторяются.
+
+### Эндпоинты
+
+| Метод | Путь | Роль | Назначение |
+|---|---|---|---|
+| `POST` | `/crm/webhook/{provider}/{secret}` | публичный | Приём события сделки (server-to-server). `{provider}` — `amocrm`/`bitrix24`, `{secret}` — webhook-секрет провайдера |
+| `GET` | `/crm/events` | admin | Журнал CRM-событий (пагинация; фильтры `provider`, `eventType`, `status`) |
+| `GET` | `/crm/providers` | admin | Список провайдеров и состояние (вкл/выкл, настроен ли секрет, инструкции) |
+| `GET` | `/crm/webhook-url/{provider}` | admin | Базовый путь webhook'а и признак настроенного секрета |
+| `PATCH` | `/crm/settings` | admin | Изменение настроек CRM |
+| `GET` | `/counterparties/{id}/crm-events` | accountant, manager | CRM-события контрагента (конверт `{items, total}`) |
+
+### Webhook (`POST /crm/webhook/{provider}/{secret}`)
+
+Тело — JSON. Канонический payload:
+
+```json
+{
+  "event": "deal_won",
+  "deal": { "id": "123", "name": "Сделка", "amount": 1500.50, "currency": "RUB", "closes_at": "2026-11-01" },
+  "counterparty": { "name": "ООО Ромашка", "inn": "7701234567", "email": "a@b.ru", "phone": "+79001234567" }
+}
+```
+
+Провайдер принимает и «плоские» синонимы полей (amoCRM):
+
+| Поле | Синонимы |
+|---|---|
+| Тип события | `event`, `type`, `webhook_type` (`deal_won` / `lead_won` / `success`, `deal_lost` / `refuse`, …) |
+| Внешний id | `deal.id`, `dealId`, `deal_id`, `id` |
+| Сумма | `deal.amount`, `amount`, `price` |
+| Валюта | `deal.currency`, `currency` (по умолчанию `RUB`) |
+| Дата закрытия | `deal.closes_at`, `closes_at`, `close_date` |
+| Контрагент | `counterparty.name\|email\|phone\|inn` (или плоские `name`/`email`/`phone`/`inn`) |
+| Название сделки | `deal.name`, `name` |
+
+Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
+(`STATUS_ID`, `ID`, `OPPORTUNITY`, `CURRENCY_ID`, `CLOSEDATE`, `TITLE`,
+`COMPANY_TITLE`); `STATUS_ID=WON` → `deal_won`, `LOSE`/`REFUSE` →
+`deal_lost`, прочие → `deal_stage_changed`.
+
+Сумма приходит в рублях (с копейками: `1500.50`, `"1 500,50"`) и приводится
+в копейки.
+
+Заголовок `X-Signature` — **необязательный**: если передан, сверяется
+`hash_hmac('sha256', rawBody, secret)` (hex, регистр не важен); без заголовка
+подпись не проверяется (многие CRM не подписывают доставку).
+
+Порядок проверок и коды ответа:
+
+| Условие | Код |
+|---|---|
+| неизвестный провайдер | `404` |
+| неверный/отсутствующий секрет в URL | `401` |
+| провайдер выключен (`enabled=false`) | `403` |
+| неверная `X-Signature` | `401` |
+| некорректный payload (нет типа/суммы/id) | `422` |
+| принято / повтор / штатный пропуск | `202` |
+
+Ответ `202`:
+
+```json
+{"data": {"accepted": true, "duplicate": false, "eventId": 1, "status": "processed", "scheduledPaymentId": 42, "counterpartyId": 7, "message": null}}
+```
+
+### Настройки (`PATCH /crm/settings`)
+
+Меняются только переданные поля. `enabled`, `webhookSecret`, `generateSecret`
+требуют `provider`. Пустой `webhookSecret` удаляет секрет. Хранятся в таблице
+`settings` динамическими ключами (не `SettingKey`):
+
+| Ключ | Дефолт | Значение |
+|---|---|---|
+| `crm.provider.enabled.{amocrm\|bitrix24}` | `false` | Приём webhook'ов провайдера включён |
+| `crm.webhook_secret.{provider}` | — | Секрет в URL webhook'а (в БД — зашифрован) |
+| `crm.default_due_days` | `0` | Сдвиг срока платежа вперёд от «сегодня» (дней, `0..3650`) |
+| `crm.default_wallet_id` | — | Кошелёк платежа по умолчанию |
+| `crm.handle_stage_changed` | `false` | Обрабатывать `deal_stage_changed` |
+
+Поля запроса: `provider`, `enabled`, `webhookSecret`, `generateSecret`,
+`defaultDueDays` (`0..3650`), `defaultWalletId` (`≥ 1`), `handleStageChanged`.
+Ответ — состояние провайдеров (`providers[]` с `code`/`displayName`/`enabled`/
+`webhookConfigured`/`instructions`/`path`) плюс `defaultDueDays`,
+`defaultWalletId`, `handleStageChanged`. Сгенерированный секрет возвращается в
+поле `webhookSecret` **один раз** (в обычном `GET /crm/providers` секрет не
+отдаётся).
+
+### Консоль
+
+- `crm:webhook:generate <provider> [secret] [--show] [--clear]` — задать,
+  показать (`--show`), очистить (`--clear`) webhook-секрет.
+- `crm:event:replay <id>` — повторно обработать событие из журнала.
+
+### Настройка в CRM
+
+- **amoCRM.** Создать webhook на событие изменения сделки, URL —
+  `https://<finik-host>/crm/webhook/amocrm/{secret}` (секрет создаётся
+  `crm:webhook:generate amocrm`). Провайдер в Finik включить
+  (`PATCH /crm/settings` `{"provider":"amocrm","enabled":true}`).
+- **Битрикс24.** Исходящий webhook на `ONCRMDEALUPDATE`, URL —
+  `https://<finik-host>/crm/webhook/bitrix24/{secret}`. Finik различает
+  выигрыш/проигрыш/стадию по `data.FIELDS.STATUS_ID`.
+
+---
+
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
 
@@ -5897,4 +6034,7 @@ secret`, `unknown payment or status`, `status transition not allowed`).
 | `legal-entity/create\|update\|delete`, `legal-entity/access-*` | ✓ | — | — |
 | `bot/link-code`, `bot/link-delete` (`POST /bot/link-code`, `DELETE /bot/link`) | ✓ | ✓ | ✓ |
 | `bot/link-list`, `bot/settings` (`GET /bot/links`, `GET/PATCH /bot/settings`) | ✓ | — | — |
+| `POST /crm/webhook/{provider}/{secret}` (приём событий CRM) | публичный | публичный | публичный |
+| `crm/events`, `crm/providers`, `crm/webhook-url`, `crm/settings` (`GET /crm/events`, `GET /crm/providers`, `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`) | ✓ | — | — |
+| `counterparty/crm-events` (`GET /counterparties/{id}/crm-events`) | ✓ | ✓ | ✓ |
 | `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |

@@ -77,6 +77,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/transactions',
                 'counterparty/contracts',
                 'counterparty/invoices',
+                'counterparty/crm-events',
                 'bank/providers/index',
                 'contract/index',
                 'contract/view',
@@ -140,6 +141,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/view',
                 'counterparty/contracts',
                 'counterparty/invoices',
+                'counterparty/crm-events',
                 'contract/invoices',
                 'payment-calendar/index',
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера

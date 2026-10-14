@@ -211,6 +211,15 @@ use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
 use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
+use App\Module\Crm\Application\Service\CrmEventProcessor;
+use App\Module\Crm\Application\Service\CrmProviderRegistry;
+use App\Module\Crm\Application\Service\CrmSettingsService;
+use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
+use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
+use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
+use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
+use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -559,6 +568,18 @@ return [
         $max = $container->get(MaxBotProvider::class);
 
         return new BotProviderRegistry($telegram, $max);
+    },
+    // Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2).
+    CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
+    CrmSettingsServiceInterface::class => CrmSettingsService::class,
+    CrmEventProcessorInterface::class => CrmEventProcessor::class,
+    CrmProviderRegistry::class => static function (ContainerInterface $container): CrmProviderRegistry {
+        /** @var \App\Module\Crm\Infrastructure\Provider\AmoCrmProvider $amo */
+        $amo = $container->get(AmoCrmProvider::class);
+        /** @var \App\Module\Crm\Infrastructure\Provider\Bitrix24Provider $bitrix */
+        $bitrix = $container->get(Bitrix24Provider::class);
+
+        return new CrmProviderRegistry($amo, $bitrix);
     },
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
         $providers = [];

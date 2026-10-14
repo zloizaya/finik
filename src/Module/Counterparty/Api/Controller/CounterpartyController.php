@@ -25,6 +25,7 @@ namespace App\Module\Counterparty\Api\Controller;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Counterparty\Api\Presenter\CounterpartyPresenter;
+use App\Module\Counterparty\Domain\Exception\DuplicateCounterpartyException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Contract\Api\Presenter\ContractPresenter;
@@ -41,6 +42,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
@@ -135,12 +137,15 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'paymentTermDays', type: 'integer', nullable: true, minimum: 0, description: 'Срок оплаты в днях'),
                     new OA\Property(property: 'notes', type: 'string', maxLength: 5000, nullable: true, description: 'Заметки'),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
+                    new OA\Property(property: 'email', type: 'string', maxLength: 255, nullable: true, description: 'E-mail (уникален)'),
+                    new OA\Property(property: 'phone', type: 'string', maxLength: 32, nullable: true, description: 'Телефон'),
                 ],
                 type: 'object',
             ),
         ),
         responses: [
             new OA\Response(response: 201, description: 'Контрагент создан', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 409, description: 'Дубликат e-mail', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -164,6 +169,8 @@ final readonly class CounterpartyController
             'paymentTermDays' => [new Integer(min: 0, max: 3650, skipOnEmpty: true)],
             'notes' => [new StringValue(skipOnEmpty: true), new Length(max: 5000, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'email' => [new StringValue(skipOnEmpty: true), new Email(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'phone' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -186,9 +193,13 @@ final readonly class CounterpartyController
                 isset($data['paymentTermDays']) ? (int) $data['paymentTermDays'] : null,
                 isset($data['notes']) ? (string) $data['notes'] : null,
                 isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
+                isset($data['email']) ? (string) $data['email'] : null,
+                isset($data['phone']) ? (string) $data['phone'] : null,
             );
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DuplicateCounterpartyException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
         return $this->responseFactory
@@ -244,6 +255,8 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'paymentTermDays', type: 'integer', nullable: true, minimum: 0),
                     new OA\Property(property: 'notes', type: 'string', maxLength: 5000, nullable: true),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
+                    new OA\Property(property: 'email', type: 'string', maxLength: 255, nullable: true, description: 'E-mail (уникален)'),
+                    new OA\Property(property: 'phone', type: 'string', maxLength: 32, nullable: true, description: 'Телефон'),
                 ],
                 type: 'object',
             ),
@@ -251,6 +264,7 @@ final readonly class CounterpartyController
         responses: [
             new OA\Response(response: 200, description: 'Контрагент обновлён', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
             new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Дубликат e-mail', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -306,6 +320,12 @@ final readonly class CounterpartyController
         if (\array_key_exists('legalEntityId', $data)) {
             $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
         }
+        if (\array_key_exists('email', $data)) {
+            $rules['email'] = [new StringValue(skipOnEmpty: true), new Email(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)];
+        }
+        if (\array_key_exists('phone', $data)) {
+            $rules['phone'] = [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)];
+        }
 
         $result = $this->validator->validate($data, $rules);
 
@@ -317,6 +337,8 @@ final readonly class CounterpartyController
             $updated = $this->service->update($id, $data);
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DuplicateCounterpartyException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
         return $this->responseFactory->success($updated, new CounterpartyPresenter());

@@ -38,6 +38,14 @@ interface CounterpartyRepositoryInterface
 
     public function findByName(?string $name): ?Counterparty;
 
+    public function findByEmail(?string $email): ?Counterparty;
+
+    /**
+     * Проверка занятости e-mail (уникален). $exceptId исключает саму запись
+     * при обновлении.
+     */
+    public function existsEmail(string $email, ?int $exceptId = null): bool;
+
     public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty;
 
     public function save(Counterparty $counterparty): void;
@@ -63,9 +71,9 @@ interface CounterpartyRepositoryInterface
     ): PaginatedResult;
 
     /**
-     * Идемпотентный поиск по реквизитам операции: сначала ИНН, затем точное имя.
+     * Идемпотентный поиск по реквизитам: сначала ИНН, затем e-mail, затем точное имя.
      */
-    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty;
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty;
 
     public function deleteAll(): void;
 }
