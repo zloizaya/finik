@@ -62,7 +62,7 @@ final class ClientBankExchangeParser implements ImportParserInterface
     private const ENCODING_WINDOWS_1251 = 'Windows-1251';
 
     /** Стандартные колонки нормализованного документа. */
-    public const COLUMNS = ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа'];
+    public const COLUMNS = ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа', 'Номер'];
 
     public function supports(string $contents, string $fileName): bool
     {
@@ -238,6 +238,7 @@ final class ClientBankExchangeParser implements ImportParserInterface
             $counterparty,
             $inn,
             trim($fields['НазначениеПлатежа'] ?? ''),
+            trim($fields['Номер'] ?? ''),
         ]);
     }
 

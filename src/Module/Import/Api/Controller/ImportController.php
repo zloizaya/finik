@@ -157,7 +157,7 @@ final readonly class ImportController
     #[OA\Post(
         path: '/imports/commit',
         summary: 'Импортировать операции из сессии',
-        description: 'Создаёт транзакции по маппингу колонок. Ошибки строк не прерывают импорт — уходят в errors[] сессии.',
+        description: 'Создаёт транзакции по маппингу колонок. Ошибки строк не прерывают импорт — уходят в errors[] сессии. Строки, уже импортированные ранее (по отпечатку), пропускаются и считаются в skippedDuplicates.',
         tags: ['Import'],
         requestBody: new OA\RequestBody(
             required: true,
@@ -183,7 +183,7 @@ final readonly class ImportController
             ),
         ),
         responses: [
-            new OA\Response(response: 200, description: 'Импорт выполнен (imported/skipped/errors)'),
+            new OA\Response(response: 200, description: 'Импорт выполнен (imported/skipped/skippedDuplicates/errors)'),
             new OA\Response(response: 404, description: 'Сессия/файл/кошелёк не найдены', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Сессия уже импортирована', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибка валидации или маппинга', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),

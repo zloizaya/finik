@@ -31,6 +31,8 @@ export interface ImportSession {
   suggestedMapping: Record<string, number>;
   importedCount: number;
   skippedCount: number;
+  /** Сколько строк пропущено как уже импортированные дубли. */
+  skippedDuplicatesCount: number;
   errors: string[];
   createdBy: string;
   createdAt: string;
@@ -47,7 +49,8 @@ export type ImportMappingField =
   | 'counterpartyInn'
   | 'category'
   | 'project'
-  | 'description';
+  | 'description'
+  | 'documentNumber';
 
 /** Подписи полей маппинга для мастера. */
 export const IMPORT_FIELD_LABELS: Record<ImportMappingField, string> = {
@@ -60,6 +63,7 @@ export const IMPORT_FIELD_LABELS: Record<ImportMappingField, string> = {
   category: 'Категория',
   project: 'Проект',
   description: 'Описание',
+  documentNumber: 'Номер документа',
 };
 
 /** Обязательные поля маппинга — commit без них отклоняется (422). */
@@ -73,6 +77,7 @@ export const IMPORT_OPTIONAL_FIELDS: readonly ImportMappingField[] = [
   'category',
   'project',
   'description',
+  'documentNumber',
 ];
 
 /** Ответ `POST /imports/preview`. */
@@ -91,6 +96,8 @@ export interface ImportPreview {
 export interface ImportResult {
   imported: number;
   skipped: number;
+  /** Сколько строк пропущено как уже импортированные дубли. */
+  skippedDuplicates: number;
   errors: string[];
 }
 

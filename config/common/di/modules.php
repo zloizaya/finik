@@ -147,6 +147,7 @@ use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Import\Application\Service\ImportParserRegistry;
 use App\Module\Import\Application\Service\ImportService;
+use App\Module\Import\Domain\Repository\ImportRowFingerprintRepositoryInterface;
 use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
 use App\Module\Import\Domain\Service\ImportServiceInterface;
 use App\Module\Import\Domain\Service\ImportStorageInterface;
@@ -154,6 +155,7 @@ use App\Module\Import\Infrastructure\Parser\BankStatementXlsxParser;
 use App\Module\Import\Infrastructure\Parser\ClientBankExchangeParser;
 use App\Module\Import\Infrastructure\Parser\CsvParser;
 use App\Module\Import\Infrastructure\Parser\XlsxParser;
+use App\Module\Import\Infrastructure\Repository\CycleImportRowFingerprintRepository;
 use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
 use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
 use App\Module\Inventory\Application\Service\ProductService;
@@ -484,6 +486,7 @@ return [
         return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
     },
     ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
+    ImportRowFingerprintRepositoryInterface::class => CycleImportRowFingerprintRepository::class,
     ImportServiceInterface::class => ImportService::class,
     ImportStorageInterface::class => static function (): ImportStorageInterface {
         $path = getenv('IMPORT_STORAGE_PATH');

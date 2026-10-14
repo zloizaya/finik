@@ -32,6 +32,7 @@ final readonly class ImportResult
     public function __construct(
         public int $imported,
         public int $skipped,
+        public int $skippedDuplicates,
         public array $errors,
     ) {
     }
@@ -42,6 +43,7 @@ final readonly class ImportResult
         return [
             'imported' => $this->imported,
             'skipped' => $this->skipped,
+            'skippedDuplicates' => $this->skippedDuplicates,
             'errors' => $this->errors,
         ];
     }

@@ -1,0 +1,289 @@
+# Architecture
+
+## DDD
+- **Модули независимы**, взаимодействуют только через контракты (интерфейсы).
+- Домен не зависит от инфраструктуры; инфраструктура реализует контракты домена.
+- Общая база репозиториев — `src/Shared/Infrastructure/Repository/AbstractCycleRepository`
+  (`persist()`, `deleteEntity()`, `repository()` возвращает `Select\Repository`).
+- DI-привязки контрактов к реализациям — `config/common/di/modules.php`.
+
+## Структура модуля
+```
+src/Module/<Имя>/
+  Domain/
+    Entity/          # Cycle-сущности (НЕ final — Proxy наследует)
+    Repository/      # интерфейсы репозиториев
+    Service/         # контракты сервисов (интерфейсы)
+    Enum/            # enum-ы (string-backed в БД)
+    ValueObject/     # VO с toArray()
+    Exception/       # #[UserException] extends \RuntimeException
+  Application/
+    Service/         # реализации сервисов
+    Listener/        # подписчики BusinessEvent
+  Infrastructure/
+    Repository/      # реализации репозиториев на Cycle
+    Provider/        # внешние интеграции (Bank, CRM, Bot)
+    Parser/          # парсеры файлов (Import, OneC)
+  Api/
+    Controller/
+    Presenter/
+    Middleware/
+  Console/           # консольные команды модуля
+```
+
+## API-слой
+- Базовые презентеры и фабрика ответов — `src/Api/Shared/`
+  (`ResponseFactory`: `success()`, `fail()`, `notFound()`, `failValidation()`;
+  для списков — `CollectionPresenter(new ItemPresenter())`).
+- Маршруты — `config/common/routes.php`:
+  `Route::get('/wallets/{id}')->action([WalletController::class, 'view'])->name('wallet/view')`.
+- Параметры пути (`{id}`) внедрять **только** через `#[RouteArgument] int $id`.
+- Валидация — `ValidatorInterface` с правилами в контроллере.
+- JSON-тело — `getParsedBody()` (уже распарсено RequestBodyParser).
+- Исключения домена — `#[UserException]` (`Yiisoft\ErrorHandler\Exception\UserException`
+  `@final`, наследовать нельзя), мапятся в JSON fail-ответ.
+  Доменные исключения в контроллерах ловить **явно** и маппить в нужный
+  HTTP-код (`notFound()` / `fail(..., httpCode: Status::…)`), иначе всё
+  отдаётся 400.
+
+## Middleware (порядок)
+`Group::middleware(CsrfProtectionMiddleware, AuthenticationMiddleware, AccessControlMiddleware)`
+в `config/common/di/router.php`. Порядок важен:
+1. CSRF — `Sec-Fetch-Site: cross-site` → 403; сверка Origin с X-Forwarded-Host/Host.
+2. Authentication — Bearer ?? httpOnly-cookie → атрибут `userId`.
+3. AccessControl — `PUBLIC_ROUTES` / `AUTHENTICATED_ROUTES` / RBAC + объектные
+   ограничения (`allowedWalletIds`, `allowedBudgetIds`, `allowedProjectIds`,
+   `allowedLegalEntityIds`).
+
+## Модули (сводно)
+| Модуль | Назначение |
+|---|---|
+| Auth | Логин, токены/cookie, пользователи, профиль |
+| Rbac | Роли и права, объектные ограничения |
+| Wallet | Кошельки, баланс из операций (SQL-агрегат) |
+| Category | Иерархические категории |
+| Transaction | Доходы/расходы/переводы (в т.ч. мультивалютные) |
+| Budget | Лимиты, план-факт, пороги |
+| Report | P&L, Cash Flow, Balance Sheet, AR/AP, Aging, календарь, НДС, ФОТ, ассистент, аномалии, прогноз, owner-dashboard, рентабельность, когорты |
+| Export | Выгрузка для 1С (CSV/JSON) |
+| Counterparty | Справочник контрагентов |
+| Contract | Договоры |
+| Invoice | Счета на оплату, платежи |
+| PaymentSchedule | Плановые платежи, календарь |
+| Recurring | Повторяющиеся операции |
+| Notification | Уведомления и правила |
+| Settings | Настройки (ключи + оверрайды) |
+| Currency | Курсы валют |
+| Vat | НДС, счета-фактуры, книга НДС |
+| Attachment | Вложения, каскадное удаление |
+| Pdf | PDF-формы (Dompdf) |
+| DocumentTemplate | Office-шаблоны (.docx/.xlsx) |
+| OneC | Обмен CommerceML 3.1 |
+| Tax | Налоговые режимы |
+| Approval | Пороговое согласование |
+| FixedAsset | ОС и амортизация |
+| Payroll | Сотрудники и ФОТ |
+| Inventory | Товары, склады, движения |
+| Project | Проекты и команды |
+| LegalEntity | Юрлица и группа компаний |
+| Import | Импорт CSV/XLSX/банковских выписок |
+| Bank | Подключения к банкам (Sber, Modulbank, stub) |
+| Idempotency | Защита POST по ключу |
+| Job | Фоновая очередь на Cycle |
+| Categorization | Автокатегоризация операций |
+| Bot | Telegram/MAX боты |
+| Crm | amoCRM/Битрикс24 webhooks |
+| PaymentRequest | Заявки на оплату, светофор, маршруты |
+| PaymentExecution | Передача заявок в банк (file/API/webhook) |
+| Health | Liveness/readiness |
+
+## Модули: интеграции (архитектурные решения)
+
+### Counterparty
+- Модуль **заменил** `SberCorrespondent` — контрагенты самостоятельный модуль.
+- `Transaction` хранит **только FK** `counterparty_id` (nullable), имя резолвится
+  презентером через `CounterpartyRepositoryInterface`.
+- Справочник пополняется синхронизацией выписок + ручным `POST /counterparties`.
+- Дубль name → 409, дубль inn/ogrn → 409 (уникальные индексы).
+- `counterparty:clear` **удаляет всех** — после тестов `yii db:seed`.
+
+### Bank
+- `BankProviderRegistry`: `sber` (реальный), `modulbank` (реальный),
+  `stub` (только APP_ENV=test).
+- Контракт `BankProviderInterface`: `getCode/getDisplayName/getSettingFields/
+  authenticate/fetchStatement/fetchIncrement/fetchCorrespondents`.
+- Учётные данные шифруются sodium secretbox, master key —
+  `BANK_CREDENTIALS_MASTER_KEY` (общий `App\Shared\Security\SecretBox`).
+- Дедупликация операций — **только** по unique `(bank_connection_id,
+  external_operation_id)` в `bank_statement_imports`. Контентной («день+сумма+описание»)
+  проверки **нет сознательно** — пропускала бы легитимные одинаковые платежи.
+- `fetchStatement` — генератор: исключения выстреливают только при итерации.
+- Modulbank: `fetchIncrement` → `BankNotSupportedException::create()`,
+  `fetchCorrespondents` → `[]`. Коды ошибок: InvalidCredentials→422,
+  AccountNotFound→404, RateLimit→503, getCode()=503→503, иначе→502
+  (422, не 401 — глобальный `UNAUTHORIZED_EVENT` на фронте разлогинивал бы).
+- Песочница Modulbank регенерирует id операций на каждый запрос — повторный
+  sync дублирует (демо-особенность, в проде id стабильны).
+
+### OneC
+- Формат — CommerceML 3.1 (XML).
+- Парсер `CommerceMlParser` — **строковый**, не DOM/XPath: кириллические
+  префиксы commerce-ML не переносятся между вызовами `DOMXPath`. Не пытаться
+  «улучшить» до XPath без тестов на реальном документе.
+- Значения в выгрузке — CDATA через `createCDATASection()`; `]]>` экранируется
+  (`]]]]><![CDATA[>`).
+- Ошибка одного элемента не прерывает импорт (`errors[]`).
+
+### Import (банковские выписки)
+- Порядок в DI важен: специализированные парсеры **до** универсальных
+  `XlsxParser`/`CsvParser` (`CsvParser::supports()` берёт любой не-zip текст).
+- `ClientBankExchangeParser` (1С): направление по расчётным счетам,
+  дата — по `ДатаПоступило`/`ДатаСписано` (**дата исполнения**, не `Дата=`
+  платёжки), имя склеивается из `Плательщик1/2/3`.
+- `BankStatementXlsxParser`: `supports()` дешёвый — ZipArchive + поиск
+  «Датаоперации» в `sharedStrings.xml`/`sheet1.xml`; RichText разрезан на
+  фрагменты — голый `str_contains('Дата операции')` НЕ находит.
+- Сумма возвращается «как в файле» (`15000.00`), копейки — в `ImportRow::parseAmount`.
+
+### Bot
+- Динамические ключи в `settings`: `bot.provider.enabled.{provider}`,
+  `bot.bot_token.{provider}`, `bot.webhook_secret.{provider}`,
+  `bot.default_wallet_id`, `bot.default_direction`, `bot.allowed_chat_ids`
+  (JSON-массив). **В `SettingKey` их не добавлять.**
+- **Идемпотентность webhook'ов (claim-first):** запись в `bot_processed_updates`
+  создаётся **до** обработки, unique `(provider, update_id)`. `markProcessed()`
+  ловит Throwable и перепроверяет `wasProcessed()` (у Cycle DBAL нет
+  `DuplicateKeyException`), rethrow-ит чужие ошибки.
+- **Семантика `ok`:** `true` — сообщение обработано (в т.ч. штатные отказы:
+  не привязан, нераспознанная команда, несуществующая категория — там `reply`
+  с подсказкой); `false` — ошибка конфигурации/разбора. HTTP всегда **200**,
+  кроме 401 (неверный секрет) и 404 (провайдер вне `[telegram, max]`, проверяется
+  **раньше** секрета).
+- `BotSettingsServiceInterface::hasToken()`/`hasWebhookSecret()` проверяют
+  признак **без расшифровки** (иначе битый blob другого мастер-ключа ломает
+  всю вкладку). `getToken()`/`getWebhookSecret()` расшифровывают и падают
+  громко.
+- `CommandParser`: знак `−`/`+`, суммы `5000`/`5 000,50`/`5к`/`5к500`/`1,5к`
+  (NBSP, narrow NBSP, пробел, `_`; суффикс «к»/«k» только вне слова), параметры
+  `/категория`, `/кошелёк`, `/проект`, `/дата`, команды `/start`, `/help`,
+  `/link`, `/unlink`, `/balance`, `/last`, `/whoami`.
+
+### CRM
+- Секрет — динамический ключ `crm.webhook_secret.{provider}` в `settings`
+  через SecretBox. **В `SettingKey` не добавлять.**
+- `verifySignature`: пустой заголовок `X-Signature` → `true` (пропуск);
+  несовпадение → **401** (не 403).
+- Порядок проверок webhook: 404 (провайдер) → 401 (секрет URL) → 403 (disabled)
+  → 401 (X-Signature) → 422 (payload) → **202**.
+- Резолв контрагента: **inn → email → name** (Counterparty расширен полем
+  `email` unique + `phone`).
+- `CrmEventProcessor` при повторе отдаёт `duplicate=true` и **202**, не создавая
+  второй платёж.
+
+### PaymentExecution
+- Три канала: `file_1c` (файл Клиент-Банк), `bank_api` (через Bank + polling),
+  `webhook` (HTTP-callback, публичный `POST /bank/webhook/{provider}/{secret}`).
+- Статусы: `pending_signature → sent → signed → executed` + терминальные
+  `rejected`/`failed`. Повторная передача — только после терминального,
+  отзыв — `POST .../bank/unsubmit`.
+- Настройка `payment.execution.default_channel` (дефолт `file_1c`).
+
+### Project
+- Плоский проект, **без иерархии** (отклонение от черновика ТЗ).
+- Автор при создании автоматически становится участником с ролью `manager`.
+- Soft-deleted проекты **не отдаются** (`GET /projects` всегда исключает),
+  фильтра `includeDeleted` нет — restore-эндпоинт из UI недостижим.
+- Доступ: `allowedProjectIds` (роль с ограничениями) **∪** `memberProjectIds`
+  (участник). `GET /transactions`/`GET /budgets` фильтруются по
+  `allowedProjectIds`; явный `projectId` вне доступа → 403.
+- **ОС на план-факт НЕ влияют** — у FixedAsset нет `projectId`.
+
+### LegalEntity
+- Nullable FK `legal_entity_id` в wallets/counterparties/contracts/invoices/
+  fixed_assets/employees (SET NULL при удалении юрлица).
+- Миграция данных создаёт юрлицо «Основное» и привязывает существующие записи.
+- `ContractService`/`InvoiceService` при create с пустым `legalEntityId`
+  **наследуют** юрлицо контрагента (`$legalEntityId ??= $counterparty->getLegalEntityId()`).
+- Transaction юрлица не имеет — определяется через кошелёк.
+- Консолидация — `ConsolidatedReportCalculator::calculate()` (сумма + разбивка
+  по `taxRegime`, `mergeWarnings`).
+- Литерал `GET /legal-entities/consolidated-report` регистрируется **до**
+  `GET /legal-entities/{id}` — иначе `{id}` перехватит.
+
+### DocumentTemplate
+- Активный шаблон на вид документа **один**: активация гасит прежний, смена
+  `documentType` снимает активность.
+- `PATCH` не принимает файл — `$_FILES` в PATCH пуст. Отдельный
+  `POST /document-templates/{id}/file`.
+- Ключи плейсхолдеров — только `[A-Za-z0-9_.]+` (кириллица не распознаётся,
+  попадает в `unknownPlaceholders`).
+- **Ошибка рендера НЕ проглатывается:** любой Throwable →
+  `DocumentTemplateRenderFailedException` → HTTP 400. Молчаливый откат на
+  встроенный бланк опаснее ошибки.
+- HTML — промежуточный формат: колонтитулы DOCX подставляются, но в HTML/PDF
+  не попадают (PhpWord Html writer их не вызывает).
+- Конвейер рендера: `fillPlaceholders()` (распаковка ZIP → `OfficeXmlPlaceholderReplacer`
+  → новый ZIP) → DOCX `Word2007`→HTML, XLSX `PhpSpreadsheet\Writer\Html` → PDF
+  через модуль Pdf (Dompdf).
+- `OfficeXmlPlaceholderReplacer` — **строковый, не DOM**: группы «абзац/`<si>`/`<is>`»
+  склеиваются перед поиском (Word режет `{{document.number}}` на раны), результат
+  разносится обратно; кодирование **ровно один раз**
+  (`htmlspecialchars(…, ENT_QUOTES | ENT_XML1)`).
+
+### Pdf
+- Dompdf + `Yiisoft\View` (корень `resources`, шаблоны
+  `resources/templates/pdf/`).
+- Кириллица в PDF — шрифты DejaVu в образе (`fonts-dejavu-core`), регистр
+  `dejavu`, `isRemoteEnabled = false`. Иначе пустые глифы.
+- `DompdfPdfGenerator` инжектит `DocumentTemplateRepositoryInterface` +
+  `TemplateStorageInterface` + `TemplateRendererInterface` + `PlaceholderValuesBuilder`
+  и первым шагом пробует `renderCustom(DocumentType, $values)`.
+
+### Attachment
+- MIME определяется **по содержимому** (`finfo(FILEINFO_MIME_TYPE)->buffer()`),
+  не по расширению и не по заголовку.
+- `file_name` (в БД) сантитизируется для заголовка, `storage_path` —
+  технический `<entityType>/<Y>/<m>/<random-hex>.<ext>`.
+- Каскадное удаление вложений при `DELETE` владельца — через
+  `BusinessEvent(*Event::DELETED)` → `AttachmentCleanupListener` (без DI-цикла).
+- Soft-delete владельца (`restore`) вложения **не возвращает**.
+- `MAX_FILE_SIZE = 10_485_760` (10 МБ) → 413. Белый список MIME.
+
+### PaymentRequest
+- Шаги согласования `payment_request_approvals` + `ApprovalRoute`
+  (условие: диапазон суммы, projectId, categoryId; шаги `{order, mode: all|any,
+  role|userId}`).
+- `submit` строит шаги по активному маршруту; без маршрута — авто-согласование.
+- `mode: all` — согласие всех согласующих шага, `any` — одного.
+- `pay` создаёт расходную операцию (`immediate`) или плановый платёж (`schedule`).
+- `BudgetTrafficLight`: green/yellow/red, остаток бюджета на `dueDate`
+  **с учётом committed** (согласованные, но не оплаченные заявки);
+  без бюджета → `trafficLight: null`. Превью — `GET /payment-requests/traffic-light-preview`.
+
+### Job
+- Собственная очередь на Cycle (таблица `jobs`), `yiisoft/queue` отклонён.
+- Атомарное резервирование — `SELECT ... FOR UPDATE` в транзакции.
+- Повторы экспоненциальные (1, 2, 4, 8 … мин, максимум час) до `maxAttempts`
+  (дефолт 3).
+- Типы задач: `bank:statement:sync`, `recurring:run`, `notification:process`,
+  `pdf:generate`, `currency:import-cbr`, `invoice:overdue-detection`.
+
+## Агрегация в SQL (исключение из «raw SQL запрещён»)
+Отчёты не гидратируют ORM-сущности — репозитории возвращают готовые VO из
+SQL-агрегатов (`Cycle DBAL QueryBuilder` / `$database->query()` с
+`:named`-плейсхолдерами, без конкатенации значений). VO в
+`Domain/ValueObject`. Округление конвертации — по сгруппированной сумме
+(±1 копейка на группу vs прежнего per-операционного округления).
+Кэш курсов в отчётах **локальный** (`$rateCache = []` передаётся по ссылке),
+не в свойстве сервиса — FrankenPHP-воркер живёт между запросами.
+
+## События (BusinessEvent)
+- Общий эмиттер — `src/Shared/Event/BusinessEvent.php`.
+- Подписки — `config/common/events/*.php` (глоб `common/events/*.php`).
+- Модули не зависят друг от друга напрямую — только через события.
+  Пример: `ApprovalRequestListener` на `TransactionEvent::CREATED` /
+  `InvoiceEvent::CREATED`; `AttachmentCleanupListener` на `*Event::DELETED`;
+  `InvoicePaymentListener` на `TransactionEvent::DELETED`;
+  `NotificationEventListener` на `budget.threshold`/`invoice.overdue`/
+  `scheduled.due`/`contract.expiring`/`balance.low`/`balance.forecast_risk`/
+  `anomaly.detected`.

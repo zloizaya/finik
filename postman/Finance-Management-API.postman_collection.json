@@ -2463,7 +2463,7 @@
                 }
               }
             },
-            "description": "mapping — поле → индекс колонки (0-based): date/type/amount обязательны; опционально currency, counterpartyName, counterpartyInn, category, project, description. defaults.walletId обязателен; categoryId — категория по умолчанию для строк без своей. Ответ: {imported, skipped, errors} (ошибки строки не прерывают импорт). 409 — сессия уже применена. Idempotency-Key — как в папке Idempotency."
+            "description": "mapping — поле → индекс колонки (0-based): date/type/amount обязательны; опционально currency, counterpartyName, counterpartyInn, category, project, description, documentNumber (номер платёжного документа, входит в отпечаток строки). defaults.walletId обязателен; categoryId — категория по умолчанию для строк без своей. Ответ: {imported, skipped, skippedDuplicates, errors} (ошибки строки не прерывают импорт; skippedDuplicates — строки, уже импортированные ранее, пропускаются). 409 — сессия уже применена. Idempotency-Key — как в папке Idempotency."
           },
           "event": [
             {

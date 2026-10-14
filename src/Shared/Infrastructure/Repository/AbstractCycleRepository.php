@@ -70,6 +70,28 @@ abstract class AbstractCycleRepository
         $this->entityManager->persist($entity)->run();
     }
 
+    /**
+     * Сохраняет набор сущностей одной транзакцией: сначала ставит все в
+     * очередь, затем один `run()`. Для пакетной вставки (например, отпечатки
+     * строк импорта) это на порядок дешевле, чем `persist()` в цикле.
+     *
+     * @param iterable<object> $entities
+     */
+    protected function persistAll(iterable $entities): void
+    {
+        $manager = $this->entityManager;
+        $queued = false;
+
+        foreach ($entities as $entity) {
+            $manager = $manager->persist($entity);
+            $queued = true;
+        }
+
+        if ($queued) {
+            $manager->run();
+        }
+    }
+
     protected function deleteEntity(object $entity): void
     {
         $this->entityManager->delete($entity)->run();

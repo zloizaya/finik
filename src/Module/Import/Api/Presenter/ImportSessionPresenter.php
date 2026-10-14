@@ -49,6 +49,7 @@ final readonly class ImportSessionPresenter implements PresenterInterface
             'suggestedMapping' => $session->getSuggestedMapping(),
             'importedCount' => $session->getImportedCount(),
             'skippedCount' => $session->getSkippedCount(),
+            'skippedDuplicatesCount' => $session->getSkippedDuplicatesCount(),
             'errors' => $session->getErrors(),
             'createdBy' => $session->getCreatedBy(),
             'createdAt' => $session->getCreatedAt()->format(DATE_ATOM),

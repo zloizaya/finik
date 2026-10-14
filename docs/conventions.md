@@ -1,0 +1,174 @@
+# Conventions
+
+## Деньги
+- Суммы — **целые копейки**, `float` запрещён.
+- Округления — только через `src/Shared/Domain/Money/Rounding.php`
+  (`halfUp`/`percentOf`/`assertPercent`).
+- Форматирование — `MoneyFormatter` (копейки → «1 234,56 ₽»),
+  `MoneyInWords` — прописью.
+- `Money` VO опционально несёт валюту (`?string $currency`);
+  `add`/`subtract` при разных известных валютах — `MoneyCurrencyMismatchException` (422).
+- OpenAPI-схема `MoneyMinor` (int64, JS-safe `±2^53−1`) применена к 33
+  денежным полям request-body.
+
+## Знаки
+- `transactions.amount`: income > 0, expense > 0 (положительный), transfer —
+  исходящая нога < 0, входящая > 0.
+- Прочие денежные поля (invoices, payroll, fixed assets, budget plans,
+  scheduled payments) — **неотрицательные**.
+- `currency_rates.rate > 0`; `budget.threshold_percent` — 0..100.
+- Конвенция закреплена CHECK-констрейнтами (миграция
+  `20261010.100000_default_add_check_constraints`).
+
+## Даты
+- Правило валидации — `Yiisoft\Validator\Rule\Date\Date` (подпапка `Date/`),
+  `new Date(format: 'php:Y-m-d')`.
+- Даты в API — `Y-m-d`; в ответах — `DATE_ATOM` (ISO 8601) где явно указано.
+- Расчёт дат в сервисах — через `DateTimeImmutable` (+`modify('+1 month')`),
+  не через `strtotime`/`date`.
+
+## Статусы
+- **Не использовать `#[Column(type: 'enum')]`** — БД получает varchar,
+  Cycle падает на гидратации (`Can't hydrate an entity…`). Паттерн:
+  `#[Column(type: 'string', length: N)] private string $status;` +
+  конверсия `Enum::from($this->status)` / `$enum->value` в геттере/переходе.
+- Enum-ы — string-backed (`BackedEnum`).
+
+## Сортировка
+- **Все списки — в стабильном порядке.** `findAll([], ['id' => 'ASC'])`;
+  без `ORDER BY` Postgres меняет порядок после `UPDATE` (строка «переезжает»).
+- Транзакции/дашборд сортируют на клиенте — их можно не трогать.
+
+## Валидация
+- `StringValue` без `max` — длины задаются отдельным `Length`.
+- `BooleanValue` принимает только `"1"`/`"0"` (multipart-поля всегда строки).
+- `Length` запрещает `min === max` — для фиксированной длины `exactly:`.
+- Опциональные поля — `skipOnEmpty: true` **или** правило собирается по
+  `array_key_exists` в PATCH (иначе отсутствующее поле валидируется как null
+  → 422).
+- `null` в PATCH-значении = очистить поле; отсутствующий ключ = не трогать.
+- `Integer(min: 1, skipOnEmpty: true)`: пустые query-значения отсекать `''`
+  до `(int)` (иначе 422/404).
+
+## Репозитории
+- Контракты — в `Domain/Repository`, реализации — `Infrastructure/Repository`.
+- `Cycle\ORM\Select::fetchAll()` и `Select\Repository::findAll()` возвращают
+  `iterable` — конвертировать `iterator_to_array(..., false)` с
+  `/** @var list<T> $var */` (иначе Psalm level 1 ругается).
+- `Cycle\ORM\Select` не имеет `whereNull` — `where('col', null)`.
+
+## Контроллеры
+- Базовые презентеры — `src/Api/Shared/`.
+- Для списков использовать `CollectionPresenter(new ItemPresenter())`.
+- Параметры пути — `#[RouteArgument] int $id`.
+- JSON-тело — `getParsedBody()`.
+- Публичные эндпоинты — `security: [[]]` в OpenAPI; в `PUBLIC_ROUTES`
+  AccessControlMiddleware.
+
+## Именование
+- Модули — PascalCase (`Wallet`, `Counterparty`).
+- Роуты — `module/action` (`wallet/view`), имя = RBAC-право.
+- Таблицы — snake_case (`wallet`, `category`, `transactions`,
+  `counterparty`, `contracts`, `invoices`).
+- Ключи настроек — `dot.notation` (`vat.rate`, `currency.default`,
+  `bot.provider.enabled.telegram`).
+
+## Конвенции модулей
+
+### Расчёт и округление
+- НДС (Vat): half-up через `VatService::percentage()`, `MINOR_UNITS=100`,
+  ставка вне 0..100 → `VatInvalidRateException` (422).
+- ФОТ (Payroll): НДФЛ 13 %, взносы 30 %, half-up
+  `intdiv(amount·p·2 + 100, 200)`; `net = gross − ndfl`; период внутри одного
+  календарного месяца.
+- Амортизация (FixedAsset): `linear` = `(initial − residual) / months`,
+  `reducing_balance` = `book × 2 / months`; сумма ограничена остаточной;
+  идемпотентно (unique `(asset_id, period_start)`).
+- Inventory: moving weighted average **отдельно по паре** «товар + склад»,
+  без валютной конвертации; положительная инвентаризация при нулевом остатке —
+  по `costPrice` товара.
+- Аномалии (AnomalyDetector): сравнение `k·σ` **целочисленное**,
+  `ROUND(AVG/COALESCE(STDDEV_SAMP,0))::bigint` — float в деньгах запрещён.
+  `sampleSize < 5` → группа не проверяется; σ=0 → порог 0.
+- Owner dashboard (safeRatio): в пермиллях (не умножать копейки на float).
+- Tax: `patent`/`osno` считаются как `usn_income`; база = доходы, для
+  `usn_income_expense` — доходы−расходы (не меньше нуля).
+
+### Идемпотентность
+- Webhook'и Bot: claim-first по `bot_processed_updates` unique `(provider, update_id)`.
+- CRM: unique `(provider, external_id, event_type)` в `crm_events`.
+- Bank: unique `(bank_connection_id, external_operation_id)`.
+- `POST /bank/statements/sync` `async: true` — существование подключения и
+  период **проверяются до** постановки задачи (404/422), иначе задача падала
+  в воркере.
+- `POST /payroll/calculate` идемпотентен (у кого есть — `skipped`).
+- `POST /recurring-rules/{id}/run-now` — идемпотентен по периоду.
+- `asset:depreciate` — идемпотентно (existsForPeriod).
+- `POST /imports/commit` — поддерживает `Idempotency-Key`.
+
+### Парсеры и валидация форматов
+- MIME — по содержимому (`finfo`), не по расширению.
+- Office (DocumentTemplate): ZIP-сигнатура `PK\x03\x04` + обязательные
+  OOXML-части (`[Content_Types].xml`, `_rels/.rels`, `word/document.xml`
+  / `xl/workbook.xml`).
+- CSV: автоопределение разделителя `; , | \t` и кодировки UTF-8/Windows-1251,
+  срез BOM.
+- OneC: маркер `1CClientBankExchange` в первой строке (ClientBank).
+
+### Soft delete
+- `VatInvoice`: soft delete `deleted_at`; `existsNumber()` **включает**
+  soft-deleted (иначе 500 от unique).
+- `Invoice`/`Contract`/`Counterparty`/`VatInvoice`: удаление через `DELETE`
+  всегда удаляет вложения (не восстанавливаются через `restore`).
+- `FixedAsset`: soft delete + `restore`; удаление только если нет начислений.
+- `Project`: soft delete, restore-эндпоинт есть, но не достижим из UI
+  (`GET /projects` всегда исключает).
+- `PayrollPayment`: выплаченное начисление нельзя отменить (409) или удалить
+  (409); сотрудника с начислениями удалить нельзя.
+- `Inventory`: удаление товара/склада с движениями — ограничение.
+
+### Статусы (терминальные)
+- `ApprovalRequest`: повторное решение → 409 (state-проверка в `decide()`).
+- `VatInvoice`: `issue` draft→issued, `pay` issued→paid, `cancel`
+  draft|issued→cancelled; всё остальное → 409.
+- `Invoice`: `pay` только для `sent`/`partially_paid`; повторная оплата
+  оплаченного → 409; отмена оплаченного → 409.
+- `ScheduledPayment`: `markPaid` при paid/cancelled → 422.
+- `PayrollPayment`: `pay` при paid/cancelled → 409; `cancel` выплаченного → 409.
+- `Contract`: расторгнуть `draft` нельзя → 409.
+
+### Динамические ключи в `settings` (не в `SettingKey`)
+`bot.provider.enabled.{provider}`, `bot.bot_token.{provider}`,
+`bot.webhook_secret.{provider}`, `bot.default_wallet_id`, `bot.default_direction`,
+`bot.allowed_chat_ids`, `crm.webhook_secret.{provider}`,
+`bank.webhook_secret.{provider}`, `payment.execution.default_channel`,
+`dividend.safe_ratio`.
+
+Статические (в `SettingKey`): `vat.rate`, `currency.default`, `export.format`,
+`vat.retro_rules`.
+
+### Секреты (SecretBox)
+Единый `App\Shared\Security\SecretBox` (sodium secretbox, XChaCha20-Poly1305),
+master key — `BANK_CREDENTIALS_MASTER_KEY`. Payload =
+`base64(nonce(24B) + sealedbox)`, случайный nonce → каждый `encrypt()` даёт
+разный ciphertext. Признак наличия секрета проверять **без расшифровки**
+(`hasToken()`/`hasWebhookSecret()`), расшифровывать только при использовании.
+
+### URL-безопасность
+- `UrlGuard::assertSafeExternalUrl` — схема http/https + запрет приватных/
+  резервных/CGNAT/link-local IPv4/IPv6 (loopback, 10/8, 172.16/12, 192.168/16,
+  169.254/16, 100.64/10, ::1, fc00::/7, fe80::/10, TEST-NET, 240/4).
+- Применяется к webhook-получателям правил уведомлений (create/update → 422),
+  `WebhookChannel::send`, `TYPE_URL` в банковских credentials.
+
+### Методы учёта (cash/accrual)
+- Query-параметр `method` (`cash`|`accrual`, иначе 422) в семи отчётах:
+  income-statement, cash-flow, balance-sheet, receivables, payables, aging, vat.
+- Все семь возвращают эхо `data.method`.
+- P&L `accrual`: операции **без привязки к счетам** с выставленными счетами
+  периода (`invoices.issued_at`, статусы кроме `draft`/`cancelled`;
+  `receivable` → доход, `payable` → расход, строка «Без категории»).
+- Баланс `accrual`: дебиторка в активы, кредиторка в обязательства;
+  `liabilities = payables`, `equity = assets − liabilities`.
+- Книга НДС: `accrual` — по `vat_invoices.issued_at` (issued/paid),
+  `cash` — по операциям с НДС; `byTransactions` есть в обоих режимах.

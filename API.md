@@ -5296,7 +5296,7 @@ DESC, id DESC`.
 | `status` / `statusLabel` | `previewed`/`committed` + подпись |
 | `columns` | заголовки первой строки файла |
 | `suggestedMapping` | карта `поле → индекс колонки`, предложенная эвристикой |
-| `importedCount` / `skippedCount` | итог commit (0 для previewed) |
+| `importedCount` / `skippedCount` / `skippedDuplicatesCount` | итог commit (0 для previewed); `skippedDuplicatesCount` — строки, пропущенные как уже импортированные |
 | `errors` | построчные ошибки commit |
 | `createdBy` | userId загрузившего (строка) |
 | `createdAt` / `committedAt` | ISO 8601; `committedAt` null до commit |
@@ -5323,9 +5323,12 @@ DESC, id DESC`.
 | `rowCount` | число строк данных (без заголовка) |
 
 Поля маппинга: `date`, `type`, `amount` (обязательные), `currency`,
-`counterpartyName`, `counterpartyInn`, `category`, `project`, `description`
-(опциональные). `type` в файле — `income`/`expense` (и русские синонимы
-«доход»/«расход»).
+`counterpartyName`, `counterpartyInn`, `category`, `project`, `description`,
+`documentNumber` (опциональные). `documentNumber` — номер платёжного документа
+(для выписок 1С «Клиент-Банк» подхватывается из колонки `Номер`); входит в
+отпечаток строки, поэтому разные поручения с совпадающими суммой/датой/
+контрагентом не схлопываются в дубль. `type` в файле — `income`/`expense` (и
+русские синонимы «доход»/«расход»).
 
 ### `POST /imports/commit` — применение маппинга
 
@@ -5348,7 +5351,7 @@ DESC, id DESC`.
 (тип категории должен совпадать с типом операции строки, иначе строка в
 `skipped`).
 
-Ответ (`data`): `{imported, skipped, errors}`. Дополнительные проверки:
+Ответ (`data`): `{imported, skipped, skippedDuplicates, errors}`. `skippedDuplicates` — сколько строк пропущено как уже импортированные ранее. Отпечаток строки (`sha256`) считается по кошельку, дате, типу, сумме, номеру документа, ИНН/имени контрагента и назначению платежа (регистр и лишние пробелы нормализуются), поэтому повторная загрузка той же выписки не создаёт дублей, а разные платёжные поручения с одинаковыми суммой и датой (различающиеся только номером) импортируются обе. Дополнительные проверки:
 
 | Условие | Код | Ответ |
 |---|---|---|
