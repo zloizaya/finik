@@ -276,7 +276,8 @@ export function useApprovalRoutesQuery(filters: ApprovalRouteFilters) {
         PaginatedResponse<Parameters<typeof approvalRouteFromApi>[0]>
       >('/approval-routes', {
         params: withPagination(
-          { isActive: filters.isActive === undefined ? undefined : filters.isActive ? '1' : '0' },
+          // null («Все») и undefined означают «без фильтра» — иначе null превращается в '0'
+          { isActive: filters.isActive == null ? undefined : filters.isActive ? '1' : '0' },
           filters.page,
           filters.perPage ?? MAX_PER_PAGE,
         ),
