@@ -22,12 +22,18 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Infrastructure\Provider\Modulbank;
 
+use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankNotSupportedException;
 use App\Module\Bank\Domain\Exception\ModulbankInvalidCredentialsException;
+use App\Module\Bank\Domain\Exception\ModulbankUploadRejectedException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
 use App\Module\Bank\Domain\Service\BankCredentials;
+use App\Module\Bank\Domain\Service\BankPaymentOrder;
+use App\Module\Bank\Domain\Service\BankPaymentSubmissionResult;
 use App\Module\Bank\Domain\Service\BankSettingField;
 use App\Module\Bank\Infrastructure\Provider\AbstractBankProvider;
+use App\Module\Job\OneC\Domain\Dto\OneCPaymentOrder;
+use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
 use DateTimeImmutable;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -35,6 +41,8 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 
+use function is_array;
+use function is_scalar;
 use function microtime;
 use function sha1;
 use function trim;
@@ -67,6 +75,7 @@ final class ModulbankBankProvider extends AbstractBankProvider
         ClientInterface $httpClient,
         RequestFactoryInterface $requestFactory,
         LoggerInterface $logger,
+        private readonly OneCClientBankExchangeFormatter $formatter = new OneCClientBankExchangeFormatter(),
     ) {
         parent::__construct($httpClient, $requestFactory, $logger);
 
@@ -196,6 +205,130 @@ final class ModulbankBankProvider extends AbstractBankProvider
         BankAccessToken $accessToken,
     ): iterable {
         return [];
+    }
+
+    /**
+     * Передача платежа: POST /operation-upload/1c с документом «Клиент-Банк».
+     *
+     * Модульбанк принимает поручения как черновики (`Draft`) — подписание
+     * УКЭП (`/operation-upload/sign`) в проекте не реализуется, подпись
+     * ставится в интернет-банке. Поэтому результат — `PENDING_SIGNATURE`.
+     *
+     * Корреляции с платежом у банка нет: `operation-upload/1c` отвечает
+     * только счётчиком загруженных документов, поэтому `externalId = null`
+     * и статус обновляется webhook'ом либо вручную.
+     *
+     * @throws ModulbankUploadRejectedException банк вернул ошибки по документам
+     */
+    public function submitPayment(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        BankPaymentOrder $order,
+    ): BankPaymentSubmissionResult {
+        $document = $this->formatter->format(
+            [$this->toOneCOrder($order)],
+            sender: $order->payerName,
+            receiver: $this->getDisplayName(),
+            createdAt: $order->date,
+        );
+
+        $response = $this->api->operationUpload1c($credentials, $accessToken, $document);
+
+        $errors = $this->uploadErrors($response);
+        if ($errors !== []) {
+            throw ModulbankUploadRejectedException::withErrors($errors);
+        }
+
+        /** @var array<string, mixed> $payload */
+        $payload = $response;
+
+        return new BankPaymentSubmissionResult(
+            status: BankPaymentStatus::PENDING_SIGNATURE,
+            message: 'Платёж загружен в Модульбанк как черновик, подпишите его в интернет-банке.',
+            payload: $payload,
+        );
+    }
+
+    /**
+     * Одиночного метода «платёж по Id» у API Модульбанка нет: статус
+     * поручения виден только в истории операций счёта. Опрос возвращается
+     * `null` — статус придёт webhook'ом или будет выставлен вручную.
+     */
+    public function paymentStatus(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        string $externalId,
+    ): ?BankPaymentStatus {
+        return null;
+    }
+
+    public function supportsPaymentStatusPoll(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Ошибки загрузки: `{Errors: [{...}], TotalLoaded: n}` либо
+     * `{errors: [...]}` — нормализуются к списку сообщений.
+     *
+     * @param array<mixed> $response
+     *
+     * @return list<string>
+     */
+    private function uploadErrors(array $response): array
+    {
+        $raw = $response['Errors'] ?? $response['errors'] ?? null;
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $errors = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                if (is_scalar($row)) {
+                    $errors[] = (string) $row;
+                }
+                continue;
+            }
+
+            $message = $row['Message'] ?? $row['message'] ?? null;
+            $number = $row['Number'] ?? $row['number'] ?? null;
+
+            if (is_scalar($message)) {
+                $errors[] = (is_scalar($number) ? '№ ' . $number . ': ' : '') . (string) $message;
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Мост банковского DTO в DTO формата «Клиент-Банк».
+     */
+    private function toOneCOrder(BankPaymentOrder $order): OneCPaymentOrder
+    {
+        return new OneCPaymentOrder(
+            number: $order->number,
+            date: $order->date,
+            amountKopecks: $order->amountKopecks,
+            payerAccount: $order->payerAccount,
+            payerName: $order->payerName,
+            payerInn: $order->payerInn,
+            payerKpp: $order->payerKpp,
+            payerBankName: $order->payerBankName,
+            payerBik: $order->payerBik,
+            payerCorrAccount: $order->payerCorrAccount,
+            recipientAccount: $order->recipientAccount,
+            recipientName: $order->recipientName,
+            recipientInn: $order->recipientInn,
+            recipientKpp: $order->recipientKpp,
+            recipientBankName: $order->recipientBankName,
+            recipientBik: $order->recipientBik,
+            recipientCorrAccount: $order->recipientCorrAccount,
+            purpose: $order->purpose,
+            priority: $order->priority,
+            vatRate: $order->vatRate,
+        );
     }
 
     /**

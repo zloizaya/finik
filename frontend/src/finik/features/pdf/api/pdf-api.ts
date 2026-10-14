@@ -21,16 +21,20 @@ import { apiDownload } from '../../../shared/api/http-client';
 import { triggerBlobDownload } from '../../../shared/lib/download';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 
-export type PdfDocumentKind = 'invoice' | 'act' | 'contract' | 'vat-invoice';
+export type PdfDocumentKind = 'invoice' | 'act' | 'contract' | 'vat-invoice' | 'dividend-decision';
 
 interface PdfDownloadInput {
   kind: PdfDocumentKind;
-  id: number;
+  /** Document id; не нужен для `dividend-decision` (глобальный отчёт). */
+  id?: number;
   /** Document number used for the fallback filename. */
   number?: string | null;
+  /** Дата среза для `dividend-decision`. */
+  asOf?: string;
 }
 
-function pdfPath(kind: PdfDocumentKind, id: number): string {
+function pdfPath(kind: PdfDocumentKind, id?: number): string {
+  if (kind === 'dividend-decision') return '/reports/dividend-decision/pdf';
   return kind === 'invoice'
     ? `/invoices/${id}/pdf`
     : kind === 'act'
@@ -40,18 +44,23 @@ function pdfPath(kind: PdfDocumentKind, id: number): string {
         : `/vat-invoices/${id}/pdf`;
 }
 
-function fallbackName(kind: PdfDocumentKind, id: number, number?: string | null): string {
+function fallbackName(kind: PdfDocumentKind, id?: number, number?: string | null, asOf?: string): string {
+  if (kind === 'dividend-decision') {
+    return `dividend_decision${asOf ? `_${asOf}` : ''}.pdf`;
+  }
   const label = number ? number : String(id);
   return `${kind === 'act' ? 'act' : kind}_${label}.pdf`;
 }
 
-/** GET PDF endpoints (счёт, акт, договор, счёт-фактура) + сохранение в браузере. */
+/** GET PDF endpoints (счёт, акт, договор, счёт-фактура, решение о дивидендах) + сохранение в браузере. */
 export function useDownloadPdfMutation() {
   return useMutation({
-    mutationFn: async ({ kind, id, number }: PdfDownloadInput) => {
-      const { blob, filename } = await apiDownload(pdfPath(kind, id), {}, {
-        fallbackFilename: fallbackName(kind, id, number),
-      });
+    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput) => {
+      const { blob, filename } = await apiDownload(
+        pdfPath(kind, id),
+        asOf ? { asOf } : {},
+        { fallbackFilename: fallbackName(kind, id, number, asOf) },
+      );
       return triggerBlobDownload(blob, filename);
     },
     onSuccess: (_result, variables) => {
@@ -62,7 +71,9 @@ export function useDownloadPdfMutation() {
             ? 'Акт'
             : variables.kind === 'contract'
               ? 'Договор'
-              : 'Счёт-фактура';
+              : variables.kind === 'dividend-decision'
+                ? 'Решение о дивидендах'
+                : 'Счёт-фактура';
       notifySuccess(`${label}: PDF скачан`);
     },
     onError: (error) => {

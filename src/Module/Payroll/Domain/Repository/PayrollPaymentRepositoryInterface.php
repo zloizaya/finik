@@ -89,4 +89,15 @@ interface PayrollPaymentRepositoryInterface
      * @return list<\App\Module\Payroll\Domain\ValueObject\PayrollPeriodAggregate>
      */
     public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array;
+
+    /**
+     * Невыплаченное (status=calculated) нетто начислений, пересекающих период,
+     * свёрнутое по валюте — резерв «к выплате сотрудникам» дашборда
+     * собственника. Отменённые начисления не попадают.
+     *
+     * @param list<int>|null $legalEntityFilter ограничение по юрлицам сотрудников
+     *
+     * @return list<array{currency: string, total: int}>
+     */
+    public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array;
 }

@@ -56,6 +56,15 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'external-approval/reject',
         'webhook/telegram',
         'webhook/max',
+        // Бот мессенджера: доступ определяется секретом в URL/заголовке,
+        // а не пользователем Finik (проверку делает BotWebhookController).
+        'bot/webhook',
+        // Webhook банка: доступ определяется секретом в URL
+        // (проверку делает BankWebhookController).
+        'bank/webhook',
+        // Webhook CRM: доступ определяется секретом в URL и подписью провайдера
+        // (проверку делает CrmWebhookController).
+        'crm/webhook',
     ];
 
     /**
@@ -74,6 +83,10 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'notification/unread-count',
         'notification/retry',
         'notification/delete',
+        // Привязка аккаунта сотрудника к мессенджеру — без роли RBAC:
+        // код привязки получает любой аутентифицированный пользователь.
+        'bot/link-code',
+        'bot/link-delete',
     ];
 
     /**

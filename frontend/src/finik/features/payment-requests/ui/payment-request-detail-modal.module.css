@@ -102,3 +102,15 @@
   font-size: 12px;
   color: var(--g-color-text-primary);
 }
+
+.bankSection {
+  margin-bottom: var(--g-spacing-4);
+}
+
+.bankActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-3);
+}

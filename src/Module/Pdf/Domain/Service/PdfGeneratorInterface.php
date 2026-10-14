@@ -39,4 +39,11 @@ interface PdfGeneratorInterface
     public function vatInvoice(VatInvoice $invoice, ?string $counterpartyName = null): string;
 
     public function contract(Contract $contract, ?string $counterpartyName = null): string;
+
+    /**
+     * Решение о дивидендах по данным дашборда собственника.
+     *
+     * @param array<string, mixed> $dashboard результат `OwnerDashboardServiceInterface::dashboard()`
+     */
+    public function dividendDecision(array $dashboard): string;
 }

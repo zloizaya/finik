@@ -37,7 +37,8 @@ final class AssistantIntentNotRecognizedException extends RuntimeException
         return new self(
             'Не понял вопрос. Доступные интенты: spend_by_category, receivables, forecast, '
             . 'top_counterparties, anomalies, balances. Спросите, например: '
-            . '«сколько потратили на аренду за январь», «сколько нам должны», '
+            . '«сколько потратили в этом месяце», «сколько потратили на аренду за январь», '
+            . '«сколько нам должны», '
             . '«прогноз кассовых разрывов», «остатки на кошельках», '
             . '«топ контрагентов по обороту», «аномалии в расходах».',
         );

@@ -258,4 +258,56 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
 
         return $result;
     }
+
+    /**
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<array{currency: string, total: int}>
+     */
+    public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
+    {
+        $sql = <<<'SQL'
+            SELECT p.currency AS currency,
+                   SUM(p.net_amount)::bigint AS total
+            FROM payroll_payments p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE p.status = 'calculated'
+              AND p.period_end >= :from
+              AND p.period_start <= :to
+            SQL;
+
+        $params = [
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+        ];
+
+        if ($legalEntityFilter === []) {
+            $sql .= ' AND FALSE';
+        } elseif ($legalEntityFilter !== null) {
+            $placeholders = [];
+            foreach ($legalEntityFilter as $index => $legalEntityId) {
+                $key = 'legalEntity' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = $legalEntityId;
+            }
+
+            $sql .= ' AND e.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        $sql .= ' GROUP BY p.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = [
+                'currency' => (string) $row['currency'],
+                'total' => (int) $row['total'],
+            ];
+        }
+
+        return $result;
+    }
 }

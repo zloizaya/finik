@@ -24,6 +24,7 @@ import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entit
 import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
+import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
 
 /** Параметры постраничной выдачи списочных эндпоинтов (E1). */
 export interface PageParams {
@@ -110,6 +111,7 @@ export const qk = {
     ] as const,
   customerCohorts: (months: number, legalEntityId?: number | null) =>
     ['report', 'customer-cohorts', months, legalEntityId ?? 0] as const,
+  ownerDashboard: (asOf: string) => ['report', 'owner-dashboard', asOf] as const,
 
   contracts: (filters: { counterpartyId?: number | null; status?: string | null; expiringDays?: number | null; page?: number; perPage?: number }) =>
     ['contracts', filters] as const,
@@ -134,6 +136,7 @@ export const qk = {
     filters: { status?: string | null; projectId?: number | null; page?: number; perPage?: number },
   ) => ['payment-requests', filters] as const,
   paymentRequest: (id: number) => ['payment-request', id] as const,
+  paymentBankStatus: (id: number) => ['payment-request', id, 'bank-status'] as const,
   trafficLightPreview: (amount: number, budgetId: number, dueDate: string) =>
     ['payment-request', 'traffic-light', amount, budgetId, dueDate] as const,
 
@@ -189,6 +192,14 @@ export const qk = {
 
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
+
+  botSettings: ['bot-settings'] as const,
+  botLinks: ['bot-links'] as const,
+
+  crmProviders: ['crm-providers'] as const,
+  crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
+  crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
+  counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 
   documentTemplatesAll: ['document-templates'] as const,
   documentTemplates: (params: Record<string, unknown>) => ['document-templates', params] as const,

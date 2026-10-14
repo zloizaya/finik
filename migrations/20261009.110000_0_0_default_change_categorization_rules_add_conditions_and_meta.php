@@ -43,9 +43,9 @@ class OrmDefaultChangeCategorizationRulesAddConditionsAndMeta extends Migration
             ->update();
 
         $this->table('categorization_rules')
-            ->addForeignKey(['wallet_id'], 'wallet', ['id'], ['name' => 'categorization_rules_fk_wallet', 'onDelete' => 'SET NULL', 'onUpdate' => 'CASCADE'])
-            ->addForeignKey(['legal_entity_id'], 'legal_entities', ['id'], ['name' => 'categorization_rules_fk_legal_entity', 'onDelete' => 'SET NULL', 'onUpdate' => 'CASCADE'])
-            ->addForeignKey(['project_id'], 'projects', ['id'], ['name' => 'categorization_rules_fk_project', 'onDelete' => 'SET NULL', 'onUpdate' => 'CASCADE'])
+            ->addForeignKey(['wallet_id'], 'wallet', ['id'], ['name' => 'categorization_rules_fk_wallet', 'delete' => 'SET NULL', 'update' => 'CASCADE'])
+            ->addForeignKey(['legal_entity_id'], 'legal_entities', ['id'], ['name' => 'categorization_rules_fk_legal_entity', 'delete' => 'SET NULL', 'update' => 'CASCADE'])
+            ->addForeignKey(['project_id'], 'projects', ['id'], ['name' => 'categorization_rules_fk_project', 'delete' => 'SET NULL', 'update' => 'CASCADE'])
             ->update();
     }
 

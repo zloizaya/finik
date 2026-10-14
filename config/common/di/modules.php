@@ -129,10 +129,13 @@ use App\Module\Rbac\Infrastructure\Repository\CycleRoleObjectScopeRepository;
 use App\Module\Report\Application\Service\AnomalyDetectionService;
 use App\Module\Report\Application\Service\CashFlowForecastService;
 use App\Module\Report\Application\Service\CustomerAnalyticsService;
+use App\Module\Report\Application\Service\OwnerDashboardCalculator;
+use App\Module\Report\Application\Service\OwnerDashboardService;
 use App\Module\Report\Application\Service\ReportService;
 use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
+use App\Module\Report\Domain\Service\OwnerDashboardServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -192,6 +195,31 @@ use App\Module\Attachment\Infrastructure\Storage\LocalStorage;
 use App\Module\Bank\Application\Service\BankConnectionService;
 use App\Module\Bank\Application\Service\BankCorrespondentSyncService;
 use App\Module\Bank\Application\Service\BankCredentialService;
+use App\Shared\Security\SecretBox;
+use App\Module\Bot\Application\Service\BotOperationExecutor;
+use App\Module\Bot\Application\Service\BotProviderRegistry;
+use App\Module\Bot\Application\Service\BotService;
+use App\Module\Bot\Application\Service\BotSettingsService;
+use App\Module\Bot\Domain\Repository\BotLinkCodeRepositoryInterface;
+use App\Module\Bot\Domain\Repository\BotProcessedUpdateRepositoryInterface;
+use App\Module\Bot\Domain\Repository\BotUserLinkRepositoryInterface;
+use App\Module\Bot\Domain\Service\BotOperationExecutorInterface;
+use App\Module\Bot\Domain\Service\BotServiceInterface;
+use App\Module\Bot\Domain\Service\BotSettingsServiceInterface;
+use App\Module\Bot\Infrastructure\Provider\MaxBotProvider;
+use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
+use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
+use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
+use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
+use App\Module\Crm\Application\Service\CrmEventProcessor;
+use App\Module\Crm\Application\Service\CrmProviderRegistry;
+use App\Module\Crm\Application\Service\CrmSettingsService;
+use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
+use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
+use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
+use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
+use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -235,6 +263,22 @@ use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Project\Domain\Service\ProjectServiceInterface;
 use App\Module\Project\Infrastructure\Repository\CycleProjectMemberRepository;
 use App\Module\Project\Infrastructure\Repository\CycleProjectRepository;
+use App\Module\PaymentExecution\Api\Controller\BankWebhookController;
+use App\Module\PaymentExecution\Api\Controller\PaymentExecutionController;
+use App\Module\PaymentExecution\Api\Presenter\PaymentSubmissionPresenter;
+use App\Module\PaymentExecution\Application\Service\BankWebhookSecretService;
+use App\Module\PaymentExecution\Application\Service\PaymentExecutionService;
+use App\Module\PaymentExecution\Domain\Repository\PaymentExportRepositoryInterface;
+use App\Module\PaymentExecution\Domain\Repository\PaymentSubmissionRepositoryInterface;
+use App\Module\PaymentExecution\Domain\Service\BankWebhookSecretServiceInterface;
+use App\Module\PaymentExecution\Domain\Service\PaymentChannelRegistry;
+use App\Module\PaymentExecution\Domain\Service\PaymentExecutionServiceInterface;
+use App\Module\PaymentExecution\Infrastructure\Channel\BankApiChannel;
+use App\Module\PaymentExecution\Infrastructure\Channel\FileExportChannel;
+use App\Module\PaymentExecution\Infrastructure\Channel\WebhookChannel as PaymentExecutionWebhookChannel;
+use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentExportRepository;
+use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentSubmissionRepository;
+use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
 use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
@@ -287,6 +331,8 @@ return [
     CashFlowForecastServiceInterface::class => CashFlowForecastService::class,
     AnomalyDetectionServiceInterface::class => AnomalyDetectionService::class,
     CustomerAnalyticsServiceInterface::class => CustomerAnalyticsService::class,
+    OwnerDashboardServiceInterface::class => OwnerDashboardService::class,
+    OwnerDashboardCalculator::class => OwnerDashboardCalculator::class,
     AssistantServiceInterface::class => AssistantService::class,
     ExportServiceInterface::class => ExportService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
@@ -481,6 +527,20 @@ return [
         );
     },
     ClientInterface::class => CurlHttpClient::class,
+    // Мастер-ключ шифрования секретов: APP_MASTER_KEY (общий) с fallback на
+    // исторический BANK_CREDENTIALS_MASTER_KEY — старые установки продолжают
+    // работать без перенастройки.
+    SecretBox::class => static function (): SecretBox {
+        $masterKey = getenv('APP_MASTER_KEY');
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = '';
+        }
+
+        return new SecretBox($masterKey !== '' ? (string) $masterKey : null);
+    },
     BankCredentialService::class => static function (): BankCredentialService {
         $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
@@ -491,6 +551,35 @@ return [
         // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
         // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
+    },
+    // Модуль Bot: репозитории привязок, настройки и транспорт мессенджеров.
+    // SecretBox — общий мастер-ключ шифрования секретов (APP_MASTER_KEY с
+    // fallback на исторический BANK_CREDENTIALS_MASTER_KEY).
+    BotUserLinkRepositoryInterface::class => CycleBotUserLinkRepository::class,
+    BotLinkCodeRepositoryInterface::class => CycleBotLinkCodeRepository::class,
+    BotProcessedUpdateRepositoryInterface::class => CycleBotProcessedUpdateRepository::class,
+    BotSettingsServiceInterface::class => BotSettingsService::class,
+    BotOperationExecutorInterface::class => BotOperationExecutor::class,
+    BotServiceInterface::class => BotService::class,
+    BotProviderRegistry::class => static function (ContainerInterface $container): BotProviderRegistry {
+        /** @var \App\Module\Bot\Infrastructure\Provider\TelegramBotProvider $telegram */
+        $telegram = $container->get(TelegramBotProvider::class);
+        /** @var \App\Module\Bot\Infrastructure\Provider\MaxBotProvider $max */
+        $max = $container->get(MaxBotProvider::class);
+
+        return new BotProviderRegistry($telegram, $max);
+    },
+    // Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2).
+    CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
+    CrmSettingsServiceInterface::class => CrmSettingsService::class,
+    CrmEventProcessorInterface::class => CrmEventProcessor::class,
+    CrmProviderRegistry::class => static function (ContainerInterface $container): CrmProviderRegistry {
+        /** @var \App\Module\Crm\Infrastructure\Provider\AmoCrmProvider $amo */
+        $amo = $container->get(AmoCrmProvider::class);
+        /** @var \App\Module\Crm\Infrastructure\Provider\Bitrix24Provider $bitrix */
+        $bitrix = $container->get(Bitrix24Provider::class);
+
+        return new CrmProviderRegistry($amo, $bitrix);
     },
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
         $providers = [];
@@ -523,8 +612,8 @@ return [
     App\Module\Approval\Application\Service\ApprovalServiceInterface::class => App\Module\Approval\Application\Service\ApprovalService::class,
 
     // 1C (CommerceML)
-    App\Module\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\OneC\Application\Service\OneCImportService::class,
-    App\Module\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\OneC\Application\Service\OneCExportService::class,
+    App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCImportService::class,
+    App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCExportService::class,
 
     // Project
     ProjectRepositoryInterface::class => CycleProjectRepository::class,
@@ -550,6 +639,45 @@ return [
     ApprovalTokenRepositoryInterface::class => CycleApprovalTokenRepository::class,
     ApprovalTokenServiceInterface::class => ApprovalTokenService::class,
     ExternalApprovalServiceInterface::class => ExternalApprovalService::class,
+
+    // PaymentExecution — передача согласованных заявок «на исполнение» в банк (P3)
+    PaymentSubmissionRepositoryInterface::class => CyclePaymentSubmissionRepository::class,
+    PaymentExportRepositoryInterface::class => CyclePaymentExportRepository::class,
+    PaymentChannelRegistry::class => static function (ContainerInterface $container): PaymentChannelRegistry {
+        return new PaymentChannelRegistry(
+            $container->get(FileExportChannel::class),
+            $container->get(BankApiChannel::class),
+            $container->get(PaymentExecutionWebhookChannel::class),
+        );
+    },
+    PaymentExecutionServiceInterface::class => PaymentExecutionService::class,
+    BankWebhookSecretServiceInterface::class => BankWebhookSecretService::class,
+    OneCClientBankExchangeFormatter::class => static fn (): OneCClientBankExchangeFormatter => new OneCClientBankExchangeFormatter(),
+    FileExportChannel::class => static fn (ContainerInterface $container): FileExportChannel => new FileExportChannel(
+        $container->get(OneCClientBankExchangeFormatter::class),
+    ),
+    BankApiChannel::class => static fn (ContainerInterface $container): BankApiChannel => new BankApiChannel(
+        $container->get(BankProviderRegistry::class),
+        $container->get(BankConnectionServiceInterface::class),
+    ),
+    PaymentExecutionWebhookChannel::class => static fn (): PaymentExecutionWebhookChannel => new PaymentExecutionWebhookChannel(),
+    PaymentExecutionController::class => static function (ContainerInterface $container): PaymentExecutionController {
+        return new PaymentExecutionController(
+            $container->get(PaymentExecutionServiceInterface::class),
+            $container->get(PaymentExportRepositoryInterface::class),
+            $container->get(PaymentSubmissionPresenter::class),
+            $container->get(ResponseFactory::class),
+            $container->get(ResponseFactoryInterface::class),
+            $container->get(SettingsServiceInterface::class),
+        );
+    },
+    BankWebhookController::class => static function (ContainerInterface $container): BankWebhookController {
+        return new BankWebhookController(
+            $container->get(PaymentSubmissionRepositoryInterface::class),
+            $container->get(BankWebhookSecretServiceInterface::class),
+            $container->get(ResponseFactory::class),
+        );
+    },
     ApprovalNotifier::class => static function (ContainerInterface $container): ApprovalNotifier {
         $baseUrl = getenv('APP_PUBLIC_BASE_URL');
 

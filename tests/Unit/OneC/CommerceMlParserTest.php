@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\OneC;
 
-use App\Module\OneC\Domain\Exception\OneCInvalidDocumentException;
-use App\Module\OneC\Infrastructure\Xml\CommerceMlParser;
+use App\Module\Job\OneC\Domain\Exception\OneCInvalidDocumentException;
+use App\Module\Job\OneC\Infrastructure\Xml\CommerceMlParser;
 use PHPUnit\Framework\TestCase;
 
 /**

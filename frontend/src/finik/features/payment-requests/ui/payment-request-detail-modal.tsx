@@ -18,16 +18,29 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Button, Dialog, Label } from '@gravity-ui/uikit';
-import type { ReactNode } from 'react';
+import { Button, Dialog, Label, Select } from '@gravity-ui/uikit';
+import { useState, type ReactNode } from 'react';
 import { formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu, formatDateTimeRu } from '../../../shared/lib/date';
 import { TrafficLightBadge } from './traffic-light-badge';
-import { notifySuccess } from '../../../shared/lib/toasts';
+import { notifySuccess, notifyError } from '../../../shared/lib/toasts';
 import type {
   PaymentRequestDetail,
   PaymentRequestApproval,
+  PaymentSubmission,
+  PaymentSubmissionChannel,
 } from '../../../entities/payment-request';
+import {
+  PAYMENT_SUBMISSION_STATUS_LABELS,
+  PAYMENT_SUBMISSION_STATUS_THEMES,
+  PAYMENT_SUBMISSION_CHANNEL_LABELS,
+} from '../../../entities/payment-request';
+import {
+  useBankStatusQuery,
+  useBankSubmitMutation,
+  useBankUnsubmitMutation,
+  useDownloadPaymentExportMutation,
+} from '../api/payment-request-api';
 import styles from './payment-request-detail-modal.module.css';
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -53,6 +66,139 @@ function ApproverName({ approval }: { approval: PaymentRequestApproval }) {
     return `${approval.approverName}${approval.approverEmail ? ` (${approval.approverEmail})` : ''}`;
   }
   return approval.approverEmail ?? `Пользователь ${approval.approverId}`;
+}
+
+/** Терминальные статусы: активной передачи нет, можно отправить снова. */
+const FINAL_STATUSES: ReadonlyArray<PaymentSubmission['status']> = [
+  'executed',
+  'rejected',
+  'failed',
+];
+
+/** Активные и отзывable: из них можно отозвать передачу. */
+const WITHDRAWABLE_ACTIVE: ReadonlyArray<PaymentSubmission['status']> = [
+  'pending_signature',
+  'sent',
+];
+
+const CHANNEL_OPTIONS = (
+  Object.entries(PAYMENT_SUBMISSION_CHANNEL_LABELS) as Array<[PaymentSubmissionChannel, string]>
+).map(([value, content]) => ({ value, content }));
+
+/**
+ * Секция «Передача в банк»: статус последней передачи, выбор канала и
+ * действия (отправить / отозвать / скачать выгрузку 1С).
+ */
+function BankSubmissionSection({ requestId }: { requestId: number }) {
+  const [channel, setChannel] = useState<PaymentSubmissionChannel>('file_1c');
+  const statusQuery = useBankStatusQuery(requestId);
+  const submitMutation = useBankSubmitMutation();
+  const unsubmitMutation = useBankUnsubmitMutation();
+  const downloadMutation = useDownloadPaymentExportMutation();
+  const submission = statusQuery.data ?? null;
+
+  // Активной передачи нет: ещё не отправлялась или последняя терминальная.
+  const canSubmit =
+    submission === null || FINAL_STATUSES.includes(submission.status);
+  // Отзыв только из активных «отзываемых» статусов (pending_signature/sent).
+  const canUnsubmit = submission !== null && WITHDRAWABLE_ACTIVE.includes(submission.status);
+
+  const handleSubmit = () => {
+    submitMutation.mutate(
+      { id: requestId, channel },
+      {
+        onSuccess: () => {
+          notifySuccess('Заявка передана в банк', PAYMENT_SUBMISSION_CHANNEL_LABELS[channel]);
+        },
+        onError: (error) => {
+          notifyError('Не удалось передать заявку в банк', error.message);
+        },
+      },
+    );
+  };
+
+  const handleUnsubmit = () => {
+    unsubmitMutation.mutate(requestId, {
+      onSuccess: () => {
+        notifySuccess('Передача в банк отозвана');
+      },
+      onError: (error) => {
+        notifyError('Не удалось отозвать передачу', error.message);
+      },
+    });
+  };
+
+  return (
+    <>
+      <div className={styles.sectionTitle}>Передача в банк</div>
+      {statusQuery.isLoading ? (
+        <div className={styles.empty}>Загрузка статуса…</div>
+      ) : (
+        <div className={styles.bankSection} data-qa="payment-bank-section">
+          {submission === null ? (
+            <div className={styles.empty}>Заявка ещё не передавалась в банк.</div>
+          ) : (
+            <div className={styles.grid}>
+              <Field label="Статус" value={
+                <Label size="xs" theme={PAYMENT_SUBMISSION_STATUS_THEMES[submission.status]}
+                  qa="payment-bank-status">
+                  {PAYMENT_SUBMISSION_STATUS_LABELS[submission.status]}
+                </Label>
+              } />
+              <Field label="Канал" value={PAYMENT_SUBMISSION_CHANNEL_LABELS[submission.channel] ?? submission.channel} />
+              <Field label="Внешний id" value={submission.externalId ?? '—'} />
+              <Field label="Сообщение" value={submission.message ?? '—'} />
+              <Field label="Создана" value={submission.createdAt === null ? '—' : formatDateTimeRu(submission.createdAt)} />
+              <Field label="Обновлена" value={submission.updatedAt === null ? '—' : formatDateTimeRu(submission.updatedAt)} />
+            </div>
+          )}
+          <div className={styles.bankActions}>
+            <Select
+              label="Канал"
+              value={[channel]}
+              options={CHANNEL_OPTIONS}
+              onUpdate={(value) => {
+                const next = (value[0] ?? 'file_1c') as PaymentSubmissionChannel;
+                setChannel(next);
+              }}
+              qa="payment-bank-channel-select"
+            />
+            <Button
+              view="action"
+              size="s"
+              disabled={!canSubmit || submitMutation.isPending}
+              loading={submitMutation.isPending}
+              onClick={handleSubmit}
+              qa="payment-bank-submit"
+            >
+              Отправить в банк
+            </Button>
+            <Button
+              view="outlined-danger"
+              size="s"
+              disabled={!canUnsubmit || unsubmitMutation.isPending}
+              loading={unsubmitMutation.isPending}
+              onClick={handleUnsubmit}
+              qa="payment-bank-unsubmit"
+            >
+              Отозвать
+            </Button>
+            {submission !== null && submission.exportId !== null ? (
+              <Button
+                view="flat"
+                size="s"
+                loading={downloadMutation.isPending}
+                onClick={() => downloadMutation.mutate(submission.exportId as number)}
+                qa="payment-bank-export-download"
+              >
+                Скачать выгрузку 1С
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
 
 /**
@@ -95,6 +241,10 @@ export function PaymentRequestDetailModal({
         </div>
         {detail.description !== null ? (
           <div className={styles.description}>{detail.description}</div>
+        ) : null}
+
+        {detail.status === 'approved' || detail.status === 'paid' ? (
+          <BankSubmissionSection requestId={detail.id} />
         ) : null}
 
         <div className={styles.sectionTitle}>Согласование</div>

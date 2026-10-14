@@ -82,14 +82,7 @@ final class AssistantIntentParser
 
         [$from, $to] = $this->extractPeriod($q);
 
-        $subject = null;
-        if ($name === 'spend_by_category') {
-            // «сколько потратили за январь» без категории — не распознаём.
-            $subject = $this->extractSubject($q);
-            if ($subject === null) {
-                return null;
-            }
-        }
+        $subject = $this->extractSubject($this->stripPeriodPhrases($q));
 
         return new ParsedIntent($name, $from, $to, $subject);
     }
@@ -195,6 +188,33 @@ final class AssistantIntentParser
             return [$today->modify('-' . $days . ' days'), $today];
         }
 
+        // Относительные периоды — до общих «за неделю»/«за месяц», иначе
+        // «недел»/«месяц» в тексте перехватываются более общими правилами.
+
+        // «в этом месяце», «в текущем месяце» — с 1-го числа до сегодня.
+        if (preg_match('~(?:в|за)\s+(?:этом|текущем)\s+месяц~u', $q) === 1) {
+            $from = new DateTimeImmutable('first day of this month', new DateTimeZone('UTC'));
+
+            return [$from, $today];
+        }
+
+        // «в прошлом месяце» — предыдущий календарный месяц целиком.
+        if (preg_match('~(?:в|за)\s+прошлом\s+месяц~u', $q) === 1) {
+            $from = new DateTimeImmutable('first day of last month', new DateTimeZone('UTC'));
+
+            return [$from, $from->modify('last day of')];
+        }
+
+        // «с начала года», «в этом году», «за этот год» — с 1 января до сегодня.
+        if (preg_match('~(?:с\s+начала\s+года|(?:в|за)\s+(?:этом|текущем|прошлом)\s+год|за\s+этот\s+год)~u', $q) === 1) {
+            $year = str_contains($q, 'прошлом год') ? (int) $today->format('Y') - 1 : (int) $today->format('Y');
+
+            return [
+                new DateTimeImmutable($year . '-01-01', new DateTimeZone('UTC')),
+                $year === (int) $today->format('Y') ? $today : new DateTimeImmutable($year . '-12-31', new DateTimeZone('UTC')),
+            ];
+        }
+
         // «за неделю».
         if (str_contains($q, 'недел')) {
             return [$today->modify('-7 days'), $today];
@@ -218,6 +238,39 @@ final class AssistantIntentParser
 
         // Дефолт: последние 30 дней.
         return [$today->modify('-30 days'), $today];
+    }
+
+    /**
+     * Вырезает описания периода, чтобы они не попадали в предмет вопроса.
+     *
+     * Без этого «на этой неделе потратили на аренду» давало предмет
+     * «этой неделе потратили на аренду»: разбор предмета шёл по всему
+     * тексту, а фраза периода начинается с того же «на».
+     */
+    private function stripPeriodPhrases(string $q): string
+    {
+        $month = implode('|', array_keys(self::MONTHS));
+        $patterns = [
+            '~\s*с\s+\d{2}\.\d{2}\.\d{4}\s*(?:по|до|-|—)\s*\d{2}\.\d{2}\.\d{4}~u',
+            '~\s*(?:за|в)\s+\d{4}[-./]\d{1,2}(?!\d)~u',
+            '~\s*(?:за|в)\s+\d{4}\s*год~u',
+            '~\s*(?:в|за)\s+(?:этом|текущем)\s+месяц\w*~u',
+            '~\s*(?:в|за)\s+прошлом\s+месяц\w*~u',
+            '~\s*(?:в|за)\s+(?:этом|текущем|прошлом)\s+год\w*~u',
+            '~\s*с\s+начала\s+года~u',
+            '~\s*за\s+этот\s+год~u',
+            '~\s*(?:на|за)\s+(?:эту|этой|текущую|прошлую|прошлой)\s+недел\w*~u',
+            '~\s*за\s+год~u',
+            '~\s*за\s+месяц~u',
+            '~\s*за\s+\d+\s*дн\w*~u',
+            '~\s*(?:за|в)\s+(?:' . $month . ')\w*(?:\s+\d{4})?~u',
+        ];
+
+        foreach ($patterns as $pattern) {
+            $q = (string) preg_replace($pattern, ' ', $q);
+        }
+
+        return trim((string) preg_replace('~\s+~u', ' ', $q));
     }
 
     private function extractSubject(string $q): ?string

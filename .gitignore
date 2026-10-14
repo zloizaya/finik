@@ -33,6 +33,7 @@ docker/test/override.env
 docker/prod/override.env
 frontend/worklog.md
 TZ.md
+TZ2.md
 AUDIT.md
 REPORT.MD
 Modulbank.md

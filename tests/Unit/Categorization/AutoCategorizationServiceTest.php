@@ -672,6 +672,15 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateExpenseByCategoryType(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        string $categoryType,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
     public function save(Transaction $transaction): void
     {
         $this->register($transaction);
@@ -854,6 +863,16 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findByEmail(?string $email): ?Counterparty
+    {
+        return null;
+    }
+
+    public function existsEmail(string $email, ?int $exceptId = null): bool
+    {
+        return false;
+    }
+
     public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty
     {
         return null;
@@ -881,7 +900,7 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return PaginatedResult::empty();
     }
 
-    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
     {
         return null;
     }

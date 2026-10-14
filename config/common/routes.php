@@ -27,6 +27,9 @@ use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
+use App\Module\Bot\Api\Controller\BotLinkController;
+use App\Module\Bot\Api\Controller\BotSettingsController;
+use App\Module\Bot\Api\Controller\BotWebhookController;
 use App\Module\Bank\Api\Controller\BankConnectionController;
 use App\Module\Bank\Api\Controller\BankCorrespondentController;
 use App\Module\Bank\Api\Controller\BankProviderController;
@@ -36,12 +39,14 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Crm\Api\Controller\CrmController;
+use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Import\Api\Controller\ImportController;
-use App\Module\OneC\Api\Controller\OneCController;
+use App\Module\Job\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
@@ -67,6 +72,8 @@ use App\Module\Recurring\Api\Controller\RecurringController;
 use App\Module\Project\Api\Controller\ProjectController;
 use App\Module\PaymentRequest\Api\Controller\ApprovalRouteController;
 use App\Module\PaymentRequest\Api\Controller\ExternalApprovalController;
+use App\Module\PaymentExecution\Api\Controller\BankWebhookController;
+use App\Module\PaymentExecution\Api\Controller\PaymentExecutionController;
 use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
 use App\Module\PaymentRequest\Api\Controller\WebhookController;
 use App\Module\Settings\Api\Controller\SettingsController;
@@ -328,6 +335,12 @@ return [
     Route::get('/reports/customer-cohorts')
         ->action([ReportController::class, 'customerCohorts'])
         ->name('report/customer-cohorts'),
+    Route::get('/reports/owner-dashboard')
+        ->action([ReportController::class, 'ownerDashboard'])
+        ->name('report/owner-dashboard'),
+    Route::get('/reports/dividend-decision/pdf')
+        ->action([ReportController::class, 'dividendDecisionPdf'])
+        ->name('report/dividend-decision-pdf'),
 
     Route::post('/assistant/ask')
         ->action([AssistantController::class, 'ask'])
@@ -488,6 +501,9 @@ return [
     Route::get('/counterparties/{id}/contracts')
         ->action([CounterpartyController::class, 'contracts'])
         ->name('counterparty/contracts'),
+    Route::get('/counterparties/{id}/crm-events')
+        ->action([CrmController::class, 'counterpartyEvents'])
+        ->name('counterparty/crm-events'),
 
     Route::get('/contracts')
         ->action([ContractController::class, 'index'])
@@ -976,6 +992,26 @@ return [
         ->action([PaymentRequestController::class, 'trafficLight'])
         ->name('payment-request/traffic-light'),
 
+    // Передача согласованных заявок «на исполнение» в банк (P3).
+    Route::post('/payment-requests/{id}/bank/submit')
+        ->action([PaymentExecutionController::class, 'submit'])
+        ->name('payment-request/bank-submit'),
+    Route::post('/payment-requests/{id}/bank/unsubmit')
+        ->action([PaymentExecutionController::class, 'unsubmit'])
+        ->name('payment-request/bank-unsubmit'),
+    Route::get('/payment-requests/{id}/bank/status')
+        ->action([PaymentExecutionController::class, 'bankStatus'])
+        ->name('payment-request/bank-status'),
+    Route::get('/payment-submissions')
+        ->action([PaymentExecutionController::class, 'index'])
+        ->name('payment-submission/index'),
+    Route::get('/payment-exports/{id}')
+        ->action([PaymentExecutionController::class, 'export'])
+        ->name('payment-export/view'),
+    Route::post('/bank/webhook/{provider}/{secret}')
+        ->action([BankWebhookController::class, 'handle'])
+        ->name('bank/webhook'),
+
     Route::get('/approval/{token}')
         ->action([ExternalApprovalController::class, 'view'])
         ->name('external-approval/view'),
@@ -1007,6 +1043,48 @@ return [
     Route::delete('/approval-routes/{id}')
         ->action([ApprovalRouteController::class, 'delete'])
         ->name('approval-route/delete'),
+
+    // --- Модуль Bot: боты мессенджеров для ввода операций (этап P6) ---
+    // Webhook публичный: доступ определяется секретом (URL + заголовок мессенджера).
+    Route::post('/bot/webhook/{provider}/{secret}')
+        ->action([BotWebhookController::class, 'webhook'])
+        ->name('bot/webhook'),
+    // Привязка аккаунта: любой аутентифицированный сотрудник.
+    Route::post('/bot/link-code')
+        ->action([BotLinkController::class, 'createCode'])
+        ->name('bot/link-code'),
+    Route::delete('/bot/link')
+        ->action([BotLinkController::class, 'deleteLinks'])
+        ->name('bot/link-delete'),
+    Route::get('/bot/links')
+        ->action([BotLinkController::class, 'listLinks'])
+        ->name('bot/link-list'),
+    // Настройки ботов — admin.
+    Route::get('/bot/settings')
+        ->action([BotSettingsController::class, 'index'])
+        ->name('bot/settings'),
+    Route::patch('/bot/settings')
+        ->action([BotSettingsController::class, 'update'])
+        ->name('bot/settings/update'),
+
+    // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
+    // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.
+    Route::post('/crm/webhook/{provider}/{secret}')
+        ->action([CrmWebhookController::class, 'webhook'])
+        ->name('crm/webhook'),
+    // Настройки и журнал — admin (права из префикса crm/*).
+    Route::get('/crm/events')
+        ->action([CrmController::class, 'index'])
+        ->name('crm/events'),
+    Route::get('/crm/providers')
+        ->action([CrmController::class, 'providers'])
+        ->name('crm/providers'),
+    Route::patch('/crm/settings')
+        ->action([CrmController::class, 'update'])
+        ->name('crm/settings/update'),
+    Route::get('/crm/webhook-url/{provider}')
+        ->action([CrmController::class, 'webhookUrl'])
+        ->name('crm/webhook-url'),
 
     Group::create(
         '/swagger',

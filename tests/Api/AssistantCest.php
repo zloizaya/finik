@@ -124,12 +124,58 @@ final class AssistantCest
         Assert::assertStringContainsString($this->categoryName, $answer);
     }
 
-    public function askSpendWithoutCategoryReturnsUnprocessable(ApiTester $I): void
+    public function askSpendWithoutCategoryReturnsTotal(ApiTester $I): void
     {
+        // Раньше отвечал 422 «Не понял вопрос» — категория теперь опциональна.
         $I->sendPOST('/assistant/ask', ['question' => 'сколько потратили за 30 дней']);
 
-        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
-        $I->seeResponseContainsJson(['status' => 'failed']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $payload = json_decode($I->grabResponse(), true);
+        Assert::assertIsArray($payload);
+        Assert::assertSame('success', $payload['status']);
+        Assert::assertSame('spend_by_category', $payload['data']['intent']);
+        Assert::assertSame('/reports/income-statement', $payload['data']['sourceEndpoint']);
+
+        $data = $payload['data']['data'];
+        Assert::assertNull($data['subject']);
+        // Общий итог включает операцию фикстуры (100 000 коп.) плюс данные сидов.
+        Assert::assertGreaterThanOrEqual(100000, $data['totalExpense']);
+        Assert::assertNotEmpty($data['byCategory']);
+        Assert::assertStringContainsString('расходы', $payload['data']['answer']);
+    }
+
+    public function askSpendThisMonthQuickChip(ApiTester $I): void
+    {
+        // Чип на дашборде «Финансовый ассистент».
+        $I->sendPOST('/assistant/ask', ['question' => 'Сколько потратили в этом месяце?']);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $payload = json_decode($I->grabResponse(), true);
+        Assert::assertIsArray($payload);
+        Assert::assertSame('spend_by_category', $payload['data']['intent']);
+
+        $data = $payload['data']['data'];
+        Assert::assertNull($data['subject']);
+
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        Assert::assertSame($today->format('Y-m-01'), $data['period']['from']);
+        Assert::assertSame($today->format('Y-m-d'), $data['period']['to']);
+    }
+
+    public function askSpendLastMonthReturnsFullCalendarMonth(ApiTester $I): void
+    {
+        $I->sendPOST('/assistant/ask', ['question' => 'сколько потратили в прошлом месяце']);
+
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $payload = json_decode($I->grabResponse(), true);
+        Assert::assertIsArray($payload);
+
+        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        Assert::assertSame($today->modify('first day of last month')->format('Y-m-d'), $payload['data']['data']['period']['from']);
+        Assert::assertSame($today->modify('last day of last month')->format('Y-m-d'), $payload['data']['data']['period']['to']);
     }
 
     public function askReceivables(ApiTester $I): void

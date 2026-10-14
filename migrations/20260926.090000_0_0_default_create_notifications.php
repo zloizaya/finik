@@ -101,8 +101,8 @@ class OrmDefaultCreateNotifications extends Migration
             ])
             ->addForeignKey(['user_id'], 'users', ['id'], [
                 'name' => 'notifications_fk_user',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             ->addIndex(['user_id', 'created_at'], ['name' => 'notifications_index_user_created'])
             ->addIndex(['status', 'channel'], ['name' => 'notifications_index_status_channel'])

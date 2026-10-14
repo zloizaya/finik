@@ -315,3 +315,89 @@ export interface ApprovalRouteFilters {
   page?: number;
   perPage?: number;
 }
+
+/** Статус передачи платежа в банк (PaymentStatus). */
+export type PaymentSubmissionStatus =
+  | 'pending_signature'
+  | 'sent'
+  | 'signed'
+  | 'executed'
+  | 'rejected'
+  | 'failed';
+
+export const PAYMENT_SUBMISSION_STATUS_LABELS: Record<PaymentSubmissionStatus, string> = {
+  pending_signature: 'Ожидает подписи',
+  sent: 'Передан',
+  signed: 'Подписан',
+  executed: 'Исполнен',
+  rejected: 'Отклонён банком',
+  failed: 'Ошибка',
+};
+
+export const PAYMENT_SUBMISSION_STATUS_THEMES: Record<
+  PaymentSubmissionStatus,
+  'normal' | 'info' | 'warning' | 'danger' | 'success' | 'utility' | 'clear'
+> = {
+  pending_signature: 'warning',
+  sent: 'info',
+  signed: 'info',
+  executed: 'success',
+  rejected: 'danger',
+  failed: 'danger',
+};
+
+/** Канал передачи платежа в банк. */
+export type PaymentSubmissionChannel = 'file_1c' | 'bank_api' | 'webhook';
+
+export const PAYMENT_SUBMISSION_CHANNEL_LABELS: Record<PaymentSubmissionChannel, string> = {
+  file_1c: 'Файл 1С (Клиент-Банк)',
+  bank_api: 'API банка',
+  webhook: 'Webhook',
+};
+
+/** POST /payment-requests/{id}/bank/submit (PaymentSubmission). */
+export interface PaymentSubmission {
+  /** Строка (id передачи). */
+  id: string;
+  paymentRequestId: number;
+  channel: PaymentSubmissionChannel;
+  status: PaymentSubmissionStatus;
+  statusLabel: string;
+  externalId: string | null;
+  exportId: number | null;
+  message: string | null;
+  payload: Record<string, unknown> | null;
+  createdBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export function paymentSubmissionFromApi(raw: {
+  id: string;
+  paymentRequestId: number;
+  channel: string;
+  status: string;
+  statusLabel: string;
+  externalId: string | null;
+  exportId: number | null;
+  message: string | null;
+  payload: Record<string, unknown> | null;
+  createdBy: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}): PaymentSubmission {
+  return {
+    id: raw.id,
+    paymentRequestId: raw.paymentRequestId,
+    channel: raw.channel as PaymentSubmissionChannel,
+    status: raw.status as PaymentSubmissionStatus,
+    statusLabel: raw.statusLabel,
+    externalId: raw.externalId,
+    exportId: raw.exportId,
+    message: raw.message,
+    payload: raw.payload,
+    createdBy: raw.createdBy,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
+}

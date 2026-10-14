@@ -38,6 +38,7 @@ export type RouteName =
   | 'notification-rules'
   | 'payment-calendar'
   | 'reports'
+  | 'owner-dashboard'
   | 'receivables'
   | 'payables'
   | 'imports'
@@ -79,6 +80,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   'notification-rules': 'notification-rules',
   'payment-calendar': 'payment-calendar',
   reports: 'reports',
+  'owner-dashboard': 'owner-dashboard',
   'reports/receivables': 'receivables',
   'reports/payables': 'payables',
   receivables: 'receivables',

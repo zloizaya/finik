@@ -169,6 +169,13 @@ final class DocumentPlaceholderCatalogTest extends Unit
             $keys = $this->catalog->keys(DocumentType::from($value));
 
             foreach ($common as $key) {
+                // В решении о дивидендах контрагента нет — ключ осознанно исключён.
+                if ($value === DocumentType::DIVIDEND_DECISION->value && $key === 'counterparty.name') {
+                    $this->assertNotContains($key, $keys);
+
+                    continue;
+                }
+
                 $this->assertContains($key, $keys, "В типе $value нет общего ключа $key.");
             }
         }
@@ -444,6 +451,11 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
     ): array {
+        return [];
+    }
+
+    public function aggregateOutstandingDueUpTo(DateTimeImmutable $dueUpTo, string $kind, ?array $legalEntityFilter = null): array
+    {
         return [];
     }
 }

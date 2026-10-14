@@ -56,8 +56,8 @@ class OrmDefaultCreateNotificationReads extends Migration
             ])
             ->addForeignKey(['notification_id'], 'notifications', ['id'], [
                 'name' => 'notification_reads_fk_notification',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             ->addIndex(['notification_id', 'user_id'], ['name' => 'u_notification_reads_notification_user', 'unique' => true])
             ->addIndex(['user_id', 'read_at'], ['name' => 'notification_reads_index_user_read'])

@@ -114,6 +114,12 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'report/income-statement',
     probe: () => apiRequest(`/reports/income-statement?${REPORT_PROBE_RANGE}`, probeOptions),
   },
+  'owner-dashboard': {
+    key: 'owner-dashboard',
+    routeName: 'report/owner-dashboard',
+    // asOf defaults to today; 403 means the role has no report/owner-dashboard grant
+    probe: () => apiRequest('/reports/owner-dashboard', probeOptions),
+  },
   export: {
     key: 'export',
     routeName: 'export/index',

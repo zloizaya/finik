@@ -34,6 +34,13 @@ use DateTimeImmutable;
 #[UpdatedAt(field: 'updatedAt', column: 'updated_at')]
 class Category
 {
+    /**
+     * Тип категории «Дивиденды» (этап P4): формально не income/expense, но
+     * операции по ней проводятся как expense — см. тип специальный, а не
+     * вложенный узел дерева расходов, чтобы агрегаты находили их по типу.
+     */
+    public const TYPE_DIVIDEND = 'dividend';
+
     #[Column(type: 'primary')]
     private ?int $id = null;
 

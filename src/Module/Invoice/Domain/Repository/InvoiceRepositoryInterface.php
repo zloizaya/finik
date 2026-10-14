@@ -126,6 +126,20 @@ interface InvoiceRepositoryInterface
     ): array;
 
     /**
+     * Остаток к оплате по неоплаченным счетам kind со сроком оплаты не позже
+     * `$dueUpTo`, свёрнутый по валюте (резерв кредиторки дашборда собственника).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<array{currency: string, total: int, count: int}>
+     */
+    public function aggregateOutstandingDueUpTo(
+        DateTimeImmutable $dueUpTo,
+        string $kind,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
      * Агрегат выставленных счетов за период (метод начисления P&L):
      * счёт учитывается по дате выставления (issuedAt), если он не черновик и
      * не отменён. Сгруппировано по kind/валюте/дате, стабильный порядок.

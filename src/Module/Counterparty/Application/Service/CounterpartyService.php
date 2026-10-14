@@ -26,6 +26,7 @@ use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
+use App\Module\Counterparty\Domain\Exception\DuplicateCounterpartyException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
@@ -65,9 +66,16 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?int $paymentTermDays = null,
         ?string $notes = null,
         ?int $legalEntityId = null,
+        ?string $email = null,
+        ?string $phone = null,
     ): Counterparty {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
+        }
+
+        $email = $this->nullableOrNull($email);
+        if ($email !== null && $this->counterpartyRepository->existsEmail($email)) {
+            throw DuplicateCounterpartyException::forEmail($email);
         }
 
         $counterparty = new Counterparty(
@@ -88,6 +96,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $paymentTermDays,
             $this->nullableOrNull($notes),
             $legalEntityId,
+            $email,
+            $this->nullableOrNull($phone),
         );
         $this->counterpartyRepository->save($counterparty);
 
@@ -132,13 +142,26 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'creditLimit' => 'changeCreditLimit',
             'paymentTermDays' => 'changePaymentTermDays',
             'notes' => 'changeNotes',
+            'phone' => 'changePhone',
         ];
+
+        $email = null;
+        if (\array_key_exists('email', $fields)) {
+            $email = $this->nullableOrNull(\is_string($fields['email']) ? $fields['email'] : null);
+            if ($email !== null && $this->counterpartyRepository->existsEmail($email, $id)) {
+                throw DuplicateCounterpartyException::forEmail($email);
+            }
+        }
 
         foreach ($setters as $field => $setter) {
             if (\array_key_exists($field, $fields)) {
                 $value = $fields[$field];
                 $counterparty->{$setter}(\is_string($value) ? $this->nullableOrNull($value) : $value);
             }
+        }
+
+        if (\array_key_exists('email', $fields)) {
+            $counterparty->changeEmail($email);
         }
 
         if (\array_key_exists('isCustomer', $fields) || \array_key_exists('isSupplier', $fields)) {
@@ -213,6 +236,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'creditLimit' => $counterparty->getCreditLimit(),
             'paymentTermDays' => $counterparty->getPaymentTermDays(),
             'notes' => $counterparty->getNotes(),
+            'email' => $counterparty->getEmail(),
+            'phone' => $counterparty->getPhone(),
         ];
     }
 

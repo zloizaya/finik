@@ -24,89 +24,55 @@ namespace App\Module\Bank\Application\Service;
 
 use App\Module\Bank\Domain\Exception\BankCredentialsCorruptedException;
 use App\Module\Bank\Domain\Exception\MissingMasterKeyException;
-use RuntimeException;
-
-use function base64_decode;
-use function base64_encode;
-use function is_string;
-use function random_bytes;
-use function sodium_crypto_secretbox;
-use function sodium_crypto_secretbox_open;
-use function strlen;
-use function substr;
-use function trim;
-
-use const SODIUM_CRYPTO_SECRETBOX_KEYBYTES;
-use const SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+use App\Shared\Security\MissingSecretBoxKeyException;
+use App\Shared\Security\SecretBox;
+use App\Shared\Security\SecretBoxCorruptedException;
 
 /**
  * Шифрование/расшифровка учётных данных банковских подключений.
  *
- * Используется symmetric sodium secretbox: nonce (24 байта) + шифртекст,
- * упакованные в base64. Мастер-ключ — BANK_CREDENTIALS_MASTER_KEY
- * (base64 32-байтовой последовательности; генерируется `bank:credentials:generate-key`).
+ * Криптография вынесена в {@see SecretBox} (Shared) — её же использует модуль
+ * Bot для токенов мессенджеров. Здесь только маппинг исключений Bank'а и
+ * обратная совместимость по env (`BANK_CREDENTIALS_MASTER_KEY`).
  */
 final class BankCredentialService
 {
-    public function __construct(
-        private readonly ?string $masterKey = null,
-    ) {
+    private readonly SecretBox $secretBox;
+
+    public function __construct(?string $masterKey = null)
+    {
+        $this->secretBox = new SecretBox($masterKey, 'BANK_CREDENTIALS_MASTER_KEY');
     }
 
     /**
      * @param array<string, string> $values
+     *
+     * @throws MissingMasterKeyException
      */
     public function encrypt(array $values): string
     {
-        $key = $this->key();
-        $message = json_encode($values, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($message === false) {
-            throw new RuntimeException('Failed to encode bank credentials.');
+        try {
+            return $this->secretBox->encrypt($values);
+        } catch (MissingSecretBoxKeyException $e) {
+            throw MissingMasterKeyException::create();
         }
-
-        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $ciphertext = sodium_crypto_secretbox($message, $nonce, $key);
-
-        return base64_encode($nonce . $ciphertext);
     }
 
     /**
      * @return array<string, string>
+     *
+     * @throws BankCredentialsCorruptedException
+     * @throws MissingMasterKeyException
      */
     public function decrypt(string $ciphertext): array
     {
-        if ($ciphertext === '') {
-            return [];
-        }
-
-        $key = $this->key();
-
-        $payload = base64_decode($ciphertext, true);
-        if ($payload === false || strlen($payload) < SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) {
+        try {
+            return $this->secretBox->decrypt($ciphertext);
+        } catch (SecretBoxCorruptedException) {
             throw BankCredentialsCorruptedException::create();
+        } catch (MissingSecretBoxKeyException) {
+            throw MissingMasterKeyException::create();
         }
-
-        $nonce = substr($payload, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $box = substr($payload, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-
-        $decrypted = sodium_crypto_secretbox_open($box, $nonce, $key);
-        if ($decrypted === false) {
-            throw BankCredentialsCorruptedException::create();
-        }
-
-        $decoded = json_decode($decrypted, true);
-        if (!is_array($decoded)) {
-            throw BankCredentialsCorruptedException::create();
-        }
-
-        $result = [];
-        foreach ($decoded as $field => $value) {
-            if (is_string($field) && is_string($value)) {
-                $result[$field] = $value;
-            }
-        }
-
-        return $result;
     }
 
     /**
@@ -114,27 +80,20 @@ final class BankCredentialService
      */
     public function generateKey(): string
     {
-        return base64_encode(random_bytes(SODIUM_CRYPTO_SECRETBOX_KEYBYTES));
+        return $this->secretBox->generateKey();
     }
 
     /**
-     * @return string Ключ в бинарном виде
+     * Мастер-ключ не настроен — инфраструктурная ошибка Bank'а (500).
+     *
+     * @throws MissingMasterKeyException
      */
-    private function key(): string
+    public function assertConfigured(): void
     {
-        $encoded = $this->masterKey;
-
-        if ($encoded === null || trim($encoded) === '') {
+        try {
+            $this->secretBox->encrypt(['probe' => 'probe']);
+        } catch (MissingSecretBoxKeyException) {
             throw MissingMasterKeyException::create();
         }
-
-        $decoded = base64_decode($encoded, true);
-        if ($decoded === false || strlen($decoded) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
-            throw new RuntimeException(
-                'BANK_CREDENTIALS_MASTER_KEY must be base64-encoded ' . SODIUM_CRYPTO_SECRETBOX_KEYBYTES . ' bytes.',
-            );
-        }
-
-        return $decoded;
     }
 }

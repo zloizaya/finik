@@ -38,6 +38,7 @@ import { NotificationsPage } from '../pages/notifications/notifications-page';
 import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
 import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
 import { ReportsPage } from '../pages/reports/reports-page';
+import { OwnerDashboardPage } from '../pages/owner-dashboard/owner-dashboard-page';
 import { ExportPage } from '../pages/export/export-page';
 import { ImportsPage } from '../pages/imports/imports-page';
 import { SettingsPage } from '../pages/settings/settings-page';
@@ -79,6 +80,7 @@ const ROUTE_SECTION: Record<
   'notification-rules': 'notification-rules',
   'payment-calendar': 'payment-calendar',
   reports: 'reports',
+  'owner-dashboard': 'owner-dashboard',
   receivables: 'reports',
   payables: 'reports',
   imports: 'imports',
@@ -120,6 +122,7 @@ const ROUTE_PAGE: Record<
   'notification-rules': () => <NotificationRulesPage />,
   'payment-calendar': () => <PaymentCalendarPage />,
   reports: () => <ReportsPage key="reports" />,
+  'owner-dashboard': () => <OwnerDashboardPage />,
   receivables: () => <ReportsPage key="receivables" initialTab="receivables" />,
   payables: () => <ReportsPage key="payables" initialTab="payables" />,
   imports: () => <ImportsPage />,

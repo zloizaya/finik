@@ -251,6 +251,16 @@ final class SettingsService implements SettingsServiceInterface
             return;
         }
 
+        if ($key === SettingKey::DividendSafeRatio) {
+            // Доля (0; 1] — сравнение через float допустимо: это валидация
+            // конфигурации, а не денежная арифметика (см. SettingKey).
+            if (!is_numeric($value) || (float) $value <= 0 || (float) $value > 1) {
+                throw SettingInvalidValueException::forKey($key->value, 'must be a number in (0, 1]');
+            }
+
+            return;
+        }
+
         if ($key === SettingKey::ExportFormat && !in_array(
             strtoupper((string) $value),
             array_map(
@@ -269,6 +279,17 @@ final class SettingsService implements SettingsServiceInterface
             throw SettingInvalidValueException::forKey(
                 $key->value,
                 'must be a 3-letter ISO currency code (e.g. RUB)',
+            );
+        }
+
+        if ($key === SettingKey::PaymentExecutionDefaultChannel && !in_array(
+            (string) $value,
+            SettingKey::PAYMENT_EXECUTION_CHANNELS,
+            true,
+        )) {
+            throw SettingInvalidValueException::forKey(
+                $key->value,
+                'must be one of: ' . implode(', ', SettingKey::PAYMENT_EXECUTION_CHANNELS),
             );
         }
     }

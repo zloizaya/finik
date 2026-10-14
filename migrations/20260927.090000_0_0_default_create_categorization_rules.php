@@ -74,13 +74,13 @@ class OrmDefaultCreateCategorizationRules extends Migration
             ])
             ->addForeignKey(['category_id'], 'category', ['id'], [
                 'name' => 'categorization_rules_fk_category',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             ->addForeignKey(['counterparty_id'], 'counterparties', ['id'], [
                 'name' => 'categorization_rules_fk_counterparty',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             // category_id уже покрыт индексом, который создаётся для FK.
             ->addIndex(['is_active', 'priority'], ['name' => 'categorization_rules_index_active_priority'])

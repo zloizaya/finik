@@ -51,6 +51,10 @@ REST API для системы управленческого финансово
 - [Ретро-разбор НДС](#37-ретро-разбор-ндс-vat-retro-analysis)
 - [Import — импорт операций из CSV/XLSX и банковских выписок](#38-import--импорт-операций-из-csvxlsx-и-банковских-выписок)
 - [Рентабельность по клиентам и когортный анализ](#39-рентабельность-по-клиентам-и-когортный-аналитика-customer-analytics)
+- [Дашборд собственника](#40-дашборд-собственника-сколько-я-могу-вывести-owner-dashboard)
+- [Боты для Telegram и MAX](#41-боты-для-telegram-и-max-ввод-операций)
+- [PaymentExecution — передача согласованных заявок в банк](#42-paymentexecution--передача-согласованных-заявок-в-банк)
+- [Crm — интеграция с amoCRM / Битрикс24](#43-crm--интеграция-с-amocrm--битрикс24)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -5064,14 +5068,16 @@ sampleSize, reason}` и суффиксом `anomaly:frequency:{scope}:{groupId}:
 ```json
 {
   "intent": "spend_by_category",
-  "answer": "За 01.10.2026–31.10.2026 в категории «Аренда» потрачено 120 000,00 ₽ (6,5% расходов).",
+  "answer": "За период с 2026-10-01 по 2026-10-13 расходы — 165 250,00 ₽. Крупнейшие статьи: Зарплата — 120 000,00 ₽; Продукты питания — 22 600,00 ₽.",
   "data": {
-    "from": "2026-10-01",
-    "to": "2026-10-31",
-    "categoryName": "Аренда",
-    "amount": 12000000,
-    "totalExpense": 185000000,
-    "sharePercent": 6.5
+    "period": {"from": "2026-10-01", "to": "2026-10-13"},
+    "subject": null,
+    "byCategory": [
+      {"categoryId": 3, "categoryName": "Зарплата", "amount": 12000000},
+      {"categoryId": 7, "categoryName": "Продукты питания", "amount": 2260000}
+    ],
+    "totalExpense": 16525000,
+    "baseCurrency": "RUB"
   },
   "sourceEndpoint": "/reports/income-statement"
 }
@@ -5079,10 +5085,27 @@ sampleSize, reason}` и суффиксом `anomaly:frequency:{scope}:{groupId}:
 
 - `intent` — распознанный интент; `answer` — готовая фраза на русском (суммы
   форматируются `MoneyFormatter`, копейки → «120 000,00 ₽»); `data` —
-  структура конкретного отчёта (для `balances` — `{items: [{walletId,
-  walletName, balance, currency}]}` с учётом объектных ограничений роли;
-  для `forecast` — `{horizon, days, firstNegativeDate, riskLevel, …}`);
-  `sourceEndpoint` — эндпоинт-источник.
+  структура конкретного интента (см. таблицу); `sourceEndpoint` —
+  эндпоинт-источник.
+
+Поддерживаемые вопросы (интент и период — раздельно; период опционален,
+дефолт — последние 30 дней):
+
+| Интент | Примеры вопросов | Что отвечает |
+|---|---|---|
+| `spend_by_category` | «Сколько потратили в этом месяце?», «расходы за прошлый месяц», «сколько потратили с начала года», «на этой неделе потратили на аренду», «сколько потратили на аренду за январь 2026», «расходы в категории Реклама за 2026 год», «с 01.09.2026 по 30.09.2026 потратили на софт» | Общий итог расходов за период + крупнейшие статьи (`byCategory`, максимум 5); если задана категория — сумма по ней и доля от всех расходов (`categoryId`, `categoryName`, `amount`) |
+| `receivables` | «Кто нам должен?», «сколько нам должны», «дебиторская задолженность» | Итог ДЗ, крупнейший должник, топ контрагентов (`total`, `byCounterparty`) |
+| `forecast` | «Прогноз кассовых разрывов», «прогноз на 30 дней», «разрывы» | Прогноз остатков на горизонт, первая дата ухода в минус (`horizon`, `days`, `firstNegativeDate`) |
+| `top_counterparties` | «Топ контрагентов», «крупнейшие поставщики», «лучшие покупатели» | Крупнейшие контрагенты по обороту |
+| `anomalies` | «Есть ли аномалии расходов?», «подозрительные расходы», «всплеск расходов» | Обнаруженные аномалии за период |
+| `balances` | «Сколько денег на кошельках?», «остатки на кошельках», «баланс» | Остатки доступных кошельков (`items: [{walletId, walletName, balance, currency}]`) |
+
+Распознаваемые периоды: «в этом месяце», «в прошлом месяце», «на этой
+неделе», «с начала года», «в этом году», «в прошлом году», «за январь
+[2026]», «за 2026 год», «за год», «за месяц», «за N дней», «с 01.09.2026 по
+30.09.2026», «за 2026-09». Относительные («в этом месяце», «с начала года»)
+отсчитываются от сегодняшнего дня; названный месяц/год — целиком.
+
 - Ограничения роли действуют: балансы и отчёты считаются только по
   доступным кошелькам/юрлицам (`allowedWalletIds` из
   `AccessControlMiddleware`, префикс `assistant/`).
@@ -5477,7 +5500,469 @@ LTV (Σ маржи когорты с её старта по этот месяц 
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ (по `report/*`) | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ (по `report/*`) | ✓ |
 
-## Приложение: таблица доступа по ролям
+## 40. Дашборд собственника («Сколько я могу вывести», owner-dashboard)
+
+Экран собственника: сколько денег **можно безопасно вывести** из бизнеса.
+Методология полностью описана в `docs/owner-dashboard.md`; идентификатор —
+поле `methodology` (`free_cash_reserves`). Все суммы — целые копейки в
+базовой валюте.
+
+### `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` — дашборд
+
+| Параметр | Тип | Обязательный | Описание |
+|---|---|:---:|---|
+| `asOf` | `Y-m-d` | нет | Дата среза (по умолчанию сегодня, UTC) |
+| `baseCurrency` | 3 буквы | нет | Базовая валюта пересчёта (по умолчанию `currency.default`) |
+| `legalEntityId` | integer | нет | Фильтр по юрлицу (без параметра restricted-пользователь видит только доступные юрлица — §33) |
+
+**Ответ `data`:**
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `asOf` | `Y-m-d` | Фактическая дата среза |
+| `baseCurrency` | string | ISO 4217 |
+| `methodology` | string | Всегда `free_cash_reserves` |
+| `cash.total` | int | Остатки всех кошельков в базовой валюте |
+| `cash.byWallet[]` | array | `{walletId, name, currency, balance, balanceBase, rate}` |
+| `cash.reserved.vat` | int | НДС к уплате за текущий квартал (§18) |
+| `cash.reserved.payroll` | int | НДФЛ + страховые взносы ФОТ за текущий месяц (§25) |
+| `cash.reserved.payrollPayable` | int | Невыплаченный net ФОТ за текущий месяц |
+| `cash.reserved.scheduled` | int | Плановые платежи в горизонте 30 дней (`scheduled_payments` status ≠ paid/cancelled, без привязки к счёту) |
+| `cash.reserved.approvals` | int | Одобренные заявки на оплату (`payment_requests` approved, без linked scheduled payment) |
+| `cash.reserved.payables` | int | Кредиторка: остатки к оплате по счетам `kind=payable` со сроком ≤ +30 дней (§13) |
+| `cash.reserved.totalReserved` | int | Сумма шести статей резерва |
+| `freeCash` | int | `cash.total − totalReserved`; может быть отрицательным |
+| `profit.periodStart`/`periodEnd` | `Y-m-d` | Окно P&L за 3 календарных месяца до `asOf` |
+| `profit.netProfit` | int | Чистая прибыль за 3 мес. **с учётом дивидендов** (P&L + выплаченные дивиденды периода) |
+| `profit.ytdNetProfit` | int | То же с 1 января года `asOf` |
+| `dividends.declared` | int | Выплачено YTD + открытые плановые дивиденды (scheduled payments с категорией типа `dividend`) |
+| `dividends.paid` | int | Фактические выплаты YTD (операции `expense` с категорией типа `dividend`) |
+| `dividends.potential` | int | Рекомендуемая выплата: `max(0, min(ytdNetProfit − paid, freeCash × safeRatio))` |
+| `dividends.safeRatio` | float | Доля свободного кэша под выплату (настройка `dividend.safe_ratio`, дефолт 0.5) |
+| `safetyMonths` | int\|null | `freeCash / (средний месячный операционный расход за 3 мес.)`; `null`, если расходов не было |
+| `warnings[]` | array | Предупреждения формата §6 (`currency_rate_unavailable` и др.) |
+
+**Ключевые правила расчёта:**
+
+- Резерв вычитается из остатков; каждая статья считается в базовой валюте
+  по курсу на `asOf` (нет курса → сумма 0 + `warnings`, не 422).
+- Плановые платежи **с привязкой к счёту** (`invoiceId !== null`) в
+  `scheduled` не входят — их остаток уже учтён в `payables` (иначе двойной
+  счёт). Согласованные заявки **с linked scheduled payment** не входят в
+  `approvals` по той же причине.
+- Выплаты собственника — операции `expense` с категорией типа `dividend`
+  (`Category::TYPE_DIVIDEND`); в P&L они уменьшают прибыль, а калькулятор
+  добавляет их обратно, чтобы `netProfit` был прибылью **до** выплаты
+  дивидендов.
+- Ограничение по доступу: без `legalEntityId` в расчёт попадают только
+  кошельки/платежи допущенных юрлиц (`LegalEntityScope::effectiveList`).
+
+Ошибки: невалидный формат даты/валюты → `422`; без токена → `401`; роль
+без права → `403`.
+
+### `GET /reports/dividend-decision/pdf?asOf=&baseCurrency=&legalEntityId=` — решение о дивидендах (PDF)
+
+Сырой PDF-ответ (`Content-Type: application/pdf`,
+`Content-Disposition: attachment; filename="dividend_decision_<asOf>.pdf"`),
+**не** JSON-обёртка. Параметры те же, что у `owner-dashboard`.
+
+Если для вида документа `dividend-decision` (§30) загружен активный
+Office-шаблон — печатается он (с плейсхолдерами `cash.*`/`dividends.*`/
+`profit.*`, справочник: `GET /document-templates/placeholders?documentType=dividend-decision`),
+иначе встроенная форма `resources/templates/pdf/dividend-decision.php`.
+Ошибка рендера шаблона → `400` (как в §30).
+
+### Категория «Дивиденды»
+
+`db:seed` создаёт категорию типа `dividend` («Дивиденды»). Выплата
+собственнику — обычная расходная операция с этой категорией; в форме
+операции она доступна как expense-категория. Плановые выплаты —
+`scheduled_payments` с той же категорией (`dividends.declared`).
+
+### Настройка
+
+| Ключ | Дефолт | Описание |
+|---|---|---|
+| `dividend.safe_ratio` | `0.5` | Доля свободного кэша, которую можно вывести без ущерба обязательствам (0..1) |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `report/owner-dashboard` (`GET /reports/owner-dashboard`) | ✓ | ✓ (по `report/*`) | — |
+| `report/dividend-decision-pdf` (`GET /reports/dividend-decision/pdf`) | ✓ | ✓ (по `report/*`) | — |
+
+Дашборд — прерогатива собственника/бухгалтерии: у manager прав нет
+(маршрут не в его префиксах и не в явных строках).
+
+## 41. Боты для Telegram и MAX (ввод операций)
+
+Сотрудник отправляет сообщение боту мессенджера («-5000 такси до офиса») —
+Finik создаёт операцию. Эксплуатация (BotFather, MAX, настройка webhook'а,
+команды для сотрудников) описана в `docs/bots.md`; в этом разделе —
+контракт API.
+
+Модуль: `src/Module/Bot/`. Маршруты `bot/webhook`, `bot/link-code`,
+`bot/link-delete`, `bot/link-list`, `bot/settings`.
+
+### `POST /bot/webhook/{provider}/{secret}` — входящее обновление
+
+Публичный endpoint: вместо Bearer-токена — секрет в URL (и/или в
+заголовке `X-Telegram-Bot-Api-Secret-Token` / `X-Max-Bot-Secret`).
+
+| Параметр | Описание |
+|---|---|
+| `provider` | `telegram` \| `max`; неизвестный → `404` |
+| `secret` | Секрет webhook'а; неверный → `401` |
+
+Тело — «сырой» JSON обновления мессенджера (`update_id`/`message` у
+Telegram, `event_id`/`type`/`payload` у MAX).
+
+**Ответ `200` всегда** (кроме 401/404): мессенджеры повторяют вызов, пока
+не получат быстрый 200.
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `ok` | boolean | `true` — сообщение обработано ботом (в т.ч. штатные отказы с подсказкой); `false` — ошибка конфигурации/разбора |
+| `reply` | string\|null | Текст, который бот отправил бы в чат (для отладки; при отсутствии токена не отправляется) |
+| `handled` | boolean | Бот обработал сообщение (не `null` update) |
+| `provider` | string | Провайдер из URL |
+
+Update без сообщения (подписка, реакция) → `{ok: true}` без обработки.
+
+**Дедупликация:** повтор того же `update_id`/`event_id` отвечает
+`«Повторное обновление проигнорировано.»` и **не создаёт дубликат**
+транзакции (таблица `bot_processed_updates`, уникальный индекс
+`(provider, update_id)`; очистка — `php yii bot:updates:purge`).
+
+### `POST /bot/link-code` — одноразовый код привязки
+
+Аутентифицированный (любая роль — грант не проверяется). `201`:
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `code` | string | Шесть цифр, 100000–999999 |
+| `expiresAt` | `DATE_ATOM` | Срок действия |
+| `expiresInSeconds` | integer | Сколько секунд осталось |
+| `expiresInMinutes` | integer | TTL кода (10) |
+
+Код заменяет прежний (не более одного действующего на пользователя).
+Сотрудник отправляет боту `/link <код>`.
+
+### `DELETE /bot/link` — отвязать аккаунты
+
+Аутентифицированный. Удаляет привязки текущего пользователя **во всех**
+мессенджерах. Ответ: `{removed: <int>}`.
+
+### `GET /bot/links` — список привязок (admin)
+
+`{items: [...], total}`; элемент:
+
+| Поле | Описание |
+|---|---|
+| `provider`, `providerLabel` | Код и подпись мессенджера |
+| `externalUserId` | Идентификатор пользователя в мессенджере |
+| `userId`, `userEmail`, `userName` | Пользователь Finik (`userId` — строка) |
+| `linkedAt` | Дата привязки (`DATE_ATOM`) |
+
+### `GET /bot/settings` / `PATCH /bot/settings`
+
+`GET` (admin) — `{providers: [...], defaultWalletId, defaultDirection, allowedChatIds}`;
+элемент `providers[]`:
+
+| Поле | Описание |
+|---|---|
+| `provider`, `displayName` | Код и название мессенджера |
+| `enabled` | Бот включён |
+| `tokenConfigured`, `webhookConfigured` | Признаки наличия секретов (**сами секреты не отдаются**) |
+| `linkInstructions` | Подсказка по настройке |
+
+`PATCH` (admin) — передаются только изменяемые поля (правила собираются по
+`array_key_exists`):
+
+| Поле | Тип | Описание |
+|---|---|---|
+| `provider` | string | Какого мессенджера касаются `botToken`/`enabled` |
+| `enabled` | integer | `1` — включить, `0` — выключить |
+| `botToken` | string | Токен бота; `""` — удалить. Хранится зашифрованным (`SecretBox`, мастер-ключ `BANK_CREDENTIALS_MASTER_KEY`) |
+| `defaultWalletId` | integer\|null | Кошелёк по умолчанию; несуществующий → `422` |
+| `defaultDirection` | string | `expense` \| `income` |
+| `allowedChatIds` | array\<string\> | Разрешённые чаты; пустой массив снимает ограничение |
+
+Ответ — свежий `GET /bot/settings`.
+
+### Ошибки
+
+| Случай | Код |
+|---|---|
+| Неверный секрет webhook'а | `401` |
+| Неизвестный провайдер | `404` |
+| Невалидная настройка (кошелёк, направление) | `422` |
+| Нет Bearer/cookie на `link-code`/`link` | `401` |
+| Нет прав на `bot/settings`, `bot/links` | `403` |
+
+### Консоль
+
+| Команда | Назначение |
+|---|---|
+| `bot:webhook:setup {provider} [--url=] [--secret=]` | Регистрирует webhook и генерирует секрет |
+| `bot:webhook:delete {provider}` | Удаляет webhook |
+| `bot:webhook:secret {provider}` | Показывает текущий секрет |
+| `bot:updates:purge [--days=30]` | Чистит журнал обработанных обновлений |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
+| `bot/link-code`, `bot/link-delete` | ✓ | ✓ (любой аутентифицированный) | ✓ (любой аутентифицированный) |
+| `bot/link-list`, `bot/settings` | ✓ | — | — |
+
+`bot/webhook/*` — публичный bypass в `AccessControlMiddleware` (вместо
+Bearer — секрет в URL/заголовке). `bot/link-code`/`bot/link` входят в
+`AUTHENTICATED_ROUTES`: любой вошедший сотрудник привязывает **свой**
+аккаунт, грант RBAC не проверяется. После добавления маршрутов прогнать
+`php ./yii admin:sync`.
+
+## 42. PaymentExecution — передача согласованных заявок в банк
+
+Модуль `src/Module/PaymentExecution/`. Согласованная заявка на оплату
+(`status=approved`) передаётся «на исполнение» в банк выбранным каналом;
+статус передачи отслеживается отдельно от статуса заявки. Новые таблицы
+`payment_submissions` (журнал передач) и `payment_exports` (файлы выгрузки
+1С), миграции `20261013.110000/120000/121000`.
+
+### Статусы передачи (`PaymentStatus`)
+
+`pending_signature` (ожидает подписи) → `sent` (передан) → `signed`
+(подписан) → `executed` (исполнен); `rejected` (отклонён банком/отозван),
+`failed` (ошибка). Терминальные: `executed`, `rejected`, `failed` — после
+них можно передать заявку повторно. Активная передача (не терминальная) у
+заявки одна: повторный `submit` → `409`.
+
+### Каналы передачи
+
+| Код | Поведение |
+|---|---|
+| `file_1c` | Создаёт файл «Клиент-Банк» (`1CClientBankExchange`), сохраняет в `payment_exports`, статус сразу `pending_signature`, внешнего id нет |
+| `bank_api` | Передаёт через подключение банка (`bankConnectionId` в теле); валидация учётных данных провайдера |
+| `webhook` | HTTP-callback банку; внешний id — `FINIK-{number}` заявки, статус `pending_signature`, статус приходит обратным webhook'ом |
+
+Канал по умолчанию — настройка `payment.execution.default_channel`
+(дефолт `file_1c`). Для `bank_api` передать `bankConnectionId` (иначе
+`422`).
+
+### Эндпоинты
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/payment-requests/{id}/bank/submit` | Передать заявку в банк. Тело `{channel?, bankConnectionId?}`; без `channel` — из настройки |
+| `POST` | `/payment-requests/{id}/bank/unsubmit` | Отозвать активную передачу → статус `rejected` («отозван пользователем») |
+| `GET` | `/payment-requests/{id}/bank/status` | Последняя передача заявки; `null` — ещё не передавалась |
+| `GET` | `/payment-submissions` | Список передач (постраничный). Фильтры `channel`, `status`, `paymentRequestId` |
+| `GET` | `/payment-exports/{id}` | Сырой файл выгрузки 1С (`Content-Disposition: attachment`) |
+| `POST` | `/bank/webhook/{provider}/{secret}` | Webhook банка: смена статуса по внешнему id. **Публичный** (секрет в URL) |
+
+### Презентер передачи
+
+```json
+{
+  "id": "12",
+  "paymentRequestId": 7,
+  "channel": "file_1c",
+  "status": "pending_signature",
+  "statusLabel": "Ожидает подписи",
+  "externalId": "FINIK-ПР-2026-0007",
+  "exportId": 3,
+  "message": null,
+  "payload": {"fileName": "payment_7_20261013.txt", "content": "…"},
+  "createdBy": "1",
+  "createdAt": "2026-10-13T12:00:00+00:00",
+  "updatedAt": null
+}
+```
+
+### Webhook банка
+
+`POST /bank/webhook/{provider}/{secret}` — тело `{externalId, status}`;
+`status` — новое значение `PaymentStatus`. Секрет сверяется с настройкой
+`bank.webhook_secret.{provider}` (зашифрован SecretBox, см. консоль ниже).
+**Банк всегда получает HTTP 200** (чтобы не повторять доставку), различия
+в `data.accepted`: `true` + новый статус; `false` + `reason` (`invalid
+secret`, `unknown payment or status`, `status transition not allowed`).
+Невалидное тело (нет `externalId`/`status`) → `400`. Неизвестный провайдер
+(нет секрета) → `accepted:false`, не 404.
+
+### Ошибки
+
+| Случай | Код |
+|---|---|
+| Заявка не в статусе `approved` | `409` |
+| Активная передача уже есть | `409` |
+| Отзыв: активной передачи нет / терминальный статус | `409` |
+| Неизвестный канал; `bank_api` без `bankConnectionId` | `422` |
+| Отсутствуют банковские реквизиты плательщика/получателя | `422` |
+| Невалидный канал в настройке/провайдере | `422` |
+| Заявка/выгрузка не найдена | `404` |
+| Невалидный `status` перехода в webhook | `200` + `accepted:false` |
+
+### Консоль
+
+| Команда | Назначение |
+|---|---|
+| `payment:status:poll [--limit=100]` | Опрашивает `bank_api`-передачи с внешним id и обновляет статусы (cron) |
+| `bank:webhook:secret {provider} [--secret=]` | Генерирует/устанавливает и показывает секрет webhook'а (шифруется SecretBox) |
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| `payment-request/bank-submit\|bank-unsubmit\|bank-status` | ✓ | ✓ | ✓ (префикс) |
+| `payment-submission/index`, `payment-export/view` | ✓ | ✓ | ✓ (префикс) |
+| `POST /bank/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
+
+Передача согласованной заявки — компетенция бухгалтерии (как подписание и
+оплата); менеджер получает по префиксу `payment-request`/`payment-submission`
+(созданные им заявки). После добавления маршрутов прогнать
+`php ./yii admin:sync`.
+
+## 43. Crm — интеграция с amoCRM / Битрикс24
+
+Модуль `src/Module/Crm/`. Внешняя CRM присылает событие сделки на webhook;
+Finik создаёт плановый платёж (`ScheduledPayment`, направление `in`),
+отменяет его при проигрыше сделки или (опционально) обновляет по смене
+стадии. Журнал событий — таблица `crm_events` (миграции
+`20261014.100000`/`110000`); unique-индекс `(provider, external_id,
+event_type)` обеспечивает идемпотентность ретраев CRM.
+
+Провайдеры — реестр `CrmProviderRegistry`, коды `amocrm` и `bitrix24`. SDK
+CRM в ядро не тянется: каждый провайдер сам нормализует payload в
+`CrmWebhookEvent`.
+
+### Типы событий (`event_type`)
+
+| Тип | Поведение |
+|---|---|
+| `deal_won` | Создаёт плановый платёж `in`: `dueDate` = `deal.closes_at` или `today + crm.default_due_days`, сумма из сделки (обязательна, `> 0`) |
+| `deal_lost` | Отменяет связанный плановый платёж (найденный по `deal_won` той же сделки), если он ещё в статусе `planned` |
+| `deal_stage_changed` | Обрабатывается только при `handleStageChanged` (по умолчанию выключено): обновляет существующий `planned`-платёж или создаёт новый |
+
+### Статусы журнала (`status`)
+
+`received` → `processed` (обработано) / `skipped` (штатно пропущено: нет
+суммы, нет связанного платежа, платёж уже не `planned` и т.п.) / `failed`
+(непредвиденная ошибка; webhook всё равно отвечает `202`).
+
+### Идемпотентность
+
+Повтор доставки того же события (тот же `provider` + `externalId` + тип) не
+создаёт дубль: в ответе `duplicate: true`, `status` — итог первого разбора,
+`eventId`/`scheduledPaymentId`/`counterpartyId` повторяются.
+
+### Эндпоинты
+
+| Метод | Путь | Роль | Назначение |
+|---|---|---|---|
+| `POST` | `/crm/webhook/{provider}/{secret}` | публичный | Приём события сделки (server-to-server). `{provider}` — `amocrm`/`bitrix24`, `{secret}` — webhook-секрет провайдера |
+| `GET` | `/crm/events` | admin | Журнал CRM-событий (пагинация; фильтры `provider`, `eventType`, `status`) |
+| `GET` | `/crm/providers` | admin | Список провайдеров и состояние (вкл/выкл, настроен ли секрет, инструкции) |
+| `GET` | `/crm/webhook-url/{provider}` | admin | Базовый путь webhook'а и признак настроенного секрета |
+| `PATCH` | `/crm/settings` | admin | Изменение настроек CRM |
+| `GET` | `/counterparties/{id}/crm-events` | accountant, manager | CRM-события контрагента (конверт `{items, total}`) |
+
+### Webhook (`POST /crm/webhook/{provider}/{secret}`)
+
+Тело — JSON. Канонический payload:
+
+```json
+{
+  "event": "deal_won",
+  "deal": { "id": "123", "name": "Сделка", "amount": 1500.50, "currency": "RUB", "closes_at": "2026-11-01" },
+  "counterparty": { "name": "ООО Ромашка", "inn": "7701234567", "email": "a@b.ru", "phone": "+79001234567" }
+}
+```
+
+Провайдер принимает и «плоские» синонимы полей (amoCRM):
+
+| Поле | Синонимы |
+|---|---|
+| Тип события | `event`, `type`, `webhook_type` (`deal_won` / `lead_won` / `success`, `deal_lost` / `refuse`, …) |
+| Внешний id | `deal.id`, `dealId`, `deal_id`, `id` |
+| Сумма | `deal.amount`, `amount`, `price` |
+| Валюта | `deal.currency`, `currency` (по умолчанию `RUB`) |
+| Дата закрытия | `deal.closes_at`, `closes_at`, `close_date` |
+| Контрагент | `counterparty.name\|email\|phone\|inn` (или плоские `name`/`email`/`phone`/`inn`) |
+| Название сделки | `deal.name`, `name` |
+
+Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
+(`STATUS_ID`, `ID`, `OPPORTUNITY`, `CURRENCY_ID`, `CLOSEDATE`, `TITLE`,
+`COMPANY_TITLE`); `STATUS_ID=WON` → `deal_won`, `LOSE`/`REFUSE` →
+`deal_lost`, прочие → `deal_stage_changed`.
+
+Сумма приходит в рублях (с копейками: `1500.50`, `"1 500,50"`) и приводится
+в копейки.
+
+Заголовок `X-Signature` — **необязательный**: если передан, сверяется
+`hash_hmac('sha256', rawBody, secret)` (hex, регистр не важен); без заголовка
+подпись не проверяется (многие CRM не подписывают доставку).
+
+Порядок проверок и коды ответа:
+
+| Условие | Код |
+|---|---|
+| неизвестный провайдер | `404` |
+| неверный/отсутствующий секрет в URL | `401` |
+| провайдер выключен (`enabled=false`) | `403` |
+| неверная `X-Signature` | `401` |
+| некорректный payload (нет типа/суммы/id) | `422` |
+| принято / повтор / штатный пропуск | `202` |
+
+Ответ `202`:
+
+```json
+{"data": {"accepted": true, "duplicate": false, "eventId": 1, "status": "processed", "scheduledPaymentId": 42, "counterpartyId": 7, "message": null}}
+```
+
+### Настройки (`PATCH /crm/settings`)
+
+Меняются только переданные поля. `enabled`, `webhookSecret`, `generateSecret`
+требуют `provider`. Пустой `webhookSecret` удаляет секрет. Хранятся в таблице
+`settings` динамическими ключами (не `SettingKey`):
+
+| Ключ | Дефолт | Значение |
+|---|---|---|
+| `crm.provider.enabled.{amocrm\|bitrix24}` | `false` | Приём webhook'ов провайдера включён |
+| `crm.webhook_secret.{provider}` | — | Секрет в URL webhook'а (в БД — зашифрован) |
+| `crm.default_due_days` | `0` | Сдвиг срока платежа вперёд от «сегодня» (дней, `0..3650`) |
+| `crm.default_wallet_id` | — | Кошелёк платежа по умолчанию |
+| `crm.handle_stage_changed` | `false` | Обрабатывать `deal_stage_changed` |
+
+Поля запроса: `provider`, `enabled`, `webhookSecret`, `generateSecret`,
+`defaultDueDays` (`0..3650`), `defaultWalletId` (`≥ 1`), `handleStageChanged`.
+Ответ — состояние провайдеров (`providers[]` с `code`/`displayName`/`enabled`/
+`webhookConfigured`/`instructions`/`path`) плюс `defaultDueDays`,
+`defaultWalletId`, `handleStageChanged`. Сгенерированный секрет возвращается в
+поле `webhookSecret` **один раз** (в обычном `GET /crm/providers` секрет не
+отдаётся).
+
+### Консоль
+
+- `crm:webhook:generate <provider> [secret] [--show] [--clear]` — задать,
+  показать (`--show`), очистить (`--clear`) webhook-секрет.
+- `crm:event:replay <id>` — повторно обработать событие из журнала.
+
+### Настройка в CRM
+
+- **amoCRM.** Создать webhook на событие изменения сделки, URL —
+  `https://<finik-host>/crm/webhook/amocrm/{secret}` (секрет создаётся
+  `crm:webhook:generate amocrm`). Провайдер в Finik включить
+  (`PATCH /crm/settings` `{"provider":"amocrm","enabled":true}`).
+- **Битрикс24.** Исходящий webhook на `ONCRMDEALUPDATE`, URL —
+  `https://<finik-host>/crm/webhook/bitrix24/{secret}`. Finik различает
+  выигрыш/проигрыш/стадию по `data.FIELDS.STATUS_ID`.
+
+---
+
 
 Эндпоинты по умолчанию закрыты для всех, кроме перечисленных ролей. Фактические назначения прав можно посмотреть через `GET /rbac/roles` или изменить через `POST /rbac/sync`.
 
@@ -5505,6 +5990,8 @@ LTV (Σ маржи когорты с её старта по этот месяц 
 | `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ | ✓ |
+| `report/owner-dashboard` (`GET /reports/owner-dashboard`) | ✓ | ✓ | — |
+| `report/dividend-decision-pdf` (`GET /reports/dividend-decision/pdf`) | ✓ | ✓ | — |
 | `export/*` | ✓ | ✓ | — |
 | `currency/*` (курсы валют, импорт ЦБ) | ✓ | ✓ | — |
 | `vat-invoice/*` (счета-фактуры НДС) | ✓ | ✓ | — |
@@ -5540,7 +6027,14 @@ LTV (Σ маржи когорты с её старта по этот месяц 
 | `payment-request/index\|view\|traffic-light\|traffic-light-preview` (списки, карточка, светофор) | ✓ | ✓ | ✓ |
 | `payment-request/create\|update\|delete\|submit` (подача заявок) | ✓ | — | ✓ |
 | `payment-request/approve\|reject\|pay` (решение и оплата) | ✓ | ✓ | ✓ |
+| `payment-request/bank-submit\|bank-unsubmit\|bank-status`, `payment-submission/*`, `payment-export/view` (передача в банк) | ✓ | ✓ | ✓ |
 | `approval-route/*` (маршруты согласования) | ✓ | — | ✓ |
 | `legal-entity/index\|view` (список, карточка юрлица) | ✓ | ✓ | ✓ |
 | `legal-entity/consolidated-report`, `legal-entity/consolidated` | ✓ | ✓ | — |
 | `legal-entity/create\|update\|delete`, `legal-entity/access-*` | ✓ | — | — |
+| `bot/link-code`, `bot/link-delete` (`POST /bot/link-code`, `DELETE /bot/link`) | ✓ | ✓ | ✓ |
+| `bot/link-list`, `bot/settings` (`GET /bot/links`, `GET/PATCH /bot/settings`) | ✓ | — | — |
+| `POST /crm/webhook/{provider}/{secret}` (приём событий CRM) | публичный | публичный | публичный |
+| `crm/events`, `crm/providers`, `crm/webhook-url`, `crm/settings` (`GET /crm/events`, `GET /crm/providers`, `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`) | ✓ | — | — |
+| `counterparty/crm-events` (`GET /counterparties/{id}/crm-events`) | ✓ | ✓ | ✓ |
+| `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |

@@ -69,6 +69,20 @@ class LegalEntity
     #[Column(type: 'boolean', defaultValue: true)]
     private bool $isActive = true;
 
+    /**
+     * Банковские реквизиты плательщика (этап P3): расчётный счёт, БИК и
+     * наименование банка юрлица — подставляются в платёжное поручение при
+     * передаче платежа в банк (`PaymentOrder`).
+     */
+    #[Column(type: 'string(34)', nullable: true)]
+    private ?string $bankAccount = null;
+
+    #[Column(type: 'string(9)', nullable: true)]
+    private ?string $bankBik = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $bankName = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -85,6 +99,9 @@ class LegalEntity
         ?string $region = null,
         string $currency = 'RUB',
         bool $isActive = true,
+        ?string $bankAccount = null,
+        ?string $bankBik = null,
+        ?string $bankName = null,
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Legal entity name must not be empty.');
@@ -102,6 +119,9 @@ class LegalEntity
         $this->region = self::normalize($region);
         $this->currency = strtoupper($currency);
         $this->isActive = $isActive;
+        $this->bankAccount = self::normalize($bankAccount);
+        $this->bankBik = self::normalize($bankBik);
+        $this->bankName = self::normalize($bankName);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -215,6 +235,36 @@ class LegalEntity
     public function setActive(bool $isActive): void
     {
         $this->isActive = $isActive;
+    }
+
+    public function getBankAccount(): ?string
+    {
+        return $this->bankAccount;
+    }
+
+    public function changeBankAccount(?string $bankAccount): void
+    {
+        $this->bankAccount = self::normalize($bankAccount);
+    }
+
+    public function getBankBik(): ?string
+    {
+        return $this->bankBik;
+    }
+
+    public function changeBankBik(?string $bankBik): void
+    {
+        $this->bankBik = self::normalize($bankBik);
+    }
+
+    public function getBankName(): ?string
+    {
+        return $this->bankName;
+    }
+
+    public function changeBankName(?string $bankName): void
+    {
+        $this->bankName = self::normalize($bankName);
     }
 
     public function getCreatedAt(): ?DateTimeImmutable

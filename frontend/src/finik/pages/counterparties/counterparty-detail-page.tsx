@@ -65,17 +65,19 @@ import { usePageState } from '../../shared/lib/use-pagination';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
+import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'profitability' | 'attachments' | 'history';
+type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'profitability' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
   { id: 'contracts', title: 'Договоры' },
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
+  { id: 'crm', title: 'Сделки из CRM' },
   { id: 'profitability', title: 'Рентабельность' },
   { id: 'attachments', title: 'Вложения' },
 ];
@@ -88,6 +90,7 @@ function isTabId(value: string): value is TabId {
     value === 'contracts' ||
     value === 'invoices' ||
     value === 'debt' ||
+    value === 'crm' ||
     value === 'profitability' ||
     value === 'attachments' ||
     value === 'history'
@@ -521,6 +524,12 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
+  } else if (activeTab === 'crm') {
+    tabsContent = id !== null ? (
+      <CounterpartyCrmEventsTab counterpartyId={id} />
+    ) : (
+      <EmptyState title="Нет данных" description="Некорректный контрагент" />
+    );
   } else if (activeTab === 'attachments') {
     tabsContent = tabCard(
       'Вложения',

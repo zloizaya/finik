@@ -173,6 +173,28 @@ final class ModulbankApiClient
     }
 
     /**
+     * Импорт платежных поручений в формате «Клиент-Банк»
+     * (POST /operation-upload/1c).
+     *
+     * Банк принимает документ как черновики: подписание квалифицированной
+     * подписью (метод `/operation-upload/sign`) в проекте не используется —
+     * подпись ставится в интернет-банке.
+     *
+     * @return array<mixed> декодированное JSON-тело ответа
+     *
+     * @throws ModulbankInvalidCredentialsException HTTP 401
+     * @throws ModulbankRateLimitException лимит запросов
+     * @throws ModulbankApiException прочие ошибки API
+     */
+    public function operationUpload1c(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        string $document,
+    ): array {
+        return $this->post($credentials, $accessToken, '/operation-upload/1c', ['document' => $document]);
+    }
+
+    /**
      * POST-запрос с авторизацией и разбором ошибок.
      *
      * @param array<string, mixed> $body

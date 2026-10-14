@@ -40,6 +40,8 @@ enum DocumentType: string
     case CONTRACT = 'contract';
     /** Счёт-фактура / УПД (`GET /vat-invoices/{id}/pdf`). */
     case VAT_INVOICE = 'vat-invoice';
+    /** Решение о дивидендах (`GET /reports/dividend-decision/pdf`). */
+    case DIVIDEND_DECISION = 'dividend-decision';
 
     public function label(): string
     {
@@ -48,6 +50,7 @@ enum DocumentType: string
             self::ACT => 'Акт выполненных работ',
             self::CONTRACT => 'Договор',
             self::VAT_INVOICE => 'Счёт-фактура (УПД)',
+            self::DIVIDEND_DECISION => 'Решение о дивидендах',
         };
     }
 

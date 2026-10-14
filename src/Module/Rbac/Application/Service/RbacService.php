@@ -77,6 +77,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/transactions',
                 'counterparty/contracts',
                 'counterparty/invoices',
+                'counterparty/crm-events',
                 'bank/providers/index',
                 'contract/index',
                 'contract/view',
@@ -116,6 +117,13 @@ final class RbacService implements RbacServiceInterface
                 'payment-request/approve',
                 'payment-request/reject',
                 'payment-request/pay',
+                // Передача согласованной заявки «на исполнение» в банк —
+                // компетенция бухгалтерии (как подписание/оплата).
+                'payment-request/bank-submit',
+                'payment-request/bank-unsubmit',
+                'payment-request/bank-status',
+                'payment-submission/index',
+                'payment-export/view',
                 // Группа компаний: бухгалтер смотрит юрлица и
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
@@ -126,13 +134,14 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'approval-route', 'assistant', 'import'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
                 'counterparty/view',
                 'counterparty/contracts',
                 'counterparty/invoices',
+                'counterparty/crm-events',
                 'contract/invoices',
                 'payment-calendar/index',
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера

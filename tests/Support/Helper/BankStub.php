@@ -22,11 +22,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Helper;
 
+use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
 use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankOperationDto;
+use App\Module\Bank\Domain\Service\BankPaymentOrder;
+use App\Module\Bank\Domain\Service\BankPaymentSubmissionResult;
 use App\Module\Bank\Domain\Service\BankProviderInterface;
 use App\Module\Bank\Domain\Service\BankSettingField;
 use DateTimeImmutable;
@@ -178,6 +181,58 @@ final class BankStub implements BankProviderInterface
                 isset($item['rawPayload']) ? (string) $item['rawPayload'] : null,
             );
         }
+    }
+
+    /**
+     * Заглушка приёма платежа: платёж запоминается в конфиге, внешний id —
+     * последовательный `stub-payment-N`. Статус по умолчанию «исполнен»
+     * (переопределяется ключом конфига `paymentStatuses`).
+     */
+    public function submitPayment(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        BankPaymentOrder $order,
+    ): BankPaymentSubmissionResult {
+        $config = $this->load();
+        $payments = is_array($config['payments'] ?? null) ? $config['payments'] : [];
+        $id = 'stub-payment-' . (count($payments) + 1);
+
+        $payments[$id] = [
+            'number' => $order->number,
+            'amountKopecks' => $order->amountKopecks,
+            'recipientAccount' => $order->recipientAccount,
+            'purpose' => $order->purpose,
+        ];
+        $config['payments'] = $payments;
+        $this->write($config);
+
+        return new BankPaymentSubmissionResult(
+            BankPaymentStatus::PENDING_SIGNATURE,
+            $id,
+            'stub: платёж принят',
+        );
+    }
+
+    public function paymentStatus(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        string $externalId,
+    ): ?BankPaymentStatus {
+        $config = $this->load();
+        $payments = is_array($config['payments'] ?? null) ? $config['payments'] : [];
+        if (!isset($payments[$externalId])) {
+            return null;
+        }
+
+        $overrides = is_array($config['paymentStatuses'] ?? null) ? $config['paymentStatuses'] : [];
+        $override = $overrides[$externalId] ?? null;
+
+        return is_string($override) ? BankPaymentStatus::tryFrom($override) : BankPaymentStatus::EXECUTED;
+    }
+
+    public function supportsPaymentStatusPoll(): bool
+    {
+        return true;
     }
 
     /**

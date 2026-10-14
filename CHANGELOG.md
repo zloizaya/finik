@@ -5,7 +5,72 @@
 
 ## [Unreleased]
 
+### Added
+- **Crm (P2) — интеграция с amoCRM / Битрикс24 («сделка выиграна → плановый
+  платёж»).** Модуль `src/Module/Crm/`: таблица `crm_events` (миграции
+  `20261014.100000`/`110000`), unique-индекс `(provider, external_id,
+  event_type)` — идемпотентность ретраев CRM. Публичный
+  `POST /crm/webhook/{provider}/{secret}` принимает событие сделки и создаёт
+  `ScheduledPayment` (направление `in`): `deal_won` — платёж (дата
+  `deal.closes_at` или `today + crm.default_due_days`), `deal_lost` — отмена
+  `planned`-платежа, `deal_stage_changed` — опционально по настройке.
+  Контрагент резолвится по ИНН → email → названию. Провайдеры — реестр
+  (`amocrm`, `bitrix24`), SDK CRM в ядро не тянется. Заголовок `X-Signature`
+  (HMAC-SHA256, необязательный). API: `GET /crm/events`, `GET /crm/providers`,
+  `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`,
+  `GET /counterparties/{id}/crm-events`; консоль `crm:webhook:generate`,
+  `crm:event:replay`. Настройки — динамические ключи `crm.*` (таблица
+  `settings`). Также карточка контрагента получила nullable-поля `email`
+  (unique) и `phone`. RBAC: `crm/*` — только admin (журнал контрагента —
+  accountant/manager), `crm/webhook` — публичный. Документация — API.md §43 и
+  `docs/crm-integration.md`.
+- **PaymentExecution (P3) — передача согласованных заявок в банк.** Модуль
+  `src/Module/PaymentExecution/`: таблицы `payment_submissions` и
+  `payment_exports` (миграции `20261013.110000/120000/121000`). Три канала
+  передачи: `file_1c` (файл «Клиент-Банк» через `GET /payment-exports/{id}`),
+  `bank_api` (через подключение банка + `payment:status:poll`), `webhook`
+  (HTTP-callback, обратный статус — публичный
+  `POST /bank/webhook/{provider}/{secret}` с секретом из настройки
+  `bank.webhook_secret.{provider}`, SecretBox). Статусы передачи:
+  `pending_signature → sent → signed → executed` + терминальные
+  `rejected`/`failed`; повторная передача возможна только после терминального
+  статуса, отзыв активной передачи — `POST .../bank/unsubmit`.
+  API: `POST /payment-requests/{id}/bank/submit|unsubmit`,
+  `GET /payment-requests/{id}/bank/status`, `GET /payment-submissions`
+  (пагинация + фильтры channel/status/paymentRequestId), `GET /payment-exports/{id}`.
+  Настройка `payment.execution.default_channel` (дефолт `file_1c`).
+  Консоль: `payment:status:poll`, `bank:webhook:secret`.
+  RBAC: бухгалтер (и менеджер по префиксу) — передача/статус; webhook —
+  публичный с секретом в URL. Документация — API.md §42.
+- **Фронтенд:** в карточке заявки на оплату (`#/payment-requests`) секция
+  «Передача в банк»: выбор канала, отправка, отзыв, статус последней передачи
+  и скачивание файла выгрузки 1С. Хуки `useBankStatusQuery`,
+  `useBankSubmitMutation`, `useBankUnsubmitMutation`,
+  `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
+
 ### Fixed
+- **Внешние ключи в шести миграциях создавались как `NO ACTION`, а не
+  `CASCADE`/`SET NULL`.** В `cycle/migrations` опции FK читаются ключами
+  `'delete'`/`'update'`; написанные в них `'onDelete'`/`'onUpdate'` молча
+  игнорировались (алиасы зовутся в обратную сторону). Затронуты
+  `notifications`, `notification_reads`, `payment_submissions`,
+  `payment_exports` и `categorization_rules` (×2-миграции). Исходные миграции
+  исправлены, для уже применённых баз добавлена корректирующая
+  `20261014.120000_0_0_default_fix_foreign_key_actions` — `alterForeignKey`
+  пересоздаёт 11 ключей с сохранением имён. Проверено `pg_get_constraintdef`
+  (`ON DELETE CASCADE`/`SET NULL`, `ON UPDATE CASCADE`).
+- **Чип «Сколько потратили в этом месяце?» в ассистенте отвечал «Не понял
+  вопрос»** — парсер не знал ни относительных периодов («в этом месяце»,
+  «в прошлом месяце», «с начала года», «в этом/прошлом году»), ни расходов
+  без указанной категории (для `spend_by_category` предмет был обязателен).
+  Добавлены относительные периоды; категория теперь опциональна — без неё
+  ассистент отдаёт общий итог за период и до пяти крупнейших статей
+  (`byCategory`), с категорией — как раньше сумму по ней и долю. Попутно
+  описания периода вырезаются из текста до разбора предмета, иначе «на этой
+  неделе потратили на аренду» давало предмет «этой неделе потратили на
+  аренду». Текст ответа заодно приведён к читаемому виду («За период с … по
+  …» вместо «За …..»). §36 API.md переписан под фактический контракт и
+  дополнен таблицей поддерживаемых вопросов.
 - **Фронтенд не гидрировался за статическим CSP** (регрессия фазы 2 аудита):
   `script-src 'self'` из `next.config.ts` блокировал инлайн-бутстрап Next.js
   App Router — страница висела на «Загрузка приложения…». CSP перенесена в
@@ -14,8 +79,89 @@
   корневой layout получил `dynamic = 'force-dynamic'` (иначе статический
   пререндер делает инлайн-скрипты на сборке, где nonce ещё нет). Проверено
   Playwright-пробой (мастер импорта: загрузка CSV → сопоставление колонок).
+- **Консоль dev-режима пестрила ошибкой CSP про `eval()`** (регрессия того же
+  фикса): React в development-режиме вызывает `eval()` для отладочных фич и
+  падал под `script-src 'nonce-…' 'strict-dynamic'` («eval() is not supported in
+  this environment», «React requires eval() in development mode»). `'unsafe-eval'`
+  теперь добавляется в `script-src` **только при `NODE_ENV !== 'production'`**
+  (`frontend/src/proxy.ts`). В production `eval()` не используется
+  (`grep -r "eval(\|new Function(" .next/static/chunks/` → 0 вхождений), поэтому
+  прод-CSP остаётся строгим — проверено на собранном контейнере: заголовок
+  без `unsafe-eval`, в dev — с ним.
+- **Вкладка «Мессенджеры» в `#/settings` падала с `Encrypted data is corrupted`**
+  (500 на `GET /bot/settings`): признаки `tokenConfigured`/`webhookConfigured`
+  вычислялись через расшифровку, поэтому одна строка в таблице `settings`,
+  записанная другим мастер-ключом, ломала всю карточку. Введены
+  `BotSettingsServiceInterface::hasToken()`/`hasWebhookSecret()` — признак
+  наличия проверяется без расшифровки; `getToken()`/`getWebhookSecret()` для
+  реальной работы бота по-прежнему расшифровывают и сообщают об ошибке явно.
+  Unit-тесты `BotSettingsServiceTest` (9).
 
 ### Added
+- **Боты для Telegram и MAX — ввод операций из мессенджера** (этап P6):
+  - Модуль `src/Module/Bot/`: webhook `POST /bot/webhook/{provider}/{secret}`
+    (публичный bypass в `AccessControlMiddleware` — вместо Bearer секрет в
+    URL и/или заголовке `X-Telegram-Bot-Api-Secret-Token`/`X-Max-Bot-Secret`),
+    привязка аккаунтов `POST /bot/link-code` (201, одноразовый код на 10
+    минут), `DELETE /bot/link`, `GET /bot/links` (admin) и настройки
+    `GET/PATCH /bot/settings`.
+  - `CommandParser`: знак `−`/`+`/по умолчанию (`expense`), суммы
+    `5000`/`5 000,50`/`5к`/`5к500`/`1,5к` (разделители — NBSP, narrow NBSP,
+    пробел, `_`; суффикс «к»/«k» распознаётся только вне слова, поэтому
+    `25000km пробег` не превращается в 25 000 000 ₽), параметры
+    `/категория`, `/кошелёк`, `/проект`, `/дата` (с синонимами) и команды
+    `/start`, `/help`, `/link`, `/unlink`, `/balance`, `/last`, `/whoami`.
+  - Автокатегоризация операций без явной категории через
+    `CategorizationServiceInterface` (этап J1).
+  - Провайдеры `TelegramBotProvider`/`MaxBotProvider` за общим
+    `BotProviderRegistry`; токен бота шифруется общим
+    `App\Shared\Security\SecretBox` (мастер-ключ `BANK_CREDENTIALS_MASTER_KEY`)
+    и в API-ответах не отдаётся — только `tokenConfigured`/`webhookConfigured`.
+  - **Идемпотентность webhook'а:** повтор того же `update_id`/`event_id`
+    (мессенджер ретраит вызов, пока не получил быстрый 200) не создаёт
+    дубликат транзакции — журнал `bot_processed_updates` с уникальным
+    индексом `(provider, update_id)`, захват записи до обработки; очистка —
+    `php yii bot:updates:purge [--days=30]`.
+  - **Семантика `ok`:** `true` — сообщение обработано ботом (в т.ч. штатные
+    отказы: не привязан, чат не в списке, бот выключен — бот отвечает
+    подсказкой), `false` — ошибка конфигурации/разбора. Вебхук отвечает
+    `200` всегда (кроме 401/404), иначе мессенджеры уйдут в ретраи.
+  - Консоль: `bot:webhook:setup|delete|secret {provider}`, `bot:updates:purge`.
+  - Frontend: вкладка «Мессенджеры» в `#/settings` (таблица провайдеров с
+    включением, токеном, webhook'ом, дефолтным кошельком/направлением,
+    списком разрешённых чатов) и блок привязки в `#/profile` (выдача кода,
+    отвязка, admin-список привязок).
+  - Тесты: unit `CommandParserTest` (в т.ч. регрессия «к» внутри слова),
+    `TelegramUpdateParserTest`, `MaxUpdateParserTest`; Api `BotCest` (31
+    тест: создание операций, привязка/отвязка, защита секретом, дедупликация
+    повторного `update_id`, RBAC, настройки).
+  - Документация: `docs/bots.md` (BotFather, MAX, настройка, команды для
+    сотрудников), API.md §41.
+
+- **Дашборд собственника «Сколько я могу вывести»** (этап P4):
+  - `GET /reports/owner-dashboard?asOf=&baseCurrency=&legalEntityId=` —
+    свободный кэш (остатки кошельков − резерв: НДС к уплате за квартал,
+    НДФЛ/взносы и невыплаченный net ФОТ за месяц, плановые платежи и
+    одобренные заявки на 30 дней, кредиторка по счетам `payable`), чистая
+    прибыль (3 мес. и YTD, с добавлением обратно выплаченных дивидендов),
+    дивидендный потенциал `min(YTD-прибыль − выплачено, freeCash ×
+    safeRatio)` и запас прочности в месяцах. Методология закреплена полем
+    `methodology` (`free_cash_reserves`) и в `docs/owner-dashboard.md`.
+    Защита от двойного счёта: плановые платежи с `invoiceId` и одобренные
+    заявки с linked payment не попадают в резерв повторно.
+  - Настройка `dividend.safe_ratio` (дефолт 0.5); `db:seed` создаёт
+    категорию типа `dividend` («Дивиденды»); выплата собственнику —
+    expense-операция с этой категорией.
+  - `GET /reports/dividend-decision/pdf` — печатное решение о дивидендах
+    (встроенная форма + поддержка шаблонов вида `dividend-decision`).
+  - Frontend: секция `#/owner-dashboard` (admin/accountant): карточки
+    «Рекомендуемая выплата/Свободные деньги/Остатки/Зарезервировано»,
+    stacked bar cash vs reserved, расшифровка резерва, прибыль и
+    дивиденды, фильтр «На дату», кнопка PDF.
+  - RBAC: `report/owner-dashboard` и `report/dividend-decision-pdf` —
+    admin и accountant (manager — 403); `admin:sync`.
+  - Тесты: unit `OwnerDashboardCalculatorTest`, Api `OwnerDashboardCest`.
+
 - **Провайдер Модульбанк в модуле Bank** (по `Modulbank.md`):
   - `modulbank` в `GET /bank/providers`: поля `token` (секрет) и `sandbox`
     (булево — заголовок `sandbox: on`; JSON-булево в `credentials`

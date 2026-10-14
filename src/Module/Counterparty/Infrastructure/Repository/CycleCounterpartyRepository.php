@@ -103,6 +103,35 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
 
+    public function findByEmail(?string $email): ?Counterparty
+    {
+        if ($email === null || trim($email) === '') {
+            return null;
+        }
+
+        $counterparty = $this->repository()
+            ->select()
+            ->where('email', $email)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function existsEmail(string $email, ?int $exceptId = null): bool
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('email', $email)
+            ->andWhere('deleted_at', null);
+
+        if ($exceptId !== null) {
+            $select->andWhere('id', '!=', $exceptId);
+        }
+
+        return $select->limit(1)->fetchOne() instanceof Counterparty;
+    }
+
     public function findByCompositeKey(?string $inn, ?string $accountNumber): ?Counterparty
     {
         if ($inn === null || $accountNumber === null) {
@@ -166,10 +195,17 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
-    public function resolveForOperation(?string $inn, ?string $name): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
     {
         if ($inn !== null && trim($inn) !== '') {
             $found = $this->findByInn($inn);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        if ($email !== null && trim($email) !== '') {
+            $found = $this->findByEmail($email);
             if ($found !== null) {
                 return $found;
             }

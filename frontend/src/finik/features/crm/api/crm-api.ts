@@ -1,0 +1,105 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiRequest } from '../../../shared/api/http-client';
+import { withPagination } from '../../../shared/api/pagination';
+import type { PaginatedResponse } from '../../../shared/api/pagination';
+import type { PageParams } from '../../../shared/api/query-keys';
+import { qk } from '../../../shared/api/query-keys';
+import type {
+  CrmEvent,
+  CrmEventFilters,
+  CrmProviderCode,
+  CrmSettings,
+  CrmWebhookUrl,
+  UpdateCrmSettingsPayload,
+} from '../../../entities/crm';
+import { crmEventFromApi } from '../../../entities/crm';
+
+/** GET /crm/providers — провайдеры и их настройки (admin). */
+export function useCrmProvidersQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.crmProviders,
+    queryFn: () => apiRequest<CrmSettings>('/crm/providers'),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** GET /crm/webhook-url/{provider} — базовый URL webhook'а (admin). */
+export function useCrmWebhookUrlQuery(provider: CrmProviderCode | null) {
+  return useQuery({
+    queryKey: qk.crmWebhookUrl(provider ?? 'amocrm'),
+    queryFn: () => apiRequest<CrmWebhookUrl>(`/crm/webhook-url/${provider}`),
+    enabled: provider !== null,
+  });
+}
+
+/** PATCH /crm/settings — изменение настроек CRM (admin). */
+export function useUpdateCrmSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateCrmSettingsPayload) =>
+      apiRequest<CrmSettings>('/crm/settings', { method: 'PATCH', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmProviders });
+    },
+  });
+}
+
+/** GET /crm/events — постраничный журнал событий (admin). */
+export function useCrmEventsQuery(
+  filters: CrmEventFilters,
+  page?: PageParams,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: qk.crmEvents({ ...filters, page: page?.page ?? 1, perPage: page?.perPage ?? 50 }),
+    queryFn: async () => {
+      const result = await apiRequest<PaginatedResponse<CrmEvent>>('/crm/events', {
+        params: withPagination(
+          {
+            provider: filters.provider ?? undefined,
+            eventType: filters.eventType ?? undefined,
+            status: filters.status ?? undefined,
+          },
+          page?.page,
+          page?.perPage,
+        ),
+      });
+      return { ...result, items: result.items.map(crmEventFromApi) };
+    },
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** GET /counterparties/{id}/crm-events — события контрагента (accountant/manager). */
+export function useCounterpartyCrmEventsQuery(id: number | null, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.counterpartyCrmEvents(id ?? 0),
+    queryFn: async () => {
+      const result = await apiRequest<{ items: CrmEvent[]; total: number }>(
+        `/counterparties/${id}/crm-events`,
+      );
+      return { ...result, items: result.items.map(crmEventFromApi) };
+    },
+    enabled: (options.enabled ?? true) && id !== null,
+  });
+}
