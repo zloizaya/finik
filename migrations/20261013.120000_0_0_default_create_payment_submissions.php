@@ -58,13 +58,13 @@ class OrmDefaultCreatePaymentSubmissions extends Migration
             ->addIndex(['status'], ['name' => 'payment_submissions_index_status'])
             ->addForeignKey(['payment_request_id'], 'payment_requests', ['id'], [
                 'name' => 'payment_submissions_fk_payment_request',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             ->addForeignKey(['created_by'], 'users', ['id'], [
                 'name' => 'payment_submissions_fk_created_by',
-                'onDelete' => 'CASCADE',
-                'onUpdate' => 'CASCADE',
+                'delete' => 'CASCADE',
+                'update' => 'CASCADE',
             ])
             ->create();
     }

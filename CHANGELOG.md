@@ -49,6 +49,16 @@
   `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
 
 ### Fixed
+- **Внешние ключи в шести миграциях создавались как `NO ACTION`, а не
+  `CASCADE`/`SET NULL`.** В `cycle/migrations` опции FK читаются ключами
+  `'delete'`/`'update'`; написанные в них `'onDelete'`/`'onUpdate'` молча
+  игнорировались (алиасы зовутся в обратную сторону). Затронуты
+  `notifications`, `notification_reads`, `payment_submissions`,
+  `payment_exports` и `categorization_rules` (×2-миграции). Исходные миграции
+  исправлены, для уже применённых баз добавлена корректирующая
+  `20261014.120000_0_0_default_fix_foreign_key_actions` — `alterForeignKey`
+  пересоздаёт 11 ключей с сохранением имён. Проверено `pg_get_constraintdef`
+  (`ON DELETE CASCADE`/`SET NULL`, `ON UPDATE CASCADE`).
 - **Чип «Сколько потратили в этом месяце?» в ассистенте отвечал «Не понял
   вопрос»** — парсер не знал ни относительных периодов («в этом месяце»,
   «в прошлом месяце», «с начала года», «в этом/прошлом году»), ни расходов
