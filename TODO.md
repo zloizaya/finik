@@ -171,21 +171,21 @@
 
 ## ЭТАП P7. Прямая загрузка в 1С:Бухгалтерию (EnterpriseData)
 
-- [ ] Прочитать AGENTS.md (этап L3: OneC CommerceML; P3: `OneCClientBankExchangeFormatter` — переиспользовать).
-- [ ] Расширить `src/Module/OneC/`:
-  - [ ] `OneCBuhExportServiceInterface` → `OneCBuhExportService` (`exportCounterparties/exportInvoices/exportBankDocuments`, каждый → `GeneratedDocument {fileName, content, contentType}`).
-  - [ ] Форматтеры: `EnterpriseDataFormatter` (подмножество XDTO: `Catalog_Контрагенты`, `Document_СчетФактураВыданный`, `Document_ПоступлениеНаРасчетныйСчет`), `OneCClientBankExchangeFormatter` (из P3).
-  - [ ] `OneCFormatRegistry`.
-- [ ] API:
-  - [ ] `GET /1c/export/enterprise-data?from=&to=&types=counterparties,invoices,payments` — сырой XML.
-  - [ ] `GET /1c/export/client-bank?from=&to=` — сырой текстовый файл.
-  - [ ] `POST /1c/push/{target}` — на webhook 1С (`1c.webhook_url` из настроек); без URL → 422.
-  - [ ] Маршруты `onec/enterprise-data|client-bank|push`; RBAC: префикс `onec` (admin+accountant); `admin:sync`.
-- [ ] Тесты:
-  - [ ] Unit: `EnterpriseDataFormatterTest`, `OneCClientBankExchangeFormatterTest`.
-  - [ ] Api: `OneCBuhExportCest` — 8 тестов (валидный формат, фильтр по типам, RBAC, пустой период, push без URL → 422).
-- [ ] Фронтенд: `#/settings` → вкладка «1С» (формат, период, «Выгрузить», список последних выгрузок).
-- [ ] Документация: `docs/1c-enterprise-data.md` (настройка обмена в 1С:Бухгалтерии, ограничения подмножества), API.md (+TOC+роли), CHANGELOG, Postman.
+- [x] Прочитать AGENTS.md (этап L3: OneC CommerceML; P3: `OneCClientBankExchangeFormatter` — переиспользовать).
+- [x] Расширить `src/Module/OneC/` (реальный путь — `src/Module/Job/OneC/`):
+  - [x] `OneCBuhExportServiceInterface` → `OneCBuhExportService` (`exportCounterparties/exportInvoices/exportBankDocuments`, каждый → `GeneratedDocument {fileName, content, contentType}`).
+  - [x] Форматтеры: `EnterpriseDataFormatter` (подмножество XDTO: `Catalog_Контрагенты`, `Document_СчетФактураВыданный`, `Document_ПоступлениеНаРасчетныйСчет`), `OneCClientBankExchangeFormatter` (из P3).
+  - [x] `OneCFormatRegistry`.
+- [x] API:
+  - [x] `GET /1c/export/enterprise-data?from=&to=&types=counterparties,invoices,payments` — сырой XML.
+  - [x] `GET /1c/export/client-bank?from=&to=` — сырой текстовый файл.
+  - [x] `POST /1c/push/{target}` — на webhook 1С (`1c.webhook_url` из настроек); без URL → 422.
+  - [x] Маршруты `onec/enterprise-data|client-bank|push`; RBAC: префикс `onec` (admin+accountant); `admin:sync`.
+- [x] Тесты:
+  - [x] Unit: `EnterpriseDataFormatterTest`, `OneCClientBankExchangeFormatterTest`.
+  - [x] Api: `OneCBuhExportCest` — 8 тестов (валидный формат, фильтр по типам, RBAC, пустой период, push без URL → 422).
+- [x] Фронтенд: `#/settings` → вкладка «1С» (формат, период, «Выгрузить», список последних выгрузок).
+- [x] Документация: `docs/1c-enterprise-data.md` (настройка обмена в 1С:Бухгалтерии, ограничения подмножества), API.md (+TOC+роли), CHANGELOG, Postman.
 
 ---
 

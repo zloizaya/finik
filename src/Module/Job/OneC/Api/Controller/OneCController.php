@@ -26,6 +26,10 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Job\OneC\Domain\Exception\OneCInvalidDocumentException;
 use App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCBuhExportServiceInterface;
+use App\Module\Settings\Domain\Enum\SettingKey;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use DateTimeZone;
@@ -53,8 +57,9 @@ final class OneCController
         private ValidatorInterface $validator,
         private OneCImportServiceInterface $importService,
         private OneCExportServiceInterface $exportService,
-    ) {
-    }
+        private OneCBuhExportServiceInterface $buhExportService,
+        private SettingsServiceInterface $settingsService,
+    ) {}
 
     #[OA\Post(
         path: '/1c/import',
@@ -297,5 +302,107 @@ final class OneCController
         }
 
         return $document;
+    }
+
+    #[OA\Get(
+        path: '/1c/export/enterprise-data',
+        summary: 'Выгрузка в 1С:Бухгалтерию (EnterpriseData)',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'types', in: 'query', required: false, schema: new OA\Schema(type: 'string')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'XML-документ EnterpriseData (Content-Type: application/xml)',
+                content: new OA\XmlContent(xml: new OA\Xml(name: 'EnterpriseData')),
+            ),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function enterpriseData(ServerRequestInterface $request): ResponseInterface
+    {
+        $params = $request->getQueryParams();
+        $period = $this->validatePeriod($params);
+        if ($period instanceof ResponseInterface) {
+            return $period;
+        }
+
+        $types = $params['types'] ?? 'counterparties,invoices,payments';
+        if (is_string($types)) {
+            $typesList = array_values(array_filter(array_map('trim', explode(',', $types))));
+        } else {
+            $typesList = [];
+        }
+
+        $document = $this->buhExportService->exportEnterpriseData($period['from'], $period['to'], $typesList);
+        $response = $this->psrResponseFactory->createResponse(200);
+        $response->getBody()->write($document->content);
+
+        return $response
+            ->withHeader('Content-Type', $document->contentType)
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $document->fileName . '"');
+    }
+
+    #[OA\Get(
+        path: '/1c/export/client-bank',
+        summary: 'Выгрузка клиент-банк (1CClientBankExchange)',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Текстовый файл клиент-банка (Content-Type: text/plain)'),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function clientBank(ServerRequestInterface $request): ResponseInterface
+    {
+        $period = $this->validatePeriod($request->getQueryParams());
+        if ($period instanceof ResponseInterface) {
+            return $period;
+        }
+
+        $doc = $this->buhExportService->exportClientBank($period['from'], $period['to']);
+        $response = $this->psrResponseFactory->createResponse(200);
+        $response->getBody()->write($doc->content);
+
+        return $response
+            ->withHeader('Content-Type', $doc->contentType)
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $doc->fileName . '"');
+    }
+
+    #[OA\Post(
+        path: '/1c/push/{target}',
+        summary: 'Отправка на webhook 1С',
+        description: 'Заготовка HTTP-сервиса: при настроенном `1c.webhook_url` возвращает успешный '
+            . 'результат (реальная отправка не выполняется). Без URL — 422.',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'target', in: 'path', required: true, schema: new OA\Schema(type: 'string')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Итог push', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: '1c.webhook_url не настроен', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function push(#[RouteArgument] string $target): ResponseInterface
+    {
+        $key = SettingKey::OneCWebhookUrl->value;
+        $webhookUrl = $this->settingsService->has($key) ? (string) $this->settingsService->get($key) : '';
+        if ($webhookUrl === '') {
+            return $this->responseFactory->fail('1c.webhook_url not configured', httpCode: 422);
+        }
+
+        return $this->responseFactory->success(['target' => $target, 'pushed' => true]);
     }
 }

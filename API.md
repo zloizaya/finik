@@ -40,7 +40,7 @@ REST API для системы управленческого финансово
 - [Inventory — товары, склады и движения](#26-inventory--товары-склады-и-движения)
 - [Tax — налоговые режимы и расчёт налога](#27-tax--налоговые-режимы-и-расчёт-налога)
 - [Approval — правила согласования](#28-approval--правила-согласования)
-- [OneC — двусторонний обмен с 1С (CommerceML)](#29-onec--двусторонний-обмен-с-1с-commerceml)
+- [OneC — двусторонний обмен с 1С (CommerceML + EnterpriseData)](#29-onec--двусторонний-обмен-с-1с-commerceml--enterprisedata)
 - [DocumentTemplate — шаблоны печатных документов](#30-documenttemplate--шаблоны-печатных-документов)
 - [Project — проекты](#31-project--проекты)
 - [PaymentRequests — заявки на оплату](#32-paymentrequests--заявки-на-оплату-с-бюджетным-светофором)
@@ -3981,11 +3981,12 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 
 ---
 
-## 29. OneC — двусторонний обмен с 1С (CommerceML)
+## 29. OneC — двусторонний обмен с 1С (CommerceML + EnterpriseData)
 
-Модуль `src/Module/OneC/` — приём справочников из 1С и выгрузка документов в формате
-**CommerceML 3.1** (XML). Доступ: admin и accountant (маршруты `onec/import`,
-`onec/export`, `onec/sync`).
+Модуль `src/Module/OneC/` (реальный путь — `src/Module/Job/OneC/`) — приём
+справочников из 1С и выгрузка документов в форматах **CommerceML 3.1** и
+**EnterpriseData** (подмножество XDTO, этап P7). Доступ: admin и accountant
+(маршруты `onec/*`).
 
 ### `POST /1c/import`
 
@@ -4067,6 +4068,42 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 > - автосопоставление импортированных контрагентов с существующими карточками по ИНН
 >   не выполняется: ключ только `<Ид>` / артикул;
 > - доверенность, курсы валют и планы обмена не реализованы.
+
+### `GET /1c/export/enterprise-data?from=&to=&types=`
+
+Выгрузка в формате **EnterpriseData** (подмножество XDTO
+`1С:Бухгалтерия предприятия`), «сырой» XML без JSON-обёртки:
+`Content-Type: application/xml; charset=utf-8`, `Content-Disposition:
+attachment` с именем `enterprise-data_<from>_<to>.xml`.
+
+Параметры `from`/`to` обязательны (`php:Y-m-d`, `from > to` → `422`).
+`types` — необязательный список через запятую (по умолчанию все три):
+`counterparties` (справочник `Catalog_Контрагенты`), `invoices`
+(`Document_СчетФактураВыданный` — счета, выставленные покупателям,
+`kind=receivable`), `payments` (`Document_ПоступлениеНаРасчетныйСчет` —
+входящие поступления: `income` + положительная нога `transfer`).
+
+Корень документа один: `<EnterpriseData version="1.0">` + `<ДатаФормирования>`;
+запрошенные секции собираются под общим корнем (суммы — **в рублях** с двумя
+знаками, в отличие от CommerceML, где копейки). Пустой период → валидный XML
+с пустыми секциями. Подробности и ограничения подмножества — `docs/1c-enterprise-data.md`.
+
+### `GET /1c/export/client-bank?from=&to=`
+
+Выгрузка периода в текстовом формате **«Клиент-Банк»** (`1CClientBankExchange`,
+версия 1.02): `Content-Type: text/plain; charset=utf-8`, файл
+`client-bank_<from>_<to>.txt`. Параметры обязательны (`Y-m-d`, `from > to` →
+`422`). Все операции периода (`income`/`expense`/`transfer`) как секции
+`СекцияДокумент=Платежное поручение`; реквизиты организации-отправителя —
+заглушки (см. ограничения в `docs/1c-enterprise-data.md`).
+
+### `POST /1c/push/{target}`
+
+Заготовка HTTP-сервиса «push в 1С»: при настроенном `1c.webhook_url`
+(настройка, `GET/PATCH /settings/1c.webhook_url`) возвращает `200` с
+`{"target": "<target>", "pushed": true}`; реальный HTTP-POST пока не выполняется.
+Без URL → `422` (`1c.webhook_url not configured`). `{target}` — произвольный
+идентификатор получателя (например имя обработчика в 1С).
 
 ---
 
@@ -6022,7 +6059,7 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`) | ✓ | ✓ | — |
 | `approval/index\|create\|rules\|rule-create\|rule-delete` (заявки, подача, правила) | ✓ | — | ✓ |
 | `approval/approve\|reject` (решение по заявке) | ✓ | ✓ | — |
-| `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`) | ✓ | ✓ | — |
+| `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`, `GET /1c/export/enterprise-data`, `GET /1c/export/client-bank`, `POST /1c/push/{target}`) | ✓ | ✓ | — |
 | `document-template/index\|placeholders\|view\|download` (чтение, выбор шаблона) | ✓ | ✓ | ✓ |
 | `document-template/*` (загрузка, правка, замена файла, удаление) | ✓ | — | ✓ |
 | `project/index\|view\|plan-vs-fact` (просмотр проектов, план-факт) | ✓ | ✓ | ✓ |

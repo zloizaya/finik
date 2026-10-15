@@ -37,6 +37,7 @@ enum SettingKey: string
     case BudgetWarningThreshold = 'budget.warning_threshold';
     case DividendSafeRatio = 'dividend.safe_ratio';
     case PaymentExecutionDefaultChannel = 'payment.execution.default_channel';
+    case OneCWebhookUrl = '1c.webhook_url';
 
     public const DEFAULT_VAT_RATE = 22;
     public const DEFAULT_CURRENCY = 'RUB';
@@ -56,6 +57,12 @@ enum SettingKey: string
      * Дефолт — `file_1c`: работает без настройки банковского API.
      */
     public const DEFAULT_PAYMENT_EXECUTION_CHANNEL = 'file_1c';
+
+    /**
+     * URL вебхука 1С:Бухгалтерии (этап P7): куда POST-ить push-описания
+     * операций (POST /1c/push/{target}). Пустая строка = не настроен → 422.
+     */
+    public const DEFAULT_ONEC_WEBHOOK_URL = '';
 
     /** Допустимые каналы; сверяется с реестром в PaymentExecutionService. */
     public const PAYMENT_EXECUTION_CHANNELS = ['file_1c', 'bank_api', 'webhook'];
@@ -84,6 +91,7 @@ enum SettingKey: string
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
             self::DividendSafeRatio => 'Безопасная доля дивидендов',
             self::PaymentExecutionDefaultChannel => 'Канал передачи платежей по умолчанию',
+            self::OneCWebhookUrl => 'URL вебхука 1С',
         };
     }
 
@@ -92,7 +100,7 @@ enum SettingKey: string
         return match ($this) {
             self::VatRate, self::BudgetWarningThreshold => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel => self::TYPE_STRING,
+            self::DefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
         };
     }
 
@@ -114,6 +122,7 @@ enum SettingKey: string
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
             self::DividendSafeRatio => self::DEFAULT_DIVIDEND_SAFE_RATIO,
             self::PaymentExecutionDefaultChannel => self::DEFAULT_PAYMENT_EXECUTION_CHANNEL,
+            self::OneCWebhookUrl => self::DEFAULT_ONEC_WEBHOOK_URL,
         };
     }
 }

@@ -6,6 +6,25 @@
 ## [Unreleased]
 
 ### Added
+- **OneC (P7) — прямая выгрузка в 1С:Бухгалтерия (EnterpriseData).** Модуль
+  `src/Module/Job/OneC/` расширен: `OneCBuhExportService`
+  (`exportCounterparties`/`exportInvoices`/`exportBankDocuments`/
+  `exportClientBank`/`exportEnterpriseData` → `GeneratedDocument`), форматтер
+  `EnterpriseDataFormatter` (подмножество XDTO: `Catalog_Контрагенты`,
+  `Document_СчетФактураВыданный`, `Document_ПоступлениеНаРасчетныйСчет`,
+  суммы в рублях, общий корень `<EnterpriseData>`), реестр форматов
+  `OneCFormatRegistry`, переиспользование `OneCClientBankExchangeFormatter`
+  (P3). API: `GET /1c/export/enterprise-data?from=&to=&types=` (сырой XML,
+  `types=counterparties,invoices,payments`), `GET /1c/export/client-bank?from=&to=`
+  (текст `1CClientBankExchange` 1.02, реквизиты организации — заглушки),
+  `POST /1c/push/{target}` (заготовка HTTP-сервиса: без настройки
+  `1c.webhook_url` → 422). Настройка `1c.webhook_url` добавлена в
+  `SettingKey` (валидация: пусто либо `http(s)://`), доступна через
+  `GET/PATCH /settings/1c.webhook_url`. Маршруты `onec/enterprise-data`,
+  `onec/client-bank`, `onec/push` (RBAC `onec/*` — admin+accountant,
+  `admin:sync`). Тесты: Unit `EnterpriseDataFormatterTest`,
+  `OneCClientBankExchangeFormatterTest`; Api `OneCBuhExportCest` (8).
+  Документация — API.md §29 и `docs/1c-enterprise-data.md`.
 - **Crm (P2) — интеграция с amoCRM / Битрикс24 («сделка выиграна → плановый
   платёж»).** Модуль `src/Module/Crm/`: таблица `crm_events` (миграции
   `20261014.100000`/`110000`), unique-индекс `(provider, external_id,
