@@ -25,6 +25,8 @@ namespace App\Module\Import\Domain\ValueObject;
 use App\Module\Import\Domain\Exception\ImportRowException;
 use DateTimeImmutable;
 
+use function hash;
+use function implode;
 use function mb_strtolower;
 use function preg_match;
 use function preg_replace;
@@ -71,8 +73,8 @@ final readonly class ImportRow
         public ?string $category,
         public ?string $project,
         public ?string $description,
-    ) {
-    }
+        public ?string $documentNumber,
+    ) {}
 
     /**
      * Превращает сырую строку в нормализованную.
@@ -133,7 +135,44 @@ final readonly class ImportRow
             category: self::optionalCell($row, $mapping, 'category'),
             project: self::optionalCell($row, $mapping, 'project'),
             description: self::optionalCell($row, $mapping, 'description'),
+            documentNumber: self::optionalCell($row, $mapping, 'documentNumber'),
         );
+    }
+
+    /**
+     * Стабильный отпечаток строки для защиты от повторного импорта.
+     *
+     * Учитываются только «внутренние» реквизиты операции (кошелёк, дата,
+     * тип, сумма, номер платёжного документа, контрагент, назначение) — но не
+     * категория/проект, которые зависят от маппинга и настроек импорта.
+     * Номер документа не даёт схлопнуть два разных платёжных поручения с
+     * одинаковыми остальными реквизитами (например, п/п №54 и №15 на одну и ту
+     * же сумму). Нормализация (пробелы + регистр) делает отпечаток устойчивым
+     * к переэкспорту того же файла.
+     */
+    public function fingerprint(int $walletId): string
+    {
+        $parts = [
+            (string) $walletId,
+            $this->date->format('Y-m-d H:i:s'),
+            $this->type,
+            (string) $this->amount,
+            self::normalizeFingerprintPart($this->documentNumber),
+            self::normalizeFingerprintPart($this->counterpartyInn),
+            self::normalizeFingerprintPart($this->counterpartyName),
+            self::normalizeFingerprintPart($this->description),
+        ];
+
+        return hash('sha256', implode('|', $parts));
+    }
+
+    private static function normalizeFingerprintPart(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        return mb_strtolower(preg_replace('/\s+/u', ' ', trim($value)) ?? trim($value));
     }
 
     private static function cell(ParsedRow $row, ImportMapping $mapping, string $field): ?string

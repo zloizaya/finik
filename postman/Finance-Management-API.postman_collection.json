@@ -2463,7 +2463,7 @@
                 }
               }
             },
-            "description": "mapping — поле → индекс колонки (0-based): date/type/amount обязательны; опционально currency, counterpartyName, counterpartyInn, category, project, description. defaults.walletId обязателен; categoryId — категория по умолчанию для строк без своей. Ответ: {imported, skipped, errors} (ошибки строки не прерывают импорт). 409 — сессия уже применена. Idempotency-Key — как в папке Idempotency."
+            "description": "mapping — поле → индекс колонки (0-based): date/type/amount обязательны; опционально currency, counterpartyName, counterpartyInn, category, project, description, documentNumber (номер платёжного документа, входит в отпечаток строки). defaults.walletId обязателен; categoryId — категория по умолчанию для строк без своей. Ответ: {imported, skipped, skippedDuplicates, errors} (ошибки строки не прерывают импорт; skippedDuplicates — строки, уже импортированные ранее, пропускаются). 409 — сессия уже применена. Idempotency-Key — как в папке Idempotency."
           },
           "event": [
             {
@@ -9399,9 +9399,143 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Export EnterpriseData (XDTO subset)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/1c/export/enterprise-data?from={{onecFrom}}&to={{onecTo}}&types=counterparties,invoices,payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "1c",
+                "export",
+                "enterprise-data"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{onecFrom}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{onecTo}}"
+                },
+                {
+                  "key": "types",
+                  "value": "counterparties,invoices,payments",
+                  "description": "Необязательно; по умолчанию все три: counterparties (Catalog_Контрагенты), invoices (Document_СчетФактураВыданный), payments (Document_ПоступлениеНаРасчетныйСчет)."
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Выгрузка за период в формате EnterpriseData (подмножество XDTO 1С:Бухгалтерия). Ответ — сырой XML, файл enterprise-data_<from>_<to>.xml. Суммы в рублях. См. docs/1c-enterprise-data.md."
+          },
+          "response": []
+        },
+        {
+          "name": "Export Client-Bank (text)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/1c/export/client-bank?from={{onecFrom}}&to={{onecTo}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "1c",
+                "export",
+                "client-bank"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{onecFrom}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{onecTo}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Выгрузка периода в текстовом формате «Клиент-Банк» (1CClientBankExchange 1.02). Ответ — сырой text/plain, файл client-bank_<from>_<to>.txt. Реквизиты организации-отправителя — заглушки."
+          },
+          "response": []
+        },
+        {
+          "name": "Push to 1C (stub)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/1c/push/main",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "1c",
+                "push",
+                "main"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Заготовка HTTP-сервиса push в 1С. Требует настройку 1c.webhook_url (PATCH /settings/1c.webhook_url); без неё → 422. Сейчас реальный HTTP-POST не выполняется."
+          },
+          "response": []
         }
       ],
-      "description": "Двусторонний обмен с 1С в формате CommerceML 3.1."
+      "description": "Двусторонний обмен с 1С: CommerceML 3.1 + EnterpriseData (XDTO subset), «Клиент-Банк» и push-заготовка (этап P7). См. docs/1c-enterprise-data.md."
     },
     {
       "name": "Document Templates",

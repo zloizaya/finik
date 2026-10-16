@@ -182,4 +182,79 @@ final class ImportRowTest extends Unit
         self::assertNull(ImportRow::parseAmount('0'));
         self::assertNull(ImportRow::parseAmount('0,00'));
     }
+
+    public function testFingerprintIgnoresCaseAndWhitespace(): void
+    {
+        $original = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-01-15', 'доход', '100', 'ООО Ромашка', '7701234567', 'Аренда  офиса']),
+            $this->fingerprintMapping(),
+        );
+        $reformatted = ImportRow::fromParsed(
+            new ParsedRow(2, ['2026-01-15', 'доход', '100', 'ооо   ромашка', '7701234567', 'аренда офиса']),
+            $this->fingerprintMapping(),
+        );
+
+        // Регистр и кратные пробелы в текстовых полях не влияют на отпечаток.
+        self::assertSame($original->fingerprint(1), $reformatted->fingerprint(1));
+
+        // Другой кошелёк — другой отпечаток (та же строка, но иной контекст).
+        self::assertNotSame($original->fingerprint(1), $original->fingerprint(2));
+    }
+
+    public function testFingerprintChangesWithSignificantFields(): void
+    {
+        $base = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-01-15', 'доход', '100', 'ООО Ромашка', '7701234567', 'Оплата']),
+            $this->fingerprintMapping(),
+        );
+        $otherAmount = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-01-15', 'доход', '101', 'ООО Ромашка', '7701234567', 'Оплата']),
+            $this->fingerprintMapping(),
+        );
+        $otherDate = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-01-16', 'доход', '100', 'ООО Ромашка', '7701234567', 'Оплата']),
+            $this->fingerprintMapping(),
+        );
+        $otherDescription = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-01-15', 'доход', '100', 'ООО Ромашка', '7701234567', 'Оплата №2']),
+            $this->fingerprintMapping(),
+        );
+
+        self::assertNotSame($base->fingerprint(1), $otherAmount->fingerprint(1));
+        self::assertNotSame($base->fingerprint(1), $otherDate->fingerprint(1));
+        self::assertNotSame($base->fingerprint(1), $otherDescription->fingerprint(1));
+    }
+
+    public function testFingerprintDistinguishesDocumentNumbers(): void
+    {
+        // Два платёжных поручения совпадают по всем реквизитам, кроме номера.
+        $first = ImportRow::fromParsed(
+            new ParsedRow(1, ['2026-09-07', 'доход', '300', 'ООО Тест', '2301108530', 'Пополнение', '54']),
+            $this->fingerprintMapping(),
+        );
+        $second = ImportRow::fromParsed(
+            new ParsedRow(2, ['2026-09-07', 'доход', '300', 'ООО Тест', '2301108530', 'Пополнение', '15']),
+            $this->fingerprintMapping(),
+        );
+
+        // Номер документа входит в отпечаток — разные п/п не схлопываются в дубль.
+        self::assertSame('54', $first->documentNumber);
+        self::assertNotSame($first->fingerprint(1), $second->fingerprint(1));
+    }
+
+    private function fingerprintMapping(): ImportMapping
+    {
+        return new ImportMapping(
+            [
+                'date' => 0,
+                'type' => 1,
+                'amount' => 2,
+                'counterpartyName' => 3,
+                'counterpartyInn' => 4,
+                'description' => 5,
+                'documentNumber' => 6,
+            ],
+            ['walletId' => 1],
+        );
+    }
 }

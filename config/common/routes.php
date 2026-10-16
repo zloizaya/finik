@@ -111,6 +111,15 @@ return [
     Route::post('/1c/sync')
         ->action([OneCController::class, 'sync'])
         ->name('onec/sync'),
+    Route::get('/1c/export/enterprise-data')
+        ->action([OneCController::class, 'enterpriseData'])
+        ->name('onec/enterprise-data'),
+    Route::get('/1c/export/client-bank')
+        ->action([OneCController::class, 'clientBank'])
+        ->name('onec/client-bank'),
+    Route::post('/1c/push/{target}')
+        ->action([OneCController::class, 'push'])
+        ->name('onec/push'),
 
     Route::post('/auth/tokens')
         ->middleware(LoginRateLimitMiddleware::class)
@@ -1091,7 +1100,7 @@ return [
     )->routes(
         Route::get('')
             ->middleware(FormatDataResponseAsHtml::class)
-            ->action(static fn (SwaggerUi $ui): SwaggerUi => $ui->withJsonUrl('/swagger/json-url'))
+            ->action(static fn(SwaggerUi $ui): SwaggerUi => $ui->withJsonUrl('/swagger/json-url'))
             ->name('swagger/index'),
         Route::get('/json-url')
             ->middleware(FormatDataResponseAsJson::class)

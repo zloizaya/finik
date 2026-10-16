@@ -211,7 +211,10 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
       setStep('result');
       notifySuccess(
         'Импорт завершён',
-        `Импортировано: ${commitResult.imported}, пропущено: ${commitResult.skipped}.`,
+        `Импортировано: ${commitResult.imported}, пропущено: ${commitResult.skipped}` +
+          (commitResult.skippedDuplicates > 0
+            ? `, дублей: ${commitResult.skippedDuplicates}.`
+            : '.'),
       );
     } catch (error) {
       notifyError(
@@ -365,7 +368,16 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
                 <span className={styles.statValue}>{result.skipped}</span>
                 <span className={styles.statLabel}>Пропущено</span>
               </div>
+              <div className={styles.stat}>
+                <span className={styles.statValue}>{result.skippedDuplicates}</span>
+                <span className={styles.statLabel}>Дубли</span>
+              </div>
             </div>
+            {result.skippedDuplicates > 0 ? (
+              <p className={styles.hint}>
+                {result.skippedDuplicates} строк уже импортированы ранее — они пропущены.
+              </p>
+            ) : null}
             {result.errors.length > 0 ? (
               <div className={styles.errors}>
                 <p className={styles.fieldLabel}>Ошибки строк (импорт не прерван):</p>

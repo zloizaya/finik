@@ -6,6 +6,25 @@
 ## [Unreleased]
 
 ### Added
+- **OneC (P7) — прямая выгрузка в 1С:Бухгалтерия (EnterpriseData).** Модуль
+  `src/Module/Job/OneC/` расширен: `OneCBuhExportService`
+  (`exportCounterparties`/`exportInvoices`/`exportBankDocuments`/
+  `exportClientBank`/`exportEnterpriseData` → `GeneratedDocument`), форматтер
+  `EnterpriseDataFormatter` (подмножество XDTO: `Catalog_Контрагенты`,
+  `Document_СчетФактураВыданный`, `Document_ПоступлениеНаРасчетныйСчет`,
+  суммы в рублях, общий корень `<EnterpriseData>`), реестр форматов
+  `OneCFormatRegistry`, переиспользование `OneCClientBankExchangeFormatter`
+  (P3). API: `GET /1c/export/enterprise-data?from=&to=&types=` (сырой XML,
+  `types=counterparties,invoices,payments`), `GET /1c/export/client-bank?from=&to=`
+  (текст `1CClientBankExchange` 1.02, реквизиты организации — заглушки),
+  `POST /1c/push/{target}` (заготовка HTTP-сервиса: без настройки
+  `1c.webhook_url` → 422). Настройка `1c.webhook_url` добавлена в
+  `SettingKey` (валидация: пусто либо `http(s)://`), доступна через
+  `GET/PATCH /settings/1c.webhook_url`. Маршруты `onec/enterprise-data`,
+  `onec/client-bank`, `onec/push` (RBAC `onec/*` — admin+accountant,
+  `admin:sync`). Тесты: Unit `EnterpriseDataFormatterTest`,
+  `OneCClientBankExchangeFormatterTest`; Api `OneCBuhExportCest` (8).
+  Документация — API.md §29 и `docs/1c-enterprise-data.md`.
 - **Crm (P2) — интеграция с amoCRM / Битрикс24 («сделка выиграна → плановый
   платёж»).** Модуль `src/Module/Crm/`: таблица `crm_events` (миграции
   `20261014.100000`/`110000`), unique-индекс `(provider, external_id,
@@ -49,6 +68,21 @@
   `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
 
 ### Fixed
+- **Повторная загрузка выписки создавала дубли операций.** Модуль Import не
+  проверял, что строка уже импортирована: загрузка того же файла (или новой
+  выгрузки с пересекающимися строками) создавала дубликаты и искажала итоги.
+  Добавлена таблица `import_row_fingerprints` (миграции `20261014.130000`,
+  `131000`): `sha256`-отпечаток нормализованного содержимого строки (кошелёк,
+  дата, тип, сумма, номер платёжного документа, ИНН, контрагент, назначение;
+  регистр и пробелы нормализуются) с уникальным индексом не даёт импортировать
+  строку повторно. Номер документа (`documentNumber`, для выписок 1С — колонка
+  `Номер`) входит в отпечаток, поэтому разные платёжные поручения с одинаковыми
+  суммой/датой/контрагентом (например, пополнение на 300 ₽, п/п №54 и №15)
+  импортируются оба и не считаются дублем.
+  `POST /imports/commit` пропускает уже импортированные строки и возвращает
+  счётчик `skippedDuplicates`; сессия хранит `skippedDuplicatesCount`. В UI
+  мастера импорта добавлен показатель «Дубли». Мягко удалённые операции
+  отпечаток сохраняют — вернуть их можно через `POST /transactions/{id}/restore`.
 - **Внешние ключи в шести миграциях создавались как `NO ACTION`, а не
   `CASCADE`/`SET NULL`.** В `cycle/migrations` опции FK читаются ключами
   `'delete'`/`'update'`; написанные в них `'onDelete'`/`'onUpdate'` молча

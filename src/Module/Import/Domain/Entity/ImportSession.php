@@ -80,6 +80,10 @@ class ImportSession
     #[Column(type: 'integer', defaultValue: 0)]
     private int $skippedCount;
 
+    /** Сколько строк пропущено как уже импортированные дубли. */
+    #[Column(type: 'integer', defaultValue: 0)]
+    private int $skippedDuplicatesCount;
+
     /**
      * Построчные ошибки вида `row N: причина`.
      *
@@ -118,6 +122,7 @@ class ImportSession
         $this->status = ImportSessionStatus::Previewed->value;
         $this->importedCount = 0;
         $this->skippedCount = 0;
+        $this->skippedDuplicatesCount = 0;
         $this->errors = [];
         $this->createdBy = $createdBy;
         $this->createdAt = new DateTimeImmutable();
@@ -175,6 +180,12 @@ class ImportSession
         return $this->skippedCount;
     }
 
+    /** Сколько строк пропущено как уже импортированные дубли. */
+    public function getSkippedDuplicatesCount(): int
+    {
+        return $this->skippedDuplicatesCount;
+    }
+
     /** @return list<string> */
     public function getErrors(): array
     {
@@ -201,11 +212,12 @@ class ImportSession
      *
      * @param list<string> $errors
      */
-    public function markCommitted(int $imported, int $skipped, array $errors): void
+    public function markCommitted(int $imported, int $skipped, int $skippedDuplicates, array $errors): void
     {
         $this->status = ImportSessionStatus::Committed->value;
         $this->importedCount = $imported;
         $this->skippedCount = $skipped;
+        $this->skippedDuplicatesCount = $skippedDuplicates;
         $this->errors = $errors;
         $this->committedAt = new DateTimeImmutable();
     }

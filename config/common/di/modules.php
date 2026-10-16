@@ -147,6 +147,7 @@ use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Import\Application\Service\ImportParserRegistry;
 use App\Module\Import\Application\Service\ImportService;
+use App\Module\Import\Domain\Repository\ImportRowFingerprintRepositoryInterface;
 use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
 use App\Module\Import\Domain\Service\ImportServiceInterface;
 use App\Module\Import\Domain\Service\ImportStorageInterface;
@@ -154,6 +155,7 @@ use App\Module\Import\Infrastructure\Parser\BankStatementXlsxParser;
 use App\Module\Import\Infrastructure\Parser\ClientBankExchangeParser;
 use App\Module\Import\Infrastructure\Parser\CsvParser;
 use App\Module\Import\Infrastructure\Parser\XlsxParser;
+use App\Module\Import\Infrastructure\Repository\CycleImportRowFingerprintRepository;
 use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
 use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
 use App\Module\Inventory\Application\Service\ProductService;
@@ -279,6 +281,11 @@ use App\Module\PaymentExecution\Infrastructure\Channel\WebhookChannel as Payment
 use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentExportRepository;
 use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentSubmissionRepository;
 use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
+use App\Module\Job\OneC\Application\Service\OneCBuhExportService;
+use App\Module\Job\OneC\Domain\Service\OneCBuhExportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCFormatRegistry;
+use App\Module\Job\OneC\Infrastructure\Format\EnterpriseDataFormatter;
+use App\Module\Job\OneC\Infrastructure\Registry\OneCFormatRegistry as OneCFormatRegistryImpl;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
 use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
@@ -484,6 +491,7 @@ return [
         return new LocalStorage($path === false || trim($path) === '' ? '/data/attachments' : $path);
     },
     ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
+    ImportRowFingerprintRepositoryInterface::class => CycleImportRowFingerprintRepository::class,
     ImportServiceInterface::class => ImportService::class,
     ImportStorageInterface::class => static function (): ImportStorageInterface {
         $path = getenv('IMPORT_STORAGE_PATH');
@@ -614,6 +622,7 @@ return [
     // 1C (CommerceML)
     App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCImportService::class,
     App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCExportService::class,
+    OneCBuhExportServiceInterface::class => OneCBuhExportService::class,
 
     // Project
     ProjectRepositoryInterface::class => CycleProjectRepository::class,
@@ -652,15 +661,17 @@ return [
     },
     PaymentExecutionServiceInterface::class => PaymentExecutionService::class,
     BankWebhookSecretServiceInterface::class => BankWebhookSecretService::class,
-    OneCClientBankExchangeFormatter::class => static fn (): OneCClientBankExchangeFormatter => new OneCClientBankExchangeFormatter(),
-    FileExportChannel::class => static fn (ContainerInterface $container): FileExportChannel => new FileExportChannel(
+    OneCClientBankExchangeFormatter::class => static fn(): OneCClientBankExchangeFormatter => new OneCClientBankExchangeFormatter(),
+    EnterpriseDataFormatter::class => static fn(): EnterpriseDataFormatter => new EnterpriseDataFormatter(),
+    OneCFormatRegistry::class => OneCFormatRegistryImpl::class,
+    FileExportChannel::class => static fn(ContainerInterface $container): FileExportChannel => new FileExportChannel(
         $container->get(OneCClientBankExchangeFormatter::class),
     ),
-    BankApiChannel::class => static fn (ContainerInterface $container): BankApiChannel => new BankApiChannel(
+    BankApiChannel::class => static fn(ContainerInterface $container): BankApiChannel => new BankApiChannel(
         $container->get(BankProviderRegistry::class),
         $container->get(BankConnectionServiceInterface::class),
     ),
-    PaymentExecutionWebhookChannel::class => static fn (): PaymentExecutionWebhookChannel => new PaymentExecutionWebhookChannel(),
+    PaymentExecutionWebhookChannel::class => static fn(): PaymentExecutionWebhookChannel => new PaymentExecutionWebhookChannel(),
     PaymentExecutionController::class => static function (ContainerInterface $container): PaymentExecutionController {
         return new PaymentExecutionController(
             $container->get(PaymentExecutionServiceInterface::class),

@@ -29,10 +29,15 @@ use Codeception\Test\Unit;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
+use function array_filter;
+use function count;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
+use function implode;
 use function mb_convert_encoding;
+use function reset;
+use function sort;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
@@ -61,7 +66,7 @@ final class ClientBankExchangeParserTest extends Unit
         $document = $this->parser->parse($this->fixtureUtf8(), 'kl.txt');
 
         self::assertSame(
-            ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа'],
+            ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа', 'Номер'],
             $document->columns,
         );
         self::assertSame('UTF-8', $document->detectedEncoding);
@@ -74,6 +79,7 @@ final class ClientBankExchangeParserTest extends Unit
         self::assertSame('15000.00', $income->valueAt(2));
         self::assertSame('ООО "ЭКО-ПАРК" Служба поддержки', $income->valueAt(3));
         self::assertSame('2301111766', $income->valueAt(4));
+        self::assertSame('142072', $income->valueAt(6));
 
         // Плательщик — наш счёт → расход; контрагент-получатель, дата списания.
         $expense = $document->rows[1];
@@ -143,9 +149,9 @@ final class ClientBankExchangeParserTest extends Unit
 
     public function testParsesRealDemoFileWhenPresent(): void
     {
-        $path = dirname(__DIR__, 3) . '/files_demo/kl_to_1c.txt';
+        $path = $this->realClientBankExchangePath();
 
-        if (!file_exists($path)) {
+        if ($path === null) {
             self::markTestSkipped('files_demo/kl_to_1c.txt not found.');
         }
 
@@ -167,6 +173,60 @@ final class ClientBankExchangeParserTest extends Unit
         self::assertSame(3, $mapping['counterpartyName']);
         self::assertSame(4, $mapping['counterpartyInn']);
         self::assertSame(5, $mapping['description']);
+        self::assertSame(6, $mapping['documentNumber']);
+    }
+
+    public function testRealDemoFileKeepsDistinctDocumentNumbersForIdenticalPayments(): void
+    {
+        $path = $this->realClientBankExchangePath();
+
+        if ($path === null) {
+            self::markTestSkipped('files_demo/kl_to_1c.txt not found.');
+        }
+
+        $document = $this->parser->parse((string) file_get_contents($path), 'kl_to_1c.txt');
+
+        // Группируем строки по реквизитам, из которых строится отпечаток
+        // (кроме номера). В реальном файле ровно одна пара документов
+        // совпадает по дате/типу/сумме/контрагенту/назначению и различается
+        // только номером поручения (п/п №54 и №15, пополнение 300 ₽).
+        $groups = [];
+        foreach ($document->rows as $row) {
+            $key = implode('|', [
+                (string) $row->valueAt(0),
+                (string) $row->valueAt(1),
+                (string) $row->valueAt(2),
+                (string) $row->valueAt(3),
+                (string) $row->valueAt(4),
+                (string) $row->valueAt(5),
+            ]);
+            $groups[$key][] = $row->valueAt(6);
+        }
+
+        $collisions = array_filter($groups, static fn(array $numbers): bool => count($numbers) > 1);
+
+        self::assertCount(1, $collisions);
+
+        $numbers = (array) reset($collisions);
+        sort($numbers);
+
+        self::assertSame(['15', '54'], $numbers);
+    }
+
+    private function realClientBankExchangePath(): ?string
+    {
+        $candidates = [
+            dirname(__DIR__, 3) . '/files_demo/kl_to_1c.txt',
+            dirname(__DIR__, 3) . '/kl_to_1c.txt',
+        ];
+
+        foreach ($candidates as $candidate) {
+            if (file_exists($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 
     private function fixtureUtf8(): string

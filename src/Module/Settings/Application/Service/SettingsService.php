@@ -43,8 +43,7 @@ final class SettingsService implements SettingsServiceInterface
     public function __construct(
         private readonly SettingRepositoryInterface $settingRepository,
         private readonly AuditServiceInterface $auditService,
-    ) {
-    }
+    ) {}
 
     public function getVatRate(): int
     {
@@ -291,6 +290,11 @@ final class SettingsService implements SettingsServiceInterface
                 $key->value,
                 'must be one of: ' . implode(', ', SettingKey::PAYMENT_EXECUTION_CHANNELS),
             );
+        }
+
+        if ($key === SettingKey::OneCWebhookUrl && (string) $value !== ''
+            && preg_match('#^https?://#i', (string) $value) !== 1) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be an empty string or an http(s) URL');
         }
     }
 

@@ -1,0 +1,202 @@
+# Frontend
+
+## Стек
+Next.js 16 (App Router), React 19, Gravity UI, TanStack Query 5, Zustand,
+Bun. SPA с hash-роутингом; единственный серверный маршрут `/`.
+
+## Структура
+```
+frontend/src/finik/
+  app/                # AppRoot, AppShell, AppNavbar, nav-config, stores
+  pages/              # страницы по разделам
+  features/<name>/    # api/*, ui/*, model/* — по фиче
+  entities/<name>.ts  # типы + fromApi-мапперы
+  shared/
+    api/              # http-client, pagination
+    lib/              # rbac, download, table, use-pagination
+    ui/               # общие компоненты (DataPagination, ReportWarnings, …)
+  router.tsx          # RouteName, PATH_TO_ROUTE
+  auth-store.ts       # sessionActive, roles, grants, SectionKey
+```
+
+## Сборка и запуск
+```bash
+bun install && bun run build && bun run start   # production
+bun install && bun run dev                       # dev (порт 3000, требует backend :8080)
+```
+`bun run dev` **не используется в контейнере** — в dev-режиме Next.js
+встраивает отладочный оверлей (`devtools-indicator`), которого нет в production.
+В `docker-compose.yaml` сервис `frontend`: `oven/bun:1`, production-сборка,
+порт `${FRONTEND_PORT:-80}:3000`, deps в volume `frontend_node_modules`.
+
+## Прокси и аутентификация
+- Same-origin путь `/finik-api/*` через `rewrites()` в `next.config.ts` на
+  `FINIK_API_URL` (в compose — `http://app:80`). Браузерный прямой вызов —
+  `NEXT_PUBLIC_API_URL`.
+- **Cookie-auth** (REPORT #19): SPA **не хранит токен**, только флаг
+  `sessionActive` в localStorage (`finik.auth.session`). Все fetch —
+  `credentials: 'same-origin'`. Вход: login (cookie ставит сервер) → `/auth/me`
+  → `setSession`. Legacy-ключ `finik.auth.token` удаляется при загрузке.
+- Cross-origin режим (`NEXT_PUBLIC_API_URL`) с cookie-auth требует
+  `credentials: 'include'` + CORS `Allow-Credentials` — задокументировано в README.
+
+## CSP
+Статический CSP в `next.config.ts` **ломает** Next.js 16 App Router
+(`script-src 'self'` блокирует инлайн-бутстрап `self.__next_f`). CSP — в
+`frontend/src/proxy.ts` (Next 16: `proxy.ts` вместо `middleware.ts`; при
+`src/`-структуре файл лежит в `src/proxy.ts`):
+- Nonce: `Buffer.from(crypto.randomUUID()).toString('base64')`, пробрасывается
+  в request-headers + `x-nonce`; Next сам проставляет в свои теги.
+- `'strict-dynamic'` + nonce.
+- `dynamic = 'force-dynamic'` в корневом layout **обязателен** — статический
+  пререндер делает инлайн-скрипты на сборке (там nonce ещё нет), CSP их блокирует.
+- Gravity `fonts.css` тянет Google Fonts (`fonts.googleapis.com`/`fonts.gstatic.com`) —
+  разрешить в `style-src`/`font-src`.
+- `'unsafe-eval'` добавляется в `script-src` **только при `NODE_ENV !== 'production'`**
+  (React в development зовёт `eval()` для отладочных фич). В production
+  `eval` не используется (grep по `.next/static/chunks/` → 0) — прод-CSP строгий.
+
+## RBAC на фронте
+- `auth-store.ts` (`SectionKey`, `grants`, `roles`); пробы разделов — в
+  `shared/lib/rbac.ts` (`SECTIONS` = `GET <endpoint>?perPage=1`).
+- Недоступные разделы **не показываются**, а не дизейблятся.
+- `RequirePermission` на страницах; `#/profile` — без него (всем аутентифицированным).
+- **ГРАБЛЯ (дашборд vs RBAC):** глобальный обработчик `FORBIDDEN_EVENT` в
+  `app-root.tsx` делает `navigate('forbidden')` — **любой** не-silent 403 уводит
+  со страницы. Дашборд запрашивал P&L/баланс/все операции/бюджеты безусловно,
+  manager и accountant сразу попадали на `#/forbidden`. Фикс: локальный
+  `useSectionGrant(section)` + гейт по секциям; в хуки добавлен необязательный
+  `enabled = true`. **Гейт ставить на финальный `return`**, не перед
+  условными хуками — иначе React «Rendered more hooks than during the previous render».
+- Объектные ограничения: `allowedWalletIds`/`allowedBudgetIds`/`allowedProjectIds`/
+  `allowedLegalEntityIds` фильтруют списки на бэкенде; фронт их не дублирует.
+
+## Навигация
+- `app/nav-config.ts` — `NAV_GROUPS`, `NAV_ITEMS`, `visibleNavGroups`,
+  `visibleNavItems`, `navGroupForRoute`, `isNavItemCurrent`.
+- `nav-groups-store.ts` — zustand + persist (`finik.nav.collapsedGroups`).
+- `AsideHeader` с `menuGroups` + `collapsedMenuGroupIds` + `onToggleMenuGroupCollapsed`;
+  **`menuOverflow="scroll"` обязателен** для inline-режима (иначе «More»-попап
+  вместо раскрытия группы).
+- Авто-раскрытие: `useEffect` на смену `route` → `expand(groupId)`.
+- Активный пункт подсвечивается во вложенном списке (`li.selected`) —
+  `isNavItemCurrent` сравнивает **route**, а не `section`.
+- Шеврон группы — обычный `div` (отдельной `<button>` нет); сворачивание —
+  клик по всей строке заголовка (`onGroupHeaderChevronClick` только если у
+  группы есть собственное действие).
+- Отступы вложенных пунктов и дерево рисует библиотека (36 vs 8 px + SVG-коннекторы) —
+  свою CSS-индентацию не писать.
+
+## Общие паттерны
+- **Модалки:** единая форма create/edit, `template`/`entity` через проп,
+  `useEffect(() => { if (open) form.reset(fromEntity(entity)); }, [open, entity, form])`.
+  Create-only формы (`counterparty`, `export`, `setting-edit`) — без reset.
+- **Формы:** RHF + zod + `standardSchemaResolver`, `applyServerErrors`,
+  справочники грузятся **только при `open`** (`useWalletsQuery(undefined, { enabled: open })`).
+- **Таблицы:** `width="max"` у Gravity `Table` (иначе колонки поджимаются);
+  `@gravity-ui/table` (дерево категорий) — CSS `:global(table.gt-styled-table){width:100%}`.
+- **Пагинация:** `shared/api/pagination.ts` (`withPagination`, `fetchAllPages`,
+  `clampPage`, `apiRequest(path, { params })`), `shared/lib/use-pagination.ts`
+  (`usePageState`), `shared/ui/data-pagination.tsx` (`DataPagination` + «Найдено: N»,
+  `PAGE_SIZE_OPTIONS=[20,50,100,200]`). Справочники (Select) — `perPage=200`;
+  дерево категорий и дашборд — `fetchAllPages`.
+- **Скачивание PDF/файлов:** `shared/lib/download.ts` (fetch с cookie → blob →
+  object URL), не `<a href>` (вернёт 401).
+- **Деньги:** `formatKopecks`, `kopecksToRubles(x).toFixed(2).replace('.', ',')`
+  в `defaultValues`, `parseRublesInput` для формы (`Kopecks | null`).
+- **MoneyWithBase** (`features/currency/ui/money-with-base.tsx`) — подпись
+  «≈ …» под суммой + предупреждение, если курса нет; при валюте = базовой
+  рендерит `null`.
+- **Отчёты:** `ReportWarning`/`warningsFromApi`/`mergeReportWarnings`
+  (`entities/report.ts`), общий `shared/ui/report-warnings.tsx`.
+- **Глобальный селектор «Юрлицо»** в `app-navbar.tsx`
+  (`legal-entity-scope-store`, zustand+persist, «Все» = не фильтровать):
+  применяется к отчётам и консолидированному виджету дашборда, но **не** к
+  спискам (те серверно ограничены доступом).
+- **Переключатель «Метод учёта»** на странице отчётов (селект рядом с проектом,
+  `data-qa="report-method-select"`, zustand persist `finik.report.method`) —
+  применяется к P&L/ДДС/балансу/ДЗ/КЗ и входит в query-key.
+- **Колокольчик уведомлений** в `app-navbar.tsx` (`refetchInterval` на unread-count),
+  пункт «Правила уведомлений» — в меню шестерёнки (admin).
+- **`LegalEntityName`** (`shared/ui`) — имя юрлица по id через
+  `useLegalEntityNameMap` (TanStack-дедупликация `GET /legal-entities`),
+  для null/неизвестного — «—».
+
+## Иконки `@gravity-ui/icons`
+Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
+Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,
+`ClockArrowRotateLeft`, `Flag`, `Building`, `FileCheck`, `FileText`, `Users1`.
+Проверять наличие файлом `node_modules/@gravity-ui/icons/<Name>.d.ts`.
+
+## ГРАБЛИ (сводно)
+| Грабля | Решение |
+|---|---|
+| `Table.onRowClick` + `DropdownMenu` | `isInteractiveRowClick(event)` из `shared/lib/table.ts` |
+| `useForm defaultValues` в постоянно смонтированных модалках | `useEffect(() => form.reset(fromEntity(entity)), [open])` |
+| `DatePicker` без `qa` | Оборачивать в `<div data-qa="…">` |
+| Plain `<div>` не принимает `qa` | `data-qa="…"` |
+| `Drawer` без `onClose` в Gravity 7.49 | `Sheet` (`visible`, `onClose`, `title`) |
+| `TableColumnConfig` | Проп `template`, не `render` |
+| `Label theme` | `'normal'`, `'default'` нет |
+| `useQuery` не сужает `data` | `!query.data \|\| query.data.items.length === 0` |
+| `kopecksToRubles()` → number | В `defaultValues` — `.toFixed(2).replace('.', ',')` |
+| `Dialog.Footer` вне `<form>` | `formRef.current?.requestSubmit()` |
+| Импорт картинок Next 16 | `next/image`, не `<img>` (eslint error) |
+| `dynamic` в layout | `'force-dynamic'` обязателен (CSP + nonce) |
+| Многострочный комментарий в TS | Закрывающий `*/` не обрезать `head -18` — иначе TS1109 |
+| `useEffect` + `setState` синхронно | Избегать; в `bank-sync-modal` — перемонтирование через `key` |
+| Отступы вложенных пунктов навигации | Библиотека рисует сама, свою CSS-индентацию не писать |
+| Шеврон группы | Отдельной `<button>` нет — клик по заголовку сворачивает |
+| Вкладки через `{tabs[activeTab!]}` | Без `key` теряют позицию |
+| `Disclosure` свёрнутого содержимого | В DOM, но `getBoundingClientRect().height === 0`; клик по `button.g-disclosure__trigger` |
+| `rowActions()` при `paid` начислении | Пустой `DropdownMenu` — пунктов нет |
+| `Table` row-action «Изменить» в ФОТ | `paid` → пункт «Изменить период» |
+| `react-hooks/incompatible-library` | Baseline warnings про RHF `watch()` — не ошибки |
+| `useRestoreProjectMutation` | Неиспользуемый экспорт |
+| `Amount` поля через `parseRublesInput` | Тип результата `Kopecks \| null` |
+| `rows.reduce` по копейкам | Начинать с `0`, приводить `asKopecks(total)` |
+| `TabsItemProps.title` legacy | `ReactNode`, для ariaLabel — `typeof === 'string'` |
+| `errors.reduce` / `warnings` | При наличии поля с другим значением — `['data' => [...]]` |
+
+## Vitest
+- `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
+  `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
+- Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer) — `src/test/setup.ts`.
+- Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
+- jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).
+- Флейк transfer-теста автозаполнения курса — оборачивать авто-ассерты в `waitFor`.
+
+## Playwright
+- `playwright.config.ts`: `testDir: './e2e'`, `fullyParallel`, `workers: CI?1:2`,
+  `baseURL` из `E2E_BASE_URL` | > `http://localhost:80`.
+- Весь `/finik-api/*` мокается ролезависимо (`e2e/support/api-mock.ts`
+  `installApiMock(page, role, options)`): `DENIED_PREFIXES` по роли, 403 →
+  `{status:'failed', error_message:'Forbidden'}`, `/auth/me` — roles, списки —
+  конверт `{items,total,page,perPage,pages}`, отчёты — объектные формы.
+- Селекторы — `data-qa`: `login-input`/`login-password`/`login-submit`,
+  `navbar-profile`, `forbidden-page`, `transaction-*`, `transfer-*`,
+  `invoices-table`, `products-table`, `report-method-select`,
+  `dashboard-missing-rate` (+ `dashboard-missing-rate-fix`),
+  `attachment-item`/`attachment-delete`/`attachments-dropzone`/
+  `attachments-file-input`/`attachments-panel`/`attachments-list`,
+  `pnl-report-warnings`/`cash-flow-report-warnings`/`balance-report-warnings`/
+  `arap-report-warnings-<kind>`.
+- Gravity `Select` перерисовывает пункты на hover → `option.click()` ловит
+  «element was detached». Хелпер `selectGravityOption` — `click({ force: true })`
+  + retry с Escape.
+- Gravity `TextInput` data-qa на span-обёртке → заполнять `[data-qa="…"] input`.
+- У страницы и модалки совпадают qa (transaction-wallet-select) — скоуп
+  внутри `.g-dialog`.
+- Пустые списки рендерят empty-state вместо таблицы — мокать 1 элемент.
+- Hash-навигация: `page.goto(url)` с одним hash **не** вызывает client-side
+  переход — менять через `page.evaluate(() => { location.hash = '#/section' })`.
+- `waitForApiCall` — через `route.fallback()`, иначе запрос проглатывается.
+- У `DatePicker` `qa` пропса нет — оборачивать в `<div data-qa>`.
+
+## Сборка и деплой фронта
+- `bun run build` — production (Next standalone), `bun run start` — сервер.
+- Прокси к бэкенду — `rewrites()`, Swagger тоже проксируется (`/swagger`, `/swagger/json-url`, `/assets/*`).
+- `.next*/` в `.gitignore` и `.next*/**` в `ignores` (`eslint.config.mjs`) —
+  иначе прерванная сборка оставляет `.next.stale-rootfiles/` от root и lint даёт 640 errors.
+- `@typescript-eslint/no-require-imports` отключён — `next.config.ts`
+  подключает `next-pwa` через `require()` (CJS без типов).

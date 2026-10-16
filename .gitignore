@@ -37,5 +37,6 @@ TZ2.md
 AUDIT.md
 REPORT.MD
 Modulbank.md
+kl_to_1c.txt
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

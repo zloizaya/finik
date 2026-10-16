@@ -28,6 +28,7 @@ use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Import\Domain\Entity\ImportRowFingerprint;
 use App\Module\Import\Domain\Entity\ImportSession;
 use App\Module\Import\Domain\Enum\ImportSessionStatus;
 use App\Module\Import\Domain\Exception\ImportFileNotFoundException;
@@ -39,6 +40,7 @@ use App\Module\Import\Domain\Exception\ImportSessionNotFoundException;
 use App\Module\Import\Domain\Exception\ImportUnsupportedFileException;
 use App\Module\Import\Domain\Exception\ImportUploadFailedException;
 use App\Module\Import\Domain\Exception\ImportWalletNotFoundException;
+use App\Module\Import\Domain\Repository\ImportRowFingerprintRepositoryInterface;
 use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
 use App\Module\Import\Domain\Service\ImportServiceInterface;
 use App\Module\Import\Domain\Service\ImportStorageInterface;
@@ -56,6 +58,7 @@ use DateTimeZone;
 use Psr\Http\Message\UploadedFileInterface;
 use Throwable;
 
+use function array_flip;
 use function array_pad;
 use function array_slice;
 use function bin2hex;
@@ -90,6 +93,7 @@ final readonly class ImportService implements ImportServiceInterface
 
     public function __construct(
         private ImportSessionRepositoryInterface $sessions,
+        private ImportRowFingerprintRepositoryInterface $fingerprints,
         private ImportStorageInterface $storage,
         private ImportParserRegistry $parsers,
         private TransactionServiceInterface $transactions,
@@ -204,20 +208,73 @@ final readonly class ImportService implements ImportServiceInterface
         $walletCurrency = $wallet->getCurrency();
         $imported = 0;
         $skipped = 0;
+        $skippedDuplicates = 0;
         /** @var list<string> $errors */
         $errors = [];
+
+        // Фаза 1: разобрать строки и собрать отпечатки — без записи в БД.
+        /** @var list<ImportRow|ImportRowException> $prepared */
+        $prepared = [];
+        /** @var list<string> $fingerprints */
+        $fingerprints = [];
 
         foreach ($parsed->rows as $parsedRow) {
             try {
                 $row = ImportRow::fromParsed($parsedRow, $mapping);
                 $this->assertRowCurrency($row, $walletCurrency);
+                $prepared[] = $row;
+                $fingerprints[] = $row->fingerprint($walletId);
+            } catch (ImportRowException $exception) {
+                $prepared[] = $exception;
+            } catch (Throwable $exception) {
+                // Ошибка строки не прерывает импорт (как в CommerceMlParser).
+                $reason = $exception->getMessage() !== '' ? $exception->getMessage() : 'unexpected error.';
+                $prepared[] = ImportRowException::forRow($parsedRow->rowNumber, $reason);
+            }
+        }
 
+        // Один запрос: какие отпечатки уже импортированы в прошлых сессиях.
+        $existing = array_flip($this->fingerprints->findExisting($fingerprints));
+
+        // Фаза 2: создаём операции в исходном порядке строк, чтобы порядок
+        // счётчиков/ошибок остался прежним. Дубли в пределах файла не
+        // импортируются повторно (seenInRun).
+        /** @var list<ImportRowFingerprint> $toRecord */
+        $toRecord = [];
+        /** @var array<string, true> $seenInRun */
+        $seenInRun = [];
+
+        foreach ($prepared as $entry) {
+            if ($entry instanceof ImportRowException) {
+                $skipped++;
+                $errors[] = sprintf('row %d: %s', $entry->getRowNumber(), $entry->getMessage());
+                continue;
+            }
+
+            $row = $entry;
+            $fingerprint = $row->fingerprint($walletId);
+
+            if (isset($existing[$fingerprint]) || isset($seenInRun[$fingerprint])) {
+                $skippedDuplicates++;
+                continue;
+            }
+
+            try {
                 $counterpartyId = $this->resolveOrCreateCounterparty($row);
                 $categoryId = $this->resolveCategoryId($row, $defaultCategory);
                 $projectId = $this->resolveProjectId($row);
 
-                if ($row->type === 'income') {
-                    $this->transactions->createIncome(
+                $transaction = $row->type === 'income'
+                    ? $this->transactions->createIncome(
+                        walletId: $walletId,
+                        amount: $row->amount,
+                        date: $row->date,
+                        categoryId: $categoryId,
+                        description: $row->description,
+                        counterpartyId: $counterpartyId,
+                        projectId: $projectId,
+                    )
+                    : $this->transactions->createExpense(
                         walletId: $walletId,
                         amount: $row->amount,
                         date: $row->date,
@@ -226,31 +283,26 @@ final readonly class ImportService implements ImportServiceInterface
                         counterpartyId: $counterpartyId,
                         projectId: $projectId,
                     );
-                } else {
-                    $this->transactions->createExpense(
-                        walletId: $walletId,
-                        amount: $row->amount,
-                        date: $row->date,
-                        categoryId: $categoryId,
-                        description: $row->description,
-                        counterpartyId: $counterpartyId,
-                        projectId: $projectId,
-                    );
-                }
 
+                $toRecord[] = new ImportRowFingerprint(
+                    $fingerprint,
+                    (int) $session->getId(),
+                    $transaction->getId(),
+                );
+                $seenInRun[$fingerprint] = true;
                 $imported++;
-            } catch (ImportRowException $exception) {
-                $skipped++;
-                $errors[] = sprintf('row %d: %s', $exception->getRowNumber(), $exception->getMessage());
             } catch (Throwable $exception) {
                 // Ошибка строки не прерывает импорт (как в CommerceMlParser).
                 $skipped++;
                 $reason = $exception->getMessage() !== '' ? $exception->getMessage() : 'unexpected error.';
-                $errors[] = sprintf('row %d: %s', $parsedRow->rowNumber, $reason);
+                $errors[] = sprintf('row %d: %s', $row->rowNumber, $reason);
             }
         }
 
-        $session->markCommitted($imported, $skipped, $errors);
+        // Отпечатки новых операций — одной пачкой (защита от повторного импорта).
+        $this->fingerprints->saveMany($toRecord);
+
+        $session->markCommitted($imported, $skipped, $skippedDuplicates, $errors);
         $this->sessions->save($session);
 
         // Файл стейджа больше не нужен — журналом остаётся сессия.
@@ -264,11 +316,17 @@ final readonly class ImportService implements ImportServiceInterface
             [
                 'imported' => $imported,
                 'skipped' => $skipped,
+                'skippedDuplicates' => $skippedDuplicates,
                 'errors' => count($errors),
             ],
         );
 
-        return new ImportResult(imported: $imported, skipped: $skipped, errors: $errors);
+        return new ImportResult(
+            imported: $imported,
+            skipped: $skipped,
+            skippedDuplicates: $skippedDuplicates,
+            errors: $errors,
+        );
     }
 
     /**

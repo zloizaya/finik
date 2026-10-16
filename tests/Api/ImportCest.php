@@ -80,6 +80,17 @@ final class ImportCest
         'description' => 5,
     ];
 
+    /** Выписка 1С «Клиент-Банк»: колонок на одну больше — есть `Номер` документа. */
+    private const CLIENT_BANK_MAPPING = [
+        'date' => 0,
+        'type' => 1,
+        'amount' => 2,
+        'counterpartyName' => 3,
+        'counterpartyInn' => 4,
+        'description' => 5,
+        'documentNumber' => 6,
+    ];
+
     /** @var list<string> */
     private array $tempFiles = [];
 
@@ -152,10 +163,10 @@ final class ImportCest
 
     public function previewParsesClientBankExchangeFile(ApiTester $I): void
     {
-        $path = dirname(__DIR__, 2) . '/files_demo/kl_to_1c.txt';
+        $path = $this->clientBankExchangeFilePath();
 
-        if (!file_exists($path)) {
-            codecept_debug('files_demo/kl_to_1c.txt not found — skipping.');
+        if ($path === null) {
+            codecept_debug('kl_to_1c.txt not found — skipping.');
             return;
         }
 
@@ -163,10 +174,10 @@ final class ImportCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $I->seeResponseContainsJson([
             'data' => [
-                'columns' => ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа'],
+                'columns' => ['Дата', 'Тип', 'Сумма', 'Контрагент', 'ИНН контрагента', 'Назначение платежа', 'Номер'],
                 'rowCount' => 155,
                 'detectedEncoding' => 'Windows-1251',
-                'suggestedMapping' => self::BANK_MAPPING,
+                'suggestedMapping' => self::CLIENT_BANK_MAPPING,
             ],
         ]);
     }
@@ -193,10 +204,10 @@ final class ImportCest
 
     public function commitClientBankExchangeCreatesTransactions(ApiTester $I): void
     {
-        $path = dirname(__DIR__, 2) . '/files_demo/kl_to_1c.txt';
+        $path = $this->clientBankExchangeFilePath();
 
-        if (!file_exists($path)) {
-            codecept_debug('files_demo/kl_to_1c.txt not found — skipping.');
+        if ($path === null) {
+            codecept_debug('kl_to_1c.txt not found — skipping.');
             return;
         }
 
@@ -205,14 +216,154 @@ final class ImportCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $sessionId = (int) $I->grabDataFromResponseByJsonPath('$.data.sessionId')[0];
 
-        $this->commit($I, $sessionId, $walletId, self::BANK_MAPPING);
+        $this->commit($I, $sessionId, $walletId, self::CLIENT_BANK_MAPPING);
 
-        // Все 155 операций файла импортированы без ошибок.
+        // 155 платёжных документов импортируются все: даже «пополнение 300 ₽»
+        // с п/п №54 и №15 — разные поручения (различаются номером документа).
         $I->seeResponseContainsJson([
-            'data' => ['imported' => 155, 'skipped' => 0],
+            'data' => ['imported' => 155, 'skipped' => 0, 'skippedDuplicates' => 0],
         ]);
         $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 1]);
         $I->seeResponseContainsJson(['data' => ['total' => 155]]);
+    }
+
+    public function commitSkipsClientBankExchangeRowsOnReimport(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+        $contents = $this->clientBankExchangeFixture();
+
+        // Первый импорт выписки 1С «Клиент-Банк» создаёт операции по приходу и расходу.
+        $firstSession = $this->preview($I, $contents, 'kl_to_1c.txt');
+        $this->commit($I, $firstSession, $walletId, self::CLIENT_BANK_MAPPING);
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 2, 'skipped' => 0, 'skippedDuplicates' => 0],
+        ]);
+
+        // Повторная загрузка ТОЙ ЖЕ выписки не создаёт дублей.
+        $secondSession = $this->preview($I, $contents, 'kl_to_1c.txt');
+        $this->commit($I, $secondSession, $walletId, self::CLIENT_BANK_MAPPING);
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 0, 'skipped' => 0, 'skippedDuplicates' => 2],
+        ]);
+
+        // Операции не размножились, а счётчик дублей сохранён в сессии.
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 1]);
+        $I->seeResponseContainsJson(['data' => ['total' => 2]]);
+
+        $I->sendGET('/imports/' . $secondSession);
+        $I->seeResponseContainsJson(['data' => ['skippedDuplicatesCount' => 2]]);
+    }
+
+    /**
+     * Платёжные поручения, совпадающие по всем реквизитам, кроме номера
+     * (как п/п №54 и №15 на 300 ₽ в реальной выписке), — это РАЗНЫЕ документы:
+     * импортируются оба, ни один не помечается дублем.
+     */
+    public function commitImportsDistinctPaymentOrdersWithSameRequisites(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+
+        $sessionId = $this->preview($I, $this->clientBankExchangeSameRequisitesFixture(), 'kl_to_1c.txt');
+        $this->commit($I, $sessionId, $walletId, self::CLIENT_BANK_MAPPING);
+
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 2, 'skipped' => 0, 'skippedDuplicates' => 0],
+        ]);
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 1]);
+        $I->seeResponseContainsJson(['data' => ['total' => 2]]);
+    }
+
+    /**
+     * Синтетическая выписка 1С «Клиент-Банк» (CP1251): приход и расход по
+     * нашему расчётному счёту. Без внешнего файла, поэтому отрабатывает и там,
+     * где `files_demo/kl_to_1c.txt` отсутствует (CI).
+     */
+    private function clientBankExchangeFixture(): string
+    {
+        $utf8 = "1CClientBankExchange\n"
+            . "ВерсияФормата=1.03\n"
+            . "Кодировка=Windows-1251\n"
+            . "СекцияРасчСчет\n"
+            . "РасчСчет=40702810000000000001\n"
+            . "КонецРасчСчет\n"
+            . "СекцияДокумент=Платежное поручение\n"
+            . "Номер=1\n"
+            . "Дата=2026-02-01\n"
+            . "Сумма=1500.50\n"
+            . "ПлательщикСчет=40702810000000000002\n"
+            . "ПлательщикИНН=7701234567\n"
+            . "Плательщик1=ООО Ромашка\n"
+            . "ПолучательСчет=40702810000000000001\n"
+            . "ПолучательИНН=2301108530\n"
+            . "Получатель1=ООО Тест\n"
+            . "ДатаПоступило=2026-02-02\n"
+            . "НазначениеПлатежа=Оплата счёта №5\n"
+            . "КонецДокумента\n"
+            . "СекцияДокумент=Платежное поручение\n"
+            . "Номер=2\n"
+            . "Дата=2026-02-03\n"
+            . "Сумма=999.00\n"
+            . "ПлательщикСчет=40702810000000000001\n"
+            . "ПлательщикИНН=2301108530\n"
+            . "Плательщик1=ООО Тест\n"
+            . "ПолучательСчет=40702810000000000003\n"
+            . "ПолучательИНН=780123456789\n"
+            . "Получатель1=ИП Иванов\n"
+            . "ДатаСписано=2026-02-04\n"
+            . "НазначениеПлатежа=Аренда офиса\n"
+            . "КонецДокумента\n"
+            . "КонецФайла\n";
+
+        return (string) mb_convert_encoding($utf8, 'Windows-1251', 'UTF-8');
+    }
+
+    /**
+     * Выписка 1С с двумя документами «пополнение», совпадающими по дате, сумме,
+     * контрагенту и назначению, но с разными номерами (п/п №54 и №15).
+     */
+    private function clientBankExchangeSameRequisitesFixture(): string
+    {
+        $utf8 = "1CClientBankExchange\n"
+            . "ВерсияФормата=1.03\n"
+            . "Кодировка=Windows-1251\n"
+            . "СекцияРасчСчет\n"
+            . "РасчСчет=40702810000000000001\n"
+            . "КонецРасчСчет\n";
+
+        foreach (['54', '15'] as $number) {
+            $utf8 .= "СекцияДокумент=Платежное поручение\n"
+                . "Номер={$number}\n"
+                . "Дата=2026-09-07\n"
+                . "Сумма=300.00\n"
+                . "ПлательщикСчет=40702810000000000001\n"
+                . "ПлательщикИНН=2301108530\n"
+                . "Плательщик1=ООО \"ДИОН ТЕХНОЛОГИИ\"\n"
+                . "ПолучательСчет=40702810000000000001\n"
+                . "ПолучательИНН=2301108530\n"
+                . "Получатель1=ООО \"ДИОН ТЕХНОЛОГИИ\"\n"
+                . "ДатаПоступило=2026-09-07\n"
+                . "НазначениеПлатежа=Пополнение собственных оборотных средств.\n"
+                . "КонецДокумента\n";
+        }
+
+        $utf8 .= "КонецФайла\n";
+
+        return (string) mb_convert_encoding($utf8, 'Windows-1251', 'UTF-8');
+    }
+
+    /**
+     * Реальная выписка `kl_to_1c.txt`: сначала `files_demo/`, затем корень
+     * репозитория (файл не коммитится — см. `.gitignore`). `null`, если нет.
+     */
+    private function clientBankExchangeFilePath(): ?string
+    {
+        foreach ([dirname(__DIR__, 2) . '/files_demo/kl_to_1c.txt', dirname(__DIR__, 2) . '/kl_to_1c.txt'] as $path) {
+            if (file_exists($path)) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 
     public function previewWithoutFileReturnsUnprocessable(ApiTester $I): void
@@ -261,9 +412,120 @@ final class ImportCest
                 'status' => 'committed',
                 'importedCount' => 2,
                 'skippedCount' => 0,
+                'skippedDuplicatesCount' => 0,
             ],
         ]);
         $I->seeResponseJsonMatchesJsonPath('$.data.committedAt');
+    }
+
+    public function commitSkipsRowsAlreadyImportedInPreviousSession(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+        $contents = self::CSV_HEADER
+            . "2026-01-15;доход;1500,50;ООО Ромашка;7701234567;Оплата счёта №5\n"
+            . "2026-01-16;расход;999;ИП Иванов;780123456789;Аренда офиса\n";
+
+        $firstSession = $this->preview($I, $contents);
+        $this->commit($I, $firstSession, $walletId, self::FIXTURE_MAPPING);
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 2, 'skipped' => 0, 'skippedDuplicates' => 0],
+        ]);
+
+        // Повторная загрузка того же файла — новая сессия, те же строки.
+        $secondSession = $this->preview($I, $contents);
+        $this->commit($I, $secondSession, $walletId, self::FIXTURE_MAPPING);
+
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 0, 'skipped' => 0, 'skippedDuplicates' => 2, 'errors' => []],
+        ]);
+
+        // В кошельке по-прежнему ровно две операции — дублей нет.
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 50]);
+        $I->seeResponseContainsJson(['data' => ['total' => 2]]);
+
+        // Журнал сессии хранит счётчик пропущенных дублей.
+        $I->sendGET('/imports/' . $secondSession);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'status' => 'committed',
+                'importedCount' => 0,
+                'skippedCount' => 0,
+                'skippedDuplicatesCount' => 2,
+            ],
+        ]);
+    }
+
+    public function commitSkipsPartiallyOverlappingRows(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+
+        $firstSession = $this->preview($I, self::CSV_HEADER
+            . "2026-01-15;доход;100;ООО Ромашка;7701234567;Первая\n");
+        $this->commit($I, $firstSession, $walletId, self::FIXTURE_MAPPING);
+
+        // Вторая выгрузка: одна строка повторяет уже импортированную, одна — новая.
+        $secondSession = $this->preview($I, self::CSV_HEADER
+            . "2026-01-15;доход;100;ООО Ромашка;7701234567;Первая\n"
+            . "2026-01-16;расход;200;ИП Иванов;780123456789;Вторая\n");
+        $this->commit($I, $secondSession, $walletId, self::FIXTURE_MAPPING);
+
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 1, 'skipped' => 0, 'skippedDuplicates' => 1, 'errors' => []],
+        ]);
+
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 50]);
+        $I->seeResponseContainsJson(['data' => ['total' => 2]]);
+    }
+
+    public function commitSkipsIdenticalRowsWithinSameFile(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+        // Две полностью одинаковые строки в одном файле схлопываются в одну:
+        // отпечаток уникален, повторная запись нарушила бы уникальный индекс.
+        $sessionId = $this->preview($I, self::CSV_HEADER
+            . "2026-01-15;доход;100;ООО Ромашка;7701234567;Повтор\n"
+            . "2026-01-15;доход;100;ООО Ромашка;7701234567;Повтор\n");
+
+        $this->commit($I, $sessionId, $walletId, self::FIXTURE_MAPPING);
+
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 1, 'skipped' => 0, 'skippedDuplicates' => 1, 'errors' => []],
+        ]);
+
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 50]);
+        $I->seeResponseContainsJson(['data' => ['total' => 1]]);
+    }
+
+    public function commitSkipsRowAfterTransactionSoftDeleted(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+        $contents = self::CSV_HEADER
+            . "2026-01-15;доход;100;ООО Ромашка;7701234567;Разовая\n";
+
+        $firstSession = $this->preview($I, $contents);
+        $this->commit($I, $firstSession, $walletId, self::FIXTURE_MAPPING);
+        $I->seeResponseContainsJson(['data' => ['imported' => 1, 'skipped' => 0]]);
+
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 50]);
+        $transactionId = (string) $I->grabDataFromResponseByJsonPath('$.data.items[0].id')[0];
+
+        // Операция удаляется мягко (deleted_at), строка физически остаётся,
+        // поэтому отпечаток сохраняется и повторный импорт пропускает строку.
+        $I->sendDELETE('/transactions/' . $transactionId);
+        $I->seeResponseCodeIsSuccessful();
+
+        $secondSession = $this->preview($I, $contents);
+        $this->commit($I, $secondSession, $walletId, self::FIXTURE_MAPPING);
+        $I->seeResponseContainsJson([
+            'data' => ['imported' => 0, 'skipped' => 0, 'skippedDuplicates' => 1, 'errors' => []],
+        ]);
+
+        // Вернуть операцию можно восстановлением, а не повторным импортом.
+        $I->sendPOST('/transactions/' . $transactionId . '/restore');
+        $I->seeResponseCodeIsSuccessful();
+
+        $I->sendGET('/transactions', ['walletId' => $walletId, 'perPage' => 50]);
+        $I->seeResponseContainsJson(['data' => ['total' => 1]]);
     }
 
     public function commitWithBrokenRowContinuesImport(ApiTester $I): void

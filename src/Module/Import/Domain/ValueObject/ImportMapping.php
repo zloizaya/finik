@@ -54,6 +54,7 @@ final readonly class ImportMapping
         'category',
         'project',
         'description',
+        'documentNumber',
     ];
 
     /** Все поля в порядке UI-маппера. */
@@ -67,6 +68,7 @@ final readonly class ImportMapping
         'category',
         'project',
         'description',
+        'documentNumber',
     ];
 
     /**
@@ -83,6 +85,7 @@ final readonly class ImportMapping
         'category',
         'project',
         'description',
+        'documentNumber',
     ];
 
     /** Ключи поиска (подстрока после mb_strtolower заголовка колонки). */
@@ -96,6 +99,7 @@ final readonly class ImportMapping
         'category' => ['категор', 'category', 'стать'],
         'project' => ['проект', 'project'],
         'description' => ['описан', 'description', 'назначен', 'коммент'],
+        'documentNumber' => ['номер', 'number', '№'],
     ];
 
     /**
@@ -105,8 +109,7 @@ final readonly class ImportMapping
     public function __construct(
         public array $fields,
         public array $defaults,
-    ) {
-    }
+    ) {}
 
     public function indexFor(string $field): ?int
     {
