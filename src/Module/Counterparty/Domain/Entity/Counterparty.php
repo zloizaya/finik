@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Counterparty\Domain\Entity;
 
+use App\Module\Counterparty\Domain\Enum\CounterpartyStatus;
 use App\Module\Counterparty\Domain\Service\CounterpartyDto;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
@@ -75,6 +76,35 @@ class Counterparty
     /** Дата последней синхронизации/обновления реквизитов из Sber. */
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $syncedAt = null;
+
+    /** ОКВЭД (основной вид деятельности). */
+    #[Column(type: 'string(20)', nullable: true)]
+    private ?string $okved = null;
+
+    #[Column(type: 'string(500)', nullable: true)]
+    private ?string $legalAddress = null;
+
+    #[Column(type: 'string(500)', nullable: true)]
+    private ?string $actualAddress = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorName = null;
+
+    /** active|liquidating|liquidated|bankrupt — строка + enum. */
+    #[Column(type: 'string(16)', defaultValue: 'active')]
+    private string $status = 'active';
+
+    /** Дата последнего успешного обогащения из DaData (не Sber). */
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $dadataSyncedAt = null;
+
+    /** Сырой ответ DaData (JSON) для аудита и повторного разбора. */
+    #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
+    private ?array $dadataPayload = null;
+
+    /** Канонический контрагент, в которого слита эта запись. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $mergedIntoId = null;
 
     /** Покупатель: от него мы получаем деньги (дебиторка). */
     #[Column(type: 'boolean', defaultValue: false)]
@@ -136,6 +166,14 @@ class Counterparty
         ?int $legalEntityId = null,
         ?string $email = null,
         ?string $phone = null,
+        ?string $okved = null,
+        ?string $legalAddress = null,
+        ?string $actualAddress = null,
+        ?string $directorName = null,
+        string $status = 'active',
+        ?DateTimeImmutable $dadataSyncedAt = null,
+        ?array $dadataPayload = null,
+        ?int $mergedIntoId = null,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -156,6 +194,14 @@ class Counterparty
         $this->legalEntityId = $legalEntityId;
         $this->email = $email;
         $this->phone = $phone;
+        $this->okved = $okved;
+        $this->legalAddress = $legalAddress;
+        $this->actualAddress = $actualAddress;
+        $this->directorName = $directorName;
+        $this->status = $status;
+        $this->dadataSyncedAt = $dadataSyncedAt;
+        $this->dadataPayload = $dadataPayload;
+        $this->mergedIntoId = $mergedIntoId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -217,6 +263,102 @@ class Counterparty
     public function getSyncedAt(): ?DateTimeImmutable
     {
         return $this->syncedAt;
+    }
+
+    public function getOkved(): ?string
+    {
+        return $this->okved;
+    }
+
+    public function changeOkved(?string $okved): void
+    {
+        $this->okved = $okved;
+    }
+
+    public function getLegalAddress(): ?string
+    {
+        return $this->legalAddress;
+    }
+
+    public function changeLegalAddress(?string $legalAddress): void
+    {
+        $this->legalAddress = $legalAddress;
+    }
+
+    public function getActualAddress(): ?string
+    {
+        return $this->actualAddress;
+    }
+
+    public function changeActualAddress(?string $actualAddress): void
+    {
+        $this->actualAddress = $actualAddress;
+    }
+
+    public function getDirectorName(): ?string
+    {
+        return $this->directorName;
+    }
+
+    public function changeDirectorName(?string $directorName): void
+    {
+        $this->directorName = $directorName;
+    }
+
+    public function getStatus(): CounterpartyStatus
+    {
+        return CounterpartyStatus::fromNullable($this->status);
+    }
+
+    public function getStatusValue(): string
+    {
+        return $this->status;
+    }
+
+    public function changeStatus(CounterpartyStatus $status): void
+    {
+        $this->status = $status->value;
+    }
+
+    public function getDadataSyncedAt(): ?DateTimeImmutable
+    {
+        return $this->dadataSyncedAt;
+    }
+
+    public function touchDadataSyncedAt(DateTimeImmutable $at): void
+    {
+        $this->dadataSyncedAt = $at;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getDadataPayload(): ?array
+    {
+        return $this->dadataPayload;
+    }
+
+    /**
+     * @param array<string, mixed>|null $payload
+     */
+    public function changeDadataPayload(?array $payload): void
+    {
+        $this->dadataPayload = $payload;
+    }
+
+    public function getMergedIntoId(): ?int
+    {
+        return $this->mergedIntoId;
+    }
+
+    public function markMergedInto(int $canonicalId): void
+    {
+        $this->mergedIntoId = $canonicalId;
+    }
+
+    public function isMerged(): bool
+    {
+        return $this->mergedIntoId !== null;
     }
 
     public function isCustomer(): bool
