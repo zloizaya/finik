@@ -51,6 +51,7 @@ use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Tax\Console\TaxCalendarGenerateCommand;
 use App\Module\Tax\Console\TaxScanCommand;
+use App\Module\Task\Console\TaskScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
 use App\Module\Report\Console\AnomalyScanCommand;
@@ -85,6 +86,7 @@ return [
     'notification:scan' => NotificationScanCommand::class,
     'tax:calendar:generate' => TaxCalendarGenerateCommand::class,
     'tax:scan' => TaxScanCommand::class,
+    'task:scan' => TaskScanCommand::class,
     'queue:listen' => QueueListenCommand::class,
     'queue:run' => QueueRunCommand::class,
     'queue:purge' => QueuePurgeCommand::class,

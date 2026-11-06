@@ -666,6 +666,12 @@ return [
     DocumentRegistryServiceInterface::class => DocumentRegistryService::class,
     DocumentControlServiceInterface::class => DocumentControlService::class,
 
+    // Task
+    App\Module\Task\Domain\Repository\TaskRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskRepository::class,
+    App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
+    App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
+    App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
+
     // Tax
     App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxProfileRepository::class,
     App\Module\Tax\Domain\Repository\TaxObligationRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxObligationRepository::class,

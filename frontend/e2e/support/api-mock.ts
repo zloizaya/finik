@@ -281,6 +281,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
     }
 
+    // Задачи / канбан
+    if (method === 'GET' && pathname === '/tasks/board') {
+      return ok(route, { columns: { todo: [], in_progress: [], review: [], done: [], cancelled: [] }, total: 0 });
+    }
+    if (method === 'GET' && pathname === '/tasks') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/tasks/controls/overdue') {
+      return ok(route, { items: [], total: 0 });
+    }
+
     // Налоговый календарь
     if (method === 'GET' && pathname === '/tax/calendar') {
       return ok(route, { year: 2026, dueDates: [], obligations: [], total: 0, upcoming: [] });

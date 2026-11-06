@@ -77,12 +77,14 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+  { id: 'work', title: 'Работа', icon: ListCheck },
   { id: 'company', title: 'Компания', icon: House },
 ];
 
 /** Items of one group must stay contiguous and follow their group header. */
 export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
+  { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
@@ -211,6 +213,7 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === route) return true;
   if (item.route === 'counterparties') return route === 'counterparty';
   if (item.route === 'documents') return route === 'document';
+  if (item.route === 'tasks') return route === 'task';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
   if (item.route === 'projects') return route === 'project';

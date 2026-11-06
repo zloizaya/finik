@@ -1,0 +1,251 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Module\Task\Application\Service;
+
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
+use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
+use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Enum\TaskPriority;
+use App\Module\Task\Domain\Enum\TaskStatus;
+use App\Module\Task\Domain\Exception\TaskConflictException;
+use App\Module\Task\Domain\Exception\TaskNotFoundException;
+use App\Module\Task\Domain\Exception\TaskValidationException;
+use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Service\TaskServiceInterface;
+use App\Shared\Event\BusinessEvent;
+use Cycle\Database\DatabaseInterface;
+use DateTimeImmutable;
+use Psr\EventDispatcher\EventDispatcherInterface;
+
+use function array_key_exists;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+
+final readonly class TaskService implements TaskServiceInterface
+{
+    public function __construct(
+        private TaskRepositoryInterface $tasks,
+        private ProjectRepositoryInterface $projects,
+        private CounterpartyRepositoryInterface $counterparties,
+        private DocumentRepositoryInterface $documents,
+        private AuditServiceInterface $audit,
+        private EventDispatcherInterface $events,
+        private DatabaseInterface $database,
+    ) {
+    }
+
+    public function create(array $data, ?int $actorId = null): Task
+    {
+        $title = trim((string) ($data['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 255) {
+            throw TaskValidationException::invalidField('title');
+        }
+        $status = $this->status($data['status'] ?? 'todo');
+        $priority = $this->priority($data['priority'] ?? 'normal');
+        $projectId = $this->nullableInt($data['project_id'] ?? null);
+        $counterpartyId = $this->nullableInt($data['counterparty_id'] ?? null);
+        $documentId = $this->nullableInt($data['document_id'] ?? null);
+        $this->assertLinks($projectId, $counterpartyId, $documentId);
+
+        $task = new Task(
+            $title,
+            $actorId,
+            $status,
+            $priority,
+            $this->date($data['due_date'] ?? null),
+            $this->nullableInt($data['assignee_id'] ?? null),
+            $projectId,
+            $counterpartyId,
+            $documentId,
+            $this->nullableInt($data['legal_entity_id'] ?? null),
+            isset($data['description']) && is_string($data['description']) ? $data['description'] : null,
+            $this->tasks->maxBoardPosition($status->value) + 1,
+        );
+        $this->tasks->save($task);
+        $this->audit('task.create', $task, $actorId, AuditAction::Create);
+        $this->events->dispatch(new BusinessEvent('task.created', ['taskId' => $task->getId()], 'task:' . $task->getId() . ':created'));
+
+        return $task;
+    }
+
+    public function update(int $id, array $data, ?int $actorId = null): Task
+    {
+        $task = $this->findById($id);
+        if (array_key_exists('title', $data)) {
+            $title = trim((string) $data['title']);
+            if ($title === '') throw TaskValidationException::invalidField('title');
+            $task->changeTitle($title);
+        }
+        if (array_key_exists('description', $data)) $task->changeDescription(is_string($data['description']) ? $data['description'] : null);
+        if (array_key_exists('priority', $data)) $task->changePriority($this->priority($data['priority']));
+        if (array_key_exists('due_date', $data)) $task->changeDueDate($this->date($data['due_date']));
+        if (array_key_exists('assignee_id', $data)) $task->changeAssignee($this->nullableInt($data['assignee_id']));
+        if (array_key_exists('project_id', $data)) $task->changeProject($this->nullableInt($data['project_id']));
+        if (array_key_exists('counterparty_id', $data)) $task->changeCounterparty($this->nullableInt($data['counterparty_id']));
+        if (array_key_exists('document_id', $data)) $task->changeDocument($this->nullableInt($data['document_id']));
+        if (array_key_exists('legal_entity_id', $data)) $task->changeLegalEntity($this->nullableInt($data['legal_entity_id']));
+        $this->assertLinks($task->getProjectId(), $task->getCounterpartyId(), $task->getDocumentId());
+        $this->tasks->save($task);
+        $this->audit('task.update', $task, $actorId, AuditAction::Update);
+
+        return $task;
+    }
+
+    public function delete(int $id, ?int $actorId = null): void
+    {
+        $task = $this->findById($id);
+        $this->tasks->delete($task);
+        $this->audit('task.delete', $task, $actorId, AuditAction::Delete);
+    }
+
+    public function restore(int $id, ?int $actorId = null): Task
+    {
+        $task = $this->tasks->findWithDeleted($id) ?? throw TaskNotFoundException::forId($id);
+        $task->restore();
+        $this->tasks->save($task);
+        $this->audit('task.restore', $task, $actorId, AuditAction::Restore);
+
+        return $task;
+    }
+
+    public function move(int $id, string $status, ?int $boardPosition = null, ?int $actorId = null): Task
+    {
+        $task = $this->findById($id);
+        $target = $this->status($status);
+        $this->database->transaction(function () use ($task, $target, $boardPosition): void {
+            $source = $this->tasks->findByStatusForUpdate($task->getStatus()->value);
+            $destination = $task->getStatus() === $target
+                ? $source
+                : $this->tasks->findByStatusForUpdate($target->value);
+
+            $source = array_values(array_filter($source, static fn (Task $item): bool => $item->getId() !== $task->getId()));
+            $position = $boardPosition ?? count($destination) + 1;
+            if ($position < 1) $position = 1;
+            if ($position > count($destination) + 1) $position = count($destination) + 1;
+            array_splice($destination, $position - 1, 0, [$task]);
+
+            foreach ($source as $index => $item) {
+                if ($item->getBoardPosition() !== $index + 1) {
+                    $item->changeBoardPosition($index + 1);
+                    $this->tasks->save($item);
+                }
+            }
+            $task->changeStatus($target);
+            foreach ($destination as $index => $item) {
+                $item->changeBoardPosition($index + 1);
+                $this->tasks->save($item);
+            }
+        });
+        $this->audit('task.move', $task, $actorId, AuditAction::Update);
+
+        return $task;
+    }
+
+    public function bulkStatus(array $ids, string $status, ?int $actorId = null): array
+    {
+        if (count($ids) > 200) throw TaskValidationException::tooManyItems(200);
+        $target = $this->status($status);
+        $updated = 0;
+        foreach ($ids as $id) {
+            if (!is_int($id)) continue;
+            $task = $this->tasks->findById($id);
+            if ($task === null) continue;
+            $task->changeStatus($target);
+            $this->tasks->save($task);
+            $updated++;
+        }
+        $this->audit->log('task', 'bulk', AuditAction::Update, $actorId, ['action' => 'task.bulk-status', 'updated' => $updated]);
+
+        return ['updated' => $updated];
+    }
+
+    public function assign(int $id, ?int $assigneeId, ?int $actorId = null): Task
+    {
+        $task = $this->findById($id);
+        $task->changeAssignee($assigneeId);
+        $this->tasks->save($task);
+        $this->audit('task.assign', $task, $actorId, AuditAction::Update);
+
+        return $task;
+    }
+
+    public function complete(int $id, ?int $actorId = null): Task
+    {
+        $task = $this->findById($id);
+        if ($task->getStatus() === TaskStatus::Done) throw TaskConflictException::alreadyCompleted($id);
+        $task->complete();
+        $this->tasks->save($task);
+        $this->audit('task.complete', $task, $actorId, AuditAction::Update);
+        $this->events->dispatch(new BusinessEvent('task.completed', ['taskId' => $id], 'task:' . $id . ':completed'));
+
+        return $task;
+    }
+
+    public function reopen(int $id, ?int $actorId = null): Task
+    {
+        $task = $this->findById($id);
+        if ($task->getStatus() !== TaskStatus::Done) throw TaskConflictException::notCompleted($id);
+        $task->reopen();
+        $this->tasks->save($task);
+        $this->audit('task.reopen', $task, $actorId, AuditAction::Update);
+
+        return $task;
+    }
+
+    public function findById(int $id): Task
+    {
+        return $this->tasks->findById($id) ?? throw TaskNotFoundException::forId($id);
+    }
+
+    private function assertLinks(?int $projectId, ?int $counterpartyId, ?int $documentId): void
+    {
+        if ($projectId !== null && $this->projects->findById($projectId) === null) throw TaskNotFoundException::forId($projectId);
+        if ($counterpartyId !== null && $this->counterparties->findById($counterpartyId) === null) throw TaskNotFoundException::forId($counterpartyId);
+        if ($documentId !== null && $this->documents->findById($documentId) === null) throw TaskNotFoundException::forId($documentId);
+    }
+
+    private function status(mixed $value): TaskStatus
+    {
+        $status = is_string($value) ? TaskStatus::tryFrom($value) : null;
+        if ($status === null) throw TaskValidationException::invalidField('status');
+
+        return $status;
+    }
+
+    private function priority(mixed $value): TaskPriority
+    {
+        $priority = is_string($value) ? TaskPriority::tryFrom($value) : null;
+        if ($priority === null) throw TaskValidationException::invalidField('priority');
+
+        return $priority;
+    }
+
+    private function date(mixed $value): ?DateTimeImmutable
+    {
+        if ($value === null || $value === '') return null;
+        if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) throw TaskValidationException::invalidField('due_date');
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $date === false ? throw TaskValidationException::invalidField('due_date') : $date;
+    }
+
+    private function nullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '') return null;
+        if (is_int($value)) return $value;
+        if (is_string($value) && ctype_digit($value)) return (int) $value;
+        throw TaskValidationException::invalidField('integer');
+    }
+
+    private function audit(string $action, Task $task, ?int $actorId, AuditAction $auditAction): void
+    {
+        $this->audit->log('task', (string) $task->getId(), $auditAction, $actorId, ['action' => $action]);
+    }
+}

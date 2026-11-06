@@ -52,6 +52,8 @@ export type RouteName =
   | 'documents'
   | 'document'
   | 'tax'
+  | 'tasks'
+  | 'task'
   | 'contracts'
   | 'contract'
   | 'invoices'
@@ -99,6 +101,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   counterparties: 'counterparties',
   documents: 'documents',
   tax: 'tax',
+  tasks: 'tasks',
   contracts: 'contracts',
   invoices: 'invoices',
   'fixed-assets': 'fixed-assets',
@@ -115,6 +118,14 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   'not-found': 'not-found',
   login: 'login',
 };
+
+/** Parses the numeric id of a task (`#/tasks/123`). */
+function taskIdFromPath(path: string): number | null {
+  const match = /^tasks\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
 
 /** Parses the numeric id of a document detail page (`#/documents/123`). */
 function documentIdFromPath(path: string): number | null {
@@ -158,6 +169,7 @@ function projectIdFromPath(path: string): number | null {
 
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  if (taskIdFromPath(raw) !== null) return 'task';
   if (documentIdFromPath(raw) !== null) return 'document';
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   if (contractIdFromPath(raw) !== null) return 'contract';
@@ -193,6 +205,14 @@ export function replaceRoute(route: RouteName): void {
   const nextHash = route === 'dashboard' ? '#/' : `#/${route}`;
   window.history.replaceState(null, '', nextHash);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Navigates to the detail page of a task (`#/tasks/{id}`). */
+export function navigateToTask(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/tasks/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
 }
 
 /** Navigates to the detail page of a document (`#/documents/{id}`). */
@@ -247,6 +267,11 @@ export function navigateToArAp(kind: 'receivable' | 'payable'): void {
  * Reads the id of the currently open counterparty detail page
  * (`#/counterparties/{id}`) from the address bar.
  */
+export function currentTaskId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return taskIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+}
+
 export function currentDocumentId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');

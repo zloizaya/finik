@@ -52,6 +52,7 @@ export type SectionKey =
   | 'counterparties'
   | 'documents'
   | 'tax'
+  | 'tasks'
   | 'contracts'
   | 'invoices'
   | 'fixed-assets'
@@ -104,6 +105,7 @@ const emptyGrants: Grants = {
   counterparties: undefined,
   documents: undefined,
   tax: undefined,
+  tasks: undefined,
   contracts: undefined,
   invoices: undefined,
   'fixed-assets': undefined,

@@ -6,6 +6,17 @@
 ## [Unreleased]
 
 ### Added
+- **Task (EPIC-4) — задачи и канбан.** Таблица `tasks` (миграция
+  `20261106.160000`), entity/enums `TaskStatus`/`TaskPriority`, репозиторий с
+  явной сортировкой `board_position ASC, id ASC`. Сервисы `TaskService`
+  (create/update/delete/restore, move в транзакции с `FOR UPDATE`, bulk-status
+  до 200, assign, complete/reopen), `TaskBoardService`, `TaskControlService`.
+  API `/tasks` (реестр, CRUD, board, controls, move/complete/reopen/assign,
+  bulk-status), RBAC `task/*` для admin/manager/accountant. События
+  `task.created|completed|overdue|due_soon`, уведомления
+  `TASK_OVERDUE`/`TASK_DUE_SOON`, команда `task:scan`. Frontend: группа
+  «Работа», `#/tasks` канбан с drag-and-drop, карточка задачи, аудит.
+  Тесты: Unit 5, Api `TaskCest` (6). Документация — API.md §45.
 - **Tax calendar (EPIC-3) — налоговый календарь.** Таблицы `tax_obligations`
   и `tax_calendar_rules` (миграция `20261106.140000`), сиды 19 правил для
   4 режимов, `TaxCalendarService` (идемпотентная генерация на год, список,

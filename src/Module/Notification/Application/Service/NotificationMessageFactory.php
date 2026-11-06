@@ -54,6 +54,8 @@ final class NotificationMessageFactory
             NotificationEvent::BALANCE_FORECAST_RISK => $this->balanceForecastRisk($event),
             NotificationEvent::ANOMALY_DETECTED => $this->anomalyDetected($event),
             NotificationEvent::TAX_OBLIGATION_OVERDUE => $this->taxObligationOverdue($event),
+            NotificationEvent::TASK_OVERDUE => ['subject' => 'Задача просрочена', 'body' => sprintf('Задача «%s» просрочена (срок %s).', $event->get('title', '—'), $event->get('dueDate', '—'))],
+            NotificationEvent::TASK_DUE_SOON => ['subject' => 'Скоро срок задачи', 'body' => sprintf('Задача «%s» — срок %s.', $event->get('title', '—'), $event->get('dueDate', '—'))],
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 

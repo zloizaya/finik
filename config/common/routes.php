@@ -60,6 +60,7 @@ use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
+use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -358,6 +359,54 @@ return [
     Route::post('/assistant/ask')
         ->action([AssistantController::class, 'ask'])
         ->name('assistant/ask'),
+
+    Route::get('/tasks')
+        ->action([TaskController::class, 'index'])
+        ->name('task/index'),
+    Route::post('/tasks')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskController::class, 'create'])
+        ->name('task/create'),
+    Route::post('/tasks/bulk-status')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskController::class, 'bulkStatus'])
+        ->name('task/bulk-status'),
+    Route::get('/tasks/board')
+        ->action([TaskController::class, 'board'])
+        ->name('task/board'),
+    Route::get('/tasks/controls/overdue')
+        ->action([TaskController::class, 'overdue'])
+        ->name('task/controls/overdue'),
+    Route::get('/tasks/controls/stale')
+        ->action([TaskController::class, 'stale'])
+        ->name('task/controls/stale'),
+    Route::get('/tasks/controls/due-soon')
+        ->action([TaskController::class, 'dueSoon'])
+        ->name('task/controls/due-soon'),
+    Route::get('/tasks/{id}')
+        ->action([TaskController::class, 'view'])
+        ->name('task/view'),
+    Route::patch('/tasks/{id}')
+        ->action([TaskController::class, 'update'])
+        ->name('task/update'),
+    Route::delete('/tasks/{id}')
+        ->action([TaskController::class, 'delete'])
+        ->name('task/delete'),
+    Route::post('/tasks/{id}/restore')
+        ->action([TaskController::class, 'restore'])
+        ->name('task/restore'),
+    Route::post('/tasks/{id}/move')
+        ->action([TaskController::class, 'move'])
+        ->name('task/move'),
+    Route::post('/tasks/{id}/complete')
+        ->action([TaskController::class, 'complete'])
+        ->name('task/complete'),
+    Route::post('/tasks/{id}/reopen')
+        ->action([TaskController::class, 'reopen'])
+        ->name('task/reopen'),
+    Route::post('/tasks/{id}/assign')
+        ->action([TaskController::class, 'assign'])
+        ->name('task/assign'),
 
     Route::get('/tax/profile')
         ->action([TaxController::class, 'profile'])

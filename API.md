@@ -6253,3 +6253,24 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | GET | `/documents/{id}/pdf` | `document/pdf` |
 
 `DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+
+---
+
+## 45. Task — задачи и канбан
+
+Доступ: `task/*` — admin, manager, accountant; объектных ограничений нет.
+Комментарии — в `description` + `audit_logs`.
+
+Поля: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `boardPosition`, timestamps.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`) | `task/create` |
+| POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
+| GET | `/tasks/board` | `task/board` |
+| GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
+| GET/PATCH/DELETE | `/tasks/{id}` | `task/view|update|delete` |
+| POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
+
+Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
