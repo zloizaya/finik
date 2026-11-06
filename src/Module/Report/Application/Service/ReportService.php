@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Report\Application\Service;
 
+use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
@@ -34,6 +36,9 @@ use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Shared\Domain\Money\Rounding;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Transaction\Domain\ValueObject\AccountCardEntry;
+use App\Module\Transaction\Domain\ValueObject\CategoryBalanceAggregate;
+use App\Module\Transaction\Domain\ValueObject\CategoryTurnoverAggregate;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
@@ -67,6 +72,7 @@ final class ReportService implements ReportServiceInterface
         private readonly DepreciationEntryRepositoryInterface $depreciationEntryRepository,
         private readonly PayrollPaymentRepositoryInterface $payrollPaymentRepository,
         private readonly TaxServiceInterface $taxService,
+        private readonly CategoryRepositoryInterface $categoryRepository,
     ) {
     }
 
@@ -461,6 +467,202 @@ final class ReportService implements ReportServiceInterface
         }
 
         return $cost;
+    }
+
+    public function trialBalance(
+        DateTimeImmutable $asOf,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        $from ??= $asOf->modify('first day of this month')->setTime(0, 0);
+        $to ??= $asOf;
+        $warnings = new ReportWarningCollector();
+
+        $openingRows = $this->transactionRepository->aggregateCategoryBalanceAsOf(
+            $from->modify('-1 day'),
+            $legalEntityFilter,
+        );
+        $turnoverRows = $this->transactionRepository->aggregateCategoryTurnover(
+            $from,
+            $to,
+            $legalEntityFilter,
+        );
+
+        /** @var array<int, array{categoryId:int,categoryName:string,type:string,openingBalance:int,debit:int,credit:int}> $rows */
+        $rows = [];
+
+        $openingRate = $this->rateResolver($baseCurrency, $from->modify('-1 day'));
+        foreach ($openingRows as $row) {
+            if (!is_int($row->categoryId)) {
+                continue;
+            }
+            $key = $row->categoryId;
+            $rows[$key] ??= [
+                'categoryId' => $key,
+                'categoryName' => $row->categoryName,
+                'type' => $row->type === 'income' ? 'income' : 'expense',
+                'openingBalance' => 0,
+                'debit' => 0,
+                'credit' => 0,
+            ];
+            $converted = $this->toBase(
+                abs($row->balance),
+                $row->currency,
+                $baseCurrency,
+                $from->modify('-1 day'),
+                $openingRate,
+                $warnings,
+            );
+            $creditPositive = $row->balance < 0 ? -$converted : $converted;
+            $rows[$key]['openingBalance'] -= $creditPositive;
+        }
+
+        $turnoverRate = $this->rateResolver($baseCurrency, $to);
+        foreach ($turnoverRows as $row) {
+            if (!is_int($row->categoryId)) {
+                continue;
+            }
+            $key = $row->categoryId;
+            $rows[$key] ??= [
+                'categoryId' => $key,
+                'categoryName' => $row->categoryName,
+                'type' => $row->type === 'income' ? 'income' : 'expense',
+                'openingBalance' => 0,
+                'debit' => 0,
+                'credit' => 0,
+            ];
+            $rows[$key]['debit'] += $this->toBase(
+                $row->debit,
+                $row->currency,
+                $baseCurrency,
+                $to,
+                $turnoverRate,
+                $warnings,
+            );
+            $rows[$key]['credit'] += $this->toBase(
+                $row->credit,
+                $row->currency,
+                $baseCurrency,
+                $to,
+                $turnoverRate,
+                $warnings,
+            );
+        }
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'categoryId' => $row['categoryId'],
+                'categoryName' => $row['categoryName'],
+                'type' => $row['type'],
+                'openingBalance' => $row['openingBalance'],
+                'debit' => $row['debit'],
+                'credit' => $row['credit'],
+                'closingBalance' => $row['openingBalance'] + $row['debit'] - $row['credit'],
+            ];
+        }
+
+        usort(
+            $result,
+            static fn (array $a, array $b): int => [$a['type'] === 'income' ? 0 : 1, $a['categoryName']]
+                <=> [$b['type'] === 'income' ? 0 : 1, $b['categoryName']],
+        );
+
+        return [
+            'asOf' => $asOf->format('Y-m-d'),
+            'from' => $from->format('Y-m-d'),
+            'to' => $to->format('Y-m-d'),
+            'baseCurrency' => $baseCurrency,
+            'rows' => $result,
+            'warnings' => $warnings->toArray(),
+            'methodology' => [
+                'transfersExcluded' => true,
+                'dividendsAsExpense' => true,
+                'openingBeforeFrom' => true,
+                'openingRateDate' => 'from-1',
+                'turnoverRateDate' => 'to',
+                'closingComputedAs' => 'opening+debit-credit',
+            ],
+        ];
+    }
+
+    public function accountCard(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        $category = $this->categoryRepository->findById($categoryId)
+            ?? throw new CategoryNotFoundException();
+        $baseCurrency = $this->resolveBaseCurrency($baseCurrency);
+        $warnings = new ReportWarningCollector();
+
+        $openingRate = $this->rateResolver($baseCurrency, $from->modify('-1 day'));
+        $openingBalance = 0;
+        foreach ($this->transactionRepository->aggregateCategoryBalanceAsOf(
+            $from->modify('-1 day'),
+            $legalEntityFilter,
+        ) as $row) {
+            if ($row->categoryId !== $categoryId) {
+                continue;
+            }
+            $converted = $this->toBase(
+                abs($row->balance),
+                $row->currency,
+                $baseCurrency,
+                $from->modify('-1 day'),
+                $openingRate,
+                $warnings,
+            );
+            $openingBalance += $row->balance < 0 ? -$converted : $converted;
+        }
+
+        $entries = [];
+        $runningBalance = $openingBalance;
+        foreach ($this->transactionRepository->findByCategoryAndPeriod(
+            $categoryId,
+            $from,
+            $to,
+            $legalEntityFilter,
+        ) as $entry) {
+            $converted = $this->toBase(
+                $entry->amount,
+                $entry->currency,
+                $baseCurrency,
+                $entry->date,
+                $this->rateResolver($baseCurrency, $entry->date),
+                $warnings,
+            );
+            $runningBalance += $entry->type === 'income' ? $converted : -$converted;
+            $entries[] = [
+                'transactionId' => $entry->transactionId,
+                'date' => $entry->date->format('Y-m-d'),
+                'type' => $entry->type,
+                'amount' => $converted,
+                'currency' => $entry->currency,
+                'originalAmount' => $entry->amount,
+                'description' => $entry->description,
+                'counterpartyName' => $entry->counterpartyName,
+                'runningBalance' => $runningBalance,
+            ];
+        }
+
+        return [
+            'categoryId' => $categoryId,
+            'categoryName' => $category->getName(),
+            'type' => $category->getType() === 'income' ? 'income' : 'expense',
+            'openingBalance' => $openingBalance,
+            'entries' => $entries,
+            'closingBalance' => $runningBalance,
+            'warnings' => $warnings->toArray(),
+        ];
     }
 
     /**

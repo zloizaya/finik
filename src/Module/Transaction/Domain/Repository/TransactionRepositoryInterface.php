@@ -178,6 +178,46 @@ interface TransactionRepositoryInterface
     ): array;
 
     /**
+     * Знаковый остаток по категориям на дату (включительно).
+     * Положительный — доходная категория, отрицательный — расходная/дивиденды.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CategoryBalanceAggregate>
+     */
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Обороты по категориям за период: debit — расходы/дивиденды, credit — доходы.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CategoryTurnoverAggregate>
+     */
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
+     * Операции категории за период для карточки счёта (трансферы исключены).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\AccountCardEntry>
+     */
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array;
+
+    /**
      * Агрегат НДС по операциям со ставкой, сгруппированный по
      * типу/валюте/дню/ставке/контрагенту (разрезы по ставке и контрагенту
      * нужны книге НДС в кассовом методе).

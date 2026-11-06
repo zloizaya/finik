@@ -322,6 +322,12 @@ return [
     Route::get('/reports/balance-sheet')
         ->action([ReportController::class, 'balanceSheet'])
         ->name('report/balance-sheet'),
+    Route::get('/reports/trial-balance')
+        ->action([ReportController::class, 'trialBalance'])
+        ->name('report/trial-balance'),
+    Route::get('/reports/account-card')
+        ->action([ReportController::class, 'accountCard'])
+        ->name('report/account-card'),
     Route::get('/reports/receivables')
         ->action([ReportController::class, 'receivables'])
         ->name('report/receivables'),

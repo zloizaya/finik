@@ -77,6 +77,7 @@ final class AccrualIncomeStatementTest extends Unit
             $this->depreciation,
             new FakePayrollPaymentRepository(),
             $this->taxes,
+            new FakeCategoryRepository(),
         );
     }
 
@@ -392,6 +393,9 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
 
         return $this->periodTotals;
     }
+    public function aggregateCategoryBalanceAsOf(DateTimeImmutable $asOf, ?array $legalEntityFilter = null): array { return []; }
+    public function aggregateCategoryTurnover(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+    public function findByCategoryAndPeriod(int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
     public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
     public function aggregateInOutByDate(DateTimeImmutable $from, DateTimeImmutable $to, ?int $walletId = null, ?array $legalEntityFilter = null): array { return []; }
     public function aggregateExpenseStatsByCategory(DateTimeImmutable $from, DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
@@ -627,5 +631,62 @@ final class FakeTaxService implements TaxServiceInterface
     public function consolidated(string $from, string $to, int|array|null $legalEntityId = null): array
     {
         return [];
+    }
+}
+
+/** Фейковый репозиторий категорий: отдаёт заданную категорию по id. */
+final class FakeCategoryRepository implements \App\Module\Category\Domain\Repository\CategoryRepositoryInterface
+{
+    public ?\App\Module\Category\Domain\Entity\Category $category = null;
+
+    public function findById(int $id): ?\App\Module\Category\Domain\Entity\Category
+    {
+        return $this->category;
+    }
+
+    public function findAll(bool $includeDeleted = false): array
+    {
+        return $this->category === null ? [] : [$this->category];
+    }
+
+    public function findPage(
+        \App\Shared\Api\Pagination\PaginationParams $params,
+        ?string $type = null,
+        bool $includeDeleted = false,
+    ): \App\Shared\Api\Pagination\PaginatedResult {
+        return \App\Shared\Api\Pagination\PaginatedResult::empty();
+    }
+
+    public function findChildren(int $parentId): array
+    {
+        return [];
+    }
+
+    public function findRoot(): array
+    {
+        return [];
+    }
+
+    public function findByNameAndType(string $name, string $type): ?\App\Module\Category\Domain\Entity\Category
+    {
+        return null;
+    }
+
+    public function findWithDeleted(int $id): ?\App\Module\Category\Domain\Entity\Category
+    {
+        return $this->findById($id);
+    }
+
+    public function save(\App\Module\Category\Domain\Entity\Category $category): void
+    {
+        $this->category = $category;
+    }
+
+    public function delete(\App\Module\Category\Domain\Entity\Category $category): void
+    {
+    }
+
+    public function restore(\App\Module\Category\Domain\Entity\Category $category): void
+    {
     }
 }

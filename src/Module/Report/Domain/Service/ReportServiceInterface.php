@@ -212,6 +212,78 @@ interface ReportServiceInterface
     ): array;
 
     /**
+     * Оборотно-сальдовая ведомость по категориям за период.
+     *
+     * @param list<int>|null $legalEntityFilter
+     * @return array{
+     *     asOf: string,
+     *     from: string,
+     *     to: string,
+     *     baseCurrency: string,
+     *     rows: list<array{
+     *         categoryId: int,
+     *         categoryName: string,
+     *         type: string,
+     *         openingBalance: int,
+     *         debit: int,
+     *         credit: int,
+     *         closingBalance: int
+     *     }>,
+     *     warnings: list<array<string, mixed>>,
+     *     methodology: array{
+     *         transfersExcluded: true,
+     *         dividendsAsExpense: true,
+     *         openingBeforeFrom: true,
+     *         openingRateDate: string,
+     *         turnoverRateDate: string,
+     *         closingComputedAs: string
+     *     }
+     * }
+     */
+    public function trialBalance(
+        DateTimeImmutable $asOf,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
+     * Карточка счёта (категории) за период.
+     *
+     * @param list<int>|null $legalEntityFilter
+     * @return array{
+     *     categoryId: int,
+     *     categoryName: string,
+     *     type: string,
+     *     openingBalance: int,
+     *     entries: list<array{
+     *         transactionId: int,
+     *         date: string,
+     *         type: string,
+     *         amount: int,
+     *         currency: string,
+     *         originalAmount: int,
+     *         description: ?string,
+     *         counterpartyName: ?string,
+     *         runningBalance: int
+     *     }>,
+     *     closingBalance: int,
+     *     warnings: list<array<string, mixed>>
+     * }
+     */
+    public function accountCard(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
      * Дебиторка: задолженность контрагентов перед компанией на дату.
      * Учитываются незакрытые счета kind=receivable (status sent/partially_paid/overdue);
      * сумма — неоплаченный остаток. Просрочено — остаток по счетам с dueAt < asOf.

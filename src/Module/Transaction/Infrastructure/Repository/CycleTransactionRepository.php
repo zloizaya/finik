@@ -31,6 +31,9 @@ use App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats;
 use App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\AccountCardEntry;
+use App\Module\Transaction\Domain\ValueObject\CategoryBalanceAggregate;
+use App\Module\Transaction\Domain\ValueObject\CategoryTurnoverAggregate;
 use App\Module\Transaction\Domain\ValueObject\CounterpartyPeriodAggregate;
 use App\Module\Transaction\Domain\ValueObject\CounterpartyTurnoverRow;
 use App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow;
@@ -457,6 +460,162 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 'total' => (int) $row['total'],
                 'count' => (int) $row['count'],
             ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Знаковый остаток по категориям на дату включительно (доход +, расход −).
+     *
+     * @return list<CategoryBalanceAggregate>
+     */
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT c.id AS category_id,
+                   c.name AS category_name,
+                   c.type AS type,
+                   w.currency AS currency,
+                   SUM(CASE WHEN c.type = 'income' THEN t.amount ELSE -t.amount END)::bigint AS balance
+            FROM transactions t
+            JOIN category c ON c.id = t.category_id
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.date < :asOfExclusive
+            SQL;
+        $params = [
+            'asOfExclusive' => $asOf->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CategoryBalanceAggregate(
+                (int) $row['category_id'],
+                (string) $row['category_name'],
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['balance'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Обороты по категориям за период (debit — расходы/дивиденды, credit — доходы).
+     *
+     * @return list<CategoryTurnoverAggregate>
+     */
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT c.id AS category_id,
+                   c.name AS category_name,
+                   c.type AS type,
+                   w.currency AS currency,
+                   SUM(CASE WHEN c.type = 'income' THEN 0 ELSE t.amount END)::bigint AS debit,
+                   SUM(CASE WHEN c.type = 'income' THEN t.amount ELSE 0 END)::bigint AS credit
+            FROM transactions t
+            JOIN category c ON c.id = t.category_id
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.date >= :from
+              AND t.date < :toExclusive
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d 00:00:00'),
+            'toExclusive' => $to->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+        $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CategoryTurnoverAggregate(
+                (int) $row['category_id'],
+                (string) $row['category_name'],
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['debit'],
+                (int) $row['credit'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Операции категории за период для карточки счёта (трансферы исключены).
+     *
+     * @return list<AccountCardEntry>
+     */
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.id AS transaction_id,
+                   t.type AS type,
+                   t.amount AS amount,
+                   w.currency AS currency,
+                   t.date AS date,
+                   t.description AS description,
+                   cp.name AS counterparty_name
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.category_id = :categoryId
+              AND t.date >= :from
+              AND t.date < :toExclusive
+            SQL;
+        $params = [
+            'categoryId' => $categoryId,
+            'from' => $from->format('Y-m-d 00:00:00'),
+            'toExclusive' => $to->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+        $sql .= ' ORDER BY t.date ASC, t.id ASC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new AccountCardEntry(
+                (int) $row['transaction_id'],
+                new DateTimeImmutable((string) $row['date']),
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['amount'],
+                $row['description'] !== null ? (string) $row['description'] : null,
+                $row['counterparty_name'] !== null ? (string) $row['counterparty_name'] : null,
+            );
         }
 
         return $result;

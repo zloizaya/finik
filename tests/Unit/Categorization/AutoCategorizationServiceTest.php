@@ -704,6 +704,30 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return [];
     }
 
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+    ): array {
+        return [];
+    }
+
     public function aggregatePeriodVat(
         DateTimeImmutable $from,
         DateTimeImmutable $to,

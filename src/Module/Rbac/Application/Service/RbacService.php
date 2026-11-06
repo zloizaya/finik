@@ -168,6 +168,10 @@ final class RbacService implements RbacServiceInterface
                 // инструмент менеджера, бухгалтер получает по префиксу report.
                 'report/customer-profitability',
                 'report/customer-cohorts',
+                // ОСВ и карточка счёта — отчётные инструменты менеджера,
+                // бухгалтер получает их по префиксу report.
+                'report/trial-balance',
+                'report/account-card',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
                 // ней не может — это прерогатива admin/accountant (TZ.md, L2).
                 'approval/index',

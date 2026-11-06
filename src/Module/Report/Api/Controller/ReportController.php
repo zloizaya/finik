@@ -24,6 +24,7 @@ namespace App\Module\Report\Api\Controller;
 
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Report\Domain\Service\AnomalyDetectionServiceInterface;
 use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
@@ -228,6 +229,120 @@ final readonly class ReportController
             LegalEntityScope::effectiveList($request),
             $this->method($data, 'cash'),
         );
+
+        return $this->responseFactory->success($report);
+    }
+
+    #[OA\Get(
+        path: '/reports/trial-balance',
+        summary: 'Оборотно-сальдовая ведомость',
+        description: 'Остатки и обороты по категориям. Трансферы исключены, дивиденды отнесены к расходам.',
+        tags: ['Reports'],
+        security: [['bearerAuth' => []]],
+        parameters: [
+            new OA\Parameter(name: 'asOf', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-11-06')),
+            new OA\Parameter(name: 'from', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', schema: new OA\Schema(type: 'string', example: 'RUB')),
+            new OA\Parameter(name: 'projectId', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'departmentId', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'ОСВ', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function trialBalance(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+        $result = $this->validator->validate($data, [
+            'asOf' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'baseCurrency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
+            'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $asOf = $this->parseDate((string) $data['asOf']);
+        $fromParam = $data['from'] ?? null;
+        $toParam = $data['to'] ?? null;
+        $from = is_string($fromParam) && $fromParam !== '' ? $this->parseDate($fromParam) : null;
+        $to = is_string($toParam) && $toParam !== '' ? $this->parseDate($toParam) : null;
+        $effectiveFrom = $from ?? $asOf->modify('first day of this month')->setTime(0, 0);
+        $effectiveTo = $to ?? $asOf;
+        if ($effectiveFrom > $effectiveTo) {
+            return $this->responseFactory->fail('From date must not be later than To date.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        $report = $this->reportService->trialBalance(
+            $asOf,
+            $from,
+            $to,
+            $this->baseCurrency($data),
+            $this->projectId($data),
+            LegalEntityScope::effectiveList($request),
+            isset($data['departmentId']) ? (int) $data['departmentId'] : null,
+        );
+
+        return $this->responseFactory->success($report);
+    }
+
+    #[OA\Get(
+        path: '/reports/account-card',
+        summary: 'Карточка счёта категории',
+        description: 'Операции категории за период с нарастающим остатком. Трансферы исключены.',
+        tags: ['Reports'],
+        security: [['bearerAuth' => []]],
+        parameters: [
+            new OA\Parameter(name: 'categoryId', in: 'query', required: true, schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'baseCurrency', in: 'query', schema: new OA\Schema(type: 'string', example: 'RUB')),
+            new OA\Parameter(name: 'legalEntityId', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'departmentId', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Карточка счёта', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Категория не найдена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function accountCard(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $request->getQueryParams();
+        $result = $this->validator->validate($data, [
+            'categoryId' => [new Required(), new Integer(min: 1)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+        $periodError = $this->validatePeriod($data);
+        if ($periodError !== null) {
+            return $periodError;
+        }
+
+        try {
+            $report = $this->reportService->accountCard(
+                (int) $data['categoryId'],
+                $this->parseDate((string) $data['from']),
+                $this->parseDate((string) $data['to']),
+                $this->baseCurrency($data),
+                LegalEntityScope::effectiveList($request),
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
+            );
+        } catch (CategoryNotFoundException) {
+            return $this->responseFactory->notFound('Category not found.');
+        }
 
         return $this->responseFactory->success($report);
     }
