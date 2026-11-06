@@ -6,6 +6,14 @@
 ## [Unreleased]
 
 ### Added
+- **EBITDA в P&L (Q1).** `GET /reports/income-statement` теперь возвращает
+  `ebitda`, `ebitdaMarginPercent` (nullable при нулевой выручке),
+  `amortization`, `taxes` и `methodology` с явной методологией расчёта.
+  `ReportService` инжектит `TaxServiceInterface`; амортизация берётся из
+  `depreciation_entries` и фильтруется по юрлицу актива, налоги — через
+  `TaxService::calculate`. При `method=accrual` добавляется warning
+  `ebitda.tax_basis_cash` (налоги всегда по кассовому методу). Frontend:
+  карточка EBITDA и `≈ EBITDA margin` с tooltip. Документация — API.md §6.
 - **Task (EPIC-4) — задачи и канбан.** Таблица `tasks` (миграция
   `20261106.160000`), entity/enums `TaskStatus`/`TaskPriority`, репозиторий с
   явной сортировкой `board_position ASC, id ASC`. Сервисы `TaskService`

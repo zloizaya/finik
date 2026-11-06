@@ -77,7 +77,37 @@ final readonly class ReportController
             new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — по датам операций; accrual — выручка/расход по счетам (issuedAt), оплаты по invoice_payments исключены. Методология — в API.md'),
         ],
         responses: [
-            new OA\Response(response: 200, description: 'Доходы/расходы/прибыль с разбивкой по категориям. Непересчитанные суммы исключены из итогов и перечислены в warnings'),
+            new OA\Response(
+                response: 200,
+                description: 'Доходы/расходы/прибыль, EBITDA и разбивка по категориям. Непересчитанные суммы исключены из итогов и перечислены в warnings',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(
+                            property: 'data',
+                            type: 'object',
+                            properties: [
+                                new OA\Property(property: 'income', type: 'integer', example: 120000),
+                                new OA\Property(property: 'expense', type: 'integer', example: 40000),
+                                new OA\Property(property: 'profit', type: 'integer', example: 80000),
+                                new OA\Property(property: 'ebitda', type: 'integer', example: 128000),
+                                new OA\Property(property: 'ebitdaMarginPercent', type: 'integer', nullable: true, example: 106),
+                                new OA\Property(property: 'amortization', type: 'integer', example: 42000),
+                                new OA\Property(property: 'taxes', type: 'integer', example: 6000),
+                                new OA\Property(
+                                    property: 'methodology',
+                                    type: 'object',
+                                    properties: [
+                                        new OA\Property(property: 'amortizationIncluded', type: 'boolean', example: true),
+                                        new OA\Property(property: 'taxesIncluded', type: 'boolean', example: true),
+                                        new OA\Property(property: 'taxesBasis', type: 'string', example: 'cash'),
+                                        new OA\Property(property: 'interestsIncluded', type: 'boolean', example: false),
+                                    ],
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            ),
             new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),

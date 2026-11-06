@@ -97,9 +97,24 @@ export interface IncomeStatement {
   income: Kopecks;
   expense: Kopecks;
   profit: Kopecks;
+  /** EBITDA = прибыль + амортизация + налоги (см. API.md). */
+  ebitda: Kopecks;
+  /** Рентабельность EBITDA, %; null при нулевой выручке. */
+  ebitdaMarginPercent: number | null;
+  amortization: Kopecks;
+  taxes: Kopecks;
+  methodology?: IncomeStatementMethodology;
   incomeByCategory: CategorySplit[];
   expenseByCategory: CategorySplit[];
   warnings: ReportWarning[];
+}
+
+/** Методология расчёта EBITDA, отдаётся бэкендом для tooltip. */
+export interface IncomeStatementMethodology {
+  amortizationIncluded: boolean;
+  taxesIncluded: boolean;
+  taxesBasis: string;
+  interestsIncluded: boolean;
 }
 
 /** Метод учёта отчёта (query `method`): cash — по операциям, accrual — по документам. */
@@ -206,6 +221,11 @@ export function incomeStatementFromApi(raw: {
   income: number;
   expense: number;
   profit: number;
+  ebitda?: number;
+  ebitdaMarginPercent?: number | null;
+  amortization?: number;
+  taxes?: number;
+  methodology?: IncomeStatementMethodology;
   incomeByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   expenseByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   warnings?: ReportWarningRaw[];
@@ -215,6 +235,11 @@ export function incomeStatementFromApi(raw: {
     income: asKopecks(raw.income),
     expense: asKopecks(raw.expense),
     profit: asKopecks(raw.profit),
+    ebitda: asKopecks(raw.ebitda ?? 0),
+    ebitdaMarginPercent: raw.ebitdaMarginPercent ?? null,
+    amortization: asKopecks(raw.amortization ?? 0),
+    taxes: asKopecks(raw.taxes ?? 0),
+    methodology: raw.methodology,
     incomeByCategory: raw.incomeByCategory.map(splitFromApi),
     expenseByCategory: raw.expenseByCategory.map(splitFromApi),
     warnings: warningsFromApi(raw.warnings),

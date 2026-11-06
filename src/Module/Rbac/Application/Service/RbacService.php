@@ -155,6 +155,9 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/crm-events',
                 'contract/invoices',
                 'payment-calendar/index',
+                // Отчёт о прибылях и убытках (включая EBITDA) — рабочий
+                // инструмент менеджера, бухгалтер получает по префиксу report.
+                'report/income-statement',
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера
                 // (как платёжный календарь), бухгалтер получает по префиксу report.
                 'report/cash-flow-forecast',

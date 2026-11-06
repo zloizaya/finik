@@ -57,6 +57,18 @@ final readonly class RbacCest
         ]);
     }
 
+    public function managerKeepsIncomeStatementAccess(ApiTester $I): void
+    {
+        $I->sendGET('/rbac/roles/manager');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => 'manager',
+                'permissions' => ['report/income-statement'],
+            ],
+        ]);
+    }
+
     public function viewUnknownRoleReturnsNotFound(ApiTester $I): void
     {
         $I->sendGET('/rbac/roles/unknown-role');

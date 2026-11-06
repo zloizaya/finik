@@ -51,6 +51,7 @@ interface ReportServiceInterface
      *   счёта учитываются как в кассовом методе. Счета в разбивке по
      *   категориям идут как «Без категории» (категория есть только у операций).
      *
+     * @param list<int>|null $legalEntityFilter
      * @param string $method 'cash'|'accrual'
      *
      * @return array{
@@ -60,8 +61,18 @@ interface ReportServiceInterface
      *     income: int,
      *     expense: int,
      *     profit: int,
+     *     ebitda: int,
+     *     ebitdaMarginPercent: int|null,
+     *     amortization: int,
+     *     taxes: int,
      *     incomeByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
      *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
+     *     methodology: array{
+     *         amortizationIncluded: bool,
+     *         taxesIncluded: bool,
+     *         taxesBasis: string,
+     *         interestsIncluded: bool
+     *     },
      *     warnings: list<array{
      *         code: string,
      *         currency: string,

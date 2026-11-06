@@ -37,6 +37,7 @@ use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\Report\Domain\ValueObject\ReportWarningCollector;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use App\Module\Tax\Application\Service\TaxServiceInterface;
 use App\Module\Vat\Domain\Enum\VatInvoiceKind;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
@@ -65,6 +66,7 @@ final class ReportService implements ReportServiceInterface
         private readonly FixedAssetRepositoryInterface $fixedAssetRepository,
         private readonly DepreciationEntryRepositoryInterface $depreciationEntryRepository,
         private readonly PayrollPaymentRepositoryInterface $payrollPaymentRepository,
+        private readonly TaxServiceInterface $taxService,
     ) {
     }
 
@@ -144,6 +146,10 @@ final class ReportService implements ReportServiceInterface
             }
         }
 
+        $profit = $income - $expense;
+        $ebitda = $this->calculateEbitda($profit, $from, $to, $legalEntityFilter, $method, $warnings);
+        $warningList = $warnings->toArray();
+
         return [
             'period' => [
                 'from' => $from->format('Y-m-d'),
@@ -153,10 +159,67 @@ final class ReportService implements ReportServiceInterface
             'method' => $method,
             'income' => $income,
             'expense' => $expense,
-            'profit' => $income - $expense,
+            'profit' => $profit,
+            'ebitda' => $ebitda['ebitda'],
+            'ebitdaMarginPercent' => $income > 0 ? Rounding::halfUp($ebitda['ebitda'] * 100, $income) : null,
+            'amortization' => $ebitda['amortization'],
+            'taxes' => $ebitda['taxes'],
             'incomeByCategory' => array_values($incomeByCategory),
             'expenseByCategory' => array_values($expenseByCategory),
-            'warnings' => $warnings->toArray(),
+            'methodology' => [
+                'amortizationIncluded' => true,
+                'taxesIncluded' => true,
+                'taxesBasis' => 'cash',
+                'interestsIncluded' => false,
+            ],
+            'warnings' => $warningList,
+        ];
+    }
+
+    /**
+     * EBITDA = прибыль + амортизация + налоги. Амортизация не создаёт
+     * Transaction (только DepreciationEntry), поэтому add-back не двойной.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return array{ebitda: int, amortization: int, taxes: int, interests: int}
+     */
+    private function calculateEbitda(
+        int $profit,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter,
+        string $method,
+        ReportWarningCollector $warnings,
+    ): array {
+        $amortization = 0;
+        foreach ($this->depreciationEntryRepository->sumByAssets($from, $to) as $assetId => $row) {
+            if ($legalEntityFilter !== null) {
+                $asset = $this->fixedAssetRepository->findById($assetId);
+                if ($asset === null || !in_array($asset->getLegalEntityId(), $legalEntityFilter, true)) {
+                    continue;
+                }
+            }
+            $amortization += $row['amount'];
+        }
+
+        $taxes = 0;
+        $tax = $this->taxService->calculate($from->format('Y-m-d'), $to->format('Y-m-d'), $legalEntityFilter);
+        if (array_key_exists('taxAmount', $tax)) {
+            $taxes = (int) $tax['taxAmount'];
+        } else {
+            $warnings->addCustom('ebitda.tax_amount_missing', 'RUB', 'RUB', $to);
+        }
+
+        if ($method === 'accrual') {
+            $warnings->addCustom('ebitda.tax_basis_cash', 'RUB', 'RUB', $to);
+        }
+
+        return [
+            'ebitda' => $profit + $amortization + $taxes,
+            'amortization' => $amortization,
+            'taxes' => $taxes,
+            'interests' => 0,
         ];
     }
 

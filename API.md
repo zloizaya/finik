@@ -1158,6 +1158,16 @@ Query-параметры (`from`/`to` обязательные):
     "income": 200000,
     "expense": 120000,
     "profit": 80000,
+    "ebitda": 126000,
+    "ebitdaMarginPercent": 63,
+    "amortization": 40000,
+    "taxes": 6000,
+    "methodology": {
+      "amortizationIncluded": true,
+      "taxesIncluded": true,
+      "taxesBasis": "cash",
+      "interestsIncluded": false
+    },
     "incomeByCategory": [
       { "categoryId": 1, "categoryName": "Зарплата", "amount": 200000 }
     ],
@@ -1172,6 +1182,30 @@ Query-параметры (`from`/`to` обязательные):
 Для операций без категории `categoryName` = `"Без категории"`, `categoryId` = `null`.
 В режиме `method=accrual` счета попадают в ту же строку «Без категории»
 (`categoryId = null`).
+
+#### EBITDA
+
+`EBITDA = profit + amortization + taxes`. Показатель добавлен в ответ P&L
+(существующие ключи не менялись):
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `ebitda` | int | Прибыль + амортизация + налоги, копейки |
+| `ebitdaMarginPercent` | int \| null | `Rounding::halfUp(ebitda * 100 / income)`; `null`, если `income = 0` |
+| `amortization` | int | Амортизация ОС за период (`depreciation_entries`), копейки |
+| `taxes` | int | Налог по `TaxService::calculate` за тот же период, копейки |
+| `methodology.amortizationIncluded` | bool | Всегда `true`: амортизация добавлена |
+| `methodology.taxesIncluded` | bool | Всегда `true`: налоги добавлены |
+| `methodology.taxesBasis` | string | Всегда `cash`: налоги считаются по кассовому методу |
+| `methodology.interestsIncluded` | bool | Всегда `false`: проценты в модели не выделены |
+
+Амортизация берётся из проводок `depreciation_entries` и фильтруется по
+юрлицу актива (не по кошельку). Налоги считаются тем же `TaxService`, что и
+`GET /tax/calculate`, поэтому при `method=accrual` в `warnings` добавляется
+`ebitda.tax_basis_cash`: база налога всегда кассовая. Если налоговый сервис
+не вернул `taxAmount`, налог = 0 и добавляется warning
+`ebitda.tax_amount_missing`. Проценты (interests) в текущей модели не
+выделяются, поэтому `interestsIncluded = false`.
 
 **Ошибки:** `422` — пропущена дата, некорректный формат, `from` позже `to` или
 невалидный `method`.

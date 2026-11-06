@@ -46,6 +46,9 @@ final class ReportWarningCollector
 
     private bool $truncated = false;
 
+    /** @var list<array{code: string, currency: string, baseCurrency: string, date: string, amount: int, itemsCount: int, truncated: bool}> */
+    private array $customEntries = [];
+
     /**
      * Регистрирует непересчитанную сумму.
      *
@@ -84,9 +87,32 @@ final class ReportWarningCollector
         $this->entries[$key]['itemsCount'] += $itemsCount;
     }
 
+    /**
+     * Произвольное предупреждение отчёта (например, методологическое
+     * ограничение EBITDA). Не участвует в группировке по курсам.
+     */
+    public function addCustom(
+        string $code,
+        string $currency,
+        string $baseCurrency,
+        DateTimeImmutable $date,
+        int $amount = 0,
+        int $itemsCount = 0,
+    ): void {
+        $this->customEntries[] = [
+            'code' => $code,
+            'currency' => strtoupper($currency),
+            'baseCurrency' => strtoupper($baseCurrency),
+            'date' => $date->format('Y-m-d'),
+            'amount' => $amount,
+            'itemsCount' => $itemsCount,
+            'truncated' => false,
+        ];
+    }
+
     public function isEmpty(): bool
     {
-        return $this->entries === [];
+        return $this->entries === [] && $this->customEntries === [];
     }
 
     /**
@@ -113,6 +139,10 @@ final class ReportWarningCollector
                 'itemsCount' => $entry['itemsCount'],
                 'truncated' => $this->truncated,
             ];
+        }
+
+        foreach ($this->customEntries as $entry) {
+            $result[] = $entry;
         }
 
         return $result;

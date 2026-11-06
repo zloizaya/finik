@@ -1711,7 +1711,8 @@
                   "type": "string"
                 }
               ]
-            }
+            },
+            "description": "P&L с EBITDA. Пример ответа (data): {\"period\":{\"from\":\"2026-09-01\",\"to\":\"2026-09-30\"},\"baseCurrency\":\"RUB\",\"method\":\"cash\",\"income\":200000,\"expense\":120000,\"profit\":80000,\"ebitda\":126000,\"ebitdaMarginPercent\":63,\"amortization\":40000,\"taxes\":6000,\"methodology\":{\"amortizationIncluded\":true,\"taxesIncluded\":true,\"taxesBasis\":\"cash\",\"interestsIncluded\":false},\"incomeByCategory\":[],\"expenseByCategory\":[],\"warnings\":[]}"
           }
         },
         {

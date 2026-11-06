@@ -22,9 +22,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Report;
 
+use App\Module\FixedAsset\Domain\Entity\FixedAsset;
+use App\Module\FixedAsset\Domain\Enum\DepreciationMethod;
 use App\Module\Invoice\Domain\ValueObject\CounterpartyOutstandingAggregate;
 use App\Module\Invoice\Domain\ValueObject\InvoicePeriodTotals;
 use App\Module\Report\Application\Service\ReportService;
+use App\Module\Tax\Application\Service\TaxServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use Codeception\Test\Unit;
@@ -45,12 +48,21 @@ final class AccrualIncomeStatementTest extends Unit
 
     private FakeInvoiceRepository $invoices;
 
+    private FakeTaxService $taxes;
+
+    private FakeFixedAssetRepository $assets;
+
+    private FakeDepreciationEntryRepository $depreciation;
+
     private ReportService $service;
 
     protected function _before(): void
     {
         $this->transactions = new FakeTransactionRepository();
         $this->invoices = new FakeInvoiceRepository();
+        $this->taxes = new FakeTaxService();
+        $this->assets = new FakeFixedAssetRepository();
+        $this->depreciation = new FakeDepreciationEntryRepository();
 
         $this->service = new ReportService(
             $this->transactions,
@@ -61,9 +73,10 @@ final class AccrualIncomeStatementTest extends Unit
             new FakeCurrencyRateRepository(),
             new FakeSettingsService(),
             new FakeVatInvoiceRepository(),
-            new FakeFixedAssetRepository(),
-            new FakeDepreciationEntryRepository(),
+            $this->assets,
+            $this->depreciation,
             new FakePayrollPaymentRepository(),
+            $this->taxes,
         );
     }
 
@@ -93,6 +106,126 @@ final class AccrualIncomeStatementTest extends Unit
             $report['incomeByCategory'],
         );
         self::assertSame([], $report['warnings']);
+    }
+
+    public function testEbitdaWithoutAssetsAndTaxesEqualsProfit(): void
+    {
+        $this->transactions->periodTotals = [
+            self::row(Transaction::TYPE_INCOME, 10, 'Продажи', '2026-09-05', 100_000),
+            self::row(Transaction::TYPE_EXPENSE, 20, 'Аренда', '2026-09-10', 20_000),
+        ];
+
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+        );
+
+        self::assertSame(80_000, $report['profit']);
+        self::assertSame(80_000, $report['ebitda']);
+        self::assertSame(80, $report['ebitdaMarginPercent']);
+        self::assertSame(0, $report['amortization']);
+        self::assertSame(0, $report['taxes']);
+        self::assertSame([
+            'amortizationIncluded' => true,
+            'taxesIncluded' => true,
+            'taxesBasis' => 'cash',
+            'interestsIncluded' => false,
+        ], $report['methodology']);
+    }
+
+    public function testEbitdaMarginIsNullWhenIncomeIsZero(): void
+    {
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+        );
+
+        self::assertSame(0, $report['income']);
+        self::assertSame(0, $report['ebitda']);
+        self::assertNull($report['ebitdaMarginPercent']);
+    }
+
+    public function testEbitdaAddsAmortizationAndTaxes(): void
+    {
+        $this->transactions->periodTotals = [
+            self::row(Transaction::TYPE_INCOME, 10, 'Продажи', '2026-09-05', 100_000),
+        ];
+        $this->depreciation->sums = [7 => ['amount' => 5_000, 'entries' => 1, 'from' => '2026-09-01', 'to' => '2026-09-30']];
+        $this->taxes->result = ['taxAmount' => 6_000];
+
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+        );
+
+        self::assertSame(100_000, $report['profit']);
+        self::assertSame(5_000, $report['amortization']);
+        self::assertSame(6_000, $report['taxes']);
+        self::assertSame(111_000, $report['ebitda']);
+        self::assertSame(111, $report['ebitdaMarginPercent']);
+        self::assertSame('2026-09-01', $this->taxes->lastFrom);
+        self::assertSame('2026-09-30', $this->taxes->lastTo);
+    }
+
+    public function testEbitdaFiltersAmortizationByLegalEntity(): void
+    {
+        $this->assets->assets = [
+            7 => self::asset(1),
+            8 => self::asset(2),
+        ];
+        $this->depreciation->sums = [
+            7 => ['amount' => 5_000, 'entries' => 1, 'from' => '2026-09-01', 'to' => '2026-09-30'],
+            8 => ['amount' => 7_000, 'entries' => 1, 'from' => '2026-09-01', 'to' => '2026-09-30'],
+        ];
+
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+            null,
+            null,
+            [1],
+        );
+
+        self::assertSame(5_000, $report['amortization']);
+        self::assertSame([1], $this->taxes->lastLegalEntityFilter);
+    }
+
+    public function testAccrualMethodAddsTaxBasisWarning(): void
+    {
+        $this->transactions->periodTotals = [
+            self::row(Transaction::TYPE_INCOME, 10, 'Продажи', '2026-09-05', 100_000),
+        ];
+        $this->taxes->result = ['taxAmount' => 6_000];
+
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+            null,
+            null,
+            null,
+            'accrual',
+        );
+
+        self::assertSame(106_000, $report['ebitda']);
+        self::assertSame('ebitda.tax_basis_cash', $report['warnings'][0]['code']);
+        self::assertSame('2026-09-30', $report['warnings'][0]['date']);
+    }
+
+    public function testMissingTaxAmountProducesWarningAndZeroTax(): void
+    {
+        $this->transactions->periodTotals = [
+            self::row(Transaction::TYPE_INCOME, 10, 'Продажи', '2026-09-05', 100_000),
+        ];
+        $this->taxes->result = [];
+
+        $report = $this->service->incomeStatement(
+            new DateTimeImmutable('2026-09-01'),
+            new DateTimeImmutable('2026-09-30'),
+        );
+
+        self::assertSame(0, $report['taxes']);
+        self::assertSame(100_000, $report['ebitda']);
+        self::assertSame('ebitda.tax_amount_missing', $report['warnings'][0]['code']);
     }
 
     public function testAccrualMethodAddsIssuedInvoicesAndExcludesLinkedPayments(): void
@@ -193,6 +326,23 @@ final class AccrualIncomeStatementTest extends Unit
         self::assertSame(0, $report['liabilities']);
         self::assertSame(0, $report['assets']);
         self::assertSame(0, $report['equity']);
+    }
+
+    private static function asset(int $legalEntityId): FixedAsset
+    {
+        return new FixedAsset(
+            'ОС ' . $legalEntityId,
+            'INV-' . $legalEntityId,
+            new DateTimeImmutable('2026-01-01'),
+            100_000,
+            0,
+            12,
+            DepreciationMethod::LINEAR,
+            null,
+            null,
+            null,
+            $legalEntityId,
+        );
     }
 
     /**
@@ -409,7 +559,10 @@ final class FakeVatInvoiceRepository implements \App\Module\Vat\Domain\Repositor
 
 final class FakeFixedAssetRepository implements \App\Module\FixedAsset\Domain\Repository\FixedAssetRepositoryInterface
 {
-    public function findById(int $id): ?\App\Module\FixedAsset\Domain\Entity\FixedAsset { return null; }
+    /** @var array<int, FixedAsset> */
+    public array $assets = [];
+
+    public function findById(int $id): ?\App\Module\FixedAsset\Domain\Entity\FixedAsset { return $this->assets[$id] ?? null; }
     public function findWithDeleted(int $id): ?\App\Module\FixedAsset\Domain\Entity\FixedAsset { return null; }
     public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?string $method = null, ?int $walletId = null, ?array $legalEntityFilter = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
@@ -423,10 +576,13 @@ final class FakeFixedAssetRepository implements \App\Module\FixedAsset\Domain\Re
 
 final class FakeDepreciationEntryRepository implements \App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface
 {
+    /** @var array<int, array{amount: int, entries: int, from: string, to: string}> */
+    public array $sums = [];
+
     public function findByAsset(int $assetId): array { return []; }
     public function existsForPeriod(int $assetId, DateTimeImmutable $periodStart): bool { return false; }
     public function countByAsset(int $assetId): int { return 0; }
-    public function sumByAssets(?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): array { return []; }
+    public function sumByAssets(?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): array { return $this->sums; }
     public function save(\App\Module\FixedAsset\Domain\Entity\DepreciationEntry $entry): void {}
     public function deleteAll(): void {}
 }
@@ -445,4 +601,31 @@ final class FakePayrollPaymentRepository implements \App\Module\Payroll\Domain\R
     public function deleteAll(): void {}
     public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
     public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+}
+
+final class FakeTaxService implements TaxServiceInterface
+{
+    /** @var array<string, mixed> */
+    public array $result = ['taxAmount' => 0];
+
+    public ?string $lastFrom = null;
+
+    public ?string $lastTo = null;
+
+    /** @var int|list<int>|null */
+    public int|array|null $lastLegalEntityFilter = null;
+
+    public function calculate(string $from, string $to, int|array|null $legalEntityId = null): array
+    {
+        $this->lastFrom = $from;
+        $this->lastTo = $to;
+        $this->lastLegalEntityFilter = $legalEntityId;
+
+        return $this->result;
+    }
+
+    public function consolidated(string $from, string $to, int|array|null $legalEntityId = null): array
+    {
+        return [];
+    }
 }

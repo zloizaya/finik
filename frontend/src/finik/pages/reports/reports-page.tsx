@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import { Button, Card, Label, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
@@ -202,6 +202,16 @@ function PnlSection({ from, to, projectId }: PeriodRange & { projectId: number |
 
   const data: IncomeStatement = query.data;
   const profitTone: 'success' | 'danger' = data.profit >= 0 ? 'success' : 'danger';
+  const ebitdaTone: 'success' | 'danger' = data.ebitda >= 0 ? 'success' : 'danger';
+  const ebitdaMargin =
+    data.ebitdaMarginPercent === null ? '—' : `${data.ebitdaMarginPercent}%`;
+  const methodologyText = data.methodology
+    ? `EBITDA = прибыль + амортизация + налоги. Амортизация: ${
+        data.methodology.amortizationIncluded ? 'включена' : 'не включена'
+      }; налоги: ${data.methodology.taxesIncluded ? 'включены' : 'не включены'} (база: ${
+        data.methodology.taxesBasis === 'cash' ? 'кассовый метод' : data.methodology.taxesBasis
+      }); проценты: ${data.methodology.interestsIncluded ? 'включены' : 'не включены'}.`
+    : 'EBITDA = прибыль + амортизация + налоги.';
 
   return (
     <div className={styles.section}>
@@ -214,7 +224,13 @@ function PnlSection({ from, to, projectId }: PeriodRange & { projectId: number |
           <StatRow label="Доходы" value={`+${formatKopecks(data.income)}`} tone="success" />
           <StatRow label="Расходы" value={`−${formatKopecks(data.expense)}`} tone="danger" />
           <StatRow label="Прибыль" value={formatKopecks(data.profit)} tone={profitTone} />
+          <StatRow label="EBITDA" value={formatKopecks(data.ebitda)} tone={ebitdaTone} />
         </div>
+        <Tooltip content={methodologyText} placement="bottom">
+          <span className={styles.ebitdaMargin} data-qa="pnl-ebitda-margin">
+            ≈ EBITDA margin: {ebitdaMargin}
+          </span>
+        </Tooltip>
       </Card>
 
       <ReportWarnings warnings={data.warnings} qa="pnl-report-warnings" />
