@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException;
@@ -233,6 +234,35 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
             'declared' => MoneyFormatter::format((int) ($dividends['declared'] ?? 0), $base),
             'safeRatio' => $safeRatio,
             'safetyMonths' => $safetyMonths === null ? '—' : (string) (int) $safetyMonths,
+        ]);
+    }
+
+    public function document(Document $document, ?string $counterpartyName = null): string
+    {
+        $type = match ($document->getKind()->value) {
+            'upd' => DocumentType::UPD,
+            'torg12' => DocumentType::TORG12,
+            'ttn' => DocumentType::TTN,
+            default => null,
+        };
+        if ($type !== null) {
+            $custom = $this->renderCustom($type, $this->placeholderValues->forDocument($document, $counterpartyName));
+            if ($custom !== null) {
+                return $custom;
+            }
+        }
+
+        return $this->renderBuiltin('document', $document->getKind()->label(), [
+            'number' => $document->getNumber(),
+            'issuedAt' => self::ruDate($document->getIssuedAt()->format('Y-m-d')),
+            'kind' => $document->getKind()->label(),
+            'status' => $document->getStatus()->label(),
+            'counterparty' => $counterpartyName ?? '—',
+            'amount' => $document->getAmount() === null ? '—' : MoneyFormatter::format($document->getAmount(), $document->getCurrency()),
+            'title' => $document->getTitle(),
+            'description' => $document->getDescription(),
+            'extra' => $document->getExtra() === null ? null : json_encode($document->getExtra(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+            'signatures' => $document->getSignatures() === null ? null : json_encode($document->getSignatures(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
         ]);
     }
 

@@ -26,6 +26,7 @@ use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\ContractEvent;
 use App\Shared\Event\CounterpartyEvent;
+use App\Shared\Event\DocumentEvent;
 use App\Shared\Event\InvoiceEvent;
 use App\Shared\Event\TransactionEvent;
 use App\Shared\Event\VatInvoiceEvent;
@@ -46,6 +47,7 @@ final class AttachmentCleanupListener
         ContractEvent::DELETED => ['type' => 'contract', 'key' => 'contractId'],
         CounterpartyEvent::DELETED => ['type' => 'counterparty', 'key' => 'counterpartyId'],
         VatInvoiceEvent::DELETED => ['type' => 'vat-invoice', 'key' => 'vatInvoiceId'],
+        DocumentEvent::DELETED => ['type' => 'document', 'key' => 'documentId'],
     ];
 
     public function __construct(

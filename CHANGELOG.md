@@ -6,6 +6,20 @@
 ## [Unreleased]
 
 ### Added
+- **DocumentFlow (EPIC-2) — единый документооборот.** Таблицы `documents` и
+  `document_requirements` (миграция `20261106.120000`), entity/enum
+  `Document`/`DocumentKind`/`DocumentStatus`, репозитории и сервисы
+  `DocumentService`, `DocumentRegistryService`, `DocumentControlService`.
+  Уникальность номера — выражение `(kind, number, COALESCE(counterparty_id, 0))`;
+  удалённый документ номер не освобождает. Генерация `{PREFIX}-{YYYY}-{NNNN}`,
+  комплектность по требованиям (`upd/torg12/ttn`), контроль дублей и
+  зависших черновиков, массовый архив до 200. API: `/documents` (реестр,
+  CRUD, completeness, generate, archive-bulk, controls, export, PDF), сиды
+  `document_requirements` в `db:seed`. Вложения: `entityType=document`,
+  guard без DI-цикла Attachment↔Document, каскад по `document.deleted`.
+  RBAC `document/*` — admin+manager, accountant — чтение/комплектность/
+  контроль/PDF/экспорт. Тесты: Unit 4, Api `DocumentCest`,
+  `DocumentAttachmentCest`. Документация — API.md §44.
 - **Counterparty (EPIC-1) — DaData, дедупликация, объединение и акт сверки.**
   Модуль `src/Module/DaData/`: PSR-18 клиент suggestions/cleaner с
   `Authorization: Token`, `X-Secret`, таймаутом 10 с, одним ретраем на

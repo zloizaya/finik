@@ -6202,3 +6202,44 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `crm/events`, `crm/providers`, `crm/webhook-url`, `crm/settings` (`GET /crm/events`, `GET /crm/providers`, `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`) | ✓ | — | — |
 | `counterparty/crm-events` (`GET /counterparties/{id}/crm-events`) | ✓ | ✓ | ✓ |
 | `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
+---
+
+## 44. DocumentFlow — документооборот
+
+Единая таблица `documents` для УПД, ТОРГ-12, ТТН, актов, счетов, договоров и прочих документов. Доступ: `document/*` — admin и manager; accountant — `index`, `view`, `completeness`, `completeness-bulk`, `controls/*`, `pdf`, `export`.
+
+### Поля документа
+
+`id`, `number`, `kind` (`upd|torg12|ttn|act|invoice|contract|other`), `status` (`draft|ready|signed|archived`), `issuedAt`, `counterpartyId`, `contractId`, `invoiceId`, `projectId`, `legalEntityId`, `amount` (копейки), `currency`, `title`, `description`, `extra`, `signatures`, `sourceEntityType`, `sourceEntityId`, `createdBy`, `createdAt`, `updatedAt`, `deletedAt`, `archivedAt`, `archiveReason`.
+
+Номер документа генерируется как `{PREFIX}-{YYYY}-{NNNN}` (`UPD-2026-0001`). Уникальность — `(kind, number, COALESCE(counterparty_id, 0))`; удалённый документ продолжает занимать номер.
+
+`extra` для `upd/torg12/ttn` допускает только ключи `basis`, `paymentPurpose`, `transport`, `cargo`, `comment`. `signatures` — массив объектов:
+
+```json
+[
+  {"name": "Иванов Иван Иванович", "position": "Директор", "signedAt": "2026-01-15"}
+]
+```
+
+Неизвестные ключи/поля → `422`.
+
+### Эндпоинты
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/documents?kind=&status=&counterpartyId=&contractId=&projectId=&legalEntityId=&from=&to=&q=&complete=&archived=&includeDeleted=` | `document/index` |
+| POST | `/documents` | `document/create` (201, `Idempotency-Key`) |
+| POST | `/documents/completeness` | `document/completeness-bulk` |
+| POST | `/documents/generate` | `document/generate` |
+| POST | `/documents/archive-bulk` | `document/archive-bulk` (`Idempotency-Key`) |
+| GET | `/documents/controls/incomplete` | `document/controls/incomplete` |
+| GET | `/documents/controls/duplicates` | `document/controls/duplicates` |
+| GET | `/documents/controls/stale-drafts?days=7` | `document/controls/stale-drafts` |
+| GET | `/documents/export?format=json|csv` | `document/export` |
+| GET/PATCH/DELETE | `/documents/{id}` | `document/view|update|delete` |
+| POST | `/documents/{id}/restore|archive|unarchive` | `document/restore|archive|unarchive` |
+| GET | `/documents/{id}/completeness` | `document/completeness` |
+| GET | `/documents/{id}/pdf` | `document/pdf` |
+
+`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/{id}/completeness` возвращает `{complete, missing}`.

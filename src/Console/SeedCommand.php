@@ -30,6 +30,8 @@ use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Entity\DocumentRequirement;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -73,6 +75,7 @@ final class SeedCommand extends Command
         private readonly BudgetServiceInterface $budgetService,
         private readonly ScheduledPaymentRepositoryInterface $scheduledPaymentRepository,
         private readonly ScheduledPaymentServiceInterface $scheduledPaymentService,
+        private readonly DocumentRequirementRepositoryInterface $documentRequirements,
     ) {
         parent::__construct();
     }
@@ -142,8 +145,40 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed rates for history: %d created', $this->seedCurrencyRatesForHistory()));
         $output->writeln(\sprintf('Seed budgets: %d created', $this->seedBudgets()));
         $output->writeln(\sprintf('Seed scheduled payments: %d created', $this->seedScheduledPayments()));
+        $output->writeln(\sprintf('Seed document requirements: %d created', $this->seedDocumentRequirements()));
 
         return Command::SUCCESS;
+    }
+
+    private function seedDocumentRequirements(): int
+    {
+        $fields = [
+            'number' => 'Номер документа',
+            'issued_at' => 'Дата документа',
+            'counterparty_id' => 'Контрагент',
+            'amount' => 'Сумма',
+            'currency' => 'Валюта',
+            'attachments' => 'Вложения (минимум одно)',
+            'signatures' => 'Подписи',
+        ];
+        $created = 0;
+        foreach (['upd', 'torg12', 'ttn'] as $kind) {
+            $existing = [];
+            foreach ($this->documentRequirements->findByKind($kind) as $requirement) {
+                $existing[$requirement->getField()] = true;
+            }
+            $sort = 0;
+            foreach ($fields as $field => $label) {
+                if (isset($existing[$field])) {
+                    $sort++;
+                    continue;
+                }
+                $this->documentRequirements->save(new DocumentRequirement($kind, $field, $label, true, $sort++));
+                $created++;
+            }
+        }
+
+        return $created;
     }
 
     private function seedCounterparties(): int

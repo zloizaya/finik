@@ -44,6 +44,9 @@ enum DocumentType: string
     case DIVIDEND_DECISION = 'dividend-decision';
     /** Акт сверки с контрагентом (`GET /counterparties/{id}/reconciliation-statement?format=pdf`). */
     case RECONCILIATION_STATEMENT = 'reconciliation-statement';
+    case UPD = 'upd';
+    case TORG12 = 'torg12';
+    case TTN = 'ttn';
 
     public function label(): string
     {
@@ -54,6 +57,9 @@ enum DocumentType: string
             self::VAT_INVOICE => 'Счёт-фактура (УПД)',
             self::DIVIDEND_DECISION => 'Решение о дивидендах',
             self::RECONCILIATION_STATEMENT => 'Акт сверки',
+            self::UPD => 'УПД',
+            self::TORG12 => 'ТОРГ-12',
+            self::TTN => 'ТТН',
         };
     }
 

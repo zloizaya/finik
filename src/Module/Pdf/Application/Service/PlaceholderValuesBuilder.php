@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Invoice\Domain\Entity\Invoice;
@@ -224,6 +225,28 @@ final readonly class PlaceholderValuesBuilder
             'safety_months' => $safetyMonths === null
                 ? self::EMPTY
                 : (string) (int) $safetyMonths,
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function forDocument(Document $document, ?string $counterpartyName): array
+    {
+        $amount = $document->getAmount();
+
+        return [
+            'generated_at' => $this->generatedAt(),
+            'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'document.number' => $document->getNumber(),
+            'document.issued_at' => $document->getIssuedAt()->format('d.m.Y'),
+            'document.kind' => $document->getKind()->value,
+            'document.kind_label' => $document->getKind()->label(),
+            'document.status' => $document->getStatus()->value,
+            'document.status_label' => $document->getStatus()->label(),
+            'document.title' => $document->getTitle() ?? self::EMPTY,
+            'document.description' => $document->getDescription() ?? self::EMPTY,
+            'document.currency' => $document->getCurrency(),
+            'amount.total' => $amount === null ? self::EMPTY : MoneyFormatter::format($amount, $document->getCurrency()),
+            'amount.total_raw' => $amount === null ? self::EMPTY : number_format($amount / 100, 2, ',', ' '),
         ];
     }
 

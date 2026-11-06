@@ -261,6 +261,26 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
     }
 
+    // Документы — реестр и контрольные отчёты
+    if (method === 'GET' && pathname === '/documents') {
+      return ok(route, LIST([
+        { id: 1, number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' },
+      ]));
+    }
+    if (method === 'GET' && pathname === '/documents/controls/incomplete') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/documents/controls/duplicates') {
+      return ok(route, { groups: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/documents/controls/stale-drafts') {
+      return ok(route, { items: [], total: 0 });
+    }
+    const documentById = pathname.match(/^\/documents\/(\d+)$/);
+    if (method === 'GET' && documentById) {
+      return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
+    }
+
     // Отчёты — объектная форма для дашборда
     if (method === 'GET' && pathname in REPORT_DATA) {
       return ok(route, REPORT_DATA[pathname]);

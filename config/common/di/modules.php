@@ -96,6 +96,18 @@ use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\DocumentFlow\Application\Service\DocumentControlService;
+use App\Module\DocumentFlow\Application\Service\DocumentRegistryService;
+use App\Module\DocumentFlow\Application\Service\DocumentService;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Service\DocumentAttachmentGuardInterface;
+use App\Module\DocumentFlow\Domain\Service\DocumentControlServiceInterface;
+use App\Module\DocumentFlow\Domain\Service\DocumentRegistryServiceInterface;
+use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
+use App\Module\DocumentFlow\Infrastructure\Repository\CycleDocumentRepository;
+use App\Module\DocumentFlow\Infrastructure\Repository\CycleDocumentRequirementRepository;
+use App\Module\Attachment\Application\Service\AttachmentDocumentGuard;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateService;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateServiceInterface;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
@@ -645,6 +657,14 @@ return [
 
         return new BankProviderRegistry(...$providers);
     },
+
+    // DocumentFlow
+    DocumentRepositoryInterface::class => CycleDocumentRepository::class,
+    DocumentRequirementRepositoryInterface::class => CycleDocumentRequirementRepository::class,
+    DocumentAttachmentGuardInterface::class => AttachmentDocumentGuard::class,
+    DocumentServiceInterface::class => DocumentService::class,
+    DocumentRegistryServiceInterface::class => DocumentRegistryService::class,
+    DocumentControlServiceInterface::class => DocumentControlService::class,
 
     // Tax
     App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxProfileRepository::class,

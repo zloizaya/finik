@@ -43,6 +43,7 @@ use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\DaData\Api\Controller\DaDataSettingsController;
 use App\Module\Currency\Api\Controller\CurrencyController;
+use App\Module\DocumentFlow\Api\Controller\DocumentController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
 use App\Module\Health\Api\Controller\HealthController;
@@ -498,6 +499,60 @@ return [
     Route::post('/bank/correspondents/sync')
         ->action([BankCorrespondentController::class, 'sync'])
         ->name('bank/correspondents/sync'),
+
+    Route::get('/documents')
+        ->action([DocumentController::class, 'index'])
+        ->name('document/index'),
+    Route::post('/documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DocumentController::class, 'create'])
+        ->name('document/create'),
+    Route::post('/documents/completeness')
+        ->action([DocumentController::class, 'completenessBulk'])
+        ->name('document/completeness-bulk'),
+    Route::post('/documents/generate')
+        ->action([DocumentController::class, 'generate'])
+        ->name('document/generate'),
+    Route::post('/documents/archive-bulk')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DocumentController::class, 'archiveBulk'])
+        ->name('document/archive-bulk'),
+    Route::get('/documents/controls/incomplete')
+        ->action([DocumentController::class, 'incomplete'])
+        ->name('document/controls/incomplete'),
+    Route::get('/documents/controls/duplicates')
+        ->action([DocumentController::class, 'duplicates'])
+        ->name('document/controls/duplicates'),
+    Route::get('/documents/controls/stale-drafts')
+        ->action([DocumentController::class, 'staleDrafts'])
+        ->name('document/controls/stale-drafts'),
+    Route::get('/documents/export')
+        ->action([DocumentController::class, 'export'])
+        ->name('document/export'),
+    Route::get('/documents/{id}')
+        ->action([DocumentController::class, 'view'])
+        ->name('document/view'),
+    Route::patch('/documents/{id}')
+        ->action([DocumentController::class, 'update'])
+        ->name('document/update'),
+    Route::delete('/documents/{id}')
+        ->action([DocumentController::class, 'delete'])
+        ->name('document/delete'),
+    Route::post('/documents/{id}/restore')
+        ->action([DocumentController::class, 'restore'])
+        ->name('document/restore'),
+    Route::post('/documents/{id}/archive')
+        ->action([DocumentController::class, 'archive'])
+        ->name('document/archive'),
+    Route::post('/documents/{id}/unarchive')
+        ->action([DocumentController::class, 'unarchive'])
+        ->name('document/unarchive'),
+    Route::get('/documents/{id}/completeness')
+        ->action([DocumentController::class, 'completeness'])
+        ->name('document/completeness'),
+    Route::get('/documents/{id}/pdf')
+        ->action([DocumentController::class, 'pdf'])
+        ->name('document/pdf'),
 
     Route::get('/counterparties')
         ->action([CounterpartyController::class, 'index'])
