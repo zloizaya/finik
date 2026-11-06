@@ -51,6 +51,7 @@ export type RouteName =
   | 'counterparty'
   | 'documents'
   | 'document'
+  | 'tax'
   | 'contracts'
   | 'contract'
   | 'invoices'
@@ -97,6 +98,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   users: 'users',
   counterparties: 'counterparties',
   documents: 'documents',
+  tax: 'tax',
   contracts: 'contracts',
   invoices: 'invoices',
   'fixed-assets': 'fixed-assets',

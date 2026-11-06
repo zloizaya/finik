@@ -4012,19 +4012,28 @@ Idempotency-Replayed: true
 half-up. `contributions` пока всегда `0`, `dueDates` — первый день месяца,
 следующего за `to`.
 
-### `GET /tax/calendar?year=`
+### Налоговый календарь
 
-Список сроков начислений. `year` по умолчанию — текущий.
+Поддерживаются 4 режима: `usn_income`, `usn_income_expense`, `patent`, `osno`.
+Правила (`tax_calendar_rules`) заполняются сидами; при пустых правилах
+`dueDates` и `obligations` пусты, ошибки нет. Без активного профиля
+используется дефолт `usn_income`/6%.
 
-```json
-{
-  "status": "success",
-  "data": {"year": 2026, "dueDates": []}
-}
-```
+`GET /tax/calendar?year=&status=&upcoming=` — постраничный список; сохранены
+старые ключи `year`/`dueDates`, добавлены `obligations`, `total`, `upcoming`.
 
-> **Ограничение:** `dueDates` пока всегда пуст — календарь не наполняется из
-> рассчитанных налогов.
+`POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
+активным профилям; тело `{year, profile_id?}`. Сумма берётся из
+`TaxService::calculate` за период; `0` → `null`, копейки.
+
+`POST /tax/obligations` (`Idempotency-Key`), `GET/PATCH/DELETE
+/tax/obligations/{id}`, `POST /tax/obligations/{id}/pay` (транзакция должна быть
+`expense`/`RUB`), `POST /tax/obligations/{id}/cancel` (для `paid` → `409`).
+
+`GET /tax/calendar/rules`, `PATCH /tax/calendar/rules/{id}` — только admin;
+имена маршрутов `calendar-rule/index|update` (вне префикса `tax`, поэтому
+accountant их не получает). `tax:calendar:generate [--year=] [--profile=]` и
+`tax:scan [--as-of=]` — консольные команды.
 
 ---
 
@@ -6180,7 +6189,8 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `categorization-rule/*` (правила категоризации), `categorization/dry-run\|apply` (автокатегоризация) | ✓ | — | ✓ |
 | `job/*` (`GET /jobs`, `GET /jobs/{id}`) | ✓ | — | — |
 | `fixed-asset/*` (ОС, амортизация, списание) | ✓ | ✓ | ✓ |
-| `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`) | ✓ | ✓ | — |
+| `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`, `tax/obligation/*`) | ✓ | ✓ | — |
+| `calendar-rule/*` (правила календаря) | ✓ | — | — |
 | `approval/index\|create\|rules\|rule-create\|rule-delete` (заявки, подача, правила) | ✓ | — | ✓ |
 | `approval/approve\|reject` (решение по заявке) | ✓ | ✓ | — |
 | `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`, `GET /1c/export/enterprise-data`, `GET /1c/export/client-bank`, `POST /1c/push/{target}`) | ✓ | ✓ | — |

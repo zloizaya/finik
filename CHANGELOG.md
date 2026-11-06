@@ -6,6 +6,16 @@
 ## [Unreleased]
 
 ### Added
+- **Tax calendar (EPIC-3) — налоговый календарь.** Таблицы `tax_obligations`
+  и `tax_calendar_rules` (миграция `20261106.140000`), сиды 19 правил для
+  4 режимов, `TaxCalendarService` (идемпотентная генерация на год, список,
+  upcoming, оплата/отмена, детектор просрочки), команды
+  `tax:calendar:generate` и `tax:scan`. API `GET /tax/calendar` сохраняет
+  `{year,dueDates}` и добавляет `obligations/total/upcoming`; CRUD
+  `/tax/obligations`, pay/cancel; правила `/tax/calendar/rules` только admin
+  (`calendar-rule/*`). Уведомление `tax.obligation_overdue` добавлено в
+  `NotificationEvent` + текст. Тесты: Unit 6, Api `TaxCalendarCest` (4).
+  Документация — API.md §27.
 - **DocumentFlow (EPIC-2) — единый документооборот.** Таблицы `documents` и
   `document_requirements` (миграция `20261106.120000`), entity/enum
   `Document`/`DocumentKind`/`DocumentStatus`, репозитории и сервисы

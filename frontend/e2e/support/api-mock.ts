@@ -281,6 +281,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
     }
 
+    // Налоговый календарь
+    if (method === 'GET' && pathname === '/tax/calendar') {
+      return ok(route, { year: 2026, dueDates: [], obligations: [], total: 0, upcoming: [] });
+    }
+    if (method === 'GET' && pathname === '/tax/calendar/rules') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/tax/obligations') {
+      return ok(route, LIST([]));
+    }
+
     // Отчёты — объектная форма для дашборда
     if (method === 'GET' && pathname in REPORT_DATA) {
       return ok(route, REPORT_DATA[pathname]);

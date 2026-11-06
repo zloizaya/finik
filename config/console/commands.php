@@ -49,6 +49,8 @@ use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
 use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
+use App\Module\Tax\Console\TaxCalendarGenerateCommand;
+use App\Module\Tax\Console\TaxScanCommand;
 use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
 use App\Module\Report\Console\AnomalyScanCommand;
@@ -81,6 +83,8 @@ return [
     'vat:retro-analyze' => VatRetroAnalyzeCommand::class,
     'notification:process' => NotificationProcessCommand::class,
     'notification:scan' => NotificationScanCommand::class,
+    'tax:calendar:generate' => TaxCalendarGenerateCommand::class,
+    'tax:scan' => TaxScanCommand::class,
     'queue:listen' => QueueListenCommand::class,
     'queue:run' => QueueRunCommand::class,
     'queue:purge' => QueuePurgeCommand::class,

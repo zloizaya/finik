@@ -32,6 +32,10 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Entity\DocumentRequirement;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
+use App\Module\Tax\Domain\Entity\TaxCalendarRule;
+use App\Module\Tax\Domain\Enum\TaxObligationKind;
+use App\Module\Tax\Domain\Enum\TaxPeriodicity;
+use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -76,6 +80,7 @@ final class SeedCommand extends Command
         private readonly ScheduledPaymentRepositoryInterface $scheduledPaymentRepository,
         private readonly ScheduledPaymentServiceInterface $scheduledPaymentService,
         private readonly DocumentRequirementRepositoryInterface $documentRequirements,
+        private readonly TaxCalendarRuleRepositoryInterface $taxCalendarRules,
     ) {
         parent::__construct();
     }
@@ -146,8 +151,41 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed budgets: %d created', $this->seedBudgets()));
         $output->writeln(\sprintf('Seed scheduled payments: %d created', $this->seedScheduledPayments()));
         $output->writeln(\sprintf('Seed document requirements: %d created', $this->seedDocumentRequirements()));
+        $output->writeln(\sprintf('Seed tax calendar rules: %d created', $this->seedTaxCalendarRules()));
 
         return Command::SUCCESS;
+    }
+
+    private function seedTaxCalendarRules(): int
+    {
+        $rules = [];
+        foreach (TaxRegime::cases() as $regime) {
+            $rules[] = [$regime, TaxObligationKind::UsnAdvance, TaxPeriodicity::Quarterly, 1, 28, 'УСН: авансовые платежи (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::UsnYear, TaxPeriodicity::Yearly, 3, 28, 'УСН: годовой налог (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::Ndfl, TaxPeriodicity::Monthly, 1, 28, 'НДФЛ (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::Insurance, TaxPeriodicity::Monthly, 1, 28, 'Страховые взносы (упрощённо)'];
+        }
+        $rules[] = [TaxRegime::PATENT, TaxObligationKind::Patent, TaxPeriodicity::Quarterly, 1, 28, 'Патент (упрощённо)'];
+        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoVat, TaxPeriodicity::Quarterly, 1, 25, 'НДС (упрощённо)'];
+        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoProfit, TaxPeriodicity::Quarterly, 1, 28, 'Налог на прибыль (упрощённо)'];
+
+        $created = 0;
+        foreach ($rules as [$regime, $kind, $periodicity, $offset, $day, $note]) {
+            $exists = false;
+            foreach ($this->taxCalendarRules->findByRegime($regime) as $existing) {
+                if ($existing->getKind() === $kind && $existing->getPeriodicity() === $periodicity) {
+                    $exists = true;
+                    break;
+                }
+            }
+            if ($exists) {
+                continue;
+            }
+            $this->taxCalendarRules->save(new TaxCalendarRule($regime, $kind, $periodicity, $offset, $day, true, $note));
+            $created++;
+        }
+
+        return $created;
     }
 
     private function seedDocumentRequirements(): int

@@ -177,6 +177,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'stock/movement-index',
     probe: () => apiRequest('/stock-movements?perPage=1', probeOptions),
   },
+  tax: {
+    key: 'tax',
+    routeName: 'tax/calendar',
+    probe: () => apiRequest('/tax/calendar', probeOptions),
+  },
   documents: {
     key: 'documents',
     routeName: 'document/index',

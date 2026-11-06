@@ -58,6 +58,8 @@ use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
 use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Tax\Api\Controller\TaxController;
+use App\Module\Tax\Api\Controller\TaxCalendarController;
+use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -370,8 +372,37 @@ return [
         ->action([TaxController::class, 'calculationConsolidated'])
         ->name('tax/calculation/consolidated'),
     Route::get('/tax/calendar')
-        ->action([TaxController::class, 'calendar'])
+        ->action([TaxCalendarController::class, 'index'])
         ->name('tax/calendar'),
+    Route::post('/tax/calendar/generate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaxCalendarController::class, 'generate'])
+        ->name('tax/calendar/generate'),
+    Route::get('/tax/calendar/rules')
+        ->action([TaxCalendarController::class, 'rules'])
+        ->name('calendar-rule/index'),
+    Route::patch('/tax/calendar/rules/{id}')
+        ->action([TaxCalendarController::class, 'updateRule'])
+        ->name('calendar-rule/update'),
+    Route::post('/tax/obligations')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaxObligationController::class, 'create'])
+        ->name('tax/obligation/create'),
+    Route::get('/tax/obligations/{id}')
+        ->action([TaxObligationController::class, 'view'])
+        ->name('tax/obligation/view'),
+    Route::patch('/tax/obligations/{id}')
+        ->action([TaxObligationController::class, 'update'])
+        ->name('tax/obligation/update'),
+    Route::delete('/tax/obligations/{id}')
+        ->action([TaxObligationController::class, 'delete'])
+        ->name('tax/obligation/delete'),
+    Route::post('/tax/obligations/{id}/pay')
+        ->action([TaxObligationController::class, 'pay'])
+        ->name('tax/obligation/pay'),
+    Route::post('/tax/obligations/{id}/cancel')
+        ->action([TaxObligationController::class, 'cancel'])
+        ->name('tax/obligation/cancel'),
 
     Route::get('/approvals')
         ->action([ApprovalController::class, 'index'])
