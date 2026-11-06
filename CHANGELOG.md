@@ -125,6 +125,21 @@
   `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
 
 ### Fixed
+- **Swagger отдавал 500 после EPIC-1…4.** В `TaxController` осталась мёртвая
+  копия `GET /tax/calendar`, а новые OA-атрибуты не объявляли `responses` —
+  `swagger-php` падал на merge/валидации. Дубликат удалён, всем операциям
+  DaData/Document/Tax/Task добавлены ответы 200/401/403/422;
+  `/swagger/json-url` снова 200, 256 путей без операций без `responses`.
+- **`migrate:down` для новых миграций падал.** Генератор оставлял
+  `drop()->delete()` (метод `delete()` у null) и передавал имена вместо
+  массивов колонок в `dropForeignKey()/dropIndex()`. Исправлены миграции
+  EPIC-1…4 и ранее затронутые `crm_events`, `payment_submissions`,
+  `payment_exports`; rollback четырёх миграций EPIC и повторный `migrate:up`
+  проверены.
+- **E2E-мок дашборда не содержал `/reports/anomalies`.** Компонент аномалий
+  падал на `report.frequency.length`, из-за чего часть Playwright-тестов
+  видела «This page couldn't load». В мок добавлены `items`, `frequency`,
+  `summary`.
 - **Повторная загрузка выписки создавала дубли операций.** Модуль Import не
   проверял, что строка уже импортирована: загрузка того же файла (или новой
   выгрузки с пересекающимися строками) создавала дубликаты и искажала итоги.

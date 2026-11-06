@@ -56,7 +56,7 @@ class OrmDefaultCreateTaxCalendar extends Migration
 
     public function down(): void
     {
-        $this->table('tax_calendar_rules')->drop()->delete();
-        $this->table('tax_obligations')->drop()->delete();
+        $this->table('tax_calendar_rules')->drop();
+        $this->table('tax_obligations')->drop();
     }
 }

@@ -174,6 +174,11 @@ const REPORT_DATA: Record<string, unknown> = {
   '/reports/receivables': { total: 0, byCounterparty: [], warnings: [] },
   '/reports/payables': { total: 0, byCounterparty: [], warnings: [] },
   '/reports/aging': { total: 0, buckets: {}, byCounterparty: [], warnings: [] },
+  '/reports/anomalies': {
+    items: [],
+    frequency: [],
+    summary: { checkedTransactions: 0, anomalies: 0, frequencyAnomalies: 0 },
+  },
 };
 
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');

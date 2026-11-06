@@ -115,10 +115,10 @@ class OrmDefaultChangeCounterpartiesAddDadataFields extends Migration
         $this->table('counterparty_merge_log')->drop();
 
         $this->table('counterparties')
-            ->dropForeignKey('counterparties_merged_into_id_foreign')
-            ->dropIndex('counterparties_index_merged_into_id')
-            ->dropIndex('counterparties_index_status')
-            ->dropIndex('counterparties_index_ogrn')
+            ->dropForeignKey(['merged_into_id'])
+            ->dropIndex(['merged_into_id'])
+            ->dropIndex(['status'])
+            ->dropIndex(['ogrn'])
             ->dropColumn('merged_into_id')
             ->dropColumn('dadata_payload')
             ->dropColumn('dadata_synced_at')

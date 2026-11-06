@@ -71,6 +71,6 @@ class OrmDefaultCreatePaymentSubmissions extends Migration
 
     public function down(): void
     {
-        $this->table('payment_submissions')->drop()->delete();
+        $this->table('payment_submissions')->drop();
     }
 }

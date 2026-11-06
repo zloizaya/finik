@@ -47,6 +47,6 @@ class OrmDefaultCreateTasks extends Migration
 
     public function down(): void
     {
-        $this->table('tasks')->drop()->delete();
+        $this->table('tasks')->drop();
     }
 }

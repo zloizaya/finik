@@ -87,7 +87,7 @@ class OrmDefaultCreateDocuments extends Migration
 
     public function down(): void
     {
-        $this->table('document_requirements')->drop()->delete();
-        $this->table('documents')->drop()->delete();
+        $this->table('document_requirements')->drop();
+        $this->table('documents')->drop();
     }
 }
