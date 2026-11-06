@@ -50,6 +50,7 @@ export type SectionKey =
   | 'rbac'
   | 'users'
   | 'counterparties'
+  | 'documents'
   | 'contracts'
   | 'invoices'
   | 'fixed-assets'
@@ -100,6 +101,7 @@ const emptyGrants: Grants = {
   rbac: undefined,
   users: undefined,
   counterparties: undefined,
+  documents: undefined,
   contracts: undefined,
   invoices: undefined,
   'fixed-assets': undefined,

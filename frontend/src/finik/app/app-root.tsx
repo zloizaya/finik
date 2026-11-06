@@ -47,6 +47,8 @@ import { RbacPage } from '../pages/rbac/rbac-page';
 import { UsersPage } from '../pages/users/users-page';
 import { ProfilePage } from '../pages/profile/profile-page';
 import { CounterpartiesPage } from '../pages/counterparties/counterparties-page';
+import { DocumentsPage } from '../pages/documents/documents-page';
+import { DocumentDetailPage } from '../pages/documents/document-detail-page';
 import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
 import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
@@ -89,6 +91,8 @@ const ROUTE_SECTION: Record<
   audit: 'audit',
   rbac: 'rbac',
   users: 'users',
+  documents: 'documents',
+  document: 'documents',
   counterparties: 'counterparties',
   counterparty: 'counterparties',
   contracts: 'contracts',
@@ -131,6 +135,8 @@ const ROUTE_PAGE: Record<
   audit: () => <AuditPage />,
   rbac: () => <RbacPage />,
   users: () => <UsersPage />,
+  documents: () => <DocumentsPage />,
+  document: () => <DocumentDetailPage />,
   counterparties: () => <CounterpartiesPage />,
   counterparty: () => <CounterpartyDetailPage />,
   contracts: () => <ContractsPage />,

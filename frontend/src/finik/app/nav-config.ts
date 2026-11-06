@@ -127,6 +127,7 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'approvals',
   },
 
+  { route: 'documents', section: 'documents', title: 'Документы', icon: FileCheck, groupId: 'documents' },
   {
     route: 'counterparties',
     section: 'counterparties',
@@ -208,6 +209,7 @@ export const COLLAPSED_NAV_GROUPS_STORAGE_KEY = 'finik.nav.collapsedGroups';
 export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean {
   if (item.route === route) return true;
   if (item.route === 'counterparties') return route === 'counterparty';
+  if (item.route === 'documents') return route === 'document';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
   if (item.route === 'projects') return route === 'project';

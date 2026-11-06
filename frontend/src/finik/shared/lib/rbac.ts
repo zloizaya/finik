@@ -177,6 +177,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'stock/movement-index',
     probe: () => apiRequest('/stock-movements?perPage=1', probeOptions),
   },
+  documents: {
+    key: 'documents',
+    routeName: 'document/index',
+    probe: () => apiRequest('/documents?perPage=1', probeOptions),
+  },
   counterparties: {
     key: 'counterparties',
     routeName: 'counterparty/index',
