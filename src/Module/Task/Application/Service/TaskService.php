@@ -70,7 +70,7 @@ final readonly class TaskService implements TaskServiceInterface
         );
         $this->tasks->save($task);
         $this->audit('task.create', $task, $actorId, AuditAction::Create);
-        $this->events->dispatch(new BusinessEvent('task.created', ['taskId' => $task->getId()], 'task:' . $task->getId() . ':created'));
+        $this->events->dispatch(new BusinessEvent('task.created', ['taskId' => $task->getId()], 'task:' . (string) $task->getId() . ':created'));
 
         return $task;
     }

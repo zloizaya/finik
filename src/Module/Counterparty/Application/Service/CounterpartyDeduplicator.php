@@ -74,12 +74,12 @@ final readonly class CounterpartyDeduplicator implements CounterpartyDeduplicato
                 $canonicalId = $this->suggestCanonical($items);
                 $result[] = [
                     'matchType' => $matchType,
-                    'key' => (string) $key,
+                    'key' => sprintf('%s', $key),
                     'suggestedCanonicalId' => $canonicalId,
                     'counterparties' => array_map(
                         static fn (Counterparty $item): array => [
-                            'id' => $item->getId(),
-                            'name' => $item->getName(),
+                            'id' => $item->getId() ?? 0,
+                            'name' => $item->getName() ?? '',
                             'inn' => $item->getInn(),
                             'ogrn' => $item->getOgrn(),
                             'email' => $item->getEmail(),
@@ -119,7 +119,7 @@ final readonly class CounterpartyDeduplicator implements CounterpartyDeduplicato
             'ogrn' => trim((string) $counterparty->getOgrn()),
             'email' => $email,
             'phone' => $phone,
-            'name' => $this->normalizeName($counterparty->getName()),
+            'name' => $this->normalizeName($counterparty->getName() ?? ''),
         ];
     }
 
@@ -177,7 +177,7 @@ final readonly class CounterpartyDeduplicator implements CounterpartyDeduplicato
 
         $score = 0;
         foreach ($values as $value) {
-            if ($value !== null && trim((string) $value) !== '') {
+            if ($value !== null && trim($value) !== '') {
                 $score++;
             }
         }

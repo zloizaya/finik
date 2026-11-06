@@ -200,7 +200,8 @@ final readonly class DocumentService implements DocumentServiceInterface
         if ($document->isDeleted()) {
             throw DocumentConflictException::alreadyDeleted($id);
         }
-        if ($document->getId() !== null && $this->attachments->hasAttachments($document->getId())) {
+        $documentId = $document->getId();
+        if ($documentId !== null && $this->attachments->hasAttachments($documentId)) {
             throw DocumentConflictException::hasAttachments($id);
         }
         $this->documents->delete($document);

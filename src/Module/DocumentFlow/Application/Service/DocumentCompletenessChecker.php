@@ -24,6 +24,7 @@ final readonly class DocumentCompletenessChecker
             if (!$requirement->isRequired()) {
                 continue;
             }
+            $documentId = $document->getId();
             $present = match ($requirement->getField()) {
                 'number' => trim($document->getNumber()) !== '',
                 'issued_at' => true,
@@ -31,7 +32,7 @@ final readonly class DocumentCompletenessChecker
                 'currency' => $document->getCurrency() !== '',
                 'counterparty_id' => $document->getCounterpartyId() !== null,
                 'signatures' => $document->getSignatures() !== null && $document->getSignatures() !== [],
-                'attachments' => $document->getId() !== null && $this->attachments->hasAttachments($document->getId()),
+                'attachments' => $documentId !== null && $this->attachments->hasAttachments($documentId),
                 default => true,
             };
             if (!$present) {

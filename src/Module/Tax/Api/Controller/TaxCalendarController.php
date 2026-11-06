@@ -29,7 +29,7 @@ final readonly class TaxCalendarController
     ) {
     }
 
-    #[OA\Get(path: '/tax/calendar', summary: 'Налоговый календарь', tags: ['Tax'])]
+    #[OA\Get(path: '/tax/calendar', summary: 'Налоговый календарь', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
@@ -60,10 +60,11 @@ final readonly class TaxCalendarController
             ]);
         }
 
+        /** @var array<string, mixed> $query */
         return $this->responseFactory->success($this->service->list($year, $query));
     }
 
-    #[OA\Post(path: '/tax/calendar/generate', summary: 'Сгенерировать налоговый календарь на год', tags: ['Tax'])]
+    #[OA\Post(path: '/tax/calendar/generate', summary: 'Сгенерировать налоговый календарь на год', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function generate(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -79,7 +80,7 @@ final readonly class TaxCalendarController
         }
     }
 
-    #[OA\Get(path: '/tax/calendar/rules', summary: 'Правила налогового календаря', tags: ['Tax'])]
+    #[OA\Get(path: '/tax/calendar/rules', summary: 'Правила налогового календаря', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function rules(): ResponseInterface
     {
         return $this->responseFactory->success(array_map(static fn (TaxCalendarRule $rule): array => [
@@ -94,7 +95,7 @@ final readonly class TaxCalendarController
         ], $this->service->rules()));
     }
 
-    #[OA\Patch(path: '/tax/calendar/rules/{id}', summary: 'Изменить правило календаря', tags: ['Tax'])]
+    #[OA\Patch(path: '/tax/calendar/rules/{id}', summary: 'Изменить правило календаря', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function updateRule(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();

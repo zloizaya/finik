@@ -256,11 +256,12 @@ final readonly class PlaceholderValuesBuilder
      */
     public function forReconciliationStatement(array $statement): array
     {
-        $period = \is_array($statement['period'] ?? null) ? $statement['period'] : [];
-        $totals = \is_array($statement['totals'] ?? null) ? $statement['totals'] : [];
-        $counterparty = \is_array($statement['counterparty'] ?? null) ? $statement['counterparty'] : [];
-        $rows = \is_array($statement['rows'] ?? null) ? $statement['rows'] : [];
-        $currency = (string) ($rows[0]['currency'] ?? 'RUB');
+        $period = $this->asArray($statement['period'] ?? null);
+        $totals = $this->asArray($statement['totals'] ?? null);
+        $counterparty = $this->asArray($statement['counterparty'] ?? null);
+        $rows = $this->asArray($statement['rows'] ?? null);
+        $firstRow = $this->asArray($rows[0] ?? null);
+        $currency = (string) ($firstRow['currency'] ?? 'RUB');
 
         return [
             'generated_at' => $this->generatedAt(),
@@ -314,5 +315,13 @@ final readonly class PlaceholderValuesBuilder
     private function generatedAt(): string
     {
         return date('d.m.Y H:i');
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function asArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
     }
 }

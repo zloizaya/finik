@@ -30,7 +30,7 @@ final readonly class DocumentRegistryService implements DocumentRegistryServiceI
             $filters['q'] = trim($filters['q']);
             $ids = [];
             foreach ($this->counterparties->findAllActive() as $counterparty) {
-                if (mb_stripos($counterparty->getName(), $filters['q']) !== false) {
+                if (mb_stripos($counterparty->getName() ?? '', $filters['q']) !== false) {
                     $ids[] = $counterparty->getId();
                 }
             }

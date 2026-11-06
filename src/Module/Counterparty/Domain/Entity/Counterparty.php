@@ -99,6 +99,7 @@ class Counterparty
     private ?DateTimeImmutable $dadataSyncedAt = null;
 
     /** Сырой ответ DaData (JSON) для аудита и повторного разбора. */
+    /** @var array<string, mixed>|null */
     #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
     private ?array $dadataPayload = null;
 
@@ -146,6 +147,7 @@ class Counterparty
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $deletedAt = null;
 
+    /** @param array<string, mixed>|null $dadataPayload */
     public function __construct(
         ?string $externalId = null,
         ?string $name = null,

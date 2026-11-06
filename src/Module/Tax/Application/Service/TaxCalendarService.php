@@ -166,7 +166,7 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
             throw TaxObligationConflictException::alreadyPaid($id);
         }
         $transaction = $transactionId === null ? null : $this->transactions->findById($transactionId);
-        if ($transaction === null || $transaction->getType() !== 'expense' || $transaction->getWallet()->getCurrency() !== 'RUB') {
+        if ($transactionId === null || $transaction === null || $transaction->getType() !== 'expense' || $transaction->getWallet()->getCurrency() !== 'RUB') {
             throw TaxObligationValidationException::invalidTransaction();
         }
         $obligation->markPaid($transactionId, $paidAt === null ? new DateTimeImmutable('today') : $this->date($paidAt, 'paid_at'));
@@ -203,7 +203,7 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
                     'kind' => $obligation->getKind()->value,
                     'dueDate' => $obligation->getDueDate()->format('Y-m-d'),
                 ],
-                'tax:' . $obligation->getId(),
+                'tax:' . (string) $obligation->getId(),
             ));
             $count++;
         }
@@ -246,9 +246,9 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
             return [['id' => null, 'regime' => TaxRegime::USN_INCOME, 'legalEntityId' => null]];
         }
 
-        return array_map(static fn (TaxProfile $p): array => [
+        return array_values(array_map(static fn (TaxProfile $p): array => [
             'id' => $p->getId(), 'regime' => $p->getRegime(), 'legalEntityId' => $p->getLegalEntityId(),
-        ], $profiles);
+        ], $profiles));
     }
 
     /** @return list<array{0: DateTimeImmutable, 1: DateTimeImmutable, 2: DateTimeImmutable}> */

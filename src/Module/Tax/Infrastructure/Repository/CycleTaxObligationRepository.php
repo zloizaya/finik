@@ -47,7 +47,7 @@ final class CycleTaxObligationRepository extends AbstractCycleRepository impleme
 
     public function delete(TaxObligation $obligation): void
     {
-        $this->repository()->delete($obligation);
+        $this->deleteEntity($obligation);
     }
 
     public function findForYear(int $year, ?TaxObligationStatus $status = null): array

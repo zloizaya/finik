@@ -86,30 +86,37 @@ final class CycleDocumentRepository extends AbstractCycleRepository implements D
 
     public function searchPage(array $filters, PaginationParams $params): PaginatedResult
     {
+        /** @var Select<Document> $query */
         $query = $this->repository()->select();
 
         if (($filters['includeDeleted'] ?? false) !== true) {
             $query = $query->where('deletedAt', null);
         }
         foreach (['kind', 'status', 'counterpartyId', 'contractId', 'projectId', 'legalEntityId'] as $field) {
-            if (isset($filters[$field]) && $filters[$field] !== null && $filters[$field] !== '') {
+            if (isset($filters[$field]) && $filters[$field] !== '') {
                 $query = $query->where($field, $filters[$field]);
             }
         }
-        if (isset($filters['archived']) && $filters['archived'] !== null) {
+        if (isset($filters['archived'])) {
             $query = (bool) $filters['archived']
                 ? $query->where('archivedAt', '!=', null)
                 : $query->where('archivedAt', null);
         }
-        if (isset($filters['from']) && $filters['from'] !== null) {
+        if (isset($filters['from'])) {
             $query = $query->where('issuedAt', '>=', $filters['from']);
         }
-        if (isset($filters['to']) && $filters['to'] !== null) {
+        if (isset($filters['to'])) {
             $query = $query->where('issuedAt', '<=', $filters['to']);
         }
-        if (isset($filters['q']) && $filters['q'] !== null && $filters['q'] !== '') {
-            $q = '%' . $filters['q'] . '%';
-            $ids = $filters['counterpartyIds'] ?? [];
+        $term = $filters['q'] ?? null;
+        if (is_string($term) && $term !== '') {
+            $q = '%' . $term . '%';
+            $ids = [];
+            foreach (is_array($filters['counterpartyIds'] ?? null) ? $filters['counterpartyIds'] : [] as $counterpartyId) {
+                if (is_int($counterpartyId)) {
+                    $ids[] = $counterpartyId;
+                }
+            }
             $query = $query->where(static function (Select\QueryBuilder $select) use ($q, $ids): void {
                 $select->where('number', 'like', $q)->orWhere('title', 'like', $q);
                 if ($ids !== []) {

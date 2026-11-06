@@ -8,17 +8,22 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 
+/**
+ * @implements PresenterInterface<Document>
+ */
 final readonly class DocumentPresenter implements PresenterInterface
 {
     public function __construct(private CounterpartyRepositoryInterface $counterparties)
     {
     }
 
-    public function present(mixed $item): array
+    public function present(mixed $value): array
     {
-        if (!$item instanceof Document) {
+        if (!$value instanceof Document) {
             return [];
         }
+        $item = $value;
+        $counterpartyId = $item->getCounterpartyId();
 
         return [
             'id' => $item->getId(),
@@ -28,10 +33,10 @@ final readonly class DocumentPresenter implements PresenterInterface
             'status' => $item->getStatus()->value,
             'statusLabel' => $item->getStatus()->label(),
             'issuedAt' => $item->getIssuedAt()->format('Y-m-d'),
-            'counterpartyId' => $item->getCounterpartyId(),
-            'counterpartyName' => $item->getCounterpartyId() === null
+            'counterpartyId' => $counterpartyId,
+            'counterpartyName' => $counterpartyId === null
                 ? null
-                : $this->counterparties->findById($item->getCounterpartyId())?->getName(),
+                : $this->counterparties->findById($counterpartyId)?->getName(),
             'contractId' => $item->getContractId(),
             'invoiceId' => $item->getInvoiceId(),
             'projectId' => $item->getProjectId(),

@@ -549,14 +549,21 @@ final readonly class CounterpartyController
             }
         }
 
+        /** @var array{ids: list<int>, apply: bool, force: bool, filter?: string, limit?: int} $options */
+        $options = [
+            'ids' => $ids,
+            'apply' => (bool) ($body['apply'] ?? false),
+            'force' => (bool) ($body['force'] ?? false),
+        ];
+        if (isset($body['filter']) && is_string($body['filter'])) {
+            $options['filter'] = trim($body['filter']);
+        }
+        if (isset($body['limit'])) {
+            $options['limit'] = (int) $body['limit'];
+        }
+
         try {
-            return $this->responseFactory->success($this->enrichmentService->enrichBulk([
-                'ids' => $ids,
-                'filter' => isset($body['filter']) && is_string($body['filter']) ? trim($body['filter']) : null,
-                'apply' => (bool) ($body['apply'] ?? false),
-                'force' => (bool) ($body['force'] ?? false),
-                'limit' => isset($body['limit']) ? (int) $body['limit'] : null,
-            ]));
+            return $this->responseFactory->success($this->enrichmentService->enrichBulk($options));
         } catch (CounterpartyValidationException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (DaDataException $e) {
@@ -720,6 +727,7 @@ final readonly class CounterpartyController
                 'name' => $this->daDataClient->cleanName($value),
                 'phone' => $this->daDataClient->cleanPhone($value),
                 'email' => $this->daDataClient->cleanEmail($value),
+                default => throw new \InvalidArgumentException('Unsupported field: ' . $field),
             };
         } catch (DaDataException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: $e->getHttpStatus());
@@ -761,7 +769,9 @@ final readonly class CounterpartyController
         }
 
         try {
-            $statement = $this->reconciliationService->statement($id, (string) $query['from'], (string) $query['to']);
+            $from = (string) $query['from'];
+            $to = (string) $query['to'];
+            $statement = $this->reconciliationService->statement($id, $from, $to);
             if (($query['format'] ?? 'json') === 'pdf') {
                 $contents = $this->pdfGenerator->reconciliationStatement($statement);
                 $response = $this->psrResponseFactory->createResponse(Status::OK);
@@ -772,7 +782,7 @@ final readonly class CounterpartyController
                     ->withHeader('Content-Length', (string) strlen($contents))
                     ->withHeader(
                         'Content-Disposition',
-                        'attachment; filename="reconciliation_' . $id . '_' . $query['from'] . '_' . $query['to'] . '.pdf"',
+                        'attachment; filename="reconciliation_' . $id . '_' . $from . '_' . $to . '.pdf"',
                     );
             }
 

@@ -17,6 +17,7 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
 
     public function board(array $filters = []): array
     {
+        /** @var list<Task> $items */
         $items = $this->tasks->findAll($filters);
         $columns = [];
         foreach (TaskStatus::cases() as $status) {

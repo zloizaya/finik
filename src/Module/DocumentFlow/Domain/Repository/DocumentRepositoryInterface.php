@@ -15,7 +15,9 @@ interface DocumentRepositoryInterface
     public function existsNumber(string $kind, string $number, ?int $counterpartyId, ?int $exceptId = null): bool;
     public function findMaxNumberSequence(string $kind, string $prefix, int $year): int;
     public function findBySource(string $sourceEntityType, int $sourceEntityId): array;
-    /** @param array<string, mixed> $filters */
+    /** @param array<string, mixed> $filters
+     *  @return PaginatedResult<Document>
+     */
     public function searchPage(array $filters, PaginationParams $params): PaginatedResult;
     public function save(Document $document): void;
     public function delete(Document $document): void;

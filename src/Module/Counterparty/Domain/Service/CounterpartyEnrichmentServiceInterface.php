@@ -35,7 +35,7 @@ interface CounterpartyEnrichmentServiceInterface
     /**
      * Массовое обогащение. В preview-режиме (apply=false) данные не сохраняются.
      *
-     * @param array{ids?: list<int>, filter?: string, apply?: bool, limit?: int} $options
+     * @param array{ids?: list<int>, filter?: string, apply?: bool, force?: bool, limit?: int} $options
      *
      * @return array{applied: int, skipped: int, errors: list<array{id: int, message: string}>, candidates: list<array<string, mixed>>}
      */

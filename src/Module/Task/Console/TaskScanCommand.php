@@ -37,11 +37,11 @@ final class TaskScanCommand extends Command
         $asOf = $asOf !== null && $asOf !== '' ? (string) $asOf : null;
         $overdue = $this->controls->overdueReport($asOf);
         foreach ($overdue['items'] as $item) {
-            $this->events->dispatch(new BusinessEvent('task.overdue', ['taskId' => $item['id'], 'title' => $item['title'], 'dueDate' => $item['dueDate']], 'task:' . $item['id'] . ':overdue'));
+            $this->events->dispatch(new BusinessEvent('task.overdue', ['taskId' => $item['id'], 'title' => $item['title'], 'dueDate' => $item['dueDate']], 'task:' . (string) $item['id'] . ':overdue'));
         }
         $soon = $this->controls->dueSoon((int) ($input->getOption('due-days') ?: 3), $asOf);
         foreach ($soon['items'] as $item) {
-            $this->events->dispatch(new BusinessEvent('task.due_soon', ['taskId' => $item['id'], 'title' => $item['title'], 'dueDate' => $item['dueDate']], 'task:' . $item['id'] . ':due_soon'));
+            $this->events->dispatch(new BusinessEvent('task.due_soon', ['taskId' => $item['id'], 'title' => $item['title'], 'dueDate' => $item['dueDate']], 'task:' . (string) $item['id'] . ':due_soon'));
         }
         $output->writeln(sprintf('Task scan: %d overdue, %d due soon.', $overdue['total'], $soon['total']));
 

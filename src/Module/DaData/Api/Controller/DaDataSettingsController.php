@@ -48,6 +48,11 @@ final readonly class DaDataSettingsController
         operationId: 'dadataSettingsView',
         summary: 'Настройки интеграции DaData',
         tags: ['Settings'],
+        responses: [
+            new OA\Response(response: 200, description: 'Настройки DaData (ключи не раскрываются)', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
     )]
     public function view(): ResponseInterface
     {
@@ -59,6 +64,12 @@ final readonly class DaDataSettingsController
         operationId: 'dadataSettingsUpdate',
         summary: 'Обновить настройки DaData',
         tags: ['Settings'],
+        responses: [
+            new OA\Response(response: 200, description: 'Обновлённые настройки', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
     )]
     public function update(ServerRequestInterface $request): ResponseInterface
     {
@@ -121,6 +132,11 @@ final readonly class DaDataSettingsController
         operationId: 'dadataApiKeyView',
         summary: 'Признак наличия ключа DaData',
         tags: ['Settings'],
+        responses: [
+            new OA\Response(response: 200, description: 'Признак наличия ключа', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
     )]
     public function viewApiKey(): ResponseInterface
     {
@@ -132,6 +148,12 @@ final readonly class DaDataSettingsController
         operationId: 'dadataApiKeyUpdate',
         summary: 'Сохранить ключ DaData',
         tags: ['Settings'],
+        responses: [
+            new OA\Response(response: 200, description: 'Ключ сохранён', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
     )]
     public function updateApiKey(ServerRequestInterface $request): ResponseInterface
     {
@@ -175,8 +197,12 @@ final readonly class DaDataSettingsController
     private function body(ServerRequestInterface $request): ?array
     {
         $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            return null;
+        }
 
-        return is_array($body) ? $body : null;
+        /** @var array<string, mixed> $body */
+        return $body;
     }
 
     private function nullableString(mixed $value): ?string

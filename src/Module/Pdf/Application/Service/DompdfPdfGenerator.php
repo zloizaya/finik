@@ -252,13 +252,15 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
             }
         }
 
+        $amount = $document->getAmount();
+
         return $this->renderBuiltin('document', $document->getKind()->label(), [
             'number' => $document->getNumber(),
             'issuedAt' => self::ruDate($document->getIssuedAt()->format('Y-m-d')),
             'kind' => $document->getKind()->label(),
             'status' => $document->getStatus()->label(),
             'counterparty' => $counterpartyName ?? '—',
-            'amount' => $document->getAmount() === null ? '—' : MoneyFormatter::format($document->getAmount(), $document->getCurrency()),
+            'amount' => $amount === null ? '—' : MoneyFormatter::format($amount, $document->getCurrency()),
             'title' => $document->getTitle(),
             'description' => $document->getDescription(),
             'extra' => $document->getExtra() === null ? null : json_encode($document->getExtra(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
@@ -276,11 +278,12 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
             return $custom;
         }
 
-        $period = \is_array($statement['period'] ?? null) ? $statement['period'] : [];
-        $totals = \is_array($statement['totals'] ?? null) ? $statement['totals'] : [];
-        $counterparty = \is_array($statement['counterparty'] ?? null) ? $statement['counterparty'] : [];
-        $rows = \is_array($statement['rows'] ?? null) ? $statement['rows'] : [];
-        $currency = (string) ($rows[0]['currency'] ?? 'RUB');
+        $period = $this->asArray($statement['period'] ?? null);
+        $totals = $this->asArray($statement['totals'] ?? null);
+        $counterparty = $this->asArray($statement['counterparty'] ?? null);
+        $rows = $this->asArray($statement['rows'] ?? null);
+        $firstRow = $this->asArray($rows[0] ?? null);
+        $currency = (string) ($firstRow['currency'] ?? 'RUB');
 
         return $this->renderBuiltin('reconciliation-statement', 'Акт сверки', [
             'from' => self::ruDate((string) ($period['from'] ?? '')),
@@ -302,6 +305,14 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
         $formatted = preg_replace('/^(\d{4})-(\d{2})-(\d{2})$/', '$3.$2.$1', $value);
 
         return $formatted === null || $formatted === '' ? $value : $formatted;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function asArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
     }
 
     /**

@@ -35,7 +35,7 @@ final readonly class TaskController
     ) {
     }
 
-    #[OA\Get(path: '/tasks', summary: 'Список задач', tags: ['Task'])]
+    #[OA\Get(path: '/tasks', summary: 'Список задач', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
@@ -55,7 +55,7 @@ final readonly class TaskController
         return $this->responseFactory->success(array_map(self::present(...), $this->tasks->findAll($filters, ($filters['includeDeleted'] ?? false) === true)));
     }
 
-    #[OA\Post(path: '/tasks', summary: 'Создать задачу', tags: ['Task'])]
+    #[OA\Post(path: '/tasks', summary: 'Создать задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function create(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -69,33 +69,40 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Get(path: '/tasks/board', summary: 'Канбан-доска', tags: ['Task'])]
+    #[OA\Get(path: '/tasks/board', summary: 'Канбан-доска', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function board(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->responseFactory->success($this->boardService->board($request->getQueryParams()));
+        /** @var array<string, mixed> $query */
+        $query = $request->getQueryParams();
+
+        return $this->responseFactory->success($this->boardService->board($query));
     }
 
-    #[OA\Get(path: '/tasks/controls/overdue', summary: 'Просроченные задачи', tags: ['Task'])]
+    #[OA\Get(path: '/tasks/controls/overdue', summary: 'Просроченные задачи', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function overdue(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->responseFactory->success($this->controlService->overdueReport($request->getQueryParams()['asOf'] ?? null));
+        $query = $request->getQueryParams();
+        $asOf = isset($query['asOf']) && is_string($query['asOf']) ? $query['asOf'] : null;
+
+        return $this->responseFactory->success($this->controlService->overdueReport($asOf));
     }
 
-    #[OA\Get(path: '/tasks/controls/stale', summary: 'Задачи без движения', tags: ['Task'])]
+    #[OA\Get(path: '/tasks/controls/stale', summary: 'Задачи без движения', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function stale(): ResponseInterface
     {
         return $this->responseFactory->success($this->controlService->staleTasksReport());
     }
 
-    #[OA\Get(path: '/tasks/controls/due-soon', summary: 'Задачи со скорым сроком', tags: ['Task'])]
+    #[OA\Get(path: '/tasks/controls/due-soon', summary: 'Задачи со скорым сроком', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function dueSoon(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
+        $asOf = isset($query['asOf']) && is_string($query['asOf']) ? $query['asOf'] : null;
 
-        return $this->responseFactory->success($this->controlService->dueSoon((int) ($query['days'] ?? 3), $query['asOf'] ?? null));
+        return $this->responseFactory->success($this->controlService->dueSoon((int) ($query['days'] ?? 3), $asOf));
     }
 
-    #[OA\Get(path: '/tasks/{id}', summary: 'Задача по id', tags: ['Task'])]
+    #[OA\Get(path: '/tasks/{id}', summary: 'Задача по id', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function view(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -105,7 +112,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Patch(path: '/tasks/{id}', summary: 'Обновить задачу', tags: ['Task'])]
+    #[OA\Patch(path: '/tasks/{id}', summary: 'Обновить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -119,7 +126,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Delete(path: '/tasks/{id}', summary: 'Удалить задачу', tags: ['Task'])]
+    #[OA\Delete(path: '/tasks/{id}', summary: 'Удалить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function delete(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -130,7 +137,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/{id}/restore', summary: 'Восстановить задачу', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/{id}/restore', summary: 'Восстановить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function restore(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -140,13 +147,17 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/{id}/move', summary: 'Переместить задачу', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/{id}/move', summary: 'Переместить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function move(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
-        $data = $request->getParsedBody();
-        if (!is_array($data) || !is_string($data['status'] ?? null)) return $this->responseFactory->fail('status: Status is required.');
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+        $status = $data['status'] ?? null;
+        if (!is_string($status)) return $this->responseFactory->fail('status: Status is required.');
         try {
-            return $this->responseFactory->success(self::present($this->service->move($id, $data['status'], isset($data['boardPosition']) ? (int) $data['boardPosition'] : null)));
+            $boardPosition = isset($data['boardPosition']) ? (int) $data['boardPosition'] : null;
+            return $this->responseFactory->success(self::present($this->service->move($id, $status, $boardPosition)));
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (TaskValidationException $e) {
@@ -154,7 +165,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/{id}/complete', summary: 'Завершить задачу', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/{id}/complete', summary: 'Завершить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function complete(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -166,7 +177,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/{id}/reopen', summary: 'Переоткрыть задачу', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/{id}/reopen', summary: 'Переоткрыть задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function reopen(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -178,7 +189,7 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/{id}/assign', summary: 'Назначить исполнителя', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/{id}/assign', summary: 'Назначить исполнителя', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function assign(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -190,16 +201,21 @@ final readonly class TaskController
         }
     }
 
-    #[OA\Post(path: '/tasks/bulk-status', summary: 'Массовая смена статуса', tags: ['Task'])]
+    #[OA\Post(path: '/tasks/bulk-status', summary: 'Массовая смена статуса', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function bulkStatus(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
-        if (!is_array($data) || !is_array($data['ids'] ?? null) || !is_string($data['status'] ?? null)) {
+        if (!is_array($data)) {
             return $this->responseFactory->fail('ids and status are required.');
         }
-        $ids = array_values(array_filter($data['ids'], static fn (mixed $id): bool => is_int($id) && $id > 0));
+        $idsInput = $data['ids'] ?? null;
+        $status = $data['status'] ?? null;
+        if (!is_array($idsInput) || !is_string($status)) {
+            return $this->responseFactory->fail('ids and status are required.');
+        }
+        $ids = array_values(array_filter($idsInput, static fn (mixed $id): bool => is_int($id) && $id > 0));
         try {
-            return $this->responseFactory->success($this->service->bulkStatus($ids, $data['status']));
+            return $this->responseFactory->success($this->service->bulkStatus($ids, $status));
         } catch (TaskValidationException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }

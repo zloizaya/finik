@@ -52,7 +52,7 @@ final readonly class DocumentController
     ) {
     }
 
-    #[OA\Get(path: '/documents', summary: 'Реестр документов', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents', summary: 'Реестр документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
         $query = $request->getQueryParams();
@@ -92,7 +92,7 @@ final readonly class DocumentController
         );
     }
 
-    #[OA\Post(path: '/documents', summary: 'Создать документ', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents', summary: 'Создать документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function create(ServerRequestInterface $request): ResponseInterface
     {
         $data = $this->body($request);
@@ -111,7 +111,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/completeness', summary: 'Комплектность пакета документов', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/completeness', summary: 'Комплектность пакета документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function completenessBulk(ServerRequestInterface $request): ResponseInterface
     {
         $data = $this->body($request);
@@ -128,7 +128,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/generate', summary: 'Сгенерировать документ из источника', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/generate', summary: 'Сгенерировать документ из источника', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function generate(ServerRequestInterface $request): ResponseInterface
     {
         $data = $this->body($request);
@@ -153,7 +153,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/archive-bulk', summary: 'Массовый архив документов', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/archive-bulk', summary: 'Массовый архив документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function archiveBulk(ServerRequestInterface $request): ResponseInterface
     {
         $data = $this->body($request);
@@ -169,19 +169,19 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Get(path: '/documents/controls/incomplete', summary: 'Некомплектные документы', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/controls/incomplete', summary: 'Некомплектные документы', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function incomplete(): ResponseInterface
     {
         return $this->responseFactory->success($this->controls->incompleteReport());
     }
 
-    #[OA\Get(path: '/documents/controls/duplicates', summary: 'Дубли документов', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/controls/duplicates', summary: 'Дубли документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function duplicates(): ResponseInterface
     {
         return $this->responseFactory->success($this->controls->duplicatesReport());
     }
 
-    #[OA\Get(path: '/documents/controls/stale-drafts', summary: 'Черновики без движения', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/controls/stale-drafts', summary: 'Черновики без движения', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function staleDrafts(ServerRequestInterface $request): ResponseInterface
     {
         $days = (int) ($request->getQueryParams()['days'] ?? 7);
@@ -189,7 +189,7 @@ final readonly class DocumentController
         return $this->responseFactory->success($this->controls->staleDraftsReport($days > 0 ? $days : 7));
     }
 
-    #[OA\Get(path: '/documents/export', summary: 'Экспорт реестра документов', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/export', summary: 'Экспорт реестра документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function export(ServerRequestInterface $request): ResponseInterface
     {
         $format = (string) ($request->getQueryParams()['format'] ?? 'json');
@@ -213,16 +213,17 @@ final readonly class DocumentController
             ->withHeader('Content-Disposition', 'attachment; filename="documents.csv"');
     }
 
-    #[OA\Get(path: '/documents/{id}/pdf', summary: 'PDF документа', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/{id}/pdf', summary: 'PDF документа', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function pdf(#[RouteArgument] int $id): ResponseInterface
     {
         $document = $this->documents->findById($id);
         if ($document === null) {
             return $this->responseFactory->notFound('Document not found.');
         }
-        $counterpartyName = $document->getCounterpartyId() === null
+        $counterpartyId = $document->getCounterpartyId();
+        $counterpartyName = $counterpartyId === null
             ? null
-            : $this->counterparties->findById($document->getCounterpartyId())?->getName();
+            : $this->counterparties->findById($counterpartyId)?->getName();
         $contents = $this->pdfGenerator->document($document, $counterpartyName);
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
@@ -233,7 +234,7 @@ final readonly class DocumentController
             ->withHeader('Content-Disposition', 'attachment; filename="document_' . $id . '.pdf"');
     }
 
-    #[OA\Get(path: '/documents/{id}', summary: 'Документ по id', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/{id}', summary: 'Документ по id', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function view(#[RouteArgument] int $id): ResponseInterface
     {
         $document = $this->documents->findById($id);
@@ -243,7 +244,7 @@ final readonly class DocumentController
             : $this->responseFactory->success($document, new DocumentPresenter($this->counterparties));
     }
 
-    #[OA\Patch(path: '/documents/{id}', summary: 'Обновить документ', tags: ['DocumentFlow'])]
+    #[OA\Patch(path: '/documents/{id}', summary: 'Обновить документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $this->body($request);
@@ -264,7 +265,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Delete(path: '/documents/{id}', summary: 'Удалить документ', tags: ['DocumentFlow'])]
+    #[OA\Delete(path: '/documents/{id}', summary: 'Удалить документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function delete(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -278,7 +279,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/{id}/restore', summary: 'Восстановить документ', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/{id}/restore', summary: 'Восстановить документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function restore(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -291,7 +292,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/{id}/archive', summary: 'Архивировать документ', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/{id}/archive', summary: 'Архивировать документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function archive(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $body = $this->body($request);
@@ -311,7 +312,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Post(path: '/documents/{id}/unarchive', summary: 'Разархивировать документ', tags: ['DocumentFlow'])]
+    #[OA\Post(path: '/documents/{id}/unarchive', summary: 'Разархивировать документ', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function unarchive(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -326,7 +327,7 @@ final readonly class DocumentController
         }
     }
 
-    #[OA\Get(path: '/documents/{id}/completeness', summary: 'Комплектность документа', tags: ['DocumentFlow'])]
+    #[OA\Get(path: '/documents/{id}/completeness', summary: 'Комплектность документа', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function completeness(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -340,8 +341,12 @@ final readonly class DocumentController
     private function body(ServerRequestInterface $request): ?array
     {
         $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            return null;
+        }
 
-        return is_array($body) ? $body : null;
+        /** @var array<string, mixed> $body */
+        return $body;
     }
 
     /** @return list<int>|null */

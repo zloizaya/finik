@@ -133,9 +133,9 @@ final readonly class DaDataClient implements DaDataClientInterface
     }
 
     /**
-     * @param array<string, mixed> $payload
+     * @param array<array-key, mixed> $payload
      *
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     private function request(string $url, array $payload): array
     {
@@ -228,7 +228,7 @@ final readonly class DaDataClient implements DaDataClientInterface
     }
 
     /**
-     * @param array<string, mixed> $decoded
+     * @param array<array-key, mixed> $decoded
      *
      * @return list<PartySuggestion>
      */
@@ -242,6 +242,7 @@ final readonly class DaDataClient implements DaDataClientInterface
         $result = [];
         foreach ($rawSuggestions as $raw) {
             if (is_array($raw)) {
+                /** @var array<string, mixed> $raw */
                 $result[] = $this->mapSuggestion($raw);
             }
         }
@@ -254,12 +255,12 @@ final readonly class DaDataClient implements DaDataClientInterface
      */
     private function mapSuggestion(array $suggestion): PartySuggestion
     {
-        $data = is_array($suggestion['data'] ?? null) ? $suggestion['data'] : [];
-        $nameData = is_array($data['name'] ?? null) ? $data['name'] : [];
-        $state = is_array($data['state'] ?? null) ? $data['state'] : [];
-        $address = is_array($data['address'] ?? null) ? $data['address'] : [];
-        $actualAddress = is_array($data['address_actual'] ?? null) ? $data['address_actual'] : [];
-        $management = is_array($data['management'] ?? null) ? $data['management'] : [];
+        $data = $this->arrayValue($suggestion['data'] ?? null);
+        $nameData = $this->arrayValue($data['name'] ?? null);
+        $state = $this->arrayValue($data['state'] ?? null);
+        $address = $this->arrayValue($data['address'] ?? null);
+        $actualAddress = $this->arrayValue($data['address_actual'] ?? null);
+        $management = $this->arrayValue($data['management'] ?? null);
 
         $name = $this->stringValue($nameData['short_with_opf'] ?? null)
             ?? $this->stringValue($nameData['short'] ?? null)
@@ -287,8 +288,12 @@ final readonly class DaDataClient implements DaDataClientInterface
     {
         $decoded = $this->request($this->settings->getCleanerUrl() . '/' . $endpoint, [$value]);
         $item = $decoded[0] ?? $decoded;
+        if (!is_array($item)) {
+            return [];
+        }
 
-        return is_array($item) ? $item : [];
+        /** @var array<string, mixed> $item */
+        return $item;
     }
 
     /**
@@ -310,5 +315,18 @@ final readonly class DaDataClient implements DaDataClientInterface
     private function stringValue(mixed $value): ?string
     {
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function arrayValue(mixed $value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 }

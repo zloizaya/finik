@@ -14,6 +14,7 @@ final class DocumentValidationException extends \InvalidArgumentException
         return new self("Invalid document field: {$field}.");
     }
 
+    /** @param list<string> $missing */
     public static function incomplete(array $missing): self
     {
         return new self('Document is incomplete: ' . implode(', ', $missing) . '.');

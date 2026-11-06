@@ -6,7 +6,6 @@ namespace App\Module\DocumentFlow\Application\Service;
 
 use App\Module\DocumentFlow\Domain\Enum\DocumentStatus;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
-use App\Module\DocumentFlow\Domain\Service\DocumentAttachmentGuardInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentControlServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -15,7 +14,6 @@ final readonly class DocumentControlService implements DocumentControlServiceInt
 {
     public function __construct(
         private DocumentRepositoryInterface $documents,
-        private DocumentAttachmentGuardInterface $attachments,
         private DocumentCompletenessChecker $completeness,
     ) {
     }

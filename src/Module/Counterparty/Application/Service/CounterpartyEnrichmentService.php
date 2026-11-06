@@ -70,8 +70,9 @@ final readonly class CounterpartyEnrichmentService implements CounterpartyEnrich
             throw CounterpartyValidationException::innRequired();
         }
 
-        if (!$force && $counterparty->getDadataSyncedAt() !== null
-            && $counterparty->getDadataSyncedAt()->getTimestamp() > time() - self::FRESH_HOURS * 3600
+        $syncedAt = $counterparty->getDadataSyncedAt();
+        if (!$force && $syncedAt !== null
+            && $syncedAt->getTimestamp() > time() - self::FRESH_HOURS * 3600
         ) {
             return ['enriched' => false, 'reason' => 'fresh', 'changes' => []];
         }
@@ -99,21 +100,20 @@ final readonly class CounterpartyEnrichmentService implements CounterpartyEnrich
     public function enrichBulk(array $options = []): array
     {
         $limit = $options['limit'] ?? self::DEFAULT_LIMIT;
-        $limit = is_numeric($limit) ? (int) $limit : self::DEFAULT_LIMIT;
         if ($limit < 1) {
             throw CounterpartyValidationException::invalidBulkLimit($limit);
         }
         $limit = max(1, min($limit, self::MAX_LIMIT));
 
-        $force = (bool) ($options['force'] ?? false);
-        $apply = (bool) ($options['apply'] ?? false);
-        $filter = trim((string) ($options['filter'] ?? ''));
+        $force = $options['force'] ?? false;
+        $apply = $options['apply'] ?? false;
+        $filter = trim($options['filter'] ?? '');
         $ids = $options['ids'] ?? null;
 
         $candidates = [];
         if (is_array($ids) && $ids !== []) {
             foreach (array_slice($ids, 0, $limit) as $id) {
-                $counterparty = $this->counterpartyRepository->findById((int) $id);
+                $counterparty = $this->counterpartyRepository->findById($id);
                 if ($counterparty !== null && $this->matchesFilter($counterparty, $filter)) {
                     $candidates[] = $counterparty;
                 }
@@ -187,7 +187,9 @@ final readonly class CounterpartyEnrichmentService implements CounterpartyEnrich
             return true;
         }
 
-        return mb_stripos($counterparty->getName(), $filter, 0, 'UTF-8') !== false
+        $name = $counterparty->getName() ?? '';
+
+        return mb_stripos($name, $filter, 0, 'UTF-8') !== false
             || mb_stripos((string) $counterparty->getInn(), $filter, 0, 'UTF-8') !== false;
     }
 

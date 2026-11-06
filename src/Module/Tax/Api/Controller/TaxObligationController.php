@@ -26,7 +26,7 @@ final readonly class TaxObligationController
     ) {
     }
 
-    #[OA\Post(path: '/tax/obligations', summary: 'Создать налоговое обязательство', tags: ['Tax'])]
+    #[OA\Post(path: '/tax/obligations', summary: 'Создать налоговое обязательство', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function create(ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -42,7 +42,7 @@ final readonly class TaxObligationController
         }
     }
 
-    #[OA\Get(path: '/tax/obligations/{id}', summary: 'Налоговое обязательство', tags: ['Tax'])]
+    #[OA\Get(path: '/tax/obligations/{id}', summary: 'Налоговое обязательство', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function view(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -52,7 +52,7 @@ final readonly class TaxObligationController
         }
     }
 
-    #[OA\Patch(path: '/tax/obligations/{id}', summary: 'Изменить налоговое обязательство', tags: ['Tax'])]
+    #[OA\Patch(path: '/tax/obligations/{id}', summary: 'Изменить налоговое обязательство', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -68,7 +68,7 @@ final readonly class TaxObligationController
         }
     }
 
-    #[OA\Delete(path: '/tax/obligations/{id}', summary: 'Удалить налоговое обязательство', tags: ['Tax'])]
+    #[OA\Delete(path: '/tax/obligations/{id}', summary: 'Удалить налоговое обязательство', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function delete(#[RouteArgument] int $id): ResponseInterface
     {
         try {
@@ -80,7 +80,7 @@ final readonly class TaxObligationController
         }
     }
 
-    #[OA\Post(path: '/tax/obligations/{id}/pay', summary: 'Отметить обязательство оплаченным', tags: ['Tax'])]
+    #[OA\Post(path: '/tax/obligations/{id}/pay', summary: 'Отметить обязательство оплаченным', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function pay(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
@@ -98,7 +98,7 @@ final readonly class TaxObligationController
         }
     }
 
-    #[OA\Post(path: '/tax/obligations/{id}/cancel', summary: 'Отменить обязательство', tags: ['Tax'])]
+    #[OA\Post(path: '/tax/obligations/{id}/cancel', summary: 'Отменить обязательство', tags: ['Tax'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function cancel(#[RouteArgument] int $id): ResponseInterface
     {
         try {

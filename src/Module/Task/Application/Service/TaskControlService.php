@@ -21,7 +21,10 @@ final readonly class TaskControlService implements TaskControlServiceInterface
         $date = $asOf ?? (new DateTimeImmutable('today'))->format('Y-m-d');
         $items = array_filter(
             $this->tasks->findAll(['overdue' => true]),
-            static fn (Task $task): bool => $task->getDueDate() !== null && $task->getDueDate()->format('Y-m-d') < $date,
+            static function (Task $task) use ($date): bool {
+                $due = $task->getDueDate();
+                return $due !== null && $due->format('Y-m-d') < $date;
+            },
         );
 
         return ['items' => array_map(self::present(...), array_values($items)), 'total' => count($items)];
@@ -49,7 +52,7 @@ final readonly class TaskControlService implements TaskControlServiceInterface
         return ['items' => array_map(self::present(...), array_values($items)), 'total' => count($items)];
     }
 
-    /** @return array<string, mixed> */
+    /** @return array{id: ?int, title: string, status: string, priority: string, dueDate: ?string, assigneeId: ?int} */
     private static function present(Task $task): array
     {
         return [
