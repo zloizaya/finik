@@ -11,6 +11,12 @@ const withPWA = require('next-pwa')({
 const nextConfig: NextConfig = {
   output: 'standalone',
   turbopack: {},
+  experimental: {
+    // В контейнере у сервиса frontend включён tty, и `next build` показывает
+    // интерактивное меню обновления Next.js — сборка висит и не доходит до старта.
+    // Обновляем зависимости вручную через bun, без блокирующего промпта.
+    agentUpgrade: false,
+  },
   rewrites: async () => [
     { source: '/finik-api/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/:path*` },
     { source: '/swagger/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/swagger/:path*` },

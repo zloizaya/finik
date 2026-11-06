@@ -117,7 +117,7 @@ endif
 
 # Покрытие кода: Xdebug (в dev-образе, mode=off по умолчанию) включается только
 # здесь через XDEBUG_MODE=coverage. По умолчанию гоняется Unit-сьют (работает
-# in-process); c3/HTTP-покрытие для Api-сьюта не настроено — см. AGENTS.md.
+# in-process); c3/HTTP-покрытие для Api-сьюта не настроено.
 # Пути --coverage-* относительно paths.output (tests/_output).
 ifneq ($(filter coverage test-coverage,$(PRIMARY_GOAL)),)
 coverage: ## Code coverage (Unit-сьют, Xdebug) → tests/_output/coverage/.

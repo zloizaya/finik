@@ -39,7 +39,7 @@ final class Auth extends Module
     /**
      * Очистить cookie-jar браузера.
      *
-     * Логин ставит httpOnly-cookie (REPORT #19), а Guzzle-джар хранит её между
+     * Логин ставит httpOnly-cookie, а Guzzle-джар хранит её между
      * запросами внутри теста: без очистки `deleteHeader('Authorization')` не
      * деаутентифицирует — запрос проходит по cookie. Нужна тестам на 401.
      */
@@ -66,7 +66,7 @@ final class Auth extends Module
 
         $rest->amBearerAuthenticated($this->token);
 
-        // Login ставит httpOnly-cookie (REPORT #19), а BrowserKit-джар
+        // Login ставит httpOnly-cookie, а BrowserKit-джар
         // (PhpBrowser) хранит её между запросами внутри теста. Большинство
         // тестов проверяют семантику «только Bearer» (deleteHeader
         // ('Authorization') → 401) — вычищаем джар, чтобы cookie молча не
