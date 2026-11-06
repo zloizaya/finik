@@ -227,6 +227,33 @@ final readonly class PlaceholderValuesBuilder
         ];
     }
 
+    /**
+     * @param array<string, mixed> $statement
+     * @return array<string, string>
+     */
+    public function forReconciliationStatement(array $statement): array
+    {
+        $period = \is_array($statement['period'] ?? null) ? $statement['period'] : [];
+        $totals = \is_array($statement['totals'] ?? null) ? $statement['totals'] : [];
+        $counterparty = \is_array($statement['counterparty'] ?? null) ? $statement['counterparty'] : [];
+        $rows = \is_array($statement['rows'] ?? null) ? $statement['rows'] : [];
+        $currency = (string) ($rows[0]['currency'] ?? 'RUB');
+
+        return [
+            'generated_at' => $this->generatedAt(),
+            'counterparty.name' => (string) ($counterparty['name'] ?? self::EMPTY),
+            'document.period_start' => $this->ruDate((string) ($period['from'] ?? '')),
+            'document.period_end' => $this->ruDate((string) ($period['to'] ?? '')),
+            'document.currency' => $currency,
+            'opening_balance' => MoneyFormatter::format((int) ($statement['openingBalance'] ?? 0), $currency),
+            'closing_balance' => MoneyFormatter::format((int) ($statement['closingBalance'] ?? 0), $currency),
+            'totals.income' => MoneyFormatter::format((int) ($totals['income'] ?? 0), $currency),
+            'totals.expense' => MoneyFormatter::format((int) ($totals['expense'] ?? 0), $currency),
+            'totals.net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
+            'rows.count' => (string) \count($rows),
+        ];
+    }
+
     /** '2026-10-13' → '13.10.2026'; пустое — прочерк. */
     private function ruDate(string $value): string
     {

@@ -118,6 +118,12 @@ class Attachment
         return $this->entityId;
     }
 
+    public function changeEntity(string $entityType, string $entityId): void
+    {
+        $this->entityType = $entityType;
+        $this->entityId = $entityId;
+    }
+
     public function getFileName(): string
     {
         return $this->fileName;

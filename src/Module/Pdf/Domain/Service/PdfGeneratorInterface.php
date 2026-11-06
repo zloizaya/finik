@@ -46,4 +46,11 @@ interface PdfGeneratorInterface
      * @param array<string, mixed> $dashboard результат `OwnerDashboardServiceInterface::dashboard()`
      */
     public function dividendDecision(array $dashboard): string;
+
+    /**
+     * Акт сверки с контрагентом.
+     *
+     * @param array<string, mixed> $statement результат `ReconciliationStatementServiceInterface::statement()`
+     */
+    public function reconciliationStatement(array $statement): string;
 }

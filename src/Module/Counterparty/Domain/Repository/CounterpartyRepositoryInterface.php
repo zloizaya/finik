@@ -93,9 +93,14 @@ interface CounterpartyRepositoryInterface
     ): PaginatedResult;
 
     /**
-     * Идемпотентный поиск по реквизитам: сначала ИНН, затем e-mail, затем точное имя.
+     * Идемпотентный поиск по реквизитам: сначала ИНН, затем ОГРН, затем e-mail, затем точное имя.
      */
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty;
+    public function resolveForOperation(
+        ?string $inn,
+        ?string $name,
+        ?string $email = null,
+        ?string $ogrn = null,
+    ): ?Counterparty;
 
     public function deleteAll(): void;
 }

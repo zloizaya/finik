@@ -47,6 +47,11 @@ interface PaymentRequestRepositoryInterface
     public function findByProject(int $projectId): array;
 
     /**
+     * @return list<PaymentRequest>
+     */
+    public function findByCounterparty(int $counterpartyId): array;
+
+    /**
      * Количество существующих номеров с указанным префиксом (для генерации
      * номера PR-ГГГГММДД-NNN). Считаем по префиксу номера, а не по дате
      * создания: несколько заявок с одинаковой dueDate создаются в разные дни,

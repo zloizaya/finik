@@ -25,7 +25,9 @@ namespace App\Module\Counterparty\Application\Service;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Exception\CounterpartyConflictException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
+use App\Module\Counterparty\Domain\Exception\CounterpartyValidationException;
 use App\Module\Counterparty\Domain\Exception\DuplicateCounterpartyException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
@@ -78,12 +80,17 @@ final class CounterpartyService implements CounterpartyServiceInterface
             throw DuplicateCounterpartyException::forEmail($email);
         }
 
+        $inn = $this->nullableOrNull($inn);
+        $kpp = $this->nullableOrNull($kpp);
+        $ogrn = $this->nullableOrNull($ogrn);
+        $this->assertRequisites($inn, $kpp, $ogrn);
+
         $counterparty = new Counterparty(
             null,
             trim($name),
-            $this->nullableOrNull($inn),
-            $this->nullableOrNull($kpp),
-            $this->nullableOrNull($ogrn),
+            $inn,
+            $kpp,
+            $ogrn,
             $this->nullableOrNull($accountNumber),
             $this->nullableOrNull($bankName),
             $this->nullableOrNull($bik),
@@ -182,6 +189,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $counterparty->changeLegalEntity($legalEntityId);
         }
 
+        $this->assertRequisites($counterparty->getInn(), $counterparty->getKpp(), $counterparty->getOgrn());
+
         $this->counterpartyRepository->save($counterparty);
         $this->auditUpdateWithDiff($counterparty, $before);
 
@@ -190,10 +199,16 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
     public function delete(int $id): void
     {
-        $counterparty = $this->counterpartyRepository->findById($id);
+        $counterparty = $this->counterpartyRepository->findWithDeleted($id);
 
         if ($counterparty === null) {
             throw CounterpartyNotFoundException::forId($id);
+        }
+        if ($counterparty->isDeleted()) {
+            throw CounterpartyConflictException::alreadyDeleted($id);
+        }
+        if ($counterparty->isMerged()) {
+            throw CounterpartyConflictException::alreadyMerged($id);
         }
 
         $this->counterpartyRepository->delete($counterparty);
@@ -211,6 +226,12 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
         if ($counterparty === null) {
             throw CounterpartyNotFoundException::forId($id);
+        }
+        if ($counterparty->isMerged()) {
+            throw CounterpartyConflictException::restoreMerged();
+        }
+        if (!$counterparty->isDeleted()) {
+            throw CounterpartyConflictException::restoreNotDeleted($id);
         }
 
         $this->counterpartyRepository->restore($counterparty);
@@ -259,6 +280,19 @@ final class CounterpartyService implements CounterpartyServiceInterface
             null,
             $changes,
         );
+    }
+
+    private function assertRequisites(?string $inn, ?string $kpp, ?string $ogrn): void
+    {
+        if ($inn !== null && preg_match('/^([0-9]{10}|[0-9]{12})$/', $inn) !== 1) {
+            throw CounterpartyValidationException::invalidInn($inn);
+        }
+        if ($kpp !== null && preg_match('/^[0-9]{9}$/', $kpp) !== 1) {
+            throw CounterpartyValidationException::invalidKpp($kpp);
+        }
+        if ($ogrn !== null && preg_match('/^([0-9]{13}|[0-9]{15})$/', $ogrn) !== 1) {
+            throw CounterpartyValidationException::invalidOgrn($ogrn);
+        }
     }
 
     private function nullableOrNull(?string $value): ?string

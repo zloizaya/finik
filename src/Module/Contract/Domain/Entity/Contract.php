@@ -188,6 +188,11 @@ class Contract
         $this->projectId = $projectId;
     }
 
+    public function changeCounterparty(int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
+    }
+
     public function getLegalEntityId(): ?int
     {
         return $this->legalEntityId;

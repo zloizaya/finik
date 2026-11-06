@@ -236,6 +236,36 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
         ]);
     }
 
+    public function reconciliationStatement(array $statement): string
+    {
+        $custom = $this->renderCustom(
+            DocumentType::RECONCILIATION_STATEMENT,
+            $this->placeholderValues->forReconciliationStatement($statement),
+        );
+        if ($custom !== null) {
+            return $custom;
+        }
+
+        $period = \is_array($statement['period'] ?? null) ? $statement['period'] : [];
+        $totals = \is_array($statement['totals'] ?? null) ? $statement['totals'] : [];
+        $counterparty = \is_array($statement['counterparty'] ?? null) ? $statement['counterparty'] : [];
+        $rows = \is_array($statement['rows'] ?? null) ? $statement['rows'] : [];
+        $currency = (string) ($rows[0]['currency'] ?? 'RUB');
+
+        return $this->renderBuiltin('reconciliation-statement', 'Акт сверки', [
+            'from' => self::ruDate((string) ($period['from'] ?? '')),
+            'to' => self::ruDate((string) ($period['to'] ?? '')),
+            'counterparty' => (string) ($counterparty['name'] ?? '—'),
+            'openingBalance' => MoneyFormatter::format((int) ($statement['openingBalance'] ?? 0), $currency),
+            'closingBalance' => MoneyFormatter::format((int) ($statement['closingBalance'] ?? 0), $currency),
+            'income' => MoneyFormatter::format((int) ($totals['income'] ?? 0), $currency),
+            'expense' => MoneyFormatter::format((int) ($totals['expense'] ?? 0), $currency),
+            'net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
+            'currency' => $currency,
+            'rows' => $rows,
+        ]);
+    }
+
     /** '2026-10-13' → '13.10.2026'; иначе — как есть. */
     private static function ruDate(string $value): string
     {

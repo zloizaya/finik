@@ -137,9 +137,19 @@ use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\OwnerDashboardServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Counterparty\Application\Service\CounterpartyDeduplicator;
+use App\Module\Counterparty\Application\Service\CounterpartyEnrichmentService;
+use App\Module\Counterparty\Application\Service\CounterpartyMergeService;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
+use App\Module\Counterparty\Application\Service\ReconciliationStatementService;
+use App\Module\Counterparty\Domain\Repository\CounterpartyMergeLogRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyDeduplicatorInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyEnrichmentServiceInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyMergeServiceInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\Counterparty\Domain\Service\ReconciliationStatementServiceInterface;
+use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyMergeLogRepository;
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
 use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
@@ -222,6 +232,10 @@ use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
 use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
+use App\Module\DaData\Application\Service\DaDataSettingsService;
+use App\Module\DaData\Domain\Service\DaDataClientInterface;
+use App\Module\DaData\Domain\Service\DaDataSettingsServiceInterface;
+use App\Module\DaData\Infrastructure\Client\DaDataClient;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -237,6 +251,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\CbrRatesStub;
+use App\Tests\Support\Helper\DaDataStub;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
@@ -359,7 +374,12 @@ return [
     BankStatementSyncServiceInterface::class => BankStatementSyncService::class,
     BankCorrespondentSyncServiceInterface::class => BankCorrespondentSyncService::class,
     CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
+    CounterpartyMergeLogRepositoryInterface::class => CycleCounterpartyMergeLogRepository::class,
     CounterpartyServiceInterface::class => CounterpartyService::class,
+    CounterpartyEnrichmentServiceInterface::class => CounterpartyEnrichmentService::class,
+    CounterpartyDeduplicatorInterface::class => CounterpartyDeduplicator::class,
+    CounterpartyMergeServiceInterface::class => CounterpartyMergeService::class,
+    ReconciliationStatementServiceInterface::class => ReconciliationStatementService::class,
     ContractRepositoryInterface::class => CycleContractRepository::class,
     ContractServiceInterface::class => ContractService::class,
     FixedAssetRepositoryInterface::class => CycleFixedAssetRepository::class,
@@ -535,6 +555,22 @@ return [
         );
     },
     ClientInterface::class => CurlHttpClient::class,
+    // Модуль DaData: подсказки контрагентов и очистка реквизитов.
+    DaDataSettingsServiceInterface::class => DaDataSettingsService::class,
+    DaDataClientInterface::class => static function (ContainerInterface $container): DaDataClientInterface {
+        if (Environment::isTest()) {
+            /** @var DaDataClientInterface $stub */
+            $stub = $container->get(DaDataStub::class);
+
+            return $stub;
+        }
+
+        return new DaDataClient(
+            $container->get(ClientInterface::class),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(DaDataSettingsServiceInterface::class),
+        );
+    },
     // Мастер-ключ шифрования секретов: APP_MASTER_KEY (общий) с fallback на
     // исторический BANK_CREDENTIALS_MASTER_KEY — старые установки продолжают
     // работать без перенастройки.

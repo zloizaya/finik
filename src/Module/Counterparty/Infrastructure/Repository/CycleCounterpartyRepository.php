@@ -283,10 +283,21 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
-    {
+    public function resolveForOperation(
+        ?string $inn,
+        ?string $name,
+        ?string $email = null,
+        ?string $ogrn = null,
+    ): ?Counterparty {
         if ($inn !== null && trim($inn) !== '') {
             $found = $this->findByInn($inn);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        if ($ogrn !== null && trim($ogrn) !== '') {
+            $found = $this->findByOgrn($ogrn);
             if ($found !== null) {
                 return $found;
             }

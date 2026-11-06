@@ -1411,6 +1411,14 @@ Query-параметры:
 | `vat.rate` | int | `22` | Ставка НДС, % |
 | `currency.default` | string | `RUB` | Валюта по умолчанию (ISO-4217) |
 | `export.format` | string | `csv` | Формат экспорта (`csv` \| `json`) |
+| `dadata.enabled` | string | `0` | Включена ли интеграция DaData |
+| `dadata.api_key` | secret | — | API-ключ DaData (шифруется SecretBox) |
+| `dadata.secret` | secret | — | Secret DaData (шифруется SecretBox) |
+| `dadata.suggestions_url` | string | `https://suggestions.dadata.ru/suggestions/api/4_1/rs` | Базовый URL suggestions |
+| `dadata.cleaner_url` | string | `https://cleaner.dadata.ru/api/v1/clean` | Базовый URL cleaner |
+
+`dadata.*` — динамические ключи (не входят в `SettingKey`), доступны только
+admin. Секреты никогда не возвращаются: только признак `configured`.
 
 БД хранит только переопределения: пока настройка не изменена, возвращается значение по умолчанию.
 
@@ -1456,6 +1464,26 @@ Query-параметры:
 Удаляет переопределение из БД.
 
 **Ответ `200`:** настройка с дефолтным значением. **Ошибки:** `404`.
+
+### GET `/settings/dadata` — настройки DaData
+
+Доступ: admin. **Ответ `200`:** `{ configured, enabled, apiKeyConfigured,
+secretConfigured, suggestionsUrl, cleanerUrl }`.
+
+### PATCH `/settings/dadata` — изменить настройки DaData
+
+Тело (все поля опциональны): `{ enabled, api_key, secret, suggestions_url,
+cleaner_url }`. Пустая строка очищает секрет/URL. **Ответ `200`** — как у GET.
+**Ошибки:** `422` (невалидный URL / тело).
+
+### GET/PATCH `/settings/dadata.api_key` — только признак наличия ключа
+
+**Ответ `200`:** `{ "configured": true|false }`. PATCH принимает `api_key`
+(строка или `null`). Сам ключ не возвращается.
+
+Если интеграция выключена (`dadata.enabled=0`), методы обогащения и
+нормализации возвращают `503` `{"error_message":"DaData integration is
+disabled."}`.
 
 ---
 
@@ -1845,7 +1873,7 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 
 ## 11. Counterparty — контрагенты
 
-Справочник контрагентов. Доступ: `GET` — admin, accountant, manager; `POST` (создание) и `PATCH` — только admin.
+Справочник контрагентов. Доступ: `GET` — admin, accountant, manager; `POST` (создание), `PATCH`, `enrich-bulk`, `deduplicate`, `merge`, `dadata-clean` — только admin; `enrich` и `reconciliation-statement` — admin и accountant.
 
 ### GET `/counterparties?search=&role=&limit=&offset=` — список контрагентов
 
@@ -1863,9 +1891,14 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 
 ```
 { id, externalId, name, inn, kpp, ogrn, accountNumber, bankName, bik,
-  correspondentAccount, syncedAt, isCustomer, isSupplier,
-  creditLimit, paymentTermDays, notes }
+  correspondentAccount, syncedAt, dadataSyncedAt, status, okved,
+  legalAddress, actualAddress, directorName, mergedIntoId,
+  isCustomer, isSupplier, creditLimit, paymentTermDays, notes }
 ```
+
+`dadataPayload` в API не отдаётся. `status`: `active` | `liquidating` |
+`liquidated` | `bankrupt`. `mergedIntoId` заполнен у контрагента, который
+был объединён с каноническим; такой контрагент считается удалённым.
 
 ### GET `/counterparties/{id}` — контрагент по id
 
@@ -1876,6 +1909,91 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 ### GET `/counterparties/{id}/contracts` — договоры контрагента
 
 ### GET `/counterparties/{id}/invoices` — счета контрагента
+
+### POST `/counterparties/{id}/enrich` — обогатить контрагента из DaData
+
+Доступ: admin, accountant. Тело: `{ "force": false }` (опционально).
+
+- Если у контрагента нет ИНН — `422` `INN is required for enrichment.`
+- Если `dadata_synced_at` моложе 24 часов и `force=false` — `200`
+  `{ "enriched": false, "reason": "fresh", "changes": [] }` без вызова DaData.
+- `force=true` перезаписывает `kpp`, `ogrn`, `legal_address`,
+  `actual_address`, `director_name`, `status`, `okved`; наименование и
+  банковские реквизиты не меняются.
+
+**Ответ `200`:** `{ enriched: bool, changes: [{ field, from, to }] }`.
+**Ошибки:** `404`, `422`, `502` (DaData недоступна), `503` (интеграция
+выключена / квота / rate limit).
+
+### POST `/counterparties/enrich` — массовое обогащение
+
+Доступ: admin. Тело: `{ "ids": [1,2], "filter": "Ромашка", "apply": false,
+"force": false, "limit": 100 }`. `limit` — 1..1000 (по умолчанию 100).
+`apply=false` — предпросмотр кандидатов без вызовов DaData. Ошибка по одной
+строке не прерывает обработку.
+
+**Ответ `200`:** `{ applied, skipped, errors: [{id,message}], candidates: [] }`.
+Требует `Idempotency-Key`.
+
+### POST `/counterparties/deduplicate` — поиск дублей
+
+Доступ: admin. Группирует активных контрагентов по ИНН, ОГРН, email,
+телефону и нормализованному названию (без ООО/АО/ПАО/ИП, кавычек и регистра).
+
+**Ответ `200`:** `{ groups: [{ matchType, key, suggestedCanonicalId,
+counterparties: [{id,name,inn,ogrn,email,phone}] }] }`. Требует
+`Idempotency-Key`.
+
+### POST `/counterparties/merge` — объединить контрагентов
+
+Доступ: admin. Тело: `{ "canonical_id": 1, "merged_id": 2 }`. Все операции,
+договоры, счета, счета-фактуры, плановые платежи, заявки, проекты,
+вложения, CRM-события и документы переносятся на канонического контрагента.
+Объединённый контрагент получает `mergedIntoId` и мягко удаляется.
+
+**Ответ `200`:** `{ canonicalId, mergedId, moved: { сущность: количество },
+mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / канонический
+объединён), `422` (нельзя объединить с самим собой / удалённый).
+Требует `Idempotency-Key`.
+
+### POST `/counterparties/{id}/dadata/clean` — нормализация значения
+
+Доступ: admin. Тело: `{ "field": "address|name|phone|email", "value": "..." }`.
+**Ответ `200`:** `{ field, source, value }`.
+
+### GET `/counterparties/{id}/reconciliation-statement?from=&to=&format=` — акт сверки
+
+Доступ: admin, accountant. Период не более 2 лет, `from <= to`, иначе `422`.
+Переводы между кошельками исключены. `format=json` (по умолчанию) или
+`format=pdf` (активный шаблон `reconciliation-statement` либо встроенный).
+
+**Ответ `200` (JSON):**
+```json
+{
+  "counterparty": {"id": 1, "name": "ООО Ромашка", "inn": "7701234567"},
+  "period": {"from": "2026-01-01", "to": "2026-12-31"},
+  "openingBalance": 10000,
+  "closingBalance": 7000,
+  "rows": [
+    {"transactionId": 42, "date": "2026-06-15", "type": "expense",
+     "amount": -3000, "currency": "RUB", "originalAmount": 3000,
+     "description": "Оплата", "counterpartyName": "ООО Ромашка",
+     "runningBalance": 7000}
+  ],
+  "totals": {"income": 0, "expense": 3000, "net": -3000},
+  "warnings": []
+}
+```
+
+### DELETE `/counterparties/{id}` — удалить (мягко)
+
+Повторное удаление — `409`. **Ответ `200`.**
+
+### POST `/counterparties/{id}/restore` — восстановить
+
+Удалённый контрагент восстанавливается (`200`). Объединённый контрагент
+восстановить нельзя — `409` `Cannot restore merged counterparty.`.
+Повторное восстановление неудалённого — `409`.
 
 ### POST `/counterparties` — создать контрагента
 
@@ -1891,7 +2009,13 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 | `creditLimit` | integer | Кредитный лимит в копейках |
 | `paymentTermDays` | integer | Срок оплаты в днях |
 | `notes` | string | Заметки |
+| `okved` | string | ОКВЭД (до 20 символов) |
+| `legalAddress` / `actualAddress` | string | Юридический / фактический адрес |
+| `directorName` | string | Руководитель |
+| `status` | string | `active` / `liquidating` / `liquidated` / `bankrupt` |
 
+**Валидация реквизитов:** ИНН — 10 или 12 цифр, КПП — 9 цифр, ОГРН — 13 или
+15 цифр; иначе `422`. Дубль по `name` → `409`.
 **Ответ `201`:** `{ id, ... }`.
 
 ### PATCH `/counterparties/{id}` — обновить контрагента

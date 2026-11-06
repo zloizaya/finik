@@ -74,6 +74,8 @@ final class RbacService implements RbacServiceInterface
                 'vat/retro-apply',
                 'counterparty/index',
                 'counterparty/view',
+                'counterparty/enrich',
+                'counterparty/reconciliation-statement',
                 'counterparty/transactions',
                 'counterparty/contracts',
                 'counterparty/invoices',

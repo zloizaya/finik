@@ -19,14 +19,16 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { ArrowLeft } from '@gravity-ui/icons';
 import {
+  reconciliationStatementUrl,
   useCounterpartyQuery,
   useCounterpartyTransactionsQuery,
+  useEnrichCounterpartyMutation,
 } from '../../features/counterparties/api/counterparties-api';
 import { useContractsQuery } from '../../features/contracts/api/contracts-api';
 import { useInvoicesQuery } from '../../features/invoices/api/invoices-api';
@@ -50,6 +52,7 @@ import {
   navigateToInvoice,
 } from '../../app/router';
 import { ApiError } from '../../shared/api/http-client';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { today, formatDateRu, lastMonthsRanges } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
 import {
@@ -326,6 +329,21 @@ export function CounterpartyDetailPage() {
 
   const [activeTab, setActiveTab] = useState<TabId>('transactions');
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const canManage = useAuthStore((s) => s.grants.settings === true);
+  const enrichMutation = useEnrichCounterpartyMutation(id);
+
+  const enrich = (force: boolean) => {
+    enrichMutation.mutate(force, {
+      onSuccess: (result) => {
+        if (!result.enriched) {
+          notifySuccess('Обогащение не требуется', result.reason === 'fresh' ? 'Данные обновлялись менее 24 часов назад' : 'Нет данных в DaData');
+          return;
+        }
+        notifySuccess('Контрагент обогащён', `Изменено полей: ${result.changes.length}`);
+      },
+      onError: (error) => notifyError('Не удалось обогатить контрагента', error.message),
+    });
+  };
   const visibleTabs = canViewHistory ? [...TAB_ITEMS, HISTORY_TAB_ITEM] : TAB_ITEMS;
 
   const counterparty = counterpartyQuery.data;
@@ -582,6 +600,15 @@ export function CounterpartyDetailPage() {
             <Field label="Банк" value={counterparty.bankName ?? '—'} />
             <Field label="БИК" value={counterparty.bik ?? '—'} />
             <Field label="Корр. счёт банка" value={counterparty.correspondentAccount ?? '—'} />
+            <Field label="ОКВЭД" value={counterparty.okved ?? '—'} />
+            <Field label="Юридический адрес" value={counterparty.legalAddress ?? '—'} />
+            <Field label="Фактический адрес" value={counterparty.actualAddress ?? '—'} />
+            <Field label="Руководитель" value={counterparty.directorName ?? '—'} />
+            <Field label="Статус" value={counterparty.status} />
+            <Field
+              label="DaData обновлено"
+              value={counterparty.dadataSyncedAt ? formatDateRu(counterparty.dadataSyncedAt.slice(0, 10)) : <Text color="secondary">—</Text>}
+            />
             <Field
               label="Внешний ID (Sber)"
               value={counterparty.externalId ?? <Text color="secondary">—</Text>}
@@ -624,10 +651,41 @@ export function CounterpartyDetailPage() {
         title={counterparty ? counterparty.name : 'Контрагент'}
         subtitle={counterparty ? `ИНН ${counterparty.inn ?? '—'}` : 'Детали контрагента'}
         actions={
-          <button type="button" className={styles.back} onClick={() => navigate('counterparties')}>
-            <ArrowLeft width={16} height={16} aria-hidden />
-            К списку
-          </button>
+          <div className={styles.actions}>
+            {id !== null && (
+              <>
+                <Button
+                  view="outlined"
+                  size="m"
+                  loading={enrichMutation.isPending}
+                  onClick={() => enrich(false)}
+                  qa="counterparty-enrich"
+                >
+                  Обогатить из DaData
+                </Button>
+                {canManage && (
+                  <Button view="flat" size="m" onClick={() => enrich(true)} qa="counterparty-enrich-force">
+                    Перезаписать
+                  </Button>
+                )}
+                <Button
+                  view="outlined"
+                  size="m"
+                  onClick={() => {
+                    const range = lastMonthsRanges(12)[0];
+                    window.open(reconciliationStatementUrl(id, range.from, today(), 'pdf'), '_blank', 'noopener');
+                  }}
+                  qa="counterparty-reconciliation"
+                >
+                  Акт сверки
+                </Button>
+              </>
+            )}
+            <button type="button" className={styles.back} onClick={() => navigate('counterparties')}>
+              <ArrowLeft width={16} height={16} aria-hidden />
+              К списку
+            </button>
+          </div>
         }
       />
       {body}

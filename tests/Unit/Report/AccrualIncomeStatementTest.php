@@ -351,6 +351,11 @@ final class FakeCounterpartyRepository implements \App\Module\Counterparty\Domai
     public function findByInn(?string $inn): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
 
     public function findByEmail(?string $email): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+    public function findByOgrn(?string $ogrn): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array { return []; }
+    public function findAllActive(): array { return []; }
+    public function findByMergedInto(int $canonicalId): array { return []; }
+    public function isMerged(int $id): bool { return false; }
 
     public function existsEmail(string $email, ?int $exceptId = null): bool { return false; }
     public function findByName(?string $name): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
@@ -359,7 +364,7 @@ final class FakeCounterpartyRepository implements \App\Module\Counterparty\Domai
     public function delete(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function restore(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function searchPage(\App\Shared\Api\Pagination\PaginationParams $params, string $query, ?string $role = null, bool $includeDeleted = false): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null, ?string $ogrn = null): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function deleteAll(): void {}
 }
 

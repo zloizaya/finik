@@ -74,6 +74,7 @@ final readonly class ImportRow
         public ?string $project,
         public ?string $description,
         public ?string $documentNumber,
+        public ?string $counterpartyOgrn = null,
     ) {}
 
     /**
@@ -132,6 +133,7 @@ final readonly class ImportRow
             currency: $currency,
             counterpartyName: self::optionalCell($row, $mapping, 'counterpartyName'),
             counterpartyInn: $inn,
+            counterpartyOgrn: self::optionalDigits($row, $mapping, 'counterpartyOgrn'),
             category: self::optionalCell($row, $mapping, 'category'),
             project: self::optionalCell($row, $mapping, 'project'),
             description: self::optionalCell($row, $mapping, 'description'),
@@ -159,11 +161,24 @@ final readonly class ImportRow
             (string) $this->amount,
             self::normalizeFingerprintPart($this->documentNumber),
             self::normalizeFingerprintPart($this->counterpartyInn),
+            self::normalizeFingerprintPart($this->counterpartyOgrn),
             self::normalizeFingerprintPart($this->counterpartyName),
             self::normalizeFingerprintPart($this->description),
         ];
 
         return hash('sha256', implode('|', $parts));
+    }
+
+    private static function optionalDigits(ParsedRow $row, ImportMapping $mapping, string $field): ?string
+    {
+        $value = self::optionalCell($row, $mapping, $field);
+        if ($value === null) {
+            return null;
+        }
+
+        $digits = preg_replace('/\s+/', '', $value) ?? $value;
+
+        return $digits === '' ? null : $digits;
     }
 
     private static function normalizeFingerprintPart(?string $value): string

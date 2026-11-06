@@ -61,6 +61,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             DocumentType::VAT_INVOICE => $this->vatInvoiceDefinitions(),
             DocumentType::CONTRACT => $this->contractDefinitions(),
             DocumentType::DIVIDEND_DECISION => $this->dividendDecisionDefinitions(),
+            DocumentType::RECONCILIATION_STATEMENT => $this->reconciliationStatementDefinitions(),
         };
 
         if ($documentType === DocumentType::DIVIDEND_DECISION) {
@@ -202,6 +203,22 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             new PlaceholderDefinition('document.currency', 'Валюта', 'Код валюты договора.', 'RUB'),
             new PlaceholderDefinition('amount.total', 'Сумма договора', 'Сумма с разделителями.', '120 000,00 ₽'),
             new PlaceholderDefinition('amount.total_raw', 'Сумма (числом)', 'Сумма числом.', '120 000,00'),
+        ];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function reconciliationStatementDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('document.period_start', 'Период с', 'Начало периода акта сверки.', '01.01.2026'),
+            new PlaceholderDefinition('document.period_end', 'Период по', 'Конец периода акта сверки.', '31.12.2026'),
+            new PlaceholderDefinition('document.currency', 'Валюта', 'Валюта акта сверки.', 'RUB'),
+            new PlaceholderDefinition('opening_balance', 'Входящее сальдо', 'Сальдо на начало периода.', '0,00 ₽'),
+            new PlaceholderDefinition('closing_balance', 'Исходящее сальдо', 'Сальдо на конец периода.', '1 234,56 ₽'),
+            new PlaceholderDefinition('totals.income', 'Обороты: приход', 'Сумма приходных операций.', '10 000,00 ₽'),
+            new PlaceholderDefinition('totals.expense', 'Обороты: расход', 'Сумма расходных операций.', '8 765,44 ₽'),
+            new PlaceholderDefinition('totals.net', 'Обороты: итого', 'Приход минус расход.', '1 234,56 ₽'),
+            new PlaceholderDefinition('rows.count', 'Операций', 'Количество операций в периоде.', '42'),
         ];
     }
 

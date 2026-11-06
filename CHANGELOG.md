@@ -6,6 +6,28 @@
 ## [Unreleased]
 
 ### Added
+- **Counterparty (EPIC-1) — DaData, дедупликация, объединение и акт сверки.**
+  Модуль `src/Module/DaData/`: PSR-18 клиент suggestions/cleaner с
+  `Authorization: Token`, `X-Secret`, таймаутом 10 с, одним ретраем на
+  5xx/429, проверкой URL через `UrlGuard`; VO `PartySuggestion`,
+  `CleanAddress/Name/Phone/Email`; динамические настройки
+  `dadata.enabled/api_key/secret/suggestions_url/cleaner_url` (секреты —
+  SecretBox), API настроек только admin. Контрагент получил поля `okved`,
+  `legal_address`, `actual_address`, `director_name`, `status`,
+  `dadata_synced_at`, `dadata_payload`, `merged_into_id`; CHECK-констрейнты
+  ИНН/КПП/ОГРН и сервисная валидация → 422. Новые методы:
+  `POST /counterparties/{id}/enrich` (fresh-пропуск 24 ч, `force`),
+  `POST /counterparties/enrich` (bulk до 1000, предпросмотр, ошибки по
+  строкам), `POST /counterparties/deduplicate`, `POST /counterparties/merge`
+  (перенос связей + merge log), `POST /counterparties/{id}/dadata/clean`,
+  `GET /counterparties/{id}/reconciliation-statement` (JSON/PDF, период до
+  2 лет, переводы исключены). DELETE/restore: повторное удаление и
+  восстановление объединённого — 409. Импорт дедуплицирует контрагентов по
+  ИНН/ОГРН, добавлена колонка `counterpartyOgrn`. RBAC: admin — все,
+  accountant — `enrich` и `reconciliation-statement`; `admin:sync`.
+  Тесты: Unit 16, Api `CounterpartyDaDataCest` (10),
+  `ReconciliationStatementCest` (6), регрессии CounterpartyCest.
+  Документация — API.md §8/§11.
 - **OneC (P7) — прямая выгрузка в 1С:Бухгалтерия (EnterpriseData).** Модуль
   `src/Module/Job/OneC/` расширен: `OneCBuhExportService`
   (`exportCounterparties`/`exportInvoices`/`exportBankDocuments`/

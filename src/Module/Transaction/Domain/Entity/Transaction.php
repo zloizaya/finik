@@ -242,6 +242,11 @@ class Transaction
         return $this->counterpartyId;
     }
 
+    public function changeCounterparty(?int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
+    }
+
     public function getProjectId(): ?int
     {
         return $this->projectId;

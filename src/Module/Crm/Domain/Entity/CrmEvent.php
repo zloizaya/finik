@@ -192,6 +192,11 @@ class CrmEvent
         return $this->counterpartyId;
     }
 
+    public function changeCounterparty(?int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
+    }
+
     public function getScheduledPaymentId(): ?int
     {
         return $this->scheduledPaymentId;

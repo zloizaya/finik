@@ -41,6 +41,7 @@ use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
+use App\Module\DaData\Api\Controller\DaDataSettingsController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -400,6 +401,18 @@ return [
     Route::get('/settings')
         ->action([SettingsController::class, 'index'])
         ->name('setting/index'),
+    Route::get('/settings/dadata')
+        ->action([DaDataSettingsController::class, 'view'])
+        ->name('dadata/settings-view'),
+    Route::patch('/settings/dadata')
+        ->action([DaDataSettingsController::class, 'update'])
+        ->name('dadata/settings-update'),
+    Route::get('/settings/dadata.api_key')
+        ->action([DaDataSettingsController::class, 'viewApiKey'])
+        ->name('dadata/api-key-view'),
+    Route::patch('/settings/dadata.api_key')
+        ->action([DaDataSettingsController::class, 'updateApiKey'])
+        ->name('dadata/api-key-update'),
     Route::get('/settings/{key}')
         ->action([SettingsController::class, 'view'])
         ->name('setting/view'),
@@ -492,6 +505,27 @@ return [
     Route::post('/counterparties')
         ->action([CounterpartyController::class, 'create'])
         ->name('counterparty/create'),
+    Route::post('/counterparties/enrich')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyController::class, 'enrichBulk'])
+        ->name('counterparty/enrich-bulk'),
+    Route::post('/counterparties/deduplicate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyController::class, 'deduplicate'])
+        ->name('counterparty/deduplicate'),
+    Route::post('/counterparties/merge')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyController::class, 'merge'])
+        ->name('counterparty/merge'),
+    Route::post('/counterparties/{id}/enrich')
+        ->action([CounterpartyController::class, 'enrich'])
+        ->name('counterparty/enrich'),
+    Route::post('/counterparties/{id}/dadata/clean')
+        ->action([CounterpartyController::class, 'dadataClean'])
+        ->name('counterparty/dadata-clean'),
+    Route::get('/counterparties/{id}/reconciliation-statement')
+        ->action([CounterpartyController::class, 'reconciliationStatement'])
+        ->name('counterparty/reconciliation-statement'),
     Route::get('/counterparties/{id}')
         ->action([CounterpartyController::class, 'view'])
         ->name('counterparty/view'),

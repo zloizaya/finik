@@ -46,7 +46,7 @@ final readonly class CounterpartyCest
     public function createCounterparty(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
@@ -94,10 +94,34 @@ final readonly class CounterpartyCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function createCounterpartyRejectsInvalidRequisites(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', [
+            'name' => 'ООО Плохой ИНН',
+            'inn' => '12345',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/counterparties', [
+            'name' => 'ООО Плохой КПП',
+            'inn' => '7701234567',
+            'kpp' => '123',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/counterparties', [
+            'name' => 'ООО Плохой ОГРН',
+            'inn' => '7701234567',
+            'ogrn' => '123',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
     public function createCounterpartyAppearsInSearch(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
@@ -115,7 +139,7 @@ final readonly class CounterpartyCest
     public function viewReturnsCounterparty(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
@@ -140,7 +164,7 @@ final readonly class CounterpartyCest
     public function createCounterpartyWithFlagsAndTerms(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
@@ -172,7 +196,7 @@ final readonly class CounterpartyCest
     public function updateCounterpartyChangesFlagsAndFields(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
@@ -254,7 +278,7 @@ final readonly class CounterpartyCest
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', [
             'name' => 'ООО Список-' . $suffix,
-            'inn' => '77' . substr(bin2hex(random_bytes(4)), 0, 8),
+            'inn' => '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT),
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 

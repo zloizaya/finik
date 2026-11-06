@@ -33,6 +33,38 @@ export interface Counterparty {
   syncedAt: string | null;
   /** Юрлицо группы компаний (N4). */
   legalEntityId: number | null;
+  /** ISO-8601 дата последнего обогащения через DaData. */
+  dadataSyncedAt: string | null;
+  /** Статус организации по DaData. */
+  status: 'active' | 'liquidating' | 'liquidated' | 'bankrupt';
+  okved: string | null;
+  legalAddress: string | null;
+  actualAddress: string | null;
+  directorName: string | null;
+  /** ID канонического контрагента, если карточка объединена. */
+  mergedIntoId: number | null;
+}
+
+export interface CounterpartyEnrichResult {
+  enriched: boolean;
+  reason?: string;
+  changes: Array<{ field: string; from: string | null; to: string | null }>;
+}
+
+export interface DaDataSettings {
+  configured: boolean;
+  enabled: boolean;
+  apiKeyConfigured: boolean;
+  secretConfigured: boolean;
+  suggestionsUrl: string;
+  cleanerUrl: string;
+}
+
+export interface CounterpartyDuplicateGroup {
+  matchType: string;
+  key: string;
+  suggestedCanonicalId: number;
+  counterparties: Array<{ id: number; name: string; inn: string | null; ogrn: string | null; email: string | null; phone: string | null }>;
 }
 
 /** Тело POST /counterparties (новая ручная карточка). */

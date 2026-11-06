@@ -376,20 +376,32 @@ final readonly class ImportService implements ImportServiceInterface
     /** Контрагент: resolve по ИНН/имени, иначе создаётся из реквизитов строки. */
     private function resolveOrCreateCounterparty(ImportRow $row): ?int
     {
-        if ($row->counterpartyName === null && $row->counterpartyInn === null) {
+        if ($row->counterpartyName === null && $row->counterpartyInn === null && $row->counterpartyOgrn === null) {
             return null;
         }
 
-        $existing = $this->counterparties->resolveForOperation($row->counterpartyInn, $row->counterpartyName);
+        $name = $row->counterpartyName !== null ? self::normalizeCounterpartyName($row->counterpartyName) : null;
+        $existing = $this->counterparties->resolveForOperation(
+            $row->counterpartyInn,
+            $name,
+            ogrn: $row->counterpartyOgrn,
+        );
 
         if ($existing !== null) {
             return $existing->getId();
         }
 
-        $counterparty = new Counterparty(null, $row->counterpartyName, $row->counterpartyInn);
+        $counterparty = new Counterparty(null, $name, $row->counterpartyInn, ogrn: $row->counterpartyOgrn);
         $this->counterparties->save($counterparty);
 
         return $counterparty->getId();
+    }
+
+    private static function normalizeCounterpartyName(string $name): string
+    {
+        $normalized = preg_replace('/\s+/u', ' ', trim($name));
+
+        return $normalized === null || $normalized === '' ? trim($name) : $normalized;
     }
 
     /**
