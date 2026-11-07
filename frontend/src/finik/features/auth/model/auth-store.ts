@@ -35,6 +35,7 @@ export type SectionKey =
   | 'wallets'
   | 'categories'
   | 'transactions'
+  | 'transaction-templates'
   | 'budgets'
   | 'projects'
   | 'recurring'
@@ -88,6 +89,7 @@ const emptyGrants: Grants = {
   wallets: undefined,
   categories: undefined,
   transactions: undefined,
+  'transaction-templates': undefined,
   budgets: undefined,
   projects: undefined,
   recurring: undefined,

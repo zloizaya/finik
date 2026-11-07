@@ -70,6 +70,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'transaction/index',
     probe: () => apiRequest('/transactions?perPage=1', probeOptions),
   },
+  'transaction-templates': {
+    key: 'transaction-templates',
+    routeName: 'transaction-template/index',
+    probe: () => apiRequest('/transaction-templates?perPage=1', probeOptions),
+  },
   budgets: {
     key: 'budgets',
     routeName: 'budget/index',

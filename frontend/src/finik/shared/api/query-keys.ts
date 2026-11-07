@@ -48,6 +48,9 @@ export const qk = {
   transactions: (filters: TransactionFilters & { page?: number; perPage?: number }) =>
     ['transactions', filters] as const,
   transactionsAll: ['transactions'] as const,
+  transactionTemplates: (filters: object) => ['transaction-templates', filters] as const,
+  transactionTemplatesAll: ['transaction-templates'] as const,
+  transactionTemplate: (id: number) => ['transaction-template', id] as const,
 
   budgets: ['budgets'] as const,
   budgetList: (params: PageParams) => ['budgets', params] as const,

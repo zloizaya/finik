@@ -32,6 +32,7 @@ import { DashboardPage } from '../pages/dashboard/dashboard-page';
 import { WalletsPage } from '../pages/wallets/wallets-page';
 import { CategoriesPage } from '../pages/categories/categories-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
+import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
 import { RecurringPage } from '../pages/recurring/recurring-page';
 import { NotificationsPage } from '../pages/notifications/notifications-page';
@@ -79,6 +80,7 @@ const ROUTE_SECTION: Record<
   wallets: 'wallets',
   categories: 'categories',
   transactions: 'transactions',
+  'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
   recurring: 'recurring',
   notifications: 'notifications',
@@ -126,6 +128,7 @@ const ROUTE_PAGE: Record<
   wallets: () => <WalletsPage />,
   categories: () => <CategoriesPage />,
   transactions: () => <TransactionsPage />,
+  'transaction-templates': () => <TransactionTemplatesPage />,
   budgets: () => <BudgetsPage />,
   recurring: () => <RecurringPage />,
   notifications: () => <NotificationsPage />,

@@ -23,7 +23,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
@@ -45,6 +45,10 @@ import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import {
+  useCreateTransactionTemplateMutation,
+  useTransactionTemplatesQuery,
+} from '../../transaction-templates/api/transaction-templates-api';
 import styles from './transaction-form-modal.module.css';
 
 const MAX_TEXT_LENGTH = 500;
@@ -123,6 +127,8 @@ export function TransactionFormModal({
   const projectsQuery = useAllProjectsQuery(open);
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
+  const templatesQuery = useTransactionTemplatesQuery({ type }, { enabled: open && !isEdit });
+  const createTemplateMutation = useCreateTransactionTemplateMutation();
 
   const form = useForm<TransactionFormValues>({
     resolver: standardSchemaResolver(transactionSchema),
@@ -196,6 +202,53 @@ export function TransactionFormModal({
     ],
     [counterpartiesQuery.data],
   );
+
+  const templateOptions = useMemo(
+    () => [
+      { value: '', content: 'Без шаблона' },
+      ...(templatesQuery.data?.items ?? []).map((template) => ({
+        value: String(template.id),
+        content: template.name,
+      })),
+    ],
+    [templatesQuery.data],
+  );
+
+  const applyTemplate = (templateId: string): void => {
+    const template = templatesQuery.data?.items.find((item) => String(item.id) === templateId);
+    if (!template) return;
+    form.reset({
+      walletId: template.walletId === null ? '' : String(template.walletId),
+      amount: template.amount === null ? '' : amountToInput(template.amount),
+      date: today(),
+      categoryId: template.categoryId === null ? '' : String(template.categoryId),
+      description: template.description ?? '',
+      counterpartyId: template.counterpartyId === null ? '' : String(template.counterpartyId),
+      projectId: template.projectId === null ? '' : String(template.projectId),
+      vatRate: template.vatRate,
+    });
+  };
+
+  const saveAsTemplate = (): void => {
+    const values = form.getValues();
+    const amount = parseRublesInput(values.amount);
+    const name = window.prompt('Название шаблона');
+    if (name === null || name.trim() === '') return;
+    createTemplateMutation.mutate({
+      name: name.trim(),
+      type,
+      walletId: values.walletId === '' ? null : Number(values.walletId),
+      categoryId: values.categoryId === '' ? null : Number(values.categoryId),
+      counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId),
+      projectId: values.projectId === '' ? null : Number(values.projectId),
+      amount,
+      description: values.description.trim() === '' ? null : values.description.trim(),
+      vatRate: values.vatRate,
+    }, {
+      onSuccess: () => notifySuccess('Шаблон сохранён'),
+      onError: (error) => notifyError('Не удалось сохранить шаблон', error.message),
+    });
+  };
 
   const projectOptions = useMemo(
     () => [
@@ -289,6 +342,21 @@ export function TransactionFormModal({
                 : 'Форма создания расхода'
           }
         >
+          {!isEdit && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
+              <Select
+                label="Применить шаблон"
+                value={['']}
+                options={templateOptions}
+                onUpdate={(value) => applyTemplate(value[0] ?? '')}
+                width="max"
+                qa="transaction-template-select"
+              />
+              <Button view="outlined" onClick={saveAsTemplate} loading={createTemplateMutation.isPending} qa="transaction-save-template">
+                Сохранить как шаблон
+              </Button>
+            </div>
+          )}
           <div className={styles.stack}>
             {!isEdit ? (
               <Select

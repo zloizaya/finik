@@ -827,6 +827,38 @@ Query-параметры (все опциональны):
 
 **Ответ `200`** (без `data`). **Ошибки:** `404`.
 
+### Шаблоны операций `/transaction-templates`
+
+Повторяющиеся доходы, расходы и переводы можно сохранять как шаблоны.
+Доступ: **admin** и **manager** (бухгалтер получает `403`).
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/transaction-templates` | список (`page`, `perPage`, `type`, `search`) |
+| POST | `/transaction-templates` | создать (поддерживает `Idempotency-Key`) |
+| GET | `/transaction-templates/{id}` | карточка шаблона |
+| PATCH | `/transaction-templates/{id}` | изменить |
+| DELETE | `/transaction-templates/{id}` | мягкое удаление |
+| POST | `/transaction-templates/{id}/apply` | создать операцию по шаблону, **200** |
+
+Поля шаблона: `name`, `type` (`income|expense|transfer`), `walletId`,
+`toWalletId`, `categoryId`, `counterpartyId`, `projectId`, `amount` (копейки),
+`description`, `vatRate`, `vatIncluded`, `legalEntityId`, `isShared`.
+Для `transfer` обязательны `walletId` и `toWalletId`; `categoryId`,
+`counterpartyId`, `projectId` игнорируются. Для `income|expense`
+`toWalletId` запрещён.
+
+`apply` принимает необязательные overrides: `date` (по умолчанию сегодня),
+`amount` (если не задан в шаблоне — обязателен, иначе `422`), а также
+`walletId`, `toWalletId`, `categoryId`, `counterpartyId`, `projectId`,
+`description`, `vatRate`, `vatIncluded`. Менять `type` нельзя — `422`.
+Чужой приватный шаблон недоступен (`403`); общий (`isShared=true`) доступен
+пользователям того же юрлица, admin — любой.
+
+**Ошибки:** `404` — шаблон не найден/удалён; `409` — имя уже используется;
+`422` — невалидный перевод, отсутствует сумма или предпринята смена типа;
+`403` — нет доступа.
+
 ---
 
 ## 5. Budget — бюджеты

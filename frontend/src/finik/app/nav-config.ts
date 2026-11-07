@@ -95,6 +95,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     icon: Receipt,
     groupId: 'finance',
   },
+  {
+    route: 'transaction-templates',
+    section: 'transaction-templates',
+    title: 'Шаблоны операций',
+    icon: FileText,
+    groupId: 'finance',
+  },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
   { route: 'tax', section: 'tax', title: 'Налоги', icon: Calculator, groupId: 'finance' },
 
