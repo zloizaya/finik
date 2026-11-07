@@ -2,7 +2,7 @@
 
 ## Файлы
 
-- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (34 папки: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**, **Projects**, **Payment Requests**)
+- `Finance-Management-API.postman_collection.json` — коллекция со всеми эндпоинтами API (48 папок: Auth, System, Swagger, Wallet, Category, Transaction, Budget, Report, Export, Settings, Rbac, **Users**, Bank, Counterparty, Contract, Payment Schedule, Recurring, Invoice, Currency, VAT, Attachment, Notification, Job Queue, Categorization, Idempotency, FixedAsset, Payroll, Inventory, Tax, Approval, OneC, **Document Templates**, **Projects**, **Payment Requests**, **Funds** и др.)
 - `Finance-API-Local.postman_environment.json` — окружение для локальной разработки
 
 ## Установка
@@ -27,7 +27,7 @@ Email/пароль по умолчанию: `admin@finik.local` / `secret123` (�
 Запросы, помеченные `{{walletId}}`, `{{categoryId}}`, `{{transactionId}}`, `{{budgetId}}`,
 `{{counterpartyId}}`, `{{contractId}}`, `{{invoiceId}}`, `{{scheduledPaymentId}}`,
 `{{recurringRuleId}}`, `{{userId}}`, `{{projectId}}`, `{{paymentRequestId}}`,
-`{{approvalRouteId}}` используют id, сохранённые
+`{{approvalRouteId}}`, `{{fundId}}`, `{{fundAllocationId}}` используют id, сохранённые
 в переменные коллекции тест-скриптами запросов Create. Выполняйте эндпоинты в
 порядке внутри папки (List → Create → View/Update → …), иначе `{{…}}` уйдёт в
 запрос как есть.

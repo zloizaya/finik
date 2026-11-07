@@ -55,6 +55,9 @@ REST API для системы управленческого финансово
 - [Боты для Telegram и MAX](#41-боты-для-telegram-и-max-ввод-операций)
 - [PaymentExecution — передача согласованных заявок в банк](#42-paymentexecution--передача-согласованных-заявок-в-банк)
 - [Crm — интеграция с amoCRM / Битрикс24](#43-crm--интеграция-с-amocrm--битрикс24)
+- [DocumentFlow — документооборот](#44-documentflow--документооборот)
+- [Task — задачи и канбан](#45-task--задачи-и-канбан)
+- [Fund — фонды и распределение средств](#46-fund--фонды-и-распределение-средств)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -6525,3 +6528,132 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
 
 Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
+
+---
+
+## 46. Fund — фонды и распределение средств
+
+Фонд — это **закрепление части остатка** под цель. Распределение в фонд **не двигает деньги**: остатки кошельков и транзакции не меняются, меняется только сумма, которая считается закреплённой. Удаление фонда — мягкое (`is_active = false`), записи распределений сохраняются.
+
+### Поля
+
+`funds`: `id`, `name` (до 150, уникально в разрезе юрлица без учёта регистра), `description`, `targetAmount` (копейки, `null` — без цели), `walletId` (валюта фонда; `null` — базовая валюта), `legalEntityId`, `isActive`, `sortOrder`, `createdAt`, `updatedAt`.
+
+`fund_allocations`: `id`, `fundId`, `date`, `amount` (копейки, `> 0` — пополнение, `< 0` — изъятие, `0` запрещён), `description`, `createdBy`, `createdAt`.
+
+### Эндпоинты
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/funds?isActive=&legalEntityId=&page=&perPage=` | `fund/index` |
+| POST | `/funds` (201, `Idempotency-Key`) | `fund/create` |
+| GET | `/funds/balances?asOf=&baseCurrency=&legalEntityId=` | `fund/balances` |
+| GET | `/funds/free-cash?asOf=&baseCurrency=` | `fund/free-cash` |
+| GET/PATCH/DELETE | `/funds/{id}` | `fund/view|update|delete` |
+| GET | `/funds/{id}/allocations?from=&to=` | `fund/allocations-list` |
+| POST | `/funds/{id}/allocations` (201, `Idempotency-Key`) | `fund/allocate` |
+| DELETE | `/funds/{id}/allocations/{allocationId}` | `fund/allocation-delete` |
+
+Литеральные `/funds/balances` и `/funds/free-cash` зарегистрированы до `/funds/{id}`.
+
+### Остаток фонда
+
+`balance = Σ fund_allocations.amount WHERE date <= asOf`. Изъятие запрещено, если оно превышает остаток фонда на дату операции (`422`). Будущая дата распределения разрешена. Фонд в валюте кошелька пересчитывается в базовую валюту по курсу на `asOf`; при отсутствии курса сумма не учитывается и возвращается warning `currency_rate_unavailable`.
+
+`GET /funds/balances` возвращает:
+
+```json
+{
+  "asOf": "2026-11-07",
+  "baseCurrency": "RUB",
+  "funds": [
+    {
+      "id": 1,
+      "name": "Резервный фонд",
+      "currency": "RUB",
+      "balance": 6500000,
+      "balanceBase": 6500000,
+      "targetAmount": 20000000,
+      "progressPercent": 32,
+      "walletId": null,
+      "legalEntityId": 1,
+      "isActive": true,
+      "sortOrder": 10
+    }
+  ],
+  "totalAllocated": 6500000,
+  "warnings": []
+}
+```
+
+`progressPercent` — `min(100, round(balance × 100 / targetAmount))`, `null` без цели.
+
+### Свободные деньги
+
+`GET /funds/free-cash`:
+
+```json
+{
+  "asOf": "2026-11-07",
+  "baseCurrency": "RUB",
+  "total": 22113000,
+  "allocated": 6500000,
+  "free": 15613000,
+  "safetyRatioPermille": 300,
+  "warnings": []
+}
+```
+
+`total` — знаковые остатки всех неудалённых кошельков на дату (как в дашборде собственника), `allocated` — сумма остатков только **активных** фондов в базовой валюте, `free = total − allocated`. `safetyRatioPermille` читается из динамической настройки `fund.safety_ratio` (доля 0..1 или промилле; по умолчанию `300` = 30%), но на расчёт `free` не влияет — это справочный ориентир.
+
+Дашборд собственника (`GET /reports/owner-dashboard`) дополнительно возвращает `fundsAllocated` и `freeCashAfterFunds = freeCash − fundsAllocated`; `freeCash` при этом по-прежнему равен `cash.total − cash.reserved.totalReserved`, фонды повторно не вычитаются из остатков.
+
+### Ошибки
+
+`404` — фонд/распределение не найдено; `409` — имя фонда уже занято в этом юрлице; `422` — пустое имя, отрицательная цель, нулевая сумма, изъятие больше остатка, несуществующий кошелёк/юрлицо.
+
+### RBAC
+
+- `admin`, `manager` — все операции `fund/*`.
+- `accountant` — только `fund/index`, `fund/view`, `fund/balances`, `fund/free-cash`, `fund/allocations-list`; запись — `403`.
+
+### Консоль
+
+`make yii db:seed` создаёт 3 демо-фонда и распределения идемпотентно (повторный запуск не дублирует).
+
+---
+
+## Приложение: таблица доступа по ролям
+
+Стартовые роли создаются/обновляются командой `make yii admin:sync` из
+`RbacService::DEFAULT_ROLES`; ниже — сводка по умолчанию. Точный список
+разрешений всегда доступен через `GET /rbac/roles` и Swagger.
+
+Обозначения: **полный** — все маршруты модуля; **чтение** — только просмотр;
+**рабочий** — ограниченный набор операций роли; **—** — доступа нет.
+
+| Модуль / группа | `admin` | `manager` | `accountant` |
+|---|---|---|---|
+| Кошельки, операции, категории, бюджеты, статьи | полный | полный | — |
+| Контрагенты | полный | чтение | чтение + сверка |
+| Договоры, счета, плановые платежи | полный | полный | чтение, PDF, платежи по счетам |
+| Отчёты (`report/*`) | полный | рабочие (P&L/EBITDA, ОСВ, карточка, прогноз, аномалии, клиенты) | полный |
+| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | — | полный |
+| Настройки, RBAC, очередь задач | полный | — | — |
+| Банковские подключения | полный | — | чтение провайдеров |
+| Вложения и печатные формы | полный | полный | чтение |
+| Шаблоны документов | полный | полный | чтение |
+| Согласования (`approval/*`) | полный | создание заявок и правил | решение approve/reject |
+| Заявки на оплату | полный | полный | решение, оплата, передача в банк |
+| Проекты | полный | просмотр доступных проектов | просмотр и план-факт |
+| Юрлица и подразделения | полный | юрлица — чтение, подразделения — полный | чтение, консолидированная отчётность |
+| Фонды (`fund/*`) | полный | полный | чтение: `index`, `view`, `balances`, `free-cash`, `allocations-list` |
+| Документооборот | полный | полный | чтение, PDF, контроль комплектности |
+| Задачи и канбан | полный | полный | полный |
+| CRM | полный | — | — |
+| PaymentExecution | полный | передача и экспорт заявок | просмотр передачи и экспорта |
+| Импорт | полный | полный | — |
+| Ассистент | полный | полный | полный |
+
+Запись в фонды (`POST/PATCH/DELETE /funds*`, распределения) доступна только
+`admin` и `manager`; для `accountant` любые такие запросы возвращают `403`.

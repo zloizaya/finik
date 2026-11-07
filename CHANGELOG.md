@@ -6,6 +6,18 @@
 ## [Unreleased]
 
 ### Added
+- **Фонды (Q4).** Модуль `Fund`, таблицы `funds` и `fund_allocations` (миграция
+  `20261107.140000`). Закрепление части остатка под цели без движения денег:
+  CRUD `/funds`, пополнение/изъятие `/funds/{id}/allocations`, остатки
+  `/funds/balances` и свободные деньги `/funds/free-cash` (кошельки − активные
+  фонды). Уникальность имени в разрезе юрлица, CHECK `amount <> 0`, запрет
+  изъятия больше остатка (422), мягкое удаление фонда. Динамическая настройка
+  `fund.safety_ratio` (по умолчанию 300‰). Дашборд собственника получил
+  `fundsAllocated`/`freeCashAfterFunds` без двойного вычитания. Frontend:
+  раздел «Фонды», карточки с целью и прогрессом, модалки пополнения/изъятия и
+  истории, блок свободных денег на дашборде. Тесты: Unit
+  `FundBalanceCalculatorTest` (9), Api `FundCest` (12), Vitest мапперов.
+  Документация — API.md §46, docs/funds.md.
 - **Подразделения (Q5).** Модуль `Department`, таблица `departments` и миграция
   `20261107.130000`; `department_id` (FK `SET NULL`) в `transactions`, `budget`,
   `contracts`, `invoices`, `fixed_assets`, `scheduled_payments`, `employees`.
