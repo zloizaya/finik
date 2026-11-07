@@ -53,21 +53,42 @@ final readonly class DocumentCest
 
     public function generatesDocumentFromInvoice(ApiTester $I): void
     {
+        $suffix = $this->suffix();
+
         $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', ['name' => 'Контрагент УПД-' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $counterpartyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-УПД-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-09-01',
+            'amount' => 500000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
         $I->sendPOST('/documents/generate', [
             'kind' => 'upd',
             'source_entity_type' => 'invoice',
-            'source_entity_id' => 1,
+            'source_entity_id' => $invoiceId,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $I->seeResponseContainsJson([
             'data' => [
                 'kind' => 'upd',
                 'sourceEntityType' => 'invoice',
-                'sourceEntityId' => 1,
-                'invoiceId' => 1,
+                'sourceEntityId' => $invoiceId,
+                'invoiceId' => $invoiceId,
             ],
         ]);
+        $documentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendDELETE('/documents/' . $documentId);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
     }
 
     public function exportUsesSharedFormatter(ApiTester $I): void
