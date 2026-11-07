@@ -39,12 +39,13 @@ interface FixedAssetServiceInterface
         ?string $method = null,
         ?int $walletId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**
      * @return list<FixedAsset>
      */
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null): array;
+    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $departmentId = null): array;
 
     public function findById(int $id): ?FixedAsset;
 

@@ -85,6 +85,7 @@ final readonly class EmployeeController
         $result = $this->validator->validate($query, [
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -96,6 +97,7 @@ final readonly class EmployeeController
             self::stringOrNull($query, 'status'),
             self::stringOrNull($query, 'search'),
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new EmployeePresenter());

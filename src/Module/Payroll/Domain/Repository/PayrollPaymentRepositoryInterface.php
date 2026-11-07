@@ -88,7 +88,12 @@ interface PayrollPaymentRepositoryInterface
      * @param list<int>|null $legalEntityFilter ограничение по юрлицам сотрудников
      * @return list<\App\Module\Payroll\Domain\ValueObject\PayrollPeriodAggregate>
      */
-    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array;
+    public function aggregateOverlapping(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
 
     /**
      * Невыплаченное (status=calculated) нетто начислений, пересекающих период,

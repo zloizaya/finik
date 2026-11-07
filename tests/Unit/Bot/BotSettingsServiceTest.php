@@ -167,7 +167,7 @@ final class BotSettingsServiceTest extends Unit
             }
 
             /** @return list<Setting> */
-            public function findAll(): array
+            public function findAll(?int $departmentId = null): array
             {
                 $result = [];
                 foreach ($this->storage as $key => $value) {

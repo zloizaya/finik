@@ -77,6 +77,7 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -97,6 +98,7 @@ interface InvoiceRepositoryInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
@@ -123,6 +125,7 @@ interface InvoiceRepositoryInterface
         string $kind,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -153,5 +156,6 @@ interface InvoiceRepositoryInterface
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 }

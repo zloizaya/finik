@@ -49,9 +49,9 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
         return $employee instanceof Employee ? $employee : null;
     }
 
-    public function findAll(?string $status = null, ?string $search = null): array
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array
     {
-        $select = $this->criteriaSelect($status, $search);
+        $select = $this->criteriaSelect($status, $search, null, $departmentId);
         $select->orderBy('id', 'ASC');
 
         /** @var list<Employee> $employees */
@@ -65,8 +65,9 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
         ?string $status = null,
         ?string $search = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->paginate($this->criteriaSelect($status, $search, $legalEntityFilter), ['id' => 'ASC'], $params);
+        return $this->paginate($this->criteriaSelect($status, $search, $legalEntityFilter, $departmentId), ['id' => 'ASC'], $params);
     }
 
     public function findWorkingDuring(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): array
@@ -102,7 +103,7 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
     /**
      * @return Select<Employee>
      */
-    private function criteriaSelect(?string $status, ?string $search, ?array $legalEntityFilter = null): Select
+    private function criteriaSelect(?string $status, ?string $search, ?array $legalEntityFilter = null, ?int $departmentId = null): Select
     {
         /** @var Select<Employee> $select */
         $select = $this->repository()->select();
@@ -113,6 +114,10 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
 
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
 
         if ($search !== null && $search !== '') {

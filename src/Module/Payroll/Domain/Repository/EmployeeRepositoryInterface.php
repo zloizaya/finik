@@ -33,7 +33,7 @@ interface EmployeeRepositoryInterface
     /**
      * @return list<Employee>
      */
-    public function findAll(?string $status = null, ?string $search = null): array;
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array;
 
     /**
      * @return PaginatedResult<Employee>
@@ -43,6 +43,7 @@ interface EmployeeRepositoryInterface
         ?string $status = null,
         ?string $search = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**

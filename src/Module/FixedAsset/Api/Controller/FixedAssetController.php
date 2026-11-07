@@ -96,6 +96,7 @@ final readonly class FixedAssetController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'method' => [new In(self::METHOD_LIST, skipOnEmpty: true)],
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -108,6 +109,7 @@ final readonly class FixedAssetController
             isset($query['method']) ? (string) $query['method'] : null,
             isset($query['walletId']) ? (int) $query['walletId'] : null,
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new FixedAssetPresenter());

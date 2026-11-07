@@ -163,6 +163,7 @@ final class FakeArticleRepository implements ArticleRepositoryInterface
         ?int $categoryId = null,
         ?string $search = null,
         ?bool $isActive = null,
+            ?int $departmentId = null,
     ): PaginatedResult {
         $items = array_values(array_filter(
             $this->items,
@@ -220,7 +221,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         return $this->items[$id] ?? null;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->items);
     }
@@ -229,6 +230,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         PaginationParams $params,
         ?string $type = null,
         bool $includeDeleted = false,
+            ?int $departmentId = null,
     ): PaginatedResult {
         return new PaginatedResult([], 0, $params->page, $params->perPage);
     }

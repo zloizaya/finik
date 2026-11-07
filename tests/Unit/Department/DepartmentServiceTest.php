@@ -198,7 +198,7 @@ final class FakeDepartmentRepository implements DepartmentRepositoryInterface
         return $this->items[$id] ?? null;
     }
 
-    public function findAll(?int $legalEntityId = null, bool $includeDeleted = false): array
+    public function findAll(?int $legalEntityId = null, bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values(array_filter(
             $this->items,
@@ -212,6 +212,7 @@ final class FakeDepartmentRepository implements DepartmentRepositoryInterface
         ?int $legalEntityId = null,
         ?bool $isActive = null,
         ?string $search = null,
+            ?int $departmentId = null,
     ): PaginatedResult {
         $items = $this->findAll($legalEntityId);
 

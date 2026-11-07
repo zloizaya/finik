@@ -192,7 +192,12 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
      *
      * @return list<PayrollPeriodAggregate>
      */
-    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
+    public function aggregateOverlapping(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array
     {
         $sql = <<<'SQL'
             SELECT p.employee_id AS employee_id,
@@ -230,6 +235,11 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
             }
 
             $sql .= ' AND e.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($departmentId !== null) {
+            $sql .= ' AND e.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
         }
 
         $sql .= ' GROUP BY p.employee_id, e.full_name, e.position, p.currency, p.period_end';

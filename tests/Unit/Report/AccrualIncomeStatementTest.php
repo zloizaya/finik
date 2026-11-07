@@ -204,6 +204,7 @@ final class AccrualIncomeStatementTest extends Unit
             null,
             null,
             null,
+            null,
             'accrual',
         );
 
@@ -244,6 +245,7 @@ final class AccrualIncomeStatementTest extends Unit
         $report = $this->service->incomeStatement(
             new DateTimeImmutable('2026-09-01'),
             new DateTimeImmutable('2026-09-30'),
+            null,
             null,
             null,
             null,
@@ -294,6 +296,7 @@ final class AccrualIncomeStatementTest extends Unit
 
         $report = $this->service->balanceSheet(
             new DateTimeImmutable('2026-09-30'),
+            null,
             null,
             null,
             null,
@@ -366,8 +369,8 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
     /** Последний переданный флаг unlinkedOnly (null — метод не вызывался). */
     public ?bool $lastUnlinkedOnly = null;
     public function findById(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
-    public function findAll(bool $includeDeleted = false): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, ?array $allowedWalletIds = null, ?array $legalEntityFilter = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, ?array $allowedWalletIds = null, ?array $legalEntityFilter = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findWithDeleted(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
     public function findByWallet(int $walletId, bool $includeDeleted = false): array { return []; }
     public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }
@@ -388,15 +391,16 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+            ?int $departmentId = null,
     ): array {
         $this->lastUnlinkedOnly = $unlinkedOnly;
 
         return $this->periodTotals;
     }
-    public function aggregateCategoryBalanceAsOf(DateTimeImmutable $asOf, ?array $legalEntityFilter = null): array { return []; }
-    public function aggregateCategoryTurnover(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
-    public function findByCategoryAndPeriod(int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
-    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+    public function aggregateCategoryBalanceAsOf(DateTimeImmutable $asOf, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+    public function aggregateCategoryTurnover(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+    public function findByCategoryAndPeriod(int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
     public function aggregateInOutByDate(DateTimeImmutable $from, DateTimeImmutable $to, ?int $walletId = null, ?array $legalEntityFilter = null): array { return []; }
     public function aggregateExpenseStatsByCategory(DateTimeImmutable $from, DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
     public function aggregateExpenseStatsByCounterparty(DateTimeImmutable $from, DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
@@ -410,8 +414,8 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
     public function aggregateExpenseByCategoryType(DateTimeImmutable $from, DateTimeImmutable $to, string $categoryType, ?array $legalEntityFilter = null): array { return []; }
     public function sumSignedByWallet(int $walletId): int { return 0; }
     public function sumSignedByWalletInPeriod(int $walletId, DateTimeImmutable $from, DateTimeImmutable $to): int { return 0; }
-    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
-    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+    public function sumSignedByWalletsUpTo(?DateTimeImmutable $asOf = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+    public function aggregateSignedByWalletDateUpTo(DateTimeImmutable $asOf, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
     public function sumExpensesTotal(?int $categoryId, DateTimeImmutable $from, DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null): int { return 0; }
     public function sumByTypeInPeriod(string $type, DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): int { return 0; }
 }
@@ -438,8 +442,8 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
     public function findOverdue(DateTimeImmutable $asOf): array { return []; }
     public function findUnpaid(): array { return []; }
     public function findByContract(int $contractId): array { return []; }
-    public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null, ?array $allowedProjectIds = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null, ?array $allowedProjectIds = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool { return false; }
     public function save(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
     public function delete(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
@@ -449,6 +453,7 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
         string $kind,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+            ?int $departmentId = null,
     ): array {
         $this->outstandingCalls++;
 
@@ -459,6 +464,7 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+            ?int $departmentId = null,
     ): array {
         $this->issuedCalls++;
 
@@ -488,8 +494,8 @@ final class FakeSettingsService implements \App\Module\Settings\Domain\Service\S
 final class FakeWalletRepository implements \App\Module\Wallet\Domain\Repository\WalletRepositoryInterface
 {
     public function findById(int $id): ?\App\Module\Wallet\Domain\Entity\Wallet { return null; }
-    public function findAll(bool $includeDeleted = false): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, bool $includeDeleted = false, ?array $allowedIds = null, ?array $legalEntityFilter = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, bool $includeDeleted = false, ?array $allowedIds = null, ?array $legalEntityFilter = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findActive(): array { return []; }
     public function findWithDeleted(int $id): ?\App\Module\Wallet\Domain\Entity\Wallet { return null; }
     public function save(\App\Module\Wallet\Domain\Entity\Wallet $wallet): void {}
@@ -541,7 +547,7 @@ final class FakeCurrencyRateRepository implements \App\Module\Currency\Domain\Re
     public function findLatest(string $currency, string $baseCurrency, DateTimeImmutable $onOrBefore): ?\App\Module\Currency\Domain\Entity\CurrencyRate { return null; }
     public function findBaseCurrencies(string $currency, DateTimeImmutable $onOrBefore): array { return []; }
     public function findPreloadRows(string $baseCurrency, DateTimeImmutable $onOrBefore): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $currency = null, ?string $baseCurrency = null, ?DateTimeImmutable $date = null, ?string $source = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $currency = null, ?string $baseCurrency = null, ?DateTimeImmutable $date = null, ?string $source = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function save(\App\Module\Currency\Domain\Entity\CurrencyRate $rate): void {}
     public function delete(\App\Module\Currency\Domain\Entity\CurrencyRate $rate): void {}
     public function deleteAll(): void {}
@@ -551,7 +557,7 @@ final class FakeVatInvoiceRepository implements \App\Module\Vat\Domain\Repositor
 {
     public function findById(int $id): ?\App\Module\Vat\Domain\Entity\VatInvoice { return null; }
     public function findWithDeleted(int $id): ?\App\Module\Vat\Domain\Entity\VatInvoice { return null; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, ?string $kind = null): array { return []; }
     public function findByCounterparty(int $counterpartyId): array { return []; }
     public function existsNumber(string $number, ?int $exceptId = null): bool { return false; }
@@ -568,8 +574,8 @@ final class FakeFixedAssetRepository implements \App\Module\FixedAsset\Domain\Re
 
     public function findById(int $id): ?\App\Module\FixedAsset\Domain\Entity\FixedAsset { return $this->assets[$id] ?? null; }
     public function findWithDeleted(int $id): ?\App\Module\FixedAsset\Domain\Entity\FixedAsset { return null; }
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?string $method = null, ?int $walletId = null, ?array $legalEntityFilter = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?string $method = null, ?int $walletId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findActiveForDepreciation(?DateTimeImmutable $asOf = null): array { return []; }
     public function existsInventoryNumber(string $inventoryNumber, ?int $exceptId = null): bool { return false; }
     public function save(\App\Module\FixedAsset\Domain\Entity\FixedAsset $asset): void {}
@@ -595,15 +601,15 @@ final class FakePayrollPaymentRepository implements \App\Module\Payroll\Domain\R
 {
     public function findById(int $id): ?\App\Module\Payroll\Domain\Entity\PayrollPayment { return null; }
     public function findByIdForUpdate(int $id): ?\App\Module\Payroll\Domain\Entity\PayrollPayment { return null; }
-    public function findAll(?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): array { return []; }
-    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function findAll(?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $departmentId = null): array { return []; }
+    public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array { return []; }
     public function existsForEmployeeAndPeriod(int $employeeId, DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): bool { return false; }
     public function hasPayments(int $employeeId): bool { return false; }
     public function save(\App\Module\Payroll\Domain\Entity\PayrollPayment $payment): void {}
     public function delete(\App\Module\Payroll\Domain\Entity\PayrollPayment $payment): void {}
     public function deleteAll(): void {}
-    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+    public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
     public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
 }
 
@@ -644,7 +650,7 @@ final class FakeCategoryRepository implements \App\Module\Category\Domain\Reposi
         return $this->category;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return $this->category === null ? [] : [$this->category];
     }
@@ -653,6 +659,7 @@ final class FakeCategoryRepository implements \App\Module\Category\Domain\Reposi
         \App\Shared\Api\Pagination\PaginationParams $params,
         ?string $type = null,
         bool $includeDeleted = false,
+            ?int $departmentId = null,
     ): \App\Shared\Api\Pagination\PaginatedResult {
         return \App\Shared\Api\Pagination\PaginatedResult::empty();
     }

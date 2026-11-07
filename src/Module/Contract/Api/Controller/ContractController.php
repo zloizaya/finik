@@ -119,6 +119,7 @@ final readonly class ContractController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'expiringDays' => [new Integer(min: 1, max: 3650, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -133,6 +134,7 @@ final readonly class ContractController
             ($query['includeDeleted'] ?? '') === 'true' || ($query['includeDeleted'] ?? '') === '1',
             LegalEntityScope::effectiveList($request),
             $this->allowedProjectIds($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated(

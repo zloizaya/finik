@@ -133,6 +133,7 @@ final readonly class InvoiceController
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -159,6 +160,7 @@ final readonly class InvoiceController
             $isTruthy('includeDeleted'),
             LegalEntityScope::effectiveList($request),
             $this->allowedProjectIds($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated(

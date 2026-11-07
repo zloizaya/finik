@@ -62,6 +62,7 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array {
         $select = $this->repository()->select()->orderBy('id', 'ASC');
 
@@ -84,6 +85,9 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
             $select->andWhere(static function (QueryBuilder $q) use ($allowedProjectIds): void {
                 $q->where('project_id', null)->orWhere('project_id', 'IN', $allowedProjectIds);
             });
+        }
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
 
         /** @var list<ScheduledPayment> $payments */

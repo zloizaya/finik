@@ -342,6 +342,7 @@ final class FakeCrmEventRepository implements \App\Module\Crm\Domain\Repository\
         ?string $provider = null,
         ?string $eventType = null,
         ?string $status = null,
+            ?int $departmentId = null,
     ): \App\Shared\Api\Pagination\PaginatedResult {
         return \App\Shared\Api\Pagination\PaginatedResult::empty();
     }
@@ -588,6 +589,7 @@ final class FakeScheduledPaymentService implements \App\Module\PaymentSchedule\D
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }

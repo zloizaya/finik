@@ -101,6 +101,7 @@ final readonly class BudgetController
             ($query['includeDeleted'] ?? '') === 'true',
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
             isset($query['projectId']) ? (int) $query['projectId'] : null,
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new BudgetPresenter());

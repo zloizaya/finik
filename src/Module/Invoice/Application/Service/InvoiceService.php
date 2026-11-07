@@ -86,12 +86,13 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
         }
 
-        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
+        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $departmentId);
     }
 
     /**
@@ -110,6 +111,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -126,6 +128,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $includeDeleted,
             $legalEntityFilter,
             $allowedProjectIds,
+            $departmentId,
         );
     }
 

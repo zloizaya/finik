@@ -153,7 +153,7 @@ final class ReportRateResolverTest extends Unit
                 ));
             }
 
-            public function findPage(PaginationParams $params, ?string $currency = null, ?string $baseCurrency = null, ?DateTimeImmutable $date = null, ?string $source = null): PaginatedResult
+            public function findPage(PaginationParams $params, ?string $currency = null, ?string $baseCurrency = null, ?DateTimeImmutable $date = null, ?string $source = null, ?int $departmentId = null): PaginatedResult
             {
                 return PaginatedResult::empty($params->page, $params->perPage);
             }

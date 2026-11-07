@@ -62,13 +62,14 @@ final class EmployeeService implements EmployeeServiceInterface
         ?string $status = null,
         ?string $search = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->employeeRepository->findPage($params, $status, $search, $legalEntityFilter);
+        return $this->employeeRepository->findPage($params, $status, $search, $legalEntityFilter, $departmentId);
     }
 
-    public function findAll(?string $status = null, ?string $search = null): array
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array
     {
-        return $this->employeeRepository->findAll($status, $search);
+        return $this->employeeRepository->findAll($status, $search, $departmentId);
     }
 
     public function findById(int $id): ?Employee

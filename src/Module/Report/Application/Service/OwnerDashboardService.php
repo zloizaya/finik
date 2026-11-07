@@ -134,11 +134,11 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
         }
 
         // --- P&L: 3 месяца (окно с запасом прочности) и с начала года ---
-        $ytd = $this->reportService->incomeStatement($ytdFrom, $asOf, $base, null, $legalEntityFilter, 'cash');
-        $three = $this->reportService->incomeStatement($threeFrom, $asOf, $base, null, $legalEntityFilter, 'cash');
+        $ytd = $this->reportService->incomeStatement($ytdFrom, $asOf, $base, null, $legalEntityFilter, null, 'cash');
+        $three = $this->reportService->incomeStatement($threeFrom, $asOf, $base, null, $legalEntityFilter, null, 'cash');
 
         // --- Резерв: НДС к уплате за квартал, содержащий asOf (в RUB) ---
-        $vat = $this->reportService->vatReport($quarterFrom, $quarterTo, $legalEntityFilter, 'accrual');
+        $vat = $this->reportService->vatReport($quarterFrom, $quarterTo, $legalEntityFilter, null, 'accrual');
         $vatPayable = $vat['payableVat'];
         $reservedVat = $vatPayable > 0
             ? $this->toBase($vatPayable, 'RUB', $base, $asOf, $rateResolver, $ownWarnings)

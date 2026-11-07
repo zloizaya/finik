@@ -92,6 +92,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -131,6 +132,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -210,6 +212,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -325,6 +328,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -365,6 +369,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -407,6 +412,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -424,6 +430,7 @@ interface ReportServiceInterface
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -463,6 +470,7 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'accrual',
     ): array;
 }

@@ -155,8 +155,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array {
-        $select = $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
+        $select = $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, null, null, $departmentId);
 
         $select->orderBy('id', 'ASC');
 
@@ -177,6 +178,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if (($allowedProjectIds !== null && $allowedProjectIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -187,7 +189,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
 
         return $this->paginate(
-            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds),
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds, $departmentId),
             ['id' => 'ASC'],
             $params,
         );
@@ -206,6 +208,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         bool $includeDeleted,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -226,6 +229,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
         if ($allowedProjectIds !== null) {
             // Счета без проекта (project_id IS NULL) видны всем — как в транзакциях.
@@ -288,6 +294,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         string $kind,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $asOfString = $asOf->format('Y-m-d');
         $sql = <<<'SQL'
@@ -336,6 +343,11 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
             }
 
             $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($departmentId !== null) {
+            $sql .= ' AND i.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
         }
 
         $sql .= ' GROUP BY i.counterparty_id, i.currency';
@@ -430,6 +442,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT i.kind AS kind,
@@ -464,6 +477,11 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
             }
 
             $sql .= ' AND i.legal_entity_id IN (' . implode(', ', $placeholders) . ')';
+        }
+
+        if ($departmentId !== null) {
+            $sql .= ' AND i.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
         }
 
         $sql .= ' GROUP BY i.kind, i.currency, DATE(i.issued_at)

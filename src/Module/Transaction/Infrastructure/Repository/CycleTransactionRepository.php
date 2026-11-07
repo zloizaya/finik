@@ -98,6 +98,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if (($allowedWalletIds !== null && $allowedWalletIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -133,6 +134,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
 
         return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);
@@ -349,6 +353,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
@@ -380,6 +385,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         if ($unlinkedOnly) {
             // Метод начисления: оплата по счёту уже учитана через выставление
@@ -478,6 +488,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     public function aggregateCategoryBalanceAsOf(
         DateTimeImmutable $asOf,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT c.id AS category_id,
@@ -497,6 +508,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ];
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
         $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
 
         /** @var list<array<string, mixed>> $rows */
@@ -526,6 +542,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT c.id AS category_id,
@@ -548,6 +565,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ];
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
         $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
 
         /** @var list<array<string, mixed>> $rows */
@@ -579,6 +601,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT t.id AS transaction_id,
@@ -604,6 +627,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ];
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
         $sql .= ' ORDER BY t.date ASC, t.id ASC';
 
         /** @var list<array<string, mixed>> $rows */
@@ -632,8 +660,12 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
      *
      * @return list<TransactionVatTotals>
      */
-    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
-    {
+    public function aggregatePeriodVat(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
                    w.currency AS currency,
@@ -656,6 +688,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id
                   ORDER BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id';
@@ -729,6 +766,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = 'SELECT t.wallet_id AS wallet_id, '
             . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
@@ -751,6 +789,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.wallet_id';
 
@@ -775,6 +818,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT t.wallet_id AS wallet_id,
@@ -795,6 +839,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.wallet_id, w.currency, DATE(t.date)';
 

@@ -42,6 +42,7 @@ interface ScheduledPaymentServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array;
 
     public function findById(int $id): ?ScheduledPayment;

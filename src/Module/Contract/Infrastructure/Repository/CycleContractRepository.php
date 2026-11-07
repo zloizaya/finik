@@ -111,9 +111,9 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         return $contracts;
     }
 
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false, ?int $departmentId = null): array
     {
-        $select = $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted);
+        $select = $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, null, null, $departmentId);
 
         $select->orderBy('id', 'ASC');
 
@@ -131,6 +131,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if (($allowedProjectIds !== null && $allowedProjectIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -141,7 +142,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         }
 
         return $this->paginate(
-            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, $legalEntityFilter, $allowedProjectIds),
+            $this->criteriaSelect($counterpartyId, $status, $expiringDays, $includeDeleted, $legalEntityFilter, $allowedProjectIds, $departmentId),
             ['id' => 'ASC'],
             $params,
         );
@@ -157,6 +158,7 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
         bool $includeDeleted,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): Select {
         /** @var Select<Contract> $select */
         $select = $includeDeleted
@@ -173,6 +175,10 @@ final class CycleContractRepository extends AbstractCycleRepository implements C
 
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
 
         if ($allowedProjectIds !== null) {

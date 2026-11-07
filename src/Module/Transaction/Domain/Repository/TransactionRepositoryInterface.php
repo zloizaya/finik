@@ -60,6 +60,7 @@ interface TransactionRepositoryInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Transaction;
@@ -160,6 +161,7 @@ interface TransactionRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -188,6 +190,7 @@ interface TransactionRepositoryInterface
     public function aggregateCategoryBalanceAsOf(
         DateTimeImmutable $asOf,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -201,6 +204,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -215,6 +219,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -228,6 +233,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -407,6 +413,7 @@ interface TransactionRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -419,6 +426,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**

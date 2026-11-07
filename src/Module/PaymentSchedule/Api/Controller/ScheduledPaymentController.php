@@ -118,6 +118,7 @@ final readonly class ScheduledPaymentController
             ], skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -131,6 +132,7 @@ final readonly class ScheduledPaymentController
             isset($data['from']) ? $this->parseDate((string) $data['from']) : null,
             isset($data['to']) ? $this->parseDate((string) $data['to']) : null,
             $this->allowedProjectIds($request),
+            isset($data['departmentId']) ? (int) $data['departmentId'] : null,
         );
 
         return $this->responseFactory->success(

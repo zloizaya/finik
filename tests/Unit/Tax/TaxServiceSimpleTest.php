@@ -18,7 +18,7 @@ class TaxServiceSimpleTest extends Unit
         $validator = new Validator();
         $tx = new class implements \App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface {
             public function findById(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
-            public function findAll(bool $includeDeleted = false): array { return []; }
+            public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
             public function save(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
             public function delete(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
             public function findByWallet(int $walletId, bool $includeDeleted = false): array { return []; }
@@ -27,7 +27,7 @@ class TaxServiceSimpleTest extends Unit
             public function countByWallet(int $walletId): int { return 0; }
             public function findByWalletPaged(int $walletId, PaginationParams $params): PaginatedResult { return PaginatedResult::empty(); }
             public function findAllPaged(array $criteria = [], array $order = [], ?PaginationParams $params = null): PaginatedResult { return PaginatedResult::empty(); }
-            public function findPage(PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, array|null $allowedWalletIds = null, array|null $legalEntityFilter = null): PaginatedResult { return PaginatedResult::empty(); }
+            public function findPage(PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, array|null $allowedWalletIds = null, array|null $legalEntityFilter = null, ?int $departmentId = null): PaginatedResult { return PaginatedResult::empty(); }
             public function findWithDeleted(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
             public function findByPeriod(\DateTimeImmutable $from, \DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }
             public function findByWalletAndPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }
@@ -40,11 +40,11 @@ class TaxServiceSimpleTest extends Unit
             public function findByCounterparty(int $counterpartyId): array { return []; }
             public function findByInvoice(int $invoiceId): array { return []; }
             public function restore(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
-            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null, bool $unlinkedOnly = false): array { return []; }
-            public function aggregateCategoryBalanceAsOf(\DateTimeImmutable $asOf, ?array $legalEntityFilter = null): array { return []; }
-            public function aggregateCategoryTurnover(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
-            public function findByCategoryAndPeriod(int $categoryId, \DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
-            public function aggregatePeriodVat(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+            public function aggregatePeriodTotals(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null, bool $unlinkedOnly = false, ?int $departmentId = null): array { return []; }
+            public function aggregateCategoryBalanceAsOf(\DateTimeImmutable $asOf, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+            public function aggregateCategoryTurnover(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+            public function findByCategoryAndPeriod(int $categoryId, \DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+            public function aggregatePeriodVat(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
             public function aggregateInOutByDate(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $walletId = null, ?array $legalEntityFilter = null): array { return []; }
             public function aggregateExpenseStatsByCategory(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
             public function aggregateExpenseStatsByCounterparty(\DateTimeImmutable $from, \DateTimeImmutable $to, ?int $categoryId = null, ?int $counterpartyId = null, ?array $legalEntityFilter = null): array { return []; }
@@ -58,8 +58,8 @@ class TaxServiceSimpleTest extends Unit
             public function aggregateExpenseByCategoryType(\DateTimeImmutable $from, \DateTimeImmutable $to, string $categoryType, ?array $legalEntityFilter = null): array { return []; }
             public function sumSignedByWallet(int $walletId): int { return 0; }
             public function sumSignedByWalletInPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to): int { return 0; }
-            public function sumSignedByWalletsUpTo(?\DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
-            public function aggregateSignedByWalletDateUpTo(\DateTimeImmutable $asOf, ?int $projectId = null, ?array $legalEntityFilter = null): array { return []; }
+            public function sumSignedByWalletsUpTo(?\DateTimeImmutable $asOf, ?int $walletId = null, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
+            public function aggregateSignedByWalletDateUpTo(\DateTimeImmutable $asOf, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
             public function sumExpensesTotal(?int $categoryId, \DateTimeImmutable $from, \DateTimeImmutable $to, ?int $projectId = null, ?array $legalEntityFilter = null): int { return 0; }
             public function sumByTypeInPeriod(string $type, \DateTimeImmutable $from, \DateTimeImmutable $to, ?array $legalEntityFilter = null): int { return 0; }
         };
@@ -75,9 +75,9 @@ class TaxServiceSimpleTest extends Unit
             public function findById(int $id): ?\App\Module\LegalEntity\Domain\Entity\LegalEntity { return null; }
             public function findByName(string $name): ?\App\Module\LegalEntity\Domain\Entity\LegalEntity { return null; }
             public function findByInn(string $inn): ?\App\Module\LegalEntity\Domain\Entity\LegalEntity { return null; }
-            public function findAll(): array { return []; }
+            public function findAll(?int $departmentId = null): array { return []; }
             public function findByIds(array $ids): array { return []; }
-            public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?array $allowedIds = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(); }
+            public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(); }
             public function save(\App\Module\LegalEntity\Domain\Entity\LegalEntity $legalEntity): void {}
             public function delete(\App\Module\LegalEntity\Domain\Entity\LegalEntity $legalEntity): void {}
         };

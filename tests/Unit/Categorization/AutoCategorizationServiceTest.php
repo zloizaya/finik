@@ -502,6 +502,7 @@ final class FakeRuleRepository implements CategorizationRuleRepositoryInterface
         ?int $categoryId = null,
         ?int $counterpartyId = null,
         PaginationParams $params = new PaginationParams(1, PaginationParams::DEFAULT_PER_PAGE),
+            ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }
@@ -567,7 +568,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return $this->transactions[$id] ?? null;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->transactions);
     }
@@ -582,6 +583,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }
@@ -700,6 +702,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -707,6 +710,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
     public function aggregateCategoryBalanceAsOf(
         DateTimeImmutable $asOf,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -715,6 +719,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -724,6 +729,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -732,6 +738,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -815,6 +822,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -823,6 +831,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -980,7 +989,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         return $this->categories[$id] ?? null;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->categories);
     }
@@ -989,6 +998,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         PaginationParams $params,
         ?string $type = null,
         bool $includeDeleted = false,
+            ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }

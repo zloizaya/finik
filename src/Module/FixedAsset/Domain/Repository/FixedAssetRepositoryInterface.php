@@ -45,6 +45,7 @@ interface FixedAssetRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -56,6 +57,7 @@ interface FixedAssetRepositoryInterface
         ?string $method = null,
         ?int $walletId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**

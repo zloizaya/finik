@@ -73,13 +73,14 @@ final class FixedAssetService implements FixedAssetServiceInterface
         ?string $method = null,
         ?int $walletId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->assetRepository->findPage($params, $status, $method, $walletId, $legalEntityFilter);
+        return $this->assetRepository->findPage($params, $status, $method, $walletId, $legalEntityFilter, $departmentId);
     }
 
-    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null): array
+    public function findAll(?string $status = null, ?string $method = null, ?int $walletId = null, ?int $departmentId = null): array
     {
-        return $this->assetRepository->findAll($status, $method, $walletId);
+        return $this->assetRepository->findAll($status, $method, $walletId, null, null, $departmentId);
     }
 
     public function findById(int $id): ?FixedAsset

@@ -111,9 +111,9 @@ final class BudgetService implements BudgetServiceInterface
         return $this->budgetRepository->findById($id);
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
-        return $this->budgetRepository->findAll($includeDeleted);
+        return $this->budgetRepository->findAll($includeDeleted, $departmentId);
     }
 
     public function findPage(
@@ -121,8 +121,9 @@ final class BudgetService implements BudgetServiceInterface
         bool $includeDeleted = false,
         ?array $allowedIds = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds, $projectId);
+        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds, $projectId, $departmentId);
     }
 
     public function update(
@@ -135,6 +136,7 @@ final class BudgetService implements BudgetServiceInterface
         bool $replaceCategory = false,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?int $departmentId = null,
     ): void {
         $budget = $this->getBudget($id);
         $before = $this->snapshot($budget);
@@ -167,6 +169,11 @@ final class BudgetService implements BudgetServiceInterface
             }
 
             $budget->changeProject($projectId);
+        }
+
+        if ($departmentId !== null) {
+            $this->assertDepartment($departmentId);
+            $budget->changeDepartment($departmentId);
         }
 
         $this->budgetRepository->save($budget);

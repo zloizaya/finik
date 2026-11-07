@@ -236,6 +236,7 @@ final class FakeTransactionTemplateRepository implements TransactionTemplateRepo
         ?string $type = null,
         ?string $search = null,
         bool $activeOnly = true,
+            ?int $departmentId = null,
     ): PaginatedResult {
         return new PaginatedResult([], 0, $params->page, $params->perPage);
     }
@@ -265,7 +266,7 @@ final class FakeTransactionService implements TransactionServiceInterface
 
     public function findById(int $id): ?Transaction { return null; }
     public function findWithDeleted(int $id): ?Transaction { return null; }
-    public function findAll(bool $includeDeleted = false): array { return []; }
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
     public function findPage(
         PaginationParams $params,
         ?int $walletId = null,
@@ -276,6 +277,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+            ?int $departmentId = null,
     ): PaginatedResult { return new PaginatedResult([], 0, 1, 50); }
     public function findByWallet(int $walletId, bool $includeDeleted = false): array { return []; }
     public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }

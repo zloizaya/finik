@@ -64,9 +64,9 @@ final class ContractService implements ContractServiceInterface
     ) {
     }
 
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false, ?int $departmentId = null): array
     {
-        return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays, $includeDeleted);
+        return $this->contractRepository->findAll($counterpartyId, $status, $expiringDays, $includeDeleted, $departmentId);
     }
 
     /**
@@ -81,6 +81,7 @@ final class ContractService implements ContractServiceInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return $this->contractRepository->findPage(
             $params,
@@ -90,6 +91,7 @@ final class ContractService implements ContractServiceInterface
             $includeDeleted,
             $legalEntityFilter,
             $allowedProjectIds,
+            $departmentId,
         );
     }
 

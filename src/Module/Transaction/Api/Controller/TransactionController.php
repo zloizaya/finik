@@ -198,6 +198,7 @@ final readonly class TransactionController
             $includeDeleted,
             $allowedWalletIds,
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated(
