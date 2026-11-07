@@ -671,6 +671,8 @@ return [
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
     App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
+    App\Module\TransactionTemplate\Domain\Repository\TransactionTemplateRepositoryInterface::class => App\Module\TransactionTemplate\Infrastructure\Repository\CycleTransactionTemplateRepository::class,
+    App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface::class => App\Module\TransactionTemplate\Application\Service\TransactionTemplateService::class,
 
     // Tax
     App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxProfileRepository::class,

@@ -61,6 +61,7 @@ use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
+use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
@@ -278,6 +279,26 @@ return [
     Route::methods(['POST'], '/transactions/{id}/restore')
         ->action([TransactionController::class, 'restore'])
         ->name('transaction/restore'),
+
+    Route::get('/transaction-templates')
+        ->action([TransactionTemplateController::class, 'index'])
+        ->name('transaction-template/index'),
+    Route::post('/transaction-templates')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TransactionTemplateController::class, 'create'])
+        ->name('transaction-template/create'),
+    Route::get('/transaction-templates/{id}')
+        ->action([TransactionTemplateController::class, 'view'])
+        ->name('transaction-template/view'),
+    Route::patch('/transaction-templates/{id}')
+        ->action([TransactionTemplateController::class, 'update'])
+        ->name('transaction-template/update'),
+    Route::delete('/transaction-templates/{id}')
+        ->action([TransactionTemplateController::class, 'delete'])
+        ->name('transaction-template/delete'),
+    Route::post('/transaction-templates/{id}/apply')
+        ->action([TransactionTemplateController::class, 'apply'])
+        ->name('transaction-template/apply'),
 
     Route::get('/budgets')
         ->action([BudgetController::class, 'index'])

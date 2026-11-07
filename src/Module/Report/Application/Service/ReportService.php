@@ -498,9 +498,6 @@ final class ReportService implements ReportServiceInterface
 
         $openingRate = $this->rateResolver($baseCurrency, $from->modify('-1 day'));
         foreach ($openingRows as $row) {
-            if (!is_int($row->categoryId)) {
-                continue;
-            }
             $key = $row->categoryId;
             $rows[$key] ??= [
                 'categoryId' => $key,
@@ -524,9 +521,6 @@ final class ReportService implements ReportServiceInterface
 
         $turnoverRate = $this->rateResolver($baseCurrency, $to);
         foreach ($turnoverRows as $row) {
-            if (!is_int($row->categoryId)) {
-                continue;
-            }
             $key = $row->categoryId;
             $rows[$key] ??= [
                 'categoryId' => $key,
