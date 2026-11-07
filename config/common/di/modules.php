@@ -26,6 +26,13 @@ use App\Module\Department\Application\Service\DepartmentService;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Department\Domain\Service\DepartmentServiceInterface;
 use App\Module\Department\Infrastructure\Repository\CycleDepartmentRepository;
+use App\Module\Fund\Application\Service\FundService;
+use App\Module\Fund\Domain\Repository\FundAllocationRepositoryInterface;
+use App\Module\Fund\Domain\Repository\FundRepositoryInterface;
+use App\Module\Fund\Domain\Service\FundBalanceCalculator;
+use App\Module\Fund\Domain\Service\FundServiceInterface;
+use App\Module\Fund\Infrastructure\Repository\CycleFundAllocationRepository;
+use App\Module\Fund\Infrastructure\Repository\CycleFundRepository;
 use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Article\Domain\Service\ArticleServiceInterface;
 use App\Module\Article\Infrastructure\Repository\CycleArticleRepository;
@@ -683,6 +690,10 @@ return [
     ArticleServiceInterface::class => ArticleService::class,
     DepartmentRepositoryInterface::class => CycleDepartmentRepository::class,
     DepartmentServiceInterface::class => DepartmentService::class,
+    FundRepositoryInterface::class => CycleFundRepository::class,
+    FundAllocationRepositoryInterface::class => CycleFundAllocationRepository::class,
+    FundServiceInterface::class => FundService::class,
+    FundBalanceCalculator::class => FundBalanceCalculator::class,
     App\Module\TransactionTemplate\Domain\Repository\TransactionTemplateRepositoryInterface::class => App\Module\TransactionTemplate\Infrastructure\Repository\CycleTransactionTemplateRepository::class,
     App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface::class => App\Module\TransactionTemplate\Application\Service\TransactionTemplateService::class,
 

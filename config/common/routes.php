@@ -26,6 +26,7 @@ use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
+use App\Module\Fund\Api\Controller\FundController;
 use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
@@ -297,6 +298,40 @@ return [
     Route::post('/articles/{id}/restore')
         ->action([ArticleController::class, 'restore'])
         ->name('article/restore'),
+
+    // Литералы /funds/balances и /funds/free-cash — до /funds/{id}.
+    Route::get('/funds')
+        ->action([FundController::class, 'index'])
+        ->name('fund/index'),
+    Route::get('/funds/balances')
+        ->action([FundController::class, 'balances'])
+        ->name('fund/balances'),
+    Route::get('/funds/free-cash')
+        ->action([FundController::class, 'freeCash'])
+        ->name('fund/free-cash'),
+    Route::post('/funds')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([FundController::class, 'create'])
+        ->name('fund/create'),
+    Route::get('/funds/{id}')
+        ->action([FundController::class, 'view'])
+        ->name('fund/view'),
+    Route::patch('/funds/{id}')
+        ->action([FundController::class, 'update'])
+        ->name('fund/update'),
+    Route::delete('/funds/{id}')
+        ->action([FundController::class, 'delete'])
+        ->name('fund/delete'),
+    Route::get('/funds/{id}/allocations')
+        ->action([FundController::class, 'allocations'])
+        ->name('fund/allocations-list'),
+    Route::post('/funds/{id}/allocations')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([FundController::class, 'allocate'])
+        ->name('fund/allocate'),
+    Route::delete('/funds/{id}/allocations/{allocationId}')
+        ->action([FundController::class, 'deleteAllocation'])
+        ->name('fund/allocation-delete'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])

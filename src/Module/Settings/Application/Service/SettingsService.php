@@ -39,6 +39,8 @@ use function strtoupper;
 final class SettingsService implements SettingsServiceInterface
 {
     private const ENTITY_TYPE = 'setting';
+    private const FUND_SAFETY_RATIO_KEY = 'fund.safety_ratio';
+    private const DEFAULT_FUND_SAFETY_RATIO = 300;
 
     public function __construct(
         private readonly SettingRepositoryInterface $settingRepository,
@@ -118,6 +120,14 @@ final class SettingsService implements SettingsServiceInterface
 
     public function get(string $key): int|string
     {
+        if ($key === self::FUND_SAFETY_RATIO_KEY) {
+            $setting = $this->settingRepository->findByKey($key);
+
+            return $setting === null
+                ? self::DEFAULT_FUND_SAFETY_RATIO
+                : $this->parseInt($setting->getValue());
+        }
+
         $settingKey = $this->resolveKey($key);
 
         $setting = $this->settingRepository->findByKey($settingKey->value);
