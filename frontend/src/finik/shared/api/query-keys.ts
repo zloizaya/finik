@@ -79,6 +79,10 @@ export const qk = {
     ['report', 'cash-flow', from, to, legalEntityId ?? 0, projectId ?? 0, method] as const,
   balanceSheet: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
     ['report', 'balance-sheet', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  trialBalance: (asOf: string, from: string, to: string, legalEntityId?: number | null, projectId?: number | null) =>
+    ['report', 'trial-balance', asOf, from, to, legalEntityId ?? 0, projectId ?? 0] as const,
+  accountCard: (categoryId: number, from: string, to: string, legalEntityId?: number | null) =>
+    ['report', 'account-card', categoryId, from, to, legalEntityId ?? 0] as const,
   receivables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
     ['report', 'receivables', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
   payables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>

@@ -1299,6 +1299,98 @@ Query-параметры:
 
 **Ошибки:** `422` — не передан/некорректен `asOf`, невалидный `method` или нет курса валюты на дату отчёта.
 
+### GET `/reports/trial-balance?asOf=` — оборотно-сальдовая ведомость
+
+Query-параметры:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `asOf` | date `Y-m-d` | Дата отчёта (обязательный) |
+| `from` | date `Y-m-d` | Начало периода; по умолчанию первый день месяца `asOf` |
+| `to` | date `Y-m-d` | Конец периода; по умолчанию `asOf` |
+| `baseCurrency` | string `XXX` | Валюта представления, по умолчанию валюта настроек |
+| `projectId` | integer | Фильтр по проекту |
+| `legalEntityId` | integer | Фильтр по юрлицу |
+| `departmentId` | integer | Фильтр по подразделению (задел Q5) |
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "asOf": "2026-09-30",
+    "from": "2026-09-01",
+    "to": "2026-09-30",
+    "baseCurrency": "RUB",
+    "rows": [
+      {
+        "categoryId": 12,
+        "categoryName": "Услуги",
+        "type": "income",
+        "openingBalance": -50000,
+        "debit": 0,
+        "credit": 20000,
+        "closingBalance": -70000
+      }
+    ],
+    "warnings": [],
+    "methodology": {
+      "transfersExcluded": true,
+      "dividendsAsExpense": true,
+      "openingBeforeFrom": true,
+      "openingRateDate": "from-1",
+      "turnoverRateDate": "to",
+      "closingComputedAs": "opening+debit-credit"
+    }
+  }
+}
+```
+
+- Сальдо на начало считается **строго до** `from`; обороты — за `[from, to]` включительно.
+- Переводы между кошельками исключены; дивиденды отнесены к расходам.
+- Сальдо в дебетовой конвенции: расходные категории положительны, доходные отрицательны, поэтому `closingBalance = openingBalance + debit − credit`.
+- Нет курса валюты — warning и `0` по строке (не `422`).
+
+**Ошибки:** `422` — невалидные даты, `from > to`, невалидный `baseCurrency`.
+
+### GET `/reports/account-card?categoryId=&from=&to=` — карточка счёта категории
+
+Query-параметры: `categoryId` (обязательный), `from`/`to` (обязательные), `baseCurrency`, `legalEntityId`, `departmentId` (опциональные).
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "categoryId": 12,
+    "categoryName": "Услуги",
+    "type": "income",
+    "openingBalance": -30000,
+    "entries": [
+      {
+        "transactionId": 42,
+        "date": "2026-09-05",
+        "type": "income",
+        "amount": 20000,
+        "currency": "RUB",
+        "originalAmount": 20000,
+        "description": "Оплата услуг",
+        "counterpartyName": "ООО Клиент",
+        "runningBalance": -10000
+      }
+    ],
+    "closingBalance": -10000,
+    "warnings": []
+  }
+}
+```
+
+- `openingBalance` и `runningBalance` — в кредитовой конвенции: доход `+`, расход `−`.
+- `amount` — сумма в `baseCurrency`, `originalAmount` — в исходной валюте операции.
+- Каждая операция пересчитывается по курсу на свою дату; при отсутствии курса — warning.
+
+**Ошибки:** `404` — категория не найдена, `422` — невалидный период.
+
 ### GET `/reports/receivables?asOf=` — дебиторка («кто нам должен»)
 
 ### GET `/reports/payables?asOf=` — кредиторка («кому мы должны»)

@@ -1816,6 +1816,108 @@
           }
         },
         {
+          "name": "Trial balance",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/trial-balance?asOf=2026-09-30&from=2026-09-01&to=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "trial-balance"
+              ],
+              "query": [
+                {
+                  "key": "asOf",
+                  "value": "2026-09-30"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-09-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-09-30"
+                },
+                {
+                  "key": "baseCurrency",
+                  "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу. Пусто = все доступные."
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "ОСВ: сальдо на начало (до from), дебет/кредит за период, сальдо на конец = opening + debit - credit. Переводы исключены."
+          }
+        },
+        {
+          "name": "Account card",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/account-card?categoryId={{categoryId}}&from=2026-09-01&to=2026-09-30&baseCurrency=RUB&legalEntityId={{legalEntityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "account-card"
+              ],
+              "query": [
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}"
+                },
+                {
+                  "key": "from",
+                  "value": "2026-09-01"
+                },
+                {
+                  "key": "to",
+                  "value": "2026-09-30"
+                },
+                {
+                  "key": "baseCurrency",
+                  "value": "RUB"
+                },
+                {
+                  "key": "legalEntityId",
+                  "value": "{{legalEntityId}}",
+                  "description": "Фильтр по юрлицу. Пусто = все доступные."
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Карточка счёта категории: openingBalance, операции с runningBalance, closingBalance. 404 при неизвестной категории."
+          }
+        },
+        {
           "name": "Receivables (AR)",
           "request": {
             "method": "GET",

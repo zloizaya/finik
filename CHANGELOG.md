@@ -6,6 +6,15 @@
 ## [Unreleased]
 
 ### Added
+- **ОСВ и карточка счёта (Q2).** `GET /reports/trial-balance` — оборотно-сальдовая
+  ведомость по категориям с сальдо на начало (строго до `from`), оборотами за
+  период и сальдо на конец (`opening + debit − credit`); переводы исключены,
+  дивиденды считаются расходом. `GET /reports/account-card` — карточка категории
+  с накопительным остатком и пересчётом каждой операции по курсу её даты.
+  Добавлены агрегаты `TransactionRepositoryInterface`, VO `CategoryBalanceAggregate`,
+  `CategoryTurnoverAggregate`, `AccountCardEntry`, RBAC `report/trial-balance` и
+  `report/account-card`, вкладка «ОСВ» и модалка карточки счёта с CSV-экспортом.
+  Тесты: Unit (ReportService) и Api `TrialBalanceCest` (4). Документация — API.md §6.
 - **EBITDA в P&L (Q1).** `GET /reports/income-statement` теперь возвращает
   `ebitda`, `ebitdaMarginPercent` (nullable при нулевой выручке),
   `amortization`, `taxes` и `methodology` с явной методологией расчёта.

@@ -38,6 +38,7 @@ import {
   today,
 } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, kopecksToRubles, type Kopecks } from '../../shared/lib/money';
+import { triggerBlobDownload } from '../../shared/lib/download';
 import {
   DataPagination,
   EmptyState,
@@ -59,6 +60,7 @@ import type {
   IncomeStatement,
   ReportMethod,
 } from '../../entities/report';
+import type { TrialBalanceRow } from '../../entities/trial-balance';
 import type { CustomerCohortCell, CustomerProfitabilityRow } from '../../entities/customer-analytics';
 import {
   useArApQuery,
@@ -66,6 +68,8 @@ import {
   useCashFlowQuery,
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
+import { useTrialBalanceQuery } from '../../features/reports/api/trial-balance-api';
+import { AccountCardModal } from '../../features/reports/ui/account-card-modal';
 import {
   useCustomerCohortsQuery,
   useCustomerProfitabilityQuery,
@@ -77,7 +81,14 @@ import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
 import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import styles from './reports-page.module.css';
 
-type ReportTab = 'pnl' | 'cash' | 'balance' | 'receivables' | 'payables' | 'customers';
+type ReportTab =
+  | 'pnl'
+  | 'cash'
+  | 'balance'
+  | 'trial-balance'
+  | 'receivables'
+  | 'payables'
+  | 'customers';
 
 /** Опции переключателя метода учёта (этап N6). */
 const METHOD_OPTIONS: { value: ReportMethod; content: string }[] = [
@@ -94,6 +105,7 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'pnl', title: 'Прибыли и убытки' },
   { id: 'cash', title: 'Движение денег' },
   { id: 'balance', title: 'Баланс' },
+  { id: 'trial-balance', title: 'ОСВ' },
   { id: 'receivables', title: 'Дебиторка' },
   { id: 'payables', title: 'Кредиторка' },
   { id: 'customers', title: 'Клиенты' },
@@ -114,6 +126,7 @@ function isReportTab(value: string): value is ReportTab {
     value === 'pnl' ||
     value === 'cash' ||
     value === 'balance' ||
+    value === 'trial-balance' ||
     value === 'receivables' ||
     value === 'payables' ||
     value === 'customers'
@@ -373,6 +386,162 @@ function BalanceSection({ asOf, projectId }: { asOf: string; projectId: number |
           <Table columns={columns} data={data.wallets} qa="balance-sheet-wallets" width="max" />
         )}
       </Card>
+    </div>
+  );
+}
+
+/** GET /reports/trial-balance — оборотно-сальдовая ведомость по категориям. */
+function TrialBalanceSection({ from, to, projectId }: PeriodRange & { projectId: number | null }) {
+  const query = useTrialBalanceQuery(from, to, to, true, projectId);
+  const pageState = usePageState(50);
+  const resetPage = pageState.reset;
+  const [selected, setSelected] = useState<{ id: number; name: string } | null>(null);
+
+  useEffect(() => {
+    resetPage();
+  }, [from, to, resetPage]);
+
+  const rows = useMemo(
+    () =>
+      [...(query.data?.rows ?? [])].sort((left, right) => {
+        if (left.type !== right.type) return left.type === 'income' ? -1 : 1;
+        return left.categoryName.localeCompare(right.categoryName, 'ru');
+      }),
+    [query.data],
+  );
+  const pageRows = useMemo(
+    () => rows.slice((pageState.page - 1) * pageState.perPage, pageState.page * pageState.perPage),
+    [rows, pageState.page, pageState.perPage],
+  );
+
+  if (query.isLoading) return <SectionLoader />;
+  if (query.isError) {
+    return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
+  }
+  if (!query.data) {
+    return <EmptyState title="Нет данных" description="За выбранный период операций не было" />;
+  }
+
+  const data = query.data;
+  const columns: TableColumnConfig<TrialBalanceRow>[] = [
+    {
+      id: 'categoryName',
+      name: 'Категория',
+      template: (row) => <span className={styles.walletName}>{row.categoryName}</span>,
+    },
+    {
+      id: 'type',
+      name: 'Раздел',
+      template: (row) => (
+        <Label theme={row.type === 'income' ? 'success' : 'warning'} size="xs">
+          {row.type === 'income' ? 'Доходы' : 'Расходы'}
+        </Label>
+      ),
+    },
+    {
+      id: 'openingBalance',
+      name: 'Сальдо на начало',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.openingBalance)}</span>,
+    },
+    {
+      id: 'debit',
+      name: 'Дебет',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.debit)}</span>,
+    },
+    {
+      id: 'credit',
+      name: 'Кредит',
+      align: 'end',
+      template: (row) => <span className={styles.amount}>{formatKopecks(row.credit)}</span>,
+    },
+    {
+      id: 'closingBalance',
+      name: 'Сальдо на конец',
+      align: 'end',
+      template: (row) => (
+        <span className={row.closingBalance < 0 ? styles.amountDanger : styles.amount}>
+          {formatKopecks(row.closingBalance)}
+        </span>
+      ),
+    },
+  ];
+
+  const exportCsv = () => {
+    const header = 'Категория;Раздел;Сальдо на начало;Дебет;Кредит;Сальдо на конец';
+    const lines = rows.map((row) =>
+      [
+        row.categoryName,
+        row.type === 'income' ? 'Доходы' : 'Расходы',
+        kopecksToRubles(row.openingBalance).toFixed(2),
+        kopecksToRubles(row.debit).toFixed(2),
+        kopecksToRubles(row.credit).toFixed(2),
+        kopecksToRubles(row.closingBalance).toFixed(2),
+      ]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(';'),
+    );
+    const blob = new Blob([`\uFEFF${[header, ...lines].join('\n')}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    triggerBlobDownload(blob, `trial-balance-${from}_${to}.csv`);
+  };
+
+  return (
+    <div className={styles.section}>
+      <Card view="raised" className={styles.tableCard}>
+        <div className={styles.tableCardHeader}>
+          <div>
+            <CardTitle>Оборотно-сальдовая ведомость</CardTitle>
+            <CardCaption>
+              {formatDateRu(data.from)} — {formatDateRu(data.to)} · валюта {data.baseCurrency}
+            </CardCaption>
+          </div>
+          <Button view="outlined" onClick={exportCsv} qa="trial-balance-export">
+            Экспорт CSV
+          </Button>
+        </div>
+        {rows.length === 0 ? (
+          <div className={styles.tableCardEmpty}>
+            <EmptyState title="Нет данных" description="За выбранный период оборотов не было" />
+          </div>
+        ) : (
+          <Table
+            columns={columns}
+            data={pageRows}
+            qa="trial-balance-table"
+            width="max"
+            getRowId={(row) => String(row.categoryId)}
+            onRowClick={(row) => setSelected({ id: row.categoryId, name: row.categoryName })}
+          />
+        )}
+        <DataPagination
+          page={{
+            items: pageRows,
+            total: rows.length,
+            page: pageState.page,
+            perPage: pageState.perPage,
+            pages: Math.max(1, Math.ceil(rows.length / pageState.perPage)),
+          }}
+          onPageChange={pageState.onPageChange}
+        />
+        <CardCaption>
+          Сальдо на начало — строго до {formatDateRu(data.from)}; переводы исключены, дивиденды
+          отнесены к расходам.
+        </CardCaption>
+      </Card>
+
+      <ReportWarnings warnings={data.warnings} qa="trial-balance-warnings" />
+
+      <AccountCardModal
+        open={selected !== null}
+        categoryId={selected?.id ?? null}
+        categoryName={selected?.name ?? ''}
+        from={from}
+        to={to}
+        onClose={() => setSelected(null)}
+      />
     </div>
   );
 }
@@ -957,6 +1126,13 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
         <div className={styles.tabContent}>
           {asOfFilter}
           <BalanceSection asOf={asOf} projectId={projectId} />
+        </div>
+      ) : null}
+
+      {activeTab === 'trial-balance' ? (
+        <div className={styles.tabContent}>
+          {periodFilter}
+          <TrialBalanceSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
