@@ -603,6 +603,34 @@ Query-параметры:
 
 ---
 
+## 3.1. Article — статьи аналитики
+
+Статья — управленческая аналитика дохода/расхода (отчёт «По статьям»).
+Доступ по умолчанию: **admin** и **manager**; бухгалтер получает `403`.
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/articles` | список (`page`, `perPage`, `type`, `categoryId`, `search`, `isActive`) |
+| POST | `/articles` | создать (поддерживает `Idempotency-Key`) |
+| GET | `/articles/{id}` | статья по id |
+| PATCH | `/articles/{id}` | изменить |
+| DELETE | `/articles/{id}` | мягкое удаление |
+| POST | `/articles/{id}/restore` | восстановить |
+
+Поля: `name` (до 255), `type` (`income|expense`), `categoryId` (nullable),
+`isActive` (по умолчанию `true`), `description` (nullable). В ответе также
+`categoryName`, `createdAt`, `updatedAt`.
+
+Имя уникально в разрезе типа без учёта регистра: `UNIQUE (lower(name), type)`.
+Если `categoryId` задан, категория должна существовать и совпадать по типу
+со статьёй, иначе `422`. Статья без категории подходит к операциям с любой
+категорией.
+
+**Ошибки:** `404` — статья/категория не найдена; `409` — имя занято;
+`422` — валидация или несовпадение типа категории; `403` — нет доступа.
+
+---
+
 ## 4. Transaction — операции
 
 Доступ по умолчанию: **admin** и **manager**.
@@ -713,11 +741,21 @@ Query-параметры (все опциональны):
 | `counterpartyId` | integer > 0 \| null | нет | ID контрагента из справочника |
 | `vatRate` | integer 0–100 \| null | нет | Ставка НДС, % |
 | `vatIncluded` | boolean | нет | НДС включён в `amount` (по умолчанию `true`) |
+| `projectId` | integer > 0 \| null | нет | ID проекта |
+| `articleId` | integer > 0 \| null | нет | ID статьи аналитики |
+| `productId` | integer > 0 \| null | нет | ID товара |
+| `employeeId` | integer > 0 \| null | нет | ID сотрудника |
 
 Если `vatRate` задан, НДС рассчитывается сервером: при `vatIncluded: true`
 `amount` — сумма **с** НДС, при `false` — сумма **без** НДС (`amount` + НДС).
 Результат возвращается в `vatAmount`, `netAmount`, `grossAmount` и
 пересчитывается при каждом изменении `amount`, `vatRate` или `vatIncluded`.
+
+`articleId/productId/employeeId` — необязательная аналитика операции. Статья
+должна совпадать по типу с операцией; если у статьи задана категория, она
+должна совпадать с `categoryId` операции. Статья без категории допустима с
+любой категорией. Нарушение — `422`. В ответе возвращаются `articleName`,
+`productName`, `employeeName`.
 
 **Ответ `201`:** созданная операция.
 
@@ -790,6 +828,11 @@ Query-параметры (все опциональны):
 
 Контрагент и категория через `PATCH` не меняются (см. `/{id}/category`); поля
 НДС обновляются с пересчётом `vatAmount`/`netAmount`/`grossAmount`.
+
+Аналитика `articleId/productId/employeeId` может быть передана в `PATCH`: если
+передан хотя бы один из ключей, сохраняется весь набор (непереданные поля
+сбрасываются в `null`). Правила совместимости статьи и категории те же, что
+при создании.
 
 **Ответ `200`:** обновлённая операция.
 
@@ -1206,12 +1249,21 @@ Query-параметры (`from`/`to` обязательные):
     "expenseByCategory": [
       { "categoryId": 7, "categoryName": "Рестораны", "amount": 120000 }
     ],
+    "incomeByArticle": [
+      { "articleId": 4, "articleName": "Выручка услуг", "amount": 200000 }
+    ],
+    "expenseByArticle": [
+      { "articleId": null, "articleName": "Без статьи", "amount": 120000 }
+    ],
     "warnings": []
   }
 }
 ```
 
 Для операций без категории `categoryName` = `"Без категории"`, `categoryId` = `null`.
+Разбивки `incomeByArticle`/`expenseByArticle` устроены так же; операции без
+статьи попадают в строку `articleName = "Без статьи"`, `articleId = null`.
+Ключи `incomeByCategory`/`expenseByCategory` сохранены без изменений.
 В режиме `method=accrual` счета попадают в ту же строку «Без категории»
 (`categoryId = null`).
 

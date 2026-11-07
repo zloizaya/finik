@@ -45,6 +45,10 @@ import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { useAllArticlesQuery } from '../../articles/api/articles-api';
+import { filterArticlesForCategory } from '../../../entities/article';
+import { useAllProductsQuery } from '../../inventory/api/inventory-api';
+import { useAllEmployeesQuery } from '../../payroll/api/payroll-api';
 import {
   useCreateTransactionTemplateMutation,
   useTransactionTemplatesQuery,
@@ -66,6 +70,9 @@ const transactionSchema = z.object({
   description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
   counterpartyId: z.string(),
   projectId: z.string(),
+  articleId: z.string(),
+  productId: z.string(),
+  employeeId: z.string(),
   vatRate: z
     .number()
     .int('Ставка НДС — целое число')
@@ -125,6 +132,9 @@ export function TransactionFormModal({
   const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery();
   const projectsQuery = useAllProjectsQuery(open);
+  const articlesQuery = useAllArticlesQuery(type, open);
+  const productsQuery = useAllProductsQuery({}, open);
+  const employeesQuery = useAllEmployeesQuery(open);
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
   const templatesQuery = useTransactionTemplatesQuery({ type }, { enabled: open && !isEdit });
@@ -140,6 +150,9 @@ export function TransactionFormModal({
       description: '',
       counterpartyId: '',
       projectId: '',
+      articleId: '',
+      productId: '',
+      employeeId: '',
       vatRate: null,
     },
   });
@@ -156,6 +169,9 @@ export function TransactionFormModal({
         counterpartyId:
           transaction.counterpartyId === null ? '' : String(transaction.counterpartyId),
         projectId: transaction.projectId === null ? '' : String(transaction.projectId),
+        articleId: transaction.articleId === null ? '' : String(transaction.articleId),
+        productId: transaction.productId === null ? '' : String(transaction.productId),
+        employeeId: transaction.employeeId === null ? '' : String(transaction.employeeId),
         vatRate: transaction.vatRate,
       });
     } else {
@@ -167,10 +183,15 @@ export function TransactionFormModal({
         description: '',
         counterpartyId: '',
         projectId: '',
+        articleId: '',
+        productId: '',
+        employeeId: '',
         vatRate: null,
       });
     }
   }, [open, isEdit, transaction, form]);
+
+  const selectedCategoryId = form.watch('categoryId');
 
   const walletOptions = useMemo(
     () =>
@@ -225,6 +246,9 @@ export function TransactionFormModal({
       description: template.description ?? '',
       counterpartyId: template.counterpartyId === null ? '' : String(template.counterpartyId),
       projectId: template.projectId === null ? '' : String(template.projectId),
+      articleId: '',
+      productId: '',
+      employeeId: '',
       vatRate: template.vatRate,
     });
   };
@@ -261,6 +285,43 @@ export function TransactionFormModal({
     [projectsQuery.data],
   );
 
+  const articleOptions = useMemo(
+    () => [
+      { value: '', content: 'Без статьи' },
+      ...filterArticlesForCategory(
+        articlesQuery.data ?? [],
+        selectedCategoryId === '' ? null : Number(selectedCategoryId),
+        type,
+      ).map((article) => ({
+        value: String(article.id),
+        content: article.name,
+      })),
+    ],
+    [articlesQuery.data, selectedCategoryId, type],
+  );
+
+  const productOptions = useMemo(
+    () => [
+      { value: '', content: 'Без товара' },
+      ...(productsQuery.data ?? []).map((product) => ({
+        value: String(product.id),
+        content: product.name,
+      })),
+    ],
+    [productsQuery.data],
+  );
+
+  const employeeOptions = useMemo(
+    () => [
+      { value: '', content: 'Без сотрудника' },
+      ...(employeesQuery.data ?? []).map((employee) => ({
+        value: String(employee.id),
+        content: employee.fullName,
+      })),
+    ],
+    [employeesQuery.data],
+  );
+
   const submit = form.handleSubmit(async (values) => {
     const parsed = parseRublesInput(values.amount);
     if (parsed === null) {
@@ -279,6 +340,9 @@ export function TransactionFormModal({
           description: description === '' ? null : description,
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
+          articleId: values.articleId === '' ? null : Number(values.articleId),
+          productId: values.productId === '' ? null : Number(values.productId),
+          employeeId: values.employeeId === '' ? null : Number(values.employeeId),
         };
         await updateMutation.mutateAsync({ id: transaction.id, payload });
         notifySuccess('Операция обновлена', `#${transaction.id}`);
@@ -294,6 +358,9 @@ export function TransactionFormModal({
             values.counterpartyId === '' ? null : Number(values.counterpartyId),
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
+          articleId: values.articleId === '' ? null : Number(values.articleId),
+          productId: values.productId === '' ? null : Number(values.productId),
+          employeeId: values.employeeId === '' ? null : Number(values.employeeId),
         };
         await createMutation.mutateAsync(payload);
         notifySuccess(type === 'income' ? 'Доход создан' : 'Расход создан');
@@ -426,6 +493,9 @@ export function TransactionFormModal({
               disabled={isEdit}
               onUpdate={(value) => {
                 const next = value[0] ?? '';
+                if (next !== form.getValues('categoryId')) {
+                  form.setValue('articleId', '');
+                }
                 form.setValue('categoryId', next);
               }}
               validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
@@ -489,6 +559,48 @@ export function TransactionFormModal({
               errorMessage={form.formState.errors.projectId?.message}
               width="max"
               qa="transaction-project-select"
+            />
+
+            <Select
+              label="Статья"
+              placeholder="Без статьи"
+              value={form.watch('articleId') === '' ? [] : [form.watch('articleId')]}
+              options={articleOptions}
+              loading={articlesQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('articleId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-article-select"
+            />
+
+            <Select
+              label="Товар"
+              placeholder="Без товара"
+              value={form.watch('productId') === '' ? [] : [form.watch('productId')]}
+              options={productOptions}
+              loading={productsQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('productId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-product-select"
+            />
+
+            <Select
+              label="Сотрудник"
+              placeholder="Без сотрудника"
+              value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')]}
+              options={employeeOptions}
+              loading={employeesQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('employeeId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-employee-select"
             />
 
             <NumberInput

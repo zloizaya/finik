@@ -65,6 +65,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'category/index',
     probe: () => apiRequest('/categories?perPage=1', probeOptions),
   },
+  articles: {
+    key: 'articles',
+    routeName: 'article/index',
+    probe: () => apiRequest('/articles?perPage=1', probeOptions),
+  },
   transactions: {
     key: 'transactions',
     routeName: 'transaction/index',

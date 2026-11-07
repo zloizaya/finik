@@ -31,6 +31,7 @@ import { LoginPage } from '../pages/login/login-page';
 import { DashboardPage } from '../pages/dashboard/dashboard-page';
 import { WalletsPage } from '../pages/wallets/wallets-page';
 import { CategoriesPage } from '../pages/categories/categories-page';
+import { ArticlesPage } from '../pages/articles/articles-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
 import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
@@ -79,6 +80,7 @@ const ROUTE_SECTION: Record<
   dashboard: 'dashboard',
   wallets: 'wallets',
   categories: 'categories',
+  articles: 'articles',
   transactions: 'transactions',
   'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
@@ -127,6 +129,7 @@ const ROUTE_PAGE: Record<
   dashboard: () => <DashboardPage />,
   wallets: () => <WalletsPage />,
   categories: () => <CategoriesPage />,
+  articles: () => <ArticlesPage />,
   transactions: () => <TransactionsPage />,
   'transaction-templates': () => <TransactionTemplatesPage />,
   budgets: () => <BudgetsPage />,

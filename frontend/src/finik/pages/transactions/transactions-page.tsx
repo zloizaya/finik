@@ -258,6 +258,21 @@ export function TransactionsPage() {
           : '—',
     },
     {
+      id: 'article',
+      name: 'Статья',
+      template: (transaction) => transaction.articleName ?? '—',
+    },
+    {
+      id: 'product',
+      name: 'Товар',
+      template: (transaction) => transaction.productName ?? '—',
+    },
+    {
+      id: 'employee',
+      name: 'Сотрудник',
+      template: (transaction) => transaction.employeeName ?? '—',
+    },
+    {
       id: 'description',
       name: 'Описание',
       template: (transaction) => transaction.description ?? '—',

@@ -6,6 +6,18 @@
 ## [Unreleased]
 
 ### Added
+- **Статьи и аналитика операций (Q6).** Новая таблица `articles` (миграция
+  `20261107.120000`) и CRUD `GET/POST /articles`, `GET/PATCH/DELETE /articles/{id}`,
+  `POST /articles/{id}/restore`; доступ admin/manager, бухгалтер — 403.
+  Уникальность имени в разрезе типа (`lower(name), type`), CHECK типа,
+  привязка к категории с проверкой совпадения типа. В `transactions` добавлены
+  `article_id`, `product_id`, `employee_id` (FK `SET NULL`); создание/редактирование
+  операции принимает `articleId/productId/employeeId` с проверкой типа статьи и
+  её категории. P&L возвращает `incomeByArticle`/`expenseByArticle`; в презентере
+  операции — `articleName/productName/employeeName`. Frontend: раздел «Статьи»,
+  селекторы аналитики в форме операции, колонки в списке и таблицы P&L по статьям.
+  Тесты: Unit `ArticleServiceTest` (7), Api `ArticleCest` (6), Vitest мапперов.
+  Документация — API.md §3.1, §4, §6.
 - **Шаблоны операций (Q3).** Таблица `transaction_templates` (миграция
   `20261107.100000`), CRUD и `POST /transaction-templates/{id}/apply` (200):
   шаблон дохода/расхода/перевода с суммой, кошельками, категорией, НДС и

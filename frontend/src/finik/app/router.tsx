@@ -29,6 +29,7 @@ export type RouteName =
   | 'dashboard'
   | 'wallets'
   | 'categories'
+  | 'articles'
   | 'transactions'
   | 'transaction-templates'
   | 'budgets'
@@ -78,6 +79,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   dashboard: 'dashboard',
   wallets: 'wallets',
   categories: 'categories',
+  articles: 'articles',
   transactions: 'transactions',
   'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
