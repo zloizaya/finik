@@ -104,6 +104,7 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'finance',
   },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
+  { route: 'funds', section: 'funds', title: 'Фонды', icon: Vault, groupId: 'finance' },
   { route: 'tax', section: 'tax', title: 'Налоги', icon: Calculator, groupId: 'finance' },
 
   { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'finance' },

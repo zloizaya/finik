@@ -254,6 +254,29 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/products') {
       return ok(route, LIST(products));
     }
+    if (method === 'GET' && pathname === '/funds') {
+      return ok(route, LIST([]));
+    }
+    if (method === 'GET' && pathname === '/funds/balances') {
+      return ok(route, {
+        asOf: '2026-11-07',
+        baseCurrency: 'RUB',
+        funds: [],
+        totalAllocated: 0,
+        warnings: [],
+      });
+    }
+    if (method === 'GET' && pathname === '/funds/free-cash') {
+      return ok(route, {
+        asOf: '2026-11-07',
+        baseCurrency: 'RUB',
+        total: 0,
+        allocated: 0,
+        free: 0,
+        safetyRatioPermille: 300,
+        warnings: [],
+      });
+    }
     if (method === 'GET' && pathname === '/currency/rates') {
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');

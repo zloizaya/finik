@@ -91,6 +91,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'budget/index',
     probe: () => apiRequest('/budgets?perPage=1', probeOptions),
   },
+  funds: {
+    key: 'funds',
+    routeName: 'fund/index',
+    probe: () => apiRequest('/funds?perPage=1', probeOptions),
+  },
   projects: {
     key: 'projects',
     routeName: 'project/index',

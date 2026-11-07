@@ -65,6 +65,16 @@ export const qk = {
   budgetPlan: (id: number) => ['budget-plan', id] as const,
   budgetPlanVsFact: (id: number, from: string, to: string) => ['budget-plan-vs-fact', id, from, to] as const,
 
+  funds: ['funds'] as const,
+  fundList: (params: PageParams) => ['funds', 'list', params] as const,
+  fundBalancesAll: ['fund-balances'] as const,
+  fundBalances: (asOf: string | null, baseCurrency: string | null) =>
+    ['fund-balances', asOf ?? '', baseCurrency ?? ''] as const,
+  fundFreeCashAll: ['fund-free-cash'] as const,
+  fundFreeCash: (asOf: string | null, baseCurrency: string | null) =>
+    ['fund-free-cash', asOf ?? '', baseCurrency ?? ''] as const,
+  fundAllocations: (id: number) => ['fund-allocations', id] as const,
+
   scheduledPayments: (filters: { walletId?: number | null; direction?: string | null; status?: string | null; from?: string | null; to?: string | null }) =>
     ['scheduled-payments', filters] as const,
   scheduledPayment: (id: number) => ['scheduled-payment', id] as const,

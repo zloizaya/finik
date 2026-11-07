@@ -36,6 +36,7 @@ import { DepartmentsPage } from '../pages/departments/departments-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
 import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
+import { FundsPage } from '../pages/funds/funds-page';
 import { RecurringPage } from '../pages/recurring/recurring-page';
 import { NotificationsPage } from '../pages/notifications/notifications-page';
 import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
@@ -86,6 +87,7 @@ const ROUTE_SECTION: Record<
   transactions: 'transactions',
   'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
+  funds: 'funds',
   recurring: 'recurring',
   notifications: 'notifications',
   'notification-rules': 'notification-rules',
@@ -136,6 +138,7 @@ const ROUTE_PAGE: Record<
   transactions: () => <TransactionsPage />,
   'transaction-templates': () => <TransactionTemplatesPage />,
   budgets: () => <BudgetsPage />,
+  funds: () => <FundsPage />,
   recurring: () => <RecurringPage />,
   notifications: () => <NotificationsPage />,
   'notification-rules': () => <NotificationRulesPage />,
