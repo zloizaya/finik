@@ -134,6 +134,143 @@ final readonly class TrialBalanceCest
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
     }
 
+    public function legalEntityAndDepartmentFilters(ApiTester $I): void
+    {
+        $entityA = $this->createLegalEntity($I);
+        $entityB = $this->createLegalEntity($I);
+        $walletA = $this->createWallet($I, 'ОСВ Юрлицо A', ['legalEntityId' => $entityA]);
+        $walletB = $this->createWallet($I, 'ОСВ Юрлицо B', ['legalEntityId' => $entityB]);
+        $categoryA = $this->createCategory($I, 'ТестОСВЛЕ A', 'income');
+        $categoryB = $this->createCategory($I, 'ТестОСВЛЕ B', 'income');
+        $transactionA = $this->createTransaction($I, $walletA, 'income', 10_000, '2031-07-05', $categoryA);
+        $transactionB = $this->createTransaction($I, $walletB, 'income', 20_000, '2031-07-05', $categoryB);
+
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31&legalEntityId=' . $entityA);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $rows = $this->rowsByCategory($I);
+        $I->assertArrayHasKey($categoryA, $rows);
+        $I->assertArrayNotHasKey($categoryB, $rows);
+
+        // Фильтр по подразделению внутри выбранного юрлица.
+        $departmentA = $this->createDepartment($I, 'ОСВ Подразделение A', $entityA);
+        $departmentB = $this->createDepartment($I, 'ОСВ Подразделение B', $entityA);
+        $categoryC = $this->createCategory($I, 'ТестОСВОтдел C', 'expense');
+        $categoryD = $this->createCategory($I, 'ТестОСВОтдел D', 'expense');
+        $transactionC = $this->createTransaction($I, $walletA, 'expense', 5_000, '2031-07-06', $categoryC, $departmentA);
+        $transactionD = $this->createTransaction($I, $walletA, 'expense', 7_000, '2031-07-06', $categoryD, $departmentB);
+
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31&legalEntityId=' . $entityA . '&departmentId=' . $departmentA);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $departmentRows = $this->rowsByCategory($I);
+        $I->assertArrayHasKey($categoryC, $departmentRows);
+        $I->assertArrayNotHasKey($categoryD, $departmentRows);
+
+        $this->cleanup(
+            $I,
+            [$transactionA, $transactionB, $transactionC, $transactionD],
+            [$categoryA, $categoryB, $categoryC, $categoryD],
+            $walletA,
+            $walletB,
+        );
+        $I->sendDELETE('/departments/' . $departmentA);
+        $I->sendDELETE('/departments/' . $departmentB);
+        $I->sendDELETE('/legal-entities/' . $entityA);
+        $I->sendDELETE('/legal-entities/' . $entityB);
+    }
+
+    public function baseCurrencyWithoutRateAddsWarnings(ApiTester $I): void
+    {
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31&baseCurrency=JPY');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $data = $this->data($I);
+
+        $I->assertSame('JPY', $data['baseCurrency']);
+        $I->assertNotEmpty($data['warnings']);
+        $I->assertSame('currency_rate_unavailable', $data['warnings'][0]['code']);
+    }
+
+    public function rbacAllowsManagerAndAccountantButNotViewer(ApiTester $I): void
+    {
+        $this->login($I, 'manager@finik.local', 'mng123');
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->login($I, 'accountant@finik.local', 'acc123');
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->login($I, 'admin@finik.local', 'secret123');
+        $suffix = $this->suffix();
+        $role = 'viewer_' . $suffix;
+
+        $I->sendPOST('/rbac/roles', [
+            'name' => $role,
+            'description' => 'Read-only test role without report permissions',
+            'permissions' => [],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $email = $role . '@finik.test';
+        $I->sendPOST('/users', [
+            'email' => $email,
+            'password' => 'viewer123',
+            'role' => $role,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $userId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $this->login($I, $email, 'viewer123');
+        $I->sendGET('/reports/trial-balance?asOf=2031-07-31&from=2031-07-01&to=2031-07-31');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $this->login($I, 'admin@finik.local', 'secret123');
+        $I->sendDELETE('/users/' . $userId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE('/rbac/roles/' . $role);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function rowsByCategory(ApiTester $I): array
+    {
+        $rows = [];
+        foreach ($this->data($I)['rows'] as $row) {
+            $rows[(int) $row['categoryId']] = $row;
+        }
+
+        return $rows;
+    }
+
+    private function createLegalEntity(ApiTester $I): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/legal-entities', ['name' => 'ОСВ Юрлицо ' . $this->suffix()]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createDepartment(ApiTester $I, string $name, int $legalEntityId): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/departments', ['name' => $name . ' ' . $this->suffix(), 'legalEntityId' => $legalEntityId]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function login(ApiTester $I, string $email, string $password): void
+    {
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => $password]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->amBearerAuthenticated((string) $I->grabDataFromResponseByJsonPath('$.data.token')[0]);
+    }
+
+    private function suffix(): string
+    {
+        return bin2hex(random_bytes(4));
+    }
+
     /** @return array<string, mixed> */
     private function data(ApiTester $I): array
     {
@@ -145,10 +282,10 @@ final readonly class TrialBalanceCest
         return $decoded['data'];
     }
 
-    private function createWallet(ApiTester $I, string $name): int
+    private function createWallet(ApiTester $I, string $name, array $overrides = []): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
-        $I->sendPOST('/wallets', ['name' => $name, 'currency' => 'RUB']);
+        $I->sendPOST('/wallets', array_merge(['name' => $name, 'currency' => 'RUB'], $overrides));
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
@@ -170,6 +307,7 @@ final readonly class TrialBalanceCest
         int $amount,
         string $date,
         int $categoryId,
+        ?int $departmentId = null,
     ): int {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/transactions', [
@@ -179,6 +317,7 @@ final readonly class TrialBalanceCest
             'walletId' => $walletId,
             'categoryId' => $categoryId,
             'description' => 'Тест ОСВ',
+            ...($departmentId !== null ? ['departmentId' => $departmentId] : []),
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
