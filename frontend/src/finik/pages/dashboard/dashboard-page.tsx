@@ -26,6 +26,7 @@ import type { ChartData } from '@gravity-ui/charts';
 import { dateTime } from '@gravity-ui/date-utils';
 import { ContentCard, EmptyState, ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
 import {
+  asKopecks,
   formatKopecks,
   formatSignedKopecks,
   kopecksToRubles,
@@ -46,6 +47,16 @@ import {
   useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
 import { useBudgetsQuery, useBudgetUsageQuery } from '../../features/budgets/api/budget-api';
+import { useUpcomingTaxesQuery } from '../../features/tax/api/tax-api';
+import {
+  useDueSoonTasksQuery,
+  useOverdueTasksQuery,
+  useStaleTasksQuery,
+} from '../../features/tasks/api/tasks-api';
+import {
+  useIncompleteDocumentsQuery,
+  useStaleDraftsQuery,
+} from '../../features/documents/api/documents-api';
 import {
   useAllTransactionsQuery,
   useTransactionsQuery,
@@ -650,6 +661,95 @@ function BudgetsSection() {
   );
 }
 
+/* --- Контроль сроков: задачи, налоги, документы --- */
+
+function widgetCount(isLoading: boolean, isError: boolean, total: number | undefined): string {
+  if (isLoading) return '…';
+  if (isError || total === undefined) return '—';
+  return String(total);
+}
+
+function OperationsWidgetsSection() {
+  const tasksGrant = useSectionGrant('tasks');
+  const taxGrant = useSectionGrant('tax');
+  const documentsGrant = useSectionGrant('documents');
+
+  const overdueTasks = useOverdueTasksQuery(tasksGrant);
+  const staleTasks = useStaleTasksQuery(tasksGrant);
+  const dueSoonTasks = useDueSoonTasksQuery(tasksGrant);
+  const upcomingTaxes = useUpcomingTaxesQuery(taxGrant);
+  const incompleteDocuments = useIncompleteDocumentsQuery(documentsGrant);
+  const staleDrafts = useStaleDraftsQuery(documentsGrant);
+
+  if (!tasksGrant && !taxGrant && !documentsGrant) return null;
+
+  const nextTax = upcomingTaxes.data?.obligations[0] ?? null;
+
+  return (
+    <ContentCard className={styles.sectionCard}>
+      <div className={styles.sectionBody} data-qa="dashboard-operations">
+        <div className={styles.sectionHeader}>
+          <Text variant="subheader-3">Контроль сроков</Text>
+          <Text variant="caption-1" color="secondary">
+            требует внимания сейчас
+          </Text>
+        </div>
+        <div className={styles.widgetGrid}>
+          {tasksGrant ? (
+            <div className={styles.widgetCard} data-qa="dashboard-overdue-tasks">
+              <Text variant="caption-1" color="secondary">Просроченные задачи</Text>
+              <Text variant="subheader-3" className={styles.statValueDanger}>
+                {widgetCount(overdueTasks.isLoading, overdueTasks.isError, overdueTasks.data?.total)}
+              </Text>
+              <Text variant="caption-1" color="secondary">
+                Без движения: {widgetCount(staleTasks.isLoading, staleTasks.isError, staleTasks.data?.total)}
+                {' · '}скоро срок: {widgetCount(dueSoonTasks.isLoading, dueSoonTasks.isError, dueSoonTasks.data?.total)}
+              </Text>
+              <Button view="outlined" size="s" onClick={() => navigate('tasks')}>Открыть задачи</Button>
+            </div>
+          ) : null}
+
+          {taxGrant ? (
+            <div className={styles.widgetCard} data-qa="dashboard-upcoming-taxes">
+              <Text variant="caption-1" color="secondary">Ближайшие налоги (30 дней)</Text>
+              <Text variant="subheader-3" className={styles.statValue}>
+                {widgetCount(upcomingTaxes.isLoading, upcomingTaxes.isError, upcomingTaxes.data?.obligations.length)}
+              </Text>
+              <Text variant="caption-1" color="secondary">
+                {nextTax
+                  ? `${formatDateRu(nextTax.dueDate)}${nextTax.amount === null ? '' : ` · ${formatKopecks(asKopecks(nextTax.amount))}`}`
+                  : 'Нет обязательств в горизонте 30 дней'}
+              </Text>
+              <Button view="outlined" size="s" onClick={() => navigate('tax')}>Налоговый календарь</Button>
+            </div>
+          ) : null}
+
+          {documentsGrant ? (
+            <>
+              <div className={styles.widgetCard} data-qa="dashboard-incomplete-documents">
+                <Text variant="caption-1" color="secondary">Некомплектные документы</Text>
+                <Text variant="subheader-3" className={styles.statValueDanger}>
+                  {widgetCount(incompleteDocuments.isLoading, incompleteDocuments.isError, incompleteDocuments.data?.total)}
+                </Text>
+                <Text variant="caption-1" color="secondary">Не хватает обязательных полей или вложений</Text>
+                <Button view="outlined" size="s" onClick={() => navigate('documents')}>Открыть реестр</Button>
+              </div>
+              <div className={styles.widgetCard} data-qa="dashboard-stale-drafts">
+                <Text variant="caption-1" color="secondary">Черновики без движения</Text>
+                <Text variant="subheader-3" className={styles.statValue}>
+                  {widgetCount(staleDrafts.isLoading, staleDrafts.isError, staleDrafts.data?.total)}
+                </Text>
+                <Text variant="caption-1" color="secondary">Черновики старше 7 дней</Text>
+                <Button view="outlined" size="s" onClick={() => navigate('documents')}>Открыть реестр</Button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </ContentCard>
+  );
+}
+
 /* --- Страница --- */
 
 /** Dashboard: месячные показатели, график доходов/расходов, последние транзакции, бюджеты. */
@@ -718,6 +818,7 @@ export function DashboardPage() {
       <AnomaliesSection />
       <ConsolidatedSection />
       <MonthlyChartSection />
+      <OperationsWidgetsSection />
       <BudgetsSection />
       <RecentTransactionsSection />
       <AssistantSection />

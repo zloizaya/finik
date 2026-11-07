@@ -45,10 +45,54 @@ export function useDocumentCompletenessQuery(id: number | null) {
   });
 }
 
+export interface DocumentControlResponse {
+  items: Array<{
+    id: number;
+    number: string;
+    kind: DocumentKind;
+    missing?: string[];
+    updatedAt?: string;
+    days?: number;
+  }>;
+  total: number;
+}
+
+export function useIncompleteDocumentsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['document-controls', 'incomplete'],
+    queryFn: () => apiRequest<DocumentControlResponse>('/documents/controls/incomplete'),
+    enabled,
+  });
+}
+
+export function useStaleDraftsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['document-controls', 'stale-drafts'],
+    queryFn: () => apiRequest<DocumentControlResponse>('/documents/controls/stale-drafts'),
+    enabled,
+  });
+}
+
 export function useCreateDocumentMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreateDocumentPayload) => apiRequest<Document>('/documents', { method: 'POST', body: payload }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['documents'] }),
+  });
+}
+
+export function useGenerateDocumentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { kind: DocumentKind; sourceEntityType: 'invoice' | 'transaction'; sourceEntityId: number }) =>
+      apiRequest<Document>('/documents/generate', {
+        method: 'POST',
+        body: {
+          kind: payload.kind,
+          source_entity_type: payload.sourceEntityType,
+          source_entity_id: payload.sourceEntityId,
+        },
+      }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['documents'] }),
   });
 }

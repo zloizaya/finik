@@ -112,12 +112,14 @@ return [
         ->name('health/ready'),
 
     Route::post('/1c/import')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([OneCController::class, 'import'])
         ->name('onec/import'),
     Route::get('/1c/export')
         ->action([OneCController::class, 'export'])
         ->name('onec/export'),
     Route::post('/1c/sync')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([OneCController::class, 'sync'])
         ->name('onec/sync'),
     Route::get('/1c/export/enterprise-data')
@@ -127,6 +129,7 @@ return [
         ->action([OneCController::class, 'clientBank'])
         ->name('onec/client-bank'),
     Route::post('/1c/push/{target}')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([OneCController::class, 'push'])
         ->name('onec/push'),
 
@@ -151,6 +154,7 @@ return [
         ->action([UserController::class, 'view'])
         ->name('user/view'),
     Route::post('/users')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([UserController::class, 'create'])
         ->name('user/create'),
     Route::patch('/users/{id}')
@@ -205,6 +209,7 @@ return [
         ->action([CategoryController::class, 'root'])
         ->name('category/root'),
     Route::post('/categories')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategoryController::class, 'create'])
         ->name('category/create'),
     Route::get('/categories/{id}')
@@ -217,6 +222,7 @@ return [
         ->action([CategoryController::class, 'rename'])
         ->name('category/rename'),
     Route::post('/categories/{id}/move')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategoryController::class, 'move'])
         ->name('category/move'),
     Route::delete('/categories/{id}')
@@ -246,6 +252,7 @@ return [
         ->action([ImportController::class, 'index'])
         ->name('import/index'),
     Route::post('/imports/preview')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ImportController::class, 'preview'])
         ->name('import/preview'),
     Route::post('/imports/commit')
@@ -276,6 +283,7 @@ return [
         ->action([DepartmentController::class, 'delete'])
         ->name('department/delete'),
     Route::post('/departments/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DepartmentController::class, 'restore'])
         ->name('department/restore'),
 
@@ -296,6 +304,7 @@ return [
         ->action([ArticleController::class, 'delete'])
         ->name('article/delete'),
     Route::post('/articles/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ArticleController::class, 'restore'])
         ->name('article/restore'),
 
@@ -377,6 +386,7 @@ return [
         ->action([TransactionTemplateController::class, 'delete'])
         ->name('transaction-template/delete'),
     Route::post('/transaction-templates/{id}/apply')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TransactionTemplateController::class, 'apply'])
         ->name('transaction-template/apply'),
 
@@ -390,6 +400,7 @@ return [
         ->action([BudgetController::class, 'usage'])
         ->name('budget/usage'),
     Route::post('/budgets')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BudgetController::class, 'create'])
         ->name('budget/create'),
     Route::patch('/budgets/{id}')
@@ -405,6 +416,7 @@ return [
         ->action([BudgetController::class, 'plan'])
         ->name('budget/plan'),
     Route::post('/budgets/{id}/plan')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BudgetController::class, 'updatePlan'])
         ->name('budget/plan/update'),
     Route::delete('/budgets/{id}/plan/{planId}')
@@ -464,6 +476,7 @@ return [
         ->name('report/dividend-decision-pdf'),
 
     Route::post('/assistant/ask')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([AssistantController::class, 'ask'])
         ->name('assistant/ask'),
 
@@ -500,18 +513,23 @@ return [
         ->action([TaskController::class, 'delete'])
         ->name('task/delete'),
     Route::post('/tasks/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaskController::class, 'restore'])
         ->name('task/restore'),
     Route::post('/tasks/{id}/move')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaskController::class, 'move'])
         ->name('task/move'),
     Route::post('/tasks/{id}/complete')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaskController::class, 'complete'])
         ->name('task/complete'),
     Route::post('/tasks/{id}/reopen')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaskController::class, 'reopen'])
         ->name('task/reopen'),
     Route::post('/tasks/{id}/assign')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaskController::class, 'assign'])
         ->name('task/assign'),
 
@@ -519,6 +537,7 @@ return [
         ->action([TaxController::class, 'profile'])
         ->name('tax/profile'),
     Route::post('/tax/profile')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaxController::class, 'create'])
         ->name('tax/profile/create'),
     Route::get('/tax/calculation')
@@ -554,9 +573,11 @@ return [
         ->action([TaxObligationController::class, 'delete'])
         ->name('tax/obligation/delete'),
     Route::post('/tax/obligations/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaxObligationController::class, 'pay'])
         ->name('tax/obligation/pay'),
     Route::post('/tax/obligations/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([TaxObligationController::class, 'cancel'])
         ->name('tax/obligation/cancel'),
 
@@ -564,18 +585,22 @@ return [
         ->action([ApprovalController::class, 'index'])
         ->name('approval/index'),
     Route::post('/approvals')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ApprovalController::class, 'create'])
         ->name('approval/create'),
     Route::post('/approvals/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ApprovalController::class, 'approve'])
         ->name('approval/approve'),
     Route::post('/approvals/{id}/reject')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ApprovalController::class, 'reject'])
         ->name('approval/reject'),
     Route::get('/approval-rules')
         ->action([ApprovalController::class, 'rules'])
         ->name('approval/rules'),
     Route::post('/approval-rules')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ApprovalController::class, 'createRule'])
         ->name('approval/rule-create'),
     Route::delete('/approval-rules/{id}')
@@ -618,6 +643,7 @@ return [
         ->action([CurrencyController::class, 'view'])
         ->name('currency/rates/view'),
     Route::post('/currency/rates')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CurrencyController::class, 'create'])
         ->name('currency/rates/create'),
     Route::patch('/currency/rates/{id}')
@@ -627,6 +653,7 @@ return [
         ->action([CurrencyController::class, 'delete'])
         ->name('currency/rates/delete'),
     Route::post('/currency/rates/import')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CurrencyController::class, 'import'])
         ->name('currency/rates/import'),
 
@@ -634,6 +661,7 @@ return [
         ->action([RbacRoleController::class, 'index'])
         ->name('rbac/roles/index'),
     Route::post('/rbac/roles')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RbacRoleController::class, 'create'])
         ->name('rbac/roles/create'),
     Route::get('/rbac/roles/{name}')
@@ -646,15 +674,18 @@ return [
         ->action([RbacRoleController::class, 'delete'])
         ->name('rbac/roles/delete'),
     Route::post('/rbac/roles/{name}/assign')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RbacRoleController::class, 'assign'])
         ->name('rbac/roles/assign'),
     Route::post('/rbac/roles/{name}/revoke')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RbacRoleController::class, 'revoke'])
         ->name('rbac/roles/revoke'),
     Route::get('/rbac/permissions')
         ->action([RbacPermissionController::class, 'index'])
         ->name('rbac/permissions/index'),
     Route::post('/rbac/sync')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RbacPermissionController::class, 'sync'])
         ->name('rbac/sync'),
 
@@ -665,6 +696,7 @@ return [
         ->action([BankConnectionController::class, 'index'])
         ->name('bank/connections/index'),
     Route::post('/bank/connections')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BankConnectionController::class, 'create'])
         ->name('bank/connections/create'),
     Route::get('/bank/connections/{id}')
@@ -677,6 +709,7 @@ return [
         ->action([BankConnectionController::class, 'delete'])
         ->name('bank/connections/delete'),
     Route::post('/bank/connections/{id}/test')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BankConnectionController::class, 'test'])
         ->name('bank/connections/test'),
     Route::post('/bank/statements/sync')
@@ -684,6 +717,7 @@ return [
         ->action([BankStatementController::class, 'sync'])
         ->name('bank/statements/sync'),
     Route::post('/bank/correspondents/sync')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BankCorrespondentController::class, 'sync'])
         ->name('bank/correspondents/sync'),
 
@@ -695,9 +729,11 @@ return [
         ->action([DocumentController::class, 'create'])
         ->name('document/create'),
     Route::post('/documents/completeness')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentController::class, 'completenessBulk'])
         ->name('document/completeness-bulk'),
     Route::post('/documents/generate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentController::class, 'generate'])
         ->name('document/generate'),
     Route::post('/documents/archive-bulk')
@@ -726,12 +762,15 @@ return [
         ->action([DocumentController::class, 'delete'])
         ->name('document/delete'),
     Route::post('/documents/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentController::class, 'restore'])
         ->name('document/restore'),
     Route::post('/documents/{id}/archive')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentController::class, 'archive'])
         ->name('document/archive'),
     Route::post('/documents/{id}/unarchive')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentController::class, 'unarchive'])
         ->name('document/unarchive'),
     Route::get('/documents/{id}/completeness')
@@ -745,6 +784,7 @@ return [
         ->action([CounterpartyController::class, 'index'])
         ->name('counterparty/index'),
     Route::post('/counterparties')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CounterpartyController::class, 'create'])
         ->name('counterparty/create'),
     Route::post('/counterparties/enrich')
@@ -760,9 +800,11 @@ return [
         ->action([CounterpartyController::class, 'merge'])
         ->name('counterparty/merge'),
     Route::post('/counterparties/{id}/enrich')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CounterpartyController::class, 'enrich'])
         ->name('counterparty/enrich'),
     Route::post('/counterparties/{id}/dadata/clean')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CounterpartyController::class, 'dadataClean'])
         ->name('counterparty/dadata-clean'),
     Route::get('/counterparties/{id}/reconciliation-statement')
@@ -794,6 +836,7 @@ return [
         ->action([ContractController::class, 'index'])
         ->name('contract/index'),
     Route::post('/contracts')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ContractController::class, 'create'])
         ->name('contract/create'),
     Route::get('/contracts/{id}/pdf')
@@ -812,9 +855,11 @@ return [
         ->action([ContractController::class, 'restore'])
         ->name('contract/restore'),
     Route::post('/contracts/{id}/activate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ContractController::class, 'activate'])
         ->name('contract/activate'),
     Route::post('/contracts/{id}/terminate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ContractController::class, 'terminate'])
         ->name('contract/terminate'),
     Route::get('/contracts/{id}/invoices')
@@ -845,9 +890,11 @@ return [
         ->action([InvoiceController::class, 'restore'])
         ->name('invoice/restore'),
     Route::post('/invoices/{id}/send')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'send'])
         ->name('invoice/send'),
     Route::post('/invoices/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'cancel'])
         ->name('invoice/cancel'),
     Route::post('/invoices/{id}/payments')
@@ -871,6 +918,7 @@ return [
         ->action([VatInvoiceController::class, 'index'])
         ->name('vat-invoice/index'),
     Route::post('/vat-invoices')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatInvoiceController::class, 'create'])
         ->name('vat-invoice/create'),
     Route::get('/vat-invoices/{id}/pdf')
@@ -886,22 +934,28 @@ return [
         ->action([VatInvoiceController::class, 'delete'])
         ->name('vat-invoice/delete'),
     Route::post('/vat-invoices/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatInvoiceController::class, 'restore'])
         ->name('vat-invoice/restore'),
     Route::post('/vat-invoices/{id}/issue')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatInvoiceController::class, 'issue'])
         ->name('vat-invoice/issue'),
     Route::post('/vat-invoices/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatInvoiceController::class, 'cancel'])
         ->name('vat-invoice/cancel'),
     Route::post('/vat-invoices/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatInvoiceController::class, 'pay'])
         ->name('vat-invoice/pay'),
 
     Route::post('/vat/retro-analyze')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatRetroController::class, 'analyze'])
         ->name('vat/retro-analyze'),
     Route::post('/vat/retro-apply')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([VatRetroController::class, 'apply'])
         ->name('vat/retro-apply'),
 
@@ -909,6 +963,7 @@ return [
         ->action([ScheduledPaymentController::class, 'index'])
         ->name('scheduled-payment/index'),
     Route::post('/scheduled-payments')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ScheduledPaymentController::class, 'create'])
         ->name('scheduled-payment/create'),
     Route::get('/scheduled-payments/{id}')
@@ -921,6 +976,7 @@ return [
         ->action([ScheduledPaymentController::class, 'delete'])
         ->name('scheduled-payment/delete'),
     Route::post('/scheduled-payments/{id}/mark-paid')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ScheduledPaymentController::class, 'markPaid'])
         ->name('scheduled-payment/mark-paid'),
 
@@ -932,6 +988,7 @@ return [
         ->action([RecurringController::class, 'index'])
         ->name('recurring-rule/index'),
     Route::post('/recurring-rules')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RecurringController::class, 'create'])
         ->name('recurring-rule/create'),
     Route::get('/recurring-rules/{id}')
@@ -948,6 +1005,7 @@ return [
         ->action([RecurringController::class, 'runNow'])
         ->name('recurring-rule/run-now'),
     Route::post('/recurring-rules/{id}/toggle')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([RecurringController::class, 'toggle'])
         ->name('recurring-rule/toggle'),
 
@@ -955,6 +1013,7 @@ return [
         ->action([NotificationController::class, 'index'])
         ->name('notification/index'),
     Route::post('/notifications/read-all')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([NotificationController::class, 'readAll'])
         ->name('notification/read-all'),
     Route::get('/notifications/unread-count')
@@ -964,9 +1023,11 @@ return [
         ->action([NotificationController::class, 'view'])
         ->name('notification/view'),
     Route::post('/notifications/{id}/read')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([NotificationController::class, 'read'])
         ->name('notification/read'),
     Route::post('/notifications/{id}/retry')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([NotificationController::class, 'retry'])
         ->name('notification/retry'),
     Route::delete('/notifications/{id}')
@@ -977,6 +1038,7 @@ return [
         ->action([NotificationRuleController::class, 'index'])
         ->name('notification-rule/index'),
     Route::post('/notification-rules')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([NotificationRuleController::class, 'create'])
         ->name('notification-rule/create'),
     Route::get('/notification-rules/{id}')
@@ -993,9 +1055,11 @@ return [
         ->action([CategorizationRuleController::class, 'index'])
         ->name('categorization-rule/index'),
     Route::post('/categorization-rules')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategorizationRuleController::class, 'create'])
         ->name('categorization-rule/create'),
     Route::post('/categorization-rules/test')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategorizationRuleController::class, 'test'])
         ->name('categorization-rule/test'),
     Route::get('/categorization-rules/{id}')
@@ -1009,9 +1073,11 @@ return [
         ->name('categorization-rule/delete'),
 
     Route::post('/categorization/dry-run')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategorizationController::class, 'dryRun'])
         ->name('categorization/dry-run'),
     Route::post('/categorization/apply')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([CategorizationController::class, 'apply'])
         ->name('categorization/apply'),
 
@@ -1023,12 +1089,14 @@ return [
         ->name('job/view'),
 
     Route::post('/fixed-assets/depreciate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([FixedAssetController::class, 'depreciateAll'])
         ->name('fixed-asset/depreciate-all'),
     Route::get('/fixed-assets')
         ->action([FixedAssetController::class, 'index'])
         ->name('fixed-asset/index'),
     Route::post('/fixed-assets')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([FixedAssetController::class, 'create'])
         ->name('fixed-asset/create'),
     Route::get('/fixed-assets/{id}')
@@ -1044,9 +1112,11 @@ return [
         ->action([FixedAssetController::class, 'restore'])
         ->name('fixed-asset/restore'),
     Route::post('/fixed-assets/{id}/dispose')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([FixedAssetController::class, 'dispose'])
         ->name('fixed-asset/dispose'),
     Route::post('/fixed-assets/{id}/depreciate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([FixedAssetController::class, 'depreciate'])
         ->name('fixed-asset/depreciate'),
     Route::get('/fixed-assets/{id}/depreciation')
@@ -1057,6 +1127,7 @@ return [
         ->action([EmployeeController::class, 'index'])
         ->name('employee/index'),
     Route::post('/employees')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'create'])
         ->name('employee/create'),
     Route::get('/employees/{id}')
@@ -1069,16 +1140,19 @@ return [
         ->action([EmployeeController::class, 'delete'])
         ->name('employee/delete'),
     Route::post('/employees/{id}/terminate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'terminate'])
         ->name('employee/terminate'),
 
     Route::post('/payroll/calculate')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'calculate'])
         ->name('payroll/calculate'),
     Route::get('/payroll')
         ->action([PayrollController::class, 'index'])
         ->name('payroll/index'),
     Route::post('/payroll')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'create'])
         ->name('payroll/create'),
     Route::get('/payroll/{id}')
@@ -1091,9 +1165,11 @@ return [
         ->action([PayrollController::class, 'delete'])
         ->name('payroll/delete'),
     Route::post('/payroll/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'pay'])
         ->name('payroll/pay'),
     Route::post('/payroll/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'cancel'])
         ->name('payroll/cancel'),
 
@@ -1101,6 +1177,7 @@ return [
         ->action([ProductController::class, 'index'])
         ->name('product/index'),
     Route::post('/products')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ProductController::class, 'create'])
         ->name('product/create'),
     Route::get('/products/{id}')
@@ -1117,6 +1194,7 @@ return [
         ->action([WarehouseController::class, 'index'])
         ->name('warehouse/index'),
     Route::post('/warehouses')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([WarehouseController::class, 'create'])
         ->name('warehouse/create'),
     Route::get('/warehouses/{id}')
@@ -1133,6 +1211,7 @@ return [
         ->action([StockController::class, 'index'])
         ->name('stock/movement-index'),
     Route::post('/stock-movements')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([StockController::class, 'create'])
         ->name('stock/movement-create'),
     Route::get('/stock-movements/{id}')
@@ -1158,6 +1237,7 @@ return [
         ->action([DocumentTemplateController::class, 'placeholders'])
         ->name('document-template/placeholders'),
     Route::post('/document-templates')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentTemplateController::class, 'create'])
         ->name('document-template/create'),
     Route::get('/document-templates/{id}')
@@ -1170,6 +1250,7 @@ return [
         ->action([DocumentTemplateController::class, 'download'])
         ->name('document-template/download'),
     Route::post('/document-templates/{id}/file')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([DocumentTemplateController::class, 'replaceFile'])
         ->name('document-template/replace-file'),
     Route::delete('/document-templates/{id}')
@@ -1180,6 +1261,7 @@ return [
         ->action([ProjectController::class, 'index'])
         ->name('project/index'),
     Route::post('/projects')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ProjectController::class, 'create'])
         ->name('project/create'),
     Route::get('/projects/{id}')
@@ -1192,6 +1274,7 @@ return [
         ->action([ProjectController::class, 'delete'])
         ->name('project/delete'),
     Route::post('/projects/{id}/restore')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ProjectController::class, 'restore'])
         ->name('project/restore'),
     Route::get('/projects/{id}/plan-vs-fact')
@@ -1201,6 +1284,7 @@ return [
         ->action([ProjectController::class, 'members'])
         ->name('project/members'),
     Route::post('/projects/{id}/members')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ProjectController::class, 'addMember'])
         ->name('project/member-create'),
     Route::delete('/projects/{id}/members/{userId}')
@@ -1213,6 +1297,7 @@ return [
         ->action([LegalEntityController::class, 'index'])
         ->name('legal-entity/index'),
     Route::post('/legal-entities')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([LegalEntityController::class, 'create'])
         ->name('legal-entity/create'),
     Route::get('/legal-entities/consolidated-report')
@@ -1234,6 +1319,7 @@ return [
         ->action([LegalEntityController::class, 'accessList'])
         ->name('legal-entity/access-list'),
     Route::post('/legal-entities/{id}/access')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([LegalEntityController::class, 'accessCreate'])
         ->name('legal-entity/access-create'),
     Route::delete('/legal-entities/{id}/access/{userId}')
@@ -1244,6 +1330,7 @@ return [
         ->action([PaymentRequestController::class, 'index'])
         ->name('payment-request/index'),
     Route::post('/payment-requests')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'create'])
         ->name('payment-request/create'),
     Route::get('/payment-requests/traffic-light-preview')
@@ -1259,18 +1346,23 @@ return [
         ->action([PaymentRequestController::class, 'delete'])
         ->name('payment-request/delete'),
     Route::post('/payment-requests/{id}/submit')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'submit'])
         ->name('payment-request/submit'),
     Route::post('/payment-requests/{id}/resend-approval')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'resendApproval'])
         ->name('payment-request/resend-approval'),
     Route::post('/payment-requests/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'approve'])
         ->name('payment-request/approve'),
     Route::post('/payment-requests/{id}/reject')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'reject'])
         ->name('payment-request/reject'),
     Route::post('/payment-requests/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentRequestController::class, 'pay'])
         ->name('payment-request/pay'),
     Route::get('/payment-requests/{id}/traffic-light')
@@ -1279,9 +1371,11 @@ return [
 
     // Передача согласованных заявок «на исполнение» в банк (P3).
     Route::post('/payment-requests/{id}/bank/submit')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentExecutionController::class, 'submit'])
         ->name('payment-request/bank-submit'),
     Route::post('/payment-requests/{id}/bank/unsubmit')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([PaymentExecutionController::class, 'unsubmit'])
         ->name('payment-request/bank-unsubmit'),
     Route::get('/payment-requests/{id}/bank/status')
@@ -1317,6 +1411,7 @@ return [
         ->action([ApprovalRouteController::class, 'index'])
         ->name('approval-route/index'),
     Route::post('/approval-routes')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([ApprovalRouteController::class, 'create'])
         ->name('approval-route/create'),
     Route::get('/approval-routes/{id}')
@@ -1336,6 +1431,7 @@ return [
         ->name('bot/webhook'),
     // Привязка аккаунта: любой аутентифицированный сотрудник.
     Route::post('/bot/link-code')
+        ->middleware(IdempotencyMiddleware::class)
         ->action([BotLinkController::class, 'createCode'])
         ->name('bot/link-code'),
     Route::delete('/bot/link')

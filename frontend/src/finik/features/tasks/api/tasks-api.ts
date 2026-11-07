@@ -15,6 +15,35 @@ export function useTaskBoardQuery(filters: { q?: string; priority?: string } = {
   });
 }
 
+export interface TaskControlResponse {
+  items: Task[];
+  total: number;
+}
+
+export function useOverdueTasksQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['task-controls', 'overdue'],
+    queryFn: () => apiRequest<TaskControlResponse>('/tasks/controls/overdue'),
+    enabled,
+  });
+}
+
+export function useStaleTasksQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['task-controls', 'stale'],
+    queryFn: () => apiRequest<TaskControlResponse>('/tasks/controls/stale'),
+    enabled,
+  });
+}
+
+export function useDueSoonTasksQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['task-controls', 'due-soon'],
+    queryFn: () => apiRequest<TaskControlResponse>('/tasks/controls/due-soon'),
+    enabled,
+  });
+}
+
 export function useTaskQuery(id: number | null) {
   return useQuery({
     queryKey: ['task', id ?? 0],

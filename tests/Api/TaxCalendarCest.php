@@ -38,6 +38,10 @@ final readonly class TaxCalendarCest
         $I->amBearerAuthenticated($this->loginAs($I, 'accountant@finik.local', 'acc123'));
         $I->sendGET('/tax/calendar/rules');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->amBearerAuthenticated($this->loginAs($I, 'manager@finik.local', 'mng123'));
+        $I->sendGET('/tax/calendar/rules');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
     }
 
     public function createUpdateCancelObligation(ApiTester $I): void

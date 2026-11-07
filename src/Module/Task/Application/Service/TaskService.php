@@ -153,17 +153,30 @@ final readonly class TaskService implements TaskServiceInterface
         if (count($ids) > 200) throw TaskValidationException::tooManyItems(200);
         $target = $this->status($status);
         $updated = 0;
+        $errors = [];
         foreach ($ids as $id) {
-            if (!is_int($id)) continue;
+            if (!is_int($id)) {
+                $errors[] = ['id' => $id, 'message' => 'Invalid task id.'];
+                continue;
+            }
             $task = $this->tasks->findById($id);
-            if ($task === null) continue;
+            if ($task === null) {
+                $errors[] = ['id' => $id, 'message' => 'Task not found.'];
+                continue;
+            }
             $task->changeStatus($target);
             $this->tasks->save($task);
             $updated++;
         }
         $this->audit->log('task', 'bulk', AuditAction::Update, $actorId, ['action' => 'task.bulk-status', 'updated' => $updated]);
 
-        return ['updated' => $updated];
+        return [
+            'applied' => $updated,
+            'skipped' => count($errors),
+            'errors' => $errors,
+            // BC: прежний ключ сохранён.
+            'updated' => $updated,
+        ];
     }
 
     public function assign(int $id, ?int $assigneeId, ?int $actorId = null): Task

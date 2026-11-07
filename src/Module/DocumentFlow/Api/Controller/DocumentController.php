@@ -15,6 +15,7 @@ use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentControlServiceInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentRegistryServiceInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
+use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
@@ -33,9 +34,11 @@ use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function in_array;
 use function is_array;
 use function is_string;
 use function strlen;
+use function strtolower;
 
 final readonly class DocumentController
 {
@@ -44,6 +47,7 @@ final readonly class DocumentController
         private DocumentRegistryServiceInterface $registry,
         private DocumentControlServiceInterface $controls,
         private DocumentRepositoryInterface $documents,
+        private ExportServiceInterface $exportService,
         private PdfGeneratorInterface $pdfGenerator,
         private ResponseFactoryInterface $psrResponseFactory,
         private CounterpartyRepositoryInterface $counterparties,
@@ -192,25 +196,29 @@ final readonly class DocumentController
     #[OA\Get(path: '/documents/export', summary: 'Экспорт реестра документов', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function export(ServerRequestInterface $request): ResponseInterface
     {
-        $format = (string) ($request->getQueryParams()['format'] ?? 'json');
+        $format = strtolower((string) ($request->getQueryParams()['format'] ?? 'json'));
+        if (!in_array($format, ['csv', 'json'], true)) {
+            return $this->responseFactory->fail('format must be csv or json.');
+        }
+
         $page = $this->documents->searchPage([], new PaginationParams(1, 200));
         $presenter = new DocumentPresenter($this->counterparties);
+        /** @var list<array<string, mixed>> $rows */
         $rows = array_map(static fn ($document): array => $presenter->present($document), $page->getItems());
-        if ($format === 'json') {
-            return $this->responseFactory->success($rows);
-        }
-        $header = ['id', 'number', 'kind', 'status', 'issuedAt', 'counterpartyId', 'amount', 'currency', 'title'];
-        $lines = [implode(';', $header)];
-        foreach ($rows as $row) {
-            $lines[] = implode(';', array_map(static fn (string $key): string => str_replace(';', ',', (string) ($row[$key] ?? '')), $header));
-        }
-        $contents = implode("\n", $lines) . "\n";
+        /** @var list<string> $columns */
+        $columns = ['id', 'number', 'kind', 'status', 'issuedAt', 'counterpartyId', 'amount', 'currency', 'title'];
+        $contents = $this->exportService->formatRows($rows, $columns, $format);
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
 
         return $response
-            ->withHeader('Content-Type', 'text/csv; charset=UTF-8')
-            ->withHeader('Content-Disposition', 'attachment; filename="documents.csv"');
+            ->withHeader(
+                'Content-Type',
+                $format === 'json'
+                    ? 'application/json; charset=utf-8'
+                    : 'text/csv; charset=utf-8',
+            )
+            ->withHeader('Content-Disposition', 'attachment; filename="documents.' . $format . '"');
     }
 
     #[OA\Get(path: '/documents/{id}/pdf', summary: 'PDF документа', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]

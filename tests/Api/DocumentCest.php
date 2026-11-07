@@ -51,6 +51,41 @@ final readonly class DocumentCest
         $I->dontSeeResponseContainsJson(['data' => ['number' => $number]]);
     }
 
+    public function generatesDocumentFromInvoice(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/documents/generate', [
+            'kind' => 'upd',
+            'source_entity_type' => 'invoice',
+            'source_entity_id' => 1,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'kind' => 'upd',
+                'sourceEntityType' => 'invoice',
+                'sourceEntityId' => 1,
+                'invoiceId' => 1,
+            ],
+        ]);
+    }
+
+    public function exportUsesSharedFormatter(ApiTester $I): void
+    {
+        $this->create($I, ['kind' => 'act', 'number' => 'DOC-EXP-' . $this->suffix()]);
+
+        $I->sendGET('/documents/export?format=csv');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertStringContainsString('id;number;kind;status', (string) $I->grabResponse());
+
+        $I->sendGET('/documents/export?format=json');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertStringStartsWith('[', trim((string) $I->grabResponse()));
+
+        $I->sendGET('/documents/export?format=xml');
+        $I->seeResponseCodeIs(HttpCode::BAD_REQUEST);
+    }
+
     public function completenessReportsMissingFields(ApiTester $I): void
     {
         $id = $this->create($I, ['kind' => 'ttn']);

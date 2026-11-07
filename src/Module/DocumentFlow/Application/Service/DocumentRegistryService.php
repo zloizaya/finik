@@ -47,15 +47,23 @@ final readonly class DocumentRegistryService implements DocumentRegistryServiceI
         }
         $archived = 0;
         $skipped = 0;
+        $errors = [];
         foreach ($ids as $id) {
             try {
                 $this->service->archive($id, $reason, $actorId);
                 $archived++;
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
                 $skipped++;
+                $errors[] = ['id' => $id, 'message' => $e->getMessage()];
             }
         }
 
-        return ['archived' => $archived, 'skipped' => $skipped];
+        return [
+            'applied' => $archived,
+            'skipped' => $skipped,
+            'errors' => $errors,
+            // BC: прежний ключ архивации сохранён.
+            'archived' => $archived,
+        ];
     }
 }

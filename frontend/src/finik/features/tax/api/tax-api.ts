@@ -15,6 +15,15 @@ export function useTaxCalendarQuery(year: number, status = '') {
   });
 }
 
+/** GET /tax/calendar?upcoming=1 — обязательства на ближайшие 30 дней. */
+export function useUpcomingTaxesQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['tax-calendar', 'upcoming'],
+    queryFn: () => apiRequest<TaxCalendar>('/tax/calendar', { params: { upcoming: 1 } }),
+    enabled,
+  });
+}
+
 export function useGenerateTaxCalendarMutation() {
   const queryClient = useQueryClient();
   return useMutation({

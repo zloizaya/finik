@@ -329,6 +329,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/tasks/controls/overdue') {
       return ok(route, { items: [], total: 0 });
     }
+    if (method === 'GET' && pathname === '/tasks/controls/stale') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/tasks/controls/due-soon') {
+      return ok(route, { items: [], total: 0 });
+    }
 
     // Налоговый календарь
     if (method === 'GET' && pathname === '/tax/calendar') {

@@ -120,6 +120,34 @@ export function useDeduplicateCounterpartiesMutation() {
   });
 }
 
+export interface CounterpartyBulkEnrichCandidate {
+  id: number;
+  name: string;
+  inn: string | null;
+  hasInn: boolean;
+}
+
+export interface CounterpartyBulkEnrichResult {
+  applied: number;
+  skipped: number;
+  errors: Array<{ id: number; message: string }>;
+  candidates: CounterpartyBulkEnrichCandidate[];
+}
+
+/** POST /counterparties/enrich-bulk */
+export function useBulkEnrichCounterpartiesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { apply: boolean; force?: boolean; filter?: string; limit?: number; ids?: number[] }) =>
+      apiRequest<CounterpartyBulkEnrichResult>('/counterparties/enrich-bulk', { method: 'POST', body: payload }),
+    onSuccess: (result) => {
+      if (result.applied > 0) {
+        void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+      }
+    },
+  });
+}
+
 /** POST /counterparties/merge */
 export function useMergeCounterpartiesMutation() {
   const queryClient = useQueryClient();

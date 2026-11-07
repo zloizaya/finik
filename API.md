@@ -3701,7 +3701,14 @@ $job = $jobService->enqueue(JobType::BankStatementSync, [
 сеть моргнула, клиент переотправил запрос — операция не создаётся второй раз,
 а возвращается тот же ответ, что и в первый раз.
 
-Поддерживается на шести маршрутах:
+Поддерживается на всех POST-маршрутах, создающих или меняющих ресурсы, включая
+создание операций, счетов, платежей, контрагентов, документов, задач, фондов,
+заявок, справочников и запуск фоновых операций. Исключения — аутентификация,
+входящие webhook-и (`/bank/webhook/*`, `/webhooks/*`, `/bot/webhook/*`,
+`/crm/webhook/*`), внешние approval-ссылки и multipart-загрузка вложений:
+для них идемпотентность обеспечивается собственными токенами/ограничениями.
+
+Типовые примеры:
 
 | Маршрут | Что защищает |
 |---------|--------------|
@@ -3711,6 +3718,7 @@ $job = $jobService->enqueue(JobType::BankStatementSync, [
 | `POST /invoices/{id}/payments` | оплата счёта (создаёт операцию) |
 | `POST /bank/statements/sync` | импорт выписки; с `"async": true` повтор не ставит вторую задачу |
 | `POST /recurring-rules/{id}/run-now` | создание повторяющейся операции |
+| `POST /documents`, `POST /tasks`, `POST /funds` | создание документа, задачи, фонда |
 
 Ключ произвольный (UUID, `order-42-attempt-1` и т. п.), требования — 8..255 символов
 из набора `A-Z a-z 0-9 . _ : -`. Ключ уникален в пределах пользователя и 24 часов:
@@ -4275,6 +4283,8 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 
 `GET /tax/calendar?year=&status=&upcoming=` — постраничный список; сохранены
 старые ключи `year`/`dueDates`, добавлены `obligations`, `total`, `upcoming`.
+С `upcoming=1` возвращаются обязательства на ближайшие 30 дней — этот режим
+использует виджет дашборда «Ближайшие налоги (30 дней)».
 
 `POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
 активным профилям; тело `{year, profile_id?}`. Сумма берётся из
@@ -6506,7 +6516,9 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | GET | `/documents/{id}/completeness` | `document/completeness` |
 | GET | `/documents/{id}/pdf` | `document/pdf` |
 
-`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+
+На дашборде показываются контрольные виджеты «Некомплектные документы (N)» и «Черновики без движения (N)» (черновики старше 7 дней).
 
 ---
 
@@ -6528,6 +6540,8 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
 
 Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
+
+На дашборде отображается виджет «Просроченные задачи (N)» с дополнительными счётчиками «Без движения» и «Скоро срок» (источники — `/tasks/controls/overdue|stale|due-soon`).
 
 ---
 

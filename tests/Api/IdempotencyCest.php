@@ -148,6 +148,28 @@ final readonly class IdempotencyCest
         $this->deleteWallet($I, $walletId);
     }
 
+    public function resourceCreationRouteIsCovered(ApiTester $I): void
+    {
+        $key = $this->uniqueKey();
+        $name = 'Идемпотентная статья ' . bin2hex(random_bytes(4));
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->haveHttpHeader('Idempotency-Key', $key);
+        $I->sendPOST('/articles', ['name' => $name, 'type' => 'expense']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeHttpHeader('Idempotency-Replayed', 'false');
+        $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/articles', ['name' => $name, 'type' => 'expense']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeHttpHeader('Idempotency-Replayed', 'true');
+        $I->assertSame($id, (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0]);
+
+        $I->deleteHeader('Idempotency-Key');
+        $I->sendDELETE("/articles/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     public function sameKeyWithDifferentBodyConflicts(ApiTester $I): void
     {
         $walletId = $this->createWallet($I);
