@@ -59,6 +59,22 @@ interface ReportWarningRaw {
   truncated: boolean;
 }
 
+/**
+ * Человекочитаемый текст для известных «некурсовых» предупреждений отчёта.
+ * Возвращает null для предупреждений о недостающих курсах — их рендерит
+ * `ReportWarnings` отдельной строкой с валютой, датой и суммой.
+ */
+export function reportWarningMessage(warning: Pick<ReportWarning, 'code'>): string | null {
+  switch (warning.code) {
+    case 'ebitda.tax_basis_cash':
+      return 'EBITDA: налоги рассчитаны по кассовому методу, при методе начисления показатель может быть искажён.';
+    case 'ebitda.tax_amount_missing':
+      return 'EBITDA: сумма налогов за период не найдена — показатель может быть завышен.';
+    default:
+      return null;
+  }
+}
+
 /** Бэкенд всегда отдаёт warnings, но пустой список допустим и в старых ответах. */
 export function warningsFromApi(raw: ReportWarningRaw[] | undefined | null): ReportWarning[] {
   if (!Array.isArray(raw)) return [];

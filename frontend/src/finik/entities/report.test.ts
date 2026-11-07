@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { incomeStatementFromApi } from './report';
+import { incomeStatementFromApi, reportWarningMessage } from './report';
 
 const base = {
   period: { from: '2026-09-01', to: '2026-09-30' },
@@ -72,5 +72,19 @@ describe('incomeStatementFromApi', () => {
     expect(report.amortization).toBe(0);
     expect(report.taxes).toBe(0);
     expect(Number.isNaN(report.ebitda)).toBe(false);
+  });
+});
+
+describe('reportWarningMessage', () => {
+  it('explains the EBITDA cash-basis tax warning', () => {
+    expect(reportWarningMessage({ code: 'ebitda.tax_basis_cash' })).toContain('кассовому методу');
+  });
+
+  it('explains a missing EBITDA tax amount', () => {
+    expect(reportWarningMessage({ code: 'ebitda.tax_amount_missing' })).toContain('не найдена');
+  });
+
+  it('leaves currency-rate warnings to the amount/date renderer', () => {
+    expect(reportWarningMessage({ code: 'currency_rate_unavailable' })).toBeNull();
   });
 });
