@@ -49,6 +49,7 @@ import { useAllArticlesQuery } from '../../articles/api/articles-api';
 import { filterArticlesForCategory } from '../../../entities/article';
 import { useAllProductsQuery } from '../../inventory/api/inventory-api';
 import { useAllEmployeesQuery } from '../../payroll/api/payroll-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import {
   useCreateTransactionTemplateMutation,
   useTransactionTemplatesQuery,
@@ -73,6 +74,7 @@ const transactionSchema = z.object({
   articleId: z.string(),
   productId: z.string(),
   employeeId: z.string(),
+  departmentId: z.string(),
   vatRate: z
     .number()
     .int('Ставка НДС — целое число')
@@ -153,6 +155,7 @@ export function TransactionFormModal({
       articleId: '',
       productId: '',
       employeeId: '',
+      departmentId: '',
       vatRate: null,
     },
   });
@@ -172,6 +175,7 @@ export function TransactionFormModal({
         articleId: transaction.articleId === null ? '' : String(transaction.articleId),
         productId: transaction.productId === null ? '' : String(transaction.productId),
         employeeId: transaction.employeeId === null ? '' : String(transaction.employeeId),
+        departmentId: transaction.departmentId === null ? '' : String(transaction.departmentId),
         vatRate: transaction.vatRate,
       });
     } else {
@@ -186,6 +190,7 @@ export function TransactionFormModal({
         articleId: '',
         productId: '',
         employeeId: '',
+        departmentId: '',
         vatRate: null,
       });
     }
@@ -249,6 +254,7 @@ export function TransactionFormModal({
       articleId: '',
       productId: '',
       employeeId: '',
+      departmentId: '',
       vatRate: template.vatRate,
     });
   };
@@ -343,6 +349,7 @@ export function TransactionFormModal({
           articleId: values.articleId === '' ? null : Number(values.articleId),
           productId: values.productId === '' ? null : Number(values.productId),
           employeeId: values.employeeId === '' ? null : Number(values.employeeId),
+          departmentId: values.departmentId === '' ? null : Number(values.departmentId),
         };
         await updateMutation.mutateAsync({ id: transaction.id, payload });
         notifySuccess('Операция обновлена', `#${transaction.id}`);
@@ -361,6 +368,7 @@ export function TransactionFormModal({
           articleId: values.articleId === '' ? null : Number(values.articleId),
           productId: values.productId === '' ? null : Number(values.productId),
           employeeId: values.employeeId === '' ? null : Number(values.employeeId),
+          departmentId: values.departmentId === '' ? null : Number(values.departmentId),
         };
         await createMutation.mutateAsync(payload);
         notifySuccess(type === 'income' ? 'Доход создан' : 'Расход создан');
@@ -601,6 +609,12 @@ export function TransactionFormModal({
               }}
               width="max"
               qa="transaction-employee-select"
+            />
+
+            <DepartmentSelect
+              value={form.watch('departmentId')}
+              onUpdate={(value) => form.setValue('departmentId', value)}
+              qa="transaction-department-select"
             />
 
             <NumberInput

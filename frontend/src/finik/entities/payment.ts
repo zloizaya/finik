@@ -47,6 +47,7 @@ export interface ScheduledPayment {
   paidAmount: Kopecks;
   outstanding: Kopecks;
   projectId: number | null;
+  departmentId?: number | null;
 }
 
 export function scheduledPaymentFromApi(raw: {

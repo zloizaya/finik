@@ -31,6 +31,7 @@ import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
 import { useAllCategoriesQuery } from '../../categories/api/category-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useCreateFixedAssetMutation, useUpdateFixedAssetMutation } from '../api/fixed-asset-api';
 import {
@@ -50,6 +51,7 @@ const schema = z.object({
   depreciationMethod: z.enum(['linear', 'reducing_balance']),
   walletId: z.string(),
   categoryId: z.string(),
+  departmentId: z.string(),
 });
 
 type FixedAssetFormValues = z.infer<typeof schema>;
@@ -69,6 +71,7 @@ function fromAsset(asset?: FixedAsset | null): FixedAssetFormValues {
     depreciationMethod: asset?.depreciationMethod ?? 'linear',
     walletId: asset?.walletId ? String(asset.walletId) : '',
     categoryId: asset?.categoryId ? String(asset.categoryId) : '',
+    departmentId: asset?.departmentId ? String(asset.departmentId) : '',
   };
 }
 
@@ -112,6 +115,7 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
       depreciationMethod: values.depreciationMethod,
       walletId: values.walletId === '' ? null : Number(values.walletId),
       categoryId: values.categoryId === '' ? null : Number(values.categoryId),
+      departmentId: values.departmentId === '' ? null : Number(values.departmentId),
     };
 
     try {
@@ -240,6 +244,13 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
                   options={categoryOptions}
                   onUpdate={(value) => form.setValue('categoryId', value[0] ?? '')}
                   qa="asset-category-select"
+                />
+              </div>
+              <div className={styles.field}>
+                <DepartmentSelect
+                  value={form.watch('departmentId')}
+                  onUpdate={(value) => form.setValue('departmentId', value)}
+                  qa="asset-department-select"
                 />
               </div>
             </div>

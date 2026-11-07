@@ -501,6 +501,47 @@ Query-параметры (опциональны, применяются вме�
 
 ---
 
+## 2.1. Department — подразделения
+
+Подразделения образуют дерево (`parentId`) и используются как аналитический разрез
+операций, бюджетов, договоров, счетов, ОС, плановых платежей и сотрудников.
+
+| Метод | Путь | Роли | Назначение |
+|-------|------|------|------------|
+| GET | `/departments` | admin, accountant, manager | список (`page`, `perPage`, `legalEntityId`, `isActive`, `search`) |
+| GET | `/departments/tree` | admin, accountant, manager | плоское дерево, сортировка по имени |
+| POST | `/departments` | admin, manager | создать (Idempotency-Key) |
+| GET | `/departments/{id}` | admin, accountant, manager | карточка |
+| PATCH | `/departments/{id}` | admin, manager | изменить |
+| DELETE | `/departments/{id}` | admin, manager | мягкое удаление |
+| POST | `/departments/{id}/restore` | admin, manager | восстановить |
+
+Поля: `name` (до 150), `code` (до 32, nullable), `legalEntityId`, `parentId`,
+`responsibleUserId`, `isActive`, `description`. В ответе также `legalEntityName`,
+`parentName`, `responsibleUserName`.
+
+Имя и код уникальны в разрезе юрлица без учёта регистра. `parentId` не может
+указывать на себя или создавать цикл (`422`). При удалении родителя дочерние
+подразделения не удаляются: в `/departments/tree` у них `parentId = null`.
+
+**Ошибки:** `404` — подразделение не найдено; `409` — имя/код заняты; `422` —
+валидация, несуществующий родитель/ответственный, self-parent или цикл; `403` —
+нет доступа.
+
+### Фильтр по подразделению
+
+Списки `transactions`, `budgets`, `contracts`, `invoices`, `fixed-assets`,
+`scheduled-payments`, `employees` принимают `?departmentId=`.
+Отчёты `income-statement`, `cash-flow`, `balance-sheet`, `trial-balance`,
+`receivables`, `payables`, `aging`, `vat`, `payroll` принимают `?departmentId=`.
+В сервисном API параметр `departmentId` идёт сразу после `legalEntityFilter`.
+
+Ограничения: в `vat` при `method=accrual` фильтр не применяется (книга строится
+по счетам-фактурам, у которых нет подразделения); кассовый метод фильтруется.
+`owner-dashboard` и фонды фильтр по подразделению осознанно не получают.
+
+---
+
 ## 3. Category — категории
 
 Доступ по умолчанию: **admin** и **manager**.

@@ -190,6 +190,14 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
 
   {
+    route: 'departments',
+    section: 'departments',
+    title: 'Подразделения',
+    icon: House,
+    groupId: 'company',
+  },
+
+  {
     route: 'owner-dashboard',
     section: 'owner-dashboard',
     title: 'Сколько вывести',

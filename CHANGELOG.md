@@ -6,6 +6,16 @@
 ## [Unreleased]
 
 ### Added
+- **Подразделения (Q5).** Модуль `Department`, таблица `departments` и миграция
+  `20261107.130000`; `department_id` (FK `SET NULL`) в `transactions`, `budget`,
+  `contracts`, `invoices`, `fixed_assets`, `scheduled_payments`, `employees`.
+  CRUD `/departments`, `/departments/tree`, RBAC admin/manager (чтение — также
+  бухгалтер), проверки уникальности, self-parent и циклов. Фильтр `departmentId`
+  в 7 списках и 9 отчётах, `departmentId/departmentName` в презентерах.
+  Frontend: раздел «Подразделения», селекторы в 7 формах, фильтр отчётов,
+  колонка в операциях и бюджетах. Тесты: Unit `DepartmentServiceTest` (10),
+  `DepartmentReportFilterTest` (9), Api `DepartmentCest` (8), Vitest дерева.
+  Документация — API.md §2.1.
 - **Статьи и аналитика операций (Q6).** Новая таблица `articles` (миграция
   `20261107.120000`) и CRUD `GET/POST /articles`, `GET/PATCH/DELETE /articles/{id}`,
   `POST /articles/{id}/restore`; доступ admin/manager, бухгалтер — 403.

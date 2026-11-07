@@ -43,6 +43,7 @@ export interface Invoice {
   legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
 }
 
 export interface InvoiceListFilters {
@@ -66,6 +67,7 @@ export interface CreateInvoicePayload {
   currency?: string;
   description?: string | null;
   projectId?: number | null;
+  departmentId?: number | null;
 }
 
 export type UpdateInvoicePayload = Partial<Omit<CreateInvoicePayload, 'counterpartyId'>>;

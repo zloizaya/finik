@@ -49,6 +49,7 @@ export interface Employee {
   status: EmployeeStatus;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
 }
 
 interface RawEmployee {
@@ -88,6 +89,7 @@ export interface CreateEmployeePayload {
   currency?: string;
   paymentDay?: number;
   status?: 'active' | 'on_leave';
+  departmentId?: number | null;
 }
 
 /** PayrollPayment entity (GET /payroll). */

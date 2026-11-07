@@ -79,6 +79,7 @@ export interface CreateBudgetPayload {
   thresholdPercent?: number;
   categoryId?: number | null;
   projectId?: number | null;
+  departmentId?: number | null;
 }
 
 /** POST /budgets */
@@ -99,6 +100,7 @@ export interface UpdateBudgetPayload {
   thresholdPercent?: number;
   categoryId?: number | null;
   projectId?: number | null;
+  departmentId?: number | null;
 }
 
 /** PATCH /budgets/{id} */

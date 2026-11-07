@@ -31,6 +31,7 @@ import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
 import { useCreateEmployeeMutation, useUpdateEmployeeMutation } from '../api/payroll-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import type { Employee } from '../../../entities/employee';
 import styles from './employee-form-modal.module.css';
 
@@ -48,6 +49,7 @@ const schema = z.object({
     'День выплаты — от 1 до 31',
   ),
   status: z.enum(['active', 'on_leave']),
+  departmentId: z.string(),
 });
 
 type EmployeeFormValues = z.infer<typeof schema>;
@@ -61,6 +63,7 @@ function fromEmployee(employee?: Employee | null): EmployeeFormValues {
     currency: employee?.currency ?? 'RUB',
     paymentDay: employee ? String(employee.paymentDay) : '',
     status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
+    departmentId: employee?.departmentId ? String(employee.departmentId) : '',
   };
 }
 
@@ -96,6 +99,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       currency: values.currency.toUpperCase(),
       paymentDay: values.paymentDay.trim() === '' ? 1 : Number(values.paymentDay),
       status: values.status,
+      departmentId: values.departmentId === '' ? null : Number(values.departmentId),
     };
 
     try {
@@ -203,6 +207,13 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
                   })
                 }
                 qa="employee-status-select"
+              />
+            </div>
+            <div className={styles.field}>
+              <DepartmentSelect
+                value={form.watch('departmentId')}
+                onUpdate={(value) => form.setValue('departmentId', value)}
+                qa="employee-department-select"
               />
             </div>
           </div>

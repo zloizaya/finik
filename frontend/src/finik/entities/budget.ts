@@ -33,6 +33,8 @@ export interface Budget {
   categoryName: string | null;
   categoryType: string | null;
   projectId: number | null;
+  departmentId: number | null;
+  departmentName: string | null;
 }
 
 export function budgetFromApi(raw: {
@@ -46,6 +48,8 @@ export function budgetFromApi(raw: {
   categoryName: string | null;
   categoryType: string | null;
   projectId: number | null;
+  departmentId?: number | null;
+  departmentName?: string | null;
 }): Budget {
   return {
     id: raw.id,
@@ -58,6 +62,8 @@ export function budgetFromApi(raw: {
     categoryName: raw.categoryName,
     categoryType: raw.categoryType,
     projectId: raw.projectId,
+    departmentId: raw.departmentId ?? null,
+    departmentName: raw.departmentName ?? null,
   };
 }
 

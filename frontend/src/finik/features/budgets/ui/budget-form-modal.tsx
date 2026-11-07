@@ -37,6 +37,7 @@ import { MoneyInput } from '../../../shared/ui';
 import type { Budget } from '../../../entities/budget';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useCreateBudgetMutation, useUpdateBudgetMutation } from '../api/budget-api';
 import styles from './budget-form-modal.module.css';
 
@@ -59,6 +60,7 @@ const budgetFormSchema = z
     categoryId: z.string(),
     /** '' — no project (projectId: null), otherwise a numeric project id. */
     projectId: z.string(),
+    departmentId: z.string(),
     limit: z.string(),
     /** [periodStart, periodEnd] as API `Y-m-d` strings, null while not picked. */
     period: z.tuple([z.string().nullable(), z.string().nullable()]),
@@ -151,6 +153,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     defaultValues: {
       categoryId: '',
       projectId: '',
+      departmentId: '',
       limit: '',
       period: [null, null],
       thresholdPercent: DEFAULT_THRESHOLD,
@@ -163,6 +166,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
       form.reset({
         categoryId: budget.categoryId === null ? '' : String(budget.categoryId),
         projectId: budget.projectId === null ? '' : String(budget.projectId),
+        departmentId: budget.departmentId === null ? '' : String(budget.departmentId),
         limit: kopecksToRubles(budget.limit).toFixed(2).replace('.', ','),
         period: [budget.periodStart, budget.periodEnd],
         thresholdPercent: budget.thresholdPercent,
@@ -171,6 +175,7 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
       form.reset({
         categoryId: '',
         projectId: '',
+      departmentId: '',
         limit: '',
         period: [null, null],
         thresholdPercent: DEFAULT_THRESHOLD,
@@ -228,13 +233,14 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
       if (isEdit && budget) {
         await updateMutation.mutateAsync({
           id: budget.id,
-          payload: { ...payload, projectId: values.projectId === '' ? null : Number(values.projectId) },
+          payload: { ...payload, projectId: values.projectId === '' ? null : Number(values.projectId), departmentId: values.departmentId === '' ? null : Number(values.departmentId) },
         });
         notifySuccess('Бюджет обновлён');
       } else {
         await createMutation.mutateAsync({
           ...payload,
           ...(values.projectId === '' ? {} : { projectId: Number(values.projectId) }),
+          ...(values.departmentId === '' ? {} : { departmentId: Number(values.departmentId) }),
         });
         notifySuccess('Бюджет создан');
       }
@@ -300,6 +306,12 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
               errorMessage={form.formState.errors.projectId?.message}
               width="max"
               qa="budget-project-select"
+            />
+
+            <DepartmentSelect
+              value={form.watch('departmentId')}
+              onUpdate={(value) => form.setValue('departmentId', value)}
+              qa="budget-department-select"
             />
 
             <MoneyInput

@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
+import { useReportDepartmentStore } from '../model/report-department-store';
 import {
   accountCardFromApi,
   trialBalanceFromApi,
@@ -40,8 +41,9 @@ export function useTrialBalanceQuery(
   projectId: number | null = null,
 ) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentStore((state) => state.departmentId);
   return useQuery({
-    queryKey: qk.trialBalance(asOf, from, to, legalEntityId, projectId),
+    queryKey: [...qk.trialBalance(asOf, from, to, legalEntityId, projectId), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof trialBalanceFromApi>[0]>(
         '/reports/trial-balance',
@@ -51,6 +53,7 @@ export function useTrialBalanceQuery(
             from,
             to,
             ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
             ...(projectId !== null ? { projectId } : {}),
           },
         },

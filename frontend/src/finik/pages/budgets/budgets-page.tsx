@@ -135,6 +135,9 @@ function BudgetUsageCard({
             {projectNames.get(budget.projectId) ?? `#${budget.projectId}`}
           </Label>
         ) : null}
+        {budget.departmentName !== null ? (
+          <Label size="xs" qa={`budget-department-${budget.id}`}>{budget.departmentName}</Label>
+        ) : null}
       </div>
 
       <Tabs

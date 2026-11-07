@@ -272,6 +272,12 @@ export function TransactionsPage() {
       name: 'Сотрудник',
       template: (transaction) => transaction.employeeName ?? '—',
     },
+
+    {
+      id: 'department',
+      name: 'Подразделение',
+      template: (transaction) => transaction.departmentName ?? '—',
+    },
     {
       id: 'description',
       name: 'Описание',

@@ -43,6 +43,8 @@ describe('transactionFromApi', () => {
       productName: null,
       employeeId: null,
       employeeName: null,
+      departmentId: null,
+      departmentName: null,
     });
 
     expect(tx).toEqual({
@@ -67,6 +69,8 @@ describe('transactionFromApi', () => {
       productName: null,
       employeeId: null,
       employeeName: null,
+      departmentId: null,
+      departmentName: null,
     });
     // копейки — целые (бренд Kopecks)
     expect(Number.isInteger(tx.amount)).toBe(true);

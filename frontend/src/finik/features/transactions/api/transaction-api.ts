@@ -86,6 +86,7 @@ export interface CreateTransactionPayload {
   counterpartyId?: number | null;
   vatRate?: number | null;
   projectId?: number | null;
+  departmentId?: number | null;
   articleId?: number | null;
   productId?: number | null;
   employeeId?: number | null;
@@ -134,6 +135,7 @@ export interface UpdateTransactionPayload {
   description?: string | null;
   vatRate?: number | null;
   projectId?: number | null;
+  departmentId?: number | null;
   articleId?: number | null;
   productId?: number | null;
   employeeId?: number | null;

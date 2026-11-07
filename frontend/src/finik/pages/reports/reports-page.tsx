@@ -76,6 +76,8 @@ import {
   type CustomerProfitabilitySort,
 } from '../../features/customer-analytics/api/customer-analytics-api';
 import { useReportMethodStore } from '../../features/reports/model/report-method-store';
+import { useReportDepartmentStore } from '../../features/reports/model/report-department-store';
+import { DepartmentSelect } from '../../features/departments/ui/department-select';
 import { navigateToArAp, navigateToCounterparty } from '../../app/router';
 import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
 import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
@@ -1007,6 +1009,8 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const [vatRetroOpen, setVatRetroOpen] = useState(false);
   const method = useReportMethodStore((s) => s.method);
   const setMethod = useReportMethodStore((s) => s.setMethod);
+  const reportDepartmentId = useReportDepartmentStore((state) => state.departmentId);
+  const setReportDepartmentId = useReportDepartmentStore((state) => state.setDepartmentId);
 
   const projectsQuery = useAllProjectsQuery();
   const projectOptions = useMemo(
@@ -1081,6 +1085,14 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
             const raw = value[0] ?? '';
             setProjectId(raw === '' ? null : Number(raw));
           }}
+        />
+      </div>
+      <div className={styles.filterField} data-qa="report-department-select">
+        <DepartmentSelect
+          value={reportDepartmentId === null ? '' : String(reportDepartmentId)}
+          onUpdate={(value) => setReportDepartmentId(value === '' ? null : Number(value))}
+          placeholder="Все подразделения"
+          qa="report-department-select-input"
         />
       </div>
       <div className={styles.filterField} data-qa="report-method-select">
