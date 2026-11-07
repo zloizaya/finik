@@ -18,12 +18,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Button, Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
@@ -32,6 +32,7 @@ import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Transaction } from '../../../entities/transaction';
+import { transactionTemplateToFormPatch } from '../../../entities/transaction-template';
 import type {
   CreateTransactionPayload,
   UpdateTransactionPayload,
@@ -141,6 +142,9 @@ export function TransactionFormModal({
   const updateMutation = useUpdateTransactionMutation();
   const templatesQuery = useTransactionTemplatesQuery({ type }, { enabled: open && !isEdit });
   const createTemplateMutation = useCreateTransactionTemplateMutation();
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateShared, setTemplateShared] = useState(false);
 
   const form = useForm<TransactionFormValues>({
     resolver: standardSchemaResolver(transactionSchema),
@@ -244,28 +248,25 @@ export function TransactionFormModal({
     const template = templatesQuery.data?.items.find((item) => String(item.id) === templateId);
     if (!template) return;
     form.reset({
-      walletId: template.walletId === null ? '' : String(template.walletId),
-      amount: template.amount === null ? '' : amountToInput(template.amount),
-      date: today(),
-      categoryId: template.categoryId === null ? '' : String(template.categoryId),
-      description: template.description ?? '',
-      counterpartyId: template.counterpartyId === null ? '' : String(template.counterpartyId),
-      projectId: template.projectId === null ? '' : String(template.projectId),
+      ...transactionTemplateToFormPatch(template, today()),
       articleId: '',
       productId: '',
       employeeId: '',
       departmentId: '',
-      vatRate: template.vatRate,
     });
   };
 
   const saveAsTemplate = (): void => {
+    const name = templateName.trim();
+    if (name === '') {
+      notifyError('Укажите название шаблона');
+      return;
+    }
+
     const values = form.getValues();
     const amount = parseRublesInput(values.amount);
-    const name = window.prompt('Название шаблона');
-    if (name === null || name.trim() === '') return;
     createTemplateMutation.mutate({
-      name: name.trim(),
+      name,
       type,
       walletId: values.walletId === '' ? null : Number(values.walletId),
       categoryId: values.categoryId === '' ? null : Number(values.categoryId),
@@ -274,8 +275,12 @@ export function TransactionFormModal({
       amount,
       description: values.description.trim() === '' ? null : values.description.trim(),
       vatRate: values.vatRate,
+      isShared: templateShared,
     }, {
-      onSuccess: () => notifySuccess('Шаблон сохранён'),
+      onSuccess: () => {
+        notifySuccess('Шаблон сохранён');
+        setTemplateDialogOpen(false);
+      },
       onError: (error) => notifyError('Не удалось сохранить шаблон', error.message),
     });
   };
@@ -394,6 +399,7 @@ export function TransactionFormModal({
   );
 
   return (
+    <>
     <Dialog open={open} onClose={onClose} aria-labelledby="transaction-form-title">
       <Dialog.Header
         id="transaction-form-title"
@@ -427,7 +433,16 @@ export function TransactionFormModal({
                 width="max"
                 qa="transaction-template-select"
               />
-              <Button view="outlined" onClick={saveAsTemplate} loading={createTemplateMutation.isPending} qa="transaction-save-template">
+              <Button
+                view="outlined"
+                onClick={() => {
+                  setTemplateName('');
+                  setTemplateShared(false);
+                  setTemplateDialogOpen(true);
+                }}
+                loading={createTemplateMutation.isPending}
+                qa="transaction-save-template"
+              >
                 Сохранить как шаблон
               </Button>
             </div>
@@ -641,5 +656,42 @@ export function TransactionFormModal({
         propsButtonApply={{ qa: 'transaction-submit' }}
       />
     </Dialog>
+
+    <Dialog
+      open={templateDialogOpen}
+      onClose={() => setTemplateDialogOpen(false)}
+      size="s"
+      aria-label="Сохранить как шаблон"
+    >
+      <Dialog.Header caption="Сохранить как шаблон" />
+      <Dialog.Body>
+        <div style={{ display: 'grid', gap: 12 }}>
+          <TextInput
+            label="Название шаблона"
+            value={templateName}
+            onUpdate={setTemplateName}
+            qa="transaction-template-name"
+            autoFocus
+          />
+          <Checkbox
+            checked={templateShared}
+            onUpdate={setTemplateShared}
+            content="Общий шаблон для других пользователей"
+            qa="transaction-template-shared"
+          />
+          <Text color="secondary">
+            В шаблон попадут текущие кошелёк, сумма, категория, контрагент, проект и ставка НДС.
+          </Text>
+        </div>
+      </Dialog.Body>
+      <Dialog.Footer
+        onClickButtonCancel={() => setTemplateDialogOpen(false)}
+        onClickButtonApply={saveAsTemplate}
+        textButtonApply="Сохранить"
+        textButtonCancel="Отмена"
+        loading={createTemplateMutation.isPending}
+      />
+    </Dialog>
+    </>
   );
 }

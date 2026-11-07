@@ -14,6 +14,8 @@ import { formatKopecks, parseRublesInput } from '../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   TRANSACTION_TEMPLATE_TYPE_LABELS,
+  templateCategoryIdForType,
+  templateTypeHasCategory,
   type TransactionTemplate,
   type TransactionTemplateType,
 } from '../../entities/transaction-template';
@@ -171,7 +173,7 @@ function CreateTemplateDialog({ open, walletOptions, categoryOptions, onClose, o
               {walletOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
-          {type === 'transfer' && (
+          {!templateTypeHasCategory(type) && (
             <label>
               Кошелёк получателя{' '}
               <select value={toWalletId} onChange={(event) => setToWalletId(event.target.value)}>
@@ -180,7 +182,7 @@ function CreateTemplateDialog({ open, walletOptions, categoryOptions, onClose, o
               </select>
             </label>
           )}
-          {type !== 'transfer' && (
+          {templateTypeHasCategory(type) && (
             <label>
               Категория{' '}
               <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
@@ -203,7 +205,7 @@ function CreateTemplateDialog({ open, walletOptions, categoryOptions, onClose, o
           type,
           walletId: walletId ? Number(walletId) : null,
           toWalletId: type === 'transfer' && toWalletId ? Number(toWalletId) : null,
-          categoryId: type !== 'transfer' && categoryId ? Number(categoryId) : null,
+          categoryId: templateCategoryIdForType(type, categoryId ? Number(categoryId) : null),
           amount: amount ? parseRublesInput(amount) : null,
           description: description || null,
           isShared,
