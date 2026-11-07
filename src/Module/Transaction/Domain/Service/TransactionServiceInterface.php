@@ -100,6 +100,7 @@ interface TransactionServiceInterface
         bool $vatIncluded = true,
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction;
 
     public function createExpense(
@@ -113,6 +114,7 @@ interface TransactionServiceInterface
         bool $vatIncluded = true,
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction;
 
     /**
@@ -150,6 +152,7 @@ interface TransactionServiceInterface
         ?int $projectId = null,
         bool $replaceProject = false,
         ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;

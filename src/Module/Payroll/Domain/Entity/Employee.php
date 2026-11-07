@@ -70,6 +70,10 @@ class Employee
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -336,4 +340,14 @@ class Employee
             + ((int) $to->format('n') - (int) $from->format('n'))
             + 1;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

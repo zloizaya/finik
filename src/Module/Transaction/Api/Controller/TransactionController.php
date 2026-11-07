@@ -25,6 +25,7 @@ namespace App\Module\Transaction\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
@@ -164,6 +165,7 @@ final readonly class TransactionController
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
@@ -342,6 +344,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $vatIncluded,
                     $projectId,
                     $analytics,
+                    isset($data['departmentId']) ? (int) $data['departmentId'] : null,
                 )
                 : $this->transactionService->createExpense(
                     $walletId,
@@ -354,6 +357,7 @@ $forbidden = $this->ensureWalletAllowed(
                     $vatIncluded,
                     $projectId,
                     $analytics,
+                    isset($data['departmentId']) ? (int) $data['departmentId'] : null,
                 );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -366,6 +370,8 @@ $forbidden = $this->ensureWalletAllowed(
                 'Category type does not match transaction type.',
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (TransactionAnalyticsInvalidException $e) {
             return $this->responseFactory->fail(
                 $e->getMessage(),
@@ -544,6 +550,7 @@ $forbidden = $this->ensureWalletAllowed(
                     : null,
                 array_key_exists('projectId', $data),
                 $this->analytics($data),
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             );
         } catch (ProjectNotFoundException) {
             return $this->responseFactory->notFound('Project not found.');
@@ -559,6 +566,8 @@ $forbidden = $this->ensureWalletAllowed(
                 'Transfers cannot be edited.',
                 httpCode: Status::CONFLICT,
             );
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (TransactionAnalyticsInvalidException $e) {
             return $this->responseFactory->fail(
                 $e->getMessage(),

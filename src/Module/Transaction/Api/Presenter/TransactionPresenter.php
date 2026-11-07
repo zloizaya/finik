@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
@@ -39,6 +40,7 @@ final readonly class TransactionPresenter implements PresenterInterface
         private ?ArticleRepositoryInterface $articleRepository = null,
         private ?ProductRepositoryInterface $productRepository = null,
         private ?EmployeeRepositoryInterface $employeeRepository = null,
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -89,6 +91,8 @@ final readonly class TransactionPresenter implements PresenterInterface
             'grossAmount' => $value->getGrossAmount(),
             'transferGroupId' => $value->getTransferGroupId(),
             'projectId' => $value->getProjectId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'articleId' => $articleId,
             'articleName' => $articleName,
             'productId' => $productId,

@@ -38,6 +38,7 @@ interface BudgetServiceInterface
         int $thresholdPercent = 80,
         ?int $categoryId = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): Budget;
 
     public function findById(int $id): ?Budget;
@@ -70,6 +71,7 @@ interface BudgetServiceInterface
         bool $replaceCategory = false,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?int $departmentId = null,
     ): void;
 
     public function changeLimit(int $id, int $newLimit): void;

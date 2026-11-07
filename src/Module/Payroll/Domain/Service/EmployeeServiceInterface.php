@@ -60,7 +60,8 @@ interface EmployeeServiceInterface
         ?string $currency,
         ?int $paymentDay,
         ?int $legalEntityId = null,
-    ): Employee;
+            ?int $departmentId = null,
+): Employee;
 
     /**
      * @param array<string, mixed> $fields

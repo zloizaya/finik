@@ -24,6 +24,7 @@ namespace App\Module\PaymentSchedule\Api\Controller;
 
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\PaymentSchedule\Api\Presenter\ScheduledPaymentPresenter;
 use App\Module\PaymentSchedule\Domain\Exception\ScheduledPaymentNotFoundException;
@@ -216,6 +217,7 @@ final readonly class ScheduledPaymentController
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -235,6 +237,7 @@ final readonly class ScheduledPaymentController
                 isset($data['categoryId']) ? (int) $data['categoryId'] : null,
                 isset($data['description']) ? (string) $data['description'] : null,
                 isset($data['projectId']) ? (int) $data['projectId'] : null,
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -336,6 +339,7 @@ final readonly class ScheduledPaymentController
                 'categoryId',
                 'description',
                 'projectId',
+                'departmentId',
                 'cancel',
             ], true)) {
                 $fields[$key] = $data[$key];

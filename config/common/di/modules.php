@@ -22,6 +22,10 @@ declare(strict_types=1);
 
 use App\Environment;
 use App\Module\Article\Application\Service\ArticleService;
+use App\Module\Department\Application\Service\DepartmentService;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
+use App\Module\Department\Domain\Service\DepartmentServiceInterface;
+use App\Module\Department\Infrastructure\Repository\CycleDepartmentRepository;
 use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Article\Domain\Service\ArticleServiceInterface;
 use App\Module\Article\Infrastructure\Repository\CycleArticleRepository;
@@ -677,6 +681,8 @@ return [
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
     ArticleRepositoryInterface::class => CycleArticleRepository::class,
     ArticleServiceInterface::class => ArticleService::class,
+    DepartmentRepositoryInterface::class => CycleDepartmentRepository::class,
+    DepartmentServiceInterface::class => DepartmentService::class,
     App\Module\TransactionTemplate\Domain\Repository\TransactionTemplateRepositoryInterface::class => App\Module\TransactionTemplate\Infrastructure\Repository\CycleTransactionTemplateRepository::class,
     App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface::class => App\Module\TransactionTemplate\Application\Service\TransactionTemplateService::class,
 

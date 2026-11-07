@@ -58,7 +58,8 @@ interface ScheduledPaymentServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $projectId = null,
-    ): ScheduledPayment;
+            ?int $departmentId = null,
+): ScheduledPayment;
 
     /**
      * Обновление полей планового платежа. Ключи $fields (проверяются array_key_exists):

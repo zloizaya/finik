@@ -86,6 +86,10 @@ class FixedAsset
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     #[RefersTo(target: Wallet::class, nullable: true, innerKey: 'wallet_id', fkAction: 'SET NULL')]
     private ?Wallet $wallet = null;
 
@@ -334,4 +338,14 @@ class FixedAsset
         $this->status = FixedAssetStatus::DISPOSED->value;
         $this->disposedAt = $date;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

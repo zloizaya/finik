@@ -25,6 +25,7 @@ use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Department\Api\Controller\DepartmentController;
 use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
@@ -253,6 +254,29 @@ return [
     Route::get('/imports/{id}')
         ->action([ImportController::class, 'view'])
         ->name('import/view'),
+
+    Route::get('/departments')
+        ->action([DepartmentController::class, 'index'])
+        ->name('department/index'),
+    Route::get('/departments/tree')
+        ->action([DepartmentController::class, 'tree'])
+        ->name('department/tree'),
+    Route::post('/departments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DepartmentController::class, 'create'])
+        ->name('department/create'),
+    Route::get('/departments/{id}')
+        ->action([DepartmentController::class, 'view'])
+        ->name('department/view'),
+    Route::patch('/departments/{id}')
+        ->action([DepartmentController::class, 'update'])
+        ->name('department/update'),
+    Route::delete('/departments/{id}')
+        ->action([DepartmentController::class, 'delete'])
+        ->name('department/delete'),
+    Route::post('/departments/{id}/restore')
+        ->action([DepartmentController::class, 'restore'])
+        ->name('department/restore'),
 
     Route::get('/articles')
         ->action([ArticleController::class, 'index'])

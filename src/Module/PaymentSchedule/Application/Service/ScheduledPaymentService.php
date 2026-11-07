@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\PaymentSchedule\Application\Service;
 
 use App\Module\Category\Domain\Entity\Category;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Entity\ScheduledPayment;
@@ -61,6 +63,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
         private readonly DatabaseInterface $database,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -98,6 +101,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): ScheduledPayment {
         $this->assertDirection($direction);
         $this->assertPositiveAmount($amount, $currency);
@@ -112,6 +116,8 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             throw ProjectNotFoundException::forId($projectId);
         }
 
+        $this->assertDepartment($departmentId);
+
         $payment = new ScheduledPayment(
             $dueDate,
             $amount,
@@ -125,6 +131,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $description,
             $projectId,
         );
+        $payment->changeDepartment($departmentId);
         $this->scheduledPayments->save($payment);
 
         return $payment;
@@ -133,6 +140,12 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     public function update(int $id, array $fields): ScheduledPayment
     {
         $payment = $this->getPayment($id);
+
+        if (array_key_exists('departmentId', $fields)) {
+            $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
+            $this->assertDepartment($departmentId);
+            $payment->changeDepartment($departmentId);
+        }
 
         if (array_key_exists('cancel', $fields) && (bool) $fields['cancel'] === true) {
             if ($payment->isClosed()) {
@@ -466,4 +479,11 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
 
         return array_sum($totals);
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }

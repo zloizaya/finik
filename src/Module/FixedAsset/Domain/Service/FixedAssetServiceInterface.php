@@ -59,7 +59,8 @@ interface FixedAssetServiceInterface
         ?int $walletId,
         ?int $categoryId,
         ?int $legalEntityId = null,
-    ): FixedAsset;
+            ?int $departmentId = null,
+): FixedAsset;
 
     /**
      * @param array<string, mixed> $fields

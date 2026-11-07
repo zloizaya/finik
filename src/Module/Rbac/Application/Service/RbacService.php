@@ -139,13 +139,16 @@ final class RbacService implements RbacServiceInterface
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
                 'legal-entity/view',
+                'department/index',
+                'department/view',
+                'department/tree',
                 'legal-entity/consolidated-report',
                 'legal-entity/consolidated',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',

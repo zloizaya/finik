@@ -113,6 +113,10 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     /** Управленческая статья (сквозной reference). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $articleId = null;
@@ -363,4 +367,14 @@ class Transaction
     {
         $this->deletedAt = null;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

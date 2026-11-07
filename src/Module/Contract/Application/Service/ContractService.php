@@ -24,6 +24,8 @@ namespace App\Module\Contract\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Enum\ContractStatus;
 use App\Module\Contract\Domain\Exception\ContractCannotBeTerminatedException;
@@ -58,6 +60,7 @@ final class ContractService implements ContractServiceInterface
         private readonly ProjectRepositoryInterface $projectRepository,
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -112,6 +115,7 @@ final class ContractService implements ContractServiceInterface
         ?string $description,
         ?int $projectId = null,
         ?int $legalEntityId = null,
+        ?int $departmentId = null,
     ): Contract {
         $this->assertValidPeriod($validFrom, $validTo);
         if ($amount !== null && $amount <= 0) {
@@ -131,6 +135,8 @@ final class ContractService implements ContractServiceInterface
         // Юрлицо наследуется от контрагента, если не задано явно.
         $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
 
+        $this->assertDepartment($departmentId);
+
         $contract = new Contract(
             number: trim($number),
             counterpartyId: $counterpartyId,
@@ -144,6 +150,7 @@ final class ContractService implements ContractServiceInterface
             projectId: $projectId,
             legalEntityId: $legalEntityId,
         );
+        $contract->changeDepartment($departmentId);
         $this->contractRepository->save($contract);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $contract->getId(), AuditAction::Create);
@@ -156,6 +163,12 @@ final class ContractService implements ContractServiceInterface
         $contract = $this->requireContract($id);
 
         $before = $this->snapshot($contract);
+        if (array_key_exists('departmentId', $fields)) {
+            $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
+            $this->assertDepartment($departmentId);
+            $contract->changeDepartment($departmentId);
+        }
+
 
         if (array_key_exists('number', $fields)) {
             $number = trim((string) $fields['number']);
@@ -396,4 +409,11 @@ final class ContractService implements ContractServiceInterface
             $changes,
         );
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }

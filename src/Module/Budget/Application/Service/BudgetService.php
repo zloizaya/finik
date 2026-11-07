@@ -24,6 +24,8 @@ namespace App\Module\Budget\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
@@ -59,6 +61,7 @@ final class BudgetService implements BudgetServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -69,6 +72,7 @@ final class BudgetService implements BudgetServiceInterface
         int $thresholdPercent = 80,
         ?int $categoryId = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): Budget {
         $money = Money::fromKopecks($limit);
 
@@ -84,6 +88,8 @@ final class BudgetService implements BudgetServiceInterface
             throw ProjectNotFoundException::forId($projectId);
         }
 
+        $this->assertDepartment($departmentId);
+
         $budget = new Budget(
             $money->toKopecks(),
             $periodStart,
@@ -92,6 +98,7 @@ final class BudgetService implements BudgetServiceInterface
             $category,
             $projectId,
         );
+        $budget->changeDepartment($departmentId);
         $this->budgetRepository->save($budget);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $budget->getId(), AuditAction::Create);
@@ -454,6 +461,13 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         return $category;
+    }
+
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
     }
 
 }

@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\FixedAsset\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\FixedAsset\Domain\Entity\FixedAsset;
 
 /**
@@ -30,6 +31,11 @@ use App\Module\FixedAsset\Domain\Entity\FixedAsset;
  */
 final readonly class FixedAssetPresenter implements PresenterInterface
 {
+    public function __construct(
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof FixedAsset) {
@@ -54,6 +60,8 @@ final readonly class FixedAssetPresenter implements PresenterInterface
             'categoryId' => $value->getCategory()?->getId(),
             'categoryName' => $value->getCategory()?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

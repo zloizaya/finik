@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Invoice\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 
@@ -33,6 +34,7 @@ final readonly class InvoicePresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -51,6 +53,8 @@ final readonly class InvoicePresenter implements PresenterInterface
             'counterpartyName' => $counterparty?->getName(),
             'contractId' => $value->getContractId(),
             'projectId' => $value->getProjectId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
             'kind' => $value->getKind(),
             'status' => $value->getStatus(),

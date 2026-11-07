@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Payroll\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
 
 /**
@@ -30,6 +31,11 @@ use App\Module\Payroll\Domain\Entity\Employee;
  */
 final readonly class EmployeePresenter implements PresenterInterface
 {
+    public function __construct(
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Employee) {
@@ -46,6 +52,8 @@ final readonly class EmployeePresenter implements PresenterInterface
             'currency' => $value->getCurrency(),
             'paymentDay' => $value->getPaymentDay(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'status' => $value->getStatus(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

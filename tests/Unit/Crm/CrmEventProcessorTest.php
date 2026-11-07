@@ -609,6 +609,7 @@ final class FakeScheduledPaymentService implements \App\Module\PaymentSchedule\D
         ?int $categoryId = null,
         ?string $description = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): ScheduledPayment {
         if ($this->failOnCreate) {
             throw new \RuntimeException('boom');

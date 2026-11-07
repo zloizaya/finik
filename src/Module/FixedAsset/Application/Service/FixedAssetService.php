@@ -24,6 +24,8 @@ namespace App\Module\FixedAsset\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\FixedAsset\Domain\Entity\DepreciationEntry;
 use App\Module\FixedAsset\Domain\Entity\FixedAsset;
@@ -61,6 +63,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly AuditServiceInterface $auditService,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -95,6 +98,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         ?int $walletId,
         ?int $categoryId,
         ?int $legalEntityId = null,
+        ?int $departmentId = null,
     ): FixedAsset {
         if ($this->assetRepository->existsInventoryNumber(trim($inventoryNumber))) {
             throw FixedAssetInventoryNumberExistsException::forNumber($inventoryNumber);
@@ -116,6 +120,8 @@ final class FixedAssetService implements FixedAssetServiceInterface
         // Юрлицо наследуется от кошелька, если не задано явно.
         $legalEntityId ??= $wallet?->getLegalEntityId();
 
+        $this->assertDepartment($departmentId);
+
         $asset = new FixedAsset(
             name: trim($name),
             inventoryNumber: trim($inventoryNumber),
@@ -128,6 +134,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
             category: $category,
             legalEntityId: $legalEntityId,
         );
+        $asset->changeDepartment($departmentId);
         $this->assetRepository->save($asset);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $asset->getId(), AuditAction::Create);
@@ -138,6 +145,12 @@ final class FixedAssetService implements FixedAssetServiceInterface
     public function update(int $id, array $fields): FixedAsset
     {
         $asset = $this->requireAsset($id);
+
+        if (array_key_exists('departmentId', $fields)) {
+            $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
+            $this->assertDepartment($departmentId);
+            $asset->changeDepartment($departmentId);
+        }
 
         if ($asset->isDisposed()) {
             throw FixedAssetDisposedException::create();
@@ -373,4 +386,11 @@ final class FixedAssetService implements FixedAssetServiceInterface
 
         return new DateTimeImmutable((string) $fields[$key]);
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }
