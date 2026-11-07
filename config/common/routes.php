@@ -25,6 +25,7 @@ use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
+use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bot\Api\Controller\BotLinkController;
@@ -252,6 +253,26 @@ return [
     Route::get('/imports/{id}')
         ->action([ImportController::class, 'view'])
         ->name('import/view'),
+
+    Route::get('/articles')
+        ->action([ArticleController::class, 'index'])
+        ->name('article/index'),
+    Route::post('/articles')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ArticleController::class, 'create'])
+        ->name('article/create'),
+    Route::get('/articles/{id}')
+        ->action([ArticleController::class, 'view'])
+        ->name('article/view'),
+    Route::patch('/articles/{id}')
+        ->action([ArticleController::class, 'update'])
+        ->name('article/update'),
+    Route::delete('/articles/{id}')
+        ->action([ArticleController::class, 'delete'])
+        ->name('article/delete'),
+    Route::post('/articles/{id}/restore')
+        ->action([ArticleController::class, 'restore'])
+        ->name('article/restore'),
 
     Route::get('/transactions')
         ->action([TransactionController::class, 'index'])

@@ -23,7 +23,10 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 
 /**
@@ -33,6 +36,9 @@ final readonly class TransactionPresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?ArticleRepositoryInterface $articleRepository = null,
+        private ?ProductRepositoryInterface $productRepository = null,
+        private ?EmployeeRepositoryInterface $employeeRepository = null,
     ) {
     }
 
@@ -47,6 +53,21 @@ final readonly class TransactionPresenter implements PresenterInterface
         $counterparty = $counterpartyId === null
             ? null
             : $this->counterpartyRepository->findById($counterpartyId);
+
+        $articleId = $value->getArticleId();
+        $articleName = $articleId === null
+            ? null
+            : $this->articleRepository?->findById($articleId)?->getName();
+
+        $productId = $value->getProductId();
+        $productName = $productId === null
+            ? null
+            : $this->productRepository?->findById($productId)?->getName();
+
+        $employeeId = $value->getEmployeeId();
+        $employeeName = $employeeId === null
+            ? null
+            : $this->employeeRepository?->findById($employeeId)?->getFullName();
 
         return [
             'id' => $value->getId(),
@@ -68,6 +89,12 @@ final readonly class TransactionPresenter implements PresenterInterface
             'grossAmount' => $value->getGrossAmount(),
             'transferGroupId' => $value->getTransferGroupId(),
             'projectId' => $value->getProjectId(),
+            'articleId' => $articleId,
+            'articleName' => $articleName,
+            'productId' => $productId,
+            'productName' => $productName,
+            'employeeId' => $employeeId,
+            'employeeName' => $employeeName,
             'currency' => $value->getWallet()->getCurrency(),
             'toAmount' => $value->getToAmount(),
             'toCurrency' => $value->getToCurrency(),

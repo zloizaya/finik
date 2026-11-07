@@ -9,6 +9,7 @@ use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
 use App\Module\TransactionTemplate\Application\Service\TransactionTemplateService;
 use App\Module\TransactionTemplate\Domain\Entity\TransactionTemplate;
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateAccessDeniedException;
@@ -290,6 +291,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
     ): Transaction {
         $this->incomeCalls++;
         $this->calls[] = ['amount' => $amount, 'categoryId' => $categoryId, 'templateAmount' => $amount];
@@ -307,6 +309,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
     ): Transaction {
         return new Transaction('expense', $amount, $date, new Wallet('W', 'RUB'), null, $description, null, $counterpartyId, $projectId);
     }
@@ -338,6 +341,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?bool $vatIncluded = null,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?TransactionAnalytics $analytics = null,
     ): void {}
     public function changeCategory(int $id, ?int $categoryId): void {}
     public function delete(int $id): void {}

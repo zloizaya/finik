@@ -354,6 +354,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             SELECT t.type AS type,
                    t.category_id AS category_id,
                    c.name AS category_name,
+                   t.article_id AS article_id,
+                   a.name AS article_name,
                    w.currency AS currency,
                    DATE(t.date) AS date,
                    SUM(t.amount)::bigint AS total,
@@ -361,6 +363,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             FROM transactions t
             JOIN wallet w ON w.id = t.wallet_id
             LEFT JOIN category c ON c.id = t.category_id
+            LEFT JOIN articles a ON a.id = t.article_id
             WHERE t.deleted_at IS NULL
               AND t.type IN ('income', 'expense')
               AND t.date >= :from
@@ -389,7 +392,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 SQL;
         }
 
-        $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
+        $sql .= ' GROUP BY t.type, t.category_id, c.name, t.article_id, a.name, w.currency, DATE(t.date)';
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->database->query($sql, $params)->fetchAll();
@@ -405,6 +408,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (string) $row['date'],
                 (int) $row['total'],
                 (int) $row['count'],
+                isset($row['article_id']) ? (int) $row['article_id'] : null,
+                isset($row['article_name']) ? (string) $row['article_name'] : null,
             );
         }
 

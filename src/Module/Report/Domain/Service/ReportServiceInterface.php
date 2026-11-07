@@ -67,6 +67,8 @@ interface ReportServiceInterface
      *     taxes: int,
      *     incomeByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
      *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
+     *     incomeByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
+     *     expenseByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
      *     methodology: array{
      *         amortizationIncluded: bool,
      *         taxesIncluded: bool,
