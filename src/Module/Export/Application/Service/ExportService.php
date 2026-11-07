@@ -32,6 +32,7 @@ use DateTimeImmutable;
 use function array_map;
 use function implode;
 use function in_array;
+use function is_numeric;
 use function json_encode;
 use function str_contains;
 use function str_replace;
@@ -153,6 +154,12 @@ final class ExportService implements ExportServiceInterface
     private function escapeCsv(string $value): string
     {
         $trimmed = trim($value);
+
+        // Числа (включая отрицательные суммы) не являются формулами Excel.
+        // Их нельзя экранировать апострофом: это ломает машинный формат CSV.
+        if (is_numeric($trimmed)) {
+            return $trimmed;
+        }
 
         // CSV formula injection (REPORT #13): нейтрализуем опасные префиксы
         // (=, +, -, @, tab, CR), которые Excel/LibreOffice интерпретируют
