@@ -52,6 +52,7 @@ final readonly class OwnerDashboardCalculator
      * @param array{periodStart: string, periodEnd: string, profit: int, ytdProfit: int} $profit прибыль P&L (без добавления дивидендов)
      * @param array{paidThreeMonths: int, paidYtd: int, declaredOpen: int, safeRatioPermille: int} $dividends
      * @param list<array<string, mixed>> $warnings
+     * @param int $fundsAllocated средства, закреплённые за фондами (базовая валюта)
      *
      * @return array{
      *     asOf: string,
@@ -63,6 +64,8 @@ final readonly class OwnerDashboardCalculator
      *         reserved: array{vat: int, payroll: int, payrollPayable: int, scheduled: int, approvals: int, payables: int, totalReserved: int}
      *     },
      *     freeCash: int,
+     *     fundsAllocated: int,
+     *     freeCashAfterFunds: int,
      *     profit: array{periodStart: string, periodEnd: string, netProfit: int, ytdNetProfit: int},
      *     dividends: array{declared: int, paid: int, potential: int, safeRatio: float},
      *     safetyMonths: int|null,
@@ -79,6 +82,7 @@ final readonly class OwnerDashboardCalculator
         array $profit,
         array $dividends,
         array $warnings,
+        int $fundsAllocated = 0,
     ): array {
         $totalReserved = $reserved['vat']
             + $reserved['payroll']
@@ -122,6 +126,8 @@ final readonly class OwnerDashboardCalculator
                 ],
             ],
             'freeCash' => $freeCash,
+            'fundsAllocated' => $fundsAllocated,
+            'freeCashAfterFunds' => $freeCash - $fundsAllocated,
             'profit' => [
                 'periodStart' => $profit['periodStart'],
                 'periodEnd' => $profit['periodEnd'],
