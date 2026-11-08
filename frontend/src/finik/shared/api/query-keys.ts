@@ -48,6 +48,15 @@ export const qk = {
   transactions: (filters: TransactionFilters & { page?: number; perPage?: number }) =>
     ['transactions', filters] as const,
   transactionsAll: ['transactions'] as const,
+  articles: (type?: string | null) => ['articles', type ?? ''] as const,
+  departments: ['departments'] as const,
+  departmentList: (filters: object) => ['departments', 'list', filters] as const,
+  departmentTree: (legalEntityId: number | null) => ['departments', 'tree', legalEntityId] as const,
+  articleList: (filters: object) => ['articles', 'list', filters] as const,
+  article: (id: number) => ['article', id] as const,
+  transactionTemplates: (filters: object) => ['transaction-templates', filters] as const,
+  transactionTemplatesAll: ['transaction-templates'] as const,
+  transactionTemplate: (id: number) => ['transaction-template', id] as const,
 
   budgets: ['budgets'] as const,
   budgetList: (params: PageParams) => ['budgets', params] as const,
@@ -55,6 +64,16 @@ export const qk = {
   budgetUsage: (id: number) => ['budget-usage', id] as const,
   budgetPlan: (id: number) => ['budget-plan', id] as const,
   budgetPlanVsFact: (id: number, from: string, to: string) => ['budget-plan-vs-fact', id, from, to] as const,
+
+  funds: ['funds'] as const,
+  fundList: (params: PageParams) => ['funds', 'list', params] as const,
+  fundBalancesAll: ['fund-balances'] as const,
+  fundBalances: (asOf: string | null, baseCurrency: string | null) =>
+    ['fund-balances', asOf ?? '', baseCurrency ?? ''] as const,
+  fundFreeCashAll: ['fund-free-cash'] as const,
+  fundFreeCash: (asOf: string | null, baseCurrency: string | null) =>
+    ['fund-free-cash', asOf ?? '', baseCurrency ?? ''] as const,
+  fundAllocations: (id: number) => ['fund-allocations', id] as const,
 
   scheduledPayments: (filters: { walletId?: number | null; direction?: string | null; status?: string | null; from?: string | null; to?: string | null }) =>
     ['scheduled-payments', filters] as const,
@@ -79,6 +98,10 @@ export const qk = {
     ['report', 'cash-flow', from, to, legalEntityId ?? 0, projectId ?? 0, method] as const,
   balanceSheet: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
     ['report', 'balance-sheet', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
+  trialBalance: (asOf: string, from: string, to: string, legalEntityId?: number | null, projectId?: number | null) =>
+    ['report', 'trial-balance', asOf, from, to, legalEntityId ?? 0, projectId ?? 0] as const,
+  accountCard: (categoryId: number, from: string, to: string, legalEntityId?: number | null) =>
+    ['report', 'account-card', categoryId, from, to, legalEntityId ?? 0] as const,
   receivables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>
     ['report', 'receivables', asOf, legalEntityId ?? 0, projectId ?? 0, method] as const,
   payables: (asOf: string, legalEntityId?: number | null, projectId?: number | null, method: ReportMethod = 'cash') =>

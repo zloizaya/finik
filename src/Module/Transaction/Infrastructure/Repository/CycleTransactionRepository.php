@@ -31,6 +31,9 @@ use App\Module\Transaction\Domain\ValueObject\ExpenseGroupStats;
 use App\Module\Transaction\Domain\ValueObject\TransactionInOutTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionPeriodTotals;
 use App\Module\Transaction\Domain\ValueObject\TransactionVatTotals;
+use App\Module\Transaction\Domain\ValueObject\AccountCardEntry;
+use App\Module\Transaction\Domain\ValueObject\CategoryBalanceAggregate;
+use App\Module\Transaction\Domain\ValueObject\CategoryTurnoverAggregate;
 use App\Module\Transaction\Domain\ValueObject\CounterpartyPeriodAggregate;
 use App\Module\Transaction\Domain\ValueObject\CounterpartyTurnoverRow;
 use App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow;
@@ -95,6 +98,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if (($allowedWalletIds !== null && $allowedWalletIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -130,6 +134,9 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);
+        }
+        if ($departmentId !== null) {
+            $select->andWhere('department_id', $departmentId);
         }
 
         return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);
@@ -346,11 +353,14 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
                    t.category_id AS category_id,
                    c.name AS category_name,
+                   t.article_id AS article_id,
+                   a.name AS article_name,
                    w.currency AS currency,
                    DATE(t.date) AS date,
                    SUM(t.amount)::bigint AS total,
@@ -358,6 +368,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
             FROM transactions t
             JOIN wallet w ON w.id = t.wallet_id
             LEFT JOIN category c ON c.id = t.category_id
+            LEFT JOIN articles a ON a.id = t.article_id
             WHERE t.deleted_at IS NULL
               AND t.type IN ('income', 'expense')
               AND t.date >= :from
@@ -375,6 +386,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
 
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
+
         if ($unlinkedOnly) {
             // Метод начисления: оплата по счёту уже учитана через выставление
             // счёта (Invoice.issuedAt) — привязанная операция не нужна.
@@ -386,7 +402,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 SQL;
         }
 
-        $sql .= ' GROUP BY t.type, t.category_id, c.name, w.currency, DATE(t.date)';
+        $sql .= ' GROUP BY t.type, t.category_id, c.name, t.article_id, a.name, w.currency, DATE(t.date)';
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->database->query($sql, $params)->fetchAll();
@@ -402,6 +418,8 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
                 (string) $row['date'],
                 (int) $row['total'],
                 (int) $row['count'],
+                isset($row['article_id']) ? (int) $row['article_id'] : null,
+                isset($row['article_name']) ? (string) $row['article_name'] : null,
             );
         }
 
@@ -463,13 +481,191 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
     }
 
     /**
+     * Знаковый остаток по категориям на дату включительно (доход +, расход −).
+     *
+     * @return list<CategoryBalanceAggregate>
+     */
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT c.id AS category_id,
+                   c.name AS category_name,
+                   c.type AS type,
+                   w.currency AS currency,
+                   SUM(CASE WHEN c.type = 'income' THEN t.amount ELSE -t.amount END)::bigint AS balance
+            FROM transactions t
+            JOIN category c ON c.id = t.category_id
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.date < :asOfExclusive
+            SQL;
+        $params = [
+            'asOfExclusive' => $asOf->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
+        $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CategoryBalanceAggregate(
+                (int) $row['category_id'],
+                (string) $row['category_name'],
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['balance'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Обороты по категориям за период (debit — расходы/дивиденды, credit — доходы).
+     *
+     * @return list<CategoryTurnoverAggregate>
+     */
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT c.id AS category_id,
+                   c.name AS category_name,
+                   c.type AS type,
+                   w.currency AS currency,
+                   SUM(CASE WHEN c.type = 'income' THEN 0 ELSE t.amount END)::bigint AS debit,
+                   SUM(CASE WHEN c.type = 'income' THEN t.amount ELSE 0 END)::bigint AS credit
+            FROM transactions t
+            JOIN category c ON c.id = t.category_id
+            JOIN wallet w ON w.id = t.wallet_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.date >= :from
+              AND t.date < :toExclusive
+            SQL;
+        $params = [
+            'from' => $from->format('Y-m-d 00:00:00'),
+            'toExclusive' => $to->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
+        $sql .= ' GROUP BY c.id, c.name, c.type, w.currency ORDER BY c.name, w.currency';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new CategoryTurnoverAggregate(
+                (int) $row['category_id'],
+                (string) $row['category_name'],
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['debit'],
+                (int) $row['credit'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * Операции категории за период для карточки счёта (трансферы исключены).
+     *
+     * @return list<AccountCardEntry>
+     */
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        $sql = <<<'SQL'
+            SELECT t.id AS transaction_id,
+                   t.type AS type,
+                   t.amount AS amount,
+                   w.currency AS currency,
+                   t.date AS date,
+                   t.description AS description,
+                   cp.name AS counterparty_name
+            FROM transactions t
+            JOIN wallet w ON w.id = t.wallet_id
+            LEFT JOIN counterparties cp ON cp.id = t.counterparty_id
+            WHERE t.deleted_at IS NULL
+              AND t.transfer_group_id IS NULL
+              AND t.category_id = :categoryId
+              AND t.date >= :from
+              AND t.date < :toExclusive
+            SQL;
+        $params = [
+            'categoryId' => $categoryId,
+            'from' => $from->format('Y-m-d 00:00:00'),
+            'toExclusive' => $to->modify('+1 day')->format('Y-m-d 00:00:00'),
+        ];
+
+        $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
+        $sql .= ' ORDER BY t.date ASC, t.id ASC';
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->database->query($sql, $params)->fetchAll();
+
+        $result = [];
+
+        foreach ($rows as $row) {
+            $result[] = new AccountCardEntry(
+                (int) $row['transaction_id'],
+                new DateTimeImmutable((string) $row['date']),
+                (string) $row['type'],
+                (string) $row['currency'],
+                (int) $row['amount'],
+                $row['description'] !== null ? (string) $row['description'] : null,
+                $row['counterparty_name'] !== null ? (string) $row['counterparty_name'] : null,
+            );
+        }
+
+        return $result;
+    }
+
+    /**
      * Агрегат НДС по операциям со ставкой за период (GROUP BY type/currency/day/vat_rate/counterparty).
      * net/gross вычисляются в SQL по хранимым amount/vat_amount/vat_included.
      *
      * @return list<TransactionVatTotals>
      */
-    public function aggregatePeriodVat(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array
-    {
+    public function aggregatePeriodVat(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
         $sql = <<<'SQL'
             SELECT t.type AS type,
                    w.currency AS currency,
@@ -492,6 +688,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         $params = ['from' => $from->format('Y-m-d H:i:s'), 'to' => $to->format('Y-m-d H:i:s')];
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id
                   ORDER BY t.type, w.currency, DATE(t.date), t.vat_rate, t.counterparty_id';
@@ -565,6 +766,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = 'SELECT t.wallet_id AS wallet_id, '
             . 'COALESCE(SUM(CASE WHEN t.type = \'expense\' THEN -t.amount ELSE t.amount END), 0)::bigint AS total '
@@ -587,6 +789,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.wallet_id';
 
@@ -611,6 +818,7 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         $sql = <<<'SQL'
             SELECT t.wallet_id AS wallet_id,
@@ -631,6 +839,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
 
         $sql = $this->appendLegalEntityFilter($sql, $legalEntityFilter, $params);
+
+        if ($departmentId !== null) {
+            $sql .= ' AND t.department_id = :departmentId';
+            $params['departmentId'] = $departmentId;
+        }
 
         $sql .= ' GROUP BY t.wallet_id, w.currency, DATE(t.date)';
 

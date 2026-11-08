@@ -54,6 +54,7 @@ export interface FixedAsset {
   categoryName: string | null;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
 }
 
 interface RawFixedAsset {
@@ -107,6 +108,7 @@ export interface CreateFixedAssetPayload {
   depreciationMethod?: DepreciationMethod;
   walletId?: number | null;
   categoryId?: number | null;
+  departmentId?: number | null;
 }
 
 /** Проводка амортизации (GET /fixed-assets/{id}/depreciation). */

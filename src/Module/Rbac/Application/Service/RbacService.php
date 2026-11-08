@@ -66,7 +66,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'onec', 'assistant'],
+            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'task', 'onec', 'assistant'],
             'routes' => [
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
@@ -74,6 +74,17 @@ final class RbacService implements RbacServiceInterface
                 'vat/retro-apply',
                 'counterparty/index',
                 'counterparty/view',
+                'counterparty/enrich',
+                'counterparty/reconciliation-statement',
+                'document/index',
+                'document/view',
+                'document/completeness',
+                'document/completeness-bulk',
+                'document/controls/incomplete',
+                'document/controls/duplicates',
+                'document/controls/stale-drafts',
+                'document/pdf',
+                'document/export',
                 'counterparty/transactions',
                 'counterparty/contracts',
                 'counterparty/invoices',
@@ -128,13 +139,21 @@ final class RbacService implements RbacServiceInterface
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
                 'legal-entity/view',
+                'department/index',
+                'department/view',
+                'department/tree',
+                'fund/index',
+                'fund/view',
+                'fund/balances',
+                'fund/free-cash',
+                'fund/allocations-list',
                 'legal-entity/consolidated-report',
                 'legal-entity/consolidated',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -144,6 +163,9 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/crm-events',
                 'contract/invoices',
                 'payment-calendar/index',
+                // Отчёт о прибылях и убытках (включая EBITDA) — рабочий
+                // инструмент менеджера, бухгалтер получает по префиксу report.
+                'report/income-statement',
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера
                 // (как платёжный календарь), бухгалтер получает по префиксу report.
                 'report/cash-flow-forecast',
@@ -154,6 +176,10 @@ final class RbacService implements RbacServiceInterface
                 // инструмент менеджера, бухгалтер получает по префиксу report.
                 'report/customer-profitability',
                 'report/customer-cohorts',
+                // ОСВ и карточка счёта — отчётные инструменты менеджера,
+                // бухгалтер получает их по префиксу report.
+                'report/trial-balance',
+                'report/account-card',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
                 // ней не может — это прерогатива admin/accountant (TZ.md, L2).
                 'approval/index',

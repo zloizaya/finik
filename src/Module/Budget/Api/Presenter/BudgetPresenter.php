@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Budget\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 
 /**
@@ -30,6 +31,11 @@ use App\Module\Budget\Domain\Entity\Budget;
  */
 final readonly class BudgetPresenter implements PresenterInterface
 {
+    public function __construct(
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Budget) {
@@ -49,6 +55,8 @@ final readonly class BudgetPresenter implements PresenterInterface
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),
             'projectId' => $value->getProjectId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
         ];
     }
 }

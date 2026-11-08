@@ -77,15 +77,18 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+  { id: 'work', title: 'Работа', icon: ListCheck },
   { id: 'company', title: 'Компания', icon: House },
 ];
 
 /** Items of one group must stay contiguous and follow their group header. */
 export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
+  { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
+  { route: 'articles', section: 'articles', title: 'Статьи', icon: FileText, groupId: 'finance' },
   {
     route: 'transactions',
     section: 'transactions',
@@ -93,7 +96,16 @@ export const NAV_ITEMS: NavDefinition[] = [
     icon: Receipt,
     groupId: 'finance',
   },
+  {
+    route: 'transaction-templates',
+    section: 'transaction-templates',
+    title: 'Шаблоны операций',
+    icon: FileText,
+    groupId: 'finance',
+  },
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
+  { route: 'funds', section: 'funds', title: 'Фонды', icon: Vault, groupId: 'finance' },
+  { route: 'tax', section: 'tax', title: 'Налоги', icon: Calculator, groupId: 'finance' },
 
   { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'finance' },
 
@@ -127,6 +139,7 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'approvals',
   },
 
+  { route: 'documents', section: 'documents', title: 'Документы', icon: FileCheck, groupId: 'documents' },
   {
     route: 'counterparties',
     section: 'counterparties',
@@ -178,6 +191,14 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
 
   {
+    route: 'departments',
+    section: 'departments',
+    title: 'Подразделения',
+    icon: House,
+    groupId: 'company',
+  },
+
+  {
     route: 'owner-dashboard',
     section: 'owner-dashboard',
     title: 'Сколько вывести',
@@ -208,6 +229,8 @@ export const COLLAPSED_NAV_GROUPS_STORAGE_KEY = 'finik.nav.collapsedGroups';
 export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean {
   if (item.route === route) return true;
   if (item.route === 'counterparties') return route === 'counterparty';
+  if (item.route === 'documents') return route === 'document';
+  if (item.route === 'tasks') return route === 'task';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
   if (item.route === 'projects') return route === 'project';

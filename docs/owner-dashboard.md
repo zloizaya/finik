@@ -32,6 +32,20 @@ freeCash = cash.total − cash.reserved.totalReserved
 отчёте, без ОС), пересчитанная в базовую валюту. Доступ: без
 `legalEntityId` — все допущенные юрлица (`LegalEntityScope::effectiveList`).
 
+## Фонды
+
+```
+fundsAllocated     = Σ остатков активных фондов (базовая валюта)
+freeCashAfterFunds = freeCash − fundsAllocated
+```
+
+Фонды не двигают деньги: `cash.total` и `freeCash` не меняются от распределений.
+`fundsAllocated` вычитается один раз — только из уже очищенного от резервов
+`freeCash`. Отдельная метрика `GET /funds/free-cash` считает
+`free = cash.total − fundsAllocated` (без резервов); её нельзя складывать с
+`freeCash` и нельзя вычитать фонды из `cash.total` повторно. Подробно —
+`docs/funds.md`.
+
 ## Резерв под обязательства (горизонт 30 дней)
 
 `cash.reserved` — то, что **нельзя трогать**, чтобы не просрочить

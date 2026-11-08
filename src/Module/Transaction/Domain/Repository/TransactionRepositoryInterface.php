@@ -60,6 +60,7 @@ interface TransactionRepositoryInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Transaction;
@@ -160,6 +161,7 @@ interface TransactionRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -178,6 +180,49 @@ interface TransactionRepositoryInterface
     ): array;
 
     /**
+     * Знаковый остаток по категориям на дату (включительно).
+     * Положительный — доходная категория, отрицательный — расходная/дивиденды.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CategoryBalanceAggregate>
+     */
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
+     * Обороты по категориям за период: debit — расходы/дивиденды, credit — доходы.
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\CategoryTurnoverAggregate>
+     */
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
+     * Операции категории за период для карточки счёта (трансферы исключены).
+     *
+     * @param list<int>|null $legalEntityFilter
+     *
+     * @return list<\App\Module\Transaction\Domain\ValueObject\AccountCardEntry>
+     */
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
      * Агрегат НДС по операциям со ставкой, сгруппированный по
      * типу/валюте/дню/ставке/контрагенту (разрезы по ставке и контрагенту
      * нужны книге НДС в кассовом методе).
@@ -188,6 +233,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -367,6 +413,7 @@ interface TransactionRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -379,6 +426,7 @@ interface TransactionRepositoryInterface
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**

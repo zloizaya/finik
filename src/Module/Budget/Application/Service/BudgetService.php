@@ -24,6 +24,8 @@ namespace App\Module\Budget\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Entity\BudgetPlan;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
@@ -59,6 +61,7 @@ final class BudgetService implements BudgetServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -69,6 +72,7 @@ final class BudgetService implements BudgetServiceInterface
         int $thresholdPercent = 80,
         ?int $categoryId = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): Budget {
         $money = Money::fromKopecks($limit);
 
@@ -84,6 +88,8 @@ final class BudgetService implements BudgetServiceInterface
             throw ProjectNotFoundException::forId($projectId);
         }
 
+        $this->assertDepartment($departmentId);
+
         $budget = new Budget(
             $money->toKopecks(),
             $periodStart,
@@ -92,6 +98,7 @@ final class BudgetService implements BudgetServiceInterface
             $category,
             $projectId,
         );
+        $budget->changeDepartment($departmentId);
         $this->budgetRepository->save($budget);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $budget->getId(), AuditAction::Create);
@@ -104,9 +111,9 @@ final class BudgetService implements BudgetServiceInterface
         return $this->budgetRepository->findById($id);
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
-        return $this->budgetRepository->findAll($includeDeleted);
+        return $this->budgetRepository->findAll($includeDeleted, $departmentId);
     }
 
     public function findPage(
@@ -114,8 +121,9 @@ final class BudgetService implements BudgetServiceInterface
         bool $includeDeleted = false,
         ?array $allowedIds = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds, $projectId);
+        return $this->budgetRepository->findPage($params, $includeDeleted, $allowedIds, $projectId, $departmentId);
     }
 
     public function update(
@@ -128,6 +136,7 @@ final class BudgetService implements BudgetServiceInterface
         bool $replaceCategory = false,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?int $departmentId = null,
     ): void {
         $budget = $this->getBudget($id);
         $before = $this->snapshot($budget);
@@ -160,6 +169,11 @@ final class BudgetService implements BudgetServiceInterface
             }
 
             $budget->changeProject($projectId);
+        }
+
+        if ($departmentId !== null) {
+            $this->assertDepartment($departmentId);
+            $budget->changeDepartment($departmentId);
         }
 
         $this->budgetRepository->save($budget);
@@ -454,6 +468,13 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         return $category;
+    }
+
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
     }
 
 }

@@ -65,15 +65,36 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'category/index',
     probe: () => apiRequest('/categories?perPage=1', probeOptions),
   },
+  articles: {
+    key: 'articles',
+    routeName: 'article/index',
+    probe: () => apiRequest('/articles?perPage=1', probeOptions),
+  },
+
+  departments: {
+    key: 'departments',
+    routeName: 'department/index',
+    probe: () => apiRequest('/departments?perPage=1', probeOptions),
+  },
   transactions: {
     key: 'transactions',
     routeName: 'transaction/index',
     probe: () => apiRequest('/transactions?perPage=1', probeOptions),
   },
+  'transaction-templates': {
+    key: 'transaction-templates',
+    routeName: 'transaction-template/index',
+    probe: () => apiRequest('/transaction-templates?perPage=1', probeOptions),
+  },
   budgets: {
     key: 'budgets',
     routeName: 'budget/index',
     probe: () => apiRequest('/budgets?perPage=1', probeOptions),
+  },
+  funds: {
+    key: 'funds',
+    routeName: 'fund/index',
+    probe: () => apiRequest('/funds?perPage=1', probeOptions),
   },
   projects: {
     key: 'projects',
@@ -176,6 +197,21 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     // the section is guarded by the movements list permission
     routeName: 'stock/movement-index',
     probe: () => apiRequest('/stock-movements?perPage=1', probeOptions),
+  },
+  tasks: {
+    key: 'tasks',
+    routeName: 'task/index',
+    probe: () => apiRequest('/tasks', probeOptions),
+  },
+  tax: {
+    key: 'tax',
+    routeName: 'tax/calendar',
+    probe: () => apiRequest('/tax/calendar', probeOptions),
+  },
+  documents: {
+    key: 'documents',
+    routeName: 'document/index',
+    probe: () => apiRequest('/documents?perPage=1', probeOptions),
   },
   counterparties: {
     key: 'counterparties',

@@ -102,6 +102,37 @@ final readonly class ReportCest
         );
     }
 
+    public function incomeStatementExposesEbitdaFields(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I, 'Кошелёк EBITDA');
+        $incomeCategoryId = $this->createCategory($I, 'ТестДоходEBITDA', 'income');
+        $incomeId = $this->createTransaction($I, $walletId, 'income', 200000, '2031-06-05', $incomeCategoryId);
+
+        $I->sendGET('/reports/income-statement?from=2031-06-01&to=2031-06-30');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        /** @var array{data: array<string, mixed>} $body */
+        $body = json_decode((string) $I->grabResponse(), true, 512, JSON_THROW_ON_ERROR);
+        $data = $body['data'];
+
+        $I->assertIsInt($data['ebitda']);
+        $I->assertIsInt($data['amortization']);
+        $I->assertIsInt($data['taxes']);
+        $I->assertTrue(is_int($data['ebitdaMarginPercent']) || $data['ebitdaMarginPercent'] === null);
+        $I->assertSame(
+            $data['profit'] + $data['amortization'] + $data['taxes'],
+            $data['ebitda'],
+        );
+        $I->assertSame([
+            'amortizationIncluded' => true,
+            'taxesIncluded' => true,
+            'taxesBasis' => 'cash',
+            'interestsIncluded' => false,
+        ], $data['methodology']);
+
+        $this->cleanup($I, [$incomeId], [$incomeCategoryId], $walletId);
+    }
+
     public function cashFlowIgnoresTransfers(ApiTester $I): void
     {
         $fromWalletId = $this->createWallet($I, 'CashFlow A');
@@ -390,6 +421,10 @@ final readonly class ReportCest
                 ],
             ],
         ]);
+
+        /** @var array{data: array{warnings: list<array{code: string}>}} $body */
+        $body = json_decode((string) $I->grabResponse(), true, 512, JSON_THROW_ON_ERROR);
+        $I->assertContains('ebitda.tax_basis_cash', array_column($body['data']['warnings'], 'code'));
 
         $this->cleanup($I, [$txIncome, $txExpense], [$incomeCategoryId, $expenseCategoryId], $walletId);
         $this->cleanupInvoicesContracts($I, [$ar, $ap]);

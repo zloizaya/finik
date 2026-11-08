@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException;
@@ -236,12 +237,82 @@ final readonly class DompdfPdfGenerator implements PdfGeneratorInterface
         ]);
     }
 
+    public function document(Document $document, ?string $counterpartyName = null): string
+    {
+        $type = match ($document->getKind()->value) {
+            'upd' => DocumentType::UPD,
+            'torg12' => DocumentType::TORG12,
+            'ttn' => DocumentType::TTN,
+            default => null,
+        };
+        if ($type !== null) {
+            $custom = $this->renderCustom($type, $this->placeholderValues->forDocument($document, $counterpartyName));
+            if ($custom !== null) {
+                return $custom;
+            }
+        }
+
+        $amount = $document->getAmount();
+
+        return $this->renderBuiltin('document', $document->getKind()->label(), [
+            'number' => $document->getNumber(),
+            'issuedAt' => self::ruDate($document->getIssuedAt()->format('Y-m-d')),
+            'kind' => $document->getKind()->label(),
+            'status' => $document->getStatus()->label(),
+            'counterparty' => $counterpartyName ?? '—',
+            'amount' => $amount === null ? '—' : MoneyFormatter::format($amount, $document->getCurrency()),
+            'title' => $document->getTitle(),
+            'description' => $document->getDescription(),
+            'extra' => $document->getExtra() === null ? null : json_encode($document->getExtra(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+            'signatures' => $document->getSignatures() === null ? null : json_encode($document->getSignatures(), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+        ]);
+    }
+
+    public function reconciliationStatement(array $statement): string
+    {
+        $custom = $this->renderCustom(
+            DocumentType::RECONCILIATION_STATEMENT,
+            $this->placeholderValues->forReconciliationStatement($statement),
+        );
+        if ($custom !== null) {
+            return $custom;
+        }
+
+        $period = $this->asArray($statement['period'] ?? null);
+        $totals = $this->asArray($statement['totals'] ?? null);
+        $counterparty = $this->asArray($statement['counterparty'] ?? null);
+        $rows = $this->asArray($statement['rows'] ?? null);
+        $firstRow = $this->asArray($rows[0] ?? null);
+        $currency = (string) ($firstRow['currency'] ?? 'RUB');
+
+        return $this->renderBuiltin('reconciliation-statement', 'Акт сверки', [
+            'from' => self::ruDate((string) ($period['from'] ?? '')),
+            'to' => self::ruDate((string) ($period['to'] ?? '')),
+            'counterparty' => (string) ($counterparty['name'] ?? '—'),
+            'openingBalance' => MoneyFormatter::format((int) ($statement['openingBalance'] ?? 0), $currency),
+            'closingBalance' => MoneyFormatter::format((int) ($statement['closingBalance'] ?? 0), $currency),
+            'income' => MoneyFormatter::format((int) ($totals['income'] ?? 0), $currency),
+            'expense' => MoneyFormatter::format((int) ($totals['expense'] ?? 0), $currency),
+            'net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
+            'currency' => $currency,
+            'rows' => $rows,
+        ]);
+    }
+
     /** '2026-10-13' → '13.10.2026'; иначе — как есть. */
     private static function ruDate(string $value): string
     {
         $formatted = preg_replace('/^(\d{4})-(\d{2})-(\d{2})$/', '$3.$2.$1', $value);
 
         return $formatted === null || $formatted === '' ? $value : $formatted;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function asArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
     }
 
     /**

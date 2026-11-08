@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Domain\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 
@@ -46,4 +47,14 @@ interface PdfGeneratorInterface
      * @param array<string, mixed> $dashboard результат `OwnerDashboardServiceInterface::dashboard()`
      */
     public function dividendDecision(array $dashboard): string;
+
+    /**
+     * Акт сверки с контрагентом.
+     *
+     * @param array<string, mixed> $statement результат `ReconciliationStatementServiceInterface::statement()`
+     */
+    public function reconciliationStatement(array $statement): string;
+
+    /** Печать документа документооборота (УПД/ТОРГ-12/ТТН и др.). */
+    public function document(Document $document, ?string $counterpartyName = null): string;
 }

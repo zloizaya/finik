@@ -17,7 +17,7 @@
  */
 
 /** Document kinds attachments can be bound to (Attachment::ENTITY_TYPES). */
-export type AttachmentEntityType = 'transaction' | 'invoice' | 'vat-invoice' | 'contract' | 'counterparty';
+export type AttachmentEntityType = 'transaction' | 'invoice' | 'vat-invoice' | 'contract' | 'counterparty' | 'document';
 
 export const ATTACHMENT_ENTITY_TYPES: readonly AttachmentEntityType[] = [
   'transaction',
@@ -25,6 +25,7 @@ export const ATTACHMENT_ENTITY_TYPES: readonly AttachmentEntityType[] = [
   'vat-invoice',
   'contract',
   'counterparty',
+  'document',
 ];
 
 /** File attachment of a document (GET /attachments). */

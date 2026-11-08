@@ -157,6 +157,16 @@ const REPORT_DATA: Record<string, unknown> = {
     income: 0,
     expense: 0,
     profit: 0,
+    ebitda: 0,
+    ebitdaMarginPercent: null,
+    amortization: 0,
+    taxes: 0,
+    methodology: {
+      amortizationIncluded: true,
+      taxesIncluded: true,
+      taxesBasis: 'cash',
+      interestsIncluded: false,
+    },
     incomeByCategory: [],
     expenseByCategory: [],
     warnings: [],
@@ -174,6 +184,11 @@ const REPORT_DATA: Record<string, unknown> = {
   '/reports/receivables': { total: 0, byCounterparty: [], warnings: [] },
   '/reports/payables': { total: 0, byCounterparty: [], warnings: [] },
   '/reports/aging': { total: 0, buckets: {}, byCounterparty: [], warnings: [] },
+  '/reports/anomalies': {
+    items: [],
+    frequency: [],
+    summary: { checkedTransactions: 0, anomalies: 0, frequencyAnomalies: 0 },
+  },
 };
 
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');
@@ -239,6 +254,29 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/products') {
       return ok(route, LIST(products));
     }
+    if (method === 'GET' && pathname === '/funds') {
+      return ok(route, LIST([]));
+    }
+    if (method === 'GET' && pathname === '/funds/balances') {
+      return ok(route, {
+        asOf: '2026-11-07',
+        baseCurrency: 'RUB',
+        funds: [],
+        totalAllocated: 0,
+        warnings: [],
+      });
+    }
+    if (method === 'GET' && pathname === '/funds/free-cash') {
+      return ok(route, {
+        asOf: '2026-11-07',
+        baseCurrency: 'RUB',
+        total: 0,
+        allocated: 0,
+        free: 0,
+        safetyRatioPermille: 300,
+        warnings: [],
+      });
+    }
     if (method === 'GET' && pathname === '/currency/rates') {
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');
@@ -259,6 +297,54 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && invoiceById) {
       const invoice = invoices.find((item) => String(item.id) === invoiceById[1]);
       return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+    }
+
+    // Документы — реестр и контрольные отчёты
+    if (method === 'GET' && pathname === '/documents') {
+      return ok(route, LIST([
+        { id: 1, number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' },
+      ]));
+    }
+    if (method === 'GET' && pathname === '/documents/controls/incomplete') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/documents/controls/duplicates') {
+      return ok(route, { groups: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/documents/controls/stale-drafts') {
+      return ok(route, { items: [], total: 0 });
+    }
+    const documentById = pathname.match(/^\/documents\/(\d+)$/);
+    if (method === 'GET' && documentById) {
+      return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
+    }
+
+    // Задачи / канбан
+    if (method === 'GET' && pathname === '/tasks/board') {
+      return ok(route, { columns: { todo: [], in_progress: [], review: [], done: [], cancelled: [] }, total: 0 });
+    }
+    if (method === 'GET' && pathname === '/tasks') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/tasks/controls/overdue') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/tasks/controls/stale') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/tasks/controls/due-soon') {
+      return ok(route, { items: [], total: 0 });
+    }
+
+    // Налоговый календарь
+    if (method === 'GET' && pathname === '/tax/calendar') {
+      return ok(route, { year: 2026, dueDates: [], obligations: [], total: 0, upcoming: [] });
+    }
+    if (method === 'GET' && pathname === '/tax/calendar/rules') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/tax/obligations') {
+      return ok(route, LIST([]));
     }
 
     // Отчёты — объектная форма для дашборда

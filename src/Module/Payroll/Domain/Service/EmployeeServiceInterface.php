@@ -38,12 +38,13 @@ interface EmployeeServiceInterface
         ?string $status = null,
         ?string $search = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**
      * @return list<Employee>
      */
-    public function findAll(?string $status = null, ?string $search = null): array;
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array;
 
     public function findById(int $id): ?Employee;
 
@@ -60,7 +61,8 @@ interface EmployeeServiceInterface
         ?string $currency,
         ?int $paymentDay,
         ?int $legalEntityId = null,
-    ): Employee;
+            ?int $departmentId = null,
+): Employee;
 
     /**
      * @param array<string, mixed> $fields

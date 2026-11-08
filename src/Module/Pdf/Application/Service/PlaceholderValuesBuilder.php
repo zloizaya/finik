@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Invoice\Domain\Entity\Invoice;
@@ -227,6 +228,56 @@ final readonly class PlaceholderValuesBuilder
         ];
     }
 
+    /** @return array<string, string> */
+    public function forDocument(Document $document, ?string $counterpartyName): array
+    {
+        $amount = $document->getAmount();
+
+        return [
+            'generated_at' => $this->generatedAt(),
+            'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'document.number' => $document->getNumber(),
+            'document.issued_at' => $document->getIssuedAt()->format('d.m.Y'),
+            'document.kind' => $document->getKind()->value,
+            'document.kind_label' => $document->getKind()->label(),
+            'document.status' => $document->getStatus()->value,
+            'document.status_label' => $document->getStatus()->label(),
+            'document.title' => $document->getTitle() ?? self::EMPTY,
+            'document.description' => $document->getDescription() ?? self::EMPTY,
+            'document.currency' => $document->getCurrency(),
+            'amount.total' => $amount === null ? self::EMPTY : MoneyFormatter::format($amount, $document->getCurrency()),
+            'amount.total_raw' => $amount === null ? self::EMPTY : number_format($amount / 100, 2, ',', ' '),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $statement
+     * @return array<string, string>
+     */
+    public function forReconciliationStatement(array $statement): array
+    {
+        $period = $this->asArray($statement['period'] ?? null);
+        $totals = $this->asArray($statement['totals'] ?? null);
+        $counterparty = $this->asArray($statement['counterparty'] ?? null);
+        $rows = $this->asArray($statement['rows'] ?? null);
+        $firstRow = $this->asArray($rows[0] ?? null);
+        $currency = (string) ($firstRow['currency'] ?? 'RUB');
+
+        return [
+            'generated_at' => $this->generatedAt(),
+            'counterparty.name' => (string) ($counterparty['name'] ?? self::EMPTY),
+            'document.period_start' => $this->ruDate((string) ($period['from'] ?? '')),
+            'document.period_end' => $this->ruDate((string) ($period['to'] ?? '')),
+            'document.currency' => $currency,
+            'opening_balance' => MoneyFormatter::format((int) ($statement['openingBalance'] ?? 0), $currency),
+            'closing_balance' => MoneyFormatter::format((int) ($statement['closingBalance'] ?? 0), $currency),
+            'totals.income' => MoneyFormatter::format((int) ($totals['income'] ?? 0), $currency),
+            'totals.expense' => MoneyFormatter::format((int) ($totals['expense'] ?? 0), $currency),
+            'totals.net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
+            'rows.count' => (string) \count($rows),
+        ];
+    }
+
     /** '2026-10-13' → '13.10.2026'; пустое — прочерк. */
     private function ruDate(string $value): string
     {
@@ -264,5 +315,13 @@ final readonly class PlaceholderValuesBuilder
     private function generatedAt(): string
     {
         return date('d.m.Y H:i');
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function asArray(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
     }
 }

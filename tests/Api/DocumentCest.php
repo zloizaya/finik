@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace App\Tests\Api;
+
+use App\Tests\Support\ApiTester;
+use Codeception\Util\HttpCode;
+
+use function bin2hex;
+use function random_bytes;
+
+final readonly class DocumentCest
+{
+    public function createDocument(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'upd', 'number' => 'UPD-T-' . $this->suffix()]);
+
+        $I->sendGET("/documents/{$id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['id' => $id, 'kind' => 'upd', 'status' => 'draft']]);
+    }
+
+    public function duplicateNumberWithNullCounterpartyConflicts(ApiTester $I): void
+    {
+        $number = 'UPD-D-' . $this->suffix();
+        $this->create($I, ['kind' => 'upd', 'number' => $number]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/documents', ['kind' => 'upd', 'number' => $number, 'issued_at' => '2026-01-01']);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+    }
+
+    public function deletedNumberIsNotReused(ApiTester $I): void
+    {
+        $first = $this->create($I, ['kind' => 'torg12']);
+        $I->sendGET("/documents/{$first}");
+        $number = (string) $I->grabDataFromResponseByJsonPath('$.data.number')[0];
+
+        $I->sendDELETE("/documents/{$first}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $second = $this->create($I, ['kind' => 'torg12']);
+        $I->sendGET("/documents/{$second}");
+        $I->dontSeeResponseContainsJson(['data' => ['number' => $number]]);
+    }
+
+    public function generatesDocumentFromInvoice(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', ['name' => 'Контрагент УПД-' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $counterpartyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-УПД-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-09-01',
+            'amount' => 500000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/documents/generate', [
+            'kind' => 'upd',
+            'source_entity_type' => 'invoice',
+            'source_entity_id' => $invoiceId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'kind' => 'upd',
+                'sourceEntityType' => 'invoice',
+                'sourceEntityId' => $invoiceId,
+                'invoiceId' => $invoiceId,
+            ],
+        ]);
+        $documentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendDELETE('/documents/' . $documentId);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+    }
+
+    public function exportUsesSharedFormatter(ApiTester $I): void
+    {
+        $this->create($I, ['kind' => 'act', 'number' => 'DOC-EXP-' . $this->suffix()]);
+
+        $I->sendGET('/documents/export?format=csv');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertStringContainsString('id;number;kind;status', (string) $I->grabResponse());
+
+        $I->sendGET('/documents/export?format=json');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->assertStringStartsWith('[', trim((string) $I->grabResponse()));
+
+        $I->sendGET('/documents/export?format=xml');
+        $I->seeResponseCodeIs(HttpCode::BAD_REQUEST);
+    }
+
+    public function completenessReportsMissingFields(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'ttn']);
+
+        $I->sendGET("/documents/{$id}/completeness");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['complete' => false]]);
+        $I->seeResponseJsonMatchesJsonPath('$.data.missing');
+    }
+
+    public function archiveAndUnarchive(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'act']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/documents/{$id}/archive", ['reason' => 'Сдан в архив']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'archived', 'archiveReason' => 'Сдан в архив']]);
+
+        $I->sendPOST("/documents/{$id}/unarchive");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'draft']]);
+    }
+
+    public function updateUsesArrayKeyExists(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'other', 'title' => 'Старый']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/documents/{$id}", ['title' => 'Новый']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['title' => 'Новый', 'kind' => 'other']]);
+    }
+
+    public function pdfReturnsBinary(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'upd']);
+
+        $I->sendGET("/documents/{$id}/pdf");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeHttpHeader('Content-Type', 'application/pdf');
+        $I->assertStringStartsWith('%PDF-', (string) $I->grabResponse());
+    }
+
+    public function registryFiltersAndControls(ApiTester $I): void
+    {
+        $id = $this->create($I, ['kind' => 'act', 'title' => 'Уникальный']);
+
+        $I->sendGET('/documents?kind=act&q=Уникальный');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $id]]]]);
+
+        $I->sendGET('/documents/controls/incomplete');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath('$.data.items');
+
+        $I->sendGET('/documents/controls/duplicates');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/documents/controls/stale-drafts');
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    /** @param array<string, mixed> $overrides */
+    private function create(ApiTester $I, array $overrides): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/documents', $overrides + [
+            'kind' => 'other',
+            'issued_at' => '2026-01-15',
+            'title' => 'Тестовый документ',
+            'currency' => 'RUB',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function suffix(): string
+    {
+        return bin2hex(random_bytes(4));
+    }
+}

@@ -44,6 +44,7 @@ class Attachment
     public const ENTITY_TYPE_VAT_INVOICE = 'vat-invoice';
     public const ENTITY_TYPE_CONTRACT = 'contract';
     public const ENTITY_TYPE_COUNTERPARTY = 'counterparty';
+    public const ENTITY_TYPE_DOCUMENT = 'document';
 
     /** @var list<string> */
     public const ENTITY_TYPES = [
@@ -52,6 +53,7 @@ class Attachment
         self::ENTITY_TYPE_VAT_INVOICE,
         self::ENTITY_TYPE_CONTRACT,
         self::ENTITY_TYPE_COUNTERPARTY,
+        self::ENTITY_TYPE_DOCUMENT,
     ];
 
     #[Column(type: 'primary')]
@@ -116,6 +118,12 @@ class Attachment
     public function getEntityId(): string
     {
         return $this->entityId;
+    }
+
+    public function changeEntity(string $entityType, string $entityId): void
+    {
+        $this->entityType = $entityType;
+        $this->entityId = $entityId;
     }
 
     public function getFileName(): string

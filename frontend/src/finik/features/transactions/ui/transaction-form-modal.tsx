@@ -18,12 +18,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
@@ -32,6 +32,7 @@ import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Transaction } from '../../../entities/transaction';
+import { transactionTemplateToFormPatch } from '../../../entities/transaction-template';
 import type {
   CreateTransactionPayload,
   UpdateTransactionPayload,
@@ -45,6 +46,15 @@ import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { useAllArticlesQuery } from '../../articles/api/articles-api';
+import { filterArticlesForCategory } from '../../../entities/article';
+import { useAllProductsQuery } from '../../inventory/api/inventory-api';
+import { useAllEmployeesQuery } from '../../payroll/api/payroll-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
+import {
+  useCreateTransactionTemplateMutation,
+  useTransactionTemplatesQuery,
+} from '../../transaction-templates/api/transaction-templates-api';
 import styles from './transaction-form-modal.module.css';
 
 const MAX_TEXT_LENGTH = 500;
@@ -62,6 +72,10 @@ const transactionSchema = z.object({
   description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
   counterpartyId: z.string(),
   projectId: z.string(),
+  articleId: z.string(),
+  productId: z.string(),
+  employeeId: z.string(),
+  departmentId: z.string(),
   vatRate: z
     .number()
     .int('Ставка НДС — целое число')
@@ -121,8 +135,16 @@ export function TransactionFormModal({
   const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery();
   const projectsQuery = useAllProjectsQuery(open);
+  const articlesQuery = useAllArticlesQuery(type, open);
+  const productsQuery = useAllProductsQuery({}, open);
+  const employeesQuery = useAllEmployeesQuery(open);
   const createMutation = useCreateTransactionMutation();
   const updateMutation = useUpdateTransactionMutation();
+  const templatesQuery = useTransactionTemplatesQuery({ type }, { enabled: open && !isEdit });
+  const createTemplateMutation = useCreateTransactionTemplateMutation();
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateName, setTemplateName] = useState('');
+  const [templateShared, setTemplateShared] = useState(false);
 
   const form = useForm<TransactionFormValues>({
     resolver: standardSchemaResolver(transactionSchema),
@@ -134,6 +156,10 @@ export function TransactionFormModal({
       description: '',
       counterpartyId: '',
       projectId: '',
+      articleId: '',
+      productId: '',
+      employeeId: '',
+      departmentId: '',
       vatRate: null,
     },
   });
@@ -150,6 +176,10 @@ export function TransactionFormModal({
         counterpartyId:
           transaction.counterpartyId === null ? '' : String(transaction.counterpartyId),
         projectId: transaction.projectId === null ? '' : String(transaction.projectId),
+        articleId: transaction.articleId === null ? '' : String(transaction.articleId),
+        productId: transaction.productId === null ? '' : String(transaction.productId),
+        employeeId: transaction.employeeId === null ? '' : String(transaction.employeeId),
+        departmentId: transaction.departmentId === null ? '' : String(transaction.departmentId),
         vatRate: transaction.vatRate,
       });
     } else {
@@ -161,10 +191,16 @@ export function TransactionFormModal({
         description: '',
         counterpartyId: '',
         projectId: '',
+        articleId: '',
+        productId: '',
+        employeeId: '',
+        departmentId: '',
         vatRate: null,
       });
     }
   }, [open, isEdit, transaction, form]);
+
+  const selectedCategoryId = form.watch('categoryId');
 
   const walletOptions = useMemo(
     () =>
@@ -197,6 +233,58 @@ export function TransactionFormModal({
     [counterpartiesQuery.data],
   );
 
+  const templateOptions = useMemo(
+    () => [
+      { value: '', content: 'Без шаблона' },
+      ...(templatesQuery.data?.items ?? []).map((template) => ({
+        value: String(template.id),
+        content: template.name,
+      })),
+    ],
+    [templatesQuery.data],
+  );
+
+  const applyTemplate = (templateId: string): void => {
+    const template = templatesQuery.data?.items.find((item) => String(item.id) === templateId);
+    if (!template) return;
+    form.reset({
+      ...transactionTemplateToFormPatch(template, today()),
+      articleId: '',
+      productId: '',
+      employeeId: '',
+      departmentId: '',
+    });
+  };
+
+  const saveAsTemplate = (): void => {
+    const name = templateName.trim();
+    if (name === '') {
+      notifyError('Укажите название шаблона');
+      return;
+    }
+
+    const values = form.getValues();
+    const amount = parseRublesInput(values.amount);
+    createTemplateMutation.mutate({
+      name,
+      type,
+      walletId: values.walletId === '' ? null : Number(values.walletId),
+      categoryId: values.categoryId === '' ? null : Number(values.categoryId),
+      counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId),
+      projectId: values.projectId === '' ? null : Number(values.projectId),
+      amount,
+      description: values.description.trim() === '' ? null : values.description.trim(),
+      vatRate: values.vatRate,
+      isShared: templateShared,
+    }, {
+      onSuccess: () => {
+        notifySuccess('Шаблон сохранён');
+        setTemplateDialogOpen(false);
+      },
+      onError: (error) => notifyError('Не удалось сохранить шаблон', error.message),
+    });
+  };
+
   const projectOptions = useMemo(
     () => [
       { value: '', content: 'Без проекта' },
@@ -206,6 +294,43 @@ export function TransactionFormModal({
       })),
     ],
     [projectsQuery.data],
+  );
+
+  const articleOptions = useMemo(
+    () => [
+      { value: '', content: 'Без статьи' },
+      ...filterArticlesForCategory(
+        articlesQuery.data ?? [],
+        selectedCategoryId === '' ? null : Number(selectedCategoryId),
+        type,
+      ).map((article) => ({
+        value: String(article.id),
+        content: article.name,
+      })),
+    ],
+    [articlesQuery.data, selectedCategoryId, type],
+  );
+
+  const productOptions = useMemo(
+    () => [
+      { value: '', content: 'Без товара' },
+      ...(productsQuery.data ?? []).map((product) => ({
+        value: String(product.id),
+        content: product.name,
+      })),
+    ],
+    [productsQuery.data],
+  );
+
+  const employeeOptions = useMemo(
+    () => [
+      { value: '', content: 'Без сотрудника' },
+      ...(employeesQuery.data ?? []).map((employee) => ({
+        value: String(employee.id),
+        content: employee.fullName,
+      })),
+    ],
+    [employeesQuery.data],
   );
 
   const submit = form.handleSubmit(async (values) => {
@@ -226,6 +351,10 @@ export function TransactionFormModal({
           description: description === '' ? null : description,
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
+          articleId: values.articleId === '' ? null : Number(values.articleId),
+          productId: values.productId === '' ? null : Number(values.productId),
+          employeeId: values.employeeId === '' ? null : Number(values.employeeId),
+          departmentId: values.departmentId === '' ? null : Number(values.departmentId),
         };
         await updateMutation.mutateAsync({ id: transaction.id, payload });
         notifySuccess('Операция обновлена', `#${transaction.id}`);
@@ -241,6 +370,10 @@ export function TransactionFormModal({
             values.counterpartyId === '' ? null : Number(values.counterpartyId),
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
+          articleId: values.articleId === '' ? null : Number(values.articleId),
+          productId: values.productId === '' ? null : Number(values.productId),
+          employeeId: values.employeeId === '' ? null : Number(values.employeeId),
+          departmentId: values.departmentId === '' ? null : Number(values.departmentId),
         };
         await createMutation.mutateAsync(payload);
         notifySuccess(type === 'income' ? 'Доход создан' : 'Расход создан');
@@ -266,6 +399,7 @@ export function TransactionFormModal({
   );
 
   return (
+    <>
     <Dialog open={open} onClose={onClose} aria-labelledby="transaction-form-title">
       <Dialog.Header
         id="transaction-form-title"
@@ -289,6 +423,30 @@ export function TransactionFormModal({
                 : 'Форма создания расхода'
           }
         >
+          {!isEdit && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
+              <Select
+                label="Применить шаблон"
+                value={['']}
+                options={templateOptions}
+                onUpdate={(value) => applyTemplate(value[0] ?? '')}
+                width="max"
+                qa="transaction-template-select"
+              />
+              <Button
+                view="outlined"
+                onClick={() => {
+                  setTemplateName('');
+                  setTemplateShared(false);
+                  setTemplateDialogOpen(true);
+                }}
+                loading={createTemplateMutation.isPending}
+                qa="transaction-save-template"
+              >
+                Сохранить как шаблон
+              </Button>
+            </div>
+          )}
           <div className={styles.stack}>
             {!isEdit ? (
               <Select
@@ -358,6 +516,9 @@ export function TransactionFormModal({
               disabled={isEdit}
               onUpdate={(value) => {
                 const next = value[0] ?? '';
+                if (next !== form.getValues('categoryId')) {
+                  form.setValue('articleId', '');
+                }
                 form.setValue('categoryId', next);
               }}
               validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
@@ -423,6 +584,54 @@ export function TransactionFormModal({
               qa="transaction-project-select"
             />
 
+            <Select
+              label="Статья"
+              placeholder="Без статьи"
+              value={form.watch('articleId') === '' ? [] : [form.watch('articleId')]}
+              options={articleOptions}
+              loading={articlesQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('articleId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-article-select"
+            />
+
+            <Select
+              label="Товар"
+              placeholder="Без товара"
+              value={form.watch('productId') === '' ? [] : [form.watch('productId')]}
+              options={productOptions}
+              loading={productsQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('productId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-product-select"
+            />
+
+            <Select
+              label="Сотрудник"
+              placeholder="Без сотрудника"
+              value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')]}
+              options={employeeOptions}
+              loading={employeesQuery.isLoading}
+              filterable
+              onUpdate={(value) => {
+                form.setValue('employeeId', value[0] ?? '');
+              }}
+              width="max"
+              qa="transaction-employee-select"
+            />
+
+            <DepartmentSelect
+              value={form.watch('departmentId')}
+              onUpdate={(value) => form.setValue('departmentId', value)}
+              qa="transaction-department-select"
+            />
+
             <NumberInput
               label="Ставка НДС, %"
               placeholder="Необязательно"
@@ -447,5 +656,42 @@ export function TransactionFormModal({
         propsButtonApply={{ qa: 'transaction-submit' }}
       />
     </Dialog>
+
+    <Dialog
+      open={templateDialogOpen}
+      onClose={() => setTemplateDialogOpen(false)}
+      size="s"
+      aria-label="Сохранить как шаблон"
+    >
+      <Dialog.Header caption="Сохранить как шаблон" />
+      <Dialog.Body>
+        <div style={{ display: 'grid', gap: 12 }}>
+          <TextInput
+            label="Название шаблона"
+            value={templateName}
+            onUpdate={setTemplateName}
+            qa="transaction-template-name"
+            autoFocus
+          />
+          <Checkbox
+            checked={templateShared}
+            onUpdate={setTemplateShared}
+            content="Общий шаблон для других пользователей"
+            qa="transaction-template-shared"
+          />
+          <Text color="secondary">
+            В шаблон попадут текущие кошелёк, сумма, категория, контрагент, проект и ставка НДС.
+          </Text>
+        </div>
+      </Dialog.Body>
+      <Dialog.Footer
+        onClickButtonCancel={() => setTemplateDialogOpen(false)}
+        onClickButtonApply={saveAsTemplate}
+        textButtonApply="Сохранить"
+        textButtonCancel="Отмена"
+        loading={createTemplateMutation.isPending}
+      />
+    </Dialog>
+    </>
   );
 }

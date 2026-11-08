@@ -35,7 +35,7 @@ use PHPUnit\Framework\TestCase;
 use function simplexml_load_string;
 
 /**
- * REPORT #21: `]]>` внутри значения разрывает CDATA-секцию в XML.
+ * `]]>` внутри значения разрывает CDATA-секцию в XML.
  * OneCExportService::text() экранирует его стандартным приёмом —
  * разбивкой на несколько CDATA-узлов.
  */

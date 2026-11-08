@@ -32,6 +32,7 @@ import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import {
   useCreateContractMutation,
@@ -48,6 +49,7 @@ const schema = z
     number: z.string().trim().min(1, 'Введите номер договора').max(64, 'Не больше 64 символов'),
     counterpartyId: z.string().min(1, 'Выберите контрагента'),
     projectId: z.string(),
+    departmentId: z.string(),
     signedAt: z.string().min(1, 'Укажите дату подписания'),
     validFrom: z.string().min(1, 'Укажите дату начала'),
     validTo: z.string().optional(),
@@ -87,6 +89,7 @@ function fromContract(contract: Contract): ContractFormValues {
     number: contract.number,
     counterpartyId: String(contract.counterpartyId),
     projectId: contract.projectId === null ? '' : String(contract.projectId),
+    departmentId: contract.departmentId ? String(contract.departmentId) : '',
     signedAt: contract.signedAt,
     validFrom: contract.validFrom,
     validTo: contract.validTo ?? '',
@@ -101,6 +104,7 @@ const EMPTY_VALUES: ContractFormValues = {
   number: '',
   counterpartyId: '',
   projectId: '',
+  departmentId: '',
   signedAt: '',
   validFrom: '',
   validTo: '',
@@ -153,6 +157,7 @@ export function ContractFormModal({
       subject: values.subject,
       description: values.description === '' ? null : values.description,
       projectId: values.projectId === '' ? null : Number(values.projectId),
+      departmentId: values.departmentId === '' ? null : Number(values.departmentId),
     };
     try {
       if (isEdit && contract) {
@@ -228,6 +233,13 @@ export function ContractFormModal({
                   </Select.Option>
                 ))}
               </Select>
+            </div>
+            <div className={styles.selectWrap}>
+              <DepartmentSelect
+                value={form.watch('departmentId')}
+                onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
+                qa="contract-department-select"
+              />
             </div>
           </div>
           <div className={styles.spacing}>

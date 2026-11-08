@@ -102,6 +102,21 @@ final class CyclePaymentRequestRepository extends AbstractCycleRepository implem
         return $requests;
     }
 
+    public function findByCounterparty(int $counterpartyId): array
+    {
+        /** @var list<PaymentRequest> $requests */
+        $requests = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('counterparty_id', $counterpartyId)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $requests;
+    }
+
     public function countByNumberPrefix(string $prefix): int
     {
         /** @var array<string, int|string> $row */

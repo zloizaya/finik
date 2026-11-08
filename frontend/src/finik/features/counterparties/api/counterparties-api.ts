@@ -17,14 +17,17 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { API_BASE } from '../../../shared/config/env';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { transactionFromApi, type Transaction } from '../../../entities/transaction';
 import type {
   Counterparty,
+  CounterpartyEnrichResult,
   CounterpartyListFilters,
   CreateCounterpartyPayload,
+  DaDataSettings,
 } from '../../../entities/counterparty';
 
 /** GET /counterparties?search=&role=&page=&perPage= */
@@ -78,4 +81,86 @@ export function useCreateCounterpartyMutation() {
       void queryClient.invalidateQueries({ queryKey: qk.counterparty(counterparty.id) });
     },
   });
+}
+
+/** PATCH /settings/dadata */
+export function useDaDataSettingsQuery() {
+  return useQuery({
+    queryKey: ['settings', 'dadata'],
+    queryFn: () => apiRequest<DaDataSettings>('/settings/dadata'),
+  });
+}
+
+export function useUpdateDaDataSettingsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Partial<Pick<DaDataSettings, 'enabled'> & { api_key: string | null; secret: string | null; suggestions_url: string; cleaner_url: string }>) =>
+      apiRequest<DaDataSettings>('/settings/dadata', { method: 'PATCH', body: payload }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['settings', 'dadata'] }),
+  });
+}
+
+/** POST /counterparties/{id}/enrich */
+export function useEnrichCounterpartyMutation(id: number | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (force: boolean) =>
+      apiRequest<CounterpartyEnrichResult>(`/counterparties/${id}/enrich`, { method: 'POST', body: { force } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(id ?? 0) });
+      void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+    },
+  });
+}
+
+/** POST /counterparties/deduplicate */
+export function useDeduplicateCounterpartiesMutation() {
+  return useMutation({
+    mutationFn: () => apiRequest<{ groups: import('../../../entities/counterparty').CounterpartyDuplicateGroup[] }>('/counterparties/deduplicate', { method: 'POST', body: {} }),
+  });
+}
+
+export interface CounterpartyBulkEnrichCandidate {
+  id: number;
+  name: string;
+  inn: string | null;
+  hasInn: boolean;
+}
+
+export interface CounterpartyBulkEnrichResult {
+  applied: number;
+  skipped: number;
+  errors: Array<{ id: number; message: string }>;
+  candidates: CounterpartyBulkEnrichCandidate[];
+}
+
+/** POST /counterparties/enrich-bulk */
+export function useBulkEnrichCounterpartiesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { apply: boolean; force?: boolean; filter?: string; limit?: number; ids?: number[] }) =>
+      apiRequest<CounterpartyBulkEnrichResult>('/counterparties/enrich-bulk', { method: 'POST', body: payload }),
+    onSuccess: (result) => {
+      if (result.applied > 0) {
+        void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+      }
+    },
+  });
+}
+
+/** POST /counterparties/merge */
+export function useMergeCounterpartiesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { canonical_id: number; merged_id: number }) =>
+      apiRequest<{ canonicalId: number; mergedId: number }>('/counterparties/merge', { method: 'POST', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+    },
+  });
+}
+
+/** URL for GET /counterparties/{id}/reconciliation-statement. */
+export function reconciliationStatementUrl(id: number, from: string, to: string, format: 'json' | 'pdf'): string {
+  return `${API_BASE}/counterparties/${id}/reconciliation-statement?from=${from}&to=${to}&format=${format}`;
 }

@@ -26,6 +26,7 @@ use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\FixedAsset\Api\Presenter\DepreciationEntryPresenter;
 use App\Module\FixedAsset\Api\Presenter\FixedAssetPresenter;
 use App\Module\FixedAsset\Domain\Exception\FixedAssetDisposedException;
@@ -95,6 +96,7 @@ final readonly class FixedAssetController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'method' => [new In(self::METHOD_LIST, skipOnEmpty: true)],
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -107,6 +109,7 @@ final readonly class FixedAssetController
             isset($query['method']) ? (string) $query['method'] : null,
             isset($query['walletId']) ? (int) $query['walletId'] : null,
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new FixedAssetPresenter());
@@ -157,6 +160,7 @@ final readonly class FixedAssetController
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$check->isValid()) {
@@ -175,11 +179,14 @@ final readonly class FixedAssetController
                 isset($data['walletId']) && $data['walletId'] !== '' ? (int) $data['walletId'] : null,
                 isset($data['categoryId']) && $data['categoryId'] !== '' ? (int) $data['categoryId'] : null,
                 isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
+                isset($data['departmentId']) && $data['departmentId'] !== '' ? (int) $data['departmentId'] : null,
             );
         } catch (FixedAssetInventoryNumberExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -299,6 +306,8 @@ final readonly class FixedAssetController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }

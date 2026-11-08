@@ -38,6 +38,7 @@ interface BudgetServiceInterface
         int $thresholdPercent = 80,
         ?int $categoryId = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): Budget;
 
     public function findById(int $id): ?Budget;
@@ -46,7 +47,7 @@ interface BudgetServiceInterface
      * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Budget>
      */
-    public function findAll(bool $includeDeleted = false): array;
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array;
 
     /**
      * @param PaginationParams $params
@@ -58,6 +59,7 @@ interface BudgetServiceInterface
         bool $includeDeleted = false,
         ?array $allowedIds = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     public function update(
@@ -70,6 +72,7 @@ interface BudgetServiceInterface
         bool $replaceCategory = false,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?int $departmentId = null,
     ): void;
 
     public function changeLimit(int $id, int $newLimit): void;

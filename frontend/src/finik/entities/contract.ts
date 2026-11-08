@@ -56,6 +56,7 @@ export interface Contract {
   legalEntityId: number | null;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
 }
 
 export interface ContractListFilters {
@@ -77,6 +78,7 @@ export interface CreateContractPayload {
   subject: string;
   description?: string | null;
   projectId?: number | null;
+  departmentId?: number | null;
 }
 
 export type UpdateContractPayload = Partial<Omit<CreateContractPayload, 'counterpartyId'>>;

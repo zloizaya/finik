@@ -25,23 +25,35 @@ namespace App\Module\Counterparty\Api\Controller;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Counterparty\Api\Presenter\CounterpartyPresenter;
+use App\Module\Counterparty\Domain\Exception\CounterpartyConflictException;
+use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
+use App\Module\Counterparty\Domain\Exception\CounterpartyValidationException;
 use App\Module\Counterparty\Domain\Exception\DuplicateCounterpartyException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyDeduplicatorInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyEnrichmentServiceInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyMergeServiceInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
+use App\Module\Counterparty\Domain\Service\ReconciliationStatementServiceInterface;
+use App\Module\DaData\Domain\Exception\DaDataException;
+use App\Module\DaData\Domain\Service\DaDataClientInterface;
 use App\Module\Contract\Api\Presenter\ContractPresenter;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
@@ -51,6 +63,7 @@ use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function is_scalar;
+use function strlen;
 
 final readonly class CounterpartyController
 {
@@ -61,6 +74,13 @@ final readonly class CounterpartyController
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private TransactionRepositoryInterface $transactionRepository,
         private TransactionPresenter $transactionPresenter,
+        private CounterpartyEnrichmentServiceInterface $enrichmentService,
+        private CounterpartyDeduplicatorInterface $deduplicator,
+        private CounterpartyMergeServiceInterface $mergeService,
+        private ReconciliationStatementServiceInterface $reconciliationService,
+        private DaDataClientInterface $daDataClient,
+        private PdfGeneratorInterface $pdfGenerator,
+        private ResponseFactoryInterface $psrResponseFactory,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
     ) {
@@ -200,6 +220,8 @@ final readonly class CounterpartyController
             return $this->responseFactory->notFound($e->getMessage());
         } catch (DuplicateCounterpartyException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (CounterpartyValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         return $this->responseFactory
@@ -339,6 +361,8 @@ final readonly class CounterpartyController
             return $this->responseFactory->notFound($e->getMessage());
         } catch (DuplicateCounterpartyException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (CounterpartyValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         return $this->responseFactory->success($updated, new CounterpartyPresenter());
@@ -360,8 +384,10 @@ final readonly class CounterpartyController
     {
         try {
             $this->service->delete($id);
-        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+        } catch (CounterpartyNotFoundException) {
             return $this->responseFactory->notFound('Counterparty not found.');
+        } catch (CounterpartyConflictException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
         return $this->responseFactory->success();
@@ -383,8 +409,10 @@ final readonly class CounterpartyController
     {
         try {
             $this->service->restore($id);
-        } catch (\App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException) {
+        } catch (CounterpartyNotFoundException) {
             return $this->responseFactory->notFound('Counterparty not found.');
+        } catch (CounterpartyConflictException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
         return $this->view($id);
@@ -472,5 +500,297 @@ final readonly class CounterpartyController
             $invoices,
             new CollectionPresenter(new InvoicePresenter($this->counterpartyRepository)),
         );
+    }
+
+    #[OA\Post(
+        path: '/counterparties/enrich',
+        summary: 'Массовое обогащение контрагентов из DaData',
+        tags: ['Counterparty'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'ids', type: 'array', items: new OA\Items(type: 'integer')),
+                    new OA\Property(property: 'filter', type: 'string'),
+                    new OA\Property(property: 'apply', type: 'boolean', default: false),
+                    new OA\Property(property: 'force', type: 'boolean', default: false),
+                    new OA\Property(property: 'limit', type: 'integer', default: 100, maximum: 1000),
+                ],
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Результат обогащения'),
+            new OA\Response(response: 422, description: 'Некорректные параметры', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'DaData отключена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function enrichBulk(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        if ($body !== null && !is_array($body)) {
+            return $this->responseFactory->fail('body: Invalid JSON body.');
+        }
+
+        $body = is_array($body) ? $body : [];
+        $result = $this->validator->validate($body, [
+            'limit' => [new Integer(min: 1, max: 1000, skipOnEmpty: true)],
+            'filter' => [new StringValue(skipOnEmpty: true)],
+            'apply' => [new BooleanValue(skipOnEmpty: true)],
+            'force' => [new BooleanValue(skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $ids = [];
+        foreach (is_array($body['ids'] ?? null) ? $body['ids'] : [] as $id) {
+            if (is_numeric($id) && (int) $id > 0) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        /** @var array{ids: list<int>, apply: bool, force: bool, filter?: string, limit?: int} $options */
+        $options = [
+            'ids' => $ids,
+            'apply' => (bool) ($body['apply'] ?? false),
+            'force' => (bool) ($body['force'] ?? false),
+        ];
+        if (isset($body['filter']) && is_string($body['filter'])) {
+            $options['filter'] = trim($body['filter']);
+        }
+        if (isset($body['limit'])) {
+            $options['limit'] = (int) $body['limit'];
+        }
+
+        try {
+            return $this->responseFactory->success($this->enrichmentService->enrichBulk($options));
+        } catch (CounterpartyValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (DaDataException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: $e->getHttpStatus());
+        }
+    }
+
+    #[OA\Post(
+        path: '/counterparties/{id}/enrich',
+        summary: 'Обогатить контрагента из DaData',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(properties: [new OA\Property(property: 'force', type: 'boolean', default: false)]),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Результат обогащения'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Не заполнен ИНН', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'DaData отключена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function enrich(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        if ($body !== null && !is_array($body)) {
+            return $this->responseFactory->fail('body: Invalid JSON body.');
+        }
+
+        try {
+            return $this->responseFactory->success(
+                $this->enrichmentService->enrich($id, (bool) (is_array($body) ? ($body['force'] ?? false) : false)),
+            );
+        } catch (CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        } catch (CounterpartyValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (DaDataException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: $e->getHttpStatus());
+        }
+    }
+
+    #[OA\Post(
+        path: '/counterparties/deduplicate',
+        summary: 'Поиск дублей контрагентов',
+        tags: ['Counterparty'],
+        responses: [
+            new OA\Response(response: 200, description: 'Группы дублей'),
+        ],
+    )]
+    public function deduplicate(): ResponseInterface
+    {
+        return $this->responseFactory->success([
+            'groups' => $this->deduplicator->findDuplicates(),
+        ]);
+    }
+
+    #[OA\Post(
+        path: '/counterparties/merge',
+        summary: 'Объединить контрагентов',
+        tags: ['Counterparty'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['canonical_id', 'merged_id'],
+                properties: [
+                    new OA\Property(property: 'canonical_id', type: 'integer'),
+                    new OA\Property(property: 'merged_id', type: 'integer'),
+                ],
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Контрагенты объединены'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Конфликт состояния', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректные параметры', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function merge(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            return $this->responseFactory->fail('body: Invalid JSON body.');
+        }
+
+        $result = $this->validator->validate($body, [
+            'canonical_id' => [new Required(), new Integer(min: 1)],
+            'merged_id' => [new Required(), new Integer(min: 1)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            return $this->responseFactory->success($this->mergeService->merge(
+                (int) $body['canonical_id'],
+                (int) $body['merged_id'],
+            ));
+        } catch (CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        } catch (CounterpartyConflictException|CounterpartyValidationException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
+                httpCode: $e instanceof CounterpartyConflictException ? Status::CONFLICT : Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+    }
+
+    #[OA\Post(
+        path: '/counterparties/{id}/dadata/clean',
+        summary: 'Очистить реквизит через DaData Cleaner',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['field', 'value'],
+                properties: [
+                    new OA\Property(property: 'field', type: 'string', enum: ['address', 'name', 'phone', 'email']),
+                    new OA\Property(property: 'value', type: 'string'),
+                ],
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Очищенное значение'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректные параметры', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'DaData отключена', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function dadataClean(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        if ($this->service->findById($id) === null) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        $body = $request->getParsedBody();
+        if (!is_array($body)) {
+            return $this->responseFactory->fail('body: Invalid JSON body.');
+        }
+
+        $result = $this->validator->validate($body, [
+            'field' => [new Required(), new In(['address', 'name', 'phone', 'email'])],
+            'value' => [new Required(), new StringValue(), new Length(max: 500)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $value = (string) $body['value'];
+        $field = (string) $body['field'];
+
+        try {
+            $cleaned = match ($field) {
+                'address' => $this->daDataClient->cleanAddress($value),
+                'name' => $this->daDataClient->cleanName($value),
+                'phone' => $this->daDataClient->cleanPhone($value),
+                'email' => $this->daDataClient->cleanEmail($value),
+                default => throw new \InvalidArgumentException('Unsupported field: ' . $field),
+            };
+        } catch (DaDataException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: $e->getHttpStatus());
+        }
+
+        return $this->responseFactory->success([
+            'field' => $field,
+            'source' => $cleaned->source,
+            'value' => $cleaned->value,
+        ]);
+    }
+
+    #[OA\Get(
+        path: '/counterparties/{id}/reconciliation-statement',
+        summary: 'Акт сверки с контрагентом',
+        tags: ['Counterparty'],
+        parameters: [
+            new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID контрагента'),
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'format', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['json', 'pdf'], default: 'json')),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Акт сверки'),
+            new OA\Response(response: 404, description: 'Контрагент не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректный период', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function reconciliationStatement(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $result = $this->validator->validate($query, [
+            'from' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'format' => [new In(['json', 'pdf'], skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $from = (string) $query['from'];
+            $to = (string) $query['to'];
+            $statement = $this->reconciliationService->statement($id, $from, $to);
+            if (($query['format'] ?? 'json') === 'pdf') {
+                $contents = $this->pdfGenerator->reconciliationStatement($statement);
+                $response = $this->psrResponseFactory->createResponse(Status::OK);
+                $response->getBody()->write($contents);
+
+                return $response
+                    ->withHeader('Content-Type', 'application/pdf')
+                    ->withHeader('Content-Length', (string) strlen($contents))
+                    ->withHeader(
+                        'Content-Disposition',
+                        'attachment; filename="reconciliation_' . $id . '_' . $from . '_' . $to . '.pdf"',
+                    );
+            }
+
+            return $this->responseFactory->success($statement);
+        } catch (CounterpartyNotFoundException) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        } catch (CounterpartyValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
     }
 }

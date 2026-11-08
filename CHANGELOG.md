@@ -6,6 +6,132 @@
 ## [Unreleased]
 
 ### Added
+- **Контрольные виджеты и дубли контрагентов.** Дашборд получил блок
+  «Контроль сроков»: просроченные задачи (плюс «без движения» и «скоро срок»),
+  ближайшие налоги на 30 дней, некомплектные документы и черновики без движения.
+  На странице контрагентов — раздел «Дубли и обогащение»: поиск групп дублей,
+  выбор канонической карточки и объединение, а также предпросмотр и применение
+  массового обогащения DaData. На карточке счёта появилась кнопка
+  «Сгенерировать УПД». `GET /documents/export?format=csv|json` теперь использует
+  общий сериализатор `ExportService`. Идемпотентность распространена на все
+  ресурсные POST-маршруты (кроме auth/webhook/multipart-исключений).
+- **Фонды (Q4).** Модуль `Fund`, таблицы `funds` и `fund_allocations` (миграция
+  `20261107.140000`). Закрепление части остатка под цели без движения денег:
+  CRUD `/funds`, пополнение/изъятие `/funds/{id}/allocations`, остатки
+  `/funds/balances` и свободные деньги `/funds/free-cash` (кошельки − активные
+  фонды). Уникальность имени в разрезе юрлица, CHECK `amount <> 0`, запрет
+  изъятия больше остатка (422), мягкое удаление фонда. Динамическая настройка
+  `fund.safety_ratio` (по умолчанию 300‰). Дашборд собственника получил
+  `fundsAllocated`/`freeCashAfterFunds` без двойного вычитания. Frontend:
+  раздел «Фонды», карточки с целью и прогрессом, модалки пополнения/изъятия и
+  истории, блок свободных денег на дашборде. Тесты: Unit
+  `FundBalanceCalculatorTest` (9), Api `FundCest` (12), Vitest мапперов.
+  Документация — API.md §46, docs/funds.md.
+- **Подразделения (Q5).** Модуль `Department`, таблица `departments` и миграция
+  `20261107.130000`; `department_id` (FK `SET NULL`) в `transactions`, `budget`,
+  `contracts`, `invoices`, `fixed_assets`, `scheduled_payments`, `employees`.
+  CRUD `/departments`, `/departments/tree`, RBAC admin/manager (чтение — также
+  бухгалтер), проверки уникальности, self-parent и циклов. Фильтр `departmentId`
+  в 7 списках и 9 отчётах, `departmentId/departmentName` в презентерах.
+  Frontend: раздел «Подразделения», селекторы в 7 формах, фильтр отчётов,
+  колонка в операциях и бюджетах. Тесты: Unit `DepartmentServiceTest` (10),
+  `DepartmentReportFilterTest` (9), Api `DepartmentCest` (8), Vitest дерева.
+  Документация — API.md §2.1.
+- **Статьи и аналитика операций (Q6).** Новая таблица `articles` (миграция
+  `20261107.120000`) и CRUD `GET/POST /articles`, `GET/PATCH/DELETE /articles/{id}`,
+  `POST /articles/{id}/restore`; доступ admin/manager, бухгалтер — 403.
+  Уникальность имени в разрезе типа (`lower(name), type`), CHECK типа,
+  привязка к категории с проверкой совпадения типа. В `transactions` добавлены
+  `article_id`, `product_id`, `employee_id` (FK `SET NULL`); создание/редактирование
+  операции принимает `articleId/productId/employeeId` с проверкой типа статьи и
+  её категории. P&L возвращает `incomeByArticle`/`expenseByArticle`; в презентере
+  операции — `articleName/productName/employeeName`. Frontend: раздел «Статьи»,
+  селекторы аналитики в форме операции, колонки в списке и таблицы P&L по статьям.
+  Тесты: Unit `ArticleServiceTest` (7), Api `ArticleCest` (6), Vitest мапперов.
+  Документация — API.md §3.1, §4, §6.
+- **Шаблоны операций (Q3).** Таблица `transaction_templates` (миграция
+  `20261107.100000`), CRUD и `POST /transaction-templates/{id}/apply` (200):
+  шаблон дохода/расхода/перевода с суммой, кошельками, категорией, НДС и
+  признаком общего доступа. Применение подставляет дату (сегодня) и сумму,
+  разрешает overrides, запрещает смену типа и межюрлицовый доступ к чужим
+  шаблонам. RBAC: admin/manager (бухгалтер — 403). Frontend: раздел
+  «Шаблоны операций» в навигации, создание/применение/удаление, Zod/RHF-формы.
+  Тесты: Unit `TransactionTemplateServiceTest` (10), Api `TransactionTemplateCest` (6).
+  Документация — API.md §4.
+- **ОСВ и карточка счёта (Q2).** `GET /reports/trial-balance` — оборотно-сальдовая
+  ведомость по категориям с сальдо на начало (строго до `from`), оборотами за
+  период и сальдо на конец (`opening + debit − credit`); переводы исключены,
+  дивиденды считаются расходом. `GET /reports/account-card` — карточка категории
+  с накопительным остатком и пересчётом каждой операции по курсу её даты.
+  Добавлены агрегаты `TransactionRepositoryInterface`, VO `CategoryBalanceAggregate`,
+  `CategoryTurnoverAggregate`, `AccountCardEntry`, RBAC `report/trial-balance` и
+  `report/account-card`, вкладка «ОСВ» и модалка карточки счёта с CSV-экспортом.
+  Тесты: Unit (ReportService) и Api `TrialBalanceCest` (4). Документация — API.md §6.
+- **EBITDA в P&L (Q1).** `GET /reports/income-statement` теперь возвращает
+  `ebitda`, `ebitdaMarginPercent` (nullable при нулевой выручке),
+  `amortization`, `taxes` и `methodology` с явной методологией расчёта.
+  `ReportService` инжектит `TaxServiceInterface`; амортизация берётся из
+  `depreciation_entries` и фильтруется по юрлицу актива, налоги — через
+  `TaxService::calculate`. При `method=accrual` добавляется warning
+  `ebitda.tax_basis_cash` (налоги всегда по кассовому методу). Frontend:
+  карточка EBITDA и `≈ EBITDA margin` с tooltip. Документация — API.md §6.
+- **Task (EPIC-4) — задачи и канбан.** Таблица `tasks` (миграция
+  `20261106.160000`), entity/enums `TaskStatus`/`TaskPriority`, репозиторий с
+  явной сортировкой `board_position ASC, id ASC`. Сервисы `TaskService`
+  (create/update/delete/restore, move в транзакции с `FOR UPDATE`, bulk-status
+  до 200, assign, complete/reopen), `TaskBoardService`, `TaskControlService`.
+  API `/tasks` (реестр, CRUD, board, controls, move/complete/reopen/assign,
+  bulk-status), RBAC `task/*` для admin/manager/accountant. События
+  `task.created|completed|overdue|due_soon`, уведомления
+  `TASK_OVERDUE`/`TASK_DUE_SOON`, команда `task:scan`. Frontend: группа
+  «Работа», `#/tasks` канбан с drag-and-drop, карточка задачи, аудит.
+  Тесты: Unit 5, Api `TaskCest` (6). Документация — API.md §45.
+- **Tax calendar (EPIC-3) — налоговый календарь.** Таблицы `tax_obligations`
+  и `tax_calendar_rules` (миграция `20261106.140000`), сиды 19 правил для
+  4 режимов, `TaxCalendarService` (идемпотентная генерация на год, список,
+  upcoming, оплата/отмена, детектор просрочки), команды
+  `tax:calendar:generate` и `tax:scan`. API `GET /tax/calendar` сохраняет
+  `{year,dueDates}` и добавляет `obligations/total/upcoming`; CRUD
+  `/tax/obligations`, pay/cancel; правила `/tax/calendar/rules` только admin
+  (`calendar-rule/*`). Уведомление `tax.obligation_overdue` добавлено в
+  `NotificationEvent` + текст. Тесты: Unit 6, Api `TaxCalendarCest` (4).
+  Документация — API.md §27.
+- **DocumentFlow (EPIC-2) — единый документооборот.** Таблицы `documents` и
+  `document_requirements` (миграция `20261106.120000`), entity/enum
+  `Document`/`DocumentKind`/`DocumentStatus`, репозитории и сервисы
+  `DocumentService`, `DocumentRegistryService`, `DocumentControlService`.
+  Уникальность номера — выражение `(kind, number, COALESCE(counterparty_id, 0))`;
+  удалённый документ номер не освобождает. Генерация `{PREFIX}-{YYYY}-{NNNN}`,
+  комплектность по требованиям (`upd/torg12/ttn`), контроль дублей и
+  зависших черновиков, массовый архив до 200. API: `/documents` (реестр,
+  CRUD, completeness, generate, archive-bulk, controls, export, PDF), сиды
+  `document_requirements` в `db:seed`. Вложения: `entityType=document`,
+  guard без DI-цикла Attachment↔Document, каскад по `document.deleted`.
+  RBAC `document/*` — admin+manager, accountant — чтение/комплектность/
+  контроль/PDF/экспорт. Тесты: Unit 4, Api `DocumentCest`,
+  `DocumentAttachmentCest`. Документация — API.md §44.
+- **Counterparty (EPIC-1) — DaData, дедупликация, объединение и акт сверки.**
+  Модуль `src/Module/DaData/`: PSR-18 клиент suggestions/cleaner с
+  `Authorization: Token`, `X-Secret`, таймаутом 10 с, одним ретраем на
+  5xx/429, проверкой URL через `UrlGuard`; VO `PartySuggestion`,
+  `CleanAddress/Name/Phone/Email`; динамические настройки
+  `dadata.enabled/api_key/secret/suggestions_url/cleaner_url` (секреты —
+  SecretBox), API настроек только admin. Контрагент получил поля `okved`,
+  `legal_address`, `actual_address`, `director_name`, `status`,
+  `dadata_synced_at`, `dadata_payload`, `merged_into_id`; CHECK-констрейнты
+  ИНН/КПП/ОГРН и сервисная валидация → 422. Новые методы:
+  `POST /counterparties/{id}/enrich` (fresh-пропуск 24 ч, `force`),
+  `POST /counterparties/enrich` (bulk до 1000, предпросмотр, ошибки по
+  строкам), `POST /counterparties/deduplicate`, `POST /counterparties/merge`
+  (перенос связей + merge log), `POST /counterparties/{id}/dadata/clean`,
+  `GET /counterparties/{id}/reconciliation-statement` (JSON/PDF, период до
+  2 лет, переводы исключены). DELETE/restore: повторное удаление и
+  восстановление объединённого — 409. Импорт дедуплицирует контрагентов по
+  ИНН/ОГРН, добавлена колонка `counterpartyOgrn`. RBAC: admin — все,
+  accountant — `enrich` и `reconciliation-statement`; `admin:sync`.
+  Тесты: Unit 16, Api `CounterpartyDaDataCest` (10),
+  `ReconciliationStatementCest` (6), регрессии CounterpartyCest.
+  Документация — API.md §8/§11.
 - **OneC (P7) — прямая выгрузка в 1С:Бухгалтерия (EnterpriseData).** Модуль
   `src/Module/Job/OneC/` расширен: `OneCBuhExportService`
   (`exportCounterparties`/`exportInvoices`/`exportBankDocuments`/
@@ -68,6 +194,25 @@
   `useDownloadPaymentExportMutation`; entity `PaymentSubmission`.
 
 ### Fixed
+- **CSV-экспорт портил отрицательные суммы.** Защита от формул Excel добавляла
+  апостроф к числовым значениям (`-30000` → `'-30000`), ломая машинный CSV.
+  Теперь числа возвращаются без экранирования, а опасные нечисловые префиксы
+  (`=`, `+`, `-`, `@`, таб, CR) по-прежнему нейтрализуются. Покрыто `ExportCest`.
+- **Swagger отдавал 500 после EPIC-1…4.** В `TaxController` осталась мёртвая
+  копия `GET /tax/calendar`, а новые OA-атрибуты не объявляли `responses` —
+  `swagger-php` падал на merge/валидации. Дубликат удалён, всем операциям
+  DaData/Document/Tax/Task добавлены ответы 200/401/403/422;
+  `/swagger/json-url` снова 200, 256 путей без операций без `responses`.
+- **`migrate:down` для новых миграций падал.** Генератор оставлял
+  `drop()->delete()` (метод `delete()` у null) и передавал имена вместо
+  массивов колонок в `dropForeignKey()/dropIndex()`. Исправлены миграции
+  EPIC-1…4 и ранее затронутые `crm_events`, `payment_submissions`,
+  `payment_exports`; rollback четырёх миграций EPIC и повторный `migrate:up`
+  проверены.
+- **E2E-мок дашборда не содержал `/reports/anomalies`.** Компонент аномалий
+  падал на `report.frequency.length`, из-за чего часть Playwright-тестов
+  видела «This page couldn't load». В мок добавлены `items`, `frequency`,
+  `summary`.
 - **Повторная загрузка выписки создавала дубли операций.** Модуль Import не
   проверял, что строка уже импортирована: загрузка того же файла (или новой
   выгрузки с пересекающимися строками) создавала дубликаты и искажала итоги.

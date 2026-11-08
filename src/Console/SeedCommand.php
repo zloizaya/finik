@@ -30,6 +30,15 @@ use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Entity\DocumentRequirement;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
+use App\Module\Fund\Domain\Entity\Fund;
+use App\Module\Fund\Domain\Repository\FundRepositoryInterface;
+use App\Module\Fund\Domain\Service\FundServiceInterface;
+use App\Module\Tax\Domain\Entity\TaxCalendarRule;
+use App\Module\Tax\Domain\Enum\TaxObligationKind;
+use App\Module\Tax\Domain\Enum\TaxPeriodicity;
+use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -73,6 +82,10 @@ final class SeedCommand extends Command
         private readonly BudgetServiceInterface $budgetService,
         private readonly ScheduledPaymentRepositoryInterface $scheduledPaymentRepository,
         private readonly ScheduledPaymentServiceInterface $scheduledPaymentService,
+        private readonly DocumentRequirementRepositoryInterface $documentRequirements,
+        private readonly TaxCalendarRuleRepositoryInterface $taxCalendarRules,
+        private readonly FundRepositoryInterface $fundRepository,
+        private readonly FundServiceInterface $fundService,
     ) {
         parent::__construct();
     }
@@ -137,13 +150,79 @@ final class SeedCommand extends Command
 
         $output->writeln(\sprintf('Seed legal entities: %d created', $this->seedLegalEntities()));
         $output->writeln(\sprintf('Seed wallets: %d created', $this->seedWallets()));
+        $output->writeln(\sprintf('Seed funds: %d created', $this->seedFunds()));
         $output->writeln(\sprintf('Seed currency rates: %d created', $this->seedCurrencyRates()));
         $output->writeln(\sprintf('Seed transactions: %d created', $this->seedTransactions()));
         $output->writeln(\sprintf('Seed rates for history: %d created', $this->seedCurrencyRatesForHistory()));
         $output->writeln(\sprintf('Seed budgets: %d created', $this->seedBudgets()));
         $output->writeln(\sprintf('Seed scheduled payments: %d created', $this->seedScheduledPayments()));
+        $output->writeln(\sprintf('Seed document requirements: %d created', $this->seedDocumentRequirements()));
+        $output->writeln(\sprintf('Seed tax calendar rules: %d created', $this->seedTaxCalendarRules()));
 
         return Command::SUCCESS;
+    }
+
+    private function seedTaxCalendarRules(): int
+    {
+        $rules = [];
+        foreach (TaxRegime::cases() as $regime) {
+            $rules[] = [$regime, TaxObligationKind::UsnAdvance, TaxPeriodicity::Quarterly, 1, 28, 'УСН: авансовые платежи (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::UsnYear, TaxPeriodicity::Yearly, 3, 28, 'УСН: годовой налог (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::Ndfl, TaxPeriodicity::Monthly, 1, 28, 'НДФЛ (упрощённо)'];
+            $rules[] = [$regime, TaxObligationKind::Insurance, TaxPeriodicity::Monthly, 1, 28, 'Страховые взносы (упрощённо)'];
+        }
+        $rules[] = [TaxRegime::PATENT, TaxObligationKind::Patent, TaxPeriodicity::Quarterly, 1, 28, 'Патент (упрощённо)'];
+        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoVat, TaxPeriodicity::Quarterly, 1, 25, 'НДС (упрощённо)'];
+        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoProfit, TaxPeriodicity::Quarterly, 1, 28, 'Налог на прибыль (упрощённо)'];
+
+        $created = 0;
+        foreach ($rules as [$regime, $kind, $periodicity, $offset, $day, $note]) {
+            $exists = false;
+            foreach ($this->taxCalendarRules->findByRegime($regime) as $existing) {
+                if ($existing->getKind() === $kind && $existing->getPeriodicity() === $periodicity) {
+                    $exists = true;
+                    break;
+                }
+            }
+            if ($exists) {
+                continue;
+            }
+            $this->taxCalendarRules->save(new TaxCalendarRule($regime, $kind, $periodicity, $offset, $day, true, $note));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedDocumentRequirements(): int
+    {
+        $fields = [
+            'number' => 'Номер документа',
+            'issued_at' => 'Дата документа',
+            'counterparty_id' => 'Контрагент',
+            'amount' => 'Сумма',
+            'currency' => 'Валюта',
+            'attachments' => 'Вложения (минимум одно)',
+            'signatures' => 'Подписи',
+        ];
+        $created = 0;
+        foreach (['upd', 'torg12', 'ttn'] as $kind) {
+            $existing = [];
+            foreach ($this->documentRequirements->findByKind($kind) as $requirement) {
+                $existing[$requirement->getField()] = true;
+            }
+            $sort = 0;
+            foreach ($fields as $field => $label) {
+                if (isset($existing[$field])) {
+                    $sort++;
+                    continue;
+                }
+                $this->documentRequirements->save(new DocumentRequirement($kind, $field, $label, true, $sort++));
+                $created++;
+            }
+        }
+
+        return $created;
     }
 
     private function seedCounterparties(): int
@@ -384,6 +463,96 @@ final class SeedCommand extends Command
 
             $this->walletRepository->save(new Wallet($item['name'], $item['currency'], true, $legalEntityId));
             $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedFunds(): int
+    {
+        $legalEntityId = $this->legalEntityRepository->findByName(self::LEGAL_ENTITY_NAME)?->getId();
+
+        $existing = [];
+        foreach ($this->fundRepository->findAll() as $fund) {
+            $existing[\mb_strtolower($fund->getName())] = $fund;
+        }
+
+        $definitions = [
+            [
+                'name' => 'Резервный фонд',
+                'description' => 'Подушка безопасности на 6 месяцев расходов.',
+                'targetAmount' => 200_000_000,
+                'sortOrder' => 10,
+            ],
+            [
+                'name' => 'Фонд развития',
+                'description' => 'Инвестиции в продукты и оборудование.',
+                'targetAmount' => 100_000_000,
+                'sortOrder' => 20,
+            ],
+            [
+                'name' => 'Отпускной фонд',
+                'description' => 'Резерв на отпускные выплаты.',
+                'targetAmount' => null,
+                'sortOrder' => 30,
+            ],
+        ];
+
+        $created = 0;
+        /** @var array<string, Fund> $funds */
+        $funds = [];
+
+        foreach ($definitions as $definition) {
+            $key = \mb_strtolower($definition['name']);
+            $fund = $existing[$key] ?? null;
+
+            if ($fund === null) {
+                $fund = $this->fundService->createFund([
+                    ...$definition,
+                    'legalEntityId' => $legalEntityId,
+                    'isActive' => true,
+                ]);
+                $created++;
+            }
+
+            $funds[$definition['name']] = $fund;
+        }
+
+        $allocations = [
+            ['fund' => 'Резервный фонд', 'amount' => 50_000_000, 'description' => 'Первоначальное пополнение', 'date' => '-3 months'],
+            ['fund' => 'Резервный фонд', 'amount' => 15_000_000, 'description' => 'Ежемесячное пополнение', 'date' => '-1 month'],
+            ['fund' => 'Фонд развития', 'amount' => 30_000_000, 'description' => 'Первоначальное пополнение', 'date' => '-2 months'],
+            ['fund' => 'Отпускной фонд', 'amount' => 8_000_000, 'description' => 'Первоначальное пополнение', 'date' => '-2 months'],
+            ['fund' => 'Отпускной фонд', 'amount' => -2_000_000, 'description' => 'Выплата отпускных', 'date' => '-2 weeks'],
+        ];
+
+        foreach ($allocations as $allocation) {
+            $fund = $funds[$allocation['fund']];
+            $fundId = $fund->getId();
+
+            if ($fundId === null) {
+                continue;
+            }
+
+            $exists = false;
+            foreach ($this->fundService->listAllocations($fundId) as $existingAllocation) {
+                if ($existingAllocation->getDescription() === $allocation['description']) {
+                    $exists = true;
+                    break;
+                }
+            }
+
+            if ($exists) {
+                continue;
+            }
+
+            $this->fundService->allocate(
+                $fundId,
+                $allocation['amount'],
+                new DateTimeImmutable($allocation['date']),
+                $allocation['description'],
+                0,
+            );
         }
 
         return $created;

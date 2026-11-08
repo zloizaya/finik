@@ -185,6 +185,31 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findByOgrn(?string $ogrn): ?Counterparty
+    {
+        return null;
+    }
+
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array
+    {
+        return [];
+    }
+
+    public function findAllActive(): array
+    {
+        return $this->known;
+    }
+
+    public function findByMergedInto(int $canonicalId): array
+    {
+        return [];
+    }
+
+    public function isMerged(int $id): bool
+    {
+        return false;
+    }
+
     public function findByName(?string $name): ?Counterparty
     {
         foreach ($this->known as $counterparty) {
@@ -258,7 +283,7 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         // Мягкое удаление в фейке не моделируется.
     }
 
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null, ?string $ogrn = null): ?Counterparty
     {
         if ($inn !== null) {
             $found = $this->findByInn($inn);

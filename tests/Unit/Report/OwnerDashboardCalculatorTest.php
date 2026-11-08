@@ -158,6 +158,28 @@ final class OwnerDashboardCalculatorTest extends Unit
         self::assertSame([$warning], $result['warnings']);
     }
 
+    public function testFundsAllocatedIsSubtractedOnlyFromFreeCashAfterFunds(): void
+    {
+        $result = $this->calculator->calculate(
+            '2026-10-13',
+            'RUB',
+            50000000,
+            $this->byWallet(),
+            ['vat' => 0, 'payroll' => 0, 'payrollPayable' => 0, 'scheduled' => 0, 'approvals' => 0, 'payables' => 1000000],
+            0,
+            ['periodStart' => '2026-10-01', 'periodEnd' => '2026-10-13', 'profit' => 0, 'ytdProfit' => 0],
+            ['paidThreeMonths' => 0, 'paidYtd' => 0, 'declaredOpen' => 0, 'safeRatioPermille' => 500],
+            [],
+            7000000,
+        );
+
+        // Фонды не меняют cash.total и freeCash — вычитаются один раз.
+        self::assertSame(50000000, $result['cash']['total']);
+        self::assertSame(49000000, $result['freeCash']);
+        self::assertSame(7000000, $result['fundsAllocated']);
+        self::assertSame(42000000, $result['freeCashAfterFunds']);
+    }
+
     /**
      * @return list<array{walletId: int, name: string, currency: string, balance: int, balanceBase: int, rate: int|null}>
      */

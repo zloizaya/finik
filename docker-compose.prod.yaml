@@ -32,39 +32,32 @@ services:
         limits:
           memory: 1.5G
 
-  # ВАЖНО: В вашем файле docker-compose.prod.yaml сервис frontend отсутствует.
-  # Однако в README проекта сказано, что SPA (Next.js) запускается отдельно.
-  # Если вы разворачиваете Finik полностью (включая фронтенд), вам нужно
-  # добавить этот сервис в production-конфигурацию.
-  # Если фронтенд уже собран и отдается через Nginx/Caddy на хосте, этот блок не нужен.
-  #
-  # frontend:
-  #   image: oven/bun:1
-  #   restart: unless-stopped
-  #   working_dir: /app
-  #   command: sh -c "bun install && bun run build && bun run start"
-  #   depends_on:
-  #     - app
-  #   environment:
-  #     FINIK_API_URL: http://app:80
-  #     NEXT_TELEMETRY_DISABLED: "1"
-  #     HOSTNAME: 0.0.0.0
-  #     PORT: "3000"
-  #     # Ограничиваем heap для Node/Bun, чтобы не раздувался за пределы лимита контейнера.
-  #     # Для контейнера с лимитом 1G это безопасное значение.
-  #     NODE_OPTIONS: "--max-old-space-size=768"
-  #   ports:
-  #     - "${FRONTEND_PORT:-80}:3000"
-  #   volumes:
-  #     - ./frontend:/app
-  #     - frontend_node_modules:/app/node_modules
-  #   tty: true
-  #   # Жесткий лимит для фронтенда (Next.js 16.3).
-  #   # Благодаря оптимизациям 16.3, 1G должно хватить с большим запасом.
-  #   deploy:
-  #     resources:
-  #       limits:
-  #         memory: 1G
+   frontend:
+     image: oven/bun:1
+     restart: unless-stopped
+     working_dir: /app
+     command: sh -c "bun install && bun run build && bun run start"
+     depends_on:
+       - app
+     environment:
+       FINIK_API_URL: http://app:80
+       NEXT_TELEMETRY_DISABLED: "1"
+       HOSTNAME: 0.0.0.0
+       PORT: "3000"
+       # Ограничиваем heap для Node/Bun, чтобы не раздувался за пределы лимита контейнера.
+       # Для контейнера с лимитом 1G это безопасное значение.
+       NODE_OPTIONS: "--max-old-space-size=768"
+     ports:
+       - "${FRONTEND_PORT:-80}:3000"
+     volumes:
+       - ./frontend:/app
+       - frontend_node_modules:/app/node_modules
+     tty: true
+     # Жесткий лимит для фронтенда (Next.js 16.3).
+     deploy:
+       resources:
+         limits:
+           memory: 1G
 
   db:
     image: postgres:16-alpine

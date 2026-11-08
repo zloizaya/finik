@@ -173,3 +173,11 @@
 | Прерванная сборка фронта | `.next.stale-rootfiles/` от root — `.next*/` в `.gitignore` и eslint ignores |
 | `composer yii-config-rebuild` | `config/common/aliases.php` может потерять `@messages` — при чистом diff откатить `git checkout` |
 | Песочница Modulbank регенерирует id | Повторный `sync` дублирует — чистить psql в `db` (FK мешает API-удалению) |
+| Bind-mount Docker Desktop отдаёт старый файл | После правки миграции/конфига `docker compose restart app` — иначе `run` видит кэш |
+
+## Миграции (Cycle)
+| Грабля | Решение |
+|---|---|
+| `down()` после `migrate:generate` | `$this->table('x')->drop()->delete()` → `Call to a member function delete() on null`; правильно `->drop()` |
+| `dropForeignKey()`/`dropIndex()` | Принимают **массив колонок**, не имя ограничения: `->dropForeignKey(['merged_into_id'])->dropIndex(['status'])` |
+| Проверка rollback | `make yii CLI_ARGS='migrate:down --no-interaction'` N раз, затем `migrate:up --no-interaction` и `cycle:schema` |

@@ -198,7 +198,7 @@ final class ExternalApprovalControllerTest extends Unit
                 return null;
             }
 
-            public function findAll(): array
+            public function findAll(?int $departmentId = null): array
             {
                 return [];
             }

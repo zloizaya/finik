@@ -43,6 +43,8 @@ import {
 } from '../../shared/ui';
 import type { OwnerDashboard, OwnerWalletBalance } from '../../entities/owner-dashboard';
 import { useOwnerDashboardQuery } from '../../features/owner-dashboard/api/owner-dashboard-api';
+import { useFundFreeCashQuery } from '../../features/funds/api/fund-api';
+import { useSectionGrant } from '../dashboard/use-section-grant';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import styles from './owner-dashboard-page.module.css';
 
@@ -156,6 +158,8 @@ export function OwnerDashboardPage() {
   const asOfValue = useMemo(() => fromApiDate(asOf), [asOf]);
 
   const query = useOwnerDashboardQuery(asOf);
+  const fundsGrant = useSectionGrant('funds');
+  const fundCashQuery = useFundFreeCashQuery(asOf, undefined, fundsGrant);
   const pdf = useDownloadPdfMutation();
 
   const handleAsOfUpdate = (value: DateTime | null): void => {
@@ -210,7 +214,20 @@ export function OwnerDashboardPage() {
               label="Зарезервировано"
               value={formatKopecks(data.cash.reserved.totalReserved)}
             />
+            <StatRow
+              label="Закреплено за фондами"
+              value={formatKopecks(data.fundsAllocated)}
+            />
+            <StatRow
+              label="Свободные деньги после фондов"
+              value={formatKopecks(data.freeCashAfterFunds)}
+              tone={data.freeCashAfterFunds >= 0 ? 'success' : 'danger'}
+            />
           </div>
+          <CardCaption>
+            «Свободные деньги» — остатки минус резервы. «После фондов» дополнительно вычитает
+            закреплённые за фондами суммы; фонды не переводят деньги между кошельками.
+          </CardCaption>
           <CashReservedChart
             freeCash={data.freeCash}
             reserved={data.cash.reserved.totalReserved}
@@ -255,6 +272,32 @@ export function OwnerDashboardPage() {
             </div>
           </Card>
         </div>
+
+        {fundCashQuery.data ? (
+          <Card view="raised" className={styles.paddedCard}>
+            <CardTitle>Свободные деньги с учётом фондов</CardTitle>
+            <CardCaption>
+              Кошельки − активные фонды, без резервов дашборда. Это отдельная метрика от
+              «Свободных денег» выше — фонды не двигают деньги.
+            </CardCaption>
+            <div className={styles.statList}>
+              <StatRow
+                label="Всего на кошельках"
+                value={formatKopecks(fundCashQuery.data.total)}
+              />
+              <StatRow
+                label="Закреплено за фондами"
+                value={formatKopecks(fundCashQuery.data.allocated)}
+              />
+              <StatRow
+                label="Свободно после фондов"
+                value={formatKopecks(fundCashQuery.data.free)}
+                tone={fundCashQuery.data.free >= 0 ? 'success' : 'danger'}
+              />
+            </div>
+            <ReportWarnings warnings={fundCashQuery.data.warnings} qa="owner-dashboard-fund-warnings" />
+          </Card>
+        ) : null}
 
         <Card view="raised" className={styles.tableCard}>
           <div className={styles.tableCardHeader}>

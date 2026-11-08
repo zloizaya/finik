@@ -52,6 +52,7 @@ interface ScheduledPaymentRepositoryInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array;
 
     /**

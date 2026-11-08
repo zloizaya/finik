@@ -47,7 +47,7 @@ final readonly class OneCCest
 
     public function importCreatesCounterparty(ApiTester $I): void
     {
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $suffix = bin2hex(random_bytes(4));
 
         $this->sendXml($I, '/1c/import', $this->counterpartiesXml($inn, 'ООО Ромашка-1С-' . $suffix));
@@ -63,7 +63,7 @@ final readonly class OneCCest
 
     public function importUpdatesCounterpartyByExternalId(ApiTester $I): void
     {
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $externalId = 'ext-' . bin2hex(random_bytes(4));
 
         // Первый импорт создаёт контрагента…
@@ -85,7 +85,7 @@ final readonly class OneCCest
 
     public function importMapsCounterpartyFlags(ApiTester $I): void
     {
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $suffix = bin2hex(random_bytes(4));
 
         $this->sendXml($I, '/1c/import', $this->counterpartiesXml($inn, 'ООО Флаги-' . $suffix));
@@ -170,7 +170,7 @@ final readonly class OneCCest
 
     public function importAcceptsJsonWrapper(ApiTester $I): void
     {
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/1c/import', ['document' => $this->counterpartiesXml($inn, 'ООО JSON-обёртка')]);
@@ -304,7 +304,7 @@ final readonly class OneCCest
 
     public function syncImportsAndExports(ApiTester $I): void
     {
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $suffix = bin2hex(random_bytes(4));
 
         $walletId = $this->createWallet($I, $suffix);

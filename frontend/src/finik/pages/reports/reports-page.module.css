@@ -55,6 +55,14 @@
   max-width: 460px;
 }
 
+.ebitdaMargin {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--g-color-text-secondary);
+  cursor: help;
+  border-bottom: 1px dotted var(--g-color-line-generic);
+}
+
 .tablesGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));

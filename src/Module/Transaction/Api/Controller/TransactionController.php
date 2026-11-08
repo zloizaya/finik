@@ -25,11 +25,13 @@ namespace App\Module\Transaction\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\Exception\TransactionAnalyticsInvalidException;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
@@ -37,6 +39,7 @@ use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletException;
 use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -162,6 +165,7 @@ final readonly class TransactionController
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
@@ -194,6 +198,7 @@ final readonly class TransactionController
             $includeDeleted,
             $allowedWalletIds,
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated(
@@ -276,6 +281,7 @@ $forbidden = $this->ensureWalletAllowed(
     public function create(ServerRequestInterface $request): ResponseInterface
     {
         $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
         $data = is_array($body) ? $body : [];
 
         $result = $this->validator->validate($data, [
@@ -289,6 +295,9 @@ $forbidden = $this->ensureWalletAllowed(
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'articleId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'productId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -314,6 +323,7 @@ $forbidden = $this->ensureWalletAllowed(
         $vatRate = isset($data['vatRate']) ? (int) $data['vatRate'] : null;
         $vatIncluded = isset($data['vatIncluded']) ? (bool) $data['vatIncluded'] : true;
         $projectId = isset($data['projectId']) ? (int) $data['projectId'] : null;
+        $analytics = $this->analytics($data);
 
         if ($counterpartyId !== null && $this->counterpartyService->findById($counterpartyId) === null) {
             return $this->responseFactory->fail(
@@ -334,6 +344,8 @@ $forbidden = $this->ensureWalletAllowed(
                     $counterpartyId,
                     $vatIncluded,
                     $projectId,
+                    $analytics,
+                    isset($data['departmentId']) ? (int) $data['departmentId'] : null,
                 )
                 : $this->transactionService->createExpense(
                     $walletId,
@@ -345,6 +357,8 @@ $forbidden = $this->ensureWalletAllowed(
                     $counterpartyId,
                     $vatIncluded,
                     $projectId,
+                    $analytics,
+                    isset($data['departmentId']) ? (int) $data['departmentId'] : null,
                 );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -355,6 +369,13 @@ $forbidden = $this->ensureWalletAllowed(
         } catch (TransactionCategoryMismatchException) {
             return $this->responseFactory->fail(
                 'Category type does not match transaction type.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (TransactionAnalyticsInvalidException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
@@ -493,6 +514,7 @@ $forbidden = $this->ensureWalletAllowed(
     public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
         $data = is_array($body) ? $body : [];
 
         $result = $this->validator->validate($data, [
@@ -502,6 +524,9 @@ $forbidden = $this->ensureWalletAllowed(
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'articleId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'productId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -525,6 +550,8 @@ $forbidden = $this->ensureWalletAllowed(
                     ? (int) $data['projectId']
                     : null,
                 array_key_exists('projectId', $data),
+                $this->analytics($data),
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             );
         } catch (ProjectNotFoundException) {
             return $this->responseFactory->notFound('Project not found.');
@@ -539,6 +566,13 @@ $forbidden = $this->ensureWalletAllowed(
             return $this->responseFactory->fail(
                 'Transfers cannot be edited.',
                 httpCode: Status::CONFLICT,
+            );
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (TransactionAnalyticsInvalidException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
 
@@ -679,6 +713,28 @@ $forbidden = $this->ensureWalletAllowed(
         }
 
         return $this->view($id, $request);
+    }
+
+    /**
+     * Собирает аналитику, только если клиент передал хотя бы одно из полей.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function analytics(array $data): ?TransactionAnalytics
+    {
+        if (
+            !array_key_exists('articleId', $data)
+            && !array_key_exists('productId', $data)
+            && !array_key_exists('employeeId', $data)
+        ) {
+            return null;
+        }
+
+        return new TransactionAnalytics(
+            isset($data['articleId']) ? (int) $data['articleId'] : null,
+            isset($data['productId']) ? (int) $data['productId'] : null,
+            isset($data['employeeId']) ? (int) $data['employeeId'] : null,
+        );
     }
 
     private function parseDate(string $value): DateTimeImmutable

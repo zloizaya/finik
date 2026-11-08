@@ -44,6 +44,7 @@ interface InvoiceServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -65,6 +66,7 @@ interface InvoiceServiceInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**
@@ -89,7 +91,8 @@ interface InvoiceServiceInterface
         ?string $description = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
-    ): Invoice;
+            ?int $departmentId = null,
+): Invoice;
 
     /**
      * @param array<string, mixed> $fields

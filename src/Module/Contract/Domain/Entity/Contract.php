@@ -77,6 +77,10 @@ class Contract
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -188,6 +192,11 @@ class Contract
         $this->projectId = $projectId;
     }
 
+    public function changeCounterparty(int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
+    }
+
     public function getLegalEntityId(): ?int
     {
         return $this->legalEntityId;
@@ -260,4 +269,14 @@ class Contract
     {
         $this->deletedAt = null;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

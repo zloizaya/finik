@@ -24,6 +24,8 @@ namespace App\Module\Payroll\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
@@ -51,6 +53,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly SettingsServiceInterface $settingsService,
         private readonly AuditServiceInterface $auditService,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -59,13 +62,14 @@ final class EmployeeService implements EmployeeServiceInterface
         ?string $status = null,
         ?string $search = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
-        return $this->employeeRepository->findPage($params, $status, $search, $legalEntityFilter);
+        return $this->employeeRepository->findPage($params, $status, $search, $legalEntityFilter, $departmentId);
     }
 
-    public function findAll(?string $status = null, ?string $search = null): array
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array
     {
-        return $this->employeeRepository->findAll($status, $search);
+        return $this->employeeRepository->findAll($status, $search, $departmentId);
     }
 
     public function findById(int $id): ?Employee
@@ -81,10 +85,13 @@ final class EmployeeService implements EmployeeServiceInterface
         ?string $currency,
         ?int $paymentDay,
         ?int $legalEntityId = null,
+        ?int $departmentId = null,
     ): Employee {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
         }
+
+        $this->assertDepartment($departmentId);
 
         $employee = new Employee(
             $fullName,
@@ -95,6 +102,7 @@ final class EmployeeService implements EmployeeServiceInterface
             $paymentDay ?? 10,
             legalEntityId: $legalEntityId,
         );
+        $employee->changeDepartment($departmentId);
 
         $this->employeeRepository->save($employee);
         $this->auditService->log(
@@ -111,6 +119,12 @@ final class EmployeeService implements EmployeeServiceInterface
     public function update(int $id, array $fields): Employee
     {
         $employee = $this->findOrFail($id);
+
+        if (array_key_exists('departmentId', $fields)) {
+            $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
+            $this->assertDepartment($departmentId);
+            $employee->changeDepartment($departmentId);
+        }
 
         $employee->changeProfile(
             self::stringField($fields, 'fullName'),
@@ -218,4 +232,11 @@ final class EmployeeService implements EmployeeServiceInterface
     {
         return new DateTimeImmutable((string) $value, new \DateTimeZone('UTC'));
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }

@@ -349,6 +349,7 @@ final class InMemoryDocumentTemplateRepository implements DocumentTemplateReposi
         PaginationParams $params,
         ?string $documentType = null,
         ?bool $isActive = null,
+            ?int $departmentId = null,
     ): PaginatedResult {
         $items = array_values(array_filter(
             $this->findAll(),
@@ -373,7 +374,7 @@ final class InMemoryDocumentTemplateRepository implements DocumentTemplateReposi
         );
     }
 
-    public function findAll(): array
+    public function findAll(?int $departmentId = null): array
     {
         return array_values($this->templates);
     }

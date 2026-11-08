@@ -48,6 +48,8 @@ export interface OwnerDashboard {
     reserved: OwnerReserved;
   };
   freeCash: Kopecks;
+  fundsAllocated: Kopecks;
+  freeCashAfterFunds: Kopecks;
   profit: {
     periodStart: string;
     periodEnd: string;
@@ -93,6 +95,8 @@ export interface OwnerDashboardRaw {
     reserved: OwnerReservedRaw;
   };
   freeCash: number;
+  fundsAllocated: number;
+  freeCashAfterFunds: number;
   profit: {
     periodStart: string;
     periodEnd: string;
@@ -137,6 +141,8 @@ export function ownerDashboardFromApi(raw: OwnerDashboardRaw): OwnerDashboard {
       },
     },
     freeCash: asKopecks(raw.freeCash),
+    fundsAllocated: asKopecks(raw.fundsAllocated),
+    freeCashAfterFunds: asKopecks(raw.freeCashAfterFunds),
     profit: {
       periodStart: raw.profit.periodStart,
       periodEnd: raw.profit.periodEnd,

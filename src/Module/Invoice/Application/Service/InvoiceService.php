@@ -24,6 +24,8 @@ namespace App\Module\Invoice\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
@@ -66,6 +68,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private ProjectRepositoryInterface $projectRepository,
         private LegalEntityRepositoryInterface $legalEntityRepository,
         private DatabaseInterface $database,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -83,12 +86,13 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
         }
 
-        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted);
+        return $this->invoices->findAll($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $departmentId);
     }
 
     /**
@@ -107,6 +111,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -123,6 +128,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $includeDeleted,
             $legalEntityFilter,
             $allowedProjectIds,
+            $departmentId,
         );
     }
 
@@ -148,6 +154,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?string $description = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
+        ?int $departmentId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
@@ -165,6 +172,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         // Юрлицо наследуется от контрагента, если не задано явно.
         $legalEntityId ??= $this->counterparties->findById($counterpartyId)?->getLegalEntityId();
 
+        $this->assertDepartment($departmentId);
+
         $invoice = new Invoice(
             $number,
             $counterpartyId,
@@ -178,6 +187,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $projectId,
             $legalEntityId,
         );
+        $invoice->changeDepartment($departmentId);
 
         $this->invoices->save($invoice);
 
@@ -224,6 +234,12 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $before = $this->snapshot($invoice);
+        if (array_key_exists('departmentId', $fields)) {
+            $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
+            $this->assertDepartment($departmentId);
+            $invoice->changeDepartment($departmentId);
+        }
+
 
         $issuedAt = $invoice->getIssuedAt();
         $dueAt = $invoice->getDueAt();
@@ -590,4 +606,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $changes,
         );
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }

@@ -81,6 +81,6 @@ class OrmDefaultCreateCrmEvents extends Migration
 
     public function down(): void
     {
-        $this->table('crm_events')->drop()->delete();
+        $this->table('crm_events')->drop();
     }
 }

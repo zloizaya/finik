@@ -38,6 +38,8 @@ final readonly class TransactionPeriodTotals
         public string $date,
         public int $total,
         public int $count,
+        public ?int $articleId = null,
+        public ?string $articleName = null,
     ) {
     }
 }

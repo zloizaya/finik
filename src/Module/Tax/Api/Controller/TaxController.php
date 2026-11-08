@@ -214,29 +214,6 @@ final readonly class TaxController
         }
     }
 
-        #[OA\Get(
-        path: '/tax/calendar',
-        summary: 'Календарь сроков уплаты',
-        description: 'Заглушка: dueDates всегда пуст.',
-        tags: ['Tax'],
-        security: [['bearerAuth' => []]],
-        parameters: [
-            new OA\Parameter(name: 'year', in: 'query', schema: new OA\Schema(type: 'integer', example: 2026)),
-        ],
-        responses: [
-            new OA\Response(response: 200, description: 'Календарь (dueDates: [])', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
-            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-        ],
-    )]
-    public function calendar(ServerRequestInterface $request): ResponseInterface
-    {
-        $query = $request->getQueryParams();
-        $yearParam = $query['year'] ?? null;
-        $year = is_numeric($yearParam) ? (int)$yearParam : (int)date('Y');
-        return $this->responseFactory->success(['year' => $year, 'dueDates' => []]);
-    }
-
     private function profileToArray(TaxProfile $p): array
     {
         return [

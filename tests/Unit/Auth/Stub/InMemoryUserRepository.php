@@ -63,7 +63,7 @@ final class InMemoryUserRepository implements UserRepositoryInterface
         return null;
     }
 
-    public function findAll(): array
+    public function findAll(?int $departmentId = null): array
     {
         return $this->users;
     }

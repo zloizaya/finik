@@ -42,6 +42,7 @@ interface ScheduledPaymentServiceInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array;
 
     public function findById(int $id): ?ScheduledPayment;
@@ -58,7 +59,8 @@ interface ScheduledPaymentServiceInterface
         ?int $categoryId = null,
         ?string $description = null,
         ?int $projectId = null,
-    ): ScheduledPayment;
+            ?int $departmentId = null,
+): ScheduledPayment;
 
     /**
      * Обновление полей планового платежа. Ключи $fields (проверяются array_key_exists):

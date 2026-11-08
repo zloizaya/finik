@@ -29,6 +29,12 @@ export interface CategorySplit {
   amount: Kopecks;
 }
 
+export interface ArticleSplit {
+  articleId: number | null;
+  articleName: string;
+  amount: Kopecks;
+}
+
 /**
  * Непересчитанная сумма: курс пары на нужную дату в базе отсутствует, поэтому
  * сумма не вошла в итог отчёта (отчёт считается по доступным курсам).
@@ -51,6 +57,22 @@ interface ReportWarningRaw {
   amount: number;
   itemsCount: number;
   truncated: boolean;
+}
+
+/**
+ * Человекочитаемый текст для известных «некурсовых» предупреждений отчёта.
+ * Возвращает null для предупреждений о недостающих курсах — их рендерит
+ * `ReportWarnings` отдельной строкой с валютой, датой и суммой.
+ */
+export function reportWarningMessage(warning: Pick<ReportWarning, 'code'>): string | null {
+  switch (warning.code) {
+    case 'ebitda.tax_basis_cash':
+      return 'EBITDA: налоги рассчитаны по кассовому методу, при методе начисления показатель может быть искажён.';
+    case 'ebitda.tax_amount_missing':
+      return 'EBITDA: сумма налогов за период не найдена — показатель может быть завышен.';
+    default:
+      return null;
+  }
 }
 
 /** Бэкенд всегда отдаёт warnings, но пустой список допустим и в старых ответах. */
@@ -97,9 +119,26 @@ export interface IncomeStatement {
   income: Kopecks;
   expense: Kopecks;
   profit: Kopecks;
+  /** EBITDA = прибыль + амортизация + налоги (см. API.md). */
+  ebitda: Kopecks;
+  /** Рентабельность EBITDA, %; null при нулевой выручке. */
+  ebitdaMarginPercent: number | null;
+  amortization: Kopecks;
+  taxes: Kopecks;
+  methodology?: IncomeStatementMethodology;
   incomeByCategory: CategorySplit[];
   expenseByCategory: CategorySplit[];
+  incomeByArticle: ArticleSplit[];
+  expenseByArticle: ArticleSplit[];
   warnings: ReportWarning[];
+}
+
+/** Методология расчёта EBITDA, отдаётся бэкендом для tooltip. */
+export interface IncomeStatementMethodology {
+  amortizationIncluded: boolean;
+  taxesIncluded: boolean;
+  taxesBasis: string;
+  interestsIncluded: boolean;
 }
 
 /** Метод учёта отчёта (query `method`): cash — по операциям, accrual — по документам. */
@@ -206,8 +245,15 @@ export function incomeStatementFromApi(raw: {
   income: number;
   expense: number;
   profit: number;
+  ebitda?: number;
+  ebitdaMarginPercent?: number | null;
+  amortization?: number;
+  taxes?: number;
+  methodology?: IncomeStatementMethodology;
   incomeByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   expenseByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
+  incomeByArticle?: { articleId: number | null; articleName: string; amount: number }[];
+  expenseByArticle?: { articleId: number | null; articleName: string; amount: number }[];
   warnings?: ReportWarningRaw[];
 }): IncomeStatement {
   return {
@@ -215,8 +261,23 @@ export function incomeStatementFromApi(raw: {
     income: asKopecks(raw.income),
     expense: asKopecks(raw.expense),
     profit: asKopecks(raw.profit),
+    ebitda: asKopecks(raw.ebitda ?? 0),
+    ebitdaMarginPercent: raw.ebitdaMarginPercent ?? null,
+    amortization: asKopecks(raw.amortization ?? 0),
+    taxes: asKopecks(raw.taxes ?? 0),
+    methodology: raw.methodology,
     incomeByCategory: raw.incomeByCategory.map(splitFromApi),
     expenseByCategory: raw.expenseByCategory.map(splitFromApi),
+    incomeByArticle: (raw.incomeByArticle ?? []).map((split) => ({
+      articleId: split.articleId,
+      articleName: split.articleName,
+      amount: asKopecks(split.amount),
+    })),
+    expenseByArticle: (raw.expenseByArticle ?? []).map((split) => ({
+      articleId: split.articleId,
+      articleName: split.articleName,
+      amount: asKopecks(split.amount),
+    })),
     warnings: warningsFromApi(raw.warnings),
   };
 }

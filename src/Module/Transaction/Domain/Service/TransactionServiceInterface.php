@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Domain\Service;
 
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -63,6 +64,7 @@ interface TransactionServiceInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     /**
@@ -98,6 +100,8 @@ interface TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction;
 
     public function createExpense(
@@ -110,6 +114,8 @@ interface TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction;
 
     /**
@@ -146,6 +152,8 @@ interface TransactionServiceInterface
         ?bool $vatIncluded = null,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): void;
 
     public function changeCategory(int $id, ?int $categoryId): void;

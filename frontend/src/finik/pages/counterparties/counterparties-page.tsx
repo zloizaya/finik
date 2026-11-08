@@ -22,6 +22,8 @@ import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Plus } from '@gravity-ui/icons';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
 import { CounterpartyFormModal } from '../../features/counterparties/ui/counterparty-form-modal';
+import { CounterpartyDuplicatesDialog } from '../../features/counterparties/ui/counterparty-duplicates-dialog';
+import { useAuthStore } from '../../features/auth/model/auth-store';
 import { navigateToCounterparty } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import {
@@ -52,6 +54,8 @@ export function CounterpartiesPage() {
   const [inputValue, setInputValue] = useState('');
   const search = useDebouncedValue(inputValue.trim(), 300);
   const [createOpen, setCreateOpen] = useState(false);
+  const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const canManage = useAuthStore((s) => s.grants.settings === true);
   const paging = usePageState(25);
 
   // Смена поискового запроса всегда возвращает на первую страницу.
@@ -145,6 +149,11 @@ export function CounterpartiesPage() {
               <Plus width={16} height={16} aria-hidden />
               Новый контрагент
             </Button>
+            {canManage ? (
+              <Button view="outlined" onClick={() => setDuplicatesOpen(true)} qa="counterparty-duplicates-button">
+                Дубли и обогащение
+              </Button>
+            ) : null}
             <TextInput
               label="Поиск"
               placeholder="Название, ИНН или счёт"
@@ -162,6 +171,9 @@ export function CounterpartiesPage() {
       </ContentCard>
 
       <CounterpartyFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      {duplicatesOpen ? (
+        <CounterpartyDuplicatesDialog open onClose={() => setDuplicatesOpen(false)} />
+      ) : null}
     </div>
   );
 }

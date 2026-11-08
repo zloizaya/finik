@@ -51,6 +51,7 @@ interface ReportServiceInterface
      *   счёта учитываются как в кассовом методе. Счета в разбивке по
      *   категориям идут как «Без категории» (категория есть только у операций).
      *
+     * @param list<int>|null $legalEntityFilter
      * @param string $method 'cash'|'accrual'
      *
      * @return array{
@@ -60,8 +61,20 @@ interface ReportServiceInterface
      *     income: int,
      *     expense: int,
      *     profit: int,
+     *     ebitda: int,
+     *     ebitdaMarginPercent: int|null,
+     *     amortization: int,
+     *     taxes: int,
      *     incomeByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
      *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
+     *     incomeByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
+     *     expenseByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
+     *     methodology: array{
+     *         amortizationIncluded: bool,
+     *         taxesIncluded: bool,
+     *         taxesBasis: string,
+     *         interestsIncluded: bool
+     *     },
      *     warnings: list<array{
      *         code: string,
      *         currency: string,
@@ -79,6 +92,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -118,6 +132,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -197,7 +212,80 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
+    ): array;
+
+    /**
+     * Оборотно-сальдовая ведомость по категориям за период.
+     *
+     * @param list<int>|null $legalEntityFilter
+     * @return array{
+     *     asOf: string,
+     *     from: string,
+     *     to: string,
+     *     baseCurrency: string,
+     *     rows: list<array{
+     *         categoryId: int,
+     *         categoryName: string,
+     *         type: string,
+     *         openingBalance: int,
+     *         debit: int,
+     *         credit: int,
+     *         closingBalance: int
+     *     }>,
+     *     warnings: list<array<string, mixed>>,
+     *     methodology: array{
+     *         transfersExcluded: true,
+     *         dividendsAsExpense: true,
+     *         openingBeforeFrom: true,
+     *         openingRateDate: string,
+     *         turnoverRateDate: string,
+     *         closingComputedAs: string
+     *     }
+     * }
+     */
+    public function trialBalance(
+        DateTimeImmutable $asOf,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?string $baseCurrency = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array;
+
+    /**
+     * Карточка счёта (категории) за период.
+     *
+     * @param list<int>|null $legalEntityFilter
+     * @return array{
+     *     categoryId: int,
+     *     categoryName: string,
+     *     type: string,
+     *     openingBalance: int,
+     *     entries: list<array{
+     *         transactionId: int,
+     *         date: string,
+     *         type: string,
+     *         amount: int,
+     *         currency: string,
+     *         originalAmount: int,
+     *         description: ?string,
+     *         counterpartyName: ?string,
+     *         runningBalance: int
+     *     }>,
+     *     closingBalance: int,
+     *     warnings: list<array<string, mixed>>
+     * }
+     */
+    public function accountCard(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $baseCurrency = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -240,6 +328,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -280,6 +369,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -322,6 +412,7 @@ interface ReportServiceInterface
         ?string $baseCurrency = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'cash',
     ): array;
 
@@ -339,6 +430,7 @@ interface ReportServiceInterface
         DateTimeImmutable $to,
         ?string $baseCurrency = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array;
 
     /**
@@ -378,6 +470,7 @@ interface ReportServiceInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
         string $method = 'accrual',
     ): array;
 }

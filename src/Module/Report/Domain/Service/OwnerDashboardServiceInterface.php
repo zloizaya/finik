@@ -53,6 +53,8 @@ interface OwnerDashboardServiceInterface
      *         reserved: array{vat: int, payroll: int, payrollPayable: int, scheduled: int, approvals: int, payables: int, totalReserved: int}
      *     },
      *     freeCash: int,
+     *     fundsAllocated: int,
+     *     freeCashAfterFunds: int,
      *     profit: array{periodStart: string, periodEnd: string, netProfit: int, ytdNetProfit: int},
      *     dividends: array{declared: int, paid: int, potential: int, safeRatio: float},
      *     safetyMonths: int|null,

@@ -24,6 +24,7 @@ namespace App\Module\Budget\Api\Controller;
 
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Budget\Api\Presenter\BudgetPlanPresenter;
 use App\Module\Budget\Api\Presenter\BudgetPresenter;
 use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
@@ -86,6 +87,7 @@ final readonly class BudgetController
             ...PaginationParams::rules(),
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -99,6 +101,7 @@ final readonly class BudgetController
             ($query['includeDeleted'] ?? '') === 'true',
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
             isset($query['projectId']) ? (int) $query['projectId'] : null,
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new BudgetPresenter());
@@ -182,6 +185,7 @@ final readonly class BudgetController
                 isset($data['thresholdPercent']) ? (int) $data['thresholdPercent'] : 80,
                 isset($data['categoryId']) ? (int) $data['categoryId'] : null,
                 isset($data['projectId']) ? (int) $data['projectId'] : null,
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             );
         } catch (BudgetInvalidLimitException) {
             return $this->responseFactory->fail(
@@ -192,6 +196,8 @@ final readonly class BudgetController
             return $this->responseFactory->notFound('Category not found.');
         } catch (ProjectNotFoundException) {
             return $this->responseFactory->notFound('Project not found.');
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (\InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Period start must be less than period end.',
@@ -274,6 +280,7 @@ final readonly class BudgetController
                 array_key_exists('categoryId', $data),
                 isset($data['projectId']) ? (int) $data['projectId'] : null,
                 array_key_exists('projectId', $data),
+                isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             );
         } catch (BudgetNotFoundException) {
             return $this->responseFactory->notFound('Budget not found.');
@@ -286,6 +293,8 @@ final readonly class BudgetController
             return $this->responseFactory->notFound('Category not found.');
         } catch (ProjectNotFoundException) {
             return $this->responseFactory->notFound('Project not found.');
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (\InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'Period start must be less than period end.',
@@ -506,6 +515,8 @@ final readonly class BudgetController
             );
         } catch (BudgetNotFoundException) {
             return $this->responseFactory->notFound('Budget not found.');
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (\InvalidArgumentException) {
             return $this->responseFactory->fail(
                 'From must be less than or equal to to.',

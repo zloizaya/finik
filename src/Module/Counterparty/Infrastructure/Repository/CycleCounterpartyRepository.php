@@ -88,6 +88,94 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
 
+    public function findByOgrn(?string $ogrn): ?Counterparty
+    {
+        if ($ogrn === null) {
+            return null;
+        }
+
+        $counterparty = $this->repository()
+            ->select()
+            ->where('ogrn', $ogrn)
+            ->andWhere('deleted_at', null)
+            ->fetchOne();
+
+        return $counterparty instanceof Counterparty ? $counterparty : null;
+    }
+
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('deleted_at', null)
+            ->andWhere('merged_into_id', null);
+
+        $hasFilter = false;
+        $select->where(static function (QueryBuilder $q) use ($inn, $ogrn, $name, &$hasFilter): void {
+            if ($inn !== null && trim($inn) !== '') {
+                $q->orWhere('inn', $inn);
+                $hasFilter = true;
+            }
+
+            if ($ogrn !== null && trim($ogrn) !== '') {
+                $q->orWhere('ogrn', $ogrn);
+                $hasFilter = true;
+            }
+
+            if ($name !== null && trim($name) !== '') {
+                $q->orWhere('name', 'ILIKE', trim($name));
+                $hasFilter = true;
+            }
+        });
+
+        if (!$hasFilter) {
+            return [];
+        }
+
+        /** @var list<Counterparty> $result */
+        $result = iterator_to_array($select->orderBy('id', 'ASC')->fetchAll(), false);
+
+        return $result;
+    }
+
+    public function findAllActive(): array
+    {
+        /** @var list<Counterparty> $result */
+        $result = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('deleted_at', null)
+                ->andWhere('merged_into_id', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $result;
+    }
+
+    public function findByMergedInto(int $canonicalId): array
+    {
+        /** @var list<Counterparty> $result */
+        $result = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('merged_into_id', $canonicalId)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $result;
+    }
+
+    public function isMerged(int $id): bool
+    {
+        $counterparty = $this->repository()->findByPK($id);
+
+        return $counterparty instanceof Counterparty && $counterparty->isMerged();
+    }
+
     public function findByName(?string $name): ?Counterparty
     {
         if ($name === null || trim($name) === '') {
@@ -195,10 +283,21 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
-    {
+    public function resolveForOperation(
+        ?string $inn,
+        ?string $name,
+        ?string $email = null,
+        ?string $ogrn = null,
+    ): ?Counterparty {
         if ($inn !== null && trim($inn) !== '') {
             $found = $this->findByInn($inn);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        if ($ogrn !== null && trim($ogrn) !== '') {
+            $found = $this->findByOgrn($ogrn);
             if ($found !== null) {
                 return $found;
             }

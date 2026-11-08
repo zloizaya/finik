@@ -55,6 +55,9 @@ REST API для системы управленческого финансово
 - [Боты для Telegram и MAX](#41-боты-для-telegram-и-max-ввод-операций)
 - [PaymentExecution — передача согласованных заявок в банк](#42-paymentexecution--передача-согласованных-заявок-в-банк)
 - [Crm — интеграция с amoCRM / Битрикс24](#43-crm--интеграция-с-amocrm--битрикс24)
+- [DocumentFlow — документооборот](#44-documentflow--документооборот)
+- [Task — задачи и канбан](#45-task--задачи-и-канбан)
+- [Fund — фонды и распределение средств](#46-fund--фонды-и-распределение-средств)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -501,6 +504,47 @@ Query-параметры (опциональны, применяются вме�
 
 ---
 
+## 2.1. Department — подразделения
+
+Подразделения образуют дерево (`parentId`) и используются как аналитический разрез
+операций, бюджетов, договоров, счетов, ОС, плановых платежей и сотрудников.
+
+| Метод | Путь | Роли | Назначение |
+|-------|------|------|------------|
+| GET | `/departments` | admin, accountant, manager | список (`page`, `perPage`, `legalEntityId`, `isActive`, `search`) |
+| GET | `/departments/tree` | admin, accountant, manager | плоское дерево, сортировка по имени |
+| POST | `/departments` | admin, manager | создать (Idempotency-Key) |
+| GET | `/departments/{id}` | admin, accountant, manager | карточка |
+| PATCH | `/departments/{id}` | admin, manager | изменить |
+| DELETE | `/departments/{id}` | admin, manager | мягкое удаление |
+| POST | `/departments/{id}/restore` | admin, manager | восстановить |
+
+Поля: `name` (до 150), `code` (до 32, nullable), `legalEntityId`, `parentId`,
+`responsibleUserId`, `isActive`, `description`. В ответе также `legalEntityName`,
+`parentName`, `responsibleUserName`.
+
+Имя и код уникальны в разрезе юрлица без учёта регистра. `parentId` не может
+указывать на себя или создавать цикл (`422`). При удалении родителя дочерние
+подразделения не удаляются: в `/departments/tree` у них `parentId = null`.
+
+**Ошибки:** `404` — подразделение не найдено; `409` — имя/код заняты; `422` —
+валидация, несуществующий родитель/ответственный, self-parent или цикл; `403` —
+нет доступа.
+
+### Фильтр по подразделению
+
+Списки `transactions`, `budgets`, `contracts`, `invoices`, `fixed-assets`,
+`scheduled-payments`, `employees` принимают `?departmentId=`.
+Отчёты `income-statement`, `cash-flow`, `balance-sheet`, `trial-balance`,
+`receivables`, `payables`, `aging`, `vat`, `payroll` принимают `?departmentId=`.
+В сервисном API параметр `departmentId` идёт сразу после `legalEntityFilter`.
+
+Ограничения: в `vat` при `method=accrual` фильтр не применяется (книга строится
+по счетам-фактурам, у которых нет подразделения); кассовый метод фильтруется.
+`owner-dashboard` и фонды фильтр по подразделению осознанно не получают.
+
+---
+
 ## 3. Category — категории
 
 Доступ по умолчанию: **admin** и **manager**.
@@ -600,6 +644,34 @@ Query-параметры:
 **Ответ `200`** (без `data`).
 
 **Ошибки:** `404`; `409` — есть дочерние категории или транзакции, удаление запрещено.
+
+---
+
+## 3.1. Article — статьи аналитики
+
+Статья — управленческая аналитика дохода/расхода (отчёт «По статьям»).
+Доступ по умолчанию: **admin** и **manager**; бухгалтер получает `403`.
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/articles` | список (`page`, `perPage`, `type`, `categoryId`, `search`, `isActive`) |
+| POST | `/articles` | создать (поддерживает `Idempotency-Key`) |
+| GET | `/articles/{id}` | статья по id |
+| PATCH | `/articles/{id}` | изменить |
+| DELETE | `/articles/{id}` | мягкое удаление |
+| POST | `/articles/{id}/restore` | восстановить |
+
+Поля: `name` (до 255), `type` (`income|expense`), `categoryId` (nullable),
+`isActive` (по умолчанию `true`), `description` (nullable). В ответе также
+`categoryName`, `createdAt`, `updatedAt`.
+
+Имя уникально в разрезе типа без учёта регистра: `UNIQUE (lower(name), type)`.
+Если `categoryId` задан, категория должна существовать и совпадать по типу
+со статьёй, иначе `422`. Статья без категории подходит к операциям с любой
+категорией.
+
+**Ошибки:** `404` — статья/категория не найдена; `409` — имя занято;
+`422` — валидация или несовпадение типа категории; `403` — нет доступа.
 
 ---
 
@@ -713,11 +785,21 @@ Query-параметры (все опциональны):
 | `counterpartyId` | integer > 0 \| null | нет | ID контрагента из справочника |
 | `vatRate` | integer 0–100 \| null | нет | Ставка НДС, % |
 | `vatIncluded` | boolean | нет | НДС включён в `amount` (по умолчанию `true`) |
+| `projectId` | integer > 0 \| null | нет | ID проекта |
+| `articleId` | integer > 0 \| null | нет | ID статьи аналитики |
+| `productId` | integer > 0 \| null | нет | ID товара |
+| `employeeId` | integer > 0 \| null | нет | ID сотрудника |
 
 Если `vatRate` задан, НДС рассчитывается сервером: при `vatIncluded: true`
 `amount` — сумма **с** НДС, при `false` — сумма **без** НДС (`amount` + НДС).
 Результат возвращается в `vatAmount`, `netAmount`, `grossAmount` и
 пересчитывается при каждом изменении `amount`, `vatRate` или `vatIncluded`.
+
+`articleId/productId/employeeId` — необязательная аналитика операции. Статья
+должна совпадать по типу с операцией; если у статьи задана категория, она
+должна совпадать с `categoryId` операции. Статья без категории допустима с
+любой категорией. Нарушение — `422`. В ответе возвращаются `articleName`,
+`productName`, `employeeName`.
 
 **Ответ `201`:** созданная операция.
 
@@ -791,6 +873,11 @@ Query-параметры (все опциональны):
 Контрагент и категория через `PATCH` не меняются (см. `/{id}/category`); поля
 НДС обновляются с пересчётом `vatAmount`/`netAmount`/`grossAmount`.
 
+Аналитика `articleId/productId/employeeId` может быть передана в `PATCH`: если
+передан хотя бы один из ключей, сохраняется весь набор (непереданные поля
+сбрасываются в `null`). Правила совместимости статьи и категории те же, что
+при создании.
+
 **Ответ `200`:** обновлённая операция.
 
 **Ошибки:** `404`; `409` — попытка редактировать перевод; `422` — валидация.
@@ -826,6 +913,38 @@ Query-параметры (все опциональны):
 (`POST /invoices/{id}/payments`).
 
 **Ответ `200`** (без `data`). **Ошибки:** `404`.
+
+### Шаблоны операций `/transaction-templates`
+
+Повторяющиеся доходы, расходы и переводы можно сохранять как шаблоны.
+Доступ: **admin** и **manager** (бухгалтер получает `403`).
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/transaction-templates` | список (`page`, `perPage`, `type`, `search`) |
+| POST | `/transaction-templates` | создать (поддерживает `Idempotency-Key`) |
+| GET | `/transaction-templates/{id}` | карточка шаблона |
+| PATCH | `/transaction-templates/{id}` | изменить |
+| DELETE | `/transaction-templates/{id}` | мягкое удаление |
+| POST | `/transaction-templates/{id}/apply` | создать операцию по шаблону, **200** |
+
+Поля шаблона: `name`, `type` (`income|expense|transfer`), `walletId`,
+`toWalletId`, `categoryId`, `counterpartyId`, `projectId`, `amount` (копейки),
+`description`, `vatRate`, `vatIncluded`, `legalEntityId`, `isShared`.
+Для `transfer` обязательны `walletId` и `toWalletId`; `categoryId`,
+`counterpartyId`, `projectId` игнорируются. Для `income|expense`
+`toWalletId` запрещён.
+
+`apply` принимает необязательные overrides: `date` (по умолчанию сегодня),
+`amount` (если не задан в шаблоне — обязателен, иначе `422`), а также
+`walletId`, `toWalletId`, `categoryId`, `counterpartyId`, `projectId`,
+`description`, `vatRate`, `vatIncluded`. Менять `type` нельзя — `422`.
+Чужой приватный шаблон недоступен (`403`); общий (`isShared=true`) доступен
+пользователям того же юрлица, admin — любой.
+
+**Ошибки:** `404` — шаблон не найден/удалён; `409` — имя уже используется;
+`422` — невалидный перевод, отсутствует сумма или предпринята смена типа;
+`403` — нет доступа.
 
 ---
 
@@ -1158,11 +1277,27 @@ Query-параметры (`from`/`to` обязательные):
     "income": 200000,
     "expense": 120000,
     "profit": 80000,
+    "ebitda": 126000,
+    "ebitdaMarginPercent": 63,
+    "amortization": 40000,
+    "taxes": 6000,
+    "methodology": {
+      "amortizationIncluded": true,
+      "taxesIncluded": true,
+      "taxesBasis": "cash",
+      "interestsIncluded": false
+    },
     "incomeByCategory": [
       { "categoryId": 1, "categoryName": "Зарплата", "amount": 200000 }
     ],
     "expenseByCategory": [
       { "categoryId": 7, "categoryName": "Рестораны", "amount": 120000 }
+    ],
+    "incomeByArticle": [
+      { "articleId": 4, "articleName": "Выручка услуг", "amount": 200000 }
+    ],
+    "expenseByArticle": [
+      { "articleId": null, "articleName": "Без статьи", "amount": 120000 }
     ],
     "warnings": []
   }
@@ -1170,8 +1305,35 @@ Query-параметры (`from`/`to` обязательные):
 ```
 
 Для операций без категории `categoryName` = `"Без категории"`, `categoryId` = `null`.
+Разбивки `incomeByArticle`/`expenseByArticle` устроены так же; операции без
+статьи попадают в строку `articleName = "Без статьи"`, `articleId = null`.
+Ключи `incomeByCategory`/`expenseByCategory` сохранены без изменений.
 В режиме `method=accrual` счета попадают в ту же строку «Без категории»
 (`categoryId = null`).
+
+#### EBITDA
+
+`EBITDA = profit + amortization + taxes`. Показатель добавлен в ответ P&L
+(существующие ключи не менялись):
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `ebitda` | int | Прибыль + амортизация + налоги, копейки |
+| `ebitdaMarginPercent` | int \| null | `Rounding::halfUp(ebitda * 100 / income)`; `null`, если `income = 0` |
+| `amortization` | int | Амортизация ОС за период (`depreciation_entries`), копейки |
+| `taxes` | int | Налог по `TaxService::calculate` за тот же период, копейки |
+| `methodology.amortizationIncluded` | bool | Всегда `true`: амортизация добавлена |
+| `methodology.taxesIncluded` | bool | Всегда `true`: налоги добавлены |
+| `methodology.taxesBasis` | string | Всегда `cash`: налоги считаются по кассовому методу |
+| `methodology.interestsIncluded` | bool | Всегда `false`: проценты в модели не выделены |
+
+Амортизация берётся из проводок `depreciation_entries` и фильтруется по
+юрлицу актива (не по кошельку). Налоги считаются тем же `TaxService`, что и
+`GET /tax/calculate`, поэтому при `method=accrual` в `warnings` добавляется
+`ebitda.tax_basis_cash`: база налога всегда кассовая. Если налоговый сервис
+не вернул `taxAmount`, налог = 0 и добавляется warning
+`ebitda.tax_amount_missing`. Проценты (interests) в текущей модели не
+выделяются, поэтому `interestsIncluded = false`.
 
 **Ошибки:** `422` — пропущена дата, некорректный формат, `from` позже `to` или
 невалидный `method`.
@@ -1264,6 +1426,98 @@ Query-параметры:
 - `exchangeDifference = assets − Σ historicalCost` — курсовая разница (отрицательная, если текущий курс ниже курсов операций). Разница считается при отчёте и не хранится; если `warnings` не пуст, поле равно `null`.
 
 **Ошибки:** `422` — не передан/некорректен `asOf`, невалидный `method` или нет курса валюты на дату отчёта.
+
+### GET `/reports/trial-balance?asOf=` — оборотно-сальдовая ведомость
+
+Query-параметры:
+
+| Параметр | Тип | Описание |
+|----------|-----|----------|
+| `asOf` | date `Y-m-d` | Дата отчёта (обязательный) |
+| `from` | date `Y-m-d` | Начало периода; по умолчанию первый день месяца `asOf` |
+| `to` | date `Y-m-d` | Конец периода; по умолчанию `asOf` |
+| `baseCurrency` | string `XXX` | Валюта представления, по умолчанию валюта настроек |
+| `projectId` | integer | Фильтр по проекту |
+| `legalEntityId` | integer | Фильтр по юрлицу |
+| `departmentId` | integer | Фильтр по подразделению (задел Q5) |
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "asOf": "2026-09-30",
+    "from": "2026-09-01",
+    "to": "2026-09-30",
+    "baseCurrency": "RUB",
+    "rows": [
+      {
+        "categoryId": 12,
+        "categoryName": "Услуги",
+        "type": "income",
+        "openingBalance": -50000,
+        "debit": 0,
+        "credit": 20000,
+        "closingBalance": -70000
+      }
+    ],
+    "warnings": [],
+    "methodology": {
+      "transfersExcluded": true,
+      "dividendsAsExpense": true,
+      "openingBeforeFrom": true,
+      "openingRateDate": "from-1",
+      "turnoverRateDate": "to",
+      "closingComputedAs": "opening+debit-credit"
+    }
+  }
+}
+```
+
+- Сальдо на начало считается **строго до** `from`; обороты — за `[from, to]` включительно.
+- Переводы между кошельками исключены; дивиденды отнесены к расходам.
+- Сальдо в дебетовой конвенции: расходные категории положительны, доходные отрицательны, поэтому `closingBalance = openingBalance + debit − credit`.
+- Нет курса валюты — warning и `0` по строке (не `422`).
+
+**Ошибки:** `422` — невалидные даты, `from > to`, невалидный `baseCurrency`.
+
+### GET `/reports/account-card?categoryId=&from=&to=` — карточка счёта категории
+
+Query-параметры: `categoryId` (обязательный), `from`/`to` (обязательные), `baseCurrency`, `legalEntityId`, `departmentId` (опциональные).
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "categoryId": 12,
+    "categoryName": "Услуги",
+    "type": "income",
+    "openingBalance": -30000,
+    "entries": [
+      {
+        "transactionId": 42,
+        "date": "2026-09-05",
+        "type": "income",
+        "amount": 20000,
+        "currency": "RUB",
+        "originalAmount": 20000,
+        "description": "Оплата услуг",
+        "counterpartyName": "ООО Клиент",
+        "runningBalance": -10000
+      }
+    ],
+    "closingBalance": -10000,
+    "warnings": []
+  }
+}
+```
+
+- `openingBalance` и `runningBalance` — в кредитовой конвенции: доход `+`, расход `−`.
+- `amount` — сумма в `baseCurrency`, `originalAmount` — в исходной валюте операции.
+- Каждая операция пересчитывается по курсу на свою дату; при отсутствии курса — warning.
+
+**Ошибки:** `404` — категория не найдена, `422` — невалидный период.
 
 ### GET `/reports/receivables?asOf=` — дебиторка («кто нам должен»)
 
@@ -1411,6 +1665,14 @@ Query-параметры:
 | `vat.rate` | int | `22` | Ставка НДС, % |
 | `currency.default` | string | `RUB` | Валюта по умолчанию (ISO-4217) |
 | `export.format` | string | `csv` | Формат экспорта (`csv` \| `json`) |
+| `dadata.enabled` | string | `0` | Включена ли интеграция DaData |
+| `dadata.api_key` | secret | — | API-ключ DaData (шифруется SecretBox) |
+| `dadata.secret` | secret | — | Secret DaData (шифруется SecretBox) |
+| `dadata.suggestions_url` | string | `https://suggestions.dadata.ru/suggestions/api/4_1/rs` | Базовый URL suggestions |
+| `dadata.cleaner_url` | string | `https://cleaner.dadata.ru/api/v1/clean` | Базовый URL cleaner |
+
+`dadata.*` — динамические ключи (не входят в `SettingKey`), доступны только
+admin. Секреты никогда не возвращаются: только признак `configured`.
 
 БД хранит только переопределения: пока настройка не изменена, возвращается значение по умолчанию.
 
@@ -1456,6 +1718,26 @@ Query-параметры:
 Удаляет переопределение из БД.
 
 **Ответ `200`:** настройка с дефолтным значением. **Ошибки:** `404`.
+
+### GET `/settings/dadata` — настройки DaData
+
+Доступ: admin. **Ответ `200`:** `{ configured, enabled, apiKeyConfigured,
+secretConfigured, suggestionsUrl, cleanerUrl }`.
+
+### PATCH `/settings/dadata` — изменить настройки DaData
+
+Тело (все поля опциональны): `{ enabled, api_key, secret, suggestions_url,
+cleaner_url }`. Пустая строка очищает секрет/URL. **Ответ `200`** — как у GET.
+**Ошибки:** `422` (невалидный URL / тело).
+
+### GET/PATCH `/settings/dadata.api_key` — только признак наличия ключа
+
+**Ответ `200`:** `{ "configured": true|false }`. PATCH принимает `api_key`
+(строка или `null`). Сам ключ не возвращается.
+
+Если интеграция выключена (`dadata.enabled=0`), методы обогащения и
+нормализации возвращают `503` `{"error_message":"DaData integration is
+disabled."}`.
 
 ---
 
@@ -1845,7 +2127,7 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 
 ## 11. Counterparty — контрагенты
 
-Справочник контрагентов. Доступ: `GET` — admin, accountant, manager; `POST` (создание) и `PATCH` — только admin.
+Справочник контрагентов. Доступ: `GET` — admin, accountant, manager; `POST` (создание), `PATCH`, `enrich-bulk`, `deduplicate`, `merge`, `dadata-clean` — только admin; `enrich` и `reconciliation-statement` — admin и accountant.
 
 ### GET `/counterparties?search=&role=&limit=&offset=` — список контрагентов
 
@@ -1863,9 +2145,14 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 
 ```
 { id, externalId, name, inn, kpp, ogrn, accountNumber, bankName, bik,
-  correspondentAccount, syncedAt, isCustomer, isSupplier,
-  creditLimit, paymentTermDays, notes }
+  correspondentAccount, syncedAt, dadataSyncedAt, status, okved,
+  legalAddress, actualAddress, directorName, mergedIntoId,
+  isCustomer, isSupplier, creditLimit, paymentTermDays, notes }
 ```
+
+`dadataPayload` в API не отдаётся. `status`: `active` | `liquidating` |
+`liquidated` | `bankrupt`. `mergedIntoId` заполнен у контрагента, который
+был объединён с каноническим; такой контрагент считается удалённым.
 
 ### GET `/counterparties/{id}` — контрагент по id
 
@@ -1876,6 +2163,91 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 ### GET `/counterparties/{id}/contracts` — договоры контрагента
 
 ### GET `/counterparties/{id}/invoices` — счета контрагента
+
+### POST `/counterparties/{id}/enrich` — обогатить контрагента из DaData
+
+Доступ: admin, accountant. Тело: `{ "force": false }` (опционально).
+
+- Если у контрагента нет ИНН — `422` `INN is required for enrichment.`
+- Если `dadata_synced_at` моложе 24 часов и `force=false` — `200`
+  `{ "enriched": false, "reason": "fresh", "changes": [] }` без вызова DaData.
+- `force=true` перезаписывает `kpp`, `ogrn`, `legal_address`,
+  `actual_address`, `director_name`, `status`, `okved`; наименование и
+  банковские реквизиты не меняются.
+
+**Ответ `200`:** `{ enriched: bool, changes: [{ field, from, to }] }`.
+**Ошибки:** `404`, `422`, `502` (DaData недоступна), `503` (интеграция
+выключена / квота / rate limit).
+
+### POST `/counterparties/enrich` — массовое обогащение
+
+Доступ: admin. Тело: `{ "ids": [1,2], "filter": "Ромашка", "apply": false,
+"force": false, "limit": 100 }`. `limit` — 1..1000 (по умолчанию 100).
+`apply=false` — предпросмотр кандидатов без вызовов DaData. Ошибка по одной
+строке не прерывает обработку.
+
+**Ответ `200`:** `{ applied, skipped, errors: [{id,message}], candidates: [] }`.
+Требует `Idempotency-Key`.
+
+### POST `/counterparties/deduplicate` — поиск дублей
+
+Доступ: admin. Группирует активных контрагентов по ИНН, ОГРН, email,
+телефону и нормализованному названию (без ООО/АО/ПАО/ИП, кавычек и регистра).
+
+**Ответ `200`:** `{ groups: [{ matchType, key, suggestedCanonicalId,
+counterparties: [{id,name,inn,ogrn,email,phone}] }] }`. Требует
+`Idempotency-Key`.
+
+### POST `/counterparties/merge` — объединить контрагентов
+
+Доступ: admin. Тело: `{ "canonical_id": 1, "merged_id": 2 }`. Все операции,
+договоры, счета, счета-фактуры, плановые платежи, заявки, проекты,
+вложения, CRM-события и документы переносятся на канонического контрагента.
+Объединённый контрагент получает `mergedIntoId` и мягко удаляется.
+
+**Ответ `200`:** `{ canonicalId, mergedId, moved: { сущность: количество },
+mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / канонический
+объединён), `422` (нельзя объединить с самим собой / удалённый).
+Требует `Idempotency-Key`.
+
+### POST `/counterparties/{id}/dadata/clean` — нормализация значения
+
+Доступ: admin. Тело: `{ "field": "address|name|phone|email", "value": "..." }`.
+**Ответ `200`:** `{ field, source, value }`.
+
+### GET `/counterparties/{id}/reconciliation-statement?from=&to=&format=` — акт сверки
+
+Доступ: admin, accountant. Период не более 2 лет, `from <= to`, иначе `422`.
+Переводы между кошельками исключены. `format=json` (по умолчанию) или
+`format=pdf` (активный шаблон `reconciliation-statement` либо встроенный).
+
+**Ответ `200` (JSON):**
+```json
+{
+  "counterparty": {"id": 1, "name": "ООО Ромашка", "inn": "7701234567"},
+  "period": {"from": "2026-01-01", "to": "2026-12-31"},
+  "openingBalance": 10000,
+  "closingBalance": 7000,
+  "rows": [
+    {"transactionId": 42, "date": "2026-06-15", "type": "expense",
+     "amount": -3000, "currency": "RUB", "originalAmount": 3000,
+     "description": "Оплата", "counterpartyName": "ООО Ромашка",
+     "runningBalance": 7000}
+  ],
+  "totals": {"income": 0, "expense": 3000, "net": -3000},
+  "warnings": []
+}
+```
+
+### DELETE `/counterparties/{id}` — удалить (мягко)
+
+Повторное удаление — `409`. **Ответ `200`.**
+
+### POST `/counterparties/{id}/restore` — восстановить
+
+Удалённый контрагент восстанавливается (`200`). Объединённый контрагент
+восстановить нельзя — `409` `Cannot restore merged counterparty.`.
+Повторное восстановление неудалённого — `409`.
 
 ### POST `/counterparties` — создать контрагента
 
@@ -1891,7 +2263,13 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 | `creditLimit` | integer | Кредитный лимит в копейках |
 | `paymentTermDays` | integer | Срок оплаты в днях |
 | `notes` | string | Заметки |
+| `okved` | string | ОКВЭД (до 20 символов) |
+| `legalAddress` / `actualAddress` | string | Юридический / фактический адрес |
+| `directorName` | string | Руководитель |
+| `status` | string | `active` / `liquidating` / `liquidated` / `bankrupt` |
 
+**Валидация реквизитов:** ИНН — 10 или 12 цифр, КПП — 9 цифр, ОГРН — 13 или
+15 цифр; иначе `422`. Дубль по `name` → `409`.
 **Ответ `201`:** `{ id, ... }`.
 
 ### PATCH `/counterparties/{id}` — обновить контрагента
@@ -3323,7 +3701,14 @@ $job = $jobService->enqueue(JobType::BankStatementSync, [
 сеть моргнула, клиент переотправил запрос — операция не создаётся второй раз,
 а возвращается тот же ответ, что и в первый раз.
 
-Поддерживается на шести маршрутах:
+Поддерживается на всех POST-маршрутах, создающих или меняющих ресурсы, включая
+создание операций, счетов, платежей, контрагентов, документов, задач, фондов,
+заявок, справочников и запуск фоновых операций. Исключения — аутентификация,
+входящие webhook-и (`/bank/webhook/*`, `/webhooks/*`, `/bot/webhook/*`,
+`/crm/webhook/*`), внешние approval-ссылки и multipart-загрузка вложений:
+для них идемпотентность обеспечивается собственными токенами/ограничениями.
+
+Типовые примеры:
 
 | Маршрут | Что защищает |
 |---------|--------------|
@@ -3333,6 +3718,7 @@ $job = $jobService->enqueue(JobType::BankStatementSync, [
 | `POST /invoices/{id}/payments` | оплата счёта (создаёт операцию) |
 | `POST /bank/statements/sync` | импорт выписки; с `"async": true` повтор не ставит вторую задачу |
 | `POST /recurring-rules/{id}/run-now` | создание повторяющейся операции |
+| `POST /documents`, `POST /tasks`, `POST /funds` | создание документа, задачи, фонда |
 
 Ключ произвольный (UUID, `order-42-attempt-1` и т. п.), требования — 8..255 символов
 из набора `A-Z a-z 0-9 . _ : -`. Ключ уникален в пределах пользователя и 24 часов:
@@ -3888,19 +4274,30 @@ Idempotency-Replayed: true
 half-up. `contributions` пока всегда `0`, `dueDates` — первый день месяца,
 следующего за `to`.
 
-### `GET /tax/calendar?year=`
+### Налоговый календарь
 
-Список сроков начислений. `year` по умолчанию — текущий.
+Поддерживаются 4 режима: `usn_income`, `usn_income_expense`, `patent`, `osno`.
+Правила (`tax_calendar_rules`) заполняются сидами; при пустых правилах
+`dueDates` и `obligations` пусты, ошибки нет. Без активного профиля
+используется дефолт `usn_income`/6%.
 
-```json
-{
-  "status": "success",
-  "data": {"year": 2026, "dueDates": []}
-}
-```
+`GET /tax/calendar?year=&status=&upcoming=` — постраничный список; сохранены
+старые ключи `year`/`dueDates`, добавлены `obligations`, `total`, `upcoming`.
+С `upcoming=1` возвращаются обязательства на ближайшие 30 дней — этот режим
+использует виджет дашборда «Ближайшие налоги (30 дней)».
 
-> **Ограничение:** `dueDates` пока всегда пуст — календарь не наполняется из
-> рассчитанных налогов.
+`POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
+активным профилям; тело `{year, profile_id?}`. Сумма берётся из
+`TaxService::calculate` за период; `0` → `null`, копейки.
+
+`POST /tax/obligations` (`Idempotency-Key`), `GET/PATCH/DELETE
+/tax/obligations/{id}`, `POST /tax/obligations/{id}/pay` (транзакция должна быть
+`expense`/`RUB`), `POST /tax/obligations/{id}/cancel` (для `paid` → `409`).
+
+`GET /tax/calendar/rules`, `PATCH /tax/calendar/rules/{id}` — только admin;
+имена маршрутов `calendar-rule/index|update` (вне префикса `tax`, поэтому
+accountant их не получает). `tax:calendar:generate [--year=] [--profile=]` и
+`tax:scan [--as-of=]` — консольные команды.
 
 ---
 
@@ -6056,7 +6453,8 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `categorization-rule/*` (правила категоризации), `categorization/dry-run\|apply` (автокатегоризация) | ✓ | — | ✓ |
 | `job/*` (`GET /jobs`, `GET /jobs/{id}`) | ✓ | — | — |
 | `fixed-asset/*` (ОС, амортизация, списание) | ✓ | ✓ | ✓ |
-| `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`) | ✓ | ✓ | — |
+| `tax/*` (`tax/profile\|profile/create`, `tax/calculation`, `tax/calendar`, `tax/obligation/*`) | ✓ | ✓ | — |
+| `calendar-rule/*` (правила календаря) | ✓ | — | — |
 | `approval/index\|create\|rules\|rule-create\|rule-delete` (заявки, подача, правила) | ✓ | — | ✓ |
 | `approval/approve\|reject` (решение по заявке) | ✓ | ✓ | — |
 | `onec/*` (`POST /1c/import`, `GET /1c/export`, `POST /1c/sync`, `GET /1c/export/enterprise-data`, `GET /1c/export/client-bank`, `POST /1c/push/{target}`) | ✓ | ✓ | — |
@@ -6078,3 +6476,198 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `crm/events`, `crm/providers`, `crm/webhook-url`, `crm/settings` (`GET /crm/events`, `GET /crm/providers`, `GET /crm/webhook-url/{provider}`, `PATCH /crm/settings`) | ✓ | — | — |
 | `counterparty/crm-events` (`GET /counterparties/{id}/crm-events`) | ✓ | ✓ | ✓ |
 | `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
+---
+
+## 44. DocumentFlow — документооборот
+
+Единая таблица `documents` для УПД, ТОРГ-12, ТТН, актов, счетов, договоров и прочих документов. Доступ: `document/*` — admin и manager; accountant — `index`, `view`, `completeness`, `completeness-bulk`, `controls/*`, `pdf`, `export`.
+
+### Поля документа
+
+`id`, `number`, `kind` (`upd|torg12|ttn|act|invoice|contract|other`), `status` (`draft|ready|signed|archived`), `issuedAt`, `counterpartyId`, `contractId`, `invoiceId`, `projectId`, `legalEntityId`, `amount` (копейки), `currency`, `title`, `description`, `extra`, `signatures`, `sourceEntityType`, `sourceEntityId`, `createdBy`, `createdAt`, `updatedAt`, `deletedAt`, `archivedAt`, `archiveReason`.
+
+Номер документа генерируется как `{PREFIX}-{YYYY}-{NNNN}` (`UPD-2026-0001`). Уникальность — `(kind, number, COALESCE(counterparty_id, 0))`; удалённый документ продолжает занимать номер.
+
+`extra` для `upd/torg12/ttn` допускает только ключи `basis`, `paymentPurpose`, `transport`, `cargo`, `comment`. `signatures` — массив объектов:
+
+```json
+[
+  {"name": "Иванов Иван Иванович", "position": "Директор", "signedAt": "2026-01-15"}
+]
+```
+
+Неизвестные ключи/поля → `422`.
+
+### Эндпоинты
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/documents?kind=&status=&counterpartyId=&contractId=&projectId=&legalEntityId=&from=&to=&q=&complete=&archived=&includeDeleted=` | `document/index` |
+| POST | `/documents` | `document/create` (201, `Idempotency-Key`) |
+| POST | `/documents/completeness` | `document/completeness-bulk` |
+| POST | `/documents/generate` | `document/generate` |
+| POST | `/documents/archive-bulk` | `document/archive-bulk` (`Idempotency-Key`) |
+| GET | `/documents/controls/incomplete` | `document/controls/incomplete` |
+| GET | `/documents/controls/duplicates` | `document/controls/duplicates` |
+| GET | `/documents/controls/stale-drafts?days=7` | `document/controls/stale-drafts` |
+| GET | `/documents/export?format=json|csv` | `document/export` |
+| GET/PATCH/DELETE | `/documents/{id}` | `document/view|update|delete` |
+| POST | `/documents/{id}/restore|archive|unarchive` | `document/restore|archive|unarchive` |
+| GET | `/documents/{id}/completeness` | `document/completeness` |
+| GET | `/documents/{id}/pdf` | `document/pdf` |
+
+`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+
+На дашборде показываются контрольные виджеты «Некомплектные документы (N)» и «Черновики без движения (N)» (черновики старше 7 дней).
+
+---
+
+## 45. Task — задачи и канбан
+
+Доступ: `task/*` — admin, manager, accountant; объектных ограничений нет.
+Комментарии — в `description` + `audit_logs`.
+
+Поля: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `boardPosition`, timestamps.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`) | `task/create` |
+| POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
+| GET | `/tasks/board` | `task/board` |
+| GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
+| GET/PATCH/DELETE | `/tasks/{id}` | `task/view|update|delete` |
+| POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
+
+Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
+
+На дашборде отображается виджет «Просроченные задачи (N)» с дополнительными счётчиками «Без движения» и «Скоро срок» (источники — `/tasks/controls/overdue|stale|due-soon`).
+
+---
+
+## 46. Fund — фонды и распределение средств
+
+Фонд — это **закрепление части остатка** под цель. Распределение в фонд **не двигает деньги**: остатки кошельков и транзакции не меняются, меняется только сумма, которая считается закреплённой. Удаление фонда — мягкое (`is_active = false`), записи распределений сохраняются.
+
+### Поля
+
+`funds`: `id`, `name` (до 150, уникально в разрезе юрлица без учёта регистра), `description`, `targetAmount` (копейки, `null` — без цели), `walletId` (валюта фонда; `null` — базовая валюта), `legalEntityId`, `isActive`, `sortOrder`, `createdAt`, `updatedAt`.
+
+`fund_allocations`: `id`, `fundId`, `date`, `amount` (копейки, `> 0` — пополнение, `< 0` — изъятие, `0` запрещён), `description`, `createdBy`, `createdAt`.
+
+### Эндпоинты
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/funds?isActive=&legalEntityId=&page=&perPage=` | `fund/index` |
+| POST | `/funds` (201, `Idempotency-Key`) | `fund/create` |
+| GET | `/funds/balances?asOf=&baseCurrency=&legalEntityId=` | `fund/balances` |
+| GET | `/funds/free-cash?asOf=&baseCurrency=` | `fund/free-cash` |
+| GET/PATCH/DELETE | `/funds/{id}` | `fund/view|update|delete` |
+| GET | `/funds/{id}/allocations?from=&to=` | `fund/allocations-list` |
+| POST | `/funds/{id}/allocations` (201, `Idempotency-Key`) | `fund/allocate` |
+| DELETE | `/funds/{id}/allocations/{allocationId}` | `fund/allocation-delete` |
+
+Литеральные `/funds/balances` и `/funds/free-cash` зарегистрированы до `/funds/{id}`.
+
+### Остаток фонда
+
+`balance = Σ fund_allocations.amount WHERE date <= asOf`. Изъятие запрещено, если оно превышает остаток фонда на дату операции (`422`). Будущая дата распределения разрешена. Фонд в валюте кошелька пересчитывается в базовую валюту по курсу на `asOf`; при отсутствии курса сумма не учитывается и возвращается warning `currency_rate_unavailable`.
+
+`GET /funds/balances` возвращает:
+
+```json
+{
+  "asOf": "2026-11-07",
+  "baseCurrency": "RUB",
+  "funds": [
+    {
+      "id": 1,
+      "name": "Резервный фонд",
+      "currency": "RUB",
+      "balance": 6500000,
+      "balanceBase": 6500000,
+      "targetAmount": 20000000,
+      "progressPercent": 32,
+      "walletId": null,
+      "legalEntityId": 1,
+      "isActive": true,
+      "sortOrder": 10
+    }
+  ],
+  "totalAllocated": 6500000,
+  "warnings": []
+}
+```
+
+`progressPercent` — `min(100, round(balance × 100 / targetAmount))`, `null` без цели.
+
+### Свободные деньги
+
+`GET /funds/free-cash`:
+
+```json
+{
+  "asOf": "2026-11-07",
+  "baseCurrency": "RUB",
+  "total": 22113000,
+  "allocated": 6500000,
+  "free": 15613000,
+  "safetyRatioPermille": 300,
+  "warnings": []
+}
+```
+
+`total` — знаковые остатки всех неудалённых кошельков на дату (как в дашборде собственника), `allocated` — сумма остатков только **активных** фондов в базовой валюте, `free = total − allocated`. `safetyRatioPermille` читается из динамической настройки `fund.safety_ratio` (доля 0..1 или промилле; по умолчанию `300` = 30%), но на расчёт `free` не влияет — это справочный ориентир.
+
+Дашборд собственника (`GET /reports/owner-dashboard`) дополнительно возвращает `fundsAllocated` и `freeCashAfterFunds = freeCash − fundsAllocated`; `freeCash` при этом по-прежнему равен `cash.total − cash.reserved.totalReserved`, фонды повторно не вычитаются из остатков.
+
+### Ошибки
+
+`404` — фонд/распределение не найдено; `409` — имя фонда уже занято в этом юрлице; `422` — пустое имя, отрицательная цель, нулевая сумма, изъятие больше остатка, несуществующий кошелёк/юрлицо.
+
+### RBAC
+
+- `admin`, `manager` — все операции `fund/*`.
+- `accountant` — только `fund/index`, `fund/view`, `fund/balances`, `fund/free-cash`, `fund/allocations-list`; запись — `403`.
+
+### Консоль
+
+`make yii db:seed` создаёт 3 демо-фонда и распределения идемпотентно (повторный запуск не дублирует).
+
+---
+
+## Приложение: таблица доступа по ролям
+
+Стартовые роли создаются/обновляются командой `make yii admin:sync` из
+`RbacService::DEFAULT_ROLES`; ниже — сводка по умолчанию. Точный список
+разрешений всегда доступен через `GET /rbac/roles` и Swagger.
+
+Обозначения: **полный** — все маршруты модуля; **чтение** — только просмотр;
+**рабочий** — ограниченный набор операций роли; **—** — доступа нет.
+
+| Модуль / группа | `admin` | `manager` | `accountant` |
+|---|---|---|---|
+| Кошельки, операции, категории, бюджеты, статьи | полный | полный | — |
+| Контрагенты | полный | чтение | чтение + сверка |
+| Договоры, счета, плановые платежи | полный | полный | чтение, PDF, платежи по счетам |
+| Отчёты (`report/*`) | полный | рабочие (P&L/EBITDA, ОСВ, карточка, прогноз, аномалии, клиенты) | полный |
+| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | — | полный |
+| Настройки, RBAC, очередь задач | полный | — | — |
+| Банковские подключения | полный | — | чтение провайдеров |
+| Вложения и печатные формы | полный | полный | чтение |
+| Шаблоны документов | полный | полный | чтение |
+| Согласования (`approval/*`) | полный | создание заявок и правил | решение approve/reject |
+| Заявки на оплату | полный | полный | решение, оплата, передача в банк |
+| Проекты | полный | просмотр доступных проектов | просмотр и план-факт |
+| Юрлица и подразделения | полный | юрлица — чтение, подразделения — полный | чтение, консолидированная отчётность |
+| Фонды (`fund/*`) | полный | полный | чтение: `index`, `view`, `balances`, `free-cash`, `allocations-list` |
+| Документооборот | полный | полный | чтение, PDF, контроль комплектности |
+| Задачи и канбан | полный | полный | полный |
+| CRM | полный | — | — |
+| PaymentExecution | полный | передача и экспорт заявок | просмотр передачи и экспорта |
+| Импорт | полный | полный | — |
+| Ассистент | полный | полный | полный |
+
+Запись в фонды (`POST/PATCH/DELETE /funds*`, распределения) доступна только
+`admin` и `manager`; для `accountant` любые такие запросы возвращают `403`.

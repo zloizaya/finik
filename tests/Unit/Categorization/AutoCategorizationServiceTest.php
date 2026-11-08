@@ -502,6 +502,7 @@ final class FakeRuleRepository implements CategorizationRuleRepositoryInterface
         ?int $categoryId = null,
         ?int $counterpartyId = null,
         PaginationParams $params = new PaginationParams(1, PaginationParams::DEFAULT_PER_PAGE),
+            ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }
@@ -567,7 +568,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return $this->transactions[$id] ?? null;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->transactions);
     }
@@ -582,6 +583,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }
@@ -700,6 +702,34 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
         bool $unlinkedOnly = false,
+        ?int $departmentId = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateCategoryBalanceAsOf(
+        DateTimeImmutable $asOf,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        return [];
+    }
+
+    public function aggregateCategoryTurnover(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+    ): array {
+        return [];
+    }
+
+    public function findByCategoryAndPeriod(
+        int $categoryId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -708,6 +738,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $from,
         DateTimeImmutable $to,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -791,6 +822,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -799,6 +831,7 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         DateTimeImmutable $asOf,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -858,6 +891,31 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findByOgrn(?string $ogrn): ?Counterparty
+    {
+        return null;
+    }
+
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array
+    {
+        return [];
+    }
+
+    public function findAllActive(): array
+    {
+        return [];
+    }
+
+    public function findByMergedInto(int $canonicalId): array
+    {
+        return [];
+    }
+
+    public function isMerged(int $id): bool
+    {
+        return false;
+    }
+
     public function findByName(?string $name): ?Counterparty
     {
         return null;
@@ -900,7 +958,7 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return PaginatedResult::empty();
     }
 
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null, ?string $ogrn = null): ?Counterparty
     {
         return null;
     }
@@ -931,7 +989,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         return $this->categories[$id] ?? null;
     }
 
-    public function findAll(bool $includeDeleted = false): array
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->categories);
     }
@@ -940,6 +998,7 @@ final class FakeCategoryRepository implements CategoryRepositoryInterface
         PaginationParams $params,
         ?string $type = null,
         bool $includeDeleted = false,
+            ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }

@@ -31,8 +31,12 @@ import { LoginPage } from '../pages/login/login-page';
 import { DashboardPage } from '../pages/dashboard/dashboard-page';
 import { WalletsPage } from '../pages/wallets/wallets-page';
 import { CategoriesPage } from '../pages/categories/categories-page';
+import { ArticlesPage } from '../pages/articles/articles-page';
+import { DepartmentsPage } from '../pages/departments/departments-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
+import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
+import { FundsPage } from '../pages/funds/funds-page';
 import { RecurringPage } from '../pages/recurring/recurring-page';
 import { NotificationsPage } from '../pages/notifications/notifications-page';
 import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
@@ -47,6 +51,11 @@ import { RbacPage } from '../pages/rbac/rbac-page';
 import { UsersPage } from '../pages/users/users-page';
 import { ProfilePage } from '../pages/profile/profile-page';
 import { CounterpartiesPage } from '../pages/counterparties/counterparties-page';
+import { DocumentsPage } from '../pages/documents/documents-page';
+import { TaxPage } from '../pages/tax/tax-page';
+import { TasksPage } from '../pages/tasks/tasks-page';
+import { TaskDetailPage } from '../pages/tasks/task-detail-page';
+import { DocumentDetailPage } from '../pages/documents/document-detail-page';
 import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
 import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
@@ -73,8 +82,12 @@ const ROUTE_SECTION: Record<
   dashboard: 'dashboard',
   wallets: 'wallets',
   categories: 'categories',
+  articles: 'articles',
+  departments: 'departments',
   transactions: 'transactions',
+  'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
+  funds: 'funds',
   recurring: 'recurring',
   notifications: 'notifications',
   'notification-rules': 'notification-rules',
@@ -89,6 +102,11 @@ const ROUTE_SECTION: Record<
   audit: 'audit',
   rbac: 'rbac',
   users: 'users',
+  tasks: 'tasks',
+  task: 'tasks',
+  tax: 'tax',
+  documents: 'documents',
+  document: 'documents',
   counterparties: 'counterparties',
   counterparty: 'counterparties',
   contracts: 'contracts',
@@ -115,8 +133,12 @@ const ROUTE_PAGE: Record<
   dashboard: () => <DashboardPage />,
   wallets: () => <WalletsPage />,
   categories: () => <CategoriesPage />,
+  articles: () => <ArticlesPage />,
+  departments: () => <DepartmentsPage />,
   transactions: () => <TransactionsPage />,
+  'transaction-templates': () => <TransactionTemplatesPage />,
   budgets: () => <BudgetsPage />,
+  funds: () => <FundsPage />,
   recurring: () => <RecurringPage />,
   notifications: () => <NotificationsPage />,
   'notification-rules': () => <NotificationRulesPage />,
@@ -131,6 +153,11 @@ const ROUTE_PAGE: Record<
   audit: () => <AuditPage />,
   rbac: () => <RbacPage />,
   users: () => <UsersPage />,
+  tasks: () => <TasksPage />,
+  task: () => <TaskDetailPage />,
+  tax: () => <TaxPage />,
+  documents: () => <DocumentsPage />,
+  document: () => <DocumentDetailPage />,
   counterparties: () => <CounterpartiesPage />,
   counterparty: () => <CounterpartyDetailPage />,
   contracts: () => <ContractsPage />,

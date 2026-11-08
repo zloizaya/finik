@@ -43,4 +43,14 @@ interface ExportServiceInterface
      * @param string|null $format Переопределение формата ('csv'|'json'); если null — из настроек export.format.
      */
     public function export(DateTimeImmutable $from, DateTimeImmutable $to, ?string $format = null): string;
+
+    /**
+     * Форматирует произвольный набор строк в CSV/JSON — общий сериализатор
+     * для экспортов других модулей (например, реестра документов).
+     *
+     * @param list<array<string, mixed>> $rows
+     * @param list<string> $columns
+     * @param string|null $format 'csv'|'json'; если null — из настроек export.format
+     */
+    public function formatRows(array $rows, array $columns, ?string $format = null): string;
 }

@@ -319,6 +319,7 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         ?string $status = null,
         ?int $expiringDays = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -331,6 +332,7 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -404,6 +406,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -419,6 +422,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }
@@ -440,7 +444,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
     {
     }
 
-    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null, ?array $legalEntityFilter = null): array
+    public function aggregateOutstandingByCounterparty(DateTimeImmutable $asOf, string $kind, ?int $projectId = null, ?array $legalEntityFilter = null, ?int $departmentId = null): array
     {
         return [];
     }
@@ -450,6 +454,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         DateTimeImmutable $to,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }

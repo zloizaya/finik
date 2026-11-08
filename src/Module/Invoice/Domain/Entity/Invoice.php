@@ -80,6 +80,10 @@ class Invoice
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     #[Column(type: 'text', nullable: true)]
     private ?string $description = null;
 
@@ -182,6 +186,11 @@ class Invoice
     public function changeProject(?int $projectId): void
     {
         $this->projectId = $projectId;
+    }
+
+    public function changeCounterparty(int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
     }
 
     public function getLegalEntityId(): ?int
@@ -323,4 +332,14 @@ class Invoice
     {
         $this->deletedAt = null;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

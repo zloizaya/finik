@@ -65,6 +65,6 @@ class OrmDefaultCreatePaymentExports extends Migration
 
     public function down(): void
     {
-        $this->table('payment_exports')->drop()->delete();
+        $this->table('payment_exports')->drop();
     }
 }

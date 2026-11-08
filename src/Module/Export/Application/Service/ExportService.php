@@ -32,6 +32,7 @@ use DateTimeImmutable;
 use function array_map;
 use function implode;
 use function in_array;
+use function is_numeric;
 use function json_encode;
 use function str_contains;
 use function str_replace;
@@ -80,13 +81,19 @@ final class ExportService implements ExportServiceInterface
 
     public function export(DateTimeImmutable $from, DateTimeImmutable $to, ?string $format = null): string
     {
-        $rows = $this->collect($from, $to);
-
-        return strtoupper($format ?? $this->settingsService->getExportFormat()) === self::FORMAT_JSON
-            ? $this->toJson($rows)
-            : $this->toCsv($rows);
+        return $this->formatRows($this->collect($from, $to), self::CSV_HEADER, $format);
     }
 
+    public function formatRows(array $rows, array $columns, ?string $format = null): string
+    {
+        return strtoupper($format ?? $this->settingsService->getExportFormat()) === self::FORMAT_JSON
+            ? $this->toJson($rows)
+            : $this->toCsv($rows, $columns);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     */
     private function toJson(array $rows): string
     {
         return (string) json_encode(
@@ -96,26 +103,18 @@ final class ExportService implements ExportServiceInterface
     }
 
     /**
-     * @param list<array{
-     *     date: string,
-     *     amount: int,
-     *     counterparty: string|null,
-     *     purpose: string|null,
-     *     vatRate: int|null
-     * }> $rows
+     * @param list<array<string, mixed>> $rows
+     * @param list<string> $columns
      */
-    private function toCsv(array $rows): string
+    private function toCsv(array $rows, array $columns): string
     {
-        $lines = [self::CSV_HEADER];
+        $lines = [$columns];
 
         foreach ($rows as $row) {
-            $lines[] = [
-                $row['date'],
-                (string) $row['amount'],
-                $this->escapeCsv($row['counterparty'] ?? ''),
-                $this->escapeCsv($row['purpose'] ?? ''),
-                $row['vatRate'] === null ? '' : (string) $row['vatRate'],
-            ];
+            $lines[] = array_map(
+                fn(string $column): string => $this->escapeCsv($this->scalarValue($row[$column] ?? null)),
+                $columns,
+            );
         }
 
         return implode(
@@ -125,6 +124,21 @@ final class ExportService implements ExportServiceInterface
                 $lines,
             ),
         );
+    }
+
+    private function scalarValue(mixed $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        if (is_bool($value)) {
+            return $value ? '1' : '0';
+        }
+        if (is_scalar($value)) {
+            return (string) $value;
+        }
+
+        return '';
     }
 
     private function counterpartyName(Transaction $transaction): ?string
@@ -140,6 +154,12 @@ final class ExportService implements ExportServiceInterface
     private function escapeCsv(string $value): string
     {
         $trimmed = trim($value);
+
+        // Числа (включая отрицательные суммы) не являются формулами Excel.
+        // Их нельзя экранировать апострофом: это ломает машинный формат CSV.
+        if (is_numeric($trimmed)) {
+            return $trimmed;
+        }
 
         // CSV formula injection (REPORT #13): нейтрализуем опасные префиксы
         // (=, +, -, @, tab, CR), которые Excel/LibreOffice интерпретируют

@@ -60,6 +60,10 @@ class Budget
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
     private ?Category $category = null;
 
@@ -187,4 +191,14 @@ class Budget
     {
         $this->deletedAt = null;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

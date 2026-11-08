@@ -53,6 +53,9 @@ final class NotificationMessageFactory
             NotificationEvent::PAYMENT_REQUEST_PENDING => $this->paymentRequestPending($event),
             NotificationEvent::BALANCE_FORECAST_RISK => $this->balanceForecastRisk($event),
             NotificationEvent::ANOMALY_DETECTED => $this->anomalyDetected($event),
+            NotificationEvent::TAX_OBLIGATION_OVERDUE => $this->taxObligationOverdue($event),
+            NotificationEvent::TASK_OVERDUE => ['subject' => 'Задача просрочена', 'body' => sprintf('Задача «%s» просрочена (срок %s).', $event->getString('title') ?? '—', $event->getString('dueDate') ?? '—')],
+            NotificationEvent::TASK_DUE_SOON => ['subject' => 'Скоро срок задачи', 'body' => sprintf('Задача «%s» — срок %s.', $event->getString('title') ?? '—', $event->getString('dueDate') ?? '—')],
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 
@@ -279,5 +282,17 @@ final class NotificationMessageFactory
     public static function formatDate(?DateTimeImmutable $date): ?string
     {
         return $date?->format('Y-m-d');
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function taxObligationOverdue(BusinessEvent $event): array
+    {
+        $kind = (string) $event->get('kind', 'налог');
+        $dueDate = (string) $event->get('dueDate', '—');
+
+        return [
+            'subject' => 'Налоговый платёж просрочен',
+            'body' => sprintf('Срок уплаты (%s) по обязательству «%s» прошёл.', $dueDate, $kind),
+        ];
     }
 }

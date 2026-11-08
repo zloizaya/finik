@@ -36,6 +36,28 @@ interface CounterpartyRepositoryInterface
 
     public function findByInn(?string $inn): ?Counterparty;
 
+    public function findByOgrn(?string $ogrn): ?Counterparty;
+
+    /**
+     * Кандидаты для дедупликации/слияния: совпадение по ИНН, ОГРН или
+     * нормализованному имени. Только активные (не удалённые и не слитые).
+     *
+     * @return list<Counterparty>
+     */
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array;
+
+    /**
+     * @return list<Counterparty>
+     */
+    public function findAllActive(): array;
+
+    /**
+     * @return list<Counterparty>
+     */
+    public function findByMergedInto(int $canonicalId): array;
+
+    public function isMerged(int $id): bool;
+
     public function findByName(?string $name): ?Counterparty;
 
     public function findByEmail(?string $email): ?Counterparty;
@@ -71,9 +93,14 @@ interface CounterpartyRepositoryInterface
     ): PaginatedResult;
 
     /**
-     * Идемпотентный поиск по реквизитам: сначала ИНН, затем e-mail, затем точное имя.
+     * Идемпотентный поиск по реквизитам: сначала ИНН, затем ОГРН, затем e-mail, затем точное имя.
      */
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty;
+    public function resolveForOperation(
+        ?string $inn,
+        ?string $name,
+        ?string $email = null,
+        ?string $ogrn = null,
+    ): ?Counterparty;
 
     public function deleteAll(): void;
 }

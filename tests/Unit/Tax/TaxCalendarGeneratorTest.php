@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Tax;
+
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Tax\Application\Service\TaxCalendarService;
+use App\Module\Tax\Application\Service\TaxServiceInterface;
+use App\Module\Tax\Domain\Entity\TaxCalendarRule;
+use App\Module\Tax\Domain\Enum\TaxObligationKind;
+use App\Module\Tax\Domain\Enum\TaxPeriodicity;
+use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
+use App\Module\Tax\Domain\Repository\TaxObligationRepositoryInterface;
+use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
+use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use Codeception\Test\Unit;
+use Psr\EventDispatcher\EventDispatcherInterface;
+
+final class TaxCalendarGeneratorTest extends Unit
+{
+    public function testGeneratesQuarterlyPeriodsAndSkipsExisting(): void
+    {
+        $obligations = $this->createMock(TaxObligationRepositoryInterface::class);
+        $rules = $this->createMock(TaxCalendarRuleRepositoryInterface::class);
+        $rules->method('findByRegime')->with(TaxRegime::USN_INCOME)->willReturn([
+            new TaxCalendarRule(TaxRegime::USN_INCOME, TaxObligationKind::UsnAdvance, TaxPeriodicity::Quarterly, 1, 28),
+        ]);
+        $obligations->method('findExisting')->willReturnOnConsecutiveCalls(null, null, null, null);
+        $obligations->expects($this->exactly(4))->method('save');
+
+        $service = new TaxCalendarService(
+            $obligations,
+            $rules,
+            $this->createMock(TaxProfileRepositoryInterface::class),
+            $this->createMock(TaxServiceInterface::class),
+            $this->createMock(TransactionRepositoryInterface::class),
+            $this->createMock(AuditServiceInterface::class),
+            $this->createMock(EventDispatcherInterface::class),
+        );
+
+        $result = $service->generateForYear(2026);
+
+        $this->assertSame(4, $result['created']);
+        $this->assertSame(0, $result['skipped']);
+    }
+}

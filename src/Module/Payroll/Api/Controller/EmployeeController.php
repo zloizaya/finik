@@ -24,6 +24,7 @@ namespace App\Module\Payroll\Api\Controller;
 
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Payroll\Api\Presenter\EmployeePresenter;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
@@ -84,6 +85,7 @@ final readonly class EmployeeController
         $result = $this->validator->validate($query, [
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -95,6 +97,7 @@ final readonly class EmployeeController
             self::stringOrNull($query, 'status'),
             self::stringOrNull($query, 'search'),
             LegalEntityScope::effectiveList($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated($page, new EmployeePresenter());
@@ -133,6 +136,7 @@ final readonly class EmployeeController
             'currency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'paymentDay' => [new Integer(min: 1, max: 31, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -148,9 +152,12 @@ final readonly class EmployeeController
                 isset($data['currency']) ? (string) $data['currency'] : null,
                 isset($data['paymentDay']) ? (int) $data['paymentDay'] : null,
                 isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
+                isset($data['departmentId']) && $data['departmentId'] !== '' ? (int) $data['departmentId'] : null,
             );
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -263,6 +270,8 @@ final readonly class EmployeeController
             return $this->responseFactory->notFound($e->getMessage());
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -307,6 +316,8 @@ final readonly class EmployeeController
             $employee = $this->service->terminate($id, $date);
         } catch (EmployeeNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (DepartmentValidationException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }

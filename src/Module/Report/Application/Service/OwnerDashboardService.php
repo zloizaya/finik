@@ -26,6 +26,7 @@ use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
+use App\Module\Fund\Domain\Service\FundServiceInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
@@ -73,6 +74,7 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
         private CurrencyServiceInterface $currencyService,
         private CurrencyRateRepositoryInterface $currencyRateRepository,
         private OwnerDashboardCalculator $calculator,
+        private FundServiceInterface $fundService,
     ) {
     }
 
@@ -87,6 +89,7 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
 
         $ownWarnings = new ReportWarningCollector();
         $rateResolver = new ReportRateResolver($this->currencyService, $this->currencyRateRepository, $base, $asOf);
+        $fundBalances = $this->fundService->getBalances($asOf, $base, $legalEntityFilter);
 
         // Окна: с начала года, 3 календарных месяца (для расхода и P&L),
         // текущий месяц (ФОТ), квартал (НДС), горизонт 30 дней (обязательства).
@@ -134,11 +137,11 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
         }
 
         // --- P&L: 3 месяца (окно с запасом прочности) и с начала года ---
-        $ytd = $this->reportService->incomeStatement($ytdFrom, $asOf, $base, null, $legalEntityFilter, 'cash');
-        $three = $this->reportService->incomeStatement($threeFrom, $asOf, $base, null, $legalEntityFilter, 'cash');
+        $ytd = $this->reportService->incomeStatement($ytdFrom, $asOf, $base, null, $legalEntityFilter, null, 'cash');
+        $three = $this->reportService->incomeStatement($threeFrom, $asOf, $base, null, $legalEntityFilter, null, 'cash');
 
         // --- Резерв: НДС к уплате за квартал, содержащий asOf (в RUB) ---
-        $vat = $this->reportService->vatReport($quarterFrom, $quarterTo, $legalEntityFilter, 'accrual');
+        $vat = $this->reportService->vatReport($quarterFrom, $quarterTo, $legalEntityFilter, null, 'accrual');
         $vatPayable = $vat['payableVat'];
         $reservedVat = $vatPayable > 0
             ? $this->toBase($vatPayable, 'RUB', $base, $asOf, $rateResolver, $ownWarnings)
@@ -221,7 +224,7 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
         /** @var list<array<string, mixed>> $vatWarnings */
         $vatWarnings = $vat['warnings'];
 
-        $allWarnings = [...$ownWarnings->toArray(), ...$ytdWarnings, ...$vatWarnings, ...$payrollWarnings];
+        $allWarnings = [...$ownWarnings->toArray(), ...$ytdWarnings, ...$vatWarnings, ...$payrollWarnings, ...$fundBalances['warnings']];
         if ($threeFrom < $ytdFrom) {
             // Окно «3 месяца» пересекается с YTD — предупреждения
             // дублировались бы, берём только если оно шире (начало года).
@@ -256,6 +259,7 @@ final readonly class OwnerDashboardService implements OwnerDashboardServiceInter
                 'safeRatioPermille' => $this->safeRatioPermille(),
             ],
             $warnings,
+            $fundBalances['totalAllocated'],
         );
     }
 

@@ -47,6 +47,7 @@ export interface CreateScheduledPaymentPayload {
   counterpartyId?: number | null;
   description?: string | null;
   projectId?: number | null;
+  departmentId?: number | null;
 }
 
 export interface MarkPaidPayload {

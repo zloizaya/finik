@@ -40,6 +40,7 @@ import {
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
+import { useGenerateDocumentMutation } from '../../features/documents/api/documents-api';
 import { ApiError } from '../../shared/api/http-client';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
@@ -61,6 +62,7 @@ import {
   navigate,
   navigateToContract,
   navigateToCounterparty,
+  navigateToDocument,
 } from '../../app/router';
 import styles from './invoice-detail-page.module.css';
 
@@ -98,6 +100,7 @@ export function InvoiceDetailPage() {
   const [paying, setPaying] = useState(false);
   const [activeTab, setActiveTab] = useState('payments');
   const pdfMutation = useDownloadPdfMutation();
+  const generateDocument = useGenerateDocumentMutation();
 
   const invoice = invoiceQuery.data;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
@@ -171,6 +174,20 @@ export function InvoiceDetailPage() {
         setCancelling(false);
       },
     });
+  };
+
+  const handleGenerateDocument = () => {
+    if (!invoice) return;
+    generateDocument.mutate(
+      { kind: 'upd', sourceEntityType: 'invoice', sourceEntityId: invoice.id },
+      {
+        onSuccess: (document) => {
+          notifySuccess('Документ создан', document.number);
+          navigateToDocument(document.id);
+        },
+        onError: (error) => notifyError('Не удалось создать документ', error.message),
+      },
+    );
   };
 
   let paymentsContent: React.ReactNode;
@@ -320,6 +337,15 @@ export function InvoiceDetailPage() {
               Отменить
             </Button>
           ) : null}
+          <Button
+            view="outlined"
+            loading={generateDocument.isPending}
+            onClick={handleGenerateDocument}
+            qa="invoice-generate-document"
+          >
+            <FileArrowDown width={16} height={16} aria-hidden />
+            Сгенерировать УПД
+          </Button>
           <Button
             view="outlined"
             loading={pdfMutation.isPending}

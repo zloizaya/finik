@@ -38,6 +38,7 @@ import { DocumentTemplatesTab } from '../../features/document-template/ui/docume
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
 import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
+import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -93,7 +94,7 @@ function RowActions({
   );
 }
 
-export type SettingsTab = 'system' | 'bank' | 'bots' | 'crm' | 'onec' | 'currency' | 'templates';
+export type SettingsTab = 'system' | 'bank' | 'bots' | 'crm' | 'onec' | 'dadata' | 'currency' | 'templates';
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
@@ -115,6 +116,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           { id: 'bots', title: 'Мессенджеры' },
           { id: 'crm', title: 'CRM' },
           { id: 'onec', title: '1С' },
+          { id: 'dadata', title: 'DaData' },
           { id: 'currency', title: 'Валюты' },
           { id: 'templates', title: 'Шаблоны документов' },
         ]}
@@ -127,6 +129,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {activeTab === 'bots' && <BotSettingsTab />}
       {activeTab === 'crm' && <CrmSettingsTab />}
       {activeTab === 'onec' && <OnecSettingsTab />}
+      {activeTab === 'dadata' && <DaDataSettingsTab />}
       {activeTab === 'currency' && <CurrencyRatesTab />}
       {activeTab === 'templates' && <DocumentTemplatesTab />}
       {activeTab === 'system' && <SystemSettingsTab />}

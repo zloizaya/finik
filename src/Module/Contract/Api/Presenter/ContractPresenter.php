@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Contract\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 
@@ -33,6 +34,7 @@ final readonly class ContractPresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -57,6 +59,8 @@ final readonly class ContractPresenter implements PresenterInterface
             'subject' => $value->getSubject(),
             'status' => $value->getStatus(),
             'projectId' => $value->getProjectId(),
+            'departmentId' => $value->getDepartmentId(),
+            'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
             'description' => $value->getDescription(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),

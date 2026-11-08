@@ -342,6 +342,7 @@ final class FakeCrmEventRepository implements \App\Module\Crm\Domain\Repository\
         ?string $provider = null,
         ?string $eventType = null,
         ?string $status = null,
+            ?int $departmentId = null,
     ): \App\Shared\Api\Pagination\PaginatedResult {
         return \App\Shared\Api\Pagination\PaginatedResult::empty();
     }
@@ -478,6 +479,31 @@ final class FakeCrmCounterpartyRepository implements \App\Module\Counterparty\Do
         return null;
     }
 
+    public function findByOgrn(?string $ogrn): ?Counterparty
+    {
+        return null;
+    }
+
+    public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array
+    {
+        return [];
+    }
+
+    public function findAllActive(): array
+    {
+        return $this->known;
+    }
+
+    public function findByMergedInto(int $canonicalId): array
+    {
+        return [];
+    }
+
+    public function isMerged(int $id): bool
+    {
+        return false;
+    }
+
     public function findByName(?string $name): ?Counterparty
     {
         foreach ($this->known as $counterparty) {
@@ -533,7 +559,7 @@ final class FakeCrmCounterpartyRepository implements \App\Module\Counterparty\Do
         return \App\Shared\Api\Pagination\PaginatedResult::empty();
     }
 
-    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null): ?Counterparty
+    public function resolveForOperation(?string $inn, ?string $name, ?string $email = null, ?string $ogrn = null): ?Counterparty
     {
         return $this->findByInn($inn) ?? $this->findByEmail($email) ?? $this->findByName($name);
     }
@@ -563,6 +589,7 @@ final class FakeScheduledPaymentService implements \App\Module\PaymentSchedule\D
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): array {
         return [];
     }
@@ -584,6 +611,7 @@ final class FakeScheduledPaymentService implements \App\Module\PaymentSchedule\D
         ?int $categoryId = null,
         ?string $description = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): ScheduledPayment {
         if ($this->failOnCreate) {
             throw new \RuntimeException('boom');

@@ -655,7 +655,7 @@ final readonly class BankCest
         $suffix = bin2hex(random_bytes(4));
         (new BankStub())->configure([
             'correspondents' => [
-                ['externalId' => 'ext-1-' . $suffix, 'name' => 'ООО Ромашка-' . $suffix, 'inn' => '77' . substr(bin2hex(random_bytes(4)), 0, 8), 'accountNumber' => '40702810100000000001'],
+                ['externalId' => 'ext-1-' . $suffix, 'name' => 'ООО Ромашка-' . $suffix, 'inn' => '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT), 'accountNumber' => '40702810100000000001'],
                 ['externalId' => 'ext-2-' . $suffix, 'name' => 'ИП Иванов-' . $suffix, 'inn' => null],
             ],
         ]);
@@ -676,7 +676,7 @@ final readonly class BankCest
     public function correspondentsSyncUpdatesExisting(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         $stub = new BankStub();
         $stub->configure([
             'correspondents' => [
@@ -719,7 +719,7 @@ final readonly class BankCest
         $suffix = bin2hex(random_bytes(4));
         (new BankStub())->configure([
             'correspondents' => [
-                ['externalId' => 'dry-' . $suffix, 'name' => 'ООО Dry-' . $suffix, 'inn' => '77' . substr(bin2hex(random_bytes(4)), 0, 8)],
+                ['externalId' => 'dry-' . $suffix, 'name' => 'ООО Dry-' . $suffix, 'inn' => '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT)],
             ],
         ]);
         $ids = $this->createConnection($I);
@@ -800,7 +800,7 @@ final readonly class BankCest
     public function correspondentTransactionsReturnsLinkedOperations(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
-        $inn = '77' . substr(bin2hex(random_bytes(4)), 0, 8);
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
         (new BankStub())->configure([
             'correspondents' => [
                 [

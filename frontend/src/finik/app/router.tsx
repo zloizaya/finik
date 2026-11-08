@@ -29,8 +29,12 @@ export type RouteName =
   | 'dashboard'
   | 'wallets'
   | 'categories'
+  | 'articles'
+  | 'departments'
   | 'transactions'
+  | 'transaction-templates'
   | 'budgets'
+  | 'funds'
   | 'projects'
   | 'project'
   | 'recurring'
@@ -49,6 +53,11 @@ export type RouteName =
   | 'users'
   | 'counterparties'
   | 'counterparty'
+  | 'documents'
+  | 'document'
+  | 'tax'
+  | 'tasks'
+  | 'task'
   | 'contracts'
   | 'contract'
   | 'invoices'
@@ -72,8 +81,12 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   dashboard: 'dashboard',
   wallets: 'wallets',
   categories: 'categories',
+  articles: 'articles',
+  departments: 'departments',
   transactions: 'transactions',
+  'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
+  funds: 'funds',
   projects: 'projects',
   recurring: 'recurring',
   notifications: 'notifications',
@@ -94,6 +107,9 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   rbac: 'rbac',
   users: 'users',
   counterparties: 'counterparties',
+  documents: 'documents',
+  tax: 'tax',
+  tasks: 'tasks',
   contracts: 'contracts',
   invoices: 'invoices',
   'fixed-assets': 'fixed-assets',
@@ -110,6 +126,22 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   'not-found': 'not-found',
   login: 'login',
 };
+
+/** Parses the numeric id of a task (`#/tasks/123`). */
+function taskIdFromPath(path: string): number | null {
+  const match = /^tasks\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Parses the numeric id of a document detail page (`#/documents/123`). */
+function documentIdFromPath(path: string): number | null {
+  const match = /^documents\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
 
 /** Parses the numeric id of a detail page (`#/counterparties/123`). */
 function counterpartyIdFromPath(path: string): number | null {
@@ -145,6 +177,8 @@ function projectIdFromPath(path: string): number | null {
 
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  if (taskIdFromPath(raw) !== null) return 'task';
+  if (documentIdFromPath(raw) !== null) return 'document';
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   if (contractIdFromPath(raw) !== null) return 'contract';
   if (invoiceIdFromPath(raw) !== null) return 'invoice';
@@ -179,6 +213,22 @@ export function replaceRoute(route: RouteName): void {
   const nextHash = route === 'dashboard' ? '#/' : `#/${route}`;
   window.history.replaceState(null, '', nextHash);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Navigates to the detail page of a task (`#/tasks/{id}`). */
+export function navigateToTask(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/tasks/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the detail page of a document (`#/documents/{id}`). */
+export function navigateToDocument(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/documents/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
 }
 
 /** Navigates to the detail page of a counterparty (`#/counterparties/{id}`). */
@@ -225,6 +275,17 @@ export function navigateToArAp(kind: 'receivable' | 'payable'): void {
  * Reads the id of the currently open counterparty detail page
  * (`#/counterparties/{id}`) from the address bar.
  */
+export function currentTaskId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return taskIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+}
+
+export function currentDocumentId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return documentIdFromPath(raw);
+}
+
 export function currentCounterpartyId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');

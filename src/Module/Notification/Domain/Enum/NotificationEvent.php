@@ -46,6 +46,10 @@ enum NotificationEvent: string
      * `anomaly:scan`). `reason` в контексте: `amount_deviation` | `frequency_burst`.
      */
     case ANOMALY_DETECTED = 'anomaly.detected';
+    /** Срок налогового обязательства прошёл (tax:scan). */
+    case TAX_OBLIGATION_OVERDUE = 'tax.obligation_overdue';
+    case TASK_OVERDUE = 'task.overdue';
+    case TASK_DUE_SOON = 'task.due_soon';
 
     /**
      * @return list<string>
@@ -68,6 +72,9 @@ enum NotificationEvent: string
         return $this === self::BALANCE_LOW
             || $this === self::CONTRACT_EXPIRING
             || $this === self::BALANCE_FORECAST_RISK
-            || $this === self::ANOMALY_DETECTED;
+            || $this === self::ANOMALY_DETECTED
+            || $this === self::TAX_OBLIGATION_OVERDUE
+            || $this === self::TASK_OVERDUE
+            || $this === self::TASK_DUE_SOON;
     }
 }

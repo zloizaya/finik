@@ -34,6 +34,7 @@ import { toApiDate, UI_DATE_FORMAT, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import {
   useCreateInvoiceMutation,
@@ -56,6 +57,7 @@ const schema = z
     number: z.string().trim().min(1, 'Введите номер счёта').max(64, 'Не больше 64 символов'),
     counterpartyId: z.string().min(1, 'Выберите контрагента'),
     projectId: z.string(),
+    departmentId: z.string(),
     contractId: z.string().optional(),
     kind: z.enum(['receivable', 'payable']),
     issuedAt: z.string().min(1, 'Укажите дату счёта'),
@@ -89,6 +91,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
     number: invoice.number,
     counterpartyId: String(invoice.counterpartyId),
     projectId: invoice.projectId === null ? '' : String(invoice.projectId),
+    departmentId: invoice.departmentId ? String(invoice.departmentId) : '',
     contractId: invoice.contractId === null ? '' : String(invoice.contractId),
     kind: invoice.kind,
     issuedAt: invoice.issuedAt,
@@ -103,6 +106,7 @@ const EMPTY_VALUES: InvoiceFormValues = {
   number: '',
   counterpartyId: '',
   projectId: '',
+  departmentId: '',
   contractId: '',
   kind: 'receivable',
   issuedAt: today(),
@@ -153,6 +157,7 @@ export function InvoiceFormModal({
       number: values.number,
       counterpartyId: Number(values.counterpartyId),
       projectId: values.projectId === '' ? null : Number(values.projectId),
+      departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
       kind: values.kind,
       issuedAt: values.issuedAt,
@@ -258,6 +263,13 @@ export function InvoiceFormModal({
                 </Select.Option>
               ))}
             </Select>
+          </div>
+          <div className={styles.spacing}>
+            <DepartmentSelect
+              value={form.watch('departmentId')}
+              onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
+              qa="invoice-department-select"
+            />
           </div>
           <div className={styles.spacing}>
             <Select

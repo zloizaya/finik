@@ -35,7 +35,7 @@ interface BudgetRepositoryInterface
      * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Budget>
      */
-    public function findAll(bool $includeDeleted = false): array;
+    public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array;
 
     /**
      * @param PaginationParams $params
@@ -48,6 +48,7 @@ interface BudgetRepositoryInterface
         bool $includeDeleted = false,
         ?array $allowedIds = null,
         ?int $projectId = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Budget;

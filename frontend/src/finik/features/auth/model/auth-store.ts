@@ -34,8 +34,12 @@ export type SectionKey =
   | 'dashboard'
   | 'wallets'
   | 'categories'
+  | 'articles'
+  | 'departments'
   | 'transactions'
+  | 'transaction-templates'
   | 'budgets'
+  | 'funds'
   | 'projects'
   | 'recurring'
   | 'notifications'
@@ -50,6 +54,9 @@ export type SectionKey =
   | 'rbac'
   | 'users'
   | 'counterparties'
+  | 'documents'
+  | 'tax'
+  | 'tasks'
   | 'contracts'
   | 'invoices'
   | 'fixed-assets'
@@ -84,8 +91,12 @@ const emptyGrants: Grants = {
   dashboard: undefined,
   wallets: undefined,
   categories: undefined,
+  articles: undefined,
+  departments: undefined,
   transactions: undefined,
+  'transaction-templates': undefined,
   budgets: undefined,
+  funds: undefined,
   projects: undefined,
   recurring: undefined,
   notifications: undefined,
@@ -100,6 +111,9 @@ const emptyGrants: Grants = {
   rbac: undefined,
   users: undefined,
   counterparties: undefined,
+  documents: undefined,
+  tax: undefined,
+  tasks: undefined,
   contracts: undefined,
   invoices: undefined,
   'fixed-assets': undefined,

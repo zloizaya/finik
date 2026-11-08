@@ -21,6 +21,7 @@ import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
 import { useReportMethodStore } from '../model/report-method-store';
+import { useReportDepartmentStore } from '../model/report-department-store';
 import {
   anomalyReportFromApi,
   arApFromApi,
@@ -49,6 +50,11 @@ function useReportMethod() {
   return useReportMethodStore((s) => s.method);
 }
 
+/** Выбранное подразделение для отчётов (null = все). */
+function useReportDepartmentId(): number | null {
+  return useReportDepartmentStore((s) => s.departmentId);
+}
+
 /** GET /reports/income-statement?from=&to= */
 export function useIncomeStatementQuery(
   from: string,
@@ -57,9 +63,10 @@ export function useIncomeStatementQuery(
   projectId: number | null = null,
 ) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey: qk.incomeStatement(from, to, legalEntityId, projectId, method),
+    queryKey: [qk.incomeStatement(from, to, legalEntityId, projectId, method), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof incomeStatementFromApi>[0]>(
         '/reports/income-statement',
@@ -69,6 +76,7 @@ export function useIncomeStatementQuery(
             to,
             method,
             ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
             ...(projectId !== null ? { projectId } : {}),
           },
         },
@@ -87,9 +95,10 @@ export function useCashFlowQuery(
   projectId: number | null = null,
 ) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey: qk.cashFlow(from, to, legalEntityId, projectId, method),
+    queryKey: [qk.cashFlow(from, to, legalEntityId, projectId, method), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof cashFlowFromApi>[0]>('/reports/cash-flow', {
         params: {
@@ -97,6 +106,7 @@ export function useCashFlowQuery(
           to,
           method,
           ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
           ...(projectId !== null ? { projectId } : {}),
         },
       });
@@ -109,15 +119,17 @@ export function useCashFlowQuery(
 /** GET /reports/balance-sheet?asOf= */
 export function useBalanceSheetQuery(asOf: string, enabled = true, projectId: number | null = null) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey: qk.balanceSheet(asOf, legalEntityId, projectId, method),
+    queryKey: [qk.balanceSheet(asOf, legalEntityId, projectId, method), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof balanceSheetFromApi>[0]>('/reports/balance-sheet', {
         params: {
           asOf,
           method,
           ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
           ...(projectId !== null ? { projectId } : {}),
         },
       });
@@ -130,15 +142,17 @@ export function useBalanceSheetQuery(asOf: string, enabled = true, projectId: nu
 /** GET /reports/receivables?asOf= */
 export function useReceivablesQuery(asOf: string, enabled = true, projectId: number | null = null) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey: qk.receivables(asOf, legalEntityId, projectId, method),
+    queryKey: [qk.receivables(asOf, legalEntityId, projectId, method), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>('/reports/receivables', {
         params: {
           asOf,
           method,
           ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
           ...(projectId !== null ? { projectId } : {}),
         },
       });
@@ -151,15 +165,17 @@ export function useReceivablesQuery(asOf: string, enabled = true, projectId: num
 /** GET /reports/payables?asOf= */
 export function usePayablesQuery(asOf: string, enabled = true, projectId: number | null = null) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey: qk.payables(asOf, legalEntityId, projectId, method),
+    queryKey: [qk.payables(asOf, legalEntityId, projectId, method), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>('/reports/payables', {
         params: {
           asOf,
           method,
           ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
           ...(projectId !== null ? { projectId } : {}),
         },
       });
@@ -172,12 +188,15 @@ export function usePayablesQuery(asOf: string, enabled = true, projectId: number
 /** Selects the right AR/AP query by kind (shared by reports page and dashboard). */
 export function useArApQuery(kind: ArApKind, asOf: string, enabled = true, projectId: number | null = null) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   const method = useReportMethod();
   return useQuery({
-    queryKey:
+    queryKey: [
       kind === 'receivable'
         ? qk.receivables(asOf, legalEntityId, projectId, method)
         : qk.payables(asOf, legalEntityId, projectId, method),
+      departmentId,
+    ],
     queryFn: async () => {
       const path = kind === 'receivable' ? '/reports/receivables' : '/reports/payables';
       const raw = await apiRequest<Parameters<typeof arApFromApi>[0]>(path, {
@@ -185,6 +204,7 @@ export function useArApQuery(kind: ArApKind, asOf: string, enabled = true, proje
           asOf,
           method,
           ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
           ...(projectId !== null ? { projectId } : {}),
         },
       });
@@ -197,8 +217,9 @@ export function useArApQuery(kind: ArApKind, asOf: string, enabled = true, proje
 /** GET /reports/payroll?from=&to= */
 export function usePayrollReportQuery(from: string, to: string, enabled = true) {
   const legalEntityId = useLegalEntityScopeId();
+  const departmentId = useReportDepartmentId();
   return useQuery({
-    queryKey: qk.payrollReport(from, to, legalEntityId),
+    queryKey: [qk.payrollReport(from, to, legalEntityId), departmentId],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof payrollReportFromApi>[0]>(
         '/reports/payroll',

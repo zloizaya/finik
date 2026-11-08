@@ -25,6 +25,7 @@ namespace App\Module\Contract\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Contract\Api\Presenter\ContractPresenter;
 use App\Module\Contract\Domain\Enum\ContractStatus;
 use App\Module\Contract\Domain\Exception\ContractCannotBeTerminatedException;
@@ -118,6 +119,7 @@ final readonly class ContractController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'expiringDays' => [new Integer(min: 1, max: 3650, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -132,6 +134,7 @@ final readonly class ContractController
             ($query['includeDeleted'] ?? '') === 'true' || ($query['includeDeleted'] ?? '') === '1',
             LegalEntityScope::effectiveList($request),
             $this->allowedProjectIds($request),
+            isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
         return $this->responseFactory->paginated(
@@ -189,6 +192,7 @@ final readonly class ContractController
             'subject' => [new Required(), new StringValue()],
             'description' => [new StringValue(skipOnEmpty: true), new Length(max: 1000, skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$check->isValid()) {
@@ -214,6 +218,7 @@ final readonly class ContractController
             isset($data['description']) ? (string) $data['description'] : null,
             isset($data['projectId']) ? (int) $data['projectId'] : null,
             isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
+            isset($data['departmentId']) ? (int) $data['departmentId'] : null,
         );
 
         return $this->responseFactory

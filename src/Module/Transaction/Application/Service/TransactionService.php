@@ -22,14 +22,21 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Application\Service;
 
+use App\Module\Article\Domain\Entity\Article;
+use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\Exception\TransactionAnalyticsInvalidException;
 use App\Module\Transaction\Domain\Exception\TransactionCategoryMismatchException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidTransferCurrencyException;
 use App\Module\Transaction\Domain\Exception\TransactionInvalidAmountException;
@@ -38,6 +45,7 @@ use App\Module\Transaction\Domain\Exception\TransactionTransferToSameWalletExcep
 use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
 use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -69,6 +77,10 @@ final class TransactionService implements TransactionServiceInterface
         private readonly VatServiceInterface $vatService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
+        private readonly ArticleRepositoryInterface $articleRepository,
+        private readonly ProductRepositoryInterface $productRepository,
+        private readonly EmployeeRepositoryInterface $employeeRepository,
+        private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
 
@@ -97,6 +109,7 @@ final class TransactionService implements TransactionServiceInterface
         bool $includeDeleted = false,
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
+        ?int $departmentId = null,
     ): PaginatedResult {
         return $this->transactionRepository->findPage(
             $params,
@@ -108,6 +121,7 @@ final class TransactionService implements TransactionServiceInterface
             $includeDeleted,
             $allowedWalletIds,
             $legalEntityFilter,
+            $departmentId,
         );
     }
 
@@ -140,6 +154,8 @@ final class TransactionService implements TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -152,6 +168,8 @@ final class TransactionService implements TransactionServiceInterface
             $counterpartyId,
             $vatIncluded,
             $projectId,
+            $analytics,
+            $departmentId,
         );
     }
 
@@ -165,6 +183,8 @@ final class TransactionService implements TransactionServiceInterface
         ?int $counterpartyId = null,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -177,6 +197,8 @@ final class TransactionService implements TransactionServiceInterface
             $counterpartyId,
             $vatIncluded,
             $projectId,
+            $analytics,
+            $departmentId,
         );
     }
 
@@ -279,8 +301,14 @@ final class TransactionService implements TransactionServiceInterface
         ?bool $vatIncluded = null,
         ?int $projectId = null,
         bool $replaceProject = false,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): void {
         $transaction = $this->getTransaction($id);
+        $this->assertDepartment($departmentId);
+        if ($departmentId !== null) {
+            $transaction->changeDepartment($departmentId);
+        }
 
         $this->assertNotTransfer($transaction);
         $before = $this->snapshot($transaction);
@@ -309,6 +337,15 @@ final class TransactionService implements TransactionServiceInterface
             }
 
             $transaction->changeProject($projectId);
+        }
+
+        if ($analytics !== null) {
+            $this->applyAnalytics(
+                $transaction,
+                $transaction->getType(),
+                $transaction->getCategory(),
+                $analytics,
+            );
         }
 
         $this->recalculateVat(
@@ -424,8 +461,11 @@ final class TransactionService implements TransactionServiceInterface
         ?int $counterpartyId,
         bool $vatIncluded = true,
         ?int $projectId = null,
+        ?TransactionAnalytics $analytics = null,
+        ?int $departmentId = null,
     ): Transaction {
         $wallet = $this->getWallet($walletId);
+        $this->assertDepartment($departmentId);
         $money = Money::fromKopecks($amount, $wallet->getCurrency());
 
         $this->assertPositiveAmount($money);
@@ -446,6 +486,10 @@ final class TransactionService implements TransactionServiceInterface
             $counterpartyId,
             $projectId,
         );
+        $transaction->changeDepartment($departmentId);
+        if ($analytics !== null) {
+            $this->applyAnalytics($transaction, $type, $category, $analytics);
+        }
         $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);
 
@@ -482,6 +526,40 @@ final class TransactionService implements TransactionServiceInterface
                 'transaction:' . $id,
             ),
         );
+    }
+
+    private function applyAnalytics(
+        Transaction $transaction,
+        string $type,
+        ?Category $category,
+        TransactionAnalytics $analytics,
+    ): void {
+        $articleId = $analytics->articleId;
+        if ($articleId !== null) {
+            $article = $this->articleRepository->findById($articleId);
+            if ($article === null) {
+                throw TransactionAnalyticsInvalidException::forField('articleId');
+            }
+            if ($article->getType() !== $type) {
+                throw TransactionAnalyticsInvalidException::forField('articleId');
+            }
+            $articleCategoryId = $article->getCategoryId();
+            if ($articleCategoryId !== null && $articleCategoryId !== $category?->getId()) {
+                throw TransactionAnalyticsInvalidException::categoryMismatch();
+            }
+        }
+
+        $productId = $analytics->productId;
+        if ($productId !== null && $this->productRepository->findById($productId) === null) {
+            throw TransactionAnalyticsInvalidException::forField('productId');
+        }
+
+        $employeeId = $analytics->employeeId;
+        if ($employeeId !== null && $this->employeeRepository->findById($employeeId) === null) {
+            throw TransactionAnalyticsInvalidException::forField('employeeId');
+        }
+
+        $transaction->assignAnalytics($analytics);
     }
 
     /**
@@ -625,4 +703,11 @@ final class TransactionService implements TransactionServiceInterface
             throw TransactionUpdateNotAllowedException::create((int) $transaction->getId());
         }
     }
+    private function assertDepartment(?int $departmentId): void
+    {
+        if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
+            throw DepartmentValidationException::invalidField('departmentId');
+        }
+    }
+
 }

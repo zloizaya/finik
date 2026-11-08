@@ -27,6 +27,7 @@ use App\Module\Attachment\Domain\Exception\AttachmentEntityNotFoundException;
 use App\Module\Attachment\Domain\Service\AttachmentTargetResolverInterface;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
@@ -45,6 +46,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
         private VatInvoiceRepositoryInterface $vatInvoiceRepository,
         private ContractRepositoryInterface $contractRepository,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private DocumentRepositoryInterface $documentRepository,
     ) {
     }
 
@@ -56,6 +58,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
             Attachment::ENTITY_TYPE_VAT_INVOICE => $this->vatInvoiceRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_CONTRACT => $this->contractRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_COUNTERPARTY => $this->counterpartyRepository->findById($this->toId($entityId)) !== null,
+            Attachment::ENTITY_TYPE_DOCUMENT => $this->documentRepository->findById($this->toId($entityId)) !== null,
             default => false,
         };
 

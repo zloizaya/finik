@@ -30,6 +30,7 @@ use Cycle\Annotated\Annotation\Relation\BelongsTo;
 use Cycle\Annotated\Annotation\Relation\RefersTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
+use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
 use DateTimeImmutable;
 
 #[Entity(table: 'transactions')]
@@ -111,6 +112,22 @@ class Transaction
      */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
+
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
+    /** Управленческая статья (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $articleId = null;
+
+    /** Товар/номенклатура (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $productId = null;
+
+    /** Сотрудник (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $employeeId = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -232,6 +249,29 @@ class Transaction
         return $this->wallet;
     }
 
+    public function getArticleId(): ?int
+    {
+        return $this->articleId;
+    }
+
+    public function getProductId(): ?int
+    {
+        return $this->productId;
+    }
+
+    public function getEmployeeId(): ?int
+    {
+        return $this->employeeId;
+    }
+
+    /** Присваивает аналитику; null очищает все три ссылки. */
+    public function assignAnalytics(?TransactionAnalytics $analytics): void
+    {
+        $this->articleId = $analytics?->articleId;
+        $this->productId = $analytics?->productId;
+        $this->employeeId = $analytics?->employeeId;
+    }
+
     public function getCategory(): ?Category
     {
         return $this->category;
@@ -240,6 +280,11 @@ class Transaction
     public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function changeCounterparty(?int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
     }
 
     public function getProjectId(): ?int
@@ -322,4 +367,14 @@ class Transaction
     {
         $this->deletedAt = null;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

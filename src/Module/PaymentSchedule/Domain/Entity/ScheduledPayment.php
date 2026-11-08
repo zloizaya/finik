@@ -79,6 +79,10 @@ class ScheduledPayment
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
 
+    /** Подразделение (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $departmentId = null;
+
     /** Уже оплаченная часть в копейках. */
     #[Column(type: 'bigInteger', defaultValue: 0)]
     private int $paidAmount = 0;
@@ -147,6 +151,11 @@ class ScheduledPayment
     public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function changeCounterparty(?int $counterpartyId): void
+    {
+        $this->counterpartyId = $counterpartyId;
     }
 
     public function getContractId(): ?int
@@ -286,4 +295,14 @@ class ScheduledPayment
         return $this->status === ScheduledPaymentStatus::CANCELLED->value
             || $this->status === ScheduledPaymentStatus::PAID->value;
     }
+    public function getDepartmentId(): ?int
+    {
+        return $this->departmentId;
+    }
+
+    public function changeDepartment(?int $departmentId): void
+    {
+        $this->departmentId = $departmentId;
+    }
+
 }

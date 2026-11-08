@@ -33,7 +33,7 @@ interface ContractServiceInterface
     /**
      * @return list<Contract>
      */
-    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false): array;
+    public function findAll(?int $counterpartyId = null, ?string $status = null, ?int $expiringDays = null, bool $includeDeleted = false, ?int $departmentId = null): array;
 
     /**
      * @param PaginationParams $params
@@ -51,6 +51,7 @@ interface ContractServiceInterface
         bool $includeDeleted = false,
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
+        ?int $departmentId = null,
     ): PaginatedResult;
 
     public function findById(int $id): ?Contract;
@@ -72,7 +73,8 @@ interface ContractServiceInterface
         ?string $description,
         ?int $projectId = null,
         ?int $legalEntityId = null,
-    ): Contract;
+            ?int $departmentId = null,
+): Contract;
 
     public function update(int $id, array $fields): Contract;
 

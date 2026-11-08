@@ -38,6 +38,7 @@ import {
 } from '../api/payment-calendar-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { DepartmentSelect } from '../../departments/ui/department-select';
 import styles from './payment-form-modal.module.css';
 
 const schema = z
@@ -47,6 +48,7 @@ const schema = z
     direction: z.enum(['in', 'out']),
     walletId: z.string(),
     projectId: z.string(),
+    departmentId: z.string(),
     description: z.string().max(1000, 'Не больше 1000 символов'),
   });
 
@@ -58,6 +60,7 @@ const EMPTY_VALUES: PaymentFormValues = {
   direction: 'out',
   walletId: '',
   projectId: '',
+  departmentId: '',
   description: '',
 };
 
@@ -68,6 +71,7 @@ function fromPayment(payment: ScheduledPayment): PaymentFormValues {
     direction: payment.direction,
     walletId: payment.walletId === null ? '' : String(payment.walletId),
     projectId: payment.projectId === null ? '' : String(payment.projectId),
+    departmentId: payment.departmentId ? String(payment.departmentId) : '',
     description: payment.description ?? '',
   };
 }
@@ -122,6 +126,7 @@ export function PaymentFormModal({
       direction: values.direction as ScheduledPaymentDirection,
       walletId: values.walletId === '' ? null : Number(values.walletId),
       projectId: values.projectId === '' ? null : Number(values.projectId),
+      departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       description: values.description.trim() === '' ? null : values.description.trim(),
     };
     try {
@@ -224,6 +229,11 @@ export function PaymentFormModal({
               filterable
               onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
               qa="scheduled-payment-project-input"
+            />
+            <DepartmentSelect
+              value={form.watch('departmentId')}
+              onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
+              qa="scheduled-payment-department-select"
             />
             <TextInput
               label="Описание"
