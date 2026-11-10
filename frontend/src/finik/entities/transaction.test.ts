@@ -45,6 +45,10 @@ describe('transactionFromApi', () => {
       employeeName: null,
       departmentId: null,
       departmentName: null,
+      createdByType: 'user',
+      createdByUserId: 1,
+      createdByName: 'Иванов Иван',
+      bankConnectionId: null,
     });
 
     expect(tx).toEqual({
@@ -71,6 +75,10 @@ describe('transactionFromApi', () => {
       employeeName: null,
       departmentId: null,
       departmentName: null,
+      createdByType: 'user',
+      createdByUserId: 1,
+      createdByName: 'Иванов Иван',
+      bankConnectionId: null,
     });
     // копейки — целые (бренд Kopecks)
     expect(Number.isInteger(tx.amount)).toBe(true);

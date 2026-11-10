@@ -1,0 +1,129 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title {
+  font-weight: 700;
+}
+
+.headerActions {
+  flex-shrink: 0;
+}
+
+.hero {
+  padding: 24px;
+  min-width: 0;
+}
+
+.amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.heroSide {
+  align-items: flex-end;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.party {
+  max-width: 420px;
+  min-width: 0;
+}
+
+.partyIcon {
+  color: var(--g-color-text-secondary);
+  flex-shrink: 0;
+}
+
+.partyName {
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.partyMuted {
+  font-style: italic;
+}
+
+.detailsCard {
+  padding: 24px;
+  min-width: 0;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 24px;
+}
+
+.fieldLabel {
+  margin-bottom: 4px;
+}
+
+.muted {
+  font-style: italic;
+}
+
+.descriptionCard {
+  padding: 24px;
+  min-width: 0;
+}
+
+.descriptionText {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.descriptionEmpty {
+  margin-top: 8px;
+  font-style: italic;
+}
+
+.serviceRow {
+  padding-left: 4px;
+}
+
+@media (max-width: 768px) {
+  .header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .hero,
+  .detailsCard,
+  .descriptionCard {
+    padding: 20px;
+  }
+
+  .heroSide {
+    align-items: flex-start;
+  }
+
+  .party,
+  .partyName {
+    text-align: left;
+  }
+
+  .detailsGrid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}

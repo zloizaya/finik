@@ -19,69 +19,42 @@
  */
 
 import type { ReactNode } from 'react';
-import { Label, Text } from '@gravity-ui/uikit';
-import { ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
+import { Card, Label, Table, Text } from '@gravity-ui/uikit';
+import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { ErrorState, SectionLoader } from '../../shared/ui';
+import { CardLink, EmptyRow, SectionHeader } from '../../shared/ui/dashboard';
 import { formatKopecks } from '../../shared/lib/money';
 import { formatDateRu, fromApiDate, toApiDate, today } from '../../shared/lib/date';
+import { navigate } from '../../app/router';
 import { useAnomaliesQuery } from '../../features/reports/api/report-api';
 import { useSectionGrant } from './use-section-grant';
 import type { AnomalyItem, FrequencyAnomaly } from '../../entities/report';
 import styles from './dashboard-page.module.css';
 
-/** Окно поиска аномалий на дашборде (базовый период — 90 дней до него). */
 const ANOMALY_WINDOW_DAYS = 30;
 const MAX_LISTED_ITEMS = 5;
 
-/** Имя группы аномалии: категория, контрагент или id, если имя неизвестно. */
+type AnomalyTableRow = {
+  id: string;
+  qa: string;
+  date: string;
+  subject: string;
+  deviation: ReactNode;
+  detail: string;
+};
+
 function itemSubject(item: AnomalyItem): string {
-  if (item.scope === 'category') return item.categoryName ?? `категория #${item.categoryId}`;
-  return item.counterpartyName ?? `контрагент #${item.counterpartyId}`;
+  if (item.scope === 'category') {
+    return item.categoryName ?? `категория #${item.categoryId ?? '—'}`;
+  }
+  return item.counterpartyName ?? `контрагент #${item.counterpartyId ?? '—'}`;
 }
 
-function AnomalyRow({ item }: { item: AnomalyItem }) {
-  return (
-    <div className={styles.arapCard} data-qa={`dashboard-anomaly-${item.transactionId}`}>
-      <Text variant="caption-1" color="secondary">
-        {formatDateRu(item.date)} · {itemSubject(item)}
-      </Text>
-      <Text variant="subheader-3" className={styles.statValueDanger}>
-        {formatKopecks(item.amount)}
-      </Text>
-      <Text variant="caption-1" color="secondary">
-        {item.deviation === null
-          ? 'σ = 0: любое отклонение от среднего'
-          : `в среднем ${formatKopecks(item.mean)} ± ${formatKopecks(item.stddev)} · выборка ${item.sampleSize}`}
-      </Text>
-      {item.description !== null ? (
-        <Text variant="caption-1" ellipsis title={item.description}>
-          {item.description}
-        </Text>
-      ) : null}
-    </div>
-  );
+function frequencySubject(item: FrequencyAnomaly): string {
+  return item.groupName;
 }
 
-function FrequencyRow({ item }: { item: FrequencyAnomaly }) {
-  return (
-    <div className={styles.arapCard} data-qa={`dashboard-anomaly-frequency-${item.groupId}`}>
-      <Text variant="caption-1" color="secondary">
-        {formatDateRu(item.date)} · {item.groupName}
-      </Text>
-      <Label size="s" theme="warning">
-        всплеск частоты
-      </Label>
-      <Text variant="caption-1" color="secondary">
-        {item.count} операций при среднем {item.meanCount} ± {item.stddevCount} · выборка {item.sampleSize}
-      </Text>
-    </div>
-  );
-}
-
-/**
- * Виджет «Аномалии расходов» (N5.3): σ-отклонения сумм и всплески частоты
- * за последние 30 дней (базовый период — 90 дней до окна).
- */
-export function AnomaliesSection() {
+export function AnomaliesSection({ className }: { className?: string }) {
   const enabled = useSectionGrant('anomalies');
   const to = today();
   const toDt = fromApiDate(to);
@@ -90,55 +63,155 @@ export function AnomaliesSection() {
 
   if (!enabled) return null;
 
-  let content: ReactNode;
   if (query.isLoading) {
-    content = <SectionLoader />;
-  } else if (query.isError) {
-    content = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  } else if (!query.data) {
-    content = <SectionLoader />;
-  } else {
-    const report = query.data;
-    const hasAny = report.items.length > 0 || report.frequency.length > 0;
-    content = hasAny ? (
-      <>
-        <Text variant="body-2" color="secondary" data-qa="dashboard-anomalies-summary">
-          Проверено операций: {report.summary.checkedTransactions} · суммовых аномалий:{' '}
-          {report.summary.anomalies} · всплесков частоты: {report.summary.frequencyAnomalies}
-        </Text>
-        <div className={styles.statGrid}>
-          {report.items.slice(0, MAX_LISTED_ITEMS).map((item) => (
-            <AnomalyRow key={item.transactionId} item={item} />
-          ))}
-          {report.frequency.slice(0, MAX_LISTED_ITEMS).map((item) => (
-            <FrequencyRow key={`${item.date}-${item.scope}-${item.groupId}`} item={item} />
-          ))}
-        </div>
-        {report.items.length + report.frequency.length > MAX_LISTED_ITEMS * 2 ? (
-          <Text variant="caption-1" color="secondary">
-            Показаны первые {MAX_LISTED_ITEMS * 2} из{' '}
-            {report.items.length + report.frequency.length} — полный список в разделе «Отчёты».
-          </Text>
-        ) : null}
-      </>
-    ) : (
-      <Text variant="body-2" color="secondary" data-qa="dashboard-anomalies-empty">
-        Аномалий за период не найдено.
-      </Text>
+    return (
+      <Card
+        view="outlined"
+        className={[styles.card, className].filter(Boolean).join(' ')}
+        qa="dashboard-anomalies"
+      >
+        <SectionLoader />
+      </Card>
     );
   }
 
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-anomalies">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">Аномалии расходов</Text>
-          <Text variant="caption-1" color="secondary">
-            {formatDateRu(from)} – {formatDateRu(to)}
-          </Text>
-        </div>
-        {content}
+  if (query.isError) {
+    return (
+      <Card
+        view="outlined"
+        className={[styles.card, className].filter(Boolean).join(' ')}
+        qa="dashboard-anomalies"
+      >
+        <ErrorState
+          message={query.error?.message}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      </Card>
+    );
+  }
+
+  const report = query.data;
+  const hasAny = Boolean(report && (report.items.length > 0 || report.frequency.length > 0));
+
+  if (!hasAny) {
+    return (
+      <div className={className} data-qa="dashboard-anomalies">
+        <EmptyRow
+          qa="dashboard-anomalies-empty"
+          actionLabel="Настроить детектор"
+          onAction={() => navigate('settings')}
+          actionQa="dashboard-anomalies-fix"
+        >
+          Аномалий за период не найдено
+        </EmptyRow>
       </div>
-    </ContentCard>
+    );
+  }
+
+  if (!report) return null;
+
+  const rows: AnomalyTableRow[] = [];
+  for (const item of report.items.slice(0, MAX_LISTED_ITEMS)) {
+    rows.push({
+      id: `anomaly-${item.transactionId}`,
+      qa: `dashboard-anomaly-${item.transactionId}`,
+      date: item.date,
+      subject: itemSubject(item),
+      deviation: <span className={styles.amountExpense}>{formatKopecks(item.amount)}</span>,
+      detail: item.deviation === null
+        ? 'σ = 0: любое отклонение от среднего'
+        : `в среднем ${formatKopecks(item.mean)} ± ${formatKopecks(item.stddev)} · выборка ${item.sampleSize}`,
+    });
+  }
+
+  const frequencyLimit = Math.max(0, MAX_LISTED_ITEMS - rows.length);
+  for (const item of report.frequency.slice(0, frequencyLimit)) {
+    rows.push({
+      id: `frequency-${item.groupId}-${item.date}`,
+      qa: `dashboard-anomaly-frequency-${item.groupId}`,
+      date: item.date,
+      subject: frequencySubject(item),
+      deviation: (
+        <Label size="xs" theme="warning">
+          всплеск частоты
+        </Label>
+      ),
+      detail: `${item.count} операций при среднем ${item.meanCount} ± ${item.stddevCount} · выборка ${item.sampleSize}`,
+    });
+  }
+
+  const total = report.items.length + report.frequency.length;
+  const columns: TableColumnConfig<AnomalyTableRow>[] = [
+    {
+      id: 'date',
+      name: 'Дата',
+      width: 110,
+      template: (row) => (
+        <span data-qa={row.qa}>
+          <Text variant="body-1">{formatDateRu(row.date)}</Text>
+        </span>
+      ),
+    },
+    {
+      id: 'subject',
+      name: 'Объект',
+      template: (row) => <Text variant="body-1">{row.subject}</Text>,
+    },
+    {
+      id: 'deviation',
+      name: 'Отклонение',
+      align: 'end',
+      template: (row) => row.deviation,
+    },
+    {
+      id: 'detail',
+      name: 'Детали',
+      template: (row) => (
+        <Text variant="caption-1" color="secondary">
+          {row.detail}
+        </Text>
+      ),
+    },
+  ];
+
+  return (
+    <Card
+      view="outlined"
+      className={[styles.card, className].filter(Boolean).join(' ')}
+      qa="dashboard-anomalies"
+    >
+      <div className={styles.cardFill}>
+        <SectionHeader
+          title="Аномалии расходов"
+          caption={`${formatDateRu(from)} – ${formatDateRu(to)}`}
+          action={<CardLink onClick={() => navigate('reports')}>Все аномалии</CardLink>}
+        />
+        <Text
+          variant="caption-1"
+          color="secondary"
+          qa="dashboard-anomalies-summary"
+          className={styles.anomaliesSummary}
+        >
+          Проверено операций: {report.summary.checkedTransactions} · суммовых аномалий:{' '}
+          {report.summary.anomalies} · всплесков частоты: {report.summary.frequencyAnomalies}
+        </Text>
+        <div className={styles.tableWrapper}>
+          <Table
+            columns={columns}
+            data={rows}
+            getRowId={(row) => row.id}
+            width="max"
+            qa="dashboard-anomalies-table"
+          />
+        </div>
+        {total > MAX_LISTED_ITEMS ? (
+          <Text variant="caption-1" color="secondary">
+            Показаны первые {MAX_LISTED_ITEMS} из {total} — полный список в разделе «Отчёты».
+          </Text>
+        ) : null}
+      </div>
+    </Card>
   );
 }

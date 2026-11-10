@@ -1,0 +1,20 @@
+.wrapper {
+  min-width: 0;
+}
+
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 640px;
+}
+
+.changeList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}

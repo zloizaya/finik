@@ -48,6 +48,8 @@ interface TransactionRepositoryInterface
      * @param int|null $projectId
      * @param bool $includeDeleted
      * @param list<int>|null $allowedWalletIds null = без ограничения по кошелькам, [] = ни одного
+     * @param int|null $amountFrom минимальная сумма в копейках (включительно)
+     * @param int|null $amountTo максимальная сумма в копейках (включительно)
      * @return PaginatedResult<Transaction>
      */
     public function findPage(
@@ -61,6 +63,11 @@ interface TransactionRepositoryInterface
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult;
 
     public function findWithDeleted(int $id): ?Transaction;

@@ -63,6 +63,20 @@ export interface MockTransaction {
   categoryId: number | null;
   categoryName: string | null;
   description: string | null;
+  categoryType?: 'income' | 'expense';
+  counterpartyId?: number | null;
+  counterpartyName?: string | null;
+  vatRate?: number | null;
+  transferGroupId?: number | null;
+  projectId?: number | null;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  articleId?: number | null;
+  articleName?: string | null;
+  productId?: number | null;
+  productName?: string | null;
+  employeeId?: number | null;
+  employeeName?: string | null;
 }
 
 export interface MockProduct {
@@ -250,6 +264,30 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/transactions') {
       return ok(route, LIST(transactions));
+    }
+    const transactionById = pathname.match(/^\/transactions\/(\d+)$/);
+    if (method === 'GET' && transactionById) {
+      const transaction = transactions.find((item) => item.id === Number(transactionById[1]));
+      if (!transaction) {
+        return json(route, 404, { status: 'failed', error_message: 'Transaction not found' });
+      }
+      return ok(route, {
+        ...transaction,
+        categoryType: transaction.categoryType ?? transaction.type,
+        counterpartyId: transaction.counterpartyId ?? null,
+        counterpartyName: transaction.counterpartyName ?? null,
+        vatRate: transaction.vatRate ?? null,
+        transferGroupId: transaction.transferGroupId ?? null,
+        projectId: transaction.projectId ?? null,
+        departmentId: transaction.departmentId ?? null,
+        departmentName: transaction.departmentName ?? null,
+        articleId: transaction.articleId ?? null,
+        articleName: transaction.articleName ?? null,
+        productId: transaction.productId ?? null,
+        productName: transaction.productName ?? null,
+        employeeId: transaction.employeeId ?? null,
+        employeeName: transaction.employeeName ?? null,
+      });
     }
     if (method === 'GET' && pathname === '/products') {
       return ok(route, LIST(products));

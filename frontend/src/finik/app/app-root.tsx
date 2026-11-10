@@ -30,10 +30,12 @@ import { AppShell } from './app-shell';
 import { LoginPage } from '../pages/login/login-page';
 import { DashboardPage } from '../pages/dashboard/dashboard-page';
 import { WalletsPage } from '../pages/wallets/wallets-page';
+import { WalletDetailPage } from '../pages/wallets/wallet-detail-page';
 import { CategoriesPage } from '../pages/categories/categories-page';
 import { ArticlesPage } from '../pages/articles/articles-page';
 import { DepartmentsPage } from '../pages/departments/departments-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
+import { TransactionDetailPage } from '../pages/transactions/transaction-detail-page';
 import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
 import { BudgetsPage } from '../pages/budgets/budgets-page';
 import { FundsPage } from '../pages/funds/funds-page';
@@ -81,10 +83,12 @@ const ROUTE_SECTION: Record<
 > = {
   dashboard: 'dashboard',
   wallets: 'wallets',
+  wallet: 'wallets',
   categories: 'categories',
   articles: 'articles',
   departments: 'departments',
   transactions: 'transactions',
+  transaction: 'transactions',
   'transaction-templates': 'transaction-templates',
   budgets: 'budgets',
   funds: 'funds',
@@ -132,10 +136,12 @@ const ROUTE_PAGE: Record<
 > = {
   dashboard: () => <DashboardPage />,
   wallets: () => <WalletsPage />,
+  wallet: () => <WalletDetailPage />,
   categories: () => <CategoriesPage />,
   articles: () => <ArticlesPage />,
   departments: () => <DepartmentsPage />,
   transactions: () => <TransactionsPage />,
+  transaction: () => <TransactionDetailPage />,
   'transaction-templates': () => <TransactionTemplatesPage />,
   budgets: () => <BudgetsPage />,
   funds: () => <FundsPage />,

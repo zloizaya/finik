@@ -1,0 +1,26 @@
+.grid {
+  width: 100%;
+}
+
+.card {
+  flex: 1 1 220px;
+  min-width: 200px;
+  padding: 20px;
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.totalIcon {
+  color: var(--g-color-text-info);
+}
+
+.activeIcon {
+  color: var(--g-color-text-positive);
+}
+
+.currencyIcon {
+  color: var(--g-color-text-warning);
+}

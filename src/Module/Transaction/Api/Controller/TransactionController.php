@@ -68,6 +68,11 @@ use OpenApi\Attributes as OA;
 final readonly class TransactionController
 {
     private const VALID_TYPES = [Transaction::TYPE_INCOME, Transaction::TYPE_EXPENSE];
+    private const FILTER_TYPES = [
+        Transaction::TYPE_INCOME,
+        Transaction::TYPE_EXPENSE,
+        Transaction::TYPE_TRANSFER,
+    ];
 
     public function __construct(
         private TransactionServiceInterface $transactionService,
@@ -136,13 +141,18 @@ final readonly class TransactionController
     #[OA\Get(
         path: '/transactions',
         summary: 'Список операций',
-        description: 'Фильтры: walletId, type (income|expense), from/to (Y-m-d). Постраничный ответ: data = {items, total, page, perPage, pages}.',
+        description: 'Фильтры: walletId, type (income|expense|transfer), from/to (Y-m-d), amountFrom/amountTo (копейки), categoryId, counterpartyId, employeeId, projectId, departmentId. Постраничный ответ: data = {items, total, page, perPage, pages}.',
         tags: ['Transaction'],
         parameters: [
             new OA\Parameter(name: 'walletId', in: 'query', required: false, schema: new OA\Schema(type: 'integer')),
-            new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense'])),
+            new OA\Parameter(name: 'type', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['income', 'expense', 'transfer'])),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', pattern: 'Y-m-d')),
+            new OA\Parameter(name: 'amountFrom', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 0), description: 'Минимальная сумма в копейках (по модулю)'),
+            new OA\Parameter(name: 'amountTo', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 0), description: 'Максимальная сумма в копейках (по модулю)'),
+            new OA\Parameter(name: 'categoryId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по категории'),
+            new OA\Parameter(name: 'counterpartyId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по контрагенту'),
+            new OA\Parameter(name: 'employeeId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по сотруднику'),
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту'),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
@@ -161,9 +171,14 @@ final readonly class TransactionController
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
-            'type' => [new In(self::VALID_TYPES, skipOnEmpty: true)],
+            'type' => [new In(self::FILTER_TYPES, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'amountFrom' => [new Integer(min: 0, skipOnEmpty: true)],
+            'amountTo' => [new Integer(min: 0, skipOnEmpty: true)],
+            'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
@@ -199,6 +214,11 @@ final readonly class TransactionController
             $allowedWalletIds,
             LegalEntityScope::effectiveList($request),
             isset($query['departmentId']) ? (int) $query['departmentId'] : null,
+            isset($query['amountFrom']) ? (int) $query['amountFrom'] : null,
+            isset($query['amountTo']) ? (int) $query['amountTo'] : null,
+            isset($query['categoryId']) ? (int) $query['categoryId'] : null,
+            isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
+            isset($query['employeeId']) ? (int) $query['employeeId'] : null,
         );
 
         return $this->responseFactory->paginated(

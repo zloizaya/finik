@@ -40,6 +40,7 @@ use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
 use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
+use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
 use Cycle\Database\DatabaseInterface;
 use DateInterval;
 use DatePeriod;
@@ -208,6 +209,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         $description,
                         null,
                         $mapped->getCounterpartyId(),
+                        origin: TransactionOrigin::bank((int) $connection->getId()),
                     )
                     : $this->transactionService->createExpense(
                         $walletId,
@@ -217,6 +219,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         $description,
                         null,
                         $mapped->getCounterpartyId(),
+                        origin: TransactionOrigin::bank((int) $connection->getId()),
                     );
 
                 // Категория проставляется автоматически по правилам категоризации

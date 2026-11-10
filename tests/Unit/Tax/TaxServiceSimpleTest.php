@@ -27,7 +27,7 @@ class TaxServiceSimpleTest extends Unit
             public function countByWallet(int $walletId): int { return 0; }
             public function findByWalletPaged(int $walletId, PaginationParams $params): PaginatedResult { return PaginatedResult::empty(); }
             public function findAllPaged(array $criteria = [], array $order = [], ?PaginationParams $params = null): PaginatedResult { return PaginatedResult::empty(); }
-            public function findPage(PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, array|null $allowedWalletIds = null, array|null $legalEntityFilter = null, ?int $departmentId = null): PaginatedResult { return PaginatedResult::empty(); }
+            public function findPage(PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, array|null $allowedWalletIds = null, array|null $legalEntityFilter = null, ?int $departmentId = null, ?int $amountFrom = null, ?int $amountTo = null, ?int $categoryId = null, ?int $counterpartyId = null, ?int $employeeId = null): PaginatedResult { return PaginatedResult::empty(); }
             public function findWithDeleted(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
             public function findByPeriod(\DateTimeImmutable $from, \DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }
             public function findByWalletAndPeriod(int $walletId, \DateTimeImmutable $from, \DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }

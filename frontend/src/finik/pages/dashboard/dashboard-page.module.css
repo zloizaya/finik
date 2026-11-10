@@ -5,78 +5,139 @@
   min-width: 0;
 }
 
-/* --- 1. Показатели месяца --- */
-.statGrid {
+/* --- Сетки --- */
+
+.summaryGrid,
+.moneyGrid,
+.detailsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
+  align-items: stretch;
+  min-width: 0;
 }
 
-.statCard {
+.gridSlot {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  min-width: 0;
 }
 
-/* Крупное значение поверх варианта Text: span повышает специфичность,
-   чтобы класс гарантированно перебил font-size варианта subheader-3. */
-span.statValue {
-  font-size: 22px;
-  line-height: 1.25;
+.gridSlot > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.profitSlot {
+  grid-column: span 6;
+}
+
+.kpiSlot {
+  grid-column: span 2;
+}
+
+.span6 {
+  grid-column: span 6;
+  min-width: 0;
+}
+
+.span8 {
+  grid-column: span 8;
+  min-width: 0;
+}
+
+.span4 {
+  grid-column: span 4;
+  min-width: 0;
+}
+
+.span12 {
+  grid-column: span 12;
+  min-width: 0;
+}
+
+/* --- Карточки --- */
+
+.card {
+  height: 100%;
+  padding: var(--g-spacing-5);
+  border-radius: var(--g-border-radius-l);
+  min-width: 0;
+}
+
+.cardFill {
+  height: 100%;
+  min-height: 0;
+}
+
+.profitCard {
+  min-height: 188px;
+}
+
+.profitHeading {
+  min-width: 0;
+}
+
+.profitValueSlot {
+  min-width: 0;
+}
+
+.heroValue {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--g-color-text-primary);
 }
 
-.statValueSuccess {
+.valueSuccess {
   color: var(--g-color-text-positive);
 }
 
-.statValueDanger {
+.valueDanger {
   color: var(--g-color-text-danger);
 }
 
-/* --- Общие секции --- */
-.sectionCard {
-  padding: 16px;
+.valueMuted {
+  color: var(--g-color-text-secondary);
 }
 
-.sectionBody {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* --- Дебиторка / кредиторка --- */
+
+.splitGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
   min-width: 0;
 }
 
-.sectionHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+.splitHalf {
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
 }
 
-/* --- 2. Дебиторка и кредиторка --- */
-.arapCard {
+/* --- Консолидированный отчёт --- */
+
+.totalsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px;
+  min-width: 0;
+}
+
+.totalItem {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  background: var(--g-color-base-generic-accent2);
-  border-radius: var(--g-radius-s);
+  gap: var(--g-spacing-1);
+  min-width: 0;
 }
 
-/* --- 3. График «Доходы и расходы по месяцам» --- */
-.chartContainer {
-  height: 280px;
-}
+/* --- Таблицы --- */
 
-/* --- 3. Последние транзакции --- */
 .tableWrapper {
   overflow-x: auto;
+  min-width: 0;
 }
 
 .amountIncome {
@@ -97,57 +158,191 @@ span.statValue {
   white-space: nowrap;
 }
 
-/* --- 4. Бюджеты --- */
-.widgetGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+/* --- График --- */
+
+.chartContainer {
+  height: 240px;
+  min-width: 0;
 }
 
-.widgetCard {
+/* --- Бюджеты --- */
+
+.budgetList {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.budgetGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding-bottom: var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  min-width: 0;
+}
+
+.budgetGroup:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.budgetLine {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.budgetProgress {
+  width: 100%;
+  margin: 0;
+}
+
+/* --- Контроль сроков --- */
+
+.controlsGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+/* --- Ассистент --- */
+
+.assistantGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: end;
+  min-width: 0;
+}
+
+.assistantForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.assistantInputRow {
+  display: flex;
+  align-items: stretch;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.assistantInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.assistantChips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.chipScroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.chipScroll > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.assistantAnswer {
+  padding: var(--g-spacing-3) var(--g-spacing-4);
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-m);
   background: var(--g-color-base-generic-ultralight);
+  min-width: 0;
 }
 
-.budgetRow {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  flex-wrap: wrap;
-}
+/* --- Прогноз --- */
 
-.budgetCard {
-  flex: 1 1 240px;
-  min-width: 220px;
+.forecastBody {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px;
+  gap: var(--g-spacing-1);
+  min-width: 0;
 }
 
-/* Красная подсветка карточки при превышении порога бюджета:
-   Card читает цвет рамки из этой переменной (border: ... var(--g-card-border-color, ...)). */
-.budgetCardExceeded {
-  --g-card-border-color: var(--g-color-line-danger);
+.forecastValue {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* --- Баннер «не хватает курса валюты» --- */
+/* --- Аномалии --- */
+
+.anomaliesSummary {
+  min-width: 0;
+}
+
+/* --- Курсы валют --- */
+
 .rateNotice {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3) var(--g-spacing-4);
   border: 1px solid var(--g-color-line-warning);
-  background: var(--g-color-base-warning);
   border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-warning);
 }
 
 .rateNoticeText {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* --- Адаптив --- */
+
+@media (max-width: 1280px) {
+  .profitSlot {
+    grid-column: span 6;
+  }
+
+  .kpiSlot {
+    grid-column: span 6;
+  }
+
+  .controlsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .summaryGrid,
+  .moneyGrid,
+  .detailsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profitSlot,
+  .kpiSlot,
+  .span6,
+  .span8,
+  .span4,
+  .span12 {
+    grid-column: auto;
+  }
+
+  .splitGrid,
+  .controlsGrid,
+  .assistantGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .totalsRow {
+    gap: 24px;
+  }
 }

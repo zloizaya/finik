@@ -28,10 +28,12 @@ import { useCallback, useEffect, useState } from 'react';
 export type RouteName =
   | 'dashboard'
   | 'wallets'
+  | 'wallet'
   | 'categories'
   | 'articles'
   | 'departments'
   | 'transactions'
+  | 'transaction'
   | 'transaction-templates'
   | 'budgets'
   | 'funds'
@@ -135,7 +137,23 @@ function taskIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a wallet detail page (`#/wallets/123`). */
+function walletIdFromPath(path: string): number | null {
+  const match = /^wallets\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** Parses the numeric id of a document detail page (`#/documents/123`). */
+/** Parses the numeric id of a transaction detail page (`#/transactions/123`). */
+function transactionIdFromPath(path: string): number | null {
+  const match = /^transactions\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function documentIdFromPath(path: string): number | null {
   const match = /^documents\/(\d+)$/.exec(path);
   if (!match) return null;
@@ -178,6 +196,8 @@ function projectIdFromPath(path: string): number | null {
 function parseHash(hash: string): RouteName {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (taskIdFromPath(raw) !== null) return 'task';
+  if (walletIdFromPath(raw) !== null) return 'wallet';
+  if (transactionIdFromPath(raw) !== null) return 'transaction';
   if (documentIdFromPath(raw) !== null) return 'document';
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   if (contractIdFromPath(raw) !== null) return 'contract';
@@ -223,7 +243,23 @@ export function navigateToTask(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the detail page of a wallet (`#/wallets/{id}`). */
+export function navigateToWallet(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/wallets/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the detail page of a document (`#/documents/{id}`). */
+/** Navigates to the detail page of a transaction (`#/transactions/{id}`). */
+export function navigateToTransaction(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/transactions/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 export function navigateToDocument(id: number): void {
   if (typeof window === 'undefined') return;
   const nextHash = `#/documents/${id}`;
@@ -278,6 +314,17 @@ export function navigateToArAp(kind: 'receivable' | 'payable'): void {
 export function currentTaskId(): number | null {
   if (typeof window === 'undefined') return null;
   return taskIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+}
+
+export function currentWalletId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return walletIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+}
+
+export function currentTransactionId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return transactionIdFromPath(raw);
 }
 
 export function currentDocumentId(): number | null {

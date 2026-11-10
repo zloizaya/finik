@@ -69,6 +69,46 @@ final readonly class TransactionCest
         $this->cleanupWallet($I, $walletId);
     }
 
+    public function filtersTransactionsByAmount(ApiTester $I): void
+    {
+        $walletId = $this->createWalletAndIncomeCategory($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $walletId,
+            'amount' => 150000,
+            'date' => '2026-09-01',
+            'description' => 'Фильтр по сумме',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $transactionId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET("/transactions?walletId={$walletId}&amountFrom=150000&amountTo=150000");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'status' => 'success',
+            'data' => [
+                'total' => 1,
+                'items' => [
+                    [
+                        'amount' => 150000,
+                        'createdByType' => 'user',
+                    ],
+                ],
+            ],
+        ]);
+
+        $I->sendGET("/transactions?walletId={$walletId}&amountFrom=150001");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['total' => 0]]);
+
+        $I->sendDELETE("/transactions/{$transactionId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $this->cleanupWallet($I, $walletId);
+    }
+
     public function createExpenseCategoryMismatchFails(ApiTester $I): void
     {
         $walletId = $this->createWalletAndIncomeCategory($I);

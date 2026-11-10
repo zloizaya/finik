@@ -66,6 +66,25 @@ export function currentMonthRange(): { from: string; to: string } {
   };
 }
 
+/** Current calendar quarter as API date range. */
+export function currentQuarterRange(): { from: string; to: string } {
+  const now = dateTime();
+  const start = now.startOf('month').subtract(now.month() % 3, 'month');
+  return {
+    from: start.format(API_DATE_FORMAT),
+    to: start.add(2, 'month').endOf('month').format(API_DATE_FORMAT),
+  };
+}
+
+/** Current calendar year as API date range. */
+export function currentYearRange(): { from: string; to: string } {
+  const now = dateTime();
+  return {
+    from: now.startOf('year').format(API_DATE_FORMAT),
+    to: now.endOf('year').format(API_DATE_FORMAT),
+  };
+}
+
 /** Last N calendar months (including current) as API date ranges. */
 export function lastMonthsRanges(count: number): { from: string; to: string; label: string }[] {
   const now = dateTime();

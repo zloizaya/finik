@@ -40,6 +40,7 @@ TODO.md
 audit.md
 REPORT.MD
 Modulbank.md
+CRM.md
 kl_to_1c.txt
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

@@ -19,8 +19,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { Button, Text, TextInput } from '@gravity-ui/uikit';
-import { ContentCard, SectionLoader } from '../../shared/ui';
+import { Button, Card, Flex, Text, TextInput } from '@gravity-ui/uikit';
 import { useAskAssistantMutation } from '../../features/assistant/api/assistant-api';
 import { useSectionGrant } from './use-section-grant';
 import { ASSISTANT_QUICK_QUESTIONS } from '../../entities/assistant';
@@ -29,11 +28,11 @@ import styles from './dashboard-page.module.css';
 const MIN_QUESTION_LENGTH = 3;
 
 /**
- * Виджет «Финансовый ассистент» (N5.5): вопрос в свободной форме плюс быстрые
- * чипсы по гарантированным интентам парсера. Нераспознанный вопрос — 422 —
- * показывается локально, запрос уходит с silentForbidden и не уводит со страницы.
+ * Виджет «Спросите Finik»: вопрос в свободной форме плюс быстрые чипсы
+ * по гарантированным интентам парсера. Поведение отправки и роутинг ответа
+ * не менялись — только компактная композиция.
  */
-export function AssistantSection() {
+export function AssistantSection({ className }: { className?: string }) {
   const enabled = useSectionGrant('assistant');
   const [question, setQuestion] = useState('');
   const ask = useAskAssistantMutation();
@@ -54,69 +53,88 @@ export function AssistantSection() {
   const answer = ask.data;
 
   return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-assistant">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">Финансовый ассистент</Text>
-          <Text variant="caption-1" color="secondary">
-            вопрос о данных системы
-          </Text>
-        </div>
-
-        <div className={styles.statGrid} data-qa="dashboard-assistant-quick">
-          {ASSISTANT_QUICK_QUESTIONS.map((quick) => (
-            <Button
-              key={quick.intent}
-              view="outlined"
-              size="s"
-              disabled={ask.isPending}
-              onClick={() => {
-                setQuestion(quick.question);
-                askQuestion(quick.question);
-              }}
-              qa={`assistant-quick-${quick.intent}`}
-            >
-              {quick.question}
-            </Button>
-          ))}
-        </div>
-
-        <form onSubmit={onSubmit} className={styles.sectionHeader} data-qa="dashboard-assistant-form">
-          <TextInput
-            value={question}
-            onUpdate={(value) => setQuestion(value)}
-            placeholder="Например: сколько потратили в этом месяце?"
-            qa="assistant-question-input"
-          />
-          <Button
-            type="submit"
-            view="action"
-            size="s"
-            loading={ask.isPending}
-            disabled={question.trim().length < MIN_QUESTION_LENGTH}
-            qa="assistant-ask"
+    <Card
+      view="outlined"
+      className={[styles.card, className].filter(Boolean).join(' ')}
+      qa="dashboard-assistant"
+    >
+      <Flex direction="column" gap="3" className={styles.cardFill}>
+        <div className={styles.assistantGrid}>
+          <form
+            onSubmit={onSubmit}
+            className={styles.assistantForm}
+            data-qa="dashboard-assistant-form"
           >
-            Спросить
-          </Button>
-        </form>
+            <Text as="h2" variant="subheader-2">
+              Спросите Finik
+            </Text>
+            <div className={styles.assistantInputRow}>
+              <div className={styles.assistantInput}>
+                <TextInput
+                  value={question}
+                  onUpdate={(value) => setQuestion(value)}
+                  placeholder="Например: сколько потратили в этом месяце?"
+                  qa="assistant-question-input"
+                />
+              </div>
+              <Button
+                type="submit"
+                view="action"
+                size="s"
+                loading={ask.isPending}
+                disabled={question.trim().length < MIN_QUESTION_LENGTH}
+                qa="assistant-ask"
+              >
+                Спросить
+              </Button>
+            </div>
+          </form>
 
-        {ask.isPending ? <SectionLoader /> : null}
+          <div className={styles.assistantChips} data-qa="dashboard-assistant-quick">
+            <Text variant="caption-1" color="secondary">
+              Быстрые вопросы
+            </Text>
+            <div className={styles.chipScroll}>
+              {ASSISTANT_QUICK_QUESTIONS.map((quick) => (
+                <Button
+                  key={quick.intent}
+                  view="outlined"
+                  size="s"
+                  disabled={ask.isPending}
+                  onClick={() => {
+                    setQuestion(quick.question);
+                    askQuestion(quick.question);
+                  }}
+                  qa={`assistant-quick-${quick.intent}`}
+                >
+                  {quick.question}
+                </Button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {ask.isPending ? (
+          <Text variant="caption-1" color="secondary">
+            Спрашиваю…
+          </Text>
+        ) : null}
 
         {ask.isError ? (
-          <Text variant="body-2" className={styles.statValueDanger} data-qa="dashboard-assistant-error">
+          <Text variant="body-2" className={styles.valueDanger} qa="dashboard-assistant-error">
             {ask.error.message}
           </Text>
         ) : null}
 
         {answer ? (
-          <div data-qa="dashboard-assistant-answer">
+          <div className={styles.assistantAnswer} data-qa="dashboard-assistant-answer">
             <Text variant="body-1">{answer.answer}</Text>
             <Text variant="caption-1" color="secondary">
               Источник: {answer.sourceEndpoint} · intent: {answer.intent}
             </Text>
           </div>
         ) : null}
-      </div>
-    </ContentCard>
+      </Flex>
+    </Card>
   );
 }

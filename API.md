@@ -691,11 +691,18 @@ Query-параметры (все опциональны):
 | Параметр | Тип | Описание |
 |----------|-----|----------|
 | `walletId` | integer | Фильтр по кошельку |
-| `type` | `income` \| `expense` | Фильтр по типу (переводы не фильтруются — см. ниже) |
+| `type` | `income` \| `expense` \| `transfer` | Фильтр по типу |
 | `from` | date `Y-m-d` | Начало периода (включительно) |
 | `to` | date `Y-m-d` | Конец периода (включительно) |
+| `amountFrom` | integer | Минимальная сумма в копейках (по модулю, включительно) |
+| `amountTo` | integer | Максимальная сумма в копейках (по модулю, включительно) |
+| `categoryId` | integer | Фильтр по категории |
+| `counterpartyId` | integer | Фильтр по контрагенту |
+| `employeeId` | integer | Фильтр по сотруднику |
+| `projectId` | integer | Фильтр по проекту |
+| `departmentId` | integer | Фильтр по подразделению |
 
-> Примечание: фильтр `from`/`to` применяется только когда указаны обе даты. Фильтр по `type` применяется после фильтров по периоду/кошельку.
+> Примечание: фильтр `from`/`to` применяется только когда указаны обе даты. Фильтры по сумме сравнивают модуль суммы, поэтому корректно работают и для исходящих переводов с отрицательной суммой.
 
 **Ответ `200`:**
 ```json
@@ -720,7 +727,11 @@ Query-параметры (все опциональны):
       "vatAmount": 902,
       "netAmount": 4098,
       "grossAmount": 5000,
-      "transferGroupId": null
+      "transferGroupId": null,
+      "createdByType": "user",
+      "createdByUserId": 1,
+      "createdByName": "Демин Сергей",
+      "bankConnectionId": null
     }
   ]
 }
@@ -752,6 +763,10 @@ Query-параметры (все опциональны):
 | `toCurrency` | string \| null | Валюта второго кошелька перевода |
 | `rate` | integer \| null | Курс конвертации перевода в минорных единицах |
 | `transferGroupId` | integer \| null | ID группы перевода (у переводов; `null` у доходов/расходов) |
+| `createdByType` | `user` \| `bank` \| `system` \| null | Источник операции: пользователь, банковская выгрузка или система |
+| `createdByUserId` | integer \| null | ID пользователя-автора (`createdByType = user`) |
+| `createdByName` | string \| null | Отображаемое имя автора: ФИО пользователя, название банка или «Система» |
+| `bankConnectionId` | integer \| null | ID банковского подключения (`createdByType = bank`) |
 
 ### GET `/transactions/{id}` — операция по id
 

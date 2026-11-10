@@ -18,13 +18,25 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, type ReactNode } from 'react';
-import { Button, Card, Label, Progress, Table, Text } from '@gravity-ui/uikit';
+import { useMemo, useState, type ReactNode } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Disclosure,
+  Flex,
+  Label,
+  Progress,
+  SegmentedRadioGroup,
+  Table,
+  Text,
+} from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
 import { dateTime } from '@gravity-ui/date-utils';
-import { ContentCard, EmptyState, ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
+import { EmptyRow, KpiCard, CardLink, ControlCard, SectionHeader } from '../../shared/ui/dashboard';
+import { EmptyState, ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
 import {
   asKopecks,
   formatKopecks,
@@ -36,10 +48,13 @@ import {
   API_DATE_FORMAT,
   UI_DATE_FORMAT,
   currentMonthRange,
+  currentQuarterRange,
+  currentYearRange,
   lastMonthsRanges,
   today,
 } from '../../shared/lib/date';
-import { navigate, navigateToArAp } from '../../app/router';
+import { isInteractiveRowClick } from '../../shared/lib/table';
+import { navigate, navigateToArAp, navigateToTransaction } from '../../app/router';
 import { missingCurrencyRate } from '../../shared/api/http-client';
 import {
   useArApQuery,
@@ -67,22 +82,19 @@ import { ForecastSection } from './forecast-section';
 import { AnomaliesSection } from './anomalies-section';
 import { AssistantSection } from './assistant-section';
 import { useMeQuery } from '../../features/auth/api/auth-api';
-import {
-  useLegalEntityConsolidatedQuery,
-  useAllLegalEntitiesQuery,
-} from '../../features/legal-entity/api/legal-entity-api';
+import { useLegalEntityConsolidatedQuery } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
-import { TAX_REGIME_LABELS } from '../../entities/legal-entity';
-import { mergeReportWarnings, type ReportWarning } from '../../entities/report';
+import { TAX_REGIME_LABELS, type ConsolidatedEntityRow } from '../../entities/legal-entity';
+import { mergeReportWarnings, reportWarningMessage } from '../../entities/report';
 import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './dashboard-page.module.css';
 
 const MONTHS_COUNT = 6;
-const RECENT_TRANSACTIONS_LIMIT = 10;
-const INCOME_COLOR = '#2563eb'; // брендовый синий Finik
-const EXPENSE_COLOR = '#ff3d64'; // красный палитры Gravity Charts
+const RECENT_TRANSACTIONS_LIMIT = 8;
+const INCOME_COLOR = '#2563eb';
+const EXPENSE_COLOR = '#ff3d64';
 
 const TYPE_LABELS: Record<TransactionType, string> = {
   income: 'Доход',
@@ -96,572 +108,31 @@ const TYPE_LABEL_THEMES: Record<TransactionType, 'success' | 'danger' | 'info'> 
   transfer: 'info',
 };
 
-/**
- * Локальное форматирование Y-m-d -> dd.MM.yyyy.
- * shared formatDateRu сейчас вызывает dateTime(value, format) позиционными аргументами,
- * из-за чего парсится «сейчас» — поэтому здесь корректный объектный вызов
- * dateTime({input, format}).
- */
+type Period = 'month' | 'quarter' | 'year';
+
+const PERIOD_CAPTIONS: Record<Period, string> = {
+  month: 'за текущий месяц',
+  quarter: 'за квартал',
+  year: 'за год',
+};
+
 function formatDateRu(value: string): string {
   const parsed = dateTime({ input: value, format: API_DATE_FORMAT });
   return parsed.isValid() ? parsed.format(UI_DATE_FORMAT) : value;
 }
 
-/* --- 1. Карточки-показатели текущего месяца --- */
-
-type StatCardState =
-  | { kind: 'loading' }
-  | { kind: 'unavailable' }
-  | { kind: 'ready'; value: string; tone?: 'success' | 'danger' };
-
-function StatCard({ qa, title, state }: { qa: string; title: string; state: StatCardState }) {
-  return (
-    <Card view="raised" className={styles.statCard} qa={qa}>
-      <Text variant="subheader-3" color="secondary">
-        {title}
-      </Text>
-      {state.kind === 'loading' ? (
-        <Text variant="body-2" color="secondary">
-          Загрузка…
-        </Text>
-      ) : state.kind === 'unavailable' ? (
-        <>
-          <Text variant="subheader-3" className={styles.statValue}>
-            —
-          </Text>
-          <Text variant="caption-1" color="secondary">
-            Недоступно
-          </Text>
-        </>
-      ) : (
-        <Text
-          variant="subheader-3"
-          className={`${styles.statValue} ${
-            state.tone === 'success'
-              ? styles.statValueSuccess
-              : state.tone === 'danger'
-                ? styles.statValueDanger
-                : ''
-          }`}
-        >
-          {state.value}
-        </Text>
-      )}
-    </Card>
-  );
+function formatPeriodLabel(value: string): string {
+  const parsed = dateTime({ input: value, format: API_DATE_FORMAT });
+  return parsed.isValid() ? parsed.format('MMM YYYY') : value;
 }
 
-function toStatCardState(
-  isLoading: boolean,
-  isError: boolean,
-  value: string | null,
-  tone?: 'success' | 'danger',
-): StatCardState {
-  if (isLoading) return { kind: 'loading' };
-  if (isError || value === null) return { kind: 'unavailable' };
-  return { kind: 'ready', value, tone };
+function clampPercent(value: number): number {
+  return Math.min(100, Math.max(0, value));
 }
 
-/** Доходы за текущий месяц (P&L). Запрос дублируется в трёх карточках — TanStack Query дедуплицирует его. */
-function IncomeStatCard() {
-  const reportsGrant = useSectionGrant('reports');
-  const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to, reportsGrant);
-  return (
-    <StatCard
-      qa="dashboard-stat-income"
-      title="Доходы"
-      state={toStatCardState(query.isLoading, query.isError, query.data ? formatKopecks(query.data.income) : null, 'success')}
-    />
-  );
+function joinClassNames(...values: Array<string | false | null | undefined>): string {
+  return values.filter(Boolean).join(' ');
 }
-
-/** Расходы за текущий месяц (P&L). */
-function ExpenseStatCard() {
-  const reportsGrant = useSectionGrant('reports');
-  const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to, reportsGrant);
-  return (
-    <StatCard
-      qa="dashboard-stat-expense"
-      title="Расходы"
-      state={toStatCardState(query.isLoading, query.isError, query.data ? formatKopecks(query.data.expense) : null, 'danger')}
-    />
-  );
-}
-
-/** Прибыль за текущий месяц (P&L): зелёная при >= 0, красная при < 0. */
-function ProfitStatCard() {
-  const reportsGrant = useSectionGrant('reports');
-  const { from, to } = currentMonthRange();
-  const query = useIncomeStatementQuery(from, to, reportsGrant);
-  return (
-    <StatCard
-      qa="dashboard-stat-profit"
-      title="Прибыль"
-      state={toStatCardState(
-        query.isLoading,
-        query.isError,
-        query.data ? formatKopecks(query.data.profit) : null,
-        query.data ? (query.data.profit >= 0 ? 'success' : 'danger') : undefined,
-      )}
-    />
-  );
-}
-
-/** Активы на сегодня (балансовый отчёт). */
-function AssetsStatCard() {
-  const reportsGrant = useSectionGrant('reports');
-  const query = useBalanceSheetQuery(today(), reportsGrant);
-  return (
-    <StatCard
-      qa="dashboard-stat-assets"
-      title="Активы"
-      state={toStatCardState(query.isLoading, query.isError, query.data ? formatKopecks(query.data.assets) : null, 'success')}
-    />
-  );
-}
-
-/* --- 2. Дебиторка и кредиторка --- */
-
-/** Сводка задолженности на сегодня (видна только при доступе к отчётам). */
-function ArApSection() {
-  const reportsGrant = useAuthStore((s) => s.grants.reports);
-  const enabled = reportsGrant === true;
-  const asOf = today();
-  const receivableQuery = useArApQuery('receivable', asOf, enabled);
-  const payableQuery = useArApQuery('payable', asOf, enabled);
-
-  // без доступа к отчётам блок не рендерим вовсе
-  if (!enabled) return null;
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-arap">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">Дебиторка и кредиторка</Text>
-          <Text variant="caption-1" color="secondary">
-            на {formatDateRu(asOf)}
-          </Text>
-        </div>
-        <div className={styles.statGrid}>
-          <div className={styles.arapCard}>
-            <Text variant="caption-1" color="secondary">
-              Дебиторка · нам должны
-            </Text>
-            <Text variant="subheader-3" className={styles.statValueSuccess}>
-              {receivableQuery.isLoading ? 'Загрузка…' : receivableQuery.isError ? '—' : receivableQuery.data ? formatKopecks(receivableQuery.data.total) : '—'}
-            </Text>
-            <Button view="outlined" size="s" onClick={() => navigateToArAp('receivable')}>
-              Отчёт по дебиторке
-            </Button>
-          </div>
-          <div className={styles.arapCard}>
-            <Text variant="caption-1" color="secondary">
-              Кредиторка · мы должны
-            </Text>
-            <Text variant="subheader-3" className={styles.statValueDanger}>
-              {payableQuery.isLoading ? 'Загрузка…' : payableQuery.isError ? '—' : payableQuery.data ? formatKopecks(payableQuery.data.total) : '—'}
-            </Text>
-            <Button view="outlined" size="s" onClick={() => navigateToArAp('payable')}>
-              Отчёт по кредиторке
-            </Button>
-          </div>
-        </div>
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- 2.5. Консолидированная картина по юрлицам --- */
-
-/**
- * Сводка группы компаний за текущий месяц (только при доступе к
- * consolidated-report — admin и accountant). Учитывает глобальный фильтр
- * «одно окно» (scope в навбаре): при выбранном юрлице таблица показывает
- * только его строку, при «всех» — разбивку по каждому юрлицу и режимам.
- */
-function ConsolidatedSection() {
-  const meQuery = useMeQuery(true);
-  const roles = meQuery.data?.roles ?? [];
-  const canViewConsolidated = roles.includes('admin') || roles.includes('accountant');
-  const legalEntitiesGrant = useAuthStore((s) => s.grants['legal-entities']);
-  const { from, to } = currentMonthRange();
-  const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
-  const entitiesQuery = useAllLegalEntitiesQuery();
-  const reportQuery = useLegalEntityConsolidatedQuery(from, to, legalEntityId, canViewConsolidated && legalEntitiesGrant === true);
-
-  if (!canViewConsolidated || legalEntitiesGrant !== true) return null;
-
-  const report = reportQuery.data;
-  const hasMany = (entitiesQuery.data ?? []).length > 1;
-
-  if (reportQuery.isLoading) {
-    return (
-      <ContentCard className={styles.sectionCard}>
-        <SectionLoader />
-      </ContentCard>
-    );
-  }
-
-  if (reportQuery.isError || !report) {
-    return (
-      <ContentCard className={styles.sectionCard}>
-        <ErrorState message={reportQuery.error?.message ?? 'Не удалось загрузить консолидированный отчёт'} onRetry={() => void reportQuery.refetch()} />
-      </ContentCard>
-    );
-  }
-
-  const entityRows = report.entities.map((entity) => ({
-    ...entity,
-    incomeStr: formatKopecks(entity.income),
-    expenseStr: formatKopecks(entity.expense),
-    profitStr: formatKopecks(entity.profit),
-    netChangeStr: formatKopecks(entity.netChange),
-    assetsStr: formatKopecks(entity.assets),
-  }));
-
-  const columns: TableColumnConfig<(typeof entityRows)[number]>[] = [
-    { id: 'name', name: 'Юрлицо', template: (row) => <Text>{row.name}</Text> },
-    { id: 'taxRegime', name: 'Режим', template: (row) => TAX_REGIME_LABELS[row.taxRegime] },
-    { id: 'income', name: 'Доходы', align: 'end', template: (row) => <span className={styles.amountIncome}>{row.incomeStr}</span> },
-    { id: 'expense', name: 'Расходы', align: 'end', template: (row) => <span className={styles.amountExpense}>{row.expenseStr}</span> },
-    { id: 'profit', name: 'Прибыль', align: 'end', template: (row) => <span className={row.profit >= 0 ? styles.amountIncome : styles.amountExpense}>{row.profitStr}</span> },
-    { id: 'netChange', name: 'ДДС', align: 'end', template: (row) => row.netChangeStr },
-    { id: 'assets', name: 'Активы', align: 'end', template: (row) => row.assetsStr },
-  ];
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-consolidated">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">
-            {legalEntityId === null ? 'Группа компаний: консолидировано' : `Юрлицо: ${entityRows[0]?.name ?? ''}`}
-          </Text>
-          <Text variant="caption-1" color="secondary">
-            {formatDateRu(from)} – {formatDateRu(to)} · {report.baseCurrency}
-          </Text>
-        </div>
-        {hasMany && legalEntityId === null ? (
-          <div className={styles.statGrid}>
-            {report.entities.map((entity) => (
-              <div className={styles.arapCard} key={entity.legalEntityId} data-qa={`dashboard-consolidated-entity-${entity.legalEntityId}`}>
-                <Text variant="caption-1" color="secondary">
-                  {entity.name}
-                </Text>
-                <Text variant="subheader-3" className={styles.statValue}>
-                  {formatKopecks(entity.profit)}
-                </Text>
-                <Text variant="caption-1" color="secondary">
-                  прибыль
-                </Text>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {entityRows.length > 0 ? (
-          <div className={styles.tableWrapper}>
-            <Table columns={columns} data={entityRows} getRowId={(row) => String(row.legalEntityId)} width="max" qa="consolidated-table" />
-          </div>
-        ) : null}
-        <div className={styles.statGrid}>
-          <div className={styles.arapCard}>
-            <Text variant="caption-1" color="secondary">
-              Консолидированная прибыль
-            </Text>
-            <Text variant="subheader-3" className={report.totals.profit >= 0 ? styles.statValueSuccess : styles.statValueDanger}>
-              {formatKopecks(report.totals.profit)}
-            </Text>
-          </div>
-          <div className={styles.arapCard}>
-            <Text variant="caption-1" color="secondary">
-              Консолидированные активы
-            </Text>
-            <Text variant="subheader-3" className={styles.statValue}>
-              {formatKopecks(report.totals.assets)}
-            </Text>
-          </div>
-          <div className={styles.arapCard}>
-            <Text variant="caption-1" color="secondary">
-              ДДС группы
-            </Text>
-            <Text variant="subheader-3" className={styles.statValue}>
-              {formatKopecks(report.totals.netChange)}
-            </Text>
-          </div>
-        </div>
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- 3. График «Доходы и расходы по месяцам» --- */
-
-function MonthlyChartSection() {
-  const transactionsGrant = useSectionGrant('transactions');
-  // Агрегация считается по полному набору операций, поэтому все страницы подгружаются.
-  const transactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS, transactionsGrant);
-  const months = useMemo(() => lastMonthsRanges(MONTHS_COUNT), []);
-
-  // Единый запрос транзакций агрегируется на клиенте по месяцам (date.slice(0, 7)).
-  const chartData = useMemo<ChartData | null>(() => {
-    const all = transactionsQuery.data;
-    if (!all) return null;
-
-    const totals = new Map<string, { income: number; expense: number }>();
-    for (const month of months) {
-      totals.set(month.from.slice(0, 7), { income: 0, expense: 0 });
-    }
-    for (const transaction of all) {
-      const entry = totals.get(transaction.date.slice(0, 7));
-      if (!entry) continue;
-      if (transaction.type === 'income') entry.income += transaction.amount;
-      if (transaction.type === 'expense') entry.expense += transaction.amount;
-    }
-
-    const seriesData = (pick: (entry: { income: number; expense: number }) => number) =>
-      months.map((month) => {
-        const entry = totals.get(month.from.slice(0, 7));
-        return { x: month.label, y: entry ? kopecksToRubles(pick(entry) as Kopecks) : 0 };
-      });
-
-    return {
-      xAxis: { type: 'category', categories: months.map((month) => month.label) },
-      legend: { enabled: true },
-      series: {
-        data: [
-          { type: 'bar-x', name: 'Доходы', color: INCOME_COLOR, data: seriesData((entry) => entry.income) },
-          { type: 'bar-x', name: 'Расходы', color: EXPENSE_COLOR, data: seriesData((entry) => entry.expense) },
-        ],
-      },
-    };
-  }, [transactionsQuery.data, months]);
-
-  let content: ReactNode;
-  if (transactionsQuery.isLoading) {
-    content = <SectionLoader />;
-  } else if (transactionsQuery.isError) {
-    content = (
-      <ErrorState
-        message={transactionsQuery.error.message}
-        onRetry={() => void transactionsQuery.refetch()}
-      />
-    );
-  } else if (!chartData) {
-    content = <SectionLoader />;
-  } else {
-    content = (
-      <div className={styles.chartContainer} data-qa="dashboard-chart">
-        <Chart data={chartData} lang="ru" />
-      </div>
-    );
-  }
-
-  // без доступа к операциям блок не рендерим вовсе
-  if (!transactionsGrant) return null;
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody}>
-        <Text variant="subheader-3">Доходы и расходы по месяцам</Text>
-        {content}
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- 3. Последние транзакции --- */
-
-function AmountCell({ transaction }: { transaction: Transaction }) {
-  const className =
-    transaction.type === 'income'
-      ? styles.amountIncome
-      : transaction.type === 'expense'
-        ? styles.amountExpense
-        : styles.amountTransfer;
-  return (
-    <span className={className}>{formatSignedKopecks(transaction.amount, transaction.type)}</span>
-  );
-}
-
-function RecentTransactionsSection() {
-  const transactionsGrant = useSectionGrant('transactions');
-  // Бэкенд сортирует операции по дате убывающе — достаточно первой страницы.
-  const transactionsQuery = useTransactionsQuery(
-    {
-      ...EMPTY_TRANSACTION_FILTERS,
-      perPage: RECENT_TRANSACTIONS_LIMIT,
-    },
-    transactionsGrant,
-  );
-
-  const recent = transactionsQuery.data?.items ?? null;
-
-  // В uikit 7.49 колонка задаётся через TableColumnConfig: id/name/template/align (поля accessor нет).
-  const columns: TableColumnConfig<Transaction>[] = [
-    {
-      id: 'date',
-      name: 'Дата',
-      template: (transaction) => formatDateRu(transaction.date),
-    },
-    {
-      id: 'type',
-      name: 'Тип',
-      template: (transaction) => (
-        <Label size="xs"
-          theme={TYPE_LABEL_THEMES[transaction.type]}
-          qa={`dashboard-transaction-type-${transaction.id}`}>{TYPE_LABELS[transaction.type]}</Label>
-      ),
-    },
-    {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (transaction) => <AmountCell transaction={transaction} />,
-    },
-    {
-      id: 'category',
-      name: 'Категория',
-      template: (transaction) => transaction.categoryName ?? 'Без категории',
-    },
-    {
-      id: 'counterparty',
-      name: 'Контрагент',
-      template: (transaction) => transaction.counterpartyName ?? '—',
-    },
-  ];
-
-  let content: ReactNode;
-  if (transactionsQuery.isLoading) {
-    content = <SectionLoader />;
-  } else if (transactionsQuery.isError) {
-    content = (
-      <ErrorState
-        message={transactionsQuery.error.message}
-        onRetry={() => void transactionsQuery.refetch()}
-      />
-    );
-  } else if (!recent) {
-    content = <SectionLoader />;
-  } else if (recent.length === 0) {
-    content = (
-      <EmptyState
-        title="Транзакций пока нет"
-        description="Создайте первую операцию на странице «Транзакции»"
-      />
-    );
-  } else {
-    content = (
-      <div className={styles.tableWrapper}>
-        <Table columns={columns} data={recent} qa="dashboard-recent-transactions-table" width="max" />
-      </div>
-    );
-  }
-
-  // без доступа к операциям блок не рендерим вовсе
-  if (!transactionsGrant) return null;
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-recent-transactions">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">Последние транзакции</Text>
-          <Button view="outlined" size="s" onClick={() => navigate('transactions')}>
-            Все транзакции
-          </Button>
-        </div>
-        {content}
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- 4. Бюджеты --- */
-
-function BudgetCard({ budget }: { budget: Budget }) {
-  const usageQuery = useBudgetUsageQuery(budget.id);
-  const usage = usageQuery.data;
-  const exceeded = usage?.thresholdExceeded ?? false;
-
-  return (
-    <Card
-      view="raised"
-      className={`${styles.budgetCard} ${exceeded ? styles.budgetCardExceeded : ''}`}
-      qa={`dashboard-budget-${budget.id}`}
-    >
-      <Text variant="subheader-2" ellipsis>
-        {budget.categoryName ?? 'Все расходы'}
-      </Text>
-      <Text variant="caption-1" color="secondary">
-        {formatDateRu(budget.periodStart)} — {formatDateRu(budget.periodEnd)}
-      </Text>
-      {usageQuery.isLoading ? (
-        <Text variant="body-1" color="secondary">
-          Загрузка…
-        </Text>
-      ) : usageQuery.isError || !usage ? (
-        <Text variant="body-1" color="secondary">
-          Недоступно
-        </Text>
-      ) : (
-        <>
-          <Progress
-            value={Math.min(100, Math.max(0, usage.percent))}
-            theme={exceeded ? 'danger' : 'default'}
-            size="s"
-            qa={`dashboard-budget-progress-${budget.id}`}
-          />
-          <Text variant="caption-1" color="secondary">
-            {formatKopecks(usage.spent)} из {formatKopecks(usage.limit)} · {usage.percent}%
-          </Text>
-        </>
-      )}
-    </Card>
-  );
-}
-
-function BudgetsSection() {
-  const budgetsGrant = useSectionGrant('budgets');
-  const budgetsQuery = useBudgetsQuery(undefined, budgetsGrant);
-
-  // Блок самодостаточен: без бюджетов или при ошибке списка страница не ломается.
-  if (budgetsQuery.isSuccess && (!budgetsQuery.data || budgetsQuery.data.items.length === 0)) {
-    return null;
-  }
-
-  let content: ReactNode;
-  if (budgetsQuery.isLoading) {
-    content = <SectionLoader />;
-  } else if (budgetsQuery.isError) {
-    content = (
-      <ErrorState message={budgetsQuery.error.message} onRetry={() => void budgetsQuery.refetch()} />
-    );
-  } else if (budgetsQuery.data) {
-    content = (
-      <div className={styles.budgetRow}>
-        {budgetsQuery.data.items.map((budget) => (
-          <BudgetCard key={budget.id} budget={budget} />
-        ))}
-      </div>
-    );
-  } else {
-    content = null;
-  }
-
-  // без доступа к бюджетам блок не рендерим вовсе
-  if (!budgetsGrant) return null;
-
-  return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-budgets">
-        <Text variant="subheader-3">Бюджеты</Text>
-        {content}
-      </div>
-    </ContentCard>
-  );
-}
-
-/* --- Контроль сроков: задачи, налоги, документы --- */
 
 function widgetCount(isLoading: boolean, isError: boolean, total: number | undefined): string {
   if (isLoading) return '…';
@@ -669,114 +140,908 @@ function widgetCount(isLoading: boolean, isError: boolean, total: number | undef
   return String(total);
 }
 
-function OperationsWidgetsSection() {
+function isZeroCount(isLoading: boolean, isError: boolean, total: number | undefined): boolean {
+  return !isLoading && !isError && total === 0;
+}
+
+/* --- Ярус 1. Главная карточка прибыли --- */
+
+function ProfitCard({
+  period,
+  onPeriodChange,
+  from,
+  to,
+}: {
+  period: Period;
+  onPeriodChange: (period: Period) => void;
+  from: string;
+  to: string;
+}) {
+  const query = useIncomeStatementQuery(from, to, true);
+  const value = query.data ? formatKopecks(query.data.profit) : null;
+  const tone = query.data && query.data.profit < 0 ? styles.valueDanger : styles.valueSuccess;
+
+  return (
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, styles.profitCard)}
+      qa="dashboard-profit-card"
+    >
+      <Flex direction="column" justifyContent="space-between" gap="3" className={styles.cardFill}>
+        <Flex alignItems="flex-start" justifyContent="space-between" gap="3" wrap>
+          <Flex direction="column" gap="1" className={styles.profitHeading}>
+            <Text as="h2" variant="subheader-2">
+              Прибыль за период
+            </Text>
+            <Text variant="caption-1" color="secondary">
+              {PERIOD_CAPTIONS[period]}
+            </Text>
+          </Flex>
+          <SegmentedRadioGroup
+            size="s"
+            value={period}
+            onUpdate={(next) => onPeriodChange(next as Period)}
+            qa="dashboard-profit-period"
+            aria-label="Период отображения прибыли"
+          >
+            <SegmentedRadioGroup.Option value="month">Месяц</SegmentedRadioGroup.Option>
+            <SegmentedRadioGroup.Option value="quarter">Квартал</SegmentedRadioGroup.Option>
+            <SegmentedRadioGroup.Option value="year">Год</SegmentedRadioGroup.Option>
+          </SegmentedRadioGroup>
+        </Flex>
+
+        <div className={styles.profitValueSlot}>
+          {query.isLoading ? (
+            <Text variant="body-2" color="secondary">
+              Загрузка…
+            </Text>
+          ) : query.isError || !value ? (
+            <Flex direction="column" gap="1">
+              <Text variant="header-1" className={styles.valueMuted}>
+                —
+              </Text>
+              <Text variant="caption-2" color="secondary">
+                Недоступно
+              </Text>
+            </Flex>
+          ) : (
+            <Text
+              variant="header-2"
+              className={joinClassNames(styles.heroValue, tone)}
+              qa="dashboard-stat-profit"
+            >
+              {value}
+            </Text>
+          )}
+        </div>
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Ярус 1. KPI --- */
+
+function IncomeKpiCard({
+  from,
+  to,
+  caption,
+}: {
+  from: string;
+  to: string;
+  caption: string;
+}) {
+  const query = useIncomeStatementQuery(from, to, true);
+  const value = query.data ? formatKopecks(query.data.income) : null;
+
+  return (
+    <KpiCard
+      qa="dashboard-kpi-income"
+      valueQa="dashboard-stat-income"
+      title="Доходы"
+      value={value ?? '—'}
+      caption={caption}
+      tone="success"
+      loading={query.isLoading}
+      unavailable={query.isError || !value}
+    />
+  );
+}
+
+function ExpenseKpiCard({
+  from,
+  to,
+  caption,
+}: {
+  from: string;
+  to: string;
+  caption: string;
+}) {
+  const query = useIncomeStatementQuery(from, to, true);
+  const value = query.data ? formatKopecks(query.data.expense) : null;
+
+  return (
+    <KpiCard
+      qa="dashboard-kpi-expense"
+      valueQa="dashboard-stat-expense"
+      title="Расходы"
+      value={value ?? '—'}
+      caption={caption}
+      tone="danger"
+      loading={query.isLoading}
+      unavailable={query.isError || !value}
+    />
+  );
+}
+
+function AssetsKpiCard() {
+  const query = useBalanceSheetQuery(today(), true);
+  const value = query.data ? formatKopecks(query.data.assets) : null;
+
+  return (
+    <KpiCard
+      qa="dashboard-kpi-assets"
+      valueQa="dashboard-stat-assets"
+      title="Активы"
+      value={value ?? '—'}
+      caption="на сегодня"
+      tone="success"
+      loading={query.isLoading}
+      unavailable={query.isError || !value}
+    />
+  );
+}
+
+/* --- Ярус 1. Баннер методологии --- */
+
+function MethodologyWarning({ from, to }: { from: string; to: string }) {
+  const pnl = useIncomeStatementQuery(from, to, true);
+  const balance = useBalanceSheetQuery(today(), true);
+  const warnings = useMemo(
+    () => mergeReportWarnings(pnl.data?.warnings ?? [], balance.data?.warnings ?? []),
+    [pnl.data?.warnings, balance.data?.warnings],
+  );
+  const methodologyWarnings = warnings.filter((warning) => reportWarningMessage(warning) !== null);
+
+  if (methodologyWarnings.length === 0) return null;
+
+  return (
+    <Alert
+      theme="warning"
+      size="s"
+      view="outlined"
+      qa="dashboard-method-warning"
+      message={
+        <Flex direction="column" gap="1">
+          {methodologyWarnings.map((warning) => {
+            const message = reportWarningMessage(warning);
+            if (!message) return null;
+            return (
+              <div key={`${warning.code}-${warning.currency}-${warning.date}`} data-qa="report-warning-item">
+                <Text variant="body-1">{message}</Text>
+              </div>
+            );
+          })}
+        </Flex>
+      }
+    />
+  );
+}
+
+/* --- Ярус 2. Дебиторка / кредиторка --- */
+
+function ArApSection({ className }: { className?: string }) {
+  const enabled = useAuthStore((state) => state.grants.reports) === true;
+  const asOf = today();
+  const receivable = useArApQuery('receivable', asOf, enabled);
+  const payable = useArApQuery('payable', asOf, enabled);
+
+  if (!enabled) return null;
+
+  return (
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, className)}
+      qa="dashboard-ar-ap"
+    >
+      <Flex
+        direction="column"
+        justifyContent="space-between"
+        gap="3"
+        className={styles.cardFill}
+        qa="dashboard-arap"
+      >
+        <SectionHeader title="Дебиторка и кредиторка" caption={`на ${formatDateRu(asOf)}`} />
+        <div className={styles.splitGrid}>
+          <Flex direction="column" justifyContent="space-between" gap="2" className={styles.splitHalf}>
+            <Text variant="caption-1" color="secondary">
+              Нам должны
+            </Text>
+            <Text variant="header-1" className={styles.valueSuccess}>
+              {receivable.isLoading ? 'Загрузка…' : receivable.isError || !receivable.data
+                ? '—'
+                : formatKopecks(receivable.data.total)}
+            </Text>
+            <Text variant="caption-1" color="secondary">
+              Дебиторская задолженность
+            </Text>
+            <CardLink block onClick={() => navigateToArAp('receivable')}>
+              Отчёт по дебиторке
+            </CardLink>
+          </Flex>
+          <Flex direction="column" justifyContent="space-between" gap="2" className={styles.splitHalf}>
+            <Text variant="caption-1" color="secondary">
+              Мы должны
+            </Text>
+            <Text variant="header-1" className={styles.valueDanger}>
+              {payable.isLoading ? 'Загрузка…' : payable.isError || !payable.data
+                ? '—'
+                : formatKopecks(payable.data.total)}
+            </Text>
+            <Text variant="caption-1" color="secondary">
+              Кредиторская задолженность
+            </Text>
+            <CardLink block onClick={() => navigateToArAp('payable')}>
+              Отчёт по кредиторке
+            </CardLink>
+          </Flex>
+        </div>
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Ярус 3. Консолидированный отчёт --- */
+
+function ConsolidatedSection({ className }: { className?: string }) {
+  const meQuery = useMeQuery(true);
+  const roles = meQuery.data?.roles ?? [];
+  const canViewConsolidated = roles.includes('admin') || roles.includes('accountant');
+  const legalEntitiesGrant = useAuthStore((state) => state.grants['legal-entities']);
+  const { from, to } = currentMonthRange();
+  const legalEntityId = useLegalEntityScopeStore((state) => state.legalEntityId);
+  const reportQuery = useLegalEntityConsolidatedQuery(
+    from,
+    to,
+    legalEntityId,
+    canViewConsolidated && legalEntitiesGrant === true,
+  );
+
+  if (!canViewConsolidated || legalEntitiesGrant !== true) return null;
+
+  if (reportQuery.isLoading) {
+    return (
+      <Card view="outlined" className={joinClassNames(styles.card, className)} qa="dashboard-consolidated">
+        <SectionLoader />
+      </Card>
+    );
+  }
+
+  if (reportQuery.isError || !reportQuery.data) {
+    return (
+      <Card view="outlined" className={joinClassNames(styles.card, className)} qa="dashboard-consolidated">
+        <ErrorState
+          message={reportQuery.error?.message ?? 'Не удалось загрузить консолидированный отчёт'}
+          onRetry={() => {
+            void reportQuery.refetch();
+          }}
+        />
+      </Card>
+    );
+  }
+
+  const report = reportQuery.data;
+  const entityRows = report.entities;
+  const title = legalEntityId === null
+    ? 'Группа компаний: консолидировано'
+    : `Юрлицо: ${entityRows[0]?.name ?? ''}`;
+
+  const columns: TableColumnConfig<ConsolidatedEntityRow>[] = [
+    {
+      id: 'name',
+      name: 'Юрлицо',
+      template: (row) => (
+        <span data-qa={`dashboard-consolidated-entity-${row.legalEntityId}`}>
+          <Text variant="body-1">{row.name}</Text>
+        </span>
+      ),
+    },
+    {
+      id: 'taxRegime',
+      name: 'Режим',
+      template: (row) => <Text variant="body-1">{TAX_REGIME_LABELS[row.taxRegime]}</Text>,
+    },
+    {
+      id: 'income',
+      name: 'Доходы',
+      align: 'end',
+      template: (row) => <span className={styles.amountIncome}>{formatKopecks(row.income)}</span>,
+    },
+    {
+      id: 'expense',
+      name: 'Расходы',
+      align: 'end',
+      template: (row) => <span className={styles.amountExpense}>{formatKopecks(row.expense)}</span>,
+    },
+    {
+      id: 'profit',
+      name: 'Прибыль',
+      align: 'end',
+      template: (row) => (
+        <span className={row.profit >= 0 ? styles.amountIncome : styles.amountExpense}>
+          {formatKopecks(row.profit)}
+        </span>
+      ),
+    },
+    {
+      id: 'netChange',
+      name: 'ДДС',
+      align: 'end',
+      template: (row) => <span className={styles.amountTransfer}>{formatKopecks(row.netChange)}</span>,
+    },
+    {
+      id: 'assets',
+      name: 'Активы',
+      align: 'end',
+      template: (row) => <span className={styles.amountTransfer}>{formatKopecks(row.assets)}</span>,
+    },
+  ];
+
+  return (
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, className)}
+      qa="dashboard-consolidated"
+    >
+      <Flex direction="column" gap="4" className={styles.cardFill}>
+        <SectionHeader
+          title={title}
+          caption={`${formatDateRu(from)} – ${formatDateRu(to)} · ${report.baseCurrency}`}
+        />
+
+        <div className={styles.totalsRow}>
+          <div className={styles.totalItem}>
+            <Text variant="caption-1" color="secondary">
+              Консолидированная прибыль
+            </Text>
+            <Text
+              variant="header-1"
+              className={report.totals.profit >= 0 ? styles.valueSuccess : styles.valueDanger}
+            >
+              {formatKopecks(report.totals.profit)}
+            </Text>
+          </div>
+          <div className={styles.totalItem}>
+            <Text variant="caption-1" color="secondary">
+              Консолидированные активы
+            </Text>
+            <Text variant="header-1">{formatKopecks(report.totals.assets)}</Text>
+          </div>
+          <div className={styles.totalItem}>
+            <Text variant="caption-1" color="secondary">
+              ДДС группы
+            </Text>
+            <Text variant="header-1">{formatKopecks(report.totals.netChange)}</Text>
+          </div>
+        </div>
+
+        {entityRows.length > 0 ? (
+          <Disclosure
+            size="m"
+            qa="dashboard-consolidated-disclosure"
+            summary={<Text variant="body-1">Показать юрлица ({entityRows.length})</Text>}
+          >
+            <div className={styles.tableWrapper}>
+              <Table
+                columns={columns}
+                data={entityRows}
+                getRowId={(row) => String(row.legalEntityId)}
+                width="max"
+                qa="consolidated-table"
+              />
+            </div>
+          </Disclosure>
+        ) : null}
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Ярус 3. График --- */
+
+function MonthlyChartSection({ className }: { className?: string }) {
+  const transactionsGrant = useSectionGrant('transactions');
+  const allTransactionsQuery = useAllTransactionsQuery(EMPTY_TRANSACTION_FILTERS, transactionsGrant);
+  const months = useMemo(() => lastMonthsRanges(MONTHS_COUNT), []);
+  const chartData = useMemo<ChartData | null>(() => {
+    if (!allTransactionsQuery.data) return null;
+
+    const totals = new Map<string, { income: Kopecks; expense: Kopecks }>();
+    for (const month of months) {
+      totals.set(month.from.slice(0, 7), { income: 0 as Kopecks, expense: 0 as Kopecks });
+    }
+
+    for (const transaction of allTransactionsQuery.data ?? []) {
+      const key = transaction.date.slice(0, 7);
+      const entry = totals.get(key);
+      if (!entry) continue;
+      if (transaction.type === 'income') entry.income = (entry.income + transaction.amount) as Kopecks;
+      if (transaction.type === 'expense') entry.expense = (entry.expense + transaction.amount) as Kopecks;
+    }
+
+    return {
+      xAxis: { type: 'category', categories: months.map((month) => month.label) },
+      legend: { enabled: false },
+      series: {
+        data: [
+          {
+            type: 'bar-x',
+            name: 'Доходы',
+            color: INCOME_COLOR,
+            data: months.map((month) => {
+              const entry = totals.get(month.from.slice(0, 7));
+              return { x: month.label, y: kopecksToRubles(entry ? entry.income : (0 as Kopecks)) };
+            }),
+          },
+          {
+            type: 'bar-x',
+            name: 'Расходы',
+            color: EXPENSE_COLOR,
+            data: months.map((month) => {
+              const entry = totals.get(month.from.slice(0, 7));
+              return { x: month.label, y: kopecksToRubles(entry ? entry.expense : (0 as Kopecks)) };
+            }),
+          },
+        ],
+        options: {
+          'bar-x': {
+            barMaxWidth: 28,
+            borderRadius: 4,
+          },
+        },
+      },
+    };
+  }, [allTransactionsQuery.data, months]);
+
+  if (!transactionsGrant) return null;
+
+  return (
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, className)}
+      qa="dashboard-cashflow-chart"
+    >
+      <Flex direction="column" gap="3" className={styles.cardFill}>
+        <SectionHeader
+          title="Доходы и расходы по месяцам"
+          caption={`последние ${MONTHS_COUNT} месяцев`}
+          action={
+            <Flex gap="2" alignItems="center">
+              <Label theme="info" size="s">
+                Доходы
+              </Label>
+              <Label theme="danger" size="s">
+                Расходы
+              </Label>
+            </Flex>
+          }
+        />
+        {allTransactionsQuery.isLoading ? (
+          <SectionLoader />
+        ) : allTransactionsQuery.isError ? (
+          <ErrorState
+            message={allTransactionsQuery.error?.message}
+            onRetry={() => {
+              void allTransactionsQuery.refetch();
+            }}
+          />
+        ) : !chartData ? (
+          <SectionLoader />
+        ) : (
+          <div className={styles.chartContainer} data-qa="dashboard-chart">
+            <Chart data={chartData} lang="ru" />
+          </div>
+        )}
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Ярус 3. Бюджеты --- */
+
+type BudgetGroup = { name: string; items: Budget[] };
+
+function BudgetLine({ budget }: { budget: Budget }) {
+  const usageQuery = useBudgetUsageQuery(budget.id);
+  const usage = usageQuery.data;
+  const exceeded = usage?.thresholdExceeded ?? false;
+
+  return (
+    <div className={styles.budgetLine} data-qa={`dashboard-budget-${budget.id}`}>
+      <Flex alignItems="center" justifyContent="space-between" gap="2">
+        <Text variant="body-1" ellipsis>
+          {budget.categoryName ?? 'Все расходы'}
+        </Text>
+        <Label size="xs" theme={exceeded ? 'danger' : 'normal'}>
+          {formatPeriodLabel(budget.periodStart)}
+        </Label>
+      </Flex>
+      {usageQuery.isLoading ? (
+        <Text variant="caption-1" color="secondary">
+          Загрузка…
+        </Text>
+      ) : usageQuery.isError || !usage ? (
+        <Text variant="caption-1" color="secondary">
+          Недоступно
+        </Text>
+      ) : (
+        <Flex direction="column" gap="1">
+          <Progress
+            value={clampPercent(usage.percent)}
+            theme={exceeded ? 'danger' : 'default'}
+            size="s"
+            className={styles.budgetProgress}
+            qa={`dashboard-budget-progress-${budget.id}`}
+          />
+          <Text variant="caption-1" color="secondary">
+            {formatKopecks(usage.spent)} из {formatKopecks(usage.limit)} · {usage.percent}%
+          </Text>
+        </Flex>
+      )}
+    </div>
+  );
+}
+
+function BudgetsSection({ className }: { className?: string }) {
+  const budgetsGrant = useSectionGrant('budgets');
+  const query = useBudgetsQuery(undefined, budgetsGrant);
+
+  const groups = useMemo<BudgetGroup[]>(() => {
+    const grouped = new Map<string, Budget[]>();
+    for (const budget of query.data?.items ?? []) {
+      const name = budget.categoryName ?? 'Все расходы';
+      const list = grouped.get(name) ?? [];
+      list.push(budget);
+      grouped.set(name, list);
+    }
+    return Array.from(grouped.entries()).map(([name, items]) => ({
+      name,
+      items: [...items].sort((left, right) => left.periodStart.localeCompare(right.periodStart)),
+    }));
+  }, [query.data?.items]);
+
+  if (!budgetsGrant) return null;
+
+  if (query.isLoading) {
+    return (
+      <Card view="outlined" className={joinClassNames(styles.card, className)} qa="dashboard-budgets">
+        <SectionLoader />
+      </Card>
+    );
+  }
+
+  if (query.isError) {
+    return (
+      <Card view="outlined" className={joinClassNames(styles.card, className)} qa="dashboard-budgets">
+        <ErrorState
+          message={query.error?.message}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      </Card>
+    );
+  }
+
+  if (!query.data || groups.length === 0) return null;
+
+  const visibleGroups = groups.slice(0, 5);
+
+  return (
+    <Card view="outlined" className={joinClassNames(styles.card, className)} qa="dashboard-budgets">
+      <Flex direction="column" gap="3" className={styles.cardFill}>
+        <SectionHeader
+          title="Бюджеты"
+          caption={groups.length > visibleGroups.length
+            ? `Показаны ${visibleGroups.length} из ${groups.length}`
+            : undefined}
+        />
+        <div className={styles.budgetList}>
+          {visibleGroups.map((group) => {
+            const [primary, ...rest] = group.items;
+            return (
+              <div key={group.name} className={styles.budgetGroup}>
+                <BudgetLine budget={primary} />
+                {rest.length > 0 ? (
+                  <Disclosure
+                    size="m"
+                    summary={
+                      <Text variant="caption-1" color="secondary">
+                        Ещё периоды ({rest.length})
+                      </Text>
+                    }
+                  >
+                    <Flex direction="column" gap="2">
+                      {rest.map((budget) => (
+                        <BudgetLine key={budget.id} budget={budget} />
+                      ))}
+                    </Flex>
+                  </Disclosure>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        <CardLink onClick={() => navigate('budgets')}>Все бюджеты</CardLink>
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Ярус 3. Контроль сроков --- */
+
+function OperationsWidgetsSection({ className }: { className?: string }) {
   const tasksGrant = useSectionGrant('tasks');
   const taxGrant = useSectionGrant('tax');
   const documentsGrant = useSectionGrant('documents');
-
-  const overdueTasks = useOverdueTasksQuery(tasksGrant);
-  const staleTasks = useStaleTasksQuery(tasksGrant);
-  const dueSoonTasks = useDueSoonTasksQuery(tasksGrant);
+  const overdue = useOverdueTasksQuery(tasksGrant);
+  const stale = useStaleTasksQuery(tasksGrant);
+  const dueSoon = useDueSoonTasksQuery(tasksGrant);
   const upcomingTaxes = useUpcomingTaxesQuery(taxGrant);
-  const incompleteDocuments = useIncompleteDocumentsQuery(documentsGrant);
+  const incomplete = useIncompleteDocumentsQuery(documentsGrant);
   const staleDrafts = useStaleDraftsQuery(documentsGrant);
 
   if (!tasksGrant && !taxGrant && !documentsGrant) return null;
 
   const nextTax = upcomingTaxes.data?.obligations[0] ?? null;
+  const overdueTotal = overdue.data?.total;
+  const staleTotal = stale.data?.total;
+  const dueSoonTotal = dueSoon.data?.total;
+  const taxTotal = upcomingTaxes.data?.obligations.length;
+  const incompleteTotal = incomplete.data?.total;
+  const staleDraftsTotal = staleDrafts.data?.total;
+  const taxCaption = nextTax
+    ? `${formatDateRu(nextTax.dueDate)}${nextTax.amount === null ? '' : ` · ${formatKopecks(asKopecks(nextTax.amount))}`}`
+    : 'Нет обязательств в горизонте 30 дней';
 
   return (
-    <ContentCard className={styles.sectionCard}>
-      <div className={styles.sectionBody} data-qa="dashboard-operations">
-        <div className={styles.sectionHeader}>
-          <Text variant="subheader-3">Контроль сроков</Text>
-          <Text variant="caption-1" color="secondary">
-            требует внимания сейчас
-          </Text>
-        </div>
-        <div className={styles.widgetGrid}>
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, className)}
+      qa="dashboard-controls"
+    >
+      <Flex direction="column" gap="3" className={styles.cardFill}>
+        <SectionHeader title="Контроль сроков" caption="требует внимания сейчас" />
+        <div className={styles.controlsGrid} data-qa="dashboard-operations">
           {tasksGrant ? (
-            <div className={styles.widgetCard} data-qa="dashboard-overdue-tasks">
-              <Text variant="caption-1" color="secondary">Просроченные задачи</Text>
-              <Text variant="subheader-3" className={styles.statValueDanger}>
-                {widgetCount(overdueTasks.isLoading, overdueTasks.isError, overdueTasks.data?.total)}
-              </Text>
-              <Text variant="caption-1" color="secondary">
-                Без движения: {widgetCount(staleTasks.isLoading, staleTasks.isError, staleTasks.data?.total)}
-                {' · '}скоро срок: {widgetCount(dueSoonTasks.isLoading, dueSoonTasks.isError, dueSoonTasks.data?.total)}
-              </Text>
-              <Button view="outlined" size="s" onClick={() => navigate('tasks')}>Открыть задачи</Button>
-            </div>
+            <ControlCard
+              qa="dashboard-overdue-tasks"
+              title="Просроченные задачи"
+              value={widgetCount(overdue.isLoading, overdue.isError, overdueTotal)}
+              caption={`Без движения: ${widgetCount(stale.isLoading, stale.isError, staleTotal)} · скоро срок: ${widgetCount(dueSoon.isLoading, dueSoon.isError, dueSoonTotal)}`}
+              actionLabel="Открыть задачи"
+              onAction={() => navigate('tasks')}
+              muted={isZeroCount(overdue.isLoading, overdue.isError, overdueTotal)}
+            />
           ) : null}
-
           {taxGrant ? (
-            <div className={styles.widgetCard} data-qa="dashboard-upcoming-taxes">
-              <Text variant="caption-1" color="secondary">Ближайшие налоги (30 дней)</Text>
-              <Text variant="subheader-3" className={styles.statValue}>
-                {widgetCount(upcomingTaxes.isLoading, upcomingTaxes.isError, upcomingTaxes.data?.obligations.length)}
-              </Text>
-              <Text variant="caption-1" color="secondary">
-                {nextTax
-                  ? `${formatDateRu(nextTax.dueDate)}${nextTax.amount === null ? '' : ` · ${formatKopecks(asKopecks(nextTax.amount))}`}`
-                  : 'Нет обязательств в горизонте 30 дней'}
-              </Text>
-              <Button view="outlined" size="s" onClick={() => navigate('tax')}>Налоговый календарь</Button>
-            </div>
+            <ControlCard
+              qa="dashboard-upcoming-taxes"
+              title="Ближайшие налоги (30 дней)"
+              value={widgetCount(upcomingTaxes.isLoading, upcomingTaxes.isError, taxTotal)}
+              caption={taxCaption}
+              actionLabel="Налоговый календарь"
+              onAction={() => navigate('tax')}
+              muted={isZeroCount(upcomingTaxes.isLoading, upcomingTaxes.isError, taxTotal)}
+            />
           ) : null}
-
           {documentsGrant ? (
-            <>
-              <div className={styles.widgetCard} data-qa="dashboard-incomplete-documents">
-                <Text variant="caption-1" color="secondary">Некомплектные документы</Text>
-                <Text variant="subheader-3" className={styles.statValueDanger}>
-                  {widgetCount(incompleteDocuments.isLoading, incompleteDocuments.isError, incompleteDocuments.data?.total)}
-                </Text>
-                <Text variant="caption-1" color="secondary">Не хватает обязательных полей или вложений</Text>
-                <Button view="outlined" size="s" onClick={() => navigate('documents')}>Открыть реестр</Button>
-              </div>
-              <div className={styles.widgetCard} data-qa="dashboard-stale-drafts">
-                <Text variant="caption-1" color="secondary">Черновики без движения</Text>
-                <Text variant="subheader-3" className={styles.statValue}>
-                  {widgetCount(staleDrafts.isLoading, staleDrafts.isError, staleDrafts.data?.total)}
-                </Text>
-                <Text variant="caption-1" color="secondary">Черновики старше 7 дней</Text>
-                <Button view="outlined" size="s" onClick={() => navigate('documents')}>Открыть реестр</Button>
-              </div>
-            </>
+            <ControlCard
+              qa="dashboard-incomplete-documents"
+              title="Некомплектные документы"
+              value={widgetCount(incomplete.isLoading, incomplete.isError, incompleteTotal)}
+              caption="Не хватает обязательных полей или вложений"
+              actionLabel="Открыть реестр"
+              onAction={() => navigate('documents')}
+              muted={isZeroCount(incomplete.isLoading, incomplete.isError, incompleteTotal)}
+            />
+          ) : null}
+          {documentsGrant ? (
+            <ControlCard
+              qa="dashboard-stale-drafts"
+              title="Черновики без движения"
+              value={widgetCount(staleDrafts.isLoading, staleDrafts.isError, staleDraftsTotal)}
+              caption="Черновики старше 7 дней"
+              actionLabel="Открыть реестр"
+              onAction={() => navigate('documents')}
+              muted={isZeroCount(staleDrafts.isLoading, staleDrafts.isError, staleDraftsTotal)}
+            />
           ) : null}
         </div>
-      </div>
-    </ContentCard>
+      </Flex>
+    </Card>
   );
 }
 
-/* --- Страница --- */
+/* --- Ярус 3. Последние транзакции --- */
 
-/** Dashboard: месячные показатели, график доходов/расходов, последние транзакции, бюджеты. */
-/**
- * Непересчитанные суммы в показателях: отчёт всегда считается по доступным
- * курсам, но если курса нет, цифры занижены — предупреждение обязано быть видно.
- * Показываем объединённый список из P&L и балансового отчёта; сами запросы уже
- * выполняются карточками, дополнительных обращений к API нет (TanStack Query
- * дедуплицирует по ключу). Ветка с ошибкой оставлена как страховка на случай,
- * если бэкенд ответит 422 (например, конвертация в переводе).
- */
-function MissingRateNotice() {
+function AmountCell({ transaction }: { transaction: Transaction }) {
+  return (
+    <span
+      className={
+        transaction.type === 'income'
+          ? styles.amountIncome
+          : transaction.type === 'expense'
+            ? styles.amountExpense
+            : styles.amountTransfer
+      }
+    >
+      {formatSignedKopecks(transaction.amount, transaction.type)}
+    </span>
+  );
+}
+
+function RecentTransactionsSection({ className }: { className?: string }) {
+  const transactionsGrant = useSectionGrant('transactions');
+  const query = useTransactionsQuery(
+    { ...EMPTY_TRANSACTION_FILTERS, perPage: RECENT_TRANSACTIONS_LIMIT },
+    transactionsGrant,
+  );
+  const recent = query.data?.items ?? null;
+
+  if (!transactionsGrant) return null;
+
+  if (query.isLoading) {
+    return (
+      <Card
+        view="outlined"
+        className={joinClassNames(styles.card, className)}
+        qa="dashboard-recent-transactions"
+      >
+        <SectionLoader />
+      </Card>
+    );
+  }
+
+  if (query.isError) {
+    return (
+      <Card
+        view="outlined"
+        className={joinClassNames(styles.card, className)}
+        qa="dashboard-recent-transactions"
+      >
+        <ErrorState
+          message={query.error?.message}
+          onRetry={() => {
+            void query.refetch();
+          }}
+        />
+      </Card>
+    );
+  }
+
+  if (!recent) {
+    return (
+      <Card
+        view="outlined"
+        className={joinClassNames(styles.card, className)}
+        qa="dashboard-recent-transactions"
+      >
+        <SectionLoader />
+      </Card>
+    );
+  }
+
+  if (recent.length === 0) {
+    return (
+      <div className={className} data-qa="dashboard-recent-transactions">
+        <EmptyRow
+          qa="dashboard-recent-transactions-empty"
+          actionLabel="Все транзакции"
+          onAction={() => navigate('transactions')}
+        >
+          Транзакций пока нет
+        </EmptyRow>
+      </div>
+    );
+  }
+
+  const columns: TableColumnConfig<Transaction>[] = [
+    {
+      id: 'date',
+      name: 'Дата',
+      width: 110,
+      template: (row) => <Text variant="body-1">{formatDateRu(row.date)}</Text>,
+    },
+    {
+      id: 'type',
+      name: 'Тип',
+      width: 110,
+      template: (row) => (
+        <Label
+          size="xs"
+          theme={TYPE_LABEL_THEMES[row.type]}
+          qa={`dashboard-transaction-type-${row.id}`}
+        >
+          {TYPE_LABELS[row.type]}
+        </Label>
+      ),
+    },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'end',
+      template: (row) => <AmountCell transaction={row} />,
+    },
+    {
+      id: 'category',
+      name: 'Категория',
+      template: (row) =>
+        row.categoryName ? (
+          <Text variant="body-1">{row.categoryName}</Text>
+        ) : (
+          <Text variant="body-1" color="secondary">
+            Без категории
+          </Text>
+        ),
+    },
+    {
+      id: 'counterparty',
+      name: 'Контрагент',
+      template: (row) =>
+        row.counterpartyName ? (
+          <Text variant="body-1">{row.counterpartyName}</Text>
+        ) : (
+          <Text variant="body-1" color="secondary">
+            —
+          </Text>
+        ),
+    },
+  ];
+
+  return (
+    <Card
+      view="outlined"
+      className={joinClassNames(styles.card, className)}
+      qa="dashboard-recent-transactions"
+    >
+      <Flex direction="column" gap="3" className={styles.cardFill}>
+        <SectionHeader
+          title="Последние транзакции"
+          caption={`не более ${RECENT_TRANSACTIONS_LIMIT} операций`}
+          action={<CardLink onClick={() => navigate('transactions')}>Все транзакции</CardLink>}
+        />
+        <div className={styles.tableWrapper}>
+          <Table
+            columns={columns}
+            data={recent}
+            getRowId={(row) => String(row.id)}
+            width="max"
+            qa="dashboard-recent-transactions-table"
+            onRowClick={(item, _index, event) => {
+              if (!isInteractiveRowClick(event)) navigateToTransaction(item.id);
+            }}
+          />
+        </div>
+      </Flex>
+    </Card>
+  );
+}
+
+/* --- Предупреждение о недостающих курсах --- */
+
+function MissingRateNotice({ from, to }: { from: string; to: string }) {
   const reportsGrant = useSectionGrant('reports');
-  const { from, to } = currentMonthRange();
   const pnl = useIncomeStatementQuery(from, to, reportsGrant);
   const assets = useBalanceSheetQuery(today(), reportsGrant);
   const warnings = useMemo(
     () => mergeReportWarnings(pnl.data?.warnings ?? [], assets.data?.warnings ?? []),
     [pnl.data?.warnings, assets.data?.warnings],
   );
-
-  // Страховка на случай, если бэкенд всё же ответил ошибкой о курсе
-  // (например, отчёт перевода), — тогда список строим из error_data.
+  const currencyWarnings = warnings.filter((warning) => reportWarningMessage(warning) === null);
   const rate = missingCurrencyRate(pnl.error) ?? missingCurrencyRate(assets.error);
 
-  if (warnings.length > 0) {
-    return <ReportWarnings warnings={warnings} qa="dashboard-missing-rate" />;
+  if (currencyWarnings.length > 0) {
+    return <ReportWarnings warnings={currencyWarnings} qa="dashboard-missing-rate" />;
   }
 
   if (!rate) return null;
@@ -784,44 +1049,86 @@ function MissingRateNotice() {
   return (
     <div className={styles.rateNotice} data-qa="dashboard-missing-rate">
       <Text variant="body-2" className={styles.rateNoticeText}>
-        Показатели в базовой валюте недоступны: нет курса {rate.from} → {rate.to} на{' '}
-        {formatDateRu(rate.date)}. Добавьте курс валюты в разделе «Настройки → Валюты».
+        Показатели в базовой валюте недоступны: нет курса {rate.from} → {rate.to} на {rate.date}.
+        Добавьте курс валюты в разделе «Настройки → Валюты».
       </Text>
-      <Button view="outlined-info" size="s" onClick={() => navigate('settings')} qa="dashboard-missing-rate-fix">
+      <Button
+        view="outlined-info"
+        size="s"
+        onClick={() => navigate('settings')}
+        qa="dashboard-missing-rate-fix"
+      >
         Перейти к валютам
       </Button>
     </div>
   );
 }
 
+/* --- Страница --- */
+
 export function DashboardPage() {
-  // Показатели месяца строятся по P&L и балансовому отчёту: без доступа к отчётам
-  // блок целиком скрывается (иначе карточки показывали бы «Недоступно»).
   const reportsGrant = useSectionGrant('reports');
+  const [period, setPeriod] = useState<Period>('month');
+  const range = useMemo(() => {
+    if (period === 'quarter') return currentQuarterRange();
+    if (period === 'year') return currentYearRange();
+    return currentMonthRange();
+  }, [period]);
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Дашборд" subtitle="Сводка за текущий месяц" />
-      {reportsGrant && (
+      <PageHeader title="Дашборд" subtitle={`Сводка ${PERIOD_CAPTIONS[period]}`} />
+
+      {reportsGrant ? (
         <>
-          <MissingRateNotice />
-          <div className={styles.statGrid}>
-            <IncomeStatCard />
-            <ExpenseStatCard />
-            <ProfitStatCard />
-            <AssetsStatCard />
+          <div className={styles.summaryGrid}>
+            <div className={joinClassNames(styles.gridSlot, styles.profitSlot)}>
+              <ProfitCard
+                period={period}
+                onPeriodChange={setPeriod}
+                from={range.from}
+                to={range.to}
+              />
+            </div>
+            <div className={joinClassNames(styles.gridSlot, styles.kpiSlot)}>
+              <IncomeKpiCard
+                from={range.from}
+                to={range.to}
+                caption={PERIOD_CAPTIONS[period]}
+              />
+            </div>
+            <div className={joinClassNames(styles.gridSlot, styles.kpiSlot)}>
+              <ExpenseKpiCard
+                from={range.from}
+                to={range.to}
+                caption={PERIOD_CAPTIONS[period]}
+              />
+            </div>
+            <div className={joinClassNames(styles.gridSlot, styles.kpiSlot)}>
+              <AssetsKpiCard />
+            </div>
           </div>
+          <MethodologyWarning from={range.from} to={range.to} />
+          <MissingRateNotice from={range.from} to={range.to} />
         </>
-      )}
-      <ArApSection />
-      <ForecastSection />
-      <AnomaliesSection />
-      <ConsolidatedSection />
-      <MonthlyChartSection />
-      <OperationsWidgetsSection />
-      <BudgetsSection />
-      <RecentTransactionsSection />
+      ) : null}
+
       <AssistantSection />
+
+      <div className={styles.moneyGrid}>
+        <ArApSection className={styles.span6} />
+        <ForecastSection className={styles.span6} />
+      </div>
+
+      <AnomaliesSection className={styles.span12} />
+
+      <div className={styles.detailsGrid}>
+        <ConsolidatedSection className={styles.span12} />
+        <MonthlyChartSection className={styles.span8} />
+        <BudgetsSection className={styles.span4} />
+        <OperationsWidgetsSection className={styles.span12} />
+        <RecentTransactionsSection className={styles.span12} />
+      </div>
     </div>
   );
 }

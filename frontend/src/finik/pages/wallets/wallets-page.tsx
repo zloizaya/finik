@@ -16,18 +16,28 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
-import { Button, DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
+import { useState, type ReactNode } from 'react';
+import {
+  Button,
+  DropdownMenu,
+  Flex,
+  Icon,
+  Label,
+  Pagination,
+  Table,
+  Text,
+} from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { CreditCard, Pencil, Plus, TrashBin, Wallet as WalletIcon } from '@gravity-ui/icons';
+import { navigateToWallet } from '../../app/router';
 import { ApiError } from '../../shared/api/http-client';
+import { MEDIA_MOBILE, useMediaQuery } from '../../shared/lib/use-media-query';
 import { usePageState } from '../../shared/lib/use-pagination';
 import { formatKopecks } from '../../shared/lib/money';
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
-  DataPagination,
   EmptyState,
   ErrorState,
   PageHeader,
@@ -45,13 +55,55 @@ import {
   useWalletsQuery,
 } from '../../features/wallets/api/wallet-api';
 import { WalletFormModal } from '../../features/wallets/ui/wallet-form-modal';
+import { WalletsSummary } from '../../features/wallets/ui/wallets-summary';
+import { formatWalletCount } from '../../features/wallets/ui/wallet-format';
 import styles from './wallets-page.module.css';
 
-function WalletBalanceCell({ walletId }: { walletId: number }) {
-  const { data, isLoading } = useWalletBalanceQuery(walletId);
+const PAGE_SIZE_OPTIONS = [20, 50, 100, 200];
+
+function currencyTheme(currency: string): 'normal' | 'success' | 'warning' | 'info' {
+  switch (currency) {
+    case 'RUB':
+      return 'normal';
+    case 'USD':
+      return 'success';
+    case 'EUR':
+      return 'warning';
+    default:
+      return 'info';
+  }
+}
+
+function currencyIconClass(currency: string): string {
+  switch (currency) {
+    case 'RUB':
+      return styles.iconRub;
+    case 'USD':
+      return styles.iconUsd;
+    case 'EUR':
+      return styles.iconEur;
+    default:
+      return styles.iconOther;
+  }
+}
+
+function WalletBalanceCell({ walletId, currency }: { walletId: number; currency: string }) {
+  const { data, isLoading, isError } = useWalletBalanceQuery(walletId);
   if (isLoading) return <Text color="secondary">…</Text>;
-  if (!data) return <Text color="secondary">—</Text>;
-  return <span className={styles.balance}>{formatKopecks(data.balance)}</span>;
+  if (isError || !data) return <Text color="secondary">—</Text>;
+
+  const tone =
+    data.balance === 0
+      ? styles.balanceZero
+      : data.balance < 0
+        ? styles.balanceNegative
+        : styles.balancePositive;
+
+  return (
+    <Text className={`${styles.balanceCell} ${tone}`} qa={`wallet-balance-${walletId}`}>
+      {formatKopecks(data.balance, currency)}
+    </Text>
+  );
 }
 
 function RowActions({
@@ -95,6 +147,7 @@ function RowActions({
 /** Wallets page: GET /wallets, POST /wallets, PATCH, activate/deactivate, DELETE, balance. */
 export function WalletsPage() {
   const paging = usePageState();
+  const isMobile = useMediaQuery(MEDIA_MOBILE);
   const walletsQuery = useWalletsQuery(paging.params);
   const createMutation = useCreateWalletMutation();
   const updateMutation = useUpdateWalletMutation();
@@ -137,17 +190,55 @@ export function WalletsPage() {
     });
   };
 
+  const hasInactive = walletsQuery.data?.items.some((wallet) => !wallet.isActive) ?? false;
+  const statusColumn: TableColumnConfig<Wallet> = {
+    id: 'status',
+    name: 'Статус',
+    template: (wallet) =>
+      wallet.isActive ? null : (
+        <Label size="xs" theme="normal" qa={`wallet-inactive-${wallet.id}`}>
+          Архив
+        </Label>
+      ),
+  };
   const columns: TableColumnConfig<Wallet>[] = [
     {
       id: 'name',
       name: 'Название',
-      template: (wallet) => <span className={styles.walletName}>{wallet.name}</span>,
+      template: (wallet) => {
+        const name = wallet.name.trim();
+        const hasName = name !== '';
+        return (
+          <Flex alignItems="center" gap="2" className={styles.walletNameCell}>
+            <Icon
+              data={wallet.currency === 'RUB' ? CreditCard : WalletIcon}
+              size={18}
+              className={currencyIconClass(wallet.currency)}
+            />
+            <Text
+              variant="body-1"
+              ellipsis
+              color={hasName ? undefined : 'secondary'}
+              className={hasName ? styles.walletName : styles.walletNameEmpty}
+              qa={`wallet-name-${wallet.id}`}
+            >
+              {hasName ? name : 'Без названия'}
+            </Text>
+          </Flex>
+        );
+      },
     },
     {
       id: 'currency',
       name: 'Валюта',
       template: (wallet) => (
-        <Label size="xs" theme="info" qa={`wallet-currency-${wallet.id}`}>{wallet.currency}</Label>
+        <Label
+          size="xs"
+          theme={currencyTheme(wallet.currency)}
+          qa={`wallet-currency-${wallet.id}`}
+        >
+          {wallet.currency}
+        </Label>
       ),
     },
     {
@@ -155,38 +246,40 @@ export function WalletsPage() {
       name: 'Юрлицо',
       template: (wallet) => <LegalEntityName legalEntityId={wallet.legalEntityId} />,
     },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (wallet) =>
-        wallet.isActive ? (
-          <Label size="xs" theme="success" qa={`wallet-active-${wallet.id}`}>Активен</Label>
-        ) : (
-          <Label size="xs" theme="clear" qa={`wallet-inactive-${wallet.id}`}>Неактивен</Label>
-        ),
-    },
+    ...(hasInactive ? [statusColumn] : []),
     {
       id: 'balance',
       name: 'Баланс',
       align: 'end',
-      template: (wallet) => <WalletBalanceCell walletId={wallet.id} />,
+      template: (wallet) => <WalletBalanceCell walletId={wallet.id} currency={wallet.currency} />,
     },
     {
       id: 'actions',
       name: '',
       align: 'end',
       template: (wallet) => (
-        <RowActions
-          wallet={wallet}
-          onEdit={setEditing}
-          onDelete={setDeleting}
-          onToggleActive={handleToggleActive}
-        />
+        <Flex
+          justifyContent="end"
+          className={styles.rowActions}
+          qa={`wallet-actions-${wallet.id}`}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <RowActions
+            wallet={wallet}
+            onEdit={setEditing}
+            onDelete={setDeleting}
+            onToggleActive={handleToggleActive}
+          />
+        </Flex>
       ),
     },
   ];
 
-  let content: React.ReactNode;
+  const visibleColumns = isMobile
+    ? columns.filter((column) => column.id !== 'legalEntityId' && column.id !== 'status')
+    : columns;
+
+  let content: ReactNode;
   if (walletsQuery.isLoading) {
     content = <SectionLoader />;
   } else if (walletsQuery.isError) {
@@ -199,37 +292,74 @@ export function WalletsPage() {
   } else if (!walletsQuery.data || walletsQuery.data.items.length === 0) {
     content = (
       <EmptyState
-        title="Кошельков пока нет"
+        title="Кошельков нет"
         description="Создайте первый кошелёк, чтобы учитывать операции"
         action={
-          <Button view="action" onClick={() => setCreating(true)}>
+          <Button view="action" onClick={() => setCreating(true)} qa="wallet-empty-create">
             <Plus width={16} height={16} aria-hidden />
-            Создать кошелёк
+            Создать
           </Button>
         }
       />
     );
   } else {
+    const { items, total } = walletsQuery.data;
     content = (
       <>
-        <Table columns={columns} data={walletsQuery.data.items} qa="wallets-table" width="max" />
-        <DataPagination page={walletsQuery.data} onPageChange={paging.onPageChange} />
+        <div className={styles.tableScroll}>
+          <Table
+            columns={visibleColumns}
+            data={items}
+            qa="wallets-table"
+            width="max"
+            wordWrap
+            className={styles.table}
+            onRowClick={(wallet) => navigateToWallet(wallet.id)}
+            getRowDescriptor={(wallet) => ({
+              id: String(wallet.id),
+              classNames: [styles.tableRow],
+              interactive: true,
+            })}
+          />
+        </div>
+        <Flex
+          className={styles.footer}
+          justifyContent="space-between"
+          alignItems="center"
+          gap="4"
+          wrap
+        >
+          <Text color="secondary">Найдено: {formatWalletCount(total)}</Text>
+          <Pagination
+            page={paging.page}
+            pageSize={paging.perPage}
+            total={total}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
+            onUpdate={paging.onPageChange}
+            size="m"
+          />
+        </Flex>
       </>
     );
   }
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title="Кошельки"
-        subtitle="Счета компании и их текущие остатки"
-        actions={
-          <Button view="action" onClick={() => setCreating(true)} qa="wallet-create">
-            <Plus width={16} height={16} aria-hidden />
-            Создать кошелёк
-          </Button>
-        }
-      />
+      <div className={styles.header}>
+        <PageHeader
+          title="Кошельки"
+          subtitle="Счета компании и их текущие остатки"
+          actions={
+            <Button view="action" onClick={() => setCreating(true)} qa="wallet-create">
+              <Plus width={16} height={16} aria-hidden />
+              Создать кошелёк
+            </Button>
+          }
+        />
+      </div>
+      <div className={styles.summary}>
+        <WalletsSummary />
+      </div>
       <ContentCard className={styles.tableCard}>{content}</ContentCard>
 
       <WalletFormModal
