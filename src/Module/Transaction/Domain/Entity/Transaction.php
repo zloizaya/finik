@@ -129,6 +129,18 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $employeeId = null;
 
+    /** Источник операции: user, bank или system. */
+    #[Column(type: 'string(16)', nullable: true)]
+    private ?string $sourceType = null;
+
+    /** Пользователь, создавший операцию (для sourceType = user). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $createdByUserId = null;
+
+    /** Банковское подключение, из которого загружена операция (для sourceType = bank). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $bankConnectionId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -152,6 +164,9 @@ class Transaction
         ?string $toCurrency = null,
         ?int $rate = null,
         ?int $legalEntityId = null,
+        ?string $sourceType = null,
+        ?int $createdByUserId = null,
+        ?int $bankConnectionId = null,
     ) {
         $this->type = $type;
         $this->amount = $amount;
@@ -166,6 +181,9 @@ class Transaction
         $this->toCurrency = $toCurrency;
         $this->rate = $rate;
         $this->legalEntityId = $legalEntityId ?? $wallet->getLegalEntityId();
+        $this->sourceType = $sourceType;
+        $this->createdByUserId = $createdByUserId;
+        $this->bankConnectionId = $bankConnectionId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -370,6 +388,21 @@ class Transaction
     public function getDepartmentId(): ?int
     {
         return $this->departmentId;
+    }
+
+    public function getSourceType(): ?string
+    {
+        return $this->sourceType;
+    }
+
+    public function getCreatedByUserId(): ?int
+    {
+        return $this->createdByUserId;
+    }
+
+    public function getBankConnectionId(): ?int
+    {
+        return $this->bankConnectionId;
     }
 
     public function changeDepartment(?int $departmentId): void

@@ -19,6 +19,14 @@ interface DocumentServiceInterface
     public function restore(int $id, ?int $actorId = null): Document;
     public function delete(int $id, ?int $actorId = null): void;
 
+    /**
+     * Документы, созданные из сущности (`deal`, `invoice`, `transaction`),
+     * в порядке `id ASC`.
+     *
+     * @return list<Document>
+     */
+    public function findBySource(string $sourceEntityType, int $sourceEntityId): array;
+
     /** @return array{complete: bool, missing: list<string>} */
     public function checkCompleteness(int $id): array;
 

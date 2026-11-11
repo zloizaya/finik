@@ -10,6 +10,7 @@ use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
+use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
 use App\Module\TransactionTemplate\Application\Service\TransactionTemplateService;
 use App\Module\TransactionTemplate\Domain\Entity\TransactionTemplate;
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateAccessDeniedException;
@@ -278,6 +279,11 @@ final class FakeTransactionService implements TransactionServiceInterface
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
             ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult { return new PaginatedResult([], 0, 1, 50); }
     public function findByWallet(int $walletId, bool $includeDeleted = false): array { return []; }
     public function findByPeriod(DateTimeImmutable $from, DateTimeImmutable $to, bool $includeDeleted = false): array { return []; }
@@ -295,6 +301,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction {
         $this->incomeCalls++;
         $this->calls[] = ['amount' => $amount, 'categoryId' => $categoryId, 'templateAmount' => $amount];
@@ -314,6 +321,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction {
         return new Transaction('expense', $amount, $date, new Wallet('W', 'RUB'), null, $description, null, $counterpartyId, $projectId);
     }
@@ -326,6 +334,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $toAmount = null,
         ?int $rate = null,
+        ?TransactionOrigin $origin = null,
     ): array {
         $this->transferCalls++;
         $this->transferArguments = ['fromWalletId' => $fromWalletId, 'toWalletId' => $toWalletId];

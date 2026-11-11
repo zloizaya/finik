@@ -5,20 +5,75 @@
   min-width: 0;
 }
 
-.back {
-  display: inline-flex;
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font: inherit;
-  color: var(--g-color-text-link);
-  background: none;
-  border: none;
-  padding: 4px 0;
-  cursor: pointer;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
 }
 
-.back:hover {
-  color: var(--g-color-text-link-hover);
+.crumbLink {
+  padding: 0;
+  color: var(--g-color-text-link);
+  font: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.crumbLink:hover {
+  text-decoration: underline;
+}
+
+.crumbSeparator {
+  color: var(--g-color-text-hint);
+}
+
+.crumbCurrent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.titleBlock {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-header-2-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .details {
@@ -28,14 +83,29 @@
 }
 
 .fieldsCard {
-  padding: 0;
+  padding: 16px;
+  border-radius: var(--g-border-radius-l);
 }
 
-.fieldsGrid {
+.detailGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailGroup + .detailGroup {
+  padding-top: 14px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.detailGroupTitle {
+  margin: 0;
+}
+
+.detailsGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px 24px;
-  padding: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 24px;
 }
 
 .field {
@@ -52,6 +122,7 @@
 }
 
 .fieldValue {
+  color: var(--g-color-text-primary);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -70,15 +141,46 @@
   white-space: nowrap;
 }
 
-.amountDanger {
+.amountIncome {
+  color: var(--g-color-text-positive);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--g-color-text-danger);
   font-weight: 500;
+  white-space: nowrap;
+}
+
+.amountDanger {
+  color: var(--g-color-text-danger);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .tabs {
-  align-self: flex-start;
+  align-self: stretch;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  --g-color-line-brand: var(--g-color-base-brand);
+}
+
+.tabs :global(.g-tabs-legacy__item_active) {
+  border-color: var(--g-color-base-brand);
+}
+
+.tabs :global(.g-tabs-legacy__item_active .g-tabs-legacy__item-title) {
+  font-weight: 600;
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 220px;
+  padding: 24px;
+  color: var(--g-color-text-secondary);
+  text-align: center;
 }
 
 .debtGrid {
@@ -94,7 +196,7 @@
   gap: 6px;
   padding: 16px;
   background: var(--g-color-base-generic);
-  border-radius: var(--g-radius-s);
+  border-radius: var(--g-border-radius-l);
 }
 
 .debtCardPositive {
@@ -103,11 +205,21 @@
   gap: 6px;
   padding: 16px;
   background: var(--g-color-base-generic-accent2);
-  border-radius: var(--g-radius-s);
+  border-radius: var(--g-border-radius-l);
 }
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+
+@media (max-width: 1024px) {
+  .actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 767px) {
+  .header {
+    flex-direction: column;
+  }
+
+  .titleBlock {
+    flex-basis: auto;
+  }
 }

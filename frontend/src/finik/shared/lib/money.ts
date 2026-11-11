@@ -54,20 +54,64 @@ export function rublesToKopecks(rubles: number): Kopecks {
 
 const RUBLES_INPUT_REGEX = /^(?:0|[1-9]\d*|[1-9]\d{0,11})(?:[.,]\d{1,2})?$/;
 
+/** Builds a strict "major units" input regex for the given currency scale (0..4). */
+function minorUnitsInputRegex(minorUnits: number): RegExp {
+  if (minorUnits <= 0) return /^(?:0|[1-9]\d{0,11})$/;
+  return new RegExp(`^(?:0|[1-9]\\d{0,11})(?:[.,]\\d{1,${minorUnits}})?$`);
+}
+
+/**
+ * Parses a user-entered amount in major units into minor units using string math.
+ *
+ * `minorUnits` follows the currency directory: 2 for RUB/USD, 0 for JPY,
+ * 3 for KWD. Returns null when the input is not a valid non-negative amount.
+ */
+export function parseMinorUnitsInput(input: string, minorUnits: number): Kopecks | null {
+  const scale = Number.isInteger(minorUnits) && minorUnits >= 0 && minorUnits <= 4 ? minorUnits : 2;
+  const trimmed = input.trim().replace(/\s/g, '');
+  if (!minorUnitsInputRegex(scale).test(trimmed)) return null;
+
+  const normalized = trimmed.replace(',', '.');
+  const [intPart, decimalPart = ''] = normalized.split('.');
+  const paddedDecimals = (decimalPart + '0'.repeat(scale)).slice(0, scale);
+  const fraction = scale === 0 ? 0 : Number(paddedDecimals);
+  const amount = Number(intPart) * 10 ** scale + fraction;
+  return Number.isSafeInteger(amount) ? (amount as Kopecks) : null;
+}
+
 /**
  * Parses a user-entered ruble amount (e.g. "1250", "1250,50", "1250.5")
  * into integer kopecks using string math (no float precision loss).
  * Returns null when the input is not a valid positive amount.
  */
 export function parseRublesInput(input: string): Kopecks | null {
-  const trimmed = input.trim().replace(/\s/g, '');
-  if (!RUBLES_INPUT_REGEX.test(trimmed)) return null;
+  return parseMinorUnitsInput(input, 2);
+}
 
-  const normalized = trimmed.replace(',', '.');
-  const [intPart, decimalPart = ''] = normalized.split('.');
-  const paddedDecimals = (decimalPart + '00').slice(0, 2);
-  const kopecks = Number(intPart) * 100 + Number(paddedDecimals);
-  return kopecks as Kopecks;
+/** Minor units -> editable major-unit string without grouping ("150050" -> "1500,50"). */
+export function minorUnitsToInput(amount: Kopecks, minorUnits: number): string {
+  const scale = Number.isInteger(minorUnits) && minorUnits >= 0 && minorUnits <= 4 ? minorUnits : 2;
+  const negative = amount < 0;
+  const absolute = Math.abs(amount);
+  const factor = 10 ** scale;
+  const whole = Math.floor(absolute / factor);
+  if (scale === 0) return `${negative ? '-' : ''}${whole}`;
+  const fraction = String(absolute % factor).padStart(scale, '0');
+  return `${negative ? '-' : ''}${whole},${fraction}`;
+}
+
+/**
+ * Formats an integer minor-unit amount for a currency with an explicit scale.
+ * Unlike the legacy `formatKopecks`, this does not assume 2 decimals.
+ */
+export function formatMinorUnits(amount: Kopecks, currency: string, minorUnits: number): string {
+  const scale = Number.isInteger(minorUnits) && minorUnits >= 0 && minorUnits <= 4 ? minorUnits : 2;
+  return new Intl.NumberFormat('ru-RU', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: scale,
+    maximumFractionDigits: scale,
+  }).format(amount / 10 ** scale);
 }
 
 /**

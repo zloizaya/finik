@@ -1,0 +1,208 @@
+/* Справочники CRM: воронки, стадии, типы, теги, валюты. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.section {
+  padding: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sectionTitle {
+  color: var(--g-color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.hint {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pipelineList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pipeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.pipelineHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pipelineName {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pipelineSpacer {
+  flex: 1 1 auto;
+}
+
+.stageList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stageRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.stageColor {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.stageName {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--g-color-text-primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.stageMeta {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.emptyStage {
+  padding: 8px;
+  color: var(--g-color-text-hint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.colorField {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.colorInput {
+  width: 44px;
+  height: 30px;
+  padding: 2px;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.colorValue {
+  color: var(--g-color-text-secondary);
+  font-family: var(--g-font-family-monospace);
+  font-size: 12px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.span2 {
+  grid-column: span 2;
+}
+
+.modalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.resultBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  padding: 10px;
+  overflow: auto;
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.errorLine {
+  color: var(--g-color-text-danger);
+  font-size: 12px;
+}
+
+.mono {
+  font-family: var(--g-font-family-monospace);
+  font-size: 11px;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.currencyBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  padding: 1px 6px;
+  color: var(--g-color-text-primary);
+  font-family: var(--g-font-family-monospace);
+  font-size: 11px;
+  background: var(--g-color-base-generic);
+  border-radius: 4px;
+}
+
+@media (max-width: 767px) {
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .span2 {
+    grid-column: span 1;
+  }
+}

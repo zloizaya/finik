@@ -1,0 +1,35 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { describe, expect, it } from 'vitest';
+import { dealIdFromPath, dealsHash, hashPath, hashSearchParams } from './router';
+
+describe('deal routing helpers', () => {
+  it('parses deal ids from the path', () => {
+    expect(dealIdFromPath('deals/12')).toBe(12);
+    expect(dealIdFromPath('deals/0')).toBeNull();
+    expect(dealIdFromPath('deals/abc')).toBeNull();
+    expect(dealIdFromPath('deals')).toBeNull();
+  });
+
+  it('strips the query string and trailing slash from the hash', () => {
+    expect(hashPath('#/deals?view=table&pipeline=2')).toBe('deals');
+    expect(hashPath('#/deals/')).toBe('deals');
+    expect(hashPath('#/')).toBe('');
+  });
+
+  it('reads ?view= and ?pipeline= from the hash', () => {
+    const params = hashSearchParams('#/deals?view=table&pipeline=2');
+    expect(params.get('view')).toBe('table');
+    expect(params.get('pipeline')).toBe('2');
+    expect(hashSearchParams('#/deals').toString()).toBe('');
+  });
+
+  it('builds the deals hash with the view and pipeline', () => {
+    expect(dealsHash()).toBe('#/deals');
+    expect(dealsHash({ view: 'kanban', pipelineId: 3 })).toBe('#/deals?view=kanban&pipeline=3');
+  });
+});

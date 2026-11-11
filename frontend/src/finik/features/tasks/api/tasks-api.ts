@@ -6,9 +6,9 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import type { Task, TaskBoard, TaskStatus } from '../../../entities/task';
+import type { Task, TaskBoard, TaskPriority, TaskStatus } from '../../../entities/task';
 
-export function useTaskBoardQuery(filters: { q?: string; priority?: string } = {}) {
+export function useTaskBoardQuery(filters: { q?: string; priority?: string; legalEntityId?: number | null } = {}) {
   return useQuery({
     queryKey: ['task-board', filters],
     queryFn: () => apiRequest<TaskBoard>('/tasks/board', { params: filters }),
@@ -55,9 +55,84 @@ export function useTaskQuery(id: number | null) {
 export function useCreateTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { title: string; description?: string | null; priority?: string; due_date?: string | null }) =>
+    mutationFn: (payload: { title: string; description?: string | null; priority?: string; due_date?: string | null; legal_entity_id?: number | null }) =>
       apiRequest<Task>('/tasks', { method: 'POST', body: payload }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['task-board'] }),
+  });
+}
+
+/** GET /tasks?entityType=task&entityId=...: child tasks linked to the parent task. */
+export function useSubtasksQuery(parentId: number | null) {
+  return useQuery({
+    queryKey: ['tasks', 'subtasks', parentId ?? 0],
+    queryFn: () =>
+      apiRequest<Task[]>('/tasks', {
+        params: { entityType: 'task', entityId: parentId ?? undefined },
+      }),
+    enabled: parentId !== null,
+  });
+}
+
+export interface CreateSubtaskPayload {
+  title: string;
+  priority?: TaskPriority;
+  due_date?: string | null;
+  assignee_id?: number | null;
+}
+
+/** POST /tasks with entity_type=task: links the new task to the parent task. */
+export function useCreateSubtaskMutation(parentId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateSubtaskPayload) =>
+      apiRequest<Task>('/tasks', {
+        method: 'POST',
+        body: {
+          ...payload,
+          entity_type: 'task',
+          entity_id: parentId,
+        },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['tasks', 'subtasks', parentId] });
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+    },
+  });
+}
+
+export interface UpdateTaskPayload {
+  title?: string;
+  description?: string | null;
+  priority?: TaskPriority;
+  due_date?: string | null;
+  assignee_id?: number | null;
+  project_id?: number | null;
+}
+
+/** PATCH /tasks/{id}: updates editable task fields and refreshes the task cache. */
+export function useUpdateTaskMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: UpdateTaskPayload }) =>
+      apiRequest<Task>(`/tasks/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: (task) => {
+      queryClient.setQueryData(['task', task.id], task);
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
+    },
+  });
+}
+
+/** POST /tasks/{id}/reopen: returns the task to «К выполнению». */
+export function useReopenTaskMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<Task>(`/tasks/${id}/reopen`, { method: 'POST', body: {} }),
+    onSuccess: (task) => {
+      queryClient.setQueryData(['task', task.id], task);
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
+    },
   });
 }
 
@@ -66,7 +141,11 @@ export function useMoveTaskMutation() {
   return useMutation({
     mutationFn: ({ id, status, boardPosition }: { id: number; status: TaskStatus; boardPosition?: number }) =>
       apiRequest<Task>(`/tasks/${id}/move`, { method: 'POST', body: { status, boardPosition } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['task-board'] }),
+    onSuccess: (task) => {
+      queryClient.setQueryData(['task', task.id], task);
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
+    },
   });
 }
 
@@ -74,7 +153,11 @@ export function useCompleteTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => apiRequest<Task>(`/tasks/${id}/complete`, { method: 'POST', body: {} }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['task-board'] }),
+    onSuccess: (task) => {
+      queryClient.setQueryData(['task', task.id], task);
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
+    },
   });
 }
 

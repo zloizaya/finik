@@ -118,8 +118,9 @@ final class CounterpartyService implements CounterpartyServiceInterface
         string $search,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult {
-        return $this->counterpartyRepository->searchPage($params, $search, $role, $includeDeleted);
+        return $this->counterpartyRepository->searchPage($params, $search, $role, $includeDeleted, $legalEntityId);
     }
 
     public function findById(int $id): ?Counterparty

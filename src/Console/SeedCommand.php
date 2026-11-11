@@ -23,6 +23,12 @@ declare(strict_types=1);
 namespace App\Console;
 
 use App\Environment;
+use App\Module\Accounting\Domain\Entity\Account;
+use App\Module\Accounting\Domain\Entity\AccountingRule;
+use App\Module\Accounting\Domain\Enum\AccountingEventType;
+use App\Module\Accounting\Domain\Enum\AccountType;
+use App\Module\Accounting\Domain\Repository\AccountingRuleRepositoryInterface;
+use App\Module\Accounting\Domain\Repository\AccountRepositoryInterface;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
@@ -30,17 +36,29 @@ use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Currency\Domain\Entity\Currency;
+use App\Module\Currency\Domain\Entity\CurrencyRate;
+use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
+use App\Module\Currency\Domain\Repository\CurrencyRepositoryInterface;
+use App\Module\Deal\Domain\Entity\Deal;
+use App\Module\Deal\Domain\Entity\DealComment;
+use App\Module\Deal\Domain\Entity\DealPipeline;
+use App\Module\Deal\Domain\Entity\DealStage;
+use App\Module\Deal\Domain\Entity\DealTag;
+use App\Module\Deal\Domain\Entity\DealType;
+use App\Module\Deal\Domain\Enum\DealStageGroup;
+use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Entity\DocumentRequirement;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
 use App\Module\Fund\Domain\Entity\Fund;
 use App\Module\Fund\Domain\Repository\FundRepositoryInterface;
 use App\Module\Fund\Domain\Service\FundServiceInterface;
-use App\Module\Tax\Domain\Entity\TaxCalendarRule;
-use App\Module\Tax\Domain\Enum\TaxObligationKind;
-use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
-use App\Module\Currency\Domain\Entity\CurrencyRate;
-use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
@@ -48,7 +66,11 @@ use App\Module\LegalEntity\Domain\Entity\LegalEntity;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\Tax\Domain\Entity\TaxCalendarRule;
+use App\Module\Tax\Domain\Enum\TaxObligationKind;
+use App\Module\Tax\Domain\Enum\TaxPeriodicity;
 use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
@@ -61,11 +83,12 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
     name: 'db:seed',
-    description: 'Seed demo data: categories, counterparties, contracts, invoices, legal entity, wallets, rates, transactions, budgets, scheduled payments',
+    description: 'Seed demo data: currencies, accounting, categories, counterparties, contracts, invoices, legal entity, wallets, rates, transactions, budgets, scheduled payments, deals',
 )]
 final class SeedCommand extends Command
 {
     private const LEGAL_ENTITY_NAME = 'ООО Финик';
+    private const DEAL_PIPELINE_NAME = 'Основная воронка';
 
     public function __construct(
         private readonly CategoryRepositoryInterface $categoryRepository,
@@ -86,6 +109,16 @@ final class SeedCommand extends Command
         private readonly TaxCalendarRuleRepositoryInterface $taxCalendarRules,
         private readonly FundRepositoryInterface $fundRepository,
         private readonly FundServiceInterface $fundService,
+        private readonly CurrencyRepositoryInterface $currencyRepository,
+        private readonly AccountRepositoryInterface $accountRepository,
+        private readonly AccountingRuleRepositoryInterface $accountingRuleRepository,
+        private readonly DealPipelineRepositoryInterface $dealPipelineRepository,
+        private readonly DealStageRepositoryInterface $dealStageRepository,
+        private readonly DealTypeRepositoryInterface $dealTypeRepository,
+        private readonly DealTagRepositoryInterface $dealTagRepository,
+        private readonly DealTagLinkRepositoryInterface $dealTagLinkRepository,
+        private readonly DealRepositoryInterface $dealRepository,
+        private readonly DealCommentRepositoryInterface $dealCommentRepository,
     ) {
         parent::__construct();
     }
@@ -98,6 +131,10 @@ final class SeedCommand extends Command
 
             return Command::FAILURE;
         }
+
+        $output->writeln(\sprintf('Seed currencies: %d created', $this->seedCurrencies()));
+        $output->writeln(\sprintf('Seed chart of accounts: %d created', $this->seedChartOfAccounts()));
+        $output->writeln(\sprintf('Seed accounting rules: %d created', $this->seedAccountingRules()));
 
         $trees = [
             'expense' => [
@@ -158,8 +195,157 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed scheduled payments: %d created', $this->seedScheduledPayments()));
         $output->writeln(\sprintf('Seed document requirements: %d created', $this->seedDocumentRequirements()));
         $output->writeln(\sprintf('Seed tax calendar rules: %d created', $this->seedTaxCalendarRules()));
+        $output->writeln(\sprintf('Seed deal pipelines: %d created', $this->seedDealPipelines()));
+        $output->writeln(\sprintf('Seed deal stages: %d created', $this->seedDealStages()));
+        $output->writeln(\sprintf('Seed deal types: %d created', $this->seedDealTypes()));
+        $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
+        $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
+        $output->writeln(\sprintf('Seed deal comments: %d created', $this->seedDealComments()));
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Справочник валют ISO 4217; `minor_units` задаёт масштаб денежных сумм
+     * (JPY — 0, KWD — 3). Идемпотентно: существующий код не перезаписывается.
+     */
+    private function seedCurrencies(): int
+    {
+        $currencies = [
+            ['RUB', 'Российский рубль', '₽', 2, 10],
+            ['USD', 'Доллар США', '$', 2, 20],
+            ['EUR', 'Евро', '€', 2, 30],
+            ['CNY', 'Китайский юань', '¥', 2, 40],
+            ['KZT', 'Казахстанский тенге', '₸', 2, 50],
+            ['BYN', 'Белорусский рубль', 'Br', 2, 60],
+            ['UAH', 'Украинская гривна', '₴', 2, 70],
+            ['TRY', 'Турецкая лира', '₺', 2, 80],
+            ['AED', 'Дирхам ОАЭ', 'د.إ', 2, 90],
+            ['GBP', 'Фунт стерлингов', '£', 2, 100],
+            ['CHF', 'Швейцарский франк', '₣', 2, 110],
+            ['JPY', 'Японская иена', '¥', 0, 120],
+            ['KWD', 'Кувейтский динар', 'د.ك', 3, 130],
+        ];
+
+        $created = 0;
+        foreach ($currencies as [$code, $name, $symbol, $minorUnits, $sortOrder]) {
+            if ($this->currencyRepository->existsByCode($code)) {
+                continue;
+            }
+
+            $this->currencyRepository->save(new Currency($code, $name, $symbol, $minorUnits, true, $sortOrder));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * План счетов управленческого учёта (не РСБУ): минимальный набор для
+     * проводок по счетам и сделкам. Родительские счета не задаются — дерево
+     * можно построить в настройках.
+     */
+    private function seedChartOfAccounts(): int
+    {
+        $accounts = [
+            ['50', 'Касса', AccountType::Asset],
+            ['51', 'Расчётные счета', AccountType::Asset],
+            ['60', 'Расчёты с поставщиками и подрядчиками', AccountType::Liability],
+            ['62.01', 'Расчёты с покупателями и заказчиками', AccountType::Asset],
+            ['62.02', 'Авансы полученные', AccountType::Liability],
+            ['68.02', 'Расчёты по НДС', AccountType::Liability],
+            ['76', 'Расчёты с разными дебиторами и кредиторами', AccountType::Liability],
+            ['90.01', 'Выручка', AccountType::Income],
+            ['90.02', 'Себестоимость продаж', AccountType::Expense],
+            ['90.03', 'НДС с продаж', AccountType::Expense],
+            ['91', 'Прочие доходы и расходы', AccountType::Income],
+            ['99', 'Прибыли и убытки', AccountType::Equity],
+        ];
+
+        $created = 0;
+        foreach ($accounts as [$code, $name, $type]) {
+            if ($this->accountRepository->findByCode($code) !== null) {
+                continue;
+            }
+
+            $this->accountRepository->save(new Account($code, $name, $type));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * Правила автоматических проводок. `deal.won`/`deal.lost` выключены по
+     * умолчанию, чтобы не дублировать выручку, уже проведённую по счёту.
+     */
+    private function seedAccountingRules(): int
+    {
+        $definition = [
+            AccountingEventType::InvoiceCreated->value => [
+                'debit' => '62.01',
+                'credit' => '90.01',
+                'vatAccount' => '68.02',
+                'vatRateBp' => 2000,
+                'applyVat' => false,
+                'active' => true,
+            ],
+            AccountingEventType::InvoicePaymentRegistered->value => [
+                'debit' => '51',
+                'credit' => '62.01',
+                'vatAccount' => null,
+                'vatRateBp' => null,
+                'applyVat' => false,
+                'active' => true,
+            ],
+            AccountingEventType::DealWon->value => [
+                'debit' => '62.01',
+                'credit' => '90.01',
+                'vatAccount' => null,
+                'vatRateBp' => null,
+                'applyVat' => false,
+                'active' => false,
+            ],
+            AccountingEventType::DealLost->value => [
+                'debit' => '91',
+                'credit' => '62.01',
+                'vatAccount' => null,
+                'vatRateBp' => null,
+                'applyVat' => false,
+                'active' => false,
+            ],
+        ];
+
+        $created = 0;
+        foreach ($definition as $eventType => $item) {
+            $type = AccountingEventType::from($eventType);
+            if ($this->accountingRuleRepository->findByEventType($type) !== null) {
+                continue;
+            }
+
+            $debit = $this->accountRepository->findByCode($item['debit']);
+            $credit = $this->accountRepository->findByCode($item['credit']);
+            if ($debit === null || $credit === null) {
+                continue;
+            }
+
+            $vatAccount = $item['vatAccount'] === null
+                ? null
+                : $this->accountRepository->findByCode($item['vatAccount'])?->getId();
+
+            $this->accountingRuleRepository->save(new AccountingRule(
+                $type,
+                (int) $debit->getId(),
+                (int) $credit->getId(),
+                $vatAccount,
+                $item['vatRateBp'],
+                $item['applyVat'],
+                $item['active'],
+            ));
+            $created++;
+        }
+
+        return $created;
     }
 
     private function seedTaxCalendarRules(): int
@@ -861,6 +1047,373 @@ final class SeedCommand extends Command
         }
 
         return $created;
+    }
+
+    /**
+     * Демо-воронка: если воронок ещё нет, создаётся основная и становится
+     * воронкой по умолчанию. Пользовательские воронки не затрагиваются.
+     */
+    private function seedDealPipelines(): int
+    {
+        if ($this->findDealPipeline() !== null) {
+            return 0;
+        }
+
+        $pipeline = new DealPipeline(
+            self::DEAL_PIPELINE_NAME,
+            $this->dealPipelineRepository->findDefault() === null,
+            $this->dealPipelineRepository->maxSortOrder() + 1,
+        );
+        $this->dealPipelineRepository->save($pipeline);
+
+        return 1;
+    }
+
+    /**
+     * Семь стадий демо-воронки: 5 «В работе», «Успех» и «Провал».
+     * Авто-успех включается на стадию «Успешно реализовано», авто-провал
+     * остаётся выключенным (требование безопасности).
+     */
+    private function seedDealStages(): int
+    {
+        $pipeline = $this->findDealPipeline();
+        if ($pipeline === null) {
+            return 0;
+        }
+
+        $pipelineId = (int) $pipeline->getId();
+        $definitions = [
+            ['Новый лид', '#5A7DFF', DealStageGroup::Open, 0],
+            ['Квалификация', '#3B82F6', DealStageGroup::Open, 1],
+            ['Предложение', '#8B5CF6', DealStageGroup::Open, 2],
+            ['Переговоры', '#F59E0B', DealStageGroup::Open, 3],
+            ['Согласование', '#06B6D4', DealStageGroup::Open, 4],
+            ['Успешно реализовано', '#22C55E', DealStageGroup::Won, 5],
+            ['Провалено', '#EF4444', DealStageGroup::Lost, 6],
+        ];
+
+        $existing = [];
+        foreach ($this->dealStageRepository->findByPipeline($pipelineId) as $stage) {
+            $existing[$stage->getName()] = $stage;
+        }
+
+        $created = 0;
+        foreach ($definitions as [$name, $color, $group, $sortOrder]) {
+            if (isset($existing[$name])) {
+                continue;
+            }
+
+            $stage = new DealStage($pipelineId, $name, $sortOrder, $color, $group);
+            $this->dealStageRepository->save($stage);
+            $existing[$name] = $stage;
+            $created++;
+        }
+
+        $autoWon = $existing['Успешно реализовано'] ?? null;
+        if ($pipeline->getAutoWonStageId() === null && $autoWon !== null) {
+            $pipeline->changeAutoWonStage($autoWon->getId());
+            $this->dealPipelineRepository->save($pipeline);
+        }
+
+        return $created;
+    }
+
+    private function seedDealTypes(): int
+    {
+        $definitions = [
+            ['Новая продажа', '#2563EB', 10],
+            ['Продление', '#16A34A', 20],
+            ['Апсейл', '#F59E0B', 30],
+            ['Партнёрская сделка', '#8B5CF6', 40],
+            ['Тендер', '#EF4444', 50],
+        ];
+
+        $created = 0;
+        foreach ($definitions as [$name, $color, $sortOrder]) {
+            if ($this->dealTypeRepository->findByName($name) !== null) {
+                continue;
+            }
+
+            $this->dealTypeRepository->save(new DealType($name, $color, $sortOrder));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedDealTags(): int
+    {
+        $definitions = [
+            ['VIP', '#F59E0B', 10],
+            ['Горячий лид', '#EF4444', 20],
+            ['Партнёр', '#8B5CF6', 30],
+            ['Повторная продажа', '#22C55E', 40],
+            ['Крупный чек', '#2563EB', 50],
+        ];
+
+        $created = 0;
+        foreach ($definitions as [$name, $color, $sortOrder]) {
+            if ($this->dealTagRepository->findByName($name) !== null) {
+                continue;
+            }
+
+            $this->dealTagRepository->save(new DealTag($name, $color, $sortOrder));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * Демо-сделки на seeded контрагентах/договорах. Идемпотентность — по
+     * детерминированному `external_id`; вручную созданные сделки не трогаются.
+     */
+    private function seedDeals(): int
+    {
+        $pipeline = $this->findDealPipeline();
+        if ($pipeline === null) {
+            return 0;
+        }
+
+        $pipelineId = (int) $pipeline->getId();
+        $stageIds = [];
+        $stageGroups = [];
+        foreach ($this->dealStageRepository->findByPipeline($pipelineId) as $stage) {
+            $stageIds[$stage->getName()] = (int) $stage->getId();
+            $stageGroups[$stage->getName()] = $stage->getGroup();
+        }
+
+        $typeIds = [];
+        foreach ($this->dealTypeRepository->findAll() as $type) {
+            $typeIds[$type->getName()] = (int) $type->getId();
+        }
+
+        $tagIds = [];
+        foreach ($this->dealTagRepository->findAll() as $tag) {
+            $tagIds[$tag->getName()] = (int) $tag->getId();
+        }
+
+        $today = new DateTimeImmutable('today');
+        $definitions = [
+            [
+                'externalId' => 'seed-deal-1',
+                'title' => 'Поставка офисной мебели для ООО Ромашка',
+                'stage' => 'Новый лид',
+                'amount' => 25_000_000,
+                'currency' => 'RUB',
+                'description' => 'Комплект офисной мебели для нового офиса клиента.',
+                'type' => 'Новая продажа',
+                'inn' => '7701234567',
+                'contract' => 'Д-2026-001',
+                'tags' => ['VIP', 'Горячий лид'],
+                'due' => '+14 days',
+            ],
+            [
+                'externalId' => 'seed-deal-2',
+                'title' => 'Аренда склада — ПАО Газпром',
+                'stage' => 'Квалификация',
+                'amount' => 120_000_000,
+                'currency' => 'RUB',
+                'description' => 'Аренда складских помещений на квартал.',
+                'type' => 'Продление',
+                'inn' => '7736050003',
+                'contract' => 'Д-2026-002',
+                'tags' => ['Крупный чек'],
+                'due' => '+30 days',
+            ],
+            [
+                'externalId' => 'seed-deal-3',
+                'title' => 'Сервисное обслуживание — ООО ТехноСнаб',
+                'stage' => 'Предложение',
+                'amount' => 35_000_000,
+                'currency' => 'RUB',
+                'description' => 'Продление сервисного контракта на оборудование.',
+                'type' => 'Апсейл',
+                'inn' => '5003123456',
+                'contract' => 'Д-2026-003',
+                'tags' => ['Повторная продажа'],
+                'due' => '+10 days',
+            ],
+            [
+                'externalId' => 'seed-deal-4',
+                'title' => 'Поставка стройматериалов — АО СтройМатериалы',
+                'stage' => 'Переговоры',
+                'amount' => 89_000_000,
+                'currency' => 'RUB',
+                'description' => 'Пробная партия стройматериалов с последующей поставкой.',
+                'type' => 'Новая продажа',
+                'inn' => '5006123456',
+                'contract' => null,
+                'tags' => ['Партнёр'],
+                'due' => '+21 days',
+            ],
+            [
+                'externalId' => 'seed-deal-5',
+                'title' => 'Экспортный контракт — ИП Иванов',
+                'stage' => 'Согласование',
+                'amount' => 200_000,
+                'currency' => 'USD',
+                'description' => 'Поставка на экспорт с оплатой в долларах США.',
+                'type' => 'Партнёрская сделка',
+                'inn' => '775123456789',
+                'contract' => null,
+                'tags' => ['VIP'],
+                'due' => '+45 days',
+            ],
+            [
+                'externalId' => 'seed-deal-6',
+                'title' => 'Пилот с европейским партнёром',
+                'stage' => 'Предложение',
+                'amount' => 150_000,
+                'currency' => 'EUR',
+                'description' => 'Пилотный проект с оплатой в евро.',
+                'type' => 'Партнёрская сделка',
+                'inn' => '775123456789',
+                'contract' => null,
+                'tags' => ['Партнёр'],
+                'due' => '+60 days',
+            ],
+            [
+                'externalId' => 'seed-deal-7',
+                'title' => 'Продление лицензии — ООО Ромашка',
+                'stage' => 'Успешно реализовано',
+                'amount' => 12_000_000,
+                'currency' => 'RUB',
+                'description' => 'Годовое продление лицензии на ПО.',
+                'type' => 'Продление',
+                'inn' => '7701234567',
+                'contract' => 'Д-2026-001',
+                'tags' => ['Повторная продажа'],
+                'due' => '-10 days',
+                'closed' => '-4 days',
+            ],
+            [
+                'externalId' => 'seed-deal-8',
+                'title' => 'Модернизация склада — ПАО Газпром',
+                'stage' => 'Провалено',
+                'amount' => 50_000_000,
+                'currency' => 'RUB',
+                'description' => 'Клиент выбрал другого подрядчика.',
+                'type' => 'Тендер',
+                'inn' => '7736050003',
+                'contract' => null,
+                'tags' => ['Крупный чек'],
+                'due' => '-20 days',
+                'closed' => '-12 days',
+            ],
+        ];
+
+        $created = 0;
+        foreach ($definitions as $item) {
+            $stageId = $stageIds[$item['stage']] ?? null;
+            if ($stageId === null || $this->dealRepository->findByExternalId($item['externalId']) !== null) {
+                continue;
+            }
+
+            $counterpartyId = $this->findCounterpartyId($item['inn']);
+            $contractId = $item['contract'] === null || $counterpartyId === null
+                ? null
+                : $this->findContractId($counterpartyId, $item['contract']);
+
+            $status = ($stageGroups[$item['stage']] ?? DealStageGroup::Open)->toDealStatus();
+
+            $deal = new Deal(
+                title: $item['title'],
+                pipelineId: $pipelineId,
+                stageId: $stageId,
+                amount: $item['amount'],
+                currency: $item['currency'],
+                description: $item['description'],
+                typeId: $typeIds[$item['type']] ?? null,
+                counterpartyId: $counterpartyId,
+                contractId: $contractId,
+                dueDate: $today->modify($item['due']),
+                externalId: $item['externalId'],
+                status: $status,
+            );
+
+            if ($status->isClosed()) {
+                $deal->changeClosedAt($today->modify($item['closed'] ?? '-1 day'));
+            }
+
+            $this->dealRepository->save($deal);
+
+            $dealId = (int) $deal->getId();
+            $ids = [];
+            foreach ($item['tags'] as $tagName) {
+                if (isset($tagIds[$tagName])) {
+                    $ids[] = $tagIds[$tagName];
+                }
+            }
+            if ($ids !== []) {
+                $this->dealTagLinkRepository->replaceForDeal($dealId, $ids);
+            }
+
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * Комментарии к демо-сделкам. Идемпотентность — по паре «сделка + текст»:
+     * повторный `db:seed` не плодит записи в ленте.
+     */
+    private function seedDealComments(): int
+    {
+        $definitions = [
+            ['seed-deal-1', 'Связались с клиентом, ждём подтверждения спецификации.'],
+            ['seed-deal-1', 'Отправили коммерческое предложение и сроки поставки.'],
+            ['seed-deal-2', 'Согласовали условия аренды на квартал.'],
+            ['seed-deal-3', 'Клиент запросил расширенный SLA.'],
+            ['seed-deal-5', 'Запросили документы для валютного контроля.'],
+            ['seed-deal-7', 'Договор подписан, оплата получена.'],
+            ['seed-deal-8', 'Клиент сообщил о выборе другого подрядчика.'],
+        ];
+
+        $deals = [];
+        foreach ($this->dealRepository->findAll() as $deal) {
+            $externalId = $deal->getExternalId();
+            if ($externalId !== null) {
+                $deals[$externalId] = $deal;
+            }
+        }
+
+        $created = 0;
+        foreach ($definitions as [$externalId, $content]) {
+            $deal = $deals[$externalId] ?? null;
+            if ($deal === null) {
+                continue;
+            }
+
+            $dealId = (int) $deal->getId();
+            $exists = false;
+            foreach ($this->dealCommentRepository->findByDeal($dealId) as $comment) {
+                if ($comment->getContent() === $content) {
+                    $exists = true;
+                    break;
+                }
+            }
+            if ($exists) {
+                continue;
+            }
+
+            $this->dealCommentRepository->save(new DealComment($dealId, $content));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function findDealPipeline(): ?DealPipeline
+    {
+        foreach ($this->dealPipelineRepository->findAll() as $pipeline) {
+            if ($pipeline->getName() === self::DEAL_PIPELINE_NAME) {
+                return $pipeline;
+            }
+        }
+
+        return null;
     }
 
     private function findWalletId(string $name): ?int

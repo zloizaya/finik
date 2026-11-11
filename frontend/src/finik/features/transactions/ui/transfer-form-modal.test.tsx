@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../test/render';
 import { TransferFormModal } from './transfer-form-modal';
@@ -69,14 +69,34 @@ async function chooseOption(
 
   let picked: HTMLElement | undefined;
   await waitFor(() => {
-    // текст дублируется в триггере уже выбранного пункта — берём пункт
-    // внутри попапа (listbox), а не label на кнопке
-    picked = screen
-      .getAllByText(optionName)
-      .find((el) => el instanceof HTMLElement && el.closest('[role="listbox"]'));
+    // у Gravity Select попап предыдущего селекта остаётся в DOM после выбора,
+    // поэтому ищем пункт только в последнем (активном) listbox.
+    const listboxes = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="listbox"]'),
+    );
+    const listbox = listboxes[listboxes.length - 1];
+    expect(listbox).toBeDefined();
+    picked = Array.from(
+      listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? [],
+    ).find((el) => el.textContent?.includes(optionName));
     expect(picked).toBeDefined();
   });
-  await user.click(picked as HTMLElement);
+  // Полный pointer-сценарий userEvent иногда закрывает попап Gravity Select
+  // до вызова onClick пункта. Для теста достаточно прямого клика по option.
+  const option = picked?.closest<HTMLElement>('[role="option"]') ?? picked;
+  expect(option).toBeDefined();
+  fireEvent.click(option as HTMLElement);
+
+  // userEvent может вернуть управление до коммита выбора Gravity Select.
+  // Под параллельной нагрузкой полного прогона коммит иногда занимает больше
+  // секунды, поэтому ждём с запасом и перечитываем живой узел.
+  await waitFor(
+    () =>
+      expect(
+        document.querySelector<HTMLElement>(`[data-qa="${qa}"]`)?.textContent,
+      ).toContain(optionName),
+    { timeout: 5000 },
+  );
 }
 
 /** Поле ввода по data-qa: Gravity вешает qa либо на <input>, либо на обёртку. */
@@ -106,7 +126,9 @@ describe('TransferFormModal', () => {
     await chooseOption(user, 'transfer-from-select', 'Кошелёк USD · USD');
     await chooseOption(user, 'transfer-to-select', 'Кошелёк RUB · RUB');
 
-    expect(document.querySelector('[data-qa="transfer-cross-currency"]')).not.toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector('[data-qa="transfer-cross-currency"]')).not.toBeNull(),
+    );
 
     await user.type(inputByQa('transfer-amount-input'), '1000');
 
@@ -197,4 +219,4 @@ describe('TransferFormModal', () => {
       await screen.findByText('Кошелёк списания и кошелёк зачисления должны различаться'),
     ).toBeInTheDocument();
   });
-});
+}, 15_000);

@@ -24,6 +24,7 @@ namespace App\Module\Transaction\Domain\Service;
 
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
+use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -65,6 +66,11 @@ interface TransactionServiceInterface
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult;
 
     /**
@@ -102,6 +108,7 @@ interface TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction;
 
     public function createExpense(
@@ -116,6 +123,7 @@ interface TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction;
 
     /**
@@ -136,6 +144,7 @@ interface TransactionServiceInterface
         ?string $description = null,
         ?int $toAmount = null,
         ?int $rate = null,
+        ?TransactionOrigin $origin = null,
     ): array;
 
     /**

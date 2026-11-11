@@ -3,6 +3,7 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  padding-bottom: 24px;
 }
 
 .tableCard {
@@ -76,4 +77,132 @@
     width: 100%;
     min-width: 0;
   }
+}
+
+.toolbar {
+  min-width: 0;
+}
+
+.buttonIncome {
+  background: var(--g-color-base-positive-heavy);
+  color: var(--g-color-text-light-primary);
+}
+
+.buttonIncome:hover {
+  background: var(--g-color-base-positive-heavy-hover);
+}
+
+.buttonExpense {
+  background: var(--g-color-base-danger-heavy);
+  color: var(--g-color-text-light-primary);
+}
+
+.buttonExpense:hover {
+  background: var(--g-color-base-danger-heavy-hover);
+}
+
+.rowActions {
+  display: inline-flex;
+  opacity: 0.5;
+  transition: opacity 0.12s ease;
+}
+
+.rowActions:hover,
+.rowActions:focus-within {
+  opacity: 1;
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 320px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+}
+
+.tableCard :global(.g-table__head) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--g-color-base-background);
+}
+
+.tableCard :global(.g-table__head .g-table__cell) {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  font-weight: 500;
+}
+
+.tableCard :global(.g-table__row:nth-child(even)) {
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.tableCard :global(.g-table__row:hover) {
+  background: var(--g-color-base-generic-hover);
+}
+
+/* Semantic header actions: override the branded blue of view="action". */
+.buttonIncome.buttonIncome,
+.buttonIncome.buttonIncome:hover,
+.buttonIncome.buttonIncome:focus-visible {
+  color: var(--g-color-text-light-primary) !important;
+  background: var(--g-color-base-positive-heavy) !important;
+  border-color: transparent !important;
+}
+
+.buttonIncome.buttonIncome:hover {
+  background: var(--g-color-base-positive-heavy-hover) !important;
+}
+
+.buttonExpense.buttonExpense,
+.buttonExpense.buttonExpense:hover,
+.buttonExpense.buttonExpense:focus-visible {
+  color: var(--g-color-text-light-primary) !important;
+  background: var(--g-color-base-danger-heavy) !important;
+  border-color: transparent !important;
+}
+
+.buttonExpense.buttonExpense:hover {
+  background: var(--g-color-base-danger-heavy-hover) !important;
+}
+
+.tableCard {
+  padding: 8px 16px 16px;
+}
+
+.paginationWrap {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+@media (max-width: 767px) {
+  .tableCard {
+    padding: 8px 12px 12px;
+  }
+
+  .paginationWrap {
+    margin-top: 12px;
+    padding: 12px 0 4px;
+  }
+}
+
+.buttonIncome::before {
+  background: var(--g-color-base-positive-heavy) !important;
+}
+
+.buttonIncome:hover::before {
+  background: var(--g-color-base-positive-heavy-hover) !important;
+}
+
+.buttonExpense::before {
+  background: var(--g-color-base-danger-heavy) !important;
+}
+
+.buttonExpense:hover::before {
+  background: var(--g-color-base-danger-heavy-hover) !important;
 }

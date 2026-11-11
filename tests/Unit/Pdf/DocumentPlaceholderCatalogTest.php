@@ -398,6 +398,11 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         return [];
     }
 
+    public function findByDealId(int $dealId): array
+    {
+        return [];
+    }
+
     public function findAll(
         ?string $kind = null,
         ?string $status = null,
@@ -407,6 +412,7 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?int $departmentId = null,
+        ?int $dealId = null,
     ): array {
         return [];
     }

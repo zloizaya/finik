@@ -23,12 +23,16 @@ declare(strict_types=1);
 namespace App\Module\Transaction\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Bank\Domain\Enum\BankProviderCode;
+use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
 
 /**
  * @implements PresenterInterface<Transaction>
@@ -41,6 +45,8 @@ final readonly class TransactionPresenter implements PresenterInterface
         private ?ProductRepositoryInterface $productRepository = null,
         private ?EmployeeRepositoryInterface $employeeRepository = null,
         private ?DepartmentRepositoryInterface $departmentRepository = null,
+        private ?UserRepositoryInterface $userRepository = null,
+        private ?BankConnectionRepositoryInterface $bankConnectionRepository = null,
     ) {
     }
 
@@ -71,6 +77,13 @@ final readonly class TransactionPresenter implements PresenterInterface
             ? null
             : $this->employeeRepository?->findById($employeeId)?->getFullName();
 
+        $createdByType = $value->getSourceType();
+        $createdByName = $this->resolveCreatedByName(
+            $createdByType,
+            $value->getCreatedByUserId(),
+            $value->getBankConnectionId(),
+        );
+
         return [
             'id' => $value->getId(),
             'type' => $value->getType(),
@@ -99,10 +112,63 @@ final readonly class TransactionPresenter implements PresenterInterface
             'productName' => $productName,
             'employeeId' => $employeeId,
             'employeeName' => $employeeName,
+            'createdByType' => $createdByType,
+            'createdByUserId' => $value->getCreatedByUserId(),
+            'createdByName' => $createdByName,
+            'bankConnectionId' => $value->getBankConnectionId(),
             'currency' => $value->getWallet()->getCurrency(),
             'toAmount' => $value->getToAmount(),
             'toCurrency' => $value->getToCurrency(),
             'rate' => $value->getRate(),
         ];
+    }
+
+    private function resolveCreatedByName(
+        ?string $createdByType,
+        ?int $createdByUserId,
+        ?int $bankConnectionId,
+    ): ?string {
+        if ($createdByType === TransactionOrigin::TYPE_BANK) {
+            if ($bankConnectionId === null || $this->bankConnectionRepository === null) {
+                return 'Банк';
+            }
+
+            $connection = $this->bankConnectionRepository->findById($bankConnectionId);
+            if ($connection === null) {
+                return 'Банк';
+            }
+
+            $displayName = $connection->getDisplayName();
+            if ($displayName !== null && trim($displayName) !== '') {
+                return $displayName;
+            }
+
+            return BankProviderCode::tryFrom($connection->getProviderCode())?->label() ?? 'Банк';
+        }
+
+        if ($createdByType === TransactionOrigin::TYPE_USER) {
+            if ($createdByUserId === null || $this->userRepository === null) {
+                return 'Пользователь';
+            }
+
+            $user = $this->userRepository->findById($createdByUserId);
+            if ($user === null) {
+                return 'Пользователь #' . $createdByUserId;
+            }
+
+            $name = trim(
+                (string) $user->getLastName() . ' '
+                . (string) $user->getFirstName() . ' '
+                . (string) $user->getMiddleName(),
+            );
+
+            return $name !== '' ? $name : $user->getEmail();
+        }
+
+        if ($createdByType === TransactionOrigin::TYPE_SYSTEM) {
+            return 'Система';
+        }
+
+        return null;
     }
 }

@@ -53,6 +53,9 @@ final readonly class TaskService implements TaskServiceInterface
         $counterpartyId = $this->nullableInt($data['counterparty_id'] ?? null);
         $documentId = $this->nullableInt($data['document_id'] ?? null);
         $this->assertLinks($projectId, $counterpartyId, $documentId);
+        $entityType = $this->entityType($data['entity_type'] ?? null);
+        $entityId = $this->entityId($data['entity_id'] ?? null);
+        $this->assertEntityLink($entityType, $entityId);
 
         $task = new Task(
             $title,
@@ -67,6 +70,8 @@ final readonly class TaskService implements TaskServiceInterface
             $this->nullableInt($data['legal_entity_id'] ?? null),
             isset($data['description']) && is_string($data['description']) ? $data['description'] : null,
             $this->tasks->maxBoardPosition($status->value) + 1,
+            $entityType,
+            $entityId,
         );
         $this->tasks->save($task);
         $this->audit('task.create', $task, $actorId, AuditAction::Create);
@@ -91,6 +96,16 @@ final readonly class TaskService implements TaskServiceInterface
         if (array_key_exists('counterparty_id', $data)) $task->changeCounterparty($this->nullableInt($data['counterparty_id']));
         if (array_key_exists('document_id', $data)) $task->changeDocument($this->nullableInt($data['document_id']));
         if (array_key_exists('legal_entity_id', $data)) $task->changeLegalEntity($this->nullableInt($data['legal_entity_id']));
+        if (array_key_exists('entity_type', $data) || array_key_exists('entity_id', $data)) {
+            $entityType = array_key_exists('entity_type', $data)
+                ? $this->entityType($data['entity_type'])
+                : $task->getEntityType();
+            $entityId = array_key_exists('entity_id', $data)
+                ? $this->entityId($data['entity_id'])
+                : $task->getEntityId();
+            $this->assertEntityLink($entityType, $entityId);
+            $task->changeEntityLink($entityType, $entityId);
+        }
         $this->assertLinks($task->getProjectId(), $task->getCounterpartyId(), $task->getDocumentId());
         $this->tasks->save($task);
         $this->audit('task.update', $task, $actorId, AuditAction::Update);
@@ -255,6 +270,41 @@ final readonly class TaskService implements TaskServiceInterface
         if (is_int($value)) return $value;
         if (is_string($value) && ctype_digit($value)) return (int) $value;
         throw TaskValidationException::invalidField('integer');
+    }
+
+    private function entityType(mixed $value): ?string
+    {
+        if ($value === null) return null;
+        if (!is_string($value)) throw TaskValidationException::invalidField('entity_type');
+
+        $value = trim($value);
+        if ($value === '') return null;
+        if (mb_strlen($value) > 32) throw TaskValidationException::invalidField('entity_type');
+
+        return $value;
+    }
+
+    private function entityId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') return null;
+
+        $id = null;
+        if (is_int($value)) {
+            $id = $value;
+        } elseif (is_string($value) && ctype_digit($value)) {
+            $id = (int) $value;
+        }
+
+        if ($id === null || $id < 1) throw TaskValidationException::invalidField('entity_id');
+
+        return $id;
+    }
+
+    private function assertEntityLink(?string $entityType, ?int $entityId): void
+    {
+        if (($entityType === null) !== ($entityId === null)) {
+            throw TaskValidationException::invalidField($entityType === null ? 'entity_id' : 'entity_type');
+        }
     }
 
     private function audit(string $action, Task $task, ?int $actorId, AuditAction $auditAction): void

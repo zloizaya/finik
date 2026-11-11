@@ -3,133 +3,520 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
-import { Button, Dialog, Label, Text, TextInput } from '@gravity-ui/uikit';
-import { Plus } from '@gravity-ui/icons';
-import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { formatDateRu, today } from '../../shared/lib/date';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Divider,
+  Flex,
+  Icon,
+  Label,
+  SegmentedRadioGroup,
+  Select,
+  Text,
+  TextArea,
+  TextInput,
+} from '@gravity-ui/uikit';
+import { ArrowDownToLine, Magnifier, Plus } from '@gravity-ui/icons';
+import { DatePicker } from '@gravity-ui/date-components';
+import type { DateTime } from '@gravity-ui/date-utils';
+import {
+  BoardScroll,
+  ContentCard,
+  EmptyState,
+  ErrorState,
+  SectionLoader,
+} from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { triggerBlobDownload } from '../../shared/lib/download';
+import { toApiDate, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { navigateToTask } from '../../app/router';
-import { TASK_PRIORITY_LABELS, TASK_STATUS_LABELS, type Task, type TaskStatus } from '../../entities/task';
-import { useCreateTaskMutation, useMoveTaskMutation, useTaskBoardQuery } from '../../features/tasks/api/tasks-api';
+import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
+import { LegalEntityField } from '../../features/legal-entity/ui/legal-entity-field';
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_STATUS_LABELS,
+  type Task,
+  type TaskPriority,
+  type TaskStatus,
+} from '../../entities/task';
+import {
+  useCreateTaskMutation,
+  useMoveTaskMutation,
+  useTaskBoardQuery,
+} from '../../features/tasks/api/tasks-api';
+import { TaskColumn } from '../../features/tasks/ui/task-column';
+import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
+import styles from './tasks-page.module.css';
 
 const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
+type TasksView = 'kanban' | 'table';
+
+function taskCountLabel(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count} задача`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} задачи`;
+  return `${count} задач`;
+}
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
 
 export function TasksPage() {
-  const [q, setQ] = useState('');
+  const [view, setView] = useState<TasksView>('kanban');
+  const [showDone, setShowDone] = useState(false);
+  const [showCancelled, setShowCancelled] = useState(false);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<TaskSortKey>('dueDate');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [createOpen, setCreateOpen] = useState(false);
-  const query = useTaskBoardQuery({ q });
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const query = useTaskBoardQuery({ q: search, legalEntityId });
+  const meQuery = useMeQuery(true);
+  const canListUsers = meQuery.data?.roles.includes('admin') === true;
+  const usersQuery = useUsersQuery(canListUsers);
   const move = useMoveTaskMutation();
   const create = useCreateTaskMutation();
-
-  if (query.isLoading) return <SectionLoader />;
-  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-
   const board = query.data;
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const assigneeNames = useMemo(() => {
+    const map = new Map<number, string>();
+    const me = meQuery.data;
+    if (me) {
+      const name = [me.lastName, me.firstName].filter(Boolean).join(' ').trim() || me.email;
+      map.set(Number(me.userId), name);
+    }
+    for (const user of usersQuery.data ?? []) {
+      const name = [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || user.email;
+      map.set(Number(user.userId), name);
+    }
+    return map;
+  }, [meQuery.data, usersQuery.data]);
+
+  const allTasks = useMemo(
+    () => COLUMNS.flatMap((status) => board?.columns[status] ?? []),
+    [board],
+  );
+
+  const sortedTasks = useMemo(() => {
+    const sign = sortDirection === 'asc' ? 1 : -1;
+    return [...allTasks].sort((a, b) => {
+      if (sortKey === 'title') return a.title.localeCompare(b.title, 'ru') * sign;
+      return (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') * sign;
+    });
+  }, [allTasks, sortKey, sortDirection]);
+
+  const visibleColumns = COLUMNS.filter(
+    (status) =>
+      (status !== 'done' || showDone) && (status !== 'cancelled' || showCancelled),
+  );
+
+  const resetDrag = () => {
+    setDraggingId(null);
+    setDragOverStatus(null);
+  };
+
+  const handleDrop = (status: TaskStatus, id: number) => {
+    resetDrag();
+    if (!board) return;
+
+    const sourceStatus = COLUMNS.find((column) =>
+      (board.columns[column] ?? []).some((task) => task.id === id),
+    );
+    if (sourceStatus === status) return;
+
+    move.mutate(
+      { id, status },
+      {
+        onSuccess: () => notifySuccess('Задача перемещена'),
+        onError: (error) => notifyError('Не удалось переместить задачу', error.message),
+      },
+    );
+  };
+
+  const handleSort = (key: TaskSortKey) => {
+    if (sortKey === key) {
+      setSortDirection((value) => (value === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    setSortKey(key);
+    setSortDirection('asc');
+  };
+
+  const exportTasks = () => {
+    if (allTasks.length === 0) {
+      notifyError('Нечего экспортировать', 'На доске нет задач');
+      return;
+    }
+    const header = ['ID', 'Заголовок', 'Статус', 'Приоритет', 'Срок', 'Исполнитель'];
+    const rows = allTasks.map((task) => [
+      String(task.id),
+      task.title,
+      TASK_STATUS_LABELS[task.status],
+      TASK_PRIORITY_LABELS[task.priority],
+      task.dueDate ?? '',
+      (task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined) ?? '',
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
+    triggerBlobDownload(
+      new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }),
+      'tasks.csv',
+    );
+    notifySuccess('Экспорт задач', `${allTasks.length} задач выгружено`);
+  };
+
   return (
-    <div>
-      <PageHeader
-        title="Задачи"
-        subtitle="Канбан-доска"
-        actions={
-          <>
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="task-create">
-              <Plus width={16} height={16} aria-hidden /> Новая задача
+    <div className={styles.page} data-qa="tasks-page">
+      <header className={styles.header}>
+        <div className={styles.headerRow}>
+          <div className={styles.titleBlock}>
+            <h1 className={styles.title}>Задачи</h1>
+            <p className={styles.subtitle}>
+              Канбан-доска задач: статусы, сроки и исполнители
+            </p>
+          </div>
+          <div className={styles.actions}>
+            <Button view="outlined" size="m" onClick={exportTasks} qa="tasks-export">
+              <Icon data={ArrowDownToLine} size={16} />
+              Экспорт
             </Button>
-            <TextInput label="Поиск" value={q} onUpdate={setQ} hasClear qa="task-search" />
-          </>
-        }
-      />
-      {!board || board.total === 0 ? (
-        <EmptyState title="Задач пока нет" description="Создайте первую задачу" />
-      ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(200px, 1fr))', gap: 12, alignItems: 'start' }}>
-          {COLUMNS.map((status) => (
-            <ContentCard key={status} ariaLabel={TASK_STATUS_LABELS[status]}>
-              <Text variant="subheader-2">{TASK_STATUS_LABELS[status]} ({board.columns[status]?.length ?? 0})</Text>
-              <div
-                style={{ display: 'grid', gap: 8, minHeight: 80, marginTop: 8 }}
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const id = Number(event.dataTransfer.getData('text/task-id'));
-                  if (!id) return;
-                  move.mutate({ id, status }, {
-                    onSuccess: () => notifySuccess('Задача перемещена'),
-                    onError: (error) => notifyError('Не удалось переместить задачу', error.message),
-                  });
-                }}
+            <span className={styles.createAction} data-qa="tasks-create-button">
+              <Button
+                view="action"
+                size="m"
+                onClick={() => setCreateOpen(true)}
+                qa="task-create"
+                aria-label="Новая задача"
               >
-                {(board.columns[status] ?? []).map((task) => <TaskCard key={task.id} task={task} />)}
+                <Icon data={Plus} size={16} />
+                <span className={styles.createText}>Новая задача</span>
+              </Button>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
+          <SegmentedRadioGroup
+            size="m"
+            value={view}
+            onUpdate={(value) => setView(value as TasksView)}
+            qa="tasks-view-switch"
+          >
+            <SegmentedRadioGroup.Option value="kanban" content="Канбан" />
+            <SegmentedRadioGroup.Option value="table" content="Таблица" />
+          </SegmentedRadioGroup>
+        </div>
+
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            value={searchInput}
+            onUpdate={setSearchInput}
+            hasClear
+            placeholder="Поиск по задачам"
+            aria-label="Поиск по задачам"
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="task-search"
+          />
+        </div>
+
+        {view === 'kanban' ? (
+          <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
+            <Checkbox
+              checked={showDone}
+              onUpdate={setShowDone}
+              content="Показывать завершённые"
+              qa="tasks-toggle-done"
+            />
+            <Checkbox
+              checked={showCancelled}
+              onUpdate={setShowCancelled}
+              content="Показывать отменённые"
+              qa="tasks-toggle-cancelled"
+            />
+          </div>
+        ) : null}
+
+        <span className={styles.toolbarSpacer} />
+        <Label size="s" theme="normal" qa="tasks-total">
+          {taskCountLabel(board?.total ?? 0)}
+        </Label>
+      </div>
+
+      {query.isLoading ? (
+        <div className={styles.state}>
+          <SectionLoader />
+        </div>
+      ) : query.isError ? (
+        <div className={styles.state}>
+          <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+        </div>
+      ) : view === 'kanban' ? (
+        <BoardScroll
+          qaPrefix="tasks"
+          step={316}
+          refreshKey={`${showDone}-${showCancelled}-${visibleColumns.length}-${board?.total ?? 0}`}
+        >
+          <div className={styles.board} data-qa="tasks-board">
+            {visibleColumns.map((status) => (
+              <TaskColumn
+                key={status}
+                status={status}
+                tasks={board?.columns[status] ?? []}
+                assigneeNames={assigneeNames}
+                draggingId={draggingId}
+                isDragOver={draggingId !== null && dragOverStatus === status}
+                onDragStart={(id) => {
+                  setDraggingId(id);
+                  setDragOverStatus(null);
+                }}
+                onDragEnd={resetDrag}
+                onDragOver={() => {
+                  if (dragOverStatus !== status) setDragOverStatus(status);
+                }}
+                onDrop={(id) => handleDrop(status, id)}
+                onEmptyClick={() => setCreateOpen(true)}
+              />
+            ))}
+          </div>
+        </BoardScroll>
+      ) : (
+        <div className={styles.tableArea}>
+          <ContentCard className={styles.tableCard}>
+            {sortedTasks.length === 0 ? (
+              <div className={styles.tableState}>
+                <EmptyState
+                  title="Задач нет"
+                  description="Создайте первую задачу или измените поиск"
+                  action={
+                    <Button view="action" onClick={() => setCreateOpen(true)}>
+                      Создать задачу
+                    </Button>
+                  }
+                />
               </div>
-            </ContentCard>
-          ))}
+            ) : (
+              <TaskTable
+                tasks={sortedTasks}
+                assigneeNames={assigneeNames}
+                sortKey={sortKey}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+                onOpen={navigateToTask}
+              />
+            )}
+          </ContentCard>
         </div>
       )}
-      <CreateTaskDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreate={(payload) => create.mutate(payload, {
-        onSuccess: (task) => { notifySuccess('Задача создана'); setCreateOpen(false); navigateToTask(task.id); },
-        onError: (error) => notifyError('Не удалось создать задачу', error.message),
-      })} />
+
+      <CreateTaskDialog
+        key={legalEntityId ?? 'all'}
+        open={createOpen}
+        creating={create.isPending}
+        onClose={() => setCreateOpen(false)}
+        onCreate={(payload) =>
+          create.mutate(payload, {
+            onSuccess: (task) => {
+              notifySuccess('Задача создана');
+              setCreateOpen(false);
+              navigateToTask(task.id);
+            },
+            onError: (error) => notifyError('Не удалось создать задачу', error.message),
+          })
+        }
+      />
     </div>
   );
 }
 
-function TaskCard({ task }: { task: Task }) {
-  const overdue = task.dueDate !== null && task.dueDate < today() && task.status !== 'done' && task.status !== 'cancelled';
+const CREATE_PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
+  low: 'normal',
+  normal: 'info',
+  high: 'warning',
+  urgent: 'danger',
+};
 
+const CREATE_PRIORITY_DOT: Record<TaskPriority, string> = {
+  low: 'var(--g-color-base-generic-medium)',
+  normal: 'var(--g-color-base-info-medium)',
+  high: 'var(--g-color-base-warning-medium)',
+  urgent: 'var(--g-color-base-danger-medium)',
+};
+
+function priorityOption(value: TaskPriority) {
   return (
-    <div
-      draggable
-      onDragStart={(event) => event.dataTransfer.setData('text/task-id', String(task.id))}
-      onClick={() => navigateToTask(task.id)}
-      style={{ border: '1px solid var(--g-color-line-generic)', borderRadius: 8, padding: 8, cursor: 'grab', background: 'var(--g-color-base-background)' }}
-    >
-      <Text>{task.title}</Text>
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
-        <Label size="xs" theme={task.priority === 'urgent' ? 'danger' : task.priority === 'high' ? 'warning' : 'info'}>
-          {TASK_PRIORITY_LABELS[task.priority]}
-        </Label>
-        {task.dueDate && <Label size="xs" theme={overdue ? 'danger' : 'normal'}>{formatDateRu(task.dueDate)}</Label>}
-      </div>
-    </div>
+    <span className={styles.priorityOption}>
+      <span
+        className={styles.priorityDot}
+        style={{ backgroundColor: CREATE_PRIORITY_DOT[value] }}
+        aria-hidden
+      />
+      {TASK_PRIORITY_LABELS[value]}
+    </span>
   );
 }
 
-function CreateTaskDialog({ open, onClose, onCreate }: {
+function CreateTaskDialog({
+  open,
+  creating,
+  onClose,
+  onCreate,
+}: {
   open: boolean;
+  creating?: boolean;
   onClose: () => void;
-  onCreate: (payload: { title: string; description?: string | null; priority?: string; due_date?: string | null }) => void;
+  onCreate: (payload: {
+    title: string;
+    description?: string | null;
+    priority?: TaskPriority;
+    due_date?: string | null;
+  }) => void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [priority, setPriority] = useState('normal');
-  const [dueDate, setDueDate] = useState('');
+  const [priority, setPriority] = useState<TaskPriority>('normal');
+  const [dueDate, setDueDate] = useState<DateTime | null>(null);
+
+  const close = () => {
+    setTitle('');
+    setDescription('');
+    setPriority('normal');
+    setDueDate(null);
+    onClose();
+  };
+
+  const submit = () => {
+    const trimmed = title.trim();
+    if (trimmed === '') return;
+    onCreate({
+      title: trimmed,
+      description: description.trim() === '' ? null : description,
+      priority,
+      due_date: dueDate ? toApiDate(dueDate) : null,
+    });
+  };
 
   return (
-    <Dialog open={open} onClose={onClose} size="m" aria-label="Новая задача">
+    <Dialog
+      open={open}
+      onClose={close}
+      size="l"
+      className={styles.createDialog}
+      aria-label="Новая задача"
+      qa="task-create-dialog"
+    >
       <Dialog.Header caption="Новая задача" />
       <Dialog.Body>
-        <div style={{ display: 'grid', gap: 12 }}>
-          <TextInput label="Название" value={title} onUpdate={setTitle} qa="task-title" />
-          <TextInput label="Описание" value={description} onUpdate={setDescription} qa="task-description" />
-          <label>
-            Приоритет{' '}
-            <select value={priority} onChange={(event) => setPriority(event.target.value)}>
-              {Object.entries(TASK_PRIORITY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <TextInput label="Срок (ГГГГ-ММ-ДД)" value={dueDate} onUpdate={setDueDate} qa="task-due-date" />
+        <div className={styles.createForm}>
+          <TextInput
+            size="l"
+            label="Название"
+            placeholder="Например: Подготовить коммерческое предложение"
+            value={title}
+            onUpdate={setTitle}
+            qa="task-title"
+          />
+          <div className={styles.formField}>
+            <Text variant="caption-2" color="secondary">
+              Описание
+            </Text>
+            <TextArea
+              placeholder="Что нужно сделать и какие детали важны"
+              value={description}
+              onUpdate={setDescription}
+              minRows={3}
+              maxRows={6}
+              qa="task-description"
+            />
+          </div>
+          <Divider />
+          <Flex gap="3" wrap>
+            <div className={styles.createField}>
+              <Text variant="caption-2" color="secondary">
+                Приоритет
+              </Text>
+              <Select
+                size="m"
+                width="max"
+                value={[priority]}
+                onUpdate={(values) =>
+                  setPriority((values[0] as TaskPriority | undefined) ?? 'normal')
+                }
+                renderSelectedOption={(option) => priorityOption(option.value as TaskPriority)}
+                qa="task-priority"
+              >
+                {(Object.keys(TASK_PRIORITY_LABELS) as TaskPriority[]).map((value) => (
+                  <Select.Option key={value} value={value}>
+                    {priorityOption(value)}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.createField}>
+              <Text variant="caption-2" color="secondary">
+                Срок
+              </Text>
+              <div data-qa="task-due-date">
+                <DatePicker
+                  className={styles.datePicker}
+                  value={dueDate}
+                  onUpdate={setDueDate}
+                  format={UI_DATE_FORMAT}
+                  placeholder="Выберите дату"
+                  hasClear
+                />
+              </div>
+            </div>
+          </Flex>
         </div>
       </Dialog.Body>
       <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => onCreate({ title, description: description || null, priority, due_date: dueDate || null })}
-        textButtonApply="Создать"
-        textButtonCancel="Отмена"
+        renderButtons={() => (
+          <Flex justifyContent="flex-end" gap="2">
+            <Button view="flat" onClick={close}>
+              Отмена
+            </Button>
+            <Button
+              view="action"
+              onClick={submit}
+              loading={creating}
+              disabled={title.trim() === ''}
+              qa="task-create-submit"
+            >
+              <Plus width={16} height={16} />
+              Создать
+            </Button>
+          </Flex>
+        )}
       />
     </Dialog>
   );

@@ -196,6 +196,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (по умолчанию — юрлицо контрагента)'),
+                    new OA\Property(property: 'dealId', type: 'integer', nullable: true, description: 'ID сделки CRM (также принимается deal_id)'),
                 ],
                 type: 'object',
             ),
@@ -227,6 +228,8 @@ final readonly class InvoiceController
                 'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'dealId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'deal_id' => [new Integer(min: 1, skipOnEmpty: true)],
             ]);
             if (!$check->isValid()) {
                 return $this->responseFactory->failValidation($check);
@@ -263,6 +266,9 @@ final readonly class InvoiceController
                 isset($data['projectId']) ? (int) $data['projectId'] : null,
                 isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
                 isset($data['departmentId']) ? (int) $data['departmentId'] : null,
+                isset($data['dealId']) && $data['dealId'] !== ''
+                    ? (int) $data['dealId']
+                    : (isset($data['deal_id']) && $data['deal_id'] !== '' ? (int) $data['deal_id'] : null),
             );
 
             return $this->responseFactory
@@ -323,6 +329,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
+                    new OA\Property(property: 'dealId', type: 'integer', nullable: true, description: 'ID сделки CRM (null — снять привязку; также принимается deal_id)'),
                 ],
                 type: 'object',
             ),
@@ -388,11 +395,21 @@ final readonly class InvoiceController
             if (array_key_exists('legalEntityId', $data)) {
                 $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
+            if (array_key_exists('dealId', $data)) {
+                $rules['dealId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
+            if (array_key_exists('deal_id', $data)) {
+                $rules['deal_id'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
 
             $result = $this->validator->validate($data, $rules);
 
             if (!$result->isValid()) {
                 return $this->responseFactory->failValidation($result);
+            }
+
+            if (array_key_exists('deal_id', $data) && !array_key_exists('dealId', $data)) {
+                $data['dealId'] = $data['deal_id'];
             }
 
             if (array_key_exists('counterpartyId', $data)) {

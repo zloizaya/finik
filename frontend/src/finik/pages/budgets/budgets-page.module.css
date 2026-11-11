@@ -16,7 +16,14 @@
   flex-direction: column;
   gap: 12px;
   height: 100%;
+  min-height: 250px;
   padding: 16px;
+  border-radius: var(--g-border-radius-l);
+  transition: box-shadow 0.15s ease;
+}
+
+.card:hover {
+  box-shadow: 0 4px 16px var(--g-color-sfx-shadow);
 }
 
 /* Threshold (percent >= thresholdPercent) reached: red outline + light danger fill. */
@@ -72,6 +79,34 @@
 
 .cardLabel {
   margin-bottom: var(--g-spacing-2);
+}
+
+.cardFooter {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.dataValueDanger {
+  color: var(--g-color-text-danger);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.detailsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.historyBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .tabs {
@@ -139,4 +174,14 @@
   .cardsGrid {
     grid-template-columns: 1fr;
   }
+}
+
+.card :global(.g-progress) {
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.card :global(.g-progress__item) {
+  height: 100%;
 }

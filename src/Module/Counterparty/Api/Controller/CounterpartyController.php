@@ -109,6 +109,7 @@ final readonly class CounterpartyController
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
             'role' => [new In(['customer', 'supplier'], skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
@@ -126,6 +127,7 @@ final readonly class CounterpartyController
             $search,
             isset($query['role']) ? (string) $query['role'] : null,
             ($query['includeDeleted'] ?? '') === 'true',
+            isset($query['legalEntityId']) ? (int) $query['legalEntityId'] : null,
         );
 
         return $this->responseFactory->paginated(

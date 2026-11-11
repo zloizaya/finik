@@ -258,6 +258,7 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         string $query,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult {
         /** @var Select<Counterparty> $select */
         $select = $this->repository()->select();
@@ -270,6 +271,12 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
             $select->where('is_customer', true);
         } elseif ($role === 'supplier') {
             $select->where('is_supplier', true);
+        }
+
+        if ($legalEntityId !== null) {
+            $select->where(static function (QueryBuilder $q) use ($legalEntityId): void {
+                $q->where('legal_entity_id', $legalEntityId)->orWhere('legal_entity_id', null);
+            });
         }
 
         if ($query !== '') {

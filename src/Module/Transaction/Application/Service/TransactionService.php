@@ -46,6 +46,7 @@ use App\Module\Transaction\Domain\Exception\TransactionUpdateNotAllowedException
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
+use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
 use App\Module\Vat\Domain\Service\VatServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -56,6 +57,7 @@ use App\Shared\Domain\Money\Money;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\TransactionEvent;
 use App\Shared\Domain\Money\Rounding;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -80,6 +82,7 @@ final class TransactionService implements TransactionServiceInterface
         private readonly ArticleRepositoryInterface $articleRepository,
         private readonly ProductRepositoryInterface $productRepository,
         private readonly EmployeeRepositoryInterface $employeeRepository,
+        private readonly CurrentUserIdHolder $currentUserIdHolder,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -110,6 +113,11 @@ final class TransactionService implements TransactionServiceInterface
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult {
         return $this->transactionRepository->findPage(
             $params,
@@ -122,6 +130,11 @@ final class TransactionService implements TransactionServiceInterface
             $allowedWalletIds,
             $legalEntityFilter,
             $departmentId,
+            $amountFrom,
+            $amountTo,
+            $categoryId,
+            $counterpartyId,
+            $employeeId,
         );
     }
 
@@ -156,6 +169,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -170,6 +184,7 @@ final class TransactionService implements TransactionServiceInterface
             $projectId,
             $analytics,
             $departmentId,
+            $origin,
         );
     }
 
@@ -185,6 +200,7 @@ final class TransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -199,6 +215,7 @@ final class TransactionService implements TransactionServiceInterface
             $projectId,
             $analytics,
             $departmentId,
+            $origin,
         );
     }
 
@@ -210,10 +227,12 @@ final class TransactionService implements TransactionServiceInterface
         ?string $description = null,
         ?int $toAmount = null,
         ?int $rate = null,
+        ?TransactionOrigin $origin = null,
     ): array {
         $fromWallet = $this->getWallet($fromWalletId);
         $toWallet = $this->getWallet($toWalletId);
         $money = Money::fromKopecks($amount, $fromWallet->getCurrency());
+        $origin = $this->resolveOrigin($origin);
 
         $this->assertPositiveAmount($money);
 
@@ -253,6 +272,10 @@ final class TransactionService implements TransactionServiceInterface
             $toAmount,
             $isMultiCurrency ? $toCurrency : null,
             $rate,
+            null,
+            $origin->sourceType,
+            $origin->createdByUserId,
+            $origin->bankConnectionId,
         );
         $this->transactionRepository->save($outgoing);
 
@@ -277,6 +300,10 @@ final class TransactionService implements TransactionServiceInterface
             $money->negate()->toKopecks(),
             $isMultiCurrency ? $fromCurrency : null,
             $rate,
+            null,
+            $origin->sourceType,
+            $origin->createdByUserId,
+            $origin->bankConnectionId,
         );
         $incoming->setTransferGroupId($transferGroupId);
         $this->transactionRepository->save($incoming);
@@ -450,6 +477,19 @@ final class TransactionService implements TransactionServiceInterface
         }
     }
 
+    private function resolveOrigin(?TransactionOrigin $origin): TransactionOrigin
+    {
+        if ($origin !== null) {
+            return $origin;
+        }
+
+        $userId = $this->currentUserIdHolder->get();
+
+        return $userId === null
+            ? TransactionOrigin::system()
+            : TransactionOrigin::user($userId);
+    }
+
     private function create(
         string $type,
         int $walletId,
@@ -463,10 +503,12 @@ final class TransactionService implements TransactionServiceInterface
         ?int $projectId = null,
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
+        ?TransactionOrigin $origin = null,
     ): Transaction {
         $wallet = $this->getWallet($walletId);
         $this->assertDepartment($departmentId);
         $money = Money::fromKopecks($amount, $wallet->getCurrency());
+        $origin = $this->resolveOrigin($origin);
 
         $this->assertPositiveAmount($money);
         $category = $categoryId === null ? null : $this->getCategoryOfType($type, $categoryId);
@@ -485,6 +527,13 @@ final class TransactionService implements TransactionServiceInterface
             $vatRate,
             $counterpartyId,
             $projectId,
+            null,
+            null,
+            null,
+            null,
+            $origin->sourceType,
+            $origin->createdByUserId,
+            $origin->bankConnectionId,
         );
         $transaction->changeDepartment($departmentId);
         if ($analytics !== null) {

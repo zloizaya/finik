@@ -77,7 +77,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
-  { id: 'work', title: 'Работа', icon: ListCheck },
+  { id: 'work', title: 'CRM', icon: ListCheck },
   { id: 'company', title: 'Компания', icon: House },
 ];
 
@@ -85,6 +85,15 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
 export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
   { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
+  { route: 'deals', section: 'deals', title: 'Сделки', icon: Briefcase, groupId: 'work' },
+  { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'work' },
+  {
+    route: 'counterparties',
+    section: 'counterparties',
+    title: 'Контрагенты',
+    icon: Persons,
+    groupId: 'work',
+  },
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
@@ -106,8 +115,7 @@ export const NAV_ITEMS: NavDefinition[] = [
   { route: 'budgets', section: 'budgets', title: 'Бюджеты', icon: Calculator, groupId: 'finance' },
   { route: 'funds', section: 'funds', title: 'Фонды', icon: Vault, groupId: 'finance' },
   { route: 'tax', section: 'tax', title: 'Налоги', icon: Calculator, groupId: 'finance' },
-
-  { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'finance' },
+  { route: 'accounting', section: 'accounting', title: 'Бухгалтерия', icon: Calculator, groupId: 'finance' },
 
   {
     route: 'recurring',
@@ -140,13 +148,6 @@ export const NAV_ITEMS: NavDefinition[] = [
   },
 
   { route: 'documents', section: 'documents', title: 'Документы', icon: FileCheck, groupId: 'documents' },
-  {
-    route: 'counterparties',
-    section: 'counterparties',
-    title: 'Контрагенты',
-    icon: Persons,
-    groupId: 'documents',
-  },
   {
     route: 'contracts',
     section: 'contracts',
@@ -233,6 +234,7 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'tasks') return route === 'task';
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
+  if (item.route === 'deals') return route === 'deal';
   if (item.route === 'projects') return route === 'project';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;

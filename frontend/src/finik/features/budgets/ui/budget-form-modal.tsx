@@ -132,6 +132,7 @@ export interface BudgetFormModalProps {
   open: boolean;
   mode: 'create' | 'edit';
   budget?: Budget | null;
+  initialProjectId?: number | null;
   onClose: () => void;
 }
 
@@ -140,7 +141,7 @@ export interface BudgetFormModalProps {
  * The period is always submitted as a pair (periodStart + periodEnd) —
  * the API rejects a partial period with 422.
  */
-export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModalProps) {
+export function BudgetFormModal({ open, mode, budget, initialProjectId = null, onClose }: BudgetFormModalProps) {
   const isEdit = mode === 'edit' && budget !== null && budget !== undefined;
 
   const categoriesQuery = useCategoriesQuery('expense');
@@ -174,14 +175,14 @@ export function BudgetFormModal({ open, mode, budget, onClose }: BudgetFormModal
     } else {
       form.reset({
         categoryId: '',
-        projectId: '',
-      departmentId: '',
+        projectId: initialProjectId === null ? '' : String(initialProjectId),
+        departmentId: '',
         limit: '',
         period: [null, null],
         thresholdPercent: DEFAULT_THRESHOLD,
       });
     }
-  }, [open, isEdit, budget, form]);
+  }, [open, isEdit, budget, initialProjectId, form]);
 
   const categoryOptions = useMemo(
     () => [

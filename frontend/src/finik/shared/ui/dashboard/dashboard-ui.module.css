@@ -1,0 +1,110 @@
+.sectionHeader {
+  min-width: 0;
+}
+
+.sectionHeaderText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+}
+
+.sectionHeaderAction {
+  flex: 0 0 auto;
+}
+
+.cardLink {
+  margin-top: auto;
+  align-self: flex-end;
+  white-space: nowrap;
+}
+
+.cardLinkBlock {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.cardLinkText {
+  min-width: 0;
+}
+
+.cardLinkIcon {
+  flex: 0 0 auto;
+}
+
+.kpiCard {
+  height: 100%;
+  padding: var(--g-spacing-5);
+  border-radius: var(--g-border-radius-l);
+}
+
+.controlCard {
+  height: 100%;
+  padding: var(--g-spacing-5);
+  border-radius: var(--g-border-radius-l);
+}
+
+.cardFill {
+  height: 100%;
+  min-height: 0;
+}
+
+.valueSlot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.kpiValue {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.valueSuccess {
+  color: var(--g-color-text-positive);
+}
+
+.valueDanger {
+  color: var(--g-color-text-danger);
+}
+
+.valueMuted {
+  color: var(--g-color-text-secondary);
+}
+
+.controlBody {
+  min-width: 0;
+}
+
+.controlCaption {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.emptyRow {
+  min-height: 48px;
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  border: 1px dashed var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.emptyIcon {
+  flex: 0 0 auto;
+  color: var(--g-color-text-secondary);
+}
+
+.emptyText {
+  min-width: 0;
+}
+
+.emptyAction {
+  margin-inline-start: auto;
+}

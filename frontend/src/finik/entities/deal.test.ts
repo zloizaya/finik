@@ -1,0 +1,149 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { describe, expect, it } from 'vitest';
+import {
+  dealAutomationPreviewFromApi,
+  dealFromApi,
+  dealKanbanFromApi,
+  dealPipelineFromApi,
+  dealTagFromApi,
+} from './deal';
+
+const baseDeal = {
+  id: 7,
+  externalId: 'ext-7',
+  title: 'Внедрение',
+  description: 'Проект',
+  amount: 150050,
+  currency: 'USD',
+  pipelineId: 1,
+  stageId: 3,
+  typeId: 2,
+  counterpartyId: 5,
+  responsibleId: 9,
+  projectId: null,
+  contractId: null,
+  status: 'open',
+  closedAt: null,
+  automationPaused: false,
+  dueDate: '2026-12-01',
+  createdAt: '2026-11-01T10:00:00+00:00',
+  updatedAt: null,
+  deletedAt: null,
+  pipeline: { id: 1, name: 'Продажи', isDefault: true, sortOrder: 0, autoWonStageId: null, autoLostStageId: null, dealsCount: 3 },
+  stage: { id: 3, pipelineId: 1, name: 'Переговоры', sortOrder: 2, color: '#00ff00', group: 'open' },
+  type: { id: 2, name: 'Новый клиент', color: null, sortOrder: 0, isActive: true, usageCount: 4 },
+  tags: [{ id: 4, name: 'VIP', color: '#ff0000', sortOrder: 0, isActive: true, usageCount: 1 }],
+  counterparty: { id: 5, name: 'ООО Ромашка', phone: '+7', email: 'a@b.c' },
+  responsible: { id: 9, name: 'Иван' },
+  project: null,
+  contract: null,
+};
+
+describe('dealFromApi', () => {
+  it('maps amounts, nested refs and status', () => {
+    const deal = dealFromApi(baseDeal);
+    expect(deal.amount).toBe(150050);
+    expect(deal.currency).toBe('USD');
+    expect(deal.status).toBe('open');
+    expect(deal.stage?.group).toBe('open');
+    expect(deal.counterparty?.name).toBe('ООО Ромашка');
+    expect(deal.tags[0].name).toBe('VIP');
+    expect(deal.pipeline?.stages).toEqual([]);
+  });
+
+  it('keeps nulls for missing optional refs', () => {
+    const deal = dealFromApi({ ...baseDeal, type: null, counterparty: null, responsible: null });
+    expect(deal.type).toBeNull();
+    expect(deal.counterparty).toBeNull();
+    expect(deal.responsible).toBeNull();
+  });
+});
+
+describe('dealPipelineFromApi', () => {
+  it('maps stages and auto stage ids', () => {
+    const pipeline = dealPipelineFromApi({
+      id: 1,
+      name: 'Продажи',
+      isDefault: true,
+      sortOrder: 0,
+      autoWonStageId: 10,
+      autoLostStageId: 11,
+      dealsCount: 5,
+      stages: [
+        { id: 10, pipelineId: 1, name: 'Успех', sortOrder: 3, color: null, group: 'won', dealsCount: 2 },
+      ],
+    });
+    expect(pipeline.autoWonStageId).toBe(10);
+    expect(pipeline.stages[0].group).toBe('won');
+    expect(pipeline.stages[0].dealsCount).toBe(2);
+  });
+});
+
+describe('dealKanbanFromApi', () => {
+  it('maps columns, totals and missing rates', () => {
+    const kanban = dealKanbanFromApi({
+      pipeline: { id: 1, name: 'Продажи', isDefault: true, sortOrder: 0, dealsCount: 1, stages: [] },
+      stages: [
+        {
+          stage: { id: 3, pipelineId: 1, name: 'Переговоры', sortOrder: 2, color: '#0f0', group: 'open' },
+          totals: [{ stageId: 3, currency: 'JPY', amount: 1500, count: 1 }],
+          convertedTotal: 100000,
+          conversionComplete: false,
+          missingRates: ['KWD'],
+          deals: [baseDeal],
+        },
+      ],
+      totals: [{ stageId: 3, currency: 'JPY', amount: 1500, count: 1 }],
+      convertedTotal: 100000,
+      conversionComplete: false,
+      missingRates: ['KWD'],
+    });
+    expect(kanban.stages).toHaveLength(1);
+    expect(kanban.stages[0].totals[0].currency).toBe('JPY');
+    expect(kanban.stages[0].totals[0].amount).toBe(1500);
+    expect(kanban.stages[0].missingRates).toEqual(['KWD']);
+    expect(kanban.stages[0].deals[0].id).toBe(7);
+  });
+});
+
+describe('dealTagFromApi', () => {
+  it('maps usage count and active flag', () => {
+    expect(dealTagFromApi({ id: 4, name: 'VIP', color: '#f00', sortOrder: 1, isActive: false, usageCount: 3 })).toEqual({
+      id: 4,
+      name: 'VIP',
+      color: '#f00',
+      sortOrder: 1,
+      isActive: false,
+      usageCount: 3,
+      createdAt: undefined,
+      updatedAt: null,
+    });
+  });
+});
+
+describe('dealAutomationPreviewFromApi', () => {
+  it('maps read-only preview items', () => {
+    const preview = dealAutomationPreviewFromApi({
+      items: [
+        {
+          dealId: 7,
+          title: 'Сделка',
+          invoiceId: 12,
+          invoiceNumber: 'С-1',
+          daysOverdue: 14,
+          remainingAmount: 504050,
+          currency: 'KWD',
+        },
+      ],
+      total: 1,
+    });
+    expect(preview.total).toBe(1);
+    expect(preview.items[0].remainingAmount).toBe(504050);
+    expect(preview.items[0].daysOverdue).toBe(14);
+  });
+});

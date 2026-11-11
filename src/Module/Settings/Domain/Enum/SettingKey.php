@@ -33,6 +33,8 @@ enum SettingKey: string
     case VatRate = 'vat.rate';
     case VatRetroRules = 'vat.retro_rules';
     case DefaultCurrency = 'currency.default';
+    case CrmDefaultCurrency = 'crm.default_currency';
+    case CrmAutoLoseOverdueDays = 'crm.auto_lose_overdue_days';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
     case DividendSafeRatio = 'dividend.safe_ratio';
@@ -43,6 +45,9 @@ enum SettingKey: string
     public const DEFAULT_CURRENCY = 'RUB';
     public const DEFAULT_EXPORT_FORMAT = 'csv';
     public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
+
+    /** Через сколько дней после срока оплаты счёт считается просроченным для авто-провала. */
+    public const DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS = 7;
 
     /**
      * Безопасная доля выплаты дивидендов от свободного кэша (этап P4):
@@ -87,6 +92,8 @@ enum SettingKey: string
             self::VatRate => 'Ставка НДС',
             self::VatRetroRules => 'Правила ретро-разбора НДС',
             self::DefaultCurrency => 'Валюта по умолчанию',
+            self::CrmDefaultCurrency => 'Валюта CRM по умолчанию',
+            self::CrmAutoLoseOverdueDays => 'Дней просрочки для авто-провала сделки',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
             self::DividendSafeRatio => 'Безопасная доля дивидендов',
@@ -98,9 +105,9 @@ enum SettingKey: string
     public function type(): string
     {
         return match ($this) {
-            self::VatRate, self::BudgetWarningThreshold => self::TYPE_INT,
+            self::VatRate, self::BudgetWarningThreshold, self::CrmAutoLoseOverdueDays => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
+            self::DefaultCurrency, self::CrmDefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
         };
     }
 
@@ -118,6 +125,8 @@ enum SettingKey: string
             self::VatRate => self::DEFAULT_VAT_RATE,
             self::VatRetroRules => self::DEFAULT_VAT_RETRO_RULES,
             self::DefaultCurrency => self::DEFAULT_CURRENCY,
+            self::CrmDefaultCurrency => '',
+            self::CrmAutoLoseOverdueDays => self::DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
             self::DividendSafeRatio => self::DEFAULT_DIVIDEND_SAFE_RATIO,

@@ -104,10 +104,12 @@ function fromRequest(request: PaymentRequest): FormValues {
 export function PaymentRequestFormModal({
   open,
   request,
+  initialProjectId = null,
   onClose,
 }: {
   open: boolean;
   request: PaymentRequest | null;
+  initialProjectId?: number | null;
   onClose: () => void;
 }) {
   const isEdit = request !== null;
@@ -121,9 +123,13 @@ export function PaymentRequestFormModal({
 
   useEffect(() => {
     if (open) {
-      form.reset(isEdit && request ? fromRequest(request) : EMPTY_VALUES);
+      form.reset(
+        isEdit && request
+          ? fromRequest(request)
+          : { ...EMPTY_VALUES, projectId: initialProjectId === null ? '' : String(initialProjectId) },
+      );
     }
-  }, [open, isEdit, request, form]);
+  }, [open, isEdit, request, initialProjectId, form]);
 
   const projectId = form.watch('projectId');
   const amountValue = form.watch('amount');

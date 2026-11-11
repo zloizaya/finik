@@ -10,6 +10,7 @@ use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateNotFoundException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
@@ -65,6 +66,7 @@ final class DocumentTemplateServiceTest extends Unit
             $this->storage,
             new OfficeTemplateInspector(new OfficeXmlPlaceholderReplacer()),
             new FakePlaceholderCatalog(),
+            new OfficeTemplateRenderer(new OfficeXmlPlaceholderReplacer()),
         );
     }
 
@@ -211,6 +213,47 @@ final class DocumentTemplateServiceTest extends Unit
         $this->assertSame($upload->contents, $this->service->downloadTemplate($created->template->getId()));
     }
 
+    public function testRenderDocxReturnsRenderedDocument(): void
+    {
+        $created = $this->service->createTemplate($this->upload('Бланк', DocumentType::INVOICE, ['document.number']));
+
+        $rendered = $this->service->renderDocx(
+            $created->template->getId(),
+            ['document.number' => 'INV-2026-1'],
+        );
+
+        $this->assertSame(OfficeTemplateRenderer::MIME_DOCX, $rendered->mimeType);
+        $this->assertSame('blank.docx', $rendered->fileName);
+        $this->assertStringContainsString('INV-2026-1', $this->docxPart($rendered->contents));
+    }
+
+    public function testRenderDocxUsesExplicitFileName(): void
+    {
+        $created = $this->service->createTemplate($this->upload('Бланк', DocumentType::INVOICE, ['document.number']));
+
+        $rendered = $this->service->renderDocx(
+            $created->template->getId(),
+            ['document.number' => 'INV-1'],
+            'act-1',
+        );
+
+        $this->assertSame('act-1.docx', $rendered->fileName);
+    }
+
+    public function testRenderDocxRejectsUnknownPlaceholders(): void
+    {
+        $created = $this->service->createTemplate(
+            $this->upload('Опечатка', DocumentType::INVOICE, ['document.number', 'unknown.key']),
+        );
+
+        try {
+            $this->service->renderDocx($created->template->getId(), ['document.number' => 'INV-1']);
+            $this->fail('Ожидалось исключение о неизвестном плейсхолдере.');
+        } catch (DocumentTemplateUnknownPlaceholderException $exception) {
+            $this->assertSame(['unknown.key'], $exception->getKeys());
+        }
+    }
+
     public function testMissingTemplateRaisesNotFound(): void
     {
         $this->expectException(DocumentTemplateNotFoundException::class);
@@ -316,6 +359,26 @@ final class DocumentTemplateServiceTest extends Unit
         unlink($path);
 
         return (string) $contents;
+    }
+
+    /** Текст основной части DOCX из строки пакета. */
+    private function docxPart(string $contents): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'finik-template-rendered-');
+        file_put_contents($path, $contents);
+
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            $this->fail('Не удалось открыть отрендеренный DOCX.');
+        }
+
+        try {
+            return (string) $zip->getFromName('word/document.xml');
+        } finally {
+            $zip->close();
+            unlink($path);
+        }
     }
 }
 

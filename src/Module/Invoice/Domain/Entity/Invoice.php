@@ -80,6 +80,10 @@ class Invoice
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Сделка CRM, к которой относится счёт (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $dealId = null;
+
     /** Подразделение (сквозной reference). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
@@ -108,7 +112,12 @@ class Invoice
         ?string $description = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
+        ?int $dealId = null,
     ) {
+        if ($dealId !== null && $dealId < 1) {
+            throw new \InvalidArgumentException('Invoice deal id must be positive.');
+        }
+
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
         $this->kind = $kind->value;
@@ -120,6 +129,7 @@ class Invoice
         $this->description = $description;
         $this->projectId = $projectId;
         $this->legalEntityId = $legalEntityId;
+        $this->dealId = $dealId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -201,6 +211,20 @@ class Invoice
     public function changeLegalEntity(?int $legalEntityId): void
     {
         $this->legalEntityId = $legalEntityId;
+    }
+
+    public function getDealId(): ?int
+    {
+        return $this->dealId;
+    }
+
+    public function changeDealId(?int $dealId): void
+    {
+        if ($dealId !== null && $dealId < 1) {
+            throw new \InvalidArgumentException('Invoice deal id must be positive.');
+        }
+
+        $this->dealId = $dealId;
     }
 
     public function getDescription(): ?string

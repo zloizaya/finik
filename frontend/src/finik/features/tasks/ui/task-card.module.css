@@ -1,0 +1,132 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  cursor: grab;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.card:hover {
+  border-color: var(--g-color-line-generic-hover);
+  box-shadow: 0 1px 4px var(--g-color-sfx-shadow);
+}
+
+.card:active {
+  cursor: grabbing;
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.dragging {
+  opacity: 0.45;
+}
+
+.finished {
+  opacity: 0.72;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-family: var(--g-text-body-font-family);
+  font-size: var(--g-text-body-2-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-body-2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-family: var(--g-text-caption-font-family);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.linkBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dueDanger {
+  color: var(--g-color-text-danger);
+}
+
+.dueWarning {
+  color: var(--g-color-text-warning);
+}
+
+.dueMuted {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.cardId {
+  color: var(--g-color-text-hint);
+  font-size: 11px;
+}
+
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--g-color-text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--g-color-base-generic);
+  border-radius: 50%;
+}

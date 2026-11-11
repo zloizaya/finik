@@ -43,6 +43,7 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\Select;
+use Cycle\ORM\Select\QueryBuilder;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
@@ -99,6 +100,11 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult {
         if (($allowedWalletIds !== null && $allowedWalletIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -137,6 +143,36 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         }
         if ($departmentId !== null) {
             $select->andWhere('department_id', $departmentId);
+        }
+        if ($categoryId !== null) {
+            $select->andWhere('category_id', $categoryId);
+        }
+        if ($counterpartyId !== null) {
+            $select->andWhere('counterparty_id', $counterpartyId);
+        }
+        if ($employeeId !== null) {
+            $select->andWhere('employee_id', $employeeId);
+        }
+        if ($amountFrom !== null || $amountTo !== null) {
+            $select->andWhere(static function (QueryBuilder $query) use ($amountFrom, $amountTo): void {
+                $query
+                    ->where(static function (QueryBuilder $positive) use ($amountFrom, $amountTo): void {
+                        if ($amountFrom !== null) {
+                            $positive->andWhere('amount', '>=', $amountFrom);
+                        }
+                        if ($amountTo !== null) {
+                            $positive->andWhere('amount', '<=', $amountTo);
+                        }
+                    })
+                    ->orWhere(static function (QueryBuilder $negative) use ($amountFrom, $amountTo): void {
+                        if ($amountFrom !== null) {
+                            $negative->andWhere('amount', '<=', -$amountFrom);
+                        }
+                        if ($amountTo !== null) {
+                            $negative->andWhere('amount', '>=', -$amountTo);
+                        }
+                    });
+            });
         }
 
         return $this->paginate($select, ['date' => 'DESC', 'id' => 'DESC'], $params);

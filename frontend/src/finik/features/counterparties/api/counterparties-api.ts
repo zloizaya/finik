@@ -37,7 +37,7 @@ export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, en
     queryFn: () =>
       apiRequest<PaginatedResponse<Counterparty>>('/counterparties', {
         params: withPagination(
-          { search: filters.search, role: filters.role },
+          { search: filters.search, role: filters.role, legalEntityId: filters.legalEntityId },
           filters.page,
           filters.perPage ?? MAX_PER_PAGE,
         ),

@@ -46,6 +46,11 @@ export interface Transaction {
   productName: string | null;
   employeeId: number | null;
   employeeName: string | null;
+  /** Кто создал операцию: пользователь, банковская выгрузка или система. */
+  createdByType: 'user' | 'bank' | 'system' | null;
+  createdByUserId: number | null;
+  createdByName: string | null;
+  bankConnectionId: number | null;
 }
 
 export function transactionFromApi(raw: {
@@ -72,6 +77,10 @@ export function transactionFromApi(raw: {
   employeeName?: string | null;
   departmentId?: number | null;
   departmentName?: string | null;
+  createdByType?: string | null;
+  createdByUserId?: number | null;
+  createdByName?: string | null;
+  bankConnectionId?: number | null;
 }): Transaction {
   return {
     id: raw.id,
@@ -97,6 +106,10 @@ export function transactionFromApi(raw: {
     productName: raw.productName ?? null,
     employeeId: raw.employeeId ?? null,
     employeeName: raw.employeeName ?? null,
+    createdByType: (raw.createdByType as Transaction['createdByType']) ?? null,
+    createdByUserId: raw.createdByUserId ?? null,
+    createdByName: raw.createdByName ?? null,
+    bankConnectionId: raw.bankConnectionId ?? null,
   };
 }
 

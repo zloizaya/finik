@@ -251,6 +251,30 @@ export const qk = {
   counterparty: (id: number) => ['counterparty', id] as const,
   counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
 
+  deals: ['deals'] as const,
+  dealList: (filters: object) => ['deals', 'list', filters] as const,
+  deal: (id: number) => ['deal', id] as const,
+  dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
+  dealFeed: (id: number) => ['deal', id, 'feed'] as const,
+  dealPostings: (id: number) => ['deal', id, 'postings'] as const,
+  dealAutomationPreview: (pipelineId: number | null, days: number | null, asOf: string | null) =>
+    ['deals', 'automation-preview', pipelineId ?? 0, days, asOf ?? ''] as const,
+  dealPipelines: ['deal-pipelines'] as const,
+  dealTypes: ['deal-types'] as const,
+  dealTags: ['deal-tags'] as const,
+
+  currencies: (onlyActive?: boolean) => ['currencies', onlyActive ?? null] as const,
+  currencyCodes: ['currency', 'codes'] as const,
+
+  accountingAccounts: (filters: object) => ['accounting', 'accounts', filters] as const,
+  accountingAccountsAll: ['accounting', 'accounts'] as const,
+  accountingEntries: (filters: object) => ['accounting', 'entries', filters] as const,
+  accountingEntry: (id: number) => ['accounting', 'entry', id] as const,
+  accountingTrialBalance: (from: string, to: string, currency: string | null) =>
+    ['accounting', 'trial-balance', from, to, currency ?? ''] as const,
+  accountingPeriods: ['accounting', 'periods'] as const,
+  accountingRules: ['accounting', 'rules'] as const,
+
   bankProviders: ['bank', 'providers'] as const,
   bankConnections: ['bank', 'connections'] as const,
   bankConnection: (id: number) => ['bank', 'connection', id] as const,

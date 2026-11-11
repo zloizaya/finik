@@ -23,12 +23,15 @@ import {
   Button,
   Card,
   DropdownMenu,
+  Flex,
+  Icon,
   Label,
   Progress,
   Text,
+  Tooltip,
 } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, ProgressTheme } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { CircleInfo, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { formatKopecks } from '../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
@@ -38,7 +41,6 @@ import {
   PageHeader,
   ReportWarnings,
   SectionLoader,
-  StatRow,
 } from '../../shared/ui';
 import type { Fund } from '../../entities/fund';
 import {
@@ -52,8 +54,10 @@ import { FundAllocationsDialog } from '../../features/funds/ui/fund-allocations-
 import styles from './funds-page.module.css';
 
 function progressTheme(fund: Fund): ProgressTheme {
-  if (fund.progressPercent !== null && fund.progressPercent >= 100) return 'success';
-  return 'info';
+  const percent = fund.progressPercent ?? 0;
+  if (percent >= 80) return 'danger';
+  if (percent >= 50) return 'warning';
+  return 'success';
 }
 
 function FundCard({
@@ -86,11 +90,11 @@ function FundCard({
   ];
 
   return (
-    <Card view="raised" className={styles.card} qa={`fund-card-${fund.id}`}>
+    <Card view="outlined" className={styles.card} qa={`fund-card-${fund.id}`}>
       <div className={styles.cardHeader}>
-        <div>
+        <div className={styles.cardHeading}>
           <h3 className={styles.cardTitle}>{fund.name}</h3>
-          <Text variant="body-1" color="secondary">
+          <Text variant="caption-2" color="secondary" className={styles.description}>
             {fund.description ?? 'Без описания'}
           </Text>
         </div>
@@ -108,9 +112,10 @@ function FundCard({
         <Text variant="body-2" color="secondary">
           Остаток фонда
         </Text>
-        <div className={styles.amount} data-qa={`fund-balance-${fund.id}`}>
-          {formatKopecks(fund.balance)} <span className={styles.currency}>{fund.currency}</span>
-        </div>
+        <Flex alignItems="baseline" gap="2" className={styles.amount} data-qa={`fund-balance-${fund.id}`}>
+          <span>{formatKopecks(fund.balance)}</span>
+          <Label size="s" theme="normal">{fund.currency}</Label>
+        </Flex>
       </div>
 
       {fund.targetAmount !== null ? (
@@ -127,9 +132,14 @@ function FundCard({
             size="s"
             qa={`fund-progress-${fund.id}`}
           />
-          <Text variant="caption-1" color="secondary">
-            {fund.progressPercent === null ? 'Прогресс не рассчитан' : `${fund.progressPercent}% цели`}
-          </Text>
+          <Flex justifyContent="space-between" alignItems="center" gap="2">
+            <Text variant="caption-1" color="secondary">
+              {fund.progressPercent === null ? 'Прогресс не рассчитан' : `${fund.progressPercent}% цели`}
+            </Text>
+            {fund.progressPercent !== null && fund.progressPercent >= 100 ? (
+              <Label size="s" theme="warning">Цель достигнута</Label>
+            ) : null}
+          </Flex>
         </div>
       ) : (
         <Text variant="body-2" color="secondary">
@@ -222,27 +232,32 @@ export function FundsPage() {
           onRetry={() => void freeCashQuery.refetch()}
         />
       ) : freeCash ? (
-        <Card view="raised" className={styles.summaryCard}>
+        <Card view="outlined" className={styles.summaryCard} qa="funds-summary">
           <div className={styles.summaryHeader}>
-            <div>
-              <Text variant="subheader-1">Свободные деньги</Text>
-              <Text variant="body-2" color="secondary">
-                {freeCash.asOf}, базовая валюта {freeCash.baseCurrency}. Кошельки минус активные
-                фонды, без учёта резервов дашборда собственника.
+            <div className={styles.summaryMain}>
+              <Flex alignItems="center" gap="1">
+                <Text variant="subheader-2">Свободные деньги</Text>
+                <Tooltip content="Кошельки минус активные фонды, без учёта резервов дашборда собственника.">
+                  <button type="button" className={styles.infoButton} aria-label="Методология">
+                    <Icon data={CircleInfo} size={16} />
+                  </button>
+                </Tooltip>
+              </Flex>
+              <div
+                className={
+                  freeCash.free < 0 ? styles.summaryValueDanger : styles.summaryValue
+                }
+              >
+                {formatKopecks(freeCash.free)}
+              </div>
+              <Text variant="caption-1" color="secondary">
+                На {freeCash.asOf} · Всего на кошельках: {formatKopecks(freeCash.total)} ·
+                Закреплено за фондами: {formatKopecks(freeCash.allocated)}
               </Text>
             </div>
             <Label theme="info" size="s">
               Резерв {(freeCash.safetyRatioPermille / 10).toFixed(1)}%
             </Label>
-          </div>
-          <div className={styles.summaryStats}>
-            <StatRow label="Всего на кошельках" value={formatKopecks(freeCash.total)} />
-            <StatRow label="Закреплено за фондами" value={formatKopecks(freeCash.allocated)} />
-            <StatRow
-              label="Свободно после фондов"
-              value={formatKopecks(freeCash.free)}
-              tone={freeCash.free < 0 ? 'danger' : 'success'}
-            />
           </div>
           <ReportWarnings warnings={freeCash.warnings} qa="fund-free-cash-warnings" />
         </Card>

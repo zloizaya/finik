@@ -23,16 +23,20 @@ declare(strict_types=1);
 namespace App\Module\DocumentTemplate\Infrastructure\Office;
 
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use PhpOffice\PhpSpreadsheet\IOFactory as SpreadsheetIoFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Html as SpreadsheetHtmlWriter;
 use PhpOffice\PhpWord\IOFactory as WordIoFactory;
+use PhpOffice\PhpWord\TemplateProcessor;
 use PhpOffice\PhpWord\Writer\HTML as WordHtmlWriter;
 use RuntimeException;
 use Throwable;
 use ZipArchive;
 
 use function array_keys;
+use function array_key_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function glob;
 use function is_dir;
@@ -42,6 +46,8 @@ use function preg_replace;
 use function rename;
 use function rmdir;
 use function sprintf;
+use function str_contains;
+use function stripos;
 use function strlen;
 use function sys_get_temp_dir;
 use function unlink;
@@ -122,6 +128,152 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
         } finally {
             $this->removeDirectory($directory);
         }
+    }
+
+    /**
+     * DOCX-рендер: возвращает готовый бинарный .docx с подставленными значениями.
+     *
+     * Плейсхолдеры проекта записываются как `{{key}}`; дополнительно
+     * поддерживается синтаксис PhpWord `${key}` — так шаблон можно править
+     * и в Word, и старыми средствами PhpWord.
+     *
+     * @param array<string, string> $values
+     *
+     * @throws DocumentTemplateUnsupportedTypeException не DOCX
+     * @throws DocumentTemplateRenderFailedException битый пакет, макросы, ошибка рендера
+     */
+    public function renderToDocx(string $fileContents, string $mimeType, array $values): string
+    {
+        if ($mimeType !== self::MIME_DOCX) {
+            throw DocumentTemplateUnsupportedTypeException::forMimeType($mimeType);
+        }
+
+        $directory = $this->makeTempDirectory();
+
+        try {
+            $path = $directory . '/template.docx';
+
+            if (file_put_contents($path, $fileContents) === false) {
+                throw new RuntimeException('Failed to write template to temporary file.');
+            }
+
+            $this->assertDocxPackage($path);
+            $this->fillPlaceholders($path, $values);
+            $this->fillPhpWordMacros($path, $values);
+
+            $contents = file_get_contents($path);
+
+            if ($contents === false) {
+                throw new RuntimeException('Failed to read rendered DOCX.');
+            }
+
+            return $contents;
+        } catch (DocumentTemplateUnsupportedTypeException|DocumentTemplateRenderFailedException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            throw DocumentTemplateRenderFailedException::fromThrowable($exception);
+        } finally {
+            $this->removeDirectory($directory);
+        }
+    }
+
+    /**
+     * Структурная проверка DOCX и запрет макросов.
+     *
+     * Макро-включённый документ (`.docm`) — это исполняемый код в файле,
+     * который приходит от пользователя; такой шаблон не принимается.
+     */
+    private function assertDocxPackage(string $path): void
+    {
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            throw new RuntimeException('Template is not a readable ZIP/OOXML package.');
+        }
+
+        try {
+            if (
+                $zip->locateName('[Content_Types].xml') === false
+                || $zip->locateName('_rels/.rels') === false
+                || $zip->locateName('word/document.xml') === false
+            ) {
+                throw new RuntimeException('Template is not a complete DOCX package.');
+            }
+
+            if ($zip->locateName('word/vbaProject.bin') !== false) {
+                throw new RuntimeException('Macro-enabled templates are not allowed.');
+            }
+
+            $contentTypes = $zip->getFromName('[Content_Types].xml');
+
+            if ($contentTypes !== false && stripos($contentTypes, 'macroEnabled') !== false) {
+                throw new RuntimeException('Macro-enabled templates are not allowed.');
+            }
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /**
+     * Поддержка `${key}` из PhpWord\TemplateProcessor.
+     *
+     * `{{key}}` уже заменён `OfficeXmlPlaceholderReplacer`; здесь проход
+     * только по макросам PhpWord. Если синтаксиса нет, файл не трогаем.
+     *
+     * @param array<string, string> $values
+     */
+    private function fillPhpWordMacros(string $path, array $values): void
+    {
+        if (!$this->hasPhpWordMacros($path)) {
+            return;
+        }
+
+        $processor = new TemplateProcessor($path);
+
+        foreach ($processor->getVariables() as $variable) {
+            if (array_key_exists($variable, $values)) {
+                $processor->setValue($variable, $values[$variable]);
+            }
+        }
+
+        $output = $path . '.phpword';
+        $processor->saveAs($output);
+
+        if (!rename($output, $path)) {
+            throw new RuntimeException('Failed to replace template with PhpWord-rendered copy.');
+        }
+    }
+
+    /**
+     * Есть ли в текстовых частях DOCX синтаксис PhpWord `${key}`.
+     */
+    private function hasPhpWordMacros(string $path): bool
+    {
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            return false;
+        }
+
+        try {
+            for ($index = 0; $index < $zip->numFiles; ++$index) {
+                $name = $zip->getNameIndex($index);
+
+                if ($name === false || preg_match('#^word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.xml$#', $name) !== 1) {
+                    continue;
+                }
+
+                $part = $zip->getFromIndex($index);
+
+                if ($part !== false && str_contains($part, '${')) {
+                    return true;
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return false;
     }
 
     /**

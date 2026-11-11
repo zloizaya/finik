@@ -155,8 +155,13 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $projectId = null,
         ?int $legalEntityId = null,
         ?int $departmentId = null,
+        ?int $dealId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
+
+        if ($dealId !== null && $dealId < 1) {
+            throw new \InvalidArgumentException('Invoice deal id must be positive.');
+        }
 
         if ($this->invoices->existsNumber($counterpartyId, $number)) {
             throw InvoiceNumberAlreadyExistsException::forNumber($number);
@@ -186,6 +191,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $description,
             $projectId,
             $legalEntityId,
+            $dealId,
         );
         $invoice->changeDepartment($departmentId);
 
@@ -196,6 +202,42 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->publishCreated($invoice);
 
         return $invoice;
+    }
+
+    /**
+     * Публикация регистрации платежа после успешного commit.
+     *
+     * Контекст — плоские скаляры: подписчики (Accounting, DealAutomation)
+     * не зависят от модуля Invoice напрямую.
+     */
+    private function publishPaymentRegistered(InvoicePayment $payment): void
+    {
+        $paymentId = $payment->getId();
+        if ($paymentId === null) {
+            return;
+        }
+
+        $invoice = $this->invoices->findById($payment->getInvoiceId());
+        if ($invoice === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                InvoiceEvent::PAYMENT_REGISTERED,
+                [
+                    'invoiceId' => $invoice->getId(),
+                    'dealId' => $invoice->getDealId(),
+                    'paymentId' => $paymentId,
+                    'amount' => $payment->getAmount(),
+                    'paidAmount' => $invoice->getPaidAmount(),
+                    'outstanding' => $invoice->getOutstanding(),
+                    'fullyPaid' => $invoice->isPaid(),
+                    'paidAt' => $payment->getPaidAt()->format('Y-m-d'),
+                ],
+                'invoice-payment:' . $paymentId,
+            ),
+        );
     }
 
     /**
@@ -301,6 +343,15 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $invoice->changeLegalEntity($legalEntityId);
         }
 
+        if (array_key_exists('dealId', $fields) || array_key_exists('deal_id', $fields)) {
+            $rawDealId = array_key_exists('dealId', $fields) ? $fields['dealId'] : $fields['deal_id'];
+            $dealId = $rawDealId === null || $rawDealId === '' ? null : (int) $rawDealId;
+            if ($dealId !== null && $dealId < 1) {
+                throw new \InvalidArgumentException('Invoice deal id must be positive.');
+            }
+            $invoice->changeDealId($dealId);
+        }
+
         $invoice->changeDetails($issuedAt, $dueAt, $amount, $currency, $counterpartyId, $contractId, $description);
 
         if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
@@ -377,7 +428,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
     ): InvoicePayment {
         // FOR UPDATE внутри транзакции: два параллельных платежа по одному счёту
         // не превысят outstanding — второй увидит уже обновлённую строку.
-        return $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId): InvoicePayment {
+        $payment = $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId): InvoicePayment {
             $invoice = $this->invoices->findByIdForUpdate($invoiceId);
             if ($invoice === null) {
                 throw InvoiceNotFoundException::forId($invoiceId);
@@ -443,6 +494,12 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
             return $payment;
         });
+
+        // Событие публикуется ПОСЛЕ commit: обработчик (проводки, авто-успех)
+        // не должен откатывать уже зафиксированный платёж.
+        $this->publishPaymentRegistered($payment);
+
+        return $payment;
     }
 
     public function getPayments(int $invoiceId): array
@@ -583,6 +640,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             'currency' => $invoice->getCurrency(),
             'counterpartyId' => $invoice->getCounterpartyId(),
             'contractId' => $invoice->getContractId(),
+            'dealId' => $invoice->getDealId(),
             'description' => $invoice->getDescription(),
         ];
     }

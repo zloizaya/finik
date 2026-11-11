@@ -65,6 +65,13 @@ interface InvoiceRepositoryInterface
     public function findByContract(int $contractId): array;
 
     /**
+     * Счета сделки CRM в порядке `id ASC`.
+     *
+     * @return list<Invoice>
+     */
+    public function findByDealId(int $dealId): array;
+
+    /**
      * Фильтрованный список в стабильном порядке.
      *
      * @return list<Invoice>
@@ -78,6 +85,7 @@ interface InvoiceRepositoryInterface
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?int $departmentId = null,
+        ?int $dealId = null,
     ): array;
 
     /**

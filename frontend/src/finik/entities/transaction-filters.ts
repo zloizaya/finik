@@ -16,18 +16,28 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-export type TransactionKindFilter = 'income' | 'expense' | 'all';
+export type TransactionKindFilter = 'income' | 'expense' | 'transfer' | 'all';
 
 /** Client-side filter state of the transactions page. */
 export interface TransactionFilters {
   /** API filter: walletId */
   walletId: number | null;
-  /** API filter: type (transfers are never filtered server-side) */
+  /** API filter: type */
   type: TransactionKindFilter;
   /** API filter: from (Y-m-d), applied only together with `to` */
   from: string | null;
   /** API filter: to (Y-m-d), applied only together with `from` */
   to: string | null;
+  /** API filter: amountFrom (kopecks, inclusive) */
+  amountFrom: number | null;
+  /** API filter: amountTo (kopecks, inclusive) */
+  amountTo: number | null;
+  /** API filter: categoryId */
+  categoryId: number | null;
+  /** API filter: counterpartyId */
+  counterpartyId: number | null;
+  /** API filter: employeeId */
+  employeeId: number | null;
   /** API filter: projectId */
   projectId?: number | null;
   /** Client-side search over description/counterparty */
@@ -39,6 +49,11 @@ export const EMPTY_TRANSACTION_FILTERS: TransactionFilters = {
   type: 'all',
   from: null,
   to: null,
+  amountFrom: null,
+  amountTo: null,
+  categoryId: null,
+  counterpartyId: null,
+  employeeId: null,
   projectId: null,
   search: '',
 };
@@ -46,16 +61,26 @@ export const EMPTY_TRANSACTION_FILTERS: TransactionFilters = {
 /** Translates UI filters into API.md query params. */
 export function toApiParams(filters: TransactionFilters): {
   walletId?: number;
-  type?: 'income' | 'expense';
+  type?: 'income' | 'expense' | 'transfer';
   from?: string;
   to?: string;
+  amountFrom?: number;
+  amountTo?: number;
+  categoryId?: number;
+  counterpartyId?: number;
+  employeeId?: number;
   projectId?: number;
 } {
   const params: {
     walletId?: number;
-    type?: 'income' | 'expense';
+    type?: 'income' | 'expense' | 'transfer';
     from?: string;
     to?: string;
+    amountFrom?: number;
+    amountTo?: number;
+    categoryId?: number;
+    counterpartyId?: number;
+    employeeId?: number;
     projectId?: number;
   } = {};
   if (filters.walletId !== null) params.walletId = filters.walletId;
@@ -65,6 +90,11 @@ export function toApiParams(filters: TransactionFilters): {
     params.from = filters.from;
     params.to = filters.to;
   }
+  if (filters.amountFrom !== null) params.amountFrom = filters.amountFrom;
+  if (filters.amountTo !== null) params.amountTo = filters.amountTo;
+  if (filters.categoryId !== null) params.categoryId = filters.categoryId;
+  if (filters.counterpartyId !== null) params.counterpartyId = filters.counterpartyId;
+  if (filters.employeeId !== null) params.employeeId = filters.employeeId;
   if (filters.projectId !== undefined && filters.projectId !== null) {
     params.projectId = filters.projectId;
   }

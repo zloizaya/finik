@@ -584,6 +584,11 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         array|null $allowedWalletIds = null,
         array|null $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?int $amountFrom = null,
+        ?int $amountTo = null,
+        ?int $categoryId = null,
+        ?int $counterpartyId = null,
+        ?int $employeeId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }

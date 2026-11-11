@@ -38,4 +38,18 @@ interface TemplateRendererInterface
      * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException
      */
     public function renderToHtml(string $fileContents, string $mimeType, array $values): string;
+
+    /**
+     * Отрисовка DOCX-шаблона в готовый DOCX-файл.
+     *
+     * Принимается только
+     * `application/vnd.openxmlformats-officedocument.wordprocessingml.document`.
+     * Значения подставляются в копию пакета, исходник не меняется.
+     *
+     * @param array<string, string> $values карта `ключ плейсхолдера → значение`
+     *
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException
+     */
+    public function renderToDocx(string $fileContents, string $mimeType, array $values): string;
 }

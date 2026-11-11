@@ -19,11 +19,11 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Button, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Flex, Icon, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
-import { ArrowLeft } from '@gravity-ui/icons';
+import { ArrowLeft, ArrowsRotateLeft, FileText, Receipt, Sparkles } from '@gravity-ui/icons';
 import {
   reconciliationStatementUrl,
   useCounterpartyQuery,
@@ -50,6 +50,7 @@ import {
   navigate,
   navigateToContract,
   navigateToInvoice,
+  navigateToTransaction,
 } from '../../app/router';
 import { ApiError } from '../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -60,7 +61,6 @@ import {
   DataPagination,
   EmptyState,
   ErrorState,
-  PageHeader,
   ReportWarnings,
   SectionLoader,
 } from '../../shared/ui';
@@ -69,14 +69,16 @@ import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
+import { CounterpartyContacts } from '../../features/counterparties/ui/counterparty-contacts';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'profitability' | 'attachments' | 'history';
+type TabId = 'transactions' | 'contacts' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'profitability' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
+  { id: 'contacts', title: 'Контакты' },
   { id: 'contracts', title: 'Договоры' },
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
@@ -90,6 +92,7 @@ const HISTORY_TAB_ITEM: TabsItemProps = { id: 'history', title: 'История'
 function isTabId(value: string): value is TabId {
   return (
     value === 'transactions' ||
+    value === 'contacts' ||
     value === 'contracts' ||
     value === 'invoices' ||
     value === 'debt' ||
@@ -106,12 +109,44 @@ const TYPE_META: Record<TransactionType, { label: string; theme: 'success' | 'da
   transfer: { label: 'Перевод', theme: 'info' },
 };
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
+const STATUS_META: Record<
+  Counterparty['status'],
+  { label: string; theme: 'success' | 'warning' | 'danger' }
+> = {
+  active: { label: 'Активен', theme: 'success' },
+  liquidating: { label: 'Ликвидируется', theme: 'warning' },
+  liquidated: { label: 'Ликвидирован', theme: 'danger' },
+  bankrupt: { label: 'Банкрот', theme: 'danger' },
+};
+
+function hasDetailValue(value: React.ReactNode): boolean {
+  return value !== null && value !== undefined && value !== '' && value !== '—';
+}
+
+function DetailGroup({
+  title,
+  items,
+}: {
+  title: string;
+  items: Array<{ label: string; value: React.ReactNode }>;
+}) {
+  const visible = items.filter((item) => hasDetailValue(item.value));
+  if (visible.length === 0) return null;
+
   return (
-    <div className={styles.field}>
-      <span className={styles.fieldLabel}>{label}</span>
-      <span className={styles.fieldValue}>{value}</span>
-    </div>
+    <section className={styles.detailGroup}>
+      <Text as="h3" variant="subheader-3" className={styles.detailGroupTitle}>
+        {title}
+      </Text>
+      <div className={styles.detailsGrid}>
+        {visible.map((item) => (
+          <div key={item.label} className={styles.field}>
+            <span className={styles.fieldLabel}>{item.label}</span>
+            <span className={styles.fieldValue}>{item.value}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -368,7 +403,17 @@ export function CounterpartyDetailPage() {
       name: 'Сумма',
       align: 'end',
       template: (transaction) => (
-        <span className={styles.amount}>{formatSignedKopecks(transaction.amount, transaction.type)}</span>
+        <span
+          className={
+            transaction.type === 'income'
+              ? styles.amountIncome
+              : transaction.type === 'expense'
+                ? styles.amountDanger
+                : styles.amount
+          }
+        >
+          {formatSignedKopecks(transaction.amount, transaction.type)}
+        </span>
       ),
     },
     {
@@ -379,12 +424,13 @@ export function CounterpartyDetailPage() {
     {
       id: 'category',
       name: 'Категория',
-      template: (transaction) => transaction.categoryName ?? <Text color="secondary">—</Text>,
+      template: (transaction) =>
+        transaction.categoryName ?? <Text color="secondary">Без категории</Text>,
     },
     {
       id: 'description',
       name: 'Описание',
-      template: (transaction) => transaction.description ?? <Text color="secondary">—</Text>,
+      template: (transaction) => transaction.description ?? '',
     },
   ];
 
@@ -477,12 +523,21 @@ export function CounterpartyDetailPage() {
         <ErrorState message={transactionsQuery.error.message} onRetry={() => void transactionsQuery.refetch()} />
       );
     } else if (!transactionsQuery.data || transactionsQuery.data.length === 0) {
-      content = <EmptyState title="Транзакций пока нет" description="По контрагенту пока не было операций" />;
+      content = (
+        <div className={styles.emptyState}>
+          <Icon data={Receipt} size={32} />
+          <Text variant="subheader-2">Операций нет</Text>
+          <Text variant="body-1" color="secondary">
+            По контрагенту пока не было операций
+          </Text>
+        </div>
+      );
     } else {
       content = (
         <Table
           columns={transactionsColumns}
           data={transactionsQuery.data}
+          onRowClick={(transaction) => navigateToTransaction(transaction.id)}
           getRowId={(transaction) => String(transaction.id)}
           width="max"
           qa="counterparty-transactions-table"
@@ -490,6 +545,16 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Операции', 'counterparty-transactions', content);
+  } else if (activeTab === 'contacts') {
+    tabsContent = tabCard(
+      'Контакты',
+      'counterparty-contacts',
+      id !== null ? (
+        <CounterpartyContacts counterpartyId={id} />
+      ) : (
+        <EmptyState title="Нет данных" description="Некорректный контрагент" />
+      ),
+    );
   } else if (activeTab === 'contracts') {
     let content: React.ReactNode;
     if (contractsQuery.isLoading) {
@@ -592,32 +657,49 @@ export function CounterpartyDetailPage() {
     body = (
       <div className={styles.details}>
         <ContentCard className={styles.fieldsCard} ariaLabel="Реквизиты контрагента">
-          <div className={styles.fieldsGrid}>
-            <Field label="ИНН" value={counterparty.inn ?? '—'} />
-            <Field label="КПП" value={counterparty.kpp ?? '—'} />
-            <Field label="ОГРН" value={counterparty.ogrn ?? '—'} />
-            <Field label="Расчётный счёт" value={counterparty.accountNumber ?? '—'} />
-            <Field label="Банк" value={counterparty.bankName ?? '—'} />
-            <Field label="БИК" value={counterparty.bik ?? '—'} />
-            <Field label="Корр. счёт банка" value={counterparty.correspondentAccount ?? '—'} />
-            <Field label="ОКВЭД" value={counterparty.okved ?? '—'} />
-            <Field label="Юридический адрес" value={counterparty.legalAddress ?? '—'} />
-            <Field label="Фактический адрес" value={counterparty.actualAddress ?? '—'} />
-            <Field label="Руководитель" value={counterparty.directorName ?? '—'} />
-            <Field label="Статус" value={counterparty.status} />
-            <Field
-              label="DaData обновлено"
-              value={counterparty.dadataSyncedAt ? formatDateRu(counterparty.dadataSyncedAt.slice(0, 10)) : <Text color="secondary">—</Text>}
-            />
-            <Field
-              label="Внешний ID (Sber)"
-              value={counterparty.externalId ?? <Text color="secondary">—</Text>}
-            />
-            <Field
-              label="Синхронизировано"
-              value={counterparty.syncedAt ? formatDateRu(counterparty.syncedAt.slice(0, 10)) : <Text color="secondary">—</Text>}
-            />
-          </div>
+          <DetailGroup
+            title="Основные"
+            items={[
+              { label: 'КПП', value: counterparty.kpp ?? '—' },
+              { label: 'ОГРН', value: counterparty.ogrn ?? '—' },
+              { label: 'ОКВЭД', value: counterparty.okved ?? '—' },
+            ]}
+          />
+          <DetailGroup
+            title="Банк"
+            items={[
+              { label: 'Расчётный счёт', value: counterparty.accountNumber ?? '—' },
+              { label: 'Банк', value: counterparty.bankName ?? '—' },
+              { label: 'БИК', value: counterparty.bik ?? '—' },
+              { label: 'Корр. счёт банка', value: counterparty.correspondentAccount ?? '—' },
+            ]}
+          />
+          <DetailGroup
+            title="Адреса и контакты"
+            items={[
+              { label: 'Юридический адрес', value: counterparty.legalAddress ?? '—' },
+              { label: 'Фактический адрес', value: counterparty.actualAddress ?? '—' },
+              { label: 'Руководитель', value: counterparty.directorName ?? '—' },
+            ]}
+          />
+          <DetailGroup
+            title="DaData"
+            items={[
+              {
+                label: 'Обновлено',
+                value: counterparty.dadataSyncedAt
+                  ? formatDateRu(counterparty.dadataSyncedAt.slice(0, 10))
+                  : '—',
+              },
+              { label: 'Внешний ID', value: counterparty.externalId ?? '—' },
+              {
+                label: 'Синхронизировано',
+                value: counterparty.syncedAt
+                  ? formatDateRu(counterparty.syncedAt.slice(0, 10))
+                  : '—',
+              },
+            ]}
+          />
         </ContentCard>
 
         <Tabs
@@ -632,62 +714,98 @@ export function CounterpartyDetailPage() {
           qa="counterparty-tabs"
         />
 
-        <ContentCard
-          className={styles.tableCard}
-          ariaLabel={(() => {
-            const title = visibleTabs.find((item) => item.id === activeTab)?.title;
-            return typeof title === 'string' ? title : 'Данные';
-          })()}
-        >
-          {tabsContent}
-        </ContentCard>
+        {tabsContent}
       </div>
     );
   }
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={counterparty ? counterparty.name : 'Контрагент'}
-        subtitle={counterparty ? `ИНН ${counterparty.inn ?? '—'}` : 'Детали контрагента'}
-        actions={
-          <div className={styles.actions}>
-            {id !== null && (
-              <>
+      <nav className={styles.breadcrumbs} aria-label="Хлебные крошки">
+        <button
+          type="button"
+          className={styles.crumbLink}
+          onClick={() => navigate('counterparties')}
+        >
+          Контрагенты
+        </button>
+        <span className={styles.crumbSeparator}>/</span>
+        <span className={styles.crumbCurrent}>{counterparty?.name ?? 'Контрагент'}</span>
+      </nav>
+
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.title}>{counterparty?.name ?? 'Контрагент'}</h1>
+          <Flex gap="2" wrap alignItems="center" className={styles.meta}>
+            <Text variant="body-1" color="secondary">
+              ИНН {counterparty?.inn ?? '—'}
+            </Text>
+            {counterparty ? (
+              <Label
+                size="s"
+                theme={STATUS_META[counterparty.status].theme}
+                qa="counterparty-status"
+              >
+                {STATUS_META[counterparty.status].label}
+              </Label>
+            ) : null}
+          </Flex>
+        </div>
+
+        <div className={styles.actions}>
+          {id !== null ? (
+            <>
+              <Button
+                view="outlined"
+                size="m"
+                loading={enrichMutation.isPending}
+                onClick={() => enrich(false)}
+                qa="counterparty-enrich"
+              >
+                <Icon data={Sparkles} size={16} />
+                Обогатить из DaData
+              </Button>
+              {canManage ? (
                 <Button
                   view="outlined"
                   size="m"
-                  loading={enrichMutation.isPending}
-                  onClick={() => enrich(false)}
-                  qa="counterparty-enrich"
+                  onClick={() => enrich(true)}
+                  qa="counterparty-enrich-force"
                 >
-                  Обогатить из DaData
+                  <Icon data={ArrowsRotateLeft} size={16} />
+                  Перезаписать
                 </Button>
-                {canManage && (
-                  <Button view="flat" size="m" onClick={() => enrich(true)} qa="counterparty-enrich-force">
-                    Перезаписать
-                  </Button>
-                )}
-                <Button
-                  view="outlined"
-                  size="m"
-                  onClick={() => {
-                    const range = lastMonthsRanges(12)[0];
-                    window.open(reconciliationStatementUrl(id, range.from, today(), 'pdf'), '_blank', 'noopener');
-                  }}
-                  qa="counterparty-reconciliation"
-                >
-                  Акт сверки
-                </Button>
-              </>
-            )}
-            <button type="button" className={styles.back} onClick={() => navigate('counterparties')}>
-              <ArrowLeft width={16} height={16} aria-hidden />
-              К списку
-            </button>
-          </div>
-        }
-      />
+              ) : null}
+              <Button
+                view="action"
+                size="m"
+                onClick={() => {
+                  const range = lastMonthsRanges(12)[0];
+                  window.open(
+                    reconciliationStatementUrl(id, range.from, today(), 'pdf'),
+                    '_blank',
+                    'noopener',
+                  );
+                }}
+                qa="counterparty-reconciliation"
+              >
+                <Icon data={FileText} size={16} />
+                Акт сверки
+              </Button>
+            </>
+          ) : null}
+          <Button
+            view="flat"
+            size="m"
+            onClick={() => navigate('counterparties')}
+            qa="counterparty-back"
+          >
+            <Icon data={ArrowLeft} size={16} />
+            К списку
+          </Button>
+        </div>
+      </header>
+
       {body}
     </div>
   );
