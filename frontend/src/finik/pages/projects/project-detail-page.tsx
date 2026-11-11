@@ -19,12 +19,23 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Button, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import { Button, Card, DropdownMenu, Flex, Icon, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { DatePicker } from '@gravity-ui/date-components';
-import { ArrowLeft, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import {
+  ArrowLeft,
+  Calendar,
+  ChartBar,
+  Pencil,
+  Person,
+  Persons,
+  Plus,
+  TrashBin,
+  Wallet,
+} from '@gravity-ui/icons';
 import {
   PROJECT_MEMBER_ROLES,
   PROJECT_MEMBER_ROLE_LABELS,
@@ -47,13 +58,13 @@ import {
 import { ApiError } from '../../shared/api/http-client';
 import { fromApiDate, formatDateRu, toApiDate, UI_DATE_FORMAT, currentMonthRange } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
+import { triggerBlobDownload } from '../../shared/lib/download';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
   EmptyState,
   ErrorState,
-  PageHeader,
   SectionLoader,
 } from '../../shared/ui';
 import { useAuthStore } from '../../features/auth/model/auth-store';
@@ -69,6 +80,9 @@ import {
   useRemoveProjectMemberMutation,
 } from '../../features/projects/api/projects-api';
 import { ProjectFormModal } from '../../features/projects/ui/project-form-modal';
+import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
+import { BudgetFormModal } from '../../features/budgets/ui/budget-form-modal';
+import { PaymentRequestFormModal } from '../../features/payment-requests/ui/payment-request-form-modal';
 import { usePaymentRequestsQuery } from '../../features/payment-requests/api/payment-request-api';
 import { TrafficLightBadge } from '../../features/payment-requests/ui/traffic-light-badge';
 import { currentProjectId, navigate, navigateToCounterparty } from '../../app/router';
@@ -80,20 +94,29 @@ const TRANSACTION_TYPE_LABELS: Record<string, string> = {
   transfer: 'Перевод',
 };
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
+function KpiCard({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
   return (
-    <div className={styles.field}>
-      <span className={styles.fieldLabel}>{label}</span>
-      <span className={styles.fieldValue}>{value}</span>
-    </div>
+    <Card view="outlined" className={styles.kpiCard}>
+      <span className={styles.kpiLabel}>{label}</span>
+      <span className={danger ? styles.kpiValueDanger : styles.kpiValue}>{value}</span>
+    </Card>
   );
 }
 
-function Metric({ label, value, danger }: { label: string; value: string; danger?: boolean }) {
+function MetaItem({
+  icon,
+  label,
+  children,
+}: {
+  icon: typeof Person;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={styles.metric}>
-      <span className={styles.metricLabel}>{label}</span>
-      <span className={danger ? styles.metricValueDanger : styles.metricValue}>{value}</span>
+    <div className={styles.metaItem}>
+      <Icon data={icon} size={16} />
+      <span className={styles.metaLabel}>{label}</span>
+      <span className={styles.metaValue}>{children}</span>
     </div>
   );
 }
@@ -139,8 +162,21 @@ export function ProjectDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [newMemberId, setNewMemberId] = useState('');
   const [newMemberRole, setNewMemberRole] = useState<ProjectMemberRole>('member');
+  const [transactionOpen, setTransactionOpen] = useState(false);
+  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(false);
 
   const project = projectQuery.data;
+  const planData = planQuery.data;
+  const planHasData =
+    planData !== undefined &&
+    (planData.plan !== 0 ||
+      planData.income !== 0 ||
+      planData.expense !== 0 ||
+      planData.variance !== 0 ||
+      planData.outOfPlanAmount !== 0 ||
+      planData.byCategory.length > 0 ||
+      planData.outOfPlan.length > 0);
 
   const tabItems: TabsItemProps[] = [
     { id: 'plan', title: 'План-факт' },
@@ -155,6 +191,15 @@ export function ProjectDetailPage() {
     { id: 'type', name: 'Тип', template: (row) => (row.type === 'income' ? 'Доход' : 'Расход') },
     { id: 'plan', name: 'План', align: 'end', template: (row) => <span className={styles.amount}>{formatKopecks(row.plan)}</span> },
     { id: 'actual', name: 'Факт', align: 'end', template: (row) => <span className={styles.amount}>{formatKopecks(row.actual)}</span> },
+    {
+      id: 'share',
+      name: 'Доля',
+      align: 'end',
+      template: (row) => {
+        const base = row.type === 'income' ? planData?.income ?? 0 : planData?.expense ?? 0;
+        return base > 0 ? `${((row.actual / base) * 100).toFixed(1)}%` : '—';
+      },
+    },
     {
       id: 'variance',
       name: 'Отклонение',
@@ -276,6 +321,26 @@ export function ProjectDetailPage() {
     );
   };
 
+  const exportPlanCsv = () => {
+    if (!planData) return;
+    const cell = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
+    const rows: string[][] = [
+      ['Категория', 'Тип', 'План', 'Факт', 'Отклонение'],
+      ...planData.byCategory.map((row) => [
+        row.categoryName,
+        row.type === 'income' ? 'Доход' : 'Расход',
+        String(row.plan / 100),
+        String(row.actual / 100),
+        String(row.variance / 100),
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(cell).join(';')).join('\r\n');
+    triggerBlobDownload(
+      new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }),
+      `project-${id ?? 0}-plan-fact.csv`,
+    );
+  };
+
   let body: React.ReactNode;
   if (id === null) {
     body = <ErrorState message="Некорректный идентификатор проекта" onRetry={() => navigate('projects')} />;
@@ -297,42 +362,6 @@ export function ProjectDetailPage() {
   } else {
     body = (
       <div className={styles.details}>
-        <ContentCard className={styles.fieldsCard} ariaLabel="Реквизиты проекта">
-          <div className={styles.fieldsGrid}>
-            <Field label="Название" value={project.name} />
-            <Field label="Код" value={project.code ?? <Text color="secondary">—</Text>} />
-            <Field
-              label="Статус"
-              value={
-                <Label size="m" theme={PROJECT_STATUS_THEMES[project.status]}>
-                  {PROJECT_STATUS_LABELS[project.status]}
-                </Label>
-              }
-            />
-            <Field
-              label="Заказчик"
-              value={
-                project.customerId === null ? (
-                  <Text color="secondary">—</Text>
-                ) : (
-                  <button type="button" className={styles.link} onClick={() => navigateToCounterparty(project.customerId as number)}>
-                    {project.customerName ?? `#${project.customerId}`}
-                  </button>
-                )
-              }
-            />
-            <Field label="Ответственный" value={project.responsibleUserName ?? <Text color="secondary">—</Text>} />
-            <Field label="Начало" value={project.startsAt ? formatDateRu(project.startsAt) : <Text color="secondary">—</Text>} />
-            <Field label="Окончание" value={project.endsAt ? formatDateRu(project.endsAt) : <Text color="secondary">—</Text>} />
-            <Field
-              label="Бюджет"
-              value={project.budgetAmount === null ? <Text color="secondary">—</Text> : formatKopecks(project.budgetAmount)}
-            />
-            <Field label="Валюта" value={project.currency} />
-            <Field label="Описание" value={project.description ?? <Text color="secondary">—</Text>} />
-          </div>
-        </ContentCard>
-
         <Tabs
           size="m"
           activeTab={activeTab}
@@ -362,6 +391,9 @@ export function ProjectDetailPage() {
                     format={UI_DATE_FORMAT}
                   />
                 </div>
+                <Button view="outlined" onClick={exportPlanCsv} disabled={!planData} qa="project-plan-export">
+                  Экспорт CSV
+                </Button>
               </div>
               {planQuery.isLoading ? (
                 <SectionLoader />
@@ -371,115 +403,209 @@ export function ProjectDetailPage() {
                 <SectionLoader />
               ) : (
                 <>
-                  <div className={styles.metrics}>
-                    <Metric label="План" value={formatKopecks(planQuery.data.plan)} />
-                    <Metric label="Доход" value={formatKopecks(planQuery.data.income)} />
-                    <Metric label="Расход" value={formatKopecks(planQuery.data.expense)} />
-                    <Metric
-                      label="Маржа"
-                      value={formatKopecks(planQuery.data.margin)}
-                      danger={planQuery.data.margin < 0}
-                    />
-                    <Metric
-                      label="Отклонение"
-                      value={formatKopecks(planQuery.data.variance)}
-                      danger={planQuery.data.variance < 0}
-                    />
-                    <Metric
-                      label="Вне плана"
-                      value={formatKopecks(planQuery.data.outOfPlanAmount)}
-                      danger={planQuery.data.outOfPlanAmount > 0}
-                    />
-                  </div>
-                  {planQuery.data.byCategory.length === 0 ? (
-                    <EmptyState title="Нет данных" description="За выбранный период операций по категориям нет" />
+                  {!planHasData ? (
+                    <div className={styles.planEmpty}>
+                      <Icon data={ChartBar} size={32} />
+                      <Text variant="subheader-2">Данных пока нет</Text>
+                      <Text variant="body-1" color="secondary">
+                        За выбранный период не найдено операций или бюджетов
+                      </Text>
+                    </div>
                   ) : (
-                    <Table
-                      columns={planCategoryColumns}
-                      data={planQuery.data.byCategory}
-                      getRowId={(row) => `${row.type}-${row.categoryId ?? 'none'}`}
-                      width="max"
-                      qa="project-plan-table"
-                    />
-                  )}
-                  {planQuery.data.outOfPlan.length > 0 ? (
                     <>
-                      <Text variant="subheader-2">Расходы вне плана</Text>
-                      <Table
-                        columns={outOfPlanColumns}
-                        data={planQuery.data.outOfPlan}
-                        getRowId={(row) => String(row.id)}
-                        width="max"
-                        qa="project-out-of-plan-table"
-                      />
+                      <div className={styles.kpiGrid}>
+                        <KpiCard
+                          label="План"
+                          value={formatKopecks(planQuery.data.plan, project?.currency)}
+                        />
+                        <KpiCard
+                          label="Доход"
+                          value={formatKopecks(planQuery.data.income, project?.currency)}
+                        />
+                        <KpiCard
+                          label="Расход"
+                          value={formatKopecks(planQuery.data.expense, project?.currency)}
+                        />
+                        <KpiCard
+                          label="Маржа"
+                          value={formatKopecks(planQuery.data.margin, project?.currency)}
+                          danger={planQuery.data.margin < 0}
+                        />
+                        <KpiCard
+                          label="Отклонение"
+                          value={formatKopecks(planQuery.data.variance, project?.currency)}
+                          danger={planQuery.data.variance < 0}
+                        />
+                        <KpiCard
+                          label="Вне плана"
+                          value={formatKopecks(planQuery.data.outOfPlanAmount, project?.currency)}
+                          danger={planQuery.data.outOfPlanAmount > 0}
+                        />
+                      </div>
+                      {planQuery.data.byCategory.length === 0 ? (
+                        <div className={styles.planEmptySmall}>
+                          <Text variant="body-1" color="secondary">
+                            Разбивки по категориям за период нет
+                          </Text>
+                        </div>
+                      ) : (
+                        <Table
+                          columns={planCategoryColumns}
+                          data={planQuery.data.byCategory}
+                          getRowId={(row) => `${row.type}-${row.categoryId ?? 'none'}`}
+                          width="max"
+                          qa="project-plan-table"
+                        />
+                      )}
+                      {planQuery.data.outOfPlan.length > 0 ? (
+                        <>
+                          <Text variant="subheader-2">Расходы вне плана</Text>
+                          <Table
+                            columns={outOfPlanColumns}
+                            data={planQuery.data.outOfPlan}
+                            getRowId={(row) => String(row.id)}
+                            width="max"
+                            qa="project-out-of-plan-table"
+                          />
+                        </>
+                      ) : null}
                     </>
-                  ) : null}
+                  )}
                 </>
               )}
             </div>
           ) : null}
 
           {activeTab === 'transactions' ? (
-            transactionsQuery.isLoading ? (
-              <SectionLoader />
-            ) : transactionsQuery.isError ? (
-              <ErrorState message={transactionsQuery.error.message} onRetry={() => void transactionsQuery.refetch()} />
-            ) : !transactionsQuery.data || transactionsQuery.data.items.length === 0 ? (
-              <EmptyState title="Операций пока нет" description="К проекту не привязано ни одной операции" />
-            ) : (
-              <Table
-                columns={transactionColumns}
-                data={transactionsQuery.data.items}
-                getRowId={(row) => String(row.id)}
-                width="max"
-                qa="project-transactions-table"
-              />
-            )
+            <div className={styles.tabBody}>
+              <div className={styles.tabHeader}>
+                <Text variant="subheader-2">Операции</Text>
+                <Button view="action" onClick={() => setTransactionOpen(true)} qa="project-transaction-add">
+                  <Plus width={16} height={16} />
+                  Добавить операцию
+                </Button>
+              </div>
+              {transactionsQuery.isLoading ? (
+                <SectionLoader />
+              ) : transactionsQuery.isError ? (
+                <ErrorState message={transactionsQuery.error.message} onRetry={() => void transactionsQuery.refetch()} />
+              ) : !transactionsQuery.data || transactionsQuery.data.items.length === 0 ? (
+                <EmptyState
+                  title="Операций пока нет"
+                  description="К проекту не привязано ни одной операции"
+                  action={
+                    <Button view="action" onClick={() => setTransactionOpen(true)}>
+                      <Plus width={16} height={16} />
+                      Создать операцию
+                    </Button>
+                  }
+                />
+              ) : (
+                <Table
+                  columns={transactionColumns}
+                  data={transactionsQuery.data.items}
+                  getRowId={(row) => String(row.id)}
+                  width="max"
+                  qa="project-transactions-table"
+                />
+              )}
+            </div>
           ) : null}
 
           {activeTab === 'budgets' ? (
-            budgetsQuery.isLoading ? (
-              <SectionLoader />
-            ) : budgetsQuery.isError ? (
-              <ErrorState message={budgetsQuery.error.message} onRetry={() => void budgetsQuery.refetch()} />
-            ) : !budgetsQuery.data || budgetsQuery.data.length === 0 ? (
-              <EmptyState title="Бюджетов пока нет" description="К проекту не привязано ни одного бюджета" />
-            ) : (
-              <Table
-                columns={budgetColumns}
-                data={budgetsQuery.data}
-                getRowId={(row) => String(row.id)}
-                width="max"
-                qa="project-budgets-table"
-              />
-            )
+            <div className={styles.tabBody}>
+              <div className={styles.tabHeader}>
+                <Text variant="subheader-2">Бюджеты</Text>
+                <Button view="action" onClick={() => setBudgetOpen(true)} qa="project-budget-add">
+                  <Plus width={16} height={16} />
+                  Добавить бюджет
+                </Button>
+              </div>
+              {budgetsQuery.isLoading ? (
+                <SectionLoader />
+              ) : budgetsQuery.isError ? (
+                <ErrorState message={budgetsQuery.error.message} onRetry={() => void budgetsQuery.refetch()} />
+              ) : !budgetsQuery.data || budgetsQuery.data.length === 0 ? (
+                <EmptyState
+                  title="Бюджетов пока нет"
+                  description="К проекту не привязано ни одного бюджета"
+                  action={
+                    <Button view="action" onClick={() => setBudgetOpen(true)}>
+                      <Plus width={16} height={16} />
+                      Создать бюджет
+                    </Button>
+                  }
+                />
+              ) : (
+                <Table
+                  columns={budgetColumns}
+                  data={budgetsQuery.data}
+                  getRowId={(row) => String(row.id)}
+                  width="max"
+                  qa="project-budgets-table"
+                />
+              )}
+            </div>
           ) : null}
 
           {activeTab === 'requests' ? (
-            requestsQuery.isLoading ? (
-              <SectionLoader />
-            ) : requestsQuery.isError ? (
-              <ErrorState message={requestsQuery.error.message} onRetry={() => void requestsQuery.refetch()} />
-            ) : !requestsQuery.data || requestsQuery.data.items.length === 0 ? (
-              <EmptyState title="Заявок пока нет" description="По проекту не подано ни одной заявки на оплату" />
-            ) : (
-              <div className={styles.tabBody}>
-                <Table
-                  columns={requestColumns}
-                  data={requestsQuery.data.items}
-                  getRowId={(row) => String(row.id)}
-                  width="max"
-                  qa="project-requests-table"
-                />
-                <Text color="secondary" variant="body-1">
-                  Найдено заявок: {requestsQuery.data.total}
-                </Text>
+            <div className={styles.tabBody}>
+              <div className={styles.tabHeader}>
+                <Text variant="subheader-2">Заявки на оплату</Text>
+                <Button view="action" onClick={() => setRequestOpen(true)} qa="project-request-add">
+                  <Plus width={16} height={16} />
+                  Добавить заявку
+                </Button>
               </div>
-            )
+              {requestsQuery.isLoading ? (
+                <SectionLoader />
+              ) : requestsQuery.isError ? (
+                <ErrorState message={requestsQuery.error.message} onRetry={() => void requestsQuery.refetch()} />
+              ) : !requestsQuery.data || requestsQuery.data.items.length === 0 ? (
+                <EmptyState
+                  title="Заявок пока нет"
+                  description="По проекту не подано ни одной заявки на оплату"
+                  action={
+                    <Button view="action" onClick={() => setRequestOpen(true)}>
+                      <Plus width={16} height={16} />
+                      Создать заявку
+                    </Button>
+                  }
+                />
+              ) : (
+                <>
+                  <Table
+                    columns={requestColumns}
+                    data={requestsQuery.data.items}
+                    getRowId={(row) => String(row.id)}
+                    width="max"
+                    qa="project-requests-table"
+                  />
+                  <Text color="secondary" variant="body-1">
+                    Найдено заявок: {requestsQuery.data.total}
+                  </Text>
+                </>
+              )}
+            </div>
           ) : null}
 
           {activeTab === 'team' ? (
             <div className={styles.tabBody}>
+              <div className={styles.tabHeader}>
+                <Text variant="subheader-2">Команда проекта</Text>
+                <Button
+                  view="action"
+                  onClick={() =>
+                    document
+                      .querySelector<HTMLElement>('[data-qa="project-member-select"]')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  }
+                  qa="project-member-add-top"
+                >
+                  <Plus width={16} height={16} />
+                  Добавить участника
+                </Button>
+              </div>
               {grantUsers ? (
                 <div className={styles.memberForm}>
                   <Select
@@ -521,7 +647,18 @@ export function ProjectDetailPage() {
               ) : membersQuery.isError ? (
                 <ErrorState message={membersQuery.error.message} onRetry={() => void membersQuery.refetch()} />
               ) : !membersQuery.data || membersQuery.data.length === 0 ? (
-                <EmptyState title="Команда пуста" description="Добавьте участников проекта" />
+                <EmptyState
+                  title="Команда пуста"
+                  description="Добавьте участников проекта"
+                  action={
+                    grantUsers ? (
+                      <Button view="action" onClick={handleAddMember}>
+                        <Plus width={16} height={16} />
+                        Добавить участника
+                      </Button>
+                    ) : undefined
+                  }
+                />
               ) : (
                 <Table
                   columns={memberColumns}
@@ -538,37 +675,137 @@ export function ProjectDetailPage() {
     );
   }
 
-  const headerActions = (
-    <>
-      {project ? (
-        <>
-          <Button view="outlined" onClick={() => setEditing(true)} qa="project-edit-button">
-            <Pencil width={16} height={16} aria-hidden />
-            Изменить
-          </Button>
-          <Button view="outlined-danger" onClick={() => setDeleting(true)} qa="project-delete-button">
-            <TrashBin width={16} height={16} aria-hidden />
-            Удалить
-          </Button>
-        </>
-      ) : null}
-      <button type="button" className={styles.back} onClick={() => navigate('projects')}>
-        <ArrowLeft width={16} height={16} aria-hidden />
-        К списку
-      </button>
-    </>
-  );
-
   return (
     <div className={styles.page}>
-      <PageHeader
-        title={project ? project.name : 'Проект'}
-        subtitle={project ? `Код: ${project.code ?? '—'}` : 'Детали проекта'}
-        actions={headerActions}
-      />
+      <nav className={styles.breadcrumbs} aria-label="Хлебные крошки">
+        <button type="button" className={styles.crumbLink} onClick={() => navigate('projects')}>
+          Проекты
+        </button>
+        <span className={styles.crumbSeparator}>/</span>
+        <span className={styles.crumbCurrent}>{project?.name ?? 'Проект'}</span>
+      </nav>
+
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          <h1 className={styles.title}>{project?.name ?? 'Проект'}</h1>
+          {project ? (
+            <div>
+              <Label size="m" theme={PROJECT_STATUS_THEMES[project.status]}>
+                {PROJECT_STATUS_LABELS[project.status]}
+              </Label>
+            </div>
+          ) : null}
+        </div>
+
+        <div className={styles.actions}>
+          {project ? (
+            <>
+              <DropdownMenu
+                items={[
+                  { text: 'Добавить операцию', action: () => setTransactionOpen(true) },
+                  { text: 'Добавить бюджет', action: () => setBudgetOpen(true) },
+                  { text: 'Добавить заявку', action: () => setRequestOpen(true) },
+                  { text: 'Добавить участника', action: () => setActiveTab('team') },
+                ]}
+                renderSwitcher={(props) => (
+                  <Button {...props} view="action" qa="project-add-button">
+                    <Plus width={16} height={16} />
+                    Добавить
+                  </Button>
+                )}
+              />
+              <Button view="outlined" onClick={() => setEditing(true)} qa="project-edit-button">
+                <Pencil width={16} height={16} aria-hidden />
+                Изменить
+              </Button>
+              <Button
+                view="outlined-danger"
+                onClick={() => setDeleting(true)}
+                qa="project-delete-button"
+              >
+                <TrashBin width={16} height={16} aria-hidden />
+                Удалить
+              </Button>
+            </>
+          ) : null}
+          <Button view="flat" onClick={() => navigate('projects')}>
+            <ArrowLeft width={16} height={16} aria-hidden />
+            К списку
+          </Button>
+        </div>
+      </header>
+
+      {project ? (
+        <div className={styles.metaStrip}>
+          {project.customerId !== null ? (
+            <MetaItem icon={Person} label="Заказчик">
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() => navigateToCounterparty(project.customerId as number)}
+              >
+                {project.customerName ?? `#${project.customerId}`}
+              </button>
+            </MetaItem>
+          ) : null}
+          {project.responsibleUserName ? (
+            <MetaItem icon={Persons} label="Ответственный">
+              {project.responsibleUserName}
+            </MetaItem>
+          ) : null}
+          {project.startsAt || project.endsAt ? (
+            <MetaItem icon={Calendar} label="Период">
+              {project.startsAt ? formatDateRu(project.startsAt) : '…'} —{' '}
+              {project.endsAt ? formatDateRu(project.endsAt) : '…'}
+            </MetaItem>
+          ) : null}
+          {project.budgetAmount !== null ? (
+            <MetaItem icon={Wallet} label="Бюджет">
+              <span className={styles.budgetValue}>
+                {formatKopecks(project.budgetAmount, project.currency)}
+              </span>
+            </MetaItem>
+          ) : null}
+        </div>
+      ) : null}
+
       {body}
 
       <ProjectFormModal open={editing} project={project ?? null} onClose={() => setEditing(false)} />
+      {id !== null ? (
+        <>
+          <TransactionFormModal
+            open={transactionOpen}
+            mode="create"
+            type="expense"
+            initialProjectId={id}
+            onClose={() => {
+              setTransactionOpen(false);
+              void transactionsQuery.refetch();
+              void planQuery.refetch();
+            }}
+          />
+          <BudgetFormModal
+            open={budgetOpen}
+            mode="create"
+            initialProjectId={id}
+            onClose={() => {
+              setBudgetOpen(false);
+              void budgetsQuery.refetch();
+              void planQuery.refetch();
+            }}
+          />
+          <PaymentRequestFormModal
+            open={requestOpen}
+            request={null}
+            initialProjectId={id}
+            onClose={() => {
+              setRequestOpen(false);
+              void requestsQuery.refetch();
+            }}
+          />
+        </>
+      ) : null}
 
       <ConfirmDialog
         open={deleting}

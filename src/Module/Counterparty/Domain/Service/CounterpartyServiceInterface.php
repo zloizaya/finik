@@ -64,6 +64,7 @@ interface CounterpartyServiceInterface
         string $search,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult;
 
     public function findById(int $id): ?Counterparty;

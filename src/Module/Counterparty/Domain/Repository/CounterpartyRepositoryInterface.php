@@ -90,6 +90,7 @@ interface CounterpartyRepositoryInterface
         string $query,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult;
 
     /**

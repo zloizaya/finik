@@ -38,7 +38,7 @@ describe('resolveTaskAction', () => {
   it('maps technical task action codes to human labels', () => {
     expect(resolveTaskAction({ ...LOG, changes: { action: 'task.move' } })).toEqual({
       label: 'Изменение статуса',
-      theme: 'info',
+      theme: 'warning',
     });
     expect(resolveTaskAction({ ...LOG, changes: { action: 'task.assign' } })).toEqual({
       label: 'Назначение',

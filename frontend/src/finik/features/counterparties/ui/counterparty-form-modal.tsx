@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -27,6 +28,8 @@ import { applyServerErrors } from '../../../shared/lib/form';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCreateCounterpartyMutation } from '../api/counterparties-api';
+import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
+import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
 import styles from './counterparty-form-modal.module.css';
 
 const schema = z.object({
@@ -50,6 +53,8 @@ export interface CounterpartyFormModalProps {
 /** Create counterparty dialog: POST /counterparties (ручная карточка справочника). */
 export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalProps) {
   const createMutation = useCreateCounterpartyMutation();
+  const globalLegalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const [legalEntityId, setLegalEntityId] = useState<number | null>(globalLegalEntityId);
 
   const form = useForm<CounterpartyFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -76,6 +81,7 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       bankName: emptyToNull(values.bankName),
       bik: emptyToNull(values.bik),
       correspondentAccount: emptyToNull(values.correspondentAccount),
+      legalEntityId,
     };
     try {
       await createMutation.mutateAsync(payload);
@@ -131,6 +137,7 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
                 {...fieldProps('correspondentAccount')}
                 qa="counterparty-correspondent-account-input"
               />
+              <LegalEntityField value={legalEntityId} onChange={setLegalEntityId} />
             </div>
           </div>
         </form>

@@ -26,22 +26,34 @@ use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateNotFoundException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\DocumentTemplate\Domain\ValueObject\OfficeTemplateInfo;
+use App\Module\DocumentTemplate\Domain\ValueObject\RenderedDocument;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUpload;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUploadResult;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 
 use function array_diff;
+use function array_keys;
 use function array_values;
+use function basename;
 use function bin2hex;
 use function date;
+use function is_bool;
+use function preg_replace;
 use function random_bytes;
 use function sprintf;
+use function str_ends_with;
+use function strtolower;
+use function trim;
 
 final readonly class DocumentTemplateService implements DocumentTemplateServiceInterface
 {
@@ -50,6 +62,7 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         private TemplateStorageInterface $storage,
         private OfficeTemplateInspector $inspector,
         private PlaceholderCatalogInterface $catalog,
+        private TemplateRendererInterface $renderer,
     ) {
     }
 
@@ -211,6 +224,30 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         return $this->storage->read($this->getTemplate($id)->getStoragePath());
     }
 
+    public function renderDocx(int $templateId, array $values, ?string $fileName = null): RenderedDocument
+    {
+        $template = $this->getTemplate($templateId);
+        $contents = $this->storage->read($template->getStoragePath());
+        $info = $this->inspector->inspect($contents, $template->getFileName());
+
+        if ($info->mimeType !== OfficeTemplateRenderer::MIME_DOCX) {
+            throw DocumentTemplateUnsupportedTypeException::forMimeType($info->mimeType);
+        }
+
+        $stringValues = $this->stringValues($values);
+        $unknown = array_values(array_diff($info->keys, array_keys($stringValues)));
+
+        if ($unknown !== []) {
+            throw DocumentTemplateUnknownPlaceholderException::forKeys($unknown);
+        }
+
+        return new RenderedDocument(
+            $this->renderer->renderToDocx($contents, $info->mimeType, $stringValues),
+            $info->mimeType,
+            $this->resolveFileName($fileName, $template),
+        );
+    }
+
     public function placeholders(?DocumentType $documentType = null): array
     {
         $types = $documentType === null ? DocumentType::cases() : [$documentType];
@@ -296,6 +333,55 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         foreach ($siblings as $sibling) {
             $this->repository->save($sibling);
         }
+    }
+
+    /**
+     * Приводит значения к строковому виду: рендерер подставляет только строки.
+     *
+     * @param array<string, scalar|null> $values
+     * @return array<string, string>
+     */
+    private function stringValues(array $values): array
+    {
+        $result = [];
+
+        foreach ($values as $key => $value) {
+            if ($key === '') {
+                continue;
+            }
+
+            if ($value === null) {
+                $result[$key] = '';
+                continue;
+            }
+
+            if (is_bool($value)) {
+                $result[$key] = $value ? '1' : '';
+                continue;
+            }
+
+            $result[$key] = (string) $value;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Имя файла ответа: явное, иначе имя файла шаблона; расширение всегда .docx.
+     */
+    private function resolveFileName(?string $fileName, DocumentTemplate $template): string
+    {
+        $name = $fileName === null || trim($fileName) === ''
+            ? $template->getFileName()
+            : basename(trim($fileName));
+
+        if (!str_ends_with(strtolower($name), '.docx')) {
+            $name = (string) preg_replace('/\.[^.]+$/', '', $name);
+            $name = $name === '' ? 'document' : $name;
+            $name .= '.docx';
+        }
+
+        return $name;
     }
 
     /**

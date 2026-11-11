@@ -1,0 +1,82 @@
+.scrollWrapper {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.boardScroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 16px;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: var(--g-color-line-generic-solid) var(--g-color-base-generic-ultralight);
+}
+
+.boardScroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.boardScroll::-webkit-scrollbar-track {
+  background: var(--g-color-base-generic-ultralight);
+  border-radius: 5px;
+}
+
+.boardScroll::-webkit-scrollbar-thumb {
+  background: var(--g-color-line-generic-solid);
+  border: 2px solid var(--g-color-base-generic-ultralight);
+  border-radius: 5px;
+}
+
+.boardScroll::-webkit-scrollbar-thumb:hover {
+  background: var(--g-color-line-generic-active);
+}
+
+.scrollShadowLeft,
+.scrollShadowRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+  width: 40px;
+  pointer-events: none;
+}
+
+.scrollShadowLeft {
+  left: 0;
+  background: linear-gradient(to right, var(--g-color-base-background) 0%, transparent 100%);
+}
+
+.scrollShadowRight {
+  right: 0;
+  background: linear-gradient(to left, var(--g-color-base-background) 0%, transparent 100%);
+}
+
+.scrollNavButton {
+  position: absolute;
+  top: 50%;
+  z-index: 11;
+  border-radius: 50%;
+  box-shadow: 0 2px 8px var(--g-color-line-generic);
+  transform: translateY(-50%);
+}
+
+.scrollNavLeft {
+  left: 8px;
+}
+
+.scrollNavRight {
+  right: 8px;
+}

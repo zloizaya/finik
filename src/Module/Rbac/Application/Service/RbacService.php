@@ -66,7 +66,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'currency', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'task', 'onec', 'assistant'],
+            'route_prefixes' => ['export', 'report', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'task', 'assistant'],
             'routes' => [
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
@@ -149,11 +149,49 @@ final class RbacService implements RbacServiceInterface
                 'fund/allocations-list',
                 'legal-entity/consolidated-report',
                 'legal-entity/consolidated',
+                // CRM-сделки: бухгалтер читает карточки/канбан/ленту,
+                // экспортирует и смотрит проводки, но не меняет сделки.
+                'deal/index',
+                'deal/view',
+                'deal/kanban',
+                'deal/feed',
+                'deal/export',
+                'deal-accounting/index',
+                'deal-document/docx',
+                'deal-pipeline/index',
+                'deal-type/index',
+                'deal-tag/index',
+                'currency/index',
+                'currency/codes',
+                // Курсы валют остаются доступны бухгалтерии; CRUD самого
+                // справочника валют — только admin.
+                'currency/rates',
+                'currency/rates/view',
+                'currency/rates/create',
+                'currency/rates/update',
+                'currency/rates/delete',
+                'currency/rates/import',
+                // Управленческий регистр двойной записи.
+                'accounting-account/index',
+                'accounting-entry/index',
+                'accounting-entry/create',
+                'accounting-entry/view',
+                'accounting-entry/post',
+                'accounting-entry/reverse',
+                'accounting-trial-balance/index',
+                'accounting-period/index',
+                'accounting-rule/index',
+                'onec/export',
+                'onec/export-deals',
+                'onec/export-accounting',
+                'onec/enterprise-data',
+                'onec/client-bank',
+                'onec/push',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -194,6 +232,19 @@ final class RbacService implements RbacServiceInterface
                 // но не создаёт и не редактирует их.
                 'legal-entity/index',
                 'legal-entity/view',
+                // CRM-сделки: префикс `deal` даёт CRUD сделок; чтение
+                // справочников и создание комментариев/документов — точными
+                // правами, настройки CRM остаются только у admin.
+                'deal-pipeline/index',
+                'deal-type/index',
+                'deal-tag/index',
+                'deal-comment/create',
+                'deal-document/create',
+                'deal-document/docx',
+                'deal-accounting/index',
+                'currency/index',
+                'currency/codes',
+                'onec/export-deals',
             ],
         ],
     ];

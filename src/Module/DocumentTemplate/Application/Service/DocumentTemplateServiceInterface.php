@@ -27,6 +27,7 @@ use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateInvalidDocumentException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateNotFoundException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeException;
+use App\Module\DocumentTemplate\Domain\ValueObject\RenderedDocument;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUpload;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUploadResult;
 use App\Shared\Api\Pagination\PaginatedResult;
@@ -100,6 +101,25 @@ interface DocumentTemplateServiceInterface
 
     /** Содержимое файла шаблона для скачивания. */
     public function downloadTemplate(int $id): string;
+
+    /**
+     * DOCX-рендер шаблона по требованию: бинарь не сохраняется.
+     *
+     * Принимаются только DOCX-шаблоны. Если в файле есть плейсхолдеры, для
+     * которых не передано значение, бросается исключение со списком ключей.
+     *
+     * @param array<string, scalar|null> $values карта `ключ плейсхолдера → значение`
+     *
+     * @throws DocumentTemplateNotFoundException
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException
+     */
+    public function renderDocx(
+        int $templateId,
+        array $values,
+        ?string $fileName = null,
+    ): RenderedDocument;
 
     /**
      * Справка по плейсхолдерам: `$documentType === null` — по всем типам сразу.

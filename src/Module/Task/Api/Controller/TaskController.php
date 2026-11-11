@@ -40,7 +40,7 @@ final readonly class TaskController
     {
         $query = $request->getQueryParams();
         $filters = [];
-        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'dueFrom', 'dueTo', 'q'] as $key) {
+        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'dueFrom', 'dueTo', 'q'] as $key) {
             if (array_key_exists($key, $query) && $query[$key] !== '') {
                 $filters[$key] = is_numeric($query[$key]) && str_contains($key, 'Id') ? (int) $query[$key] : $query[$key];
             }
@@ -238,6 +238,8 @@ final readonly class TaskController
             'counterpartyId' => $task->getCounterpartyId(),
             'documentId' => $task->getDocumentId(),
             'legalEntityId' => $task->getLegalEntityId(),
+            'entityType' => $task->getEntityType(),
+            'entityId' => $task->getEntityId(),
             'boardPosition' => $task->getBoardPosition(),
             'createdAt' => $task->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $task->getUpdatedAt()?->format(DATE_ATOM),

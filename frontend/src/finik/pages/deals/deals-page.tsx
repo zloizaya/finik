@@ -1,0 +1,710 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Button,
+  Checkbox,
+  Icon,
+  Label,
+  Select,
+  TextInput,
+} from '@gravity-ui/uikit';
+import { ArrowDownToLine, ArrowUpFromLine, CloudArrowUpIn, Magnifier, Plus } from '@gravity-ui/icons';
+import {
+  DEAL_STATUS_LABELS,
+  type Deal,
+  type DealKanban,
+  type DealStatus,
+  type DealStage,
+} from '../../entities/deal';
+import { qk } from '../../shared/api/query-keys';
+import { errorToMessage } from '../../shared/lib/form';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '../../shared/ui';
+import { usePageState } from '../../shared/lib/use-pagination';
+import { DataPagination } from '../../shared/ui';
+import { useMeQuery } from '../../features/auth/api/auth-api';
+import {
+  hashSearchParams,
+  navigateToDeal,
+  navigateToDeals,
+} from '../../app/router';
+import {
+  useDealBulkMutation,
+  useDealKanbanQuery,
+  useDealPipelinesQuery,
+  useDealTagsQuery,
+  useDealTaskCountsQuery,
+  useDealTypesQuery,
+  useDealsQuery,
+  useDeleteDealMutation,
+  useUpdateDealMutation,
+} from '../../features/deals/api/deals-api';
+import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
+import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
+import { useDealsViewStore, type DealsView } from '../../features/deals/model/deals-view-store';
+import { KanbanBoard } from '../../features/deals/ui/kanban-board';
+import { DealTable } from '../../features/deals/ui/deal-table';
+import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
+import { DealBulkBar } from '../../features/deals/ui/deal-bulk-bar';
+import { DealExportModal } from '../../features/deals/ui/deal-export-modal';
+import { DealImportModal } from '../../features/deals/ui/deal-import-modal';
+import { DealOneCModal } from '../../features/deals/ui/deal-onec-modal';
+import styles from '../../features/deals/ui/deals.module.css';
+
+type SortKey = 'id' | 'title' | 'amount' | 'dueDate';
+
+/** Перенос выбранных сделок в целевую колонку для optimistic update. */
+function moveDealsOptimistically(
+  kanban: DealKanban,
+  ids: number[],
+  targetStage: DealStage,
+): DealKanban {
+  const idSet = new Set(ids);
+  const now = new Date().toISOString();
+  const moving: Deal[] = [];
+  for (const column of kanban.stages) {
+    for (const deal of column.deals) {
+      if (!idSet.has(deal.id)) continue;
+      moving.push({
+        ...deal,
+        stageId: targetStage.id,
+        stage: targetStage,
+        status: targetStage.group,
+        closedAt: targetStage.group === 'open' ? null : deal.closedAt ?? now,
+      });
+    }
+  }
+  return {
+    ...kanban,
+    stages: kanban.stages.map((column) => {
+      const remaining = column.deals.filter((deal) => !idSet.has(deal.id));
+      if (column.stage.id !== targetStage.id) return { ...column, deals: remaining };
+      return { ...column, deals: [...moving, ...remaining] };
+    }),
+  };
+}
+
+function compareDeals(key: SortKey, direction: 'asc' | 'desc') {
+  const sign = direction === 'asc' ? 1 : -1;
+  return (a: Deal, b: Deal): number => {
+    if (key === 'amount') return (a.amount - b.amount) * sign;
+    if (key === 'dueDate') return String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')) * sign;
+    if (key === 'title') return a.title.localeCompare(b.title, 'ru') * sign;
+    return (a.id - b.id) * sign;
+  };
+}
+
+/** Список сделок: канбан/таблица, drag&drop, фильтры, bulk, экспорт/импорт. */
+export function DealsPage() {
+  const queryClient = useQueryClient();
+  const view = useDealsViewStore((s) => s.view);
+  const storedPipelineId = useDealsViewStore((s) => s.pipelineId);
+  const setView = useDealsViewStore((s) => s.setView);
+  const setStorePipelineId = useDealsViewStore((s) => s.setPipelineId);
+  const showWonColumns = useDealsViewStore((s) => s.showWonColumns);
+  const showLostColumns = useDealsViewStore((s) => s.showLostColumns);
+  const setShowWonColumns = useDealsViewStore((s) => s.setShowWonColumns);
+  const setShowLostColumns = useDealsViewStore((s) => s.setShowLostColumns);
+
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<DealStatus | ''>('');
+  const [typeId, setTypeId] = useState<string>('');
+  const [stageId, setStageId] = useState<string>('');
+  const [sortKey, setSortKey] = useState<SortKey>('id');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [onecOpen, setOneCOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ ids: number[]; title: string } | null>(null);
+
+  const page = usePageState(50);
+  const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const meQuery = useMeQuery(true);
+  const roles = meQuery.data?.roles ?? [];
+  const canManage = roles.includes('admin') || roles.includes('manager');
+
+  const pipelinesQuery = useDealPipelinesQuery();
+  const typesQuery = useDealTypesQuery();
+  const tagsQuery = useDealTagsQuery();
+  const currencyCodesQuery = useCurrencyCodesQuery();
+  const pipelines = pipelinesQuery.data ?? [];
+  const types = typesQuery.data ?? [];
+  const tags = tagsQuery.data ?? [];
+  const currencyCodes = currencyCodesQuery.data;
+
+  const currentPipeline = useMemo(() => {
+    if (pipelines.length === 0) return undefined;
+    const stored = pipelines.find((pipeline) => pipeline.id === storedPipelineId);
+    return stored ?? pipelines.find((pipeline) => pipeline.isDefault) ?? pipelines[0];
+  }, [pipelines, storedPipelineId]);
+  const pipelineId = currentPipeline?.id ?? null;
+
+  // URL query (?view=, ?pipeline=) is the source of truth on first render.
+  useEffect(() => {
+    const params = hashSearchParams(window.location.hash);
+    const urlView = params.get('view');
+    const urlPipeline = Number(params.get('pipeline'));
+    if (urlView === 'table' || urlView === 'kanban') setView(urlView);
+    if (Number.isInteger(urlPipeline) && urlPipeline > 0) setStorePipelineId(urlPipeline);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    page.reset();
+  }, [search]);
+
+  // Persist the resolved pipeline when the stored one no longer exists.
+  useEffect(() => {
+    if (pipelineId !== null && pipelineId !== storedPipelineId && pipelines.length > 0) {
+      setStorePipelineId(pipelineId);
+    }
+  }, [pipelineId, pipelines.length]);
+
+  const updateUrl = useCallback(
+    (nextView: DealsView, nextPipelineId: number | null) => {
+      navigateToDeals({ view: nextView, pipelineId: nextPipelineId });
+    },
+    [],
+  );
+
+  const handleView = (next: DealsView) => {
+    setView(next);
+    updateUrl(next, pipelineId);
+  };
+
+  const handlePipeline = (nextId: string) => {
+    const parsed = Number(nextId);
+    if (!Number.isInteger(parsed) || parsed <= 0) return;
+    setStorePipelineId(parsed);
+    setStageId('');
+    setSelected(new Set());
+    updateUrl(view, parsed);
+  };
+
+  const filters = useMemo(
+    () => ({
+      pipelineId,
+      stageId: stageId === '' ? null : Number(stageId),
+      typeId: typeId === '' ? null : Number(typeId),
+      status: status === '' ? null : status,
+      search,
+      legalEntityId,
+      page: page.page,
+      perPage: page.perPage,
+    }),
+    [pipelineId, stageId, typeId, status, search, legalEntityId, page.page, page.perPage],
+  );
+
+  const kanbanQuery = useDealKanbanQuery(pipelineId, {
+    enabled: view === 'kanban' && pipelineId !== null,
+    legalEntityId,
+  });
+  const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: view === 'table' });
+  const taskCountsQuery = useDealTaskCountsQuery({ enabled: view === 'kanban' });
+  const updateMutation = useUpdateDealMutation();
+  const bulkMutation = useDealBulkMutation();
+  const deleteMutation = useDeleteDealMutation();
+
+  const resetSelection = useCallback(() => setSelected(new Set()), []);
+
+  useEffect(() => {
+    if (selected.size === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelected(new Set());
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selected.size]);
+
+  const toggleSelected = (id: number) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const sortedDeals = useMemo(() => {
+    const items = tableQuery.data?.items ?? [];
+    return [...items].sort(compareDeals(sortKey, sortDirection));
+  }, [tableQuery.data?.items, sortKey, sortDirection]);
+
+  const allVisibleSelected =
+    sortedDeals.length > 0 && sortedDeals.every((deal) => selected.has(deal.id));
+
+  const toggleAllVisible = () => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (allVisibleSelected) sortedDeals.forEach((deal) => next.delete(deal.id));
+      else sortedDeals.forEach((deal) => next.add(deal.id));
+      return next;
+    });
+  };
+
+  const handleDragEnd = async (activeId: number, targetStageId: number) => {
+    const kanban = kanbanQuery.data;
+    if (!kanban) return;
+    const target = kanban.stages.find((column) => column.stage.id === targetStageId)?.stage;
+    if (!target) return;
+
+    const requested = selected.has(activeId) ? Array.from(selected) : [activeId];
+    const ids = requested.filter((id) => {
+      const column = kanban.stages.find((item) => item.deals.some((deal) => deal.id === id));
+      return column !== undefined && column.stage.id !== targetStageId;
+    });
+    if (ids.length === 0) return;
+
+    const key = qk.dealKanban(pipelineId);
+    const previous = queryClient.getQueryData<DealKanban>(key);
+    queryClient.setQueryData<DealKanban>(key, (old) => (old ? moveDealsOptimistically(old, ids, target) : old));
+
+    try {
+      if (ids.length === 1) {
+        await updateMutation.mutateAsync({ id: ids[0], payload: { stageId: targetStageId } });
+      } else {
+        await bulkMutation.mutateAsync({ action: 'move_stage', ids, stageId: targetStageId });
+      }
+      notifySuccess(
+        ids.length > 1 ? `${ids.length} сделок перемещено` : 'Сделка перемещена',
+        target.name,
+      );
+      resetSelection();
+      await queryClient.invalidateQueries({ queryKey: qk.deals });
+      await queryClient.invalidateQueries({ queryKey: qk.dealPipelines });
+    } catch (error) {
+      queryClient.setQueryData(key, previous);
+      notifyError('Не удалось переместить сделку', errorToMessage(error));
+    }
+  };
+
+  const runBulk = async (
+    payload:
+      | { action: 'move_stage'; stageId: number }
+      | { action: 'change_type'; typeId: number }
+      | { action: 'delete' },
+  ) => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    try {
+      const result = await bulkMutation.mutateAsync({ ...payload, ids });
+      notifySuccess('Массовая операция выполнена', `Применено: ${result.applied}, пропущено: ${result.skipped}`);
+      resetSelection();
+    } catch (error) {
+      notifyError('Не удалось выполнить массовую операцию', errorToMessage(error));
+    }
+  };
+
+  const requestDelete = (deal: Deal) => setPendingDelete({ ids: [deal.id], title: deal.title });
+  const requestBulkDelete = () =>
+    setPendingDelete({ ids: Array.from(selected), title: `${selected.size} сделок` });
+
+  const confirmDelete = async () => {
+    if (!pendingDelete) return;
+    const target = pendingDelete;
+    try {
+      if (target.ids.length === 1) {
+        await deleteMutation.mutateAsync(target.ids[0]);
+      } else {
+        await bulkMutation.mutateAsync({ action: 'delete', ids: target.ids });
+      }
+      notifySuccess('Удалено', target.title);
+      resetSelection();
+      setPendingDelete(null);
+    } catch (error) {
+      notifyError('Не удалось удалить', errorToMessage(error));
+    }
+  };
+
+  const openCreate = () => {
+    setEditingDeal(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (deal: Deal) => {
+    setEditingDeal(deal);
+    setFormOpen(true);
+  };
+
+  const pipelineOptions = pipelines.map((pipeline) => (
+    <Select.Option key={pipeline.id} value={String(pipeline.id)}>
+      {pipeline.name}
+    </Select.Option>
+  ));
+
+  const stages = currentPipeline?.stages ?? [];
+
+  let content: React.ReactNode;
+  if (pipelinesQuery.isLoading) {
+    content = (
+      <div className={styles.state}>
+        <SectionLoader />
+      </div>
+    );
+  } else if (pipelinesQuery.isError) {
+    content = (
+      <div className={styles.state}>
+        <ErrorState message={pipelinesQuery.error.message} onRetry={() => void pipelinesQuery.refetch()} />
+      </div>
+    );
+  } else if (pipelines.length === 0) {
+    content = (
+      <div className={styles.state}>
+        <EmptyState
+          title="Воронки не настроены"
+          description="Создайте воронку и стадии в разделе «Настройки → CRM → Воронки и стадии»"
+        />
+      </div>
+    );
+  } else if (view === 'kanban') {
+    if (kanbanQuery.isLoading) {
+      content = (
+        <div className={styles.state}>
+          <SectionLoader />
+        </div>
+      );
+    } else if (kanbanQuery.isError) {
+      content = (
+        <div className={styles.state}>
+          <ErrorState message={kanbanQuery.error.message} onRetry={() => void kanbanQuery.refetch()} />
+        </div>
+      );
+    } else if (!kanbanQuery.data) {
+      content = (
+        <div className={styles.state}>
+          <EmptyState title="Нет данных канбана" />
+        </div>
+      );
+    } else {
+      content = (
+        <KanbanBoard
+          kanban={kanbanQuery.data}
+          selected={selected}
+          taskCounts={taskCountsQuery.data ?? {}}
+          currencyCodes={currencyCodes}
+          onToggle={toggleSelected}
+          onOpen={navigateToDeal}
+          onDragEnd={(activeId, targetStageId) => void handleDragEnd(activeId, targetStageId)}
+          readOnly={!canManage}
+          showWon={showWonColumns}
+          showLost={showLostColumns}
+        />
+      );
+    }
+  } else {
+    content = (
+      <div className={styles.tableArea}>
+        <ContentCard className={styles.tableCard}>
+          <div className={styles.tableToolbar}>
+            {canManage ? (
+              <Checkbox
+                checked={allVisibleSelected}
+                onUpdate={toggleAllVisible}
+                content="Выбрать страницу"
+                qa="deals-select-page"
+              />
+            ) : null}
+            <span className={styles.toolbarSpacer} />
+            <div className={styles.toolbarGroup}>
+              <Select
+                size="s"
+                value={[sortKey]}
+                onUpdate={(values) => setSortKey((values[0] as SortKey) ?? 'id')}
+                aria-label="Сортировка"
+                qa="deals-sort-key"
+              >
+                <Select.Option value="id">По ID</Select.Option>
+                <Select.Option value="title">По названию</Select.Option>
+                <Select.Option value="amount">По сумме</Select.Option>
+                <Select.Option value="dueDate">По сроку</Select.Option>
+              </Select>
+              <Button
+                view="outlined"
+                size="s"
+                onClick={() => setSortDirection((value) => (value === 'asc' ? 'desc' : 'asc'))}
+                qa="deals-sort-direction"
+              >
+                {sortDirection === 'asc' ? '↑' : '↓'}
+              </Button>
+            </div>
+          </div>
+          {canManage && selected.size > 0 ? (
+            <DealBulkBar
+              count={selected.size}
+              stages={stages}
+              types={types}
+              busy={bulkMutation.isPending}
+              onMoveStage={(id) => void runBulk({ action: 'move_stage', stageId: id })}
+              onChangeType={(id) => void runBulk({ action: 'change_type', typeId: id })}
+              onDelete={requestBulkDelete}
+              onClear={resetSelection}
+            />
+          ) : null}
+          {tableQuery.isLoading ? (
+            <div className={styles.tableState}>
+              <SectionLoader />
+            </div>
+          ) : tableQuery.isError ? (
+            <div className={styles.tableState}>
+              <ErrorState message={tableQuery.error.message} onRetry={() => void tableQuery.refetch()} />
+            </div>
+          ) : sortedDeals.length === 0 ? (
+            <div className={styles.tableState}>
+              <EmptyState
+                title="Сделок пока нет"
+                description="Создайте первую сделку или измените фильтры"
+                action={
+                  canManage ? (
+                    <Button view="action" onClick={openCreate}>
+                      Создать сделку
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <DealTable
+              deals={sortedDeals}
+              selected={selected}
+              currencyCodes={currencyCodes}
+              onToggle={toggleSelected}
+              onOpen={navigateToDeal}
+              onEdit={openEdit}
+              onDelete={requestDelete}
+              canManage={canManage}
+            />
+          )}
+          <DataPagination page={tableQuery.data} onPageChange={page.onPageChange} />
+        </ContentCard>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.page} data-qa="deals-page">
+      <header className={styles.header}>
+        <div className={styles.headerRow}>
+          <div className={styles.titleBlock}>
+            <h1 className={styles.title}>Сделки</h1>
+            <p className={styles.subtitle}>Воронка продаж: канбан, суммы по валютам, задачи и документы</p>
+          </div>
+          <div className={styles.actions}>
+            <Button
+              view="outlined"
+              size="m"
+              onClick={() => setExportOpen(true)}
+              qa="deals-export"
+            >
+              <Icon data={ArrowDownToLine} size={16} />
+              Экспорт
+            </Button>
+            {canManage ? (
+              <>
+                <Button view="outlined" size="m" onClick={() => setImportOpen(true)} qa="deals-import">
+                  <Icon data={ArrowUpFromLine} size={16} />
+                  Импорт
+                </Button>
+                <Button view="outlined" size="m" onClick={() => setOneCOpen(true)} qa="deals-onec">
+                  <Icon data={CloudArrowUpIn} size={16} />
+                  1С
+                </Button>
+                <Button view="action" size="m" onClick={openCreate} qa="deals-create">
+                  <Icon data={Plus} size={16} />
+                  Создать сделку
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      <div className={styles.toolbar}>
+        <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
+          <Button
+            view={view === 'kanban' ? 'action' : 'outlined'}
+            size="m"
+            onClick={() => handleView('kanban')}
+            qa="deals-view-kanban"
+          >
+            Канбан
+          </Button>
+          <Button
+            view={view === 'table' ? 'action' : 'outlined'}
+            size="m"
+            onClick={() => handleView('table')}
+            qa="deals-view-table"
+          >
+            Таблица
+          </Button>
+        </div>
+
+        {pipelines.length > 1 ? (
+          <div className={styles.toolbarGroup}>
+            <Select
+              width={220}
+              value={pipelineId === null ? [] : [String(pipelineId)]}
+              onUpdate={(values) => handlePipeline(values[0] ?? '')}
+              aria-label="Воронка"
+              qa="deals-pipeline-select"
+            >
+              {pipelineOptions}
+            </Select>
+          </div>
+        ) : null}
+
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            value={searchInput}
+            onUpdate={setSearchInput}
+            hasClear
+            placeholder="Поиск по названию"
+            aria-label="Поиск по сделкам"
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="deals-search"
+          />
+        </div>
+
+        {view === 'kanban' ? (
+          <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
+            <Checkbox
+              checked={showWonColumns}
+              onUpdate={setShowWonColumns}
+              content="Показывать успешные"
+              qa="deals-toggle-won"
+            />
+            <Checkbox
+              checked={showLostColumns}
+              onUpdate={setShowLostColumns}
+              content="Показывать проигранные"
+              qa="deals-toggle-lost"
+            />
+          </div>
+        ) : null}
+
+        {view === 'table' ? (
+          <>
+            <div className={styles.toolbarGroup}>
+              <Select
+                width={180}
+                value={status === '' ? [] : [status]}
+                onUpdate={(values) => {
+                  setStatus((values[0] as DealStatus) ?? '');
+                  page.reset();
+                }}
+                placeholder="Все статусы"
+                aria-label="Статус"
+                qa="deals-status-filter"
+              >
+                {(Object.keys(DEAL_STATUS_LABELS) as DealStatus[]).map((value) => (
+                  <Select.Option key={value} value={value}>
+                    {DEAL_STATUS_LABELS[value]}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.toolbarGroup}>
+              <Select
+                width={190}
+                value={typeId === '' ? [] : [typeId]}
+                onUpdate={(values) => {
+                  setTypeId(values[0] ?? '');
+                  page.reset();
+                }}
+                placeholder="Все типы"
+                aria-label="Тип сделки"
+                qa="deals-type-filter"
+              >
+                {types.map((type) => (
+                  <Select.Option key={type.id} value={String(type.id)}>
+                    {type.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.toolbarGroup}>
+              <Select
+                width={200}
+                value={stageId === '' ? [] : [stageId]}
+                onUpdate={(values) => {
+                  setStageId(values[0] ?? '');
+                  page.reset();
+                }}
+                placeholder="Все стадии"
+                aria-label="Стадия"
+                qa="deals-stage-filter"
+              >
+                {stages.map((stage) => (
+                  <Select.Option key={stage.id} value={String(stage.id)}>
+                    {stage.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+          </>
+        ) : null}
+        <span className={styles.toolbarSpacer} />
+        {kanbanQuery.data ? (
+          <Label size="xs" theme="normal">
+            {kanbanQuery.data.stages.reduce((sum, column) => sum + column.deals.length, 0)} сделок
+          </Label>
+        ) : null}
+      </div>
+
+      {content}
+
+      <DealFormModal
+        key={`${editingDeal?.id ?? 'create'}-${legalEntityId ?? 'all'}`}
+        open={formOpen}
+        deal={editingDeal}
+        pipelines={pipelines}
+        types={types}
+        tags={tags}
+        currencyCodes={currencyCodes}
+        onClose={() => setFormOpen(false)}
+        onCreated={(deal) => {
+          void queryClient.invalidateQueries({ queryKey: qk.deals });
+          void queryClient.invalidateQueries({ queryKey: qk.dealPipelines });
+          navigateToDeal(deal.id);
+        }}
+      />
+
+      <DealExportModal
+        open={exportOpen}
+        pipelines={pipelines}
+        initialPipelineId={pipelineId}
+        initialSearch={search}
+        onClose={() => setExportOpen(false)}
+      />
+      <DealImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      <DealOneCModal open={onecOpen} onClose={() => setOneCOpen(false)} />
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Удалить сделки?"
+        message={<>Будет удалено: {pendingDelete?.title ?? ''}. Действие можно отменить только вручную через API восстановления.</>}
+        confirmLabel="Удалить"
+        danger
+        loading={deleteMutation.isPending || bulkMutation.isPending}
+        onConfirm={() => void confirmDelete()}
+        onClose={() => setPendingDelete(null)}
+      />
+    </div>
+  );
+}

@@ -68,6 +68,23 @@ final readonly class CurrencyController
     }
 
     #[OA\Get(
+        path: '/currency/codes',
+        summary: 'Справочник активных валют для селектов',
+        description: 'Возвращает только активные валюты с minorUnits, symbol и признаком isDefault.',
+        tags: ['Currency'],
+        responses: [
+            new OA\Response(response: 200, description: 'Активные валюты', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+        security: [['bearerAuth' => []]],
+    )]
+    public function codes(): ResponseInterface
+    {
+        return $this->responseFactory->success($this->currencyService->listCodes());
+    }
+
+    #[OA\Get(
         path: '/currency/rates',
         summary: 'Список курсов валют',
         description: 'Постраничный ответ: data = {items, total, page, perPage, pages}. '

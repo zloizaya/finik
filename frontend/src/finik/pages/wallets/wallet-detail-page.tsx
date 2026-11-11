@@ -37,6 +37,7 @@ import {
   ArrowLeft,
   Briefcase,
   CircleDollar,
+  Plus,
   Wallet as WalletIcon,
 } from '@gravity-ui/icons';
 import {
@@ -56,6 +57,7 @@ import {
   useWalletQuery,
 } from '../../features/wallets/api/wallet-api';
 import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
+import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
 import { useAllCategoriesQuery } from '../../features/categories/api/category-api';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
 import { useAllEmployeesQuery } from '../../features/payroll/api/payroll-api';
@@ -109,6 +111,7 @@ function WalletDetailContent({ id }: { id: number }) {
   const balanceQuery = useWalletBalanceQuery(id);
 
   const [kind, setKind] = useState<TransactionKindFilter>('all');
+  const [transactionOpen, setTransactionOpen] = useState(false);
   const [period, setPeriod] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
   const [amountFrom, setAmountFrom] = useState('');
   const [amountTo, setAmountTo] = useState('');
@@ -348,6 +351,14 @@ function WalletDetailContent({ id }: { id: number }) {
         subtitle={`Кошелёк #${wallet.id} · ${wallet.currency}`}
         actions={
           <Flex alignItems="center" gap="2" wrap>
+            <Button
+              view="action"
+              onClick={() => setTransactionOpen(true)}
+              qa="wallet-create-transaction"
+            >
+              <Plus width={16} height={16} />
+              Создать операцию
+            </Button>
             <Label
               size="s"
               theme={wallet.isActive ? 'success' : 'normal'}
@@ -520,6 +531,17 @@ function WalletDetailContent({ id }: { id: number }) {
         </div>
         {transactionsContent}
       </ContentCard>
+      <TransactionFormModal
+        open={transactionOpen}
+        mode="create"
+        type="expense"
+        initialWalletId={wallet.id}
+        onClose={() => {
+          setTransactionOpen(false);
+          void transactionsQuery.refetch();
+          void walletQuery.refetch();
+        }}
+      />
     </div>
   );
 }

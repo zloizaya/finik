@@ -26,6 +26,26 @@ use Cycle\Schema\Generator;
 use Yiisoft\Yii\Cycle\Schema\Provider\FromConveyorSchemaProvider;
 
 return [
+    'crm' => [
+        'deals' => [
+            'enabled' => true,
+        ],
+        'accounting' => [
+            'enabled' => false,
+        ],
+        'auto_close' => [
+            'enabled' => false,
+        ],
+    ],
+    'currency' => [
+        'multi_scale_enabled' => false,
+    ],
+    'onec' => [
+        'deals' => [
+            'enabled' => false,
+        ],
+    ],
+
     'application' => require __DIR__ . '/application.php',
 
     'yiisoft/aliases' => [

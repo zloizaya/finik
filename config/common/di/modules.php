@@ -21,6 +21,26 @@ declare(strict_types=1);
  */
 
 use App\Environment;
+use App\Module\Accounting\Application\Listener\DealAccountingListener;
+use App\Module\Accounting\Application\Listener\InvoiceAccountingListener;
+use App\Module\Accounting\Application\Service\AccountingPeriodService;
+use App\Module\Accounting\Application\Service\AccountingRuleService;
+use App\Module\Accounting\Application\Service\AccountService;
+use App\Module\Accounting\Application\Service\PostingService;
+use App\Module\Accounting\Application\Service\TrialBalanceService;
+use App\Module\Accounting\Domain\Repository\AccountingEntryRepositoryInterface;
+use App\Module\Accounting\Domain\Repository\AccountingPeriodRepositoryInterface;
+use App\Module\Accounting\Domain\Repository\AccountingRuleRepositoryInterface;
+use App\Module\Accounting\Domain\Repository\AccountRepositoryInterface;
+use App\Module\Accounting\Domain\Service\AccountingPeriodServiceInterface;
+use App\Module\Accounting\Domain\Service\AccountingRuleServiceInterface;
+use App\Module\Accounting\Domain\Service\AccountServiceInterface;
+use App\Module\Accounting\Domain\Service\PostingServiceInterface;
+use App\Module\Accounting\Domain\Service\TrialBalanceServiceInterface;
+use App\Module\Accounting\Infrastructure\Repository\CycleAccountingEntryRepository;
+use App\Module\Accounting\Infrastructure\Repository\CycleAccountingPeriodRepository;
+use App\Module\Accounting\Infrastructure\Repository\CycleAccountingRuleRepository;
+use App\Module\Accounting\Infrastructure\Repository\CycleAccountRepository;
 use App\Module\Article\Application\Service\ArticleService;
 use App\Module\Department\Application\Service\DepartmentService;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
@@ -74,10 +94,51 @@ use App\Module\Category\Infrastructure\Repository\CycleCategoryRepository;
 use App\Module\Export\Application\Service\ExportService;
 use App\Module\Currency\Application\Service\CurrencyService;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
+use App\Module\Currency\Domain\Repository\CurrencyRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Currency\Infrastructure\Cbr\CbrHttpRatesClient;
 use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
 use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
+use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRepository;
+use App\Module\Deal\Application\Listener\DealPaymentListener;
+use App\Module\Deal\Application\Service\DealActivityService;
+use App\Module\Deal\Application\Service\DealAutomationService;
+use App\Module\Deal\Application\Service\DealBulkService;
+use App\Module\Deal\Application\Service\DealCurrencyConverter;
+use App\Module\Deal\Application\Service\DealDocumentService;
+use App\Module\Deal\Application\Service\DealExportService;
+use App\Module\Deal\Application\Service\DealImportService;
+use App\Module\Deal\Application\Service\DealPipelineService;
+use App\Module\Deal\Application\Service\DealService;
+use App\Module\Deal\Application\Service\DealStageService;
+use App\Module\Deal\Application\Service\DealTagService;
+use App\Module\Deal\Application\Service\DealTypeService;
+use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealActivityServiceInterface;
+use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
+use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
+use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
+use App\Module\Deal\Domain\Service\DealDocumentServiceInterface;
+use App\Module\Deal\Domain\Service\DealExportServiceInterface;
+use App\Module\Deal\Domain\Service\DealImportServiceInterface;
+use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
+use App\Module\Deal\Domain\Service\DealServiceInterface;
+use App\Module\Deal\Domain\Service\DealStageServiceInterface;
+use App\Module\Deal\Domain\Service\DealTagServiceInterface;
+use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
+use App\Module\Deal\Infrastructure\Repository\CycleDealCommentRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealPipelineRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealStageRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealTagLinkRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealTagRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealTypeRepository;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
 use App\Module\Health\Application\Service\HealthService;
 use App\Module\Health\Domain\Service\HealthServiceInterface;
@@ -324,10 +385,19 @@ use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentExportRepo
 use App\Module\PaymentExecution\Infrastructure\Repository\CyclePaymentSubmissionRepository;
 use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
 use App\Module\Job\OneC\Application\Service\OneCBuhExportService;
+use App\Module\Job\OneC\Application\Service\OneCAccountingExportService;
+use App\Module\Job\OneC\Application\Service\OneCDealExportService;
+use App\Module\Job\OneC\Application\Service\OneCDealImportService;
+use App\Module\Job\OneC\Domain\Service\OneCAccountingExportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCBuhExportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCDealExportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCDealImportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCFormatRegistry;
+use App\Module\Job\OneC\Infrastructure\Format\AccountingCommerceMlFormatter;
+use App\Module\Job\OneC\Infrastructure\Format\DealCommerceMlFormatter;
 use App\Module\Job\OneC\Infrastructure\Format\EnterpriseDataFormatter;
 use App\Module\Job\OneC\Infrastructure\Registry\OneCFormatRegistry as OneCFormatRegistryImpl;
+use App\Module\Job\OneC\Infrastructure\Xml\DealCommerceMlParser;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteResolver;
 use App\Module\PaymentRequest\Application\Service\ApprovalRouteService;
 use App\Module\PaymentRequest\Application\Service\ApprovalNotifier;
@@ -540,6 +610,7 @@ return [
     ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
     ImportRowFingerprintRepositoryInterface::class => CycleImportRowFingerprintRepository::class,
     ImportServiceInterface::class => ImportService::class,
+    CsvParser::class => static fn(): CsvParser => new CsvParser(),
     ImportStorageInterface::class => static function (): ImportStorageInterface {
         $path = getenv('IMPORT_STORAGE_PATH');
 
@@ -557,7 +628,56 @@ return [
     },
     BudgetPlanRepositoryInterface::class => CycleBudgetPlanRepository::class,
     CurrencyRateRepositoryInterface::class => CycleCurrencyRateRepository::class,
+    CurrencyRepositoryInterface::class => CycleCurrencyRepository::class,
     CurrencyServiceInterface::class => CurrencyService::class,
+
+    // Deal (CRM «Сделки»): справочники, сделки и лента активности.
+    DealRepositoryInterface::class => CycleDealRepository::class,
+    DealPipelineRepositoryInterface::class => CycleDealPipelineRepository::class,
+    DealStageRepositoryInterface::class => CycleDealStageRepository::class,
+    DealTypeRepositoryInterface::class => CycleDealTypeRepository::class,
+    DealTagRepositoryInterface::class => CycleDealTagRepository::class,
+    DealTagLinkRepositoryInterface::class => CycleDealTagLinkRepository::class,
+    DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
+    DealServiceInterface::class => DealService::class,
+    DealPipelineServiceInterface::class => DealPipelineService::class,
+    DealStageServiceInterface::class => DealStageService::class,
+    DealTypeServiceInterface::class => DealTypeService::class,
+    DealTagServiceInterface::class => DealTagService::class,
+    DealBulkServiceInterface::class => DealBulkService::class,
+    DealActivityServiceInterface::class => DealActivityService::class,
+    DealCurrencyConverterInterface::class => DealCurrencyConverter::class,
+    DealDocumentServiceInterface::class => DealDocumentService::class,
+    DealExportServiceInterface::class => DealExportService::class,
+    DealImportServiceInterface::class => DealImportService::class,
+    DealAutomationServiceInterface::class => static function (
+        ContainerInterface $container,
+    ) use ($params): DealAutomationServiceInterface {
+        return new DealAutomationService(
+            $container->get(DealRepositoryInterface::class),
+            $container->get(DealPipelineRepositoryInterface::class),
+            $container->get(InvoiceRepositoryInterface::class),
+            $container->get(DealServiceInterface::class),
+            $container->get(SettingsServiceInterface::class),
+            $container->get(AuditServiceInterface::class),
+            $container->get(\Psr\Log\LoggerInterface::class),
+            (bool) ($params['crm']['auto_close']['enabled'] ?? false),
+        );
+    },
+    DealPaymentListener::class => DealPaymentListener::class,
+
+    // Accounting (двойная запись): план счетов, проводки, периоды, правила.
+    AccountRepositoryInterface::class => CycleAccountRepository::class,
+    AccountingEntryRepositoryInterface::class => CycleAccountingEntryRepository::class,
+    AccountingPeriodRepositoryInterface::class => CycleAccountingPeriodRepository::class,
+    AccountingRuleRepositoryInterface::class => CycleAccountingRuleRepository::class,
+    AccountServiceInterface::class => AccountService::class,
+    PostingServiceInterface::class => PostingService::class,
+    AccountingPeriodServiceInterface::class => AccountingPeriodService::class,
+    AccountingRuleServiceInterface::class => AccountingRuleService::class,
+    TrialBalanceServiceInterface::class => TrialBalanceService::class,
+    InvoiceAccountingListener::class => InvoiceAccountingListener::class,
+    DealAccountingListener::class => DealAccountingListener::class,
     VatServiceInterface::class => VatService::class,
     VatInvoiceRepositoryInterface::class => CycleVatInvoiceRepository::class,
     VatInvoiceServiceInterface::class => VatInvoiceService::class,
@@ -713,6 +833,12 @@ return [
     App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCImportService::class,
     App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface::class => App\Module\Job\OneC\Application\Service\OneCExportService::class,
     OneCBuhExportServiceInterface::class => OneCBuhExportService::class,
+    OneCDealExportServiceInterface::class => OneCDealExportService::class,
+    OneCDealImportServiceInterface::class => OneCDealImportService::class,
+    OneCAccountingExportServiceInterface::class => OneCAccountingExportService::class,
+    DealCommerceMlFormatter::class => static fn(): DealCommerceMlFormatter => new DealCommerceMlFormatter(),
+    AccountingCommerceMlFormatter::class => static fn(): AccountingCommerceMlFormatter => new AccountingCommerceMlFormatter(),
+    DealCommerceMlParser::class => static fn(): DealCommerceMlParser => new DealCommerceMlParser(),
 
     // Project
     ProjectRepositoryInterface::class => CycleProjectRepository::class,

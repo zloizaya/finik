@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\DocumentTemplate;
 
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
 use Codeception\Test\Unit;
@@ -120,6 +121,74 @@ final class OfficeTemplateRendererTest extends Unit
         );
     }
 
+    public function testRenderToDocxSubstitutesValuesAndReturnsPackage(): void
+    {
+        $docx = $this->renderer->renderToDocx(
+            $this->docx('Счёт № {{document.number}} от {{document.issued_at}}'),
+            OfficeTemplateRenderer::MIME_DOCX,
+            ['document.number' => 'СЧ-2026-0142', 'document.issued_at' => '01.10.2026'],
+        );
+
+        $xml = $this->documentXml($docx);
+        $this->assertStringContainsString('Счёт № СЧ-2026-0142 от 01.10.2026', $xml);
+        $this->assertStringNotContainsString('{{', $xml);
+    }
+
+    public function testRenderToDocxSupportsPhpWordMacroSyntax(): void
+    {
+        $docx = $this->renderer->renderToDocx(
+            $this->docx('Номер: ${document.number}'),
+            OfficeTemplateRenderer::MIME_DOCX,
+            ['document.number' => 'PHPWORD-1'],
+        );
+
+        $xml = $this->documentXml($docx);
+        $this->assertStringContainsString('PHPWORD-1', $xml);
+        $this->assertStringNotContainsString('${document.number}', $xml);
+    }
+
+    public function testRenderToDocxRejectsNonDocxMime(): void
+    {
+        $this->expectException(DocumentTemplateUnsupportedTypeException::class);
+
+        $this->renderer->renderToDocx(
+            $this->docx('Текст'),
+            OfficeTemplateRenderer::MIME_XLSX,
+            [],
+        );
+    }
+
+    public function testRenderToDocxRejectsMacroEnabledPackage(): void
+    {
+        $this->expectException(DocumentTemplateRenderFailedException::class);
+
+        $this->renderer->renderToDocx(
+            $this->docxWithExtraEntry($this->docx('Текст'), 'word/vbaProject.bin', 'macro'),
+            OfficeTemplateRenderer::MIME_DOCX,
+            [],
+        );
+    }
+
+    public function testRenderToDocxStripsExternalRelationships(): void
+    {
+        $docx = $this->renderer->renderToDocx(
+            $this->docxWithExternalImage('Счёт {{document.number}}'),
+            OfficeTemplateRenderer::MIME_DOCX,
+            ['document.number' => 'СЧ-1'],
+        );
+
+        $relations = $this->documentXml($docx, 'word/_rels/document.xml.rels');
+        $this->assertStringNotContainsString('TargetMode="External"', $relations);
+        $this->assertStringContainsString('СЧ-1', $this->documentXml($docx));
+    }
+
+    public function testRenderToDocxReportsBrokenPackage(): void
+    {
+        $this->expectException(DocumentTemplateRenderFailedException::class);
+
+        $this->renderer->renderToDocx('не zip', OfficeTemplateRenderer::MIME_DOCX, []);
+    }
+
     public function testXlsxValuesAreSubstituted(): void
     {
         $html = $this->renderer->renderToHtml(
@@ -203,6 +272,43 @@ final class OfficeTemplateRendererTest extends Unit
 
         $path = $this->directory . '/source.docx';
         (new Word2007Writer($phpWord))->save($path);
+
+        return (string) file_get_contents($path);
+    }
+
+    /** Содержимое части DOCX-пакета из строки. */
+    private function documentXml(string $contents, string $part = 'word/document.xml'): string
+    {
+        $path = $this->directory . '/inspect.docx';
+        file_put_contents($path, $contents);
+
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            $this->fail('Не удалось открыть DOCX для проверки.');
+        }
+
+        try {
+            return (string) $zip->getFromName($part);
+        } finally {
+            $zip->close();
+        }
+    }
+
+    /** DOCX с дополнительной записью в пакете (макрос, лишняя часть). */
+    private function docxWithExtraEntry(string $contents, string $entry, string $data): string
+    {
+        $path = $this->directory . '/source-extra.docx';
+        file_put_contents($path, $contents);
+
+        $zip = new ZipArchive();
+
+        if ($zip->open($path) !== true) {
+            $this->fail('Не удалось открыть DOCX для добавления записи.');
+        }
+
+        $zip->addFromString($entry, $data);
+        $zip->close();
 
         return (string) file_get_contents($path);
     }

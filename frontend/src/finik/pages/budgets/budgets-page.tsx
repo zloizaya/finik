@@ -19,11 +19,9 @@
  */
 
 import { useState } from 'react';
-import { Button, Card, DropdownMenu, Label, Progress, Text, TextInput } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { Button, Card, Dialog, DropdownMenu, Label, Progress, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, ProgressTheme } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
+import { ArrowRight, Pencil, Plus, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
 import { dateTime } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { ApiError } from '../../shared/api/http-client';
@@ -70,8 +68,8 @@ function budgetTitle(budget: Budget): string {
 
 /** Progress color by consumption: over limit — danger, threshold reached — warning, else success. */
 function usageProgressTheme(usage: BudgetUsage): ProgressTheme {
-  if (usage.percent >= 100) return 'danger';
-  if (usage.thresholdExceeded) return 'warning';
+  if (usage.percent >= 100 || usage.thresholdExceeded) return 'danger';
+  if (usage.percent >= 50) return 'warning';
   return 'success';
 }
 
@@ -94,7 +92,7 @@ function BudgetUsageCard({
   const exceeded = usage?.thresholdExceeded ?? false;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
   const projectNames = useProjectNameMap();
-  const [activeTab, setActiveTab] = useState<'usage' | 'plan-fact' | 'history'>('usage');
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const items: DropdownMenuItem[] = [
     {
@@ -102,6 +100,11 @@ function BudgetUsageCard({
       text: 'Редактировать',
       iconStart: <Pencil width={16} height={16} />,
       qa: `budget-edit-${budget.id}`,
+    },
+    {
+      action: () => setDetailsOpen(true),
+      text: 'Перейти к деталям',
+      iconStart: <ArrowRight width={16} height={16} />,
     },
     {
       action: () => onDelete(budget),
@@ -114,8 +117,8 @@ function BudgetUsageCard({
 
   return (
     <Card
-      view="raised"
-      className={exceeded ? `${styles.card} ${styles.cardExceeded}` : styles.card}
+      view="outlined"
+      className={styles.card}
       qa={`budget-card-${budget.id}`}
     >
       <div className={styles.cardHeader}>
@@ -140,79 +143,85 @@ function BudgetUsageCard({
         ) : null}
       </div>
 
-      <Tabs
-        size="m"
-        activeTab={activeTab}
-        items={
-          canViewHistory
-            ? [
-                { id: 'usage', title: 'Использование' },
-                { id: 'plan-fact', title: 'План-факт' },
-                { id: 'history', title: 'История' },
-              ]
-            : [
-                { id: 'usage', title: 'Использование' },
-                { id: 'plan-fact', title: 'План-факт' },
-              ]
-        }
-        onSelectTab={(id) => setActiveTab(id as 'usage' | 'plan-fact' | 'history')}
-        className={styles.tabs}
-        qa={`budget-tabs-${budget.id}`}
-      />
+      <div className={styles.dataRow}>
+        <Text variant="body-2" color="secondary">
+          Лимит
+        </Text>
+        <Text variant="body-2" className={styles.dataValue}>
+          {formatKopecks(budget.limit)}
+        </Text>
+      </div>
 
-      {activeTab === 'history' ? (
-        <AuditHistoryTab entityType="budget" entityId={String(budget.id)} />
-      ) : activeTab === 'plan-fact' ? (
-        <PlanFactSection budget={budget} />
+      {usageQuery.isLoading ? (
+        <Progress value={0} size="s" loading qa={`budget-progress-loading-${budget.id}`} />
+      ) : usageQuery.isError || !usage ? (
+        <div className={styles.usageError}>
+          <Text variant="body-1" color="danger">
+            Не удалось загрузить расход
+          </Text>
+          <Button size="s" view="outlined" onClick={() => void usageQuery.refetch()}>
+            Повторить
+          </Button>
+        </div>
       ) : (
         <>
+          <Progress
+            value={Math.min(usage.percent, 100)}
+            theme={usageProgressTheme(usage)}
+            size="s"
+            qa={`budget-progress-${budget.id}`}
+          />
           <div className={styles.dataRow}>
             <Text variant="body-2" color="secondary">
-              Лимит
+              Потрачено
             </Text>
-            <Text variant="body-2" className={styles.dataValue}>
-              {formatKopecks(budget.limit)}
+            <Text
+              variant="body-2"
+              className={exceeded ? styles.dataValueDanger : styles.dataValue}
+            >
+              {formatKopecks(usage.spent)} · {usage.percent}%
             </Text>
           </div>
-
-          {usageQuery.isLoading ? (
-            <Progress value={0} size="s" loading qa={`budget-progress-loading-${budget.id}`} />
-          ) : usageQuery.isError || !usage ? (
-            <div className={styles.usageError}>
-              <Text variant="body-1" color="danger">
-                Не удалось загрузить расход
-              </Text>
-              <Button size="s" view="outlined" onClick={() => void usageQuery.refetch()}>
-                Повторить
-              </Button>
-            </div>
-          ) : (
-            <>
-              <Progress
-                value={Math.min(usage.percent, 100)}
-                theme={usageProgressTheme(usage)}
-                size="s"
-                qa={`budget-progress-${budget.id}`}
-              />
-              <div className={styles.dataRow}>
-                <Text variant="body-2" color="secondary">
-                  Потрачено
-                </Text>
-                <Text variant="body-2" className={styles.dataValue}>
-                  {formatKopecks(usage.spent)} · {usage.percent}%
-                </Text>
-              </div>
-            </>
-          )}
-
-          {exceeded ? (
-            <div className={styles.thresholdWarning}>
-              <TriangleExclamation width={16} height={16} aria-hidden />
-              <Text variant="body-2">Порог превышен</Text>
-            </div>
-          ) : null}
         </>
       )}
+
+      {exceeded ? (
+        <div className={styles.thresholdWarning}>
+          <TriangleExclamation width={16} height={16} aria-hidden />
+          <Text variant="body-2">Порог превышен</Text>
+        </div>
+      ) : null}
+
+      <div className={styles.cardFooter}>
+        <Button view="flat" size="s" onClick={() => setDetailsOpen(true)} qa={`budget-details-${budget.id}`}>
+          Подробнее
+          <ArrowRight width={16} height={16} />
+        </Button>
+      </div>
+
+      <Dialog
+        open={detailsOpen}
+        onClose={() => setDetailsOpen(false)}
+        size="l"
+        aria-label={`Детали бюджета «${budgetTitle(budget)}»`}
+      >
+        <Dialog.Header caption={`Бюджет: ${budgetTitle(budget)}`} />
+        <Dialog.Body>
+          <div className={styles.detailsBody}>
+            <PlanFactSection budget={budget} />
+            {canViewHistory ? (
+              <div className={styles.historyBlock}>
+                <Text variant="subheader-2">История</Text>
+                <AuditHistoryTab entityType="budget" entityId={String(budget.id)} />
+              </div>
+            ) : null}
+          </div>
+        </Dialog.Body>
+        <Dialog.Footer
+          onClickButtonCancel={() => setDetailsOpen(false)}
+          textButtonCancel="Закрыть"
+        />
+      </Dialog>
     </Card>
   );
 }

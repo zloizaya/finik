@@ -23,12 +23,20 @@ declare(strict_types=1);
 namespace App\Module\Job\OneC\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Deal\Domain\Enum\DealStatus;
 use App\Module\Job\OneC\Domain\Exception\OneCInvalidDocumentException;
+use App\Module\Job\OneC\Domain\Service\OneCAccountingExportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCDealExportServiceInterface;
+use App\Module\Job\OneC\Domain\Service\OneCDealImportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCImportServiceInterface;
 use App\Module\Job\OneC\Domain\Service\OneCBuhExportServiceInterface;
 use App\Module\Settings\Domain\Enum\SettingKey;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
+use Psr\Http\Message\UploadedFileInterface;
+use RuntimeException;
+use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
@@ -37,6 +45,8 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\In;
+use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
@@ -58,6 +68,10 @@ final class OneCController
         private OneCImportServiceInterface $importService,
         private OneCExportServiceInterface $exportService,
         private OneCBuhExportServiceInterface $buhExportService,
+        private OneCDealExportServiceInterface $dealExportService,
+        private OneCDealImportServiceInterface $dealImportService,
+        private OneCAccountingExportServiceInterface $accountingExportService,
+        private CurrentUserIdHolder $currentUser,
         private SettingsServiceInterface $settingsService,
     ) {}
 
@@ -238,6 +252,187 @@ final class OneCController
         ]);
     }
 
+    #[OA\Get(
+        path: '/1c/export/deals',
+        summary: 'Выгрузка сделок в 1С (CommerceML 3.1)',
+        description: 'XML-документ `<CommerceML><Сделки>…` за период по дате создания сделки. '
+            . 'Фильтры: from, to, pipelineId, status.',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-31')),
+            new OA\Parameter(name: 'pipelineId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1)),
+            new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['open', 'won', 'lost'])),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Документ CommerceML 3.1 (Content-Type: application/xml)',
+                content: new OA\XmlContent(xml: new OA\Xml(name: 'CommerceML')),
+            ),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+        security: [['bearerAuth' => []]],
+    )]
+    public function exportDeals(ServerRequestInterface $request): ResponseInterface
+    {
+        $params = $request->getQueryParams();
+        $result = $this->validator->validate($params, [
+            'from' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'to' => [new Required(), new Date(format: 'php:Y-m-d')],
+            'pipelineId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'status' => [new In(DealStatus::values(), skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $from = (string) $params['from'];
+        $to = (string) $params['to'];
+        if ($this->parseDate($from) > $this->parseDate($to)) {
+            return $this->responseFactory->fail(
+                'From date must not be later than To date.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        try {
+            $xml = $this->dealExportService->export(
+                $from,
+                $to,
+                isset($params['pipelineId']) ? (int) $params['pipelineId'] : null,
+                isset($params['status']) ? DealStatus::from((string) $params['status']) : null,
+            );
+        } catch (OneCInvalidDocumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->xmlDownload($xml, $this->dealExportService->filename($from, $to));
+    }
+
+    #[OA\Post(
+        path: '/1c/import/deals',
+        summary: 'Импорт сделок из 1С (CommerceML 3.1)',
+        description: 'Принимает raw XML, JSON `{"document": "…"}` или multipart-поле `file`. '
+            . 'Идемпотентен по `external_id`; лимит документа — 10 МБ. '
+            . 'Флаги `dryRun` и `createMissingDictionaries` читаются из body или query.',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'dryRun', in: 'query', required: false, schema: new OA\Schema(type: 'boolean')),
+            new OA\Parameter(name: 'createMissingDictionaries', in: 'query', required: false, schema: new OA\Schema(type: 'boolean')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: [
+                'application/xml' => new OA\XmlContent(xml: new OA\Xml(name: 'CommerceML')),
+                'application/json' => new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'document', type: 'string'),
+                        new OA\Property(property: 'dryRun', type: 'boolean'),
+                        new OA\Property(property: 'createMissingDictionaries', type: 'boolean'),
+                    ],
+                ),
+                'multipart/form-data' => new OA\MediaType(
+                    mediaType: 'multipart/form-data',
+                    schema: new OA\Schema(
+                        properties: [
+                            new OA\Property(property: 'file', type: 'string', format: 'binary'),
+                            new OA\Property(property: 'dryRun', type: 'boolean'),
+                            new OA\Property(property: 'createMissingDictionaries', type: 'boolean'),
+                        ],
+                    ),
+                ),
+            ],
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Итог импорта {imported, updated, skipped, errors}', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 413, description: 'Документ больше 10 МБ', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Документ не передан или не разбирается', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+        security: [['bearerAuth' => []]],
+    )]
+    public function importDeals(ServerRequestInterface $request): ResponseInterface
+    {
+        $document = $this->readDealDocument($request);
+        if ($document instanceof ResponseInterface) {
+            return $document;
+        }
+        if ($document === null) {
+            return $this->responseFactory->fail(
+                'Document is required: send XML body, {"document": "…"} or multipart field "file".',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $body = $request->getParsedBody();
+        $body = is_array($body) ? $body : [];
+        $query = $request->getQueryParams();
+
+        $dryRun = $this->boolFlag($body['dryRun'] ?? null)
+            ?? $this->boolFlag($query['dryRun'] ?? null)
+            ?? false;
+        $createMissingDictionaries = $this->boolFlag($body['createMissingDictionaries'] ?? null)
+            ?? $this->boolFlag($query['createMissingDictionaries'] ?? null)
+            ?? false;
+
+        try {
+            $result = $this->dealImportService->import(
+                $document,
+                $dryRun,
+                $createMissingDictionaries,
+                $this->currentUser->get(),
+            );
+        } catch (OneCInvalidDocumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->responseFactory->success($result->toArray());
+    }
+
+    #[OA\Get(
+        path: '/1c/export/accounting',
+        summary: 'Выгрузка проводок в 1С (CommerceML 3.1)',
+        description: 'Read-only XML `<CommerceML><Проводки>…` за период. Попадают только сбалансированные проводки.',
+        tags: ['OneC'],
+        parameters: [
+            new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-01')),
+            new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-10-31')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Документ CommerceML 3.1 (Content-Type: application/xml)',
+                content: new OA\XmlContent(xml: new OA\Xml(name: 'CommerceML')),
+            ),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+        security: [['bearerAuth' => []]],
+    )]
+    public function exportAccounting(ServerRequestInterface $request): ResponseInterface
+    {
+        $period = $this->validatePeriod($request->getQueryParams());
+        if ($period instanceof ResponseInterface) {
+            return $period;
+        }
+
+        try {
+            $xml = $this->accountingExportService->export($period['from'], $period['to']);
+        } catch (OneCInvalidDocumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->xmlDownload(
+            $xml,
+            $this->accountingExportService->filename($period['from'], $period['to']),
+        );
+    }
+
     /**
      * @param array<array-key, mixed> $query
      *
@@ -269,6 +464,87 @@ final class OneCController
     private function parseDate(string $value): DateTimeImmutable
     {
         return new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    }
+
+    /**
+     * Документ импорта сделок: raw XML, JSON-обёртка или multipart-поле `file`.
+     *
+     * @return string|ResponseInterface|null null — документ не передан;
+     *         ResponseInterface — документ превышает лимит 10 МБ.
+     */
+    private function readDealDocument(ServerRequestInterface $request): string|ResponseInterface|null
+    {
+        $contentLength = $request->getHeaderLine('Content-Length');
+        if ($contentLength !== '' && ctype_digit($contentLength) && (int) $contentLength > self::MAX_DOCUMENT_SIZE) {
+            return $this->tooLargeResponse();
+        }
+
+        $contentType = strtolower($request->getHeaderLine('Content-Type'));
+        if (str_contains($contentType, 'json')) {
+            $data = $request->getParsedBody();
+            if (!is_array($data) || !isset($data['document']) || !is_string($data['document'])) {
+                return null;
+            }
+
+            $document = trim($data['document']);
+        } elseif (str_contains($contentType, 'multipart/form-data')) {
+            $file = $request->getUploadedFiles()['file'] ?? null;
+            if (!$file instanceof UploadedFileInterface) {
+                return null;
+            }
+
+            $size = $file->getSize();
+            if ($size !== null && $size > self::MAX_DOCUMENT_SIZE) {
+                return $this->tooLargeResponse();
+            }
+
+            try {
+                $document = trim((string) $file->getStream());
+            } catch (RuntimeException) {
+                return null;
+            }
+        } else {
+            $document = trim((string) $request->getBody());
+        }
+
+        if ($document === '') {
+            return null;
+        }
+        if (strlen($document) > self::MAX_DOCUMENT_SIZE) {
+            return $this->tooLargeResponse();
+        }
+
+        return $document;
+    }
+
+    private function tooLargeResponse(): ResponseInterface
+    {
+        return $this->responseFactory->fail(
+            'Document exceeds the 10 MB limit.',
+            httpCode: Status::PAYLOAD_TOO_LARGE,
+        );
+    }
+
+    private function boolFlag(mixed $value): ?bool
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+    }
+
+    private function xmlDownload(string $xml, string $filename): ResponseInterface
+    {
+        $response = $this->psrResponseFactory->createResponse(Status::OK);
+        $response->getBody()->write($xml);
+
+        return $response
+            ->withHeader('Content-Type', 'application/xml; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $filename . '"');
     }
 
     /**

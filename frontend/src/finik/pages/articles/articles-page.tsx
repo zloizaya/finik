@@ -7,10 +7,10 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Card, Dialog, Flex, Icon, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Plus, TrashBin } from '@gravity-ui/icons';
-import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { FolderOpen, Magnifier, Plus, TrashBin } from '@gravity-ui/icons';
+import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ARTICLE_TYPE_LABELS, type Article, type ArticleType } from '../../entities/article';
 import {
@@ -21,6 +21,7 @@ import {
   type ArticlePayload,
 } from '../../features/articles/api/articles-api';
 import { useCategoriesQuery } from '../../features/categories/api/category-api';
+import styles from './articles-page.module.css';
 
 const TYPE_OPTIONS = [
   { value: '', content: 'Все типы' },
@@ -29,9 +30,9 @@ const TYPE_OPTIONS = [
 ];
 
 const ACTIVE_OPTIONS = [
-  { value: '', content: 'Все статьи' },
+  { value: '', content: 'Все' },
   { value: '1', content: 'Активные' },
-  { value: '0', content: 'Неактивные' },
+  { value: '0', content: 'Архивные' },
 ];
 
 export function ArticlesPage() {
@@ -114,7 +115,8 @@ export function ArticlesPage() {
   ];
 
   return (
-    <div>
+    <div className={styles.page}>
+      <div data-qa="articles-header">
       <PageHeader
         title="Статьи"
         subtitle="Управленческая аналитика доходов и расходов"
@@ -124,29 +126,61 @@ export function ArticlesPage() {
           </Button>
         }
       />
+      </div>
 
-      <ContentCard ariaLabel="Фильтры статей">
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <TextInput label="Поиск" value={search} onUpdate={setSearch} hasClear qa="article-search" />
-          <div style={{ width: 180 }}>
-            <Select label="Тип" value={[type]} options={TYPE_OPTIONS} onUpdate={(value) => setType(value[0] ?? '')} width="max" />
-          </div>
-          <div style={{ width: 180 }}>
-            <Select label="Статус" value={[active]} options={ACTIVE_OPTIONS} onUpdate={(value) => setActive(value[0] ?? '')} width="max" />
-          </div>
+      <Flex gap="3" alignItems="center" wrap className={styles.toolbar}>
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            placeholder="Поиск по названию"
+            aria-label="Поиск по статьям"
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="article-search"
+          />
         </div>
-      </ContentCard>
+        <Select
+          size="m"
+          width={180}
+          value={[type]}
+          options={TYPE_OPTIONS}
+          onUpdate={(value) => setType(value[0] ?? '')}
+          qa="article-type-filter"
+        />
+        <Select
+          size="m"
+          width={180}
+          value={[active]}
+          options={ACTIVE_OPTIONS}
+          onUpdate={(value) => setActive(value[0] ?? '')}
+          qa="article-status-filter"
+        />
+      </Flex>
 
       {query.isLoading ? (
         <SectionLoader />
       ) : query.isError ? (
         <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
       ) : (query.data?.items.length ?? 0) === 0 ? (
-        <EmptyState title="Статей нет" description="Создайте статью для аналитики доходов и расходов" />
+        <Card view="outlined" className={styles.emptyCard}>
+          <span className={styles.emptyIcon}>
+            <Icon data={FolderOpen} size={64} />
+          </span>
+          <Text variant="subheader-2">Статей пока нет</Text>
+          <Text variant="body-2" color="secondary" className={styles.emptyText}>
+            Создайте первую статью для аналитики доходов и расходов
+          </Text>
+          <Button view="action" onClick={() => setCreateOpen(true)} qa="article-create-empty">
+            <Plus width={16} height={16} />
+            Создать статью
+          </Button>
+        </Card>
       ) : (
-        <ContentCard ariaLabel="Список статей">
+        <Card view="outlined" className={styles.tableCard}>
           <Table columns={columns} data={query.data?.items ?? []} qa="articles-table" width="max" />
-        </ContentCard>
+        </Card>
       )}
 
       <CreateArticleDialog

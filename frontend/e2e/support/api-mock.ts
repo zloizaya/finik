@@ -148,6 +148,8 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
 };
 
 function isDenied(pathname: string, role: DemoRole): boolean {
+  // `/currency/codes` — read-only справочник для селектов, доступен manager/accountant.
+  if (pathname === '/currency/codes') return false;
   return DENIED_PREFIXES[role].some((prefix) => pathname.startsWith(prefix));
 }
 
@@ -355,6 +357,159 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const documentById = pathname.match(/^\/documents\/(\d+)$/);
     if (method === 'GET' && documentById) {
       return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
+    }
+
+    // CRM: сделки, воронки, справочники
+    if (method === 'GET' && pathname === '/deal-pipelines') {
+      return ok(route, [
+        {
+          id: 1,
+          name: 'Продажи',
+          isDefault: true,
+          sortOrder: 0,
+          autoWonStageId: 3,
+          autoLostStageId: 4,
+          dealsCount: 1,
+          stages: [
+            { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open', dealsCount: 1 },
+            { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open', dealsCount: 0 },
+            { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won', dealsCount: 0 },
+            { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost', dealsCount: 0 },
+          ],
+        },
+      ]);
+    }
+    if (method === 'GET' && pathname === '/deal-types') {
+      return ok(route, [{ id: 1, name: 'Новый клиент', color: '#4f8cff', sortOrder: 0, isActive: true, usageCount: 1 }]);
+    }
+    if (method === 'GET' && pathname === '/deal-tags') {
+      return ok(route, [{ id: 1, name: 'VIP', color: '#8f5cff', sortOrder: 0, isActive: true, usageCount: 1 }]);
+    }
+    if (method === 'GET' && pathname === '/currency/codes') {
+      return ok(route, [
+        { code: 'RUB', name: 'Российский рубль', symbol: '₽', minorUnits: 2, isDefault: true },
+        { code: 'USD', name: 'Доллар США', symbol: '$', minorUnits: 2, isDefault: false },
+        { code: 'JPY', name: 'Японская иена', symbol: '¥', minorUnits: 0, isDefault: false },
+        { code: 'KWD', name: 'Кувейтский динар', symbol: 'KD', minorUnits: 3, isDefault: false },
+      ]);
+    }
+    if (method === 'GET' && pathname === '/currencies') {
+      return ok(route, [
+        { code: 'RUB', name: 'Российский рубль', symbol: '₽', minorUnits: 2, isActive: true, sortOrder: 0, usageCount: 1 },
+        { code: 'JPY', name: 'Японская иена', symbol: '¥', minorUnits: 0, isActive: true, sortOrder: 1, usageCount: 0 },
+      ]);
+    }
+    if (method === 'GET' && pathname === '/deals/kanban') {
+      const deal = {
+        id: 1,
+        title: 'Внедрение CRM',
+        amount: 150000,
+        currency: 'RUB',
+        pipelineId: 1,
+        stageId: 1,
+        status: 'open',
+        dueDate: '2026-12-01',
+        tags: [{ id: 1, name: 'VIP', color: '#8f5cff' }],
+        counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
+        responsible: { id: 1, name: 'Борисов Борис' },
+      };
+      return ok(route, {
+        pipeline: {
+          id: 1,
+          name: 'Продажи',
+          isDefault: true,
+          sortOrder: 0,
+          autoWonStageId: 3,
+          autoLostStageId: 4,
+          dealsCount: 1,
+          stages: [
+            { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open', dealsCount: 1 },
+            { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open', dealsCount: 0 },
+            { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won', dealsCount: 0 },
+            { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost', dealsCount: 0 },
+          ],
+        },
+        stages: [
+          { stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' }, totals: [{ stageId: 1, currency: 'RUB', amount: 150000, count: 1 }], convertedTotal: 150000, conversionComplete: true, missingRates: [], deals: [deal] },
+          { stage: { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
+          { stage: { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
+          { stage: { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
+        ],
+        totals: [{ stageId: 1, currency: 'RUB', amount: 150000, count: 1 }],
+        convertedTotal: 150000,
+        conversionComplete: true,
+        missingRates: [],
+      });
+    }
+    if (method === 'GET' && pathname === '/deals') {
+      return ok(route, LIST([
+        {
+          id: 1,
+          title: 'Внедрение CRM',
+          amount: 150000,
+          currency: 'RUB',
+          pipelineId: 1,
+          stageId: 1,
+          status: 'open',
+          dueDate: '2026-12-01',
+          stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
+          counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
+          responsible: { id: 1, name: 'Борисов Борис' },
+          tags: [],
+        },
+      ]));
+    }
+    if (method === 'GET' && pathname === '/deals/automation/preview') {
+      return ok(route, { items: [], total: 0 });
+    }
+    if (method === 'GET' && pathname === '/deals/1/feed') {
+      return ok(route, { tasks: [], documents: [], invoices: [], comments: [], postings: [], counts: { tasks: 0, documents: 0, invoices: 0, comments: 0, postings: 0 } });
+    }
+    if (method === 'GET' && pathname === '/deals/1') {
+      return ok(route, {
+        id: 1,
+        title: 'Внедрение CRM',
+        description: null,
+        amount: 150000,
+        currency: 'RUB',
+        pipelineId: 1,
+        stageId: 1,
+        status: 'open',
+        dueDate: '2026-12-01',
+        createdAt: '2026-11-01T10:00:00+00:00',
+        automationPaused: false,
+        pipeline: {
+          id: 1,
+          name: 'Продажи',
+          isDefault: true,
+          sortOrder: 0,
+          autoWonStageId: 3,
+          autoLostStageId: 4,
+          dealsCount: 1,
+          stages: [
+            { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
+            { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' },
+            { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' },
+            { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' },
+          ],
+        },
+        stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
+        tags: [],
+        counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
+        responsible: { id: 1, name: 'Борисов Борис' },
+      });
+    }
+    if (method === 'GET' && pathname === '/accounting/accounts') {
+      return ok(route, [{ id: 1, code: '62.01', name: 'Расчёты с покупателями', accountType: 'asset', parentId: null, isActive: true }]);
+    }
+    if (method === 'GET' && pathname === '/accounting/entries') {
+      return ok(route, LIST([]));
+    }
+    if (method === 'GET' && pathname === '/accounting/rules') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/accounting/periods') {
+      return ok(route, []);
     }
 
     // Задачи / канбан

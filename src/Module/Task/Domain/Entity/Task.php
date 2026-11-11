@@ -9,6 +9,10 @@ use App\Module\Task\Domain\Enum\TaskStatus;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use DateTimeImmutable;
+use InvalidArgumentException;
+
+use function mb_strlen;
+use function trim;
 
 #[Entity(table: 'tasks')]
 class Task
@@ -39,6 +43,12 @@ class Task
     private ?int $documentId = null;
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
+    /** Тип CRM-сущности, к которой привязана задача (`deal` и т.п.). */
+    #[Column(type: 'string(32)', nullable: true)]
+    private ?string $entityType = null;
+    /** Id сущности `entityType` (полиморфная ссылка без FK). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $entityId = null;
     #[Column(type: 'integer')]
     private int $boardPosition = 0;
     #[Column(type: 'datetime')]
@@ -61,6 +71,8 @@ class Task
         ?int $legalEntityId = null,
         ?string $description = null,
         int $boardPosition = 0,
+        ?string $entityType = null,
+        ?int $entityId = null,
     ) {
         $this->title = $title;
         $this->authorId = $authorId;
@@ -74,6 +86,7 @@ class Task
         $this->legalEntityId = $legalEntityId;
         $this->description = $description;
         $this->boardPosition = $boardPosition;
+        $this->setEntityLink($entityType, $entityId);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -90,6 +103,8 @@ class Task
     public function getCounterpartyId(): ?int { return $this->counterpartyId; }
     public function getDocumentId(): ?int { return $this->documentId; }
     public function getLegalEntityId(): ?int { return $this->legalEntityId; }
+    public function getEntityType(): ?string { return $this->entityType; }
+    public function getEntityId(): ?int { return $this->entityId; }
     public function getBoardPosition(): int { return $this->boardPosition; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): ?DateTimeImmutable { return $this->updatedAt; }
@@ -106,10 +121,45 @@ class Task
     public function changeCounterparty(?int $counterpartyId): void { $this->counterpartyId = $counterpartyId; $this->touch(); }
     public function changeDocument(?int $documentId): void { $this->documentId = $documentId; $this->touch(); }
     public function changeLegalEntity(?int $legalEntityId): void { $this->legalEntityId = $legalEntityId; $this->touch(); }
+    /**
+     * Привязка к CRM-сущности: либо обе части заданы, либо обе очищены.
+     */
+    public function changeEntityLink(?string $entityType, ?int $entityId): void
+    {
+        $this->setEntityLink($entityType, $entityId);
+        $this->touch();
+    }
     public function changeBoardPosition(int $position): void { $this->boardPosition = $position; $this->touch(); }
     public function complete(): void { $this->changeStatus(TaskStatus::Done); $this->completedAt = new DateTimeImmutable('today'); }
     public function reopen(): void { $this->changeStatus(TaskStatus::Todo); $this->completedAt = null; }
     public function markDeleted(): void { $this->deletedAt = new DateTimeImmutable(); $this->touch(); }
     public function restore(): void { $this->deletedAt = null; $this->touch(); }
     public function touch(): void { $this->updatedAt = new DateTimeImmutable(); }
+
+    private function setEntityLink(?string $entityType, ?int $entityId): void
+    {
+        if ($entityType !== null) {
+            $entityType = trim($entityType);
+        }
+
+        if ($entityType === null && $entityId === null) {
+            $this->entityType = null;
+            $this->entityId = null;
+
+            return;
+        }
+
+        if ($entityType === null || $entityId === null) {
+            throw new InvalidArgumentException('Task entity type and entity id must be set together.');
+        }
+        if ($entityType === '' || mb_strlen($entityType) > 32) {
+            throw new InvalidArgumentException('Task entity type must be non-empty and at most 32 characters.');
+        }
+        if ($entityId < 1) {
+            throw new InvalidArgumentException('Task entity id must be positive.');
+        }
+
+        $this->entityType = $entityType;
+        $this->entityId = $entityId;
+    }
 }

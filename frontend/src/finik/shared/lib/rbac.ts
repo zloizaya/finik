@@ -228,6 +228,18 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'invoice/index',
     probe: () => apiRequest('/invoices?perPage=1', probeOptions),
   },
+  deals: {
+    key: 'deals',
+    routeName: 'deal/index',
+    // deal/kanban is available to accountant; index requires deal/index
+    probe: () => apiRequest('/deals?perPage=1', probeOptions),
+  },
+  accounting: {
+    key: 'accounting',
+    routeName: 'accounting-account/index',
+    // the ledger is admin/accountant only: 403 for manager
+    probe: () => apiRequest('/accounting/accounts', probeOptions),
+  },
   'payment-requests': {
     key: 'payment-requests',
     routeName: 'payment-request/index',

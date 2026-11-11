@@ -25,7 +25,7 @@ export interface TaskActionDisplay {
 
 const TASK_ACTION_DISPLAY: Record<string, TaskActionDisplay> = {
   'task.create': { label: 'Создание', theme: 'success' },
-  'task.move': { label: 'Изменение статуса', theme: 'info' },
+  'task.move': { label: 'Изменение статуса', theme: 'warning' },
   'task.update': { label: 'Обновление', theme: 'info' },
   'task.delete': { label: 'Удаление', theme: 'danger' },
   'task.assign': { label: 'Назначение', theme: 'warning' },

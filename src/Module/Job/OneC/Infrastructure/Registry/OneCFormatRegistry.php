@@ -29,11 +29,15 @@ final class OneCFormatRegistry implements OneCFormatRegistryInterface
     public const FORMAT_ENTERPRISE_DATA = 'enterprise-data';
     public const FORMAT_CLIENT_BANK = 'client-bank';
     public const FORMAT_COMMERCE_ML = 'commerce-ml';
+    public const FORMAT_DEALS = 'deals';
+    public const FORMAT_ACCOUNTING = 'accounting';
 
     private const FORMATS = [
         self::FORMAT_COMMERCE_ML,
         self::FORMAT_ENTERPRISE_DATA,
         self::FORMAT_CLIENT_BANK,
+        self::FORMAT_DEALS,
+        self::FORMAT_ACCOUNTING,
     ];
 
     public function has(string $format): bool

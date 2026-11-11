@@ -64,6 +64,9 @@ export type RouteName =
   | 'contract'
   | 'invoices'
   | 'invoice'
+  | 'deals'
+  | 'deal'
+  | 'accounting'
   | 'fixed-assets'
   | 'employees'
   | 'payroll'
@@ -114,6 +117,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   tasks: 'tasks',
   contracts: 'contracts',
   invoices: 'invoices',
+  deals: 'deals',
+  accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
   payroll: 'payroll',
@@ -185,6 +190,28 @@ function invoiceIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a deal detail page (`#/deals/123`). */
+export function dealIdFromPath(path: string): number | null {
+  const match = /^deals\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Path part of the hash without the query string and trailing slashes. */
+export function hashPath(hash: string): string {
+  const withoutHash = hash.replace(/^#\/?/, '');
+  const [path] = withoutHash.split('?');
+  return (path ?? '').replace(/\/+$/, '');
+}
+
+/** Query parameters of the hash (`#/deals?view=table&pipeline=2`). */
+export function hashSearchParams(hash: string): URLSearchParams {
+  const withoutHash = hash.replace(/^#\/?/, '');
+  const queryIndex = withoutHash.indexOf('?');
+  return new URLSearchParams(queryIndex === -1 ? '' : withoutHash.slice(queryIndex + 1));
+}
+
 /** Parses the numeric id of a project detail page (`#/projects/123`). */
 function projectIdFromPath(path: string): number | null {
   const match = /^projects\/(\d+)$/.exec(path);
@@ -194,7 +221,7 @@ function projectIdFromPath(path: string): number | null {
 }
 
 function parseHash(hash: string): RouteName {
-  const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  const raw = hashPath(hash);
   if (taskIdFromPath(raw) !== null) return 'task';
   if (walletIdFromPath(raw) !== null) return 'wallet';
   if (transactionIdFromPath(raw) !== null) return 'transaction';
@@ -202,6 +229,7 @@ function parseHash(hash: string): RouteName {
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
   if (contractIdFromPath(raw) !== null) return 'contract';
   if (invoiceIdFromPath(raw) !== null) return 'invoice';
+  if (dealIdFromPath(raw) !== null) return 'deal';
   if (projectIdFromPath(raw) !== null) return 'project';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
@@ -291,6 +319,39 @@ export function navigateToInvoice(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Builds the deals list hash with optional view/pipeline query string. */
+export function dealsHash(options: { view?: 'kanban' | 'table'; pipelineId?: number | null } = {}): string {
+  const params = new URLSearchParams();
+  if (options.view) params.set('view', options.view);
+  if (options.pipelineId) params.set('pipeline', String(options.pipelineId));
+  const query = params.toString();
+  return query ? `#/deals?${query}` : '#/deals';
+}
+
+/** Navigates to the deal list, optionally preserving view and pipeline in the URL. */
+export function navigateToDeals(options: { view?: 'kanban' | 'table'; pipelineId?: number | null } = {}): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = dealsHash(options);
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the detail page of a deal (`#/deals/{id}`). */
+export function navigateToDeal(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/deals/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the accounting page. */
+export function navigateToAccounting(): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = '#/accounting';
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the detail page of a project (`#/projects/{id}`). */
 export function navigateToProject(id: number): void {
   if (typeof window === 'undefined') return;
@@ -355,8 +416,13 @@ export function currentContractId(): number | null {
  */
 export function currentInvoiceId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return invoiceIdFromPath(raw);
+  return invoiceIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads the id of the currently open deal detail page (`#/deals/{id}`). */
+export function currentDealId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return dealIdFromPath(hashPath(window.location.hash));
 }
 
 /**

@@ -19,14 +19,31 @@
  */
 
 import { useState } from 'react';
-import { Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
-import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
+import { Button, Dialog, Flex, Icon, Select, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { ChevronDown, ChevronUp, CircleInfo } from '@gravity-ui/icons';
+import { kopecksToRubles, parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Fund } from '../../../entities/fund';
 import { useAllLegalEntitiesQuery } from '../../legal-entity/api/legal-entity-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useCreateFundMutation, useUpdateFundMutation } from '../api/fund-api';
+import styles from './fund-form-modal.module.css';
+
+function groupThousands(value: string): string {
+  const [integer, decimals] = value.split(',');
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return decimals === undefined ? grouped : `${grouped},${decimals.slice(0, 2)}`;
+}
+
+function formatAmountInput(value: string): string {
+  const cleaned = value.replace(/[^\d,.]/g, '').replace('.', ',');
+  return groupThousands(cleaned);
+}
+
+function amountFromKopecks(value: Kopecks): string {
+  return groupThousands(kopecksToRubles(value).toFixed(2).replace('.', ','));
+}
 
 export interface FundFormModalProps {
   open: boolean;
@@ -46,7 +63,7 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
   const [targetAmount, setTargetAmount] = useState(
     fund?.targetAmount === null || fund?.targetAmount === undefined
       ? ''
-      : kopecksToRubles(fund.targetAmount).toFixed(2).replace('.', ','),
+      : amountFromKopecks(fund.targetAmount),
   );
   const [walletId, setWalletId] = useState(fund?.walletId ? String(fund.walletId) : '');
   const [legalEntityId, setLegalEntityId] = useState(
@@ -54,6 +71,7 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
   );
   const [sortOrder, setSortOrder] = useState(String(fund?.sortOrder ?? 0));
   const [error, setError] = useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const submit = (): void => {
     const trimmedName = name.trim();
@@ -101,31 +119,49 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
   const pending = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <Dialog open={open} onClose={onClose} size="s" aria-label="Фонд">
-      <Dialog.Header caption={isEdit ? 'Редактировать фонд' : 'Новый фонд'} />
+    <Dialog open={open} onClose={onClose} size="m" aria-label="Фонд" className={styles.dialog}>
+      <Dialog.Header
+        caption={
+          <Flex alignItems="center" gap="1">
+            <Text variant="header-2">{isEdit ? 'Редактировать фонд' : 'Новый фонд'}</Text>
+            <Tooltip content="Фонд не двигает деньги между кошельками — он только закрепляет часть остатка.">
+              <button type="button" className={styles.infoButton} aria-label="Что такое фонд">
+                <Icon data={CircleInfo} size={16} />
+              </button>
+            </Tooltip>
+          </Flex>
+        }
+      />
       <Dialog.Body>
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div className={styles.form}>
           <TextInput
             label="Название"
+            size="l"
             value={name}
             onUpdate={setName}
             qa="fund-name"
             autoFocus
           />
-          <TextInput
-            label="Описание"
-            value={description}
-            onUpdate={setDescription}
-            qa="fund-description"
-          />
+          <div className={styles.field}>
+            <Text variant="caption-1" color="secondary">Описание</Text>
+            <TextArea
+              placeholder="Например, подушка безопасности на 6 месяцев"
+              minRows={2}
+              maxRows={4}
+              value={description}
+              onUpdate={setDescription}
+              qa="fund-description"
+            />
+          </div>
           <MoneyInput
-            label="Целевая сумма (необязательно)"
+            label="Целевая сумма"
+            placeholder="0,00"
             value={targetAmount}
-            onUpdate={setTargetAmount}
+            onUpdate={(value) => setTargetAmount(formatAmountInput(value))}
             qa="fund-target-amount"
           />
           <Select
-            label="Кошелёк (валюта фонда)"
+            label="Кошелёк"
             placeholder="Базовая валюта"
             value={walletId === '' ? [] : [walletId]}
             options={[
@@ -156,16 +192,25 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
             width="max"
             qa="fund-legal-entity"
           />
-          <TextInput
-            label="Порядок сортировки"
-            value={sortOrder}
-            onUpdate={setSortOrder}
-            qa="fund-sort-order"
-          />
+          <Button
+            view="flat"
+            size="s"
+            onClick={() => setAdvancedOpen((value) => !value)}
+            qa="fund-advanced-toggle"
+          >
+            {advancedOpen ? <ChevronUp width={16} height={16} /> : <ChevronDown width={16} height={16} />}
+            {advancedOpen ? 'Скрыть дополнительно' : 'Дополнительно'}
+          </Button>
+          {advancedOpen ? (
+            <TextInput
+              label="Порядок сортировки"
+              type="number"
+              value={sortOrder}
+              onUpdate={setSortOrder}
+              qa="fund-sort-order"
+            />
+          ) : null}
           {error !== null ? <Text color="danger">{error}</Text> : null}
-          <Text color="secondary">
-            Фонд не двигает деньги между кошельками — он только закрепляет часть остатка.
-          </Text>
         </div>
       </Dialog.Body>
       <Dialog.Footer
@@ -174,6 +219,7 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
         textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
         textButtonCancel="Отмена"
         loading={pending}
+        propsButtonApply={{ qa: 'fund-submit', disabled: name.trim() === '' }}
       />
     </Dialog>
   );

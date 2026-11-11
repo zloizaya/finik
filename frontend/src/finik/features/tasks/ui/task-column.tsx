@@ -1,5 +1,5 @@
 import { Icon, Label, Text } from '@gravity-ui/uikit';
-import { FolderOpen } from '@gravity-ui/icons';
+import { ListCheck } from '@gravity-ui/icons';
 import type { Task, TaskStatus } from '../../../entities/task';
 import { TaskCard } from './task-card';
 import { TASK_STATUS_META } from './task-status-meta';
@@ -8,6 +8,7 @@ import styles from './task-column.module.css';
 export function TaskColumn({
   status,
   tasks,
+  assigneeNames,
   draggingId,
   isDragOver,
   onDragStart,
@@ -18,6 +19,7 @@ export function TaskColumn({
 }: {
   status: TaskStatus;
   tasks: Task[];
+  assigneeNames: ReadonlyMap<number, string>;
   draggingId: number | null;
   isDragOver: boolean;
   onDragStart: (id: number) => void;
@@ -39,7 +41,7 @@ export function TaskColumn({
         <Text id={`task-column-title-${status}`} variant="subheader-2" className={styles.title}>
           {meta.label}
         </Text>
-        <Label size="xs" theme={meta.theme} className={styles.count} qa={`task-column-count-${status}`}>
+        <Label size="s" theme="normal" className={styles.count} qa={`task-column-count-${status}`}>
           {tasks.length}
         </Label>
       </header>
@@ -64,13 +66,13 @@ export function TaskColumn({
             data-qa={`task-column-empty-${status}`}
           >
             <span className={styles.emptyIcon}>
-              <Icon data={FolderOpen} size={24} />
+              <Icon data={ListCheck} size={24} />
             </span>
             <Text variant="subheader-3" className={styles.emptyTitle}>
-              Нет задач
+              Задач нет
             </Text>
             <Text variant="caption-1" color="secondary">
-              Перетащите карточку сюда
+              Создайте задачу
             </Text>
           </button>
         ) : (
@@ -78,6 +80,7 @@ export function TaskColumn({
             <TaskCard
               key={task.id}
               task={task}
+              assigneeNames={assigneeNames}
               isDragging={draggingId === task.id}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}

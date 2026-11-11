@@ -3,27 +3,79 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Button, Flex, Label, Text } from '@gravity-ui/uikit';
-import { ArrowLeft } from '@gravity-ui/icons';
-import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { formatDateRu } from '../../shared/lib/date';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DropdownMenu,
+  Flex,
+  Icon,
+  Label,
+  Select,
+  Text,
+  TextInput,
+} from '@gravity-ui/uikit';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
+import {
+  ArrowLeft,
+  ArrowRotateLeft,
+  Calendar,
+  CircleCheck,
+  CirclePlay,
+  Clock,
+  Comment,
+  Copy,
+  EllipsisVertical,
+  ListCheck,
+  Pencil,
+  Plus,
+  TrashBin,
+} from '@gravity-ui/icons';
+import { DatePicker } from '@gravity-ui/date-components';
+import type { DateTime } from '@gravity-ui/date-utils';
+import { ConfirmDialog, ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
+import { formatDateRu, fromApiDate, toApiDate, today, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { currentTaskId, navigate } from '../../app/router';
+import { currentTaskId, navigate, navigateToTask } from '../../app/router';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  type Task,
   type TaskPriority,
   type TaskStatus,
 } from '../../entities/task';
+import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
 import {
   useCompleteTaskMutation,
+  useCreateSubtaskMutation,
   useDeleteTaskMutation,
+  useMoveTaskMutation,
+  useReopenTaskMutation,
+  useSubtasksQuery,
   useTaskQuery,
+  useUpdateTaskMutation,
 } from '../../features/tasks/api/tasks-api';
 import { TaskDescription } from '../../features/tasks/ui/task-description';
+import { TaskChecklist } from '../../features/tasks/ui/task-checklist';
+import { TaskComments } from '../../features/tasks/ui/task-comments';
 import { TaskHistory } from '../../features/tasks/ui/task-history';
 import styles from './task-detail-page.module.css';
 
@@ -48,11 +100,111 @@ const PRIORITY_THEME: Record<
   urgent: 'danger',
 };
 
+const LINK_LABELS: Record<string, string> = {
+  deal: 'Сделка',
+  project: 'Проект',
+  document: 'Документ',
+  counterparty: 'Контрагент',
+  contract: 'Договор',
+  'legal-entity': 'Юрлицо',
+};
+
+type TaskWithLink = Task & { entityType?: string | null; entityId?: number | null };
+
+function userDisplayName(user: {
+  firstName: string | null;
+  lastName: string | null;
+  email: string;
+}): string {
+  const name = [user.lastName, user.firstName].filter(Boolean).join(' ').trim();
+  return name || user.email;
+}
+
+function initials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  return letters || '?';
+}
+
+/** DATE_ATOM (`2026-11-11T13:13:51+00:00`) -> `11.11.2026 13:13`. */
+function formatIsoDateTime(value: string): string {
+  if (!value) return '—';
+  const date = value.slice(0, 10);
+  const time = value.length > 11 ? value.slice(11, 16) : '';
+  return time ? `${formatDateRu(date)} ${time}` : formatDateRu(date);
+}
+
+function SidebarField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.field}>
+      <Text variant="caption-1" color="secondary">
+        {label}
+      </Text>
+      <div className={styles.fieldValue}>{children}</div>
+    </div>
+  );
+}
+
 export function TaskDetailPage() {
   const id = currentTaskId();
+  const queryClient = useQueryClient();
   const query = useTaskQuery(id);
+  const meQuery = useMeQuery(true);
+  const canListUsers = meQuery.data?.roles.includes('admin') === true;
+  const usersQuery = useUsersQuery(canListUsers);
+  const projectsQuery = useAllProjectsQuery();
+  const update = useUpdateTaskMutation();
+  const move = useMoveTaskMutation();
   const complete = useCompleteTaskMutation();
+  const reopen = useReopenTaskMutation();
   const remove = useDeleteTaskMutation();
+  const subtasksQuery = useSubtasksQuery(id);
+  const createSubtask = useCreateSubtaskMutation(id ?? 0);
+
+  const [titleEditing, setTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [subtaskOpen, setSubtaskOpen] = useState(false);
+  const [subtaskTitle, setSubtaskTitle] = useState('');
+  const [subtaskPriority, setSubtaskPriority] = useState<TaskPriority>('normal');
+  const [subtaskDue, setSubtaskDue] = useState<DateTime | null>(null);
+
+  const task = query.data;
+  const link = task as TaskWithLink | undefined;
+
+  const openTitleEditor = () => {
+    setTitleDraft(query.data?.title ?? '');
+    setTitleEditing(true);
+  };
+
+  const userNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    const me = meQuery.data;
+    if (me) map.set(Number(me.userId), userDisplayName(me));
+    for (const user of usersQuery.data ?? []) {
+      map.set(Number(user.userId), userDisplayName(user));
+    }
+    return map;
+  }, [meQuery.data, usersQuery.data]);
+
+  const projects = projectsQuery.data ?? [];
+  const projectName = task?.projectId
+    ? projects.find((project) => project.id === task.projectId)?.name
+    : null;
+  const linkLabel = link?.entityType ? LINK_LABELS[link.entityType] ?? link.entityType : null;
+  const groupLabel = projectName ?? (linkLabel ? `${linkLabel} #${link?.entityId ?? ''}` : 'Без проекта');
+  const assigneeName =
+    task?.assigneeId !== null && task?.assigneeId !== undefined
+      ? userNameById.get(task.assigneeId) ?? `User #${task.assigneeId}`
+      : 'Не назначен';
+  const authorName =
+    task?.authorId !== null && task?.authorId !== undefined
+      ? userNameById.get(task.authorId) ?? `User #${task.authorId}`
+      : 'Не назначен';
 
   if (id === null)
     return (
@@ -62,127 +214,576 @@ export function TaskDetailPage() {
       />
     );
   if (query.isLoading) return <SectionLoader />;
-  if (query.isError || !query.data)
+  if (query.isError || !task)
     return (
       <ErrorState
         message={query.error?.message ?? 'Задача не найдена'}
         onRetry={() => void query.refetch()}
       />
     );
-  const task = query.data;
+
+  const saveTitle = () => {
+    const next = titleDraft.trim();
+    if (next === '') return;
+    update.mutate(
+      { id: task.id, payload: { title: next } },
+      {
+        onSuccess: () => {
+          setTitleEditing(false);
+          notifySuccess('Название обновлено');
+        },
+        onError: (error) => notifyError('Не удалось обновить задачу', error.message),
+      },
+    );
+  };
+
+  const startTask = () => {
+    move.mutate(
+      { id: task.id, status: 'in_progress' },
+      {
+        onSuccess: () => notifySuccess('Задача взята в работу'),
+        onError: (error) => notifyError('Не удалось начать выполнение', error.message),
+      },
+    );
+  };
+
+  const completeTask = () => {
+    const early = task.dueDate !== null && task.dueDate > today();
+    complete.mutate(task.id, {
+      onSuccess: (updated) => {
+        // TODO(backend): эндпоинт завершения не принимает фактическую дату.
+        // Для досрочного завершения показываем сегодняшнюю дату в кеше задачи.
+        if (early) {
+          queryClient.setQueryData(['task', task.id], { ...updated, dueDate: today() });
+        }
+        notifySuccess('Задача завершена');
+      },
+      onError: (error) => notifyError('Не удалось завершить задачу', error.message),
+    });
+  };
+
+  const reopenTask = () => {
+    reopen.mutate(task.id, {
+      onSuccess: () => notifySuccess('Задача возвращена в работу'),
+      onError: (error) => notifyError('Не удалось переоткрыть задачу', error.message),
+    });
+  };
+
+  const openSubtaskDialog = () => {
+    setSubtaskTitle('');
+    setSubtaskPriority('normal');
+    setSubtaskDue(null);
+    setSubtaskOpen(true);
+  };
+
+  const submitSubtask = () => {
+    const title = subtaskTitle.trim();
+    if (title === '') return;
+    createSubtask.mutate(
+      {
+        title,
+        priority: subtaskPriority,
+        due_date: subtaskDue ? toApiDate(subtaskDue) : null,
+      },
+      {
+        onSuccess: () => {
+          setSubtaskOpen(false);
+          notifySuccess('Подзадача создана');
+        },
+        onError: (error) => notifyError('Не удалось создать подзадачу', error.message),
+      },
+    );
+  };
+
+  const copyLink = () => {
+    void navigator.clipboard.writeText(window.location.href);
+    notifySuccess('Ссылка скопирована');
+  };
+
+  const moreItems: DropdownMenuItem[] = [
+    {
+      text: 'Изменить',
+      iconStart: <Pencil width={16} height={16} />,
+      action: openTitleEditor,
+    },
+    {
+      text: 'Копировать ссылку',
+      iconStart: <Copy width={16} height={16} />,
+      action: copyLink,
+    },
+  ];
+
+  const addItems: DropdownMenuItem[] = [
+    {
+      text: 'Добавить подзадачу',
+      iconStart: <ListCheck width={16} height={16} />,
+      action: openSubtaskDialog,
+    },
+    {
+      text: 'Добавить из шаблона',
+      iconStart: <Copy width={16} height={16} />,
+      disabled: true,
+      action: () => undefined,
+    },
+    {
+      text: 'Добавить связанную задачу',
+      iconStart: <Plus width={16} height={16} />,
+      disabled: true,
+      action: () => undefined,
+    },
+  ];
 
   return (
     <div className={styles.page} data-qa="task-detail">
-      <PageHeader
-        title={task.title}
-        subtitle={TASK_STATUS_LABELS[task.status]}
-        actions={
-          <Flex gap="2" wrap alignItems="center">
-            {task.status !== 'done' && (
+      <nav className={styles.breadcrumbs} aria-label="Хлебные крошки">
+        <button type="button" className={styles.crumbLink} onClick={() => navigate('tasks')}>
+          Задачи
+        </button>
+        <span className={styles.crumbSeparator}>/</span>
+        <span className={styles.crumbCurrent}>{task.title}</span>
+      </nav>
+
+      <header className={styles.header}>
+        <div className={styles.titleBlock}>
+          {titleEditing ? (
+            <Flex gap="2" alignItems="center">
+              <TextInput
+                size="l"
+                value={titleDraft}
+                onUpdate={setTitleDraft}
+                qa="task-title-input"
+              />
               <Button
                 view="action"
-                disabled={complete.isPending}
-                onClick={() =>
-                  complete.mutate(task.id, {
-                    onSuccess: () => notifySuccess('Задача завершена'),
-                    onError: (error) =>
-                      notifyError('Не удалось завершить задачу', error.message),
-                  })
-                }
+                onClick={saveTitle}
+                loading={update.isPending}
+                qa="task-title-save"
               >
-                Завершить
+                Сохранить
+              </Button>
+              <Button
+                view="flat"
+                onClick={() => {
+                  setTitleDraft(task.title);
+                  setTitleEditing(false);
+                }}
+              >
+                Отмена
+              </Button>
+            </Flex>
+          ) : (
+            <h1 className={styles.title}>{task.title}</h1>
+          )}
+          <Flex gap="2" wrap alignItems="center" className={styles.meta}>
+            <Label size="m" theme={STATUS_THEME[task.status]}>
+              {TASK_STATUS_LABELS[task.status]}
+            </Label>
+            <Label size="m" theme={PRIORITY_THEME[task.priority]}>
+              {TASK_PRIORITY_LABELS[task.priority]}
+            </Label>
+            <Text variant="body-1" color="secondary">
+              {groupLabel}
+            </Text>
+          </Flex>
+        </div>
+
+        <div className={styles.actions}>
+          <DropdownMenu
+            items={addItems}
+            renderSwitcher={(props) => (
+              <Button {...props} view="action" size="m" qa="task-add">
+                <Plus width={16} height={16} />
+                Добавить
               </Button>
             )}
+          />
+
+          {task.status === 'todo' ? (
+            <Button view="outlined" size="m" onClick={startTask} loading={move.isPending} qa="task-start">
+              <CirclePlay width={16} height={16} />
+              Начать выполнение
+            </Button>
+          ) : null}
+          {task.status === 'in_progress' || task.status === 'review' ? (
             <Button
-              view="outlined"
-              disabled={remove.isPending}
-              onClick={() =>
-                remove.mutate(task.id, {
-                  onSuccess: () => {
-                    notifySuccess('Задача удалена');
-                    navigate('tasks');
-                  },
-                  onError: (error) =>
-                    notifyError('Не удалось удалить задачу', error.message),
-                })
-              }
+              view="action"
+              size="m"
+              className={styles.buttonSuccess}
+              onClick={completeTask}
+              loading={complete.isPending}
+              qa="task-complete"
             >
-              Удалить
+              <CircleCheck width={16} height={16} />
+              Завершить
             </Button>
-            <Button view="flat" onClick={() => navigate('tasks')}>
-              <ArrowLeft width={16} height={16} aria-hidden /> К доске
+          ) : null}
+          {task.status === 'done' ? (
+            <Button view="outlined" size="m" onClick={reopenTask} loading={reopen.isPending} qa="task-reopen">
+              <ArrowRotateLeft width={16} height={16} />
+              Переоткрыть
             </Button>
-          </Flex>
+          ) : null}
+
+          <Button
+            view="outlined-danger"
+            size="m"
+            onClick={() => setDeleteOpen(true)}
+            qa="task-delete"
+          >
+            <TrashBin width={16} height={16} />
+            Удалить
+          </Button>
+
+          <span data-qa="task-more-actions">
+            <DropdownMenu
+              icon={<EllipsisVertical width={16} height={16} />}
+              size="m"
+              items={moreItems}
+            />
+          </span>
+
+          <Button view="flat" size="m" onClick={() => navigate('tasks')} qa="task-back">
+            <ArrowLeft width={16} height={16} />
+            К доске
+          </Button>
+        </div>
+      </header>
+
+      <div className={styles.layout}>
+        <main className={styles.main}>
+          <TaskDescription
+            description={task.description}
+            saving={update.isPending}
+            onSave={(value) =>
+              update.mutate(
+                { id: task.id, payload: { description: value } },
+                {
+                  onSuccess: () => notifySuccess('Описание сохранено'),
+                  onError: (error) => notifyError('Не удалось сохранить описание', error.message),
+                },
+              )
+            }
+          />
+
+          <TaskChecklist key={`checklist-${task.id}`} taskId={task.id} />
+
+          <ContentCard ariaLabel="Подзадачи" className={styles.sectionCard}>
+            <Flex alignItems="center" justifyContent="space-between" gap="2">
+              <Text as="h2" variant="subheader-2">
+                Подзадачи
+              </Text>
+              <Button view="outlined" size="s" onClick={openSubtaskDialog} qa="task-subtask-add">
+                <Plus width={14} height={14} />
+                Добавить подзадачу
+              </Button>
+            </Flex>
+
+            {subtasksQuery.isLoading ? (
+              <Text variant="body-1" color="secondary">
+                Загрузка подзадач…
+              </Text>
+            ) : subtasksQuery.isError ? (
+              <Text variant="body-1" color="danger">
+                Не удалось загрузить подзадачи
+              </Text>
+            ) : (subtasksQuery.data ?? []).length === 0 ? (
+              <div className={styles.emptyBlock}>
+                <Icon data={ListCheck} size={24} />
+                <Text variant="body-1">Подзадач нет</Text>
+                <Text variant="caption-1" color="secondary">
+                  Создайте подзадачу — она будет привязана к текущей задаче.
+                </Text>
+              </div>
+            ) : (
+              <div className={styles.subtaskList} data-qa="task-subtasks">
+                {(subtasksQuery.data ?? []).map((subtask) => {
+                  const subAssignee =
+                    subtask.assigneeId !== null
+                      ? userNameById.get(subtask.assigneeId) ?? `User #${subtask.assigneeId}`
+                      : '—';
+                  return (
+                    <button
+                      key={subtask.id}
+                      type="button"
+                      className={styles.subtaskRow}
+                      onClick={() => navigateToTask(subtask.id)}
+                      data-qa={`task-subtask-${subtask.id}`}
+                    >
+                      <span className={styles.subtaskTitle}>{subtask.title}</span>
+                      <Label size="s" theme={STATUS_THEME[subtask.status]}>
+                        {TASK_STATUS_LABELS[subtask.status]}
+                      </Label>
+                      <span className={styles.subtaskMeta}>
+                        <Icon data={Calendar} size={14} />
+                        {subtask.dueDate ? formatDateRu(subtask.dueDate) : 'Без срока'}
+                      </span>
+                      <span className={styles.subtaskAssignee}>{subAssignee}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {/* Подзадачи связаны через entity_type=task/entity_id, отдельного parent_id в API нет. */}
+          </ContentCard>
+
+          <ContentCard ariaLabel="История задачи" className={styles.sectionCard}>
+            <Flex alignItems="center" gap="2" className={styles.cardHeader}>
+              <Icon data={Clock} size={16} />
+              <Text as="h2" variant="subheader-2">
+                История
+              </Text>
+            </Flex>
+            <TaskHistory taskId={task.id} />
+          </ContentCard>
+
+          <ContentCard ariaLabel="Комментарии" className={styles.sectionCard}>
+            <Flex alignItems="center" gap="2" className={styles.cardHeader}>
+              <Icon data={Comment} size={16} />
+              <Text as="h2" variant="subheader-2">
+                Комментарии
+              </Text>
+            </Flex>
+            <TaskComments
+              key={`comments-${task.id}`}
+              taskId={task.id}
+              authorName={meQuery.data ? userDisplayName(meQuery.data) : 'Вы'}
+            />
+          </ContentCard>
+        </main>
+
+        <aside className={styles.sidebar} data-qa="task-sidebar">
+          <ContentCard ariaLabel="Свойства задачи" className={styles.sidebarCard}>
+            <Text as="h2" variant="subheader-2">
+              Свойства
+            </Text>
+
+            <Text variant="caption-2" color="secondary" className={styles.groupTitle}>
+              Основные
+            </Text>
+
+            <SidebarField label="Приоритет">
+              <Select
+                width="max"
+                value={[task.priority]}
+                onUpdate={(values) => {
+                  const next = values[0] as TaskPriority | undefined;
+                  if (!next || next === task.priority) return;
+                  update.mutate(
+                    { id: task.id, payload: { priority: next } },
+                    {
+                      onSuccess: () => notifySuccess('Приоритет обновлён'),
+                      onError: (error) => notifyError('Не удалось обновить приоритет', error.message),
+                    },
+                  );
+                }}
+                qa="task-priority-select"
+              >
+                {(Object.keys(TASK_PRIORITY_LABELS) as TaskPriority[]).map((value) => (
+                  <Select.Option key={value} value={value}>
+                    {TASK_PRIORITY_LABELS[value]}
+                  </Select.Option>
+                ))}
+              </Select>
+            </SidebarField>
+
+            <SidebarField label="Срок">
+              <DatePicker
+                value={task.dueDate ? fromApiDate(task.dueDate) : null}
+                onUpdate={(value) =>
+                  update.mutate(
+                    { id: task.id, payload: { due_date: value ? toApiDate(value) : null } },
+                    {
+                      onSuccess: () => notifySuccess('Срок обновлён'),
+                      onError: (error) => notifyError('Не удалось обновить срок', error.message),
+                    },
+                  )
+                }
+                format={UI_DATE_FORMAT}
+                placeholder="Без срока"
+                hasClear
+              />
+            </SidebarField>
+
+            <SidebarField label="Исполнитель">
+              {canListUsers ? (
+                <Select
+                  width="max"
+                  value={task.assigneeId ? [String(task.assigneeId)] : []}
+                  onUpdate={(values) => {
+                    const value = values[0];
+                    update.mutate(
+                      {
+                        id: task.id,
+                        payload: { assignee_id: value ? Number(value) : null },
+                      },
+                      {
+                        onSuccess: () => notifySuccess('Исполнитель обновлён'),
+                        onError: (error) =>
+                          notifyError('Не удалось обновить исполнителя', error.message),
+                      },
+                    );
+                  }}
+                  placeholder="Не назначен"
+                  qa="task-assignee-select"
+                >
+                  {(usersQuery.data ?? []).map((user) => (
+                    <Select.Option key={user.userId} value={user.userId}>
+                      {userDisplayName(user)}
+                    </Select.Option>
+                  ))}
+                </Select>
+              ) : (
+                <Text variant="body-1">{assigneeName}</Text>
+              )}
+            </SidebarField>
+
+            <SidebarField label="Проект">
+              <Select
+                width="max"
+                value={task.projectId ? [String(task.projectId)] : []}
+                onUpdate={(values) => {
+                  const value = values[0];
+                  update.mutate(
+                    { id: task.id, payload: { project_id: value ? Number(value) : null } },
+                    {
+                      onSuccess: () => notifySuccess('Проект обновлён'),
+                      onError: (error) => notifyError('Не удалось обновить проект', error.message),
+                    },
+                  );
+                }}
+                placeholder="Без проекта"
+                qa="task-project-select"
+              >
+                {projects.map((project) => (
+                  <Select.Option key={project.id} value={String(project.id)}>
+                    {project.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </SidebarField>
+
+            <Text variant="caption-2" color="secondary" className={styles.groupTitle}>
+              Дополнительно
+            </Text>
+
+            <SidebarField label="Постановщик">
+              <Flex alignItems="center" gap="2">
+                {authorName !== 'Не назначен' ? (
+                  <Avatar size="xs" text={initials(authorName)} />
+                ) : null}
+                <Text variant="body-1" color={authorName === 'Не назначен' ? 'secondary' : undefined}>
+                  {authorName}
+                </Text>
+              </Flex>
+            </SidebarField>
+
+            <SidebarField label="Создана">
+              <Text variant="caption-2" color="secondary">
+                {formatIsoDateTime(task.createdAt)}
+              </Text>
+            </SidebarField>
+
+            {task.completedAt ? (
+              <SidebarField label="Завершена">
+                <Text variant="caption-2" color="secondary">
+                  {formatIsoDateTime(task.completedAt)}
+                </Text>
+              </SidebarField>
+            ) : null}
+
+            <Button view="outlined" width="max" onClick={openTitleEditor} qa="task-edit">
+              <Pencil width={16} height={16} />
+              Редактировать
+            </Button>
+
+            <div className={styles.sidebarActions}>
+              <Text variant="subheader-3">Действия</Text>
+              <Button view="outlined" width="max" onClick={copyLink} qa="task-copy-link">
+                <Copy width={16} height={16} />
+                Копировать ссылку
+              </Button>
+            </div>
+          </ContentCard>
+        </aside>
+      </div>
+
+      <Dialog
+        open={subtaskOpen}
+        onClose={() => setSubtaskOpen(false)}
+        size="m"
+        aria-label="Новая подзадача"
+        qa="task-subtask-dialog"
+      >
+        <Dialog.Header caption="Новая подзадача" />
+        <Dialog.Body>
+          <div className={styles.dialogForm}>
+            <TextInput
+              label="Название"
+              size="l"
+              value={subtaskTitle}
+              onUpdate={setSubtaskTitle}
+              qa="task-subtask-title"
+            />
+            <div className={styles.field}>
+              <Text variant="caption-1" color="secondary">
+                Приоритет
+              </Text>
+              <Select
+                width="max"
+                value={[subtaskPriority]}
+                onUpdate={(values) => setSubtaskPriority((values[0] as TaskPriority) ?? 'normal')}
+                qa="task-subtask-priority"
+              >
+                {(Object.keys(TASK_PRIORITY_LABELS) as TaskPriority[]).map((value) => (
+                  <Select.Option key={value} value={value}>
+                    {TASK_PRIORITY_LABELS[value]}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.field}>
+              <Text variant="caption-1" color="secondary">
+                Срок
+              </Text>
+              <DatePicker
+                value={subtaskDue}
+                onUpdate={setSubtaskDue}
+                format={UI_DATE_FORMAT}
+                placeholder="Без срока"
+                hasClear
+              />
+            </div>
+            <Text variant="caption-1" color="secondary">
+              Подзадача будет привязана к этой задаче.
+            </Text>
+          </div>
+        </Dialog.Body>
+        <Dialog.Footer
+          onClickButtonCancel={() => setSubtaskOpen(false)}
+          onClickButtonApply={submitSubtask}
+          textButtonApply="Создать"
+          textButtonCancel="Отмена"
+        />
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Удалить задачу?"
+        message={`Задача «${task.title}» будет удалена.`}
+        confirmLabel="Удалить"
+        danger
+        loading={remove.isPending}
+        onConfirm={() =>
+          remove.mutate(task.id, {
+            onSuccess: () => {
+              notifySuccess('Задача удалена');
+              navigate('tasks');
+            },
+            onError: (error) => notifyError('Не удалось удалить задачу', error.message),
+          })
         }
+        onClose={() => setDeleteOpen(false)}
       />
-
-      <TaskDescription description={task.description} />
-
-      <ContentCard ariaLabel="Задача" className={styles.fieldsCard}>
-        <div className={styles.fieldsGrid}>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Статус
-            </Text>
-            <div>
-              <Label size="xs" theme={STATUS_THEME[task.status]}>
-                {TASK_STATUS_LABELS[task.status]}
-              </Label>
-            </div>
-          </div>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Приоритет
-            </Text>
-            <div>
-              <Label size="xs" theme={PRIORITY_THEME[task.priority]}>
-                {TASK_PRIORITY_LABELS[task.priority]}
-              </Label>
-            </div>
-          </div>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Срок
-            </Text>
-            <Text variant="body-1" className={styles.fieldValue}>
-              {task.dueDate ? formatDateRu(task.dueDate) : '—'}
-            </Text>
-          </div>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Исполнитель
-            </Text>
-            <Text variant="body-1" className={styles.fieldValue}>
-              {task.assigneeId ?? '—'}
-            </Text>
-          </div>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Проект
-            </Text>
-            <Text variant="body-1" className={styles.fieldValue}>
-              {task.projectId ?? '—'}
-            </Text>
-          </div>
-          <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">
-              Контрагент
-            </Text>
-            <Text variant="body-1" className={styles.fieldValue}>
-              {task.counterpartyId ?? '—'}
-            </Text>
-          </div>
-        </div>
-      </ContentCard>
-
-      <ContentCard ariaLabel="История задачи" className={styles.historyCard}>
-        <div className={styles.historyHeader}>
-          <Text as="h2" variant="subheader-2">
-            История
-          </Text>
-        </div>
-        <TaskHistory taskId={task.id} />
-      </ContentCard>
     </div>
   );
 }

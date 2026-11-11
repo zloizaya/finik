@@ -1,0 +1,26 @@
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: 560px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.infoButton {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  color: var(--g-color-text-secondary);
+  cursor: help;
+  background: none;
+  border: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

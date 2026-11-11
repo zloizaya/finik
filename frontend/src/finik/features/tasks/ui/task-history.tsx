@@ -5,14 +5,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import {
-  Dialog,
-  Flex,
-  Label,
-  Table,
-  Text,
-  type TableColumnConfig,
-} from '@gravity-ui/uikit';
+import { Avatar, Dialog, Flex, Icon, Label, Text } from '@gravity-ui/uikit';
+import { ArrowRight, CircleCheck, Clock, Pencil, TrashBin } from '@gravity-ui/icons';
 import type { AuditLog } from '../../../entities/audit';
 import type { User } from '../../../entities/user';
 import { useAuditHistoryQuery } from '../../audit/api/audit-api';
@@ -24,17 +18,70 @@ import {
   formatTaskChangeList,
   formatTaskChanges,
   formatUserName,
+  normalizeTaskActionCode,
   resolveTaskAction,
 } from './task-history-format';
 import styles from './task-history.module.css';
 
-function HistoryDetails({
-  log,
-  user,
-}: {
+interface HistoryEntry {
+  key: string;
   log: AuditLog;
-  user: User | undefined;
-}) {
+  logs: AuditLog[];
+  updateLike: boolean;
+  merged: boolean;
+}
+
+function initials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+  return letters || '?';
+}
+
+function actionCode(log: AuditLog): string | null {
+  return normalizeTaskActionCode(log.changes.action);
+}
+
+function isUpdateLog(log: AuditLog): boolean {
+  const code = actionCode(log);
+  return code === 'task.update' || (code === null && log.action === 'update');
+}
+
+function entryTitle(entry: HistoryEntry): string {
+  if (entry.merged) return 'Обновление задачи';
+  const code = actionCode(entry.log);
+  if (code === 'task.create') return 'Задача создана';
+  if (code === 'task.move') {
+    const changes = formatTaskChanges(entry.log);
+    return changes.includes('→')
+      ? `Изменение статуса: ${changes.replace(/^Статус:\s*/, '')}`
+      : 'Изменение статуса';
+  }
+  if (code === 'task.update') return formatTaskChanges(entry.log) || 'Обновление задачи';
+  return resolveTaskAction(entry.log).label;
+}
+
+function entryIcon(entry: HistoryEntry): { icon: typeof CircleCheck; className: string } {
+  const code = actionCode(entry.log);
+  if (code === 'task.create' || code === 'task.complete') {
+    return { icon: CircleCheck, className: styles.iconSuccess };
+  }
+  if (code === 'task.move' || code === 'task.reopen' || code === 'task.assign') {
+    return { icon: ArrowRight, className: styles.iconWarning };
+  }
+  if (code === 'task.update') {
+    return { icon: Pencil, className: styles.iconInfo };
+  }
+  if (code === 'task.delete') {
+    return { icon: TrashBin, className: styles.iconDanger };
+  }
+  return { icon: Clock, className: styles.iconMuted };
+}
+
+function HistoryDetails({ log, user }: { log: AuditLog; user: User | undefined }) {
   const action = resolveTaskAction(log);
   const changes = formatTaskChangeList(log);
 
@@ -98,43 +145,32 @@ export function TaskHistory({ taskId }: { taskId: number }) {
     return map;
   }, [usersQuery.data]);
 
-  const columns = useMemo<Array<TableColumnConfig<AuditLog>>>(() => {
-    return [
-      {
-        id: 'createdAt',
-        name: 'Дата',
-        template: (log) => <Text variant="body-1">{formatDateTimeRu(log.createdAt)}</Text>,
-      },
-      {
-        id: 'action',
-        name: 'Действие',
-        template: (log) => {
-          const action = resolveTaskAction(log);
-          return (
-            <Label size="xs" theme={action.theme}>
-              {action.label}
-            </Label>
-          );
-        },
-      },
-      {
-        id: 'user',
-        name: 'Пользователь',
-        template: (log) => (
-          <Text variant="body-1">{formatUserName(userById.get(log.userId ?? ''), log.userId)}</Text>
-        ),
-      },
-      {
-        id: 'changes',
-        name: 'Изменения',
-        template: (log) => (
-          <Text variant="body-1" color="secondary">
-            {formatTaskChanges(log)}
-          </Text>
-        ),
-      },
-    ];
-  }, [userById]);
+  const entries = useMemo<HistoryEntry[]>(() => {
+    const result: HistoryEntry[] = [];
+    for (const log of historyQuery.data ?? []) {
+      const updateLike = isUpdateLog(log);
+      const last = result[result.length - 1];
+      if (
+        updateLike &&
+        last &&
+        last.updateLike &&
+        last.log.createdAt.slice(0, 16) === log.createdAt.slice(0, 16) &&
+        last.log.userId === log.userId
+      ) {
+        last.logs.push(log);
+        last.merged = true;
+        continue;
+      }
+      result.push({
+        key: String(log.id),
+        log,
+        logs: [log],
+        updateLike,
+        merged: false,
+      });
+    }
+    return result;
+  }, [historyQuery.data]);
 
   if (historyQuery.isLoading) {
     return <SectionLoader label="Загрузка истории задачи" />;
@@ -149,31 +185,52 @@ export function TaskHistory({ taskId }: { taskId: number }) {
     );
   }
 
-  const logs = historyQuery.data ?? [];
-
-  if (logs.length === 0) {
+  if (entries.length === 0) {
     return (
-      <EmptyState
-        title="История пуста"
-        description="Изменений этой задачи пока не было"
-      />
+      <EmptyState title="История пуста" description="Изменений этой задачи пока не было" />
     );
   }
 
   return (
     <div className={styles.wrapper} data-qa="task-history">
-      <div className={styles.tableScroll}>
-        <Table
-          className={styles.table}
-          columns={columns}
-          data={logs}
-          getRowId={(log) => String(log.id)}
-          onRowClick={(log) => setDetail(log)}
-          width="max"
-          wordWrap
-          qa="audit-history-table"
-        />
+      <div className={styles.timeline} data-qa="audit-history-table">
+        {entries.map((entry) => {
+          const action = resolveTaskAction(entry.log);
+          const icon = entryIcon(entry);
+          const name = formatUserName(userById.get(entry.log.userId ?? ''), entry.log.userId);
+          const IconComponent = icon.icon;
+          return (
+            <button
+              key={entry.key}
+              type="button"
+              className={styles.entry}
+              onClick={() => setDetail(entry.log)}
+            >
+              <span className={`${styles.entryIcon} ${icon.className}`}>
+                <Icon data={IconComponent} size={16} />
+              </span>
+              <span className={styles.entryBody}>
+                <span className={styles.entryHeader}>
+                  <Text variant="body-2" className={styles.entryTitle}>
+                    {entryTitle(entry)}
+                  </Text>
+                  <Label size="s" theme={action.theme}>
+                    {action.label}
+                  </Label>
+                </span>
+                <span className={styles.entryUser}>
+                  <Avatar size="xs" text={initials(name)} title={name} />
+                  <Text variant="body-2">{name}</Text>
+                  <Text variant="caption-2" color="secondary">
+                    {formatDateTimeRu(entry.log.createdAt)}
+                  </Text>
+                </span>
+              </span>
+            </button>
+          );
+        })}
       </div>
+
       <Dialog
         open={detail !== null}
         onClose={() => setDetail(null)}
@@ -183,16 +240,10 @@ export function TaskHistory({ taskId }: { taskId: number }) {
         <Dialog.Header caption="Детали изменения" />
         <Dialog.Body>
           {detail ? (
-            <HistoryDetails
-              log={detail}
-              user={userById.get(detail.userId ?? '')}
-            />
+            <HistoryDetails log={detail} user={userById.get(detail.userId ?? '')} />
           ) : null}
         </Dialog.Body>
-        <Dialog.Footer
-          onClickButtonCancel={() => setDetail(null)}
-          textButtonCancel="Закрыть"
-        />
+        <Dialog.Footer onClickButtonCancel={() => setDetail(null)} textButtonCancel="Закрыть" />
       </Dialog>
     </div>
   );

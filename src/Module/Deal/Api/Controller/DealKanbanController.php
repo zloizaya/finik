@@ -1,0 +1,165 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Module\Deal\Api\Controller;
+
+use App\Api\Shared\ResponseFactory;
+use App\Module\Deal\Api\DealApiExceptionMapper;
+use App\Module\Deal\Api\Presenter\DealKanbanPresenter;
+use App\Module\Deal\Api\Request\DealInput;
+use App\Module\Deal\Domain\Entity\DealPipeline;
+use App\Module\Deal\Domain\Exception\DealPipelineNotFoundException;
+use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
+use App\Module\Deal\Domain\Service\DealServiceInterface;
+use App\Module\Deal\Domain\Service\DealStageServiceInterface;
+use App\Module\Deal\Domain\ValueObject\DealStageTotals;
+use OpenApi\Attributes as OA;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Validator\Rule\Integer;
+use Yiisoft\Validator\ValidatorInterface;
+
+use function array_key_exists;
+use function array_unique;
+use function array_values;
+
+final readonly class DealKanbanController
+{
+    public function __construct(
+        private DealServiceInterface $deals,
+        private DealStageServiceInterface $stages,
+        private DealPipelineRepositoryInterface $pipelines,
+        private DealRepositoryInterface $dealRepository,
+        private DealCurrencyConverterInterface $currencyConverter,
+        private ValidatorInterface $validator,
+        private ResponseFactory $responseFactory,
+        private DealKanbanPresenter $presenter,
+        private DealApiExceptionMapper $errors,
+    ) {}
+
+    #[OA\Get(
+        path: '/deals/kanban',
+        summary: 'Канбан-доска сделок',
+        description: 'pipelineId по умолчанию — воронка is_default. Суммы — в минорных единицах валют.',
+        tags: ['Deal'],
+        responses: [
+            new OA\Response(response: 200, description: 'Канбан: pipeline, stages, totals'),
+            new OA\Response(response: 404, description: 'Воронка не найдена'),
+            new OA\Response(response: 422, description: 'Ошибка валидации query'),
+        ],
+    )]
+    public function index(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = DealInput::normalize($request->getQueryParams());
+
+        $result = $this->validator->validate($query, [
+            'pipelineId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $pipeline = $this->resolvePipeline($query);
+        } catch (\Throwable $exception) {
+            return $this->errors->toResponse($exception);
+        }
+
+        $pipelineId = (int) $pipeline->getId();
+        $stages = $this->stages->findByPipeline($pipelineId);
+        $legalEntityId = isset($query['legalEntityId']) ? (int) $query['legalEntityId'] : null;
+        $deals = $this->deals->findByPipeline($pipelineId, $legalEntityId);
+        $totals = $this->dealRepository->aggregateKanbanTotals($pipelineId, $legalEntityId);
+
+        $dealsByStage = [];
+        foreach ($deals as $deal) {
+            $dealsByStage[$deal->getStageId()][] = $deal;
+        }
+
+        $totalsByStage = [];
+        foreach ($totals as $item) {
+            $totalsByStage[$item->stageId][] = $item;
+        }
+
+        $conversionsByStage = [];
+        foreach ($stages as $stage) {
+            $stageId = (int) $stage->getId();
+            $conversionsByStage[$stageId] = $this->convert($totalsByStage[$stageId] ?? []);
+        }
+
+        return $this->responseFactory->success($this->presenter->present([
+            'pipeline' => $pipeline,
+            'stages' => $stages,
+            'dealsByStage' => $dealsByStage,
+            'totalsByStage' => $totalsByStage,
+            'conversionsByStage' => $conversionsByStage,
+            'totals' => $totals,
+            'conversion' => $this->convert($totals),
+        ]));
+    }
+
+    /**
+     * @param array<array-key, mixed> $query
+     */
+    private function resolvePipeline(array $query): DealPipeline
+    {
+        if (array_key_exists('pipelineId', $query) && $query['pipelineId'] !== '') {
+            $pipelineId = (int) $query['pipelineId'];
+            $pipeline = $this->pipelines->findById($pipelineId);
+            if ($pipeline === null) {
+                throw DealPipelineNotFoundException::forId($pipelineId);
+            }
+
+            return $pipeline;
+        }
+
+        $pipeline = $this->pipelines->findDefault();
+        if ($pipeline === null) {
+            throw DealPipelineNotFoundException::forId(0);
+        }
+
+        return $pipeline;
+    }
+
+    /**
+     * @param list<DealStageTotals> $totals
+     *
+     * @return array{total: int, complete: bool, missingRates: list<string>}
+     */
+    private function convert(array $totals): array
+    {
+        /** @var list<string> $missing */
+        $missing = [];
+        $convertedTotal = 0;
+        $complete = true;
+
+        foreach ($totals as $item) {
+            $converted = $this->currencyConverter->convertToDefault(
+                $item->amount,
+                $item->currency,
+                $missing,
+            );
+
+            if ($converted === null) {
+                $complete = false;
+                continue;
+            }
+
+            $convertedTotal += $converted;
+        }
+
+        /** @var list<string> $missingRates */
+        $missingRates = array_values(array_unique($missing ?? []));
+
+        return [
+            'total' => $convertedTotal,
+            'complete' => $complete,
+            'missingRates' => $missingRates,
+        ];
+    }
+}

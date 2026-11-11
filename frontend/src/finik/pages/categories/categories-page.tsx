@@ -20,12 +20,12 @@
 
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, DropdownMenu, Label, Select } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Flex, Icon, Label, Select, TextInput } from '@gravity-ui/uikit';
 import type { SelectOption } from '@gravity-ui/uikit';
 import { Table, TreeExpandableCell, useTable } from '@gravity-ui/table';
 import type { ColumnDef } from '@gravity-ui/table';
 import type { Row } from '@tanstack/react-table';
-import { Pencil, Plus, Shuffle, TrashBin } from '@gravity-ui/icons';
+import { Magnifier, Pencil, Plus, Shuffle, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../shared/api/http-client';
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
@@ -83,38 +83,57 @@ function CategoryRowActions({
   onDelete: (node: CategoryNode) => void;
 }) {
   return (
-    <DropdownMenu
-      aria-label={`Действия с категорией «${node.name}»`}
-      items={[
-        {
-          action: () => onAddChild(node),
-          text: 'Добавить дочернюю',
-          iconStart: <Plus width={16} height={16} />,
-        },
-        {
-          action: () => onRename(node),
-          text: 'Переименовать',
-          iconStart: <Pencil width={16} height={16} />,
-        },
-        {
-          action: () => onMove(node),
-          text: 'Переместить',
-          iconStart: <Shuffle width={16} height={16} />,
-        },
-        {
-          action: () => onDelete(node),
-          text: 'Удалить',
-          theme: 'danger',
-          iconStart: <TrashBin width={16} height={16} />,
-        },
-      ]}
-    />
+    <Flex alignItems="center" justifyContent="flex-end" gap="1">
+      <Button
+        view="flat"
+        size="s"
+        aria-label={`Добавить подкатегорию «${node.name}»`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onAddChild(node);
+        }}
+        qa={`category-add-child-${node.id}`}
+      >
+        <Plus width={16} height={16} />
+      </Button>
+      <DropdownMenu
+        aria-label={`Действия с категорией «${node.name}»`}
+        items={[
+          ...(node.parentId === null
+            ? [
+                {
+                  action: () => onAddChild(node),
+                  text: 'Добавить подкатегорию',
+                  iconStart: <Plus width={16} height={16} />,
+                },
+              ]
+            : []),
+          {
+            action: () => onRename(node),
+            text: 'Редактировать',
+            iconStart: <Pencil width={16} height={16} />,
+          },
+          {
+            action: () => onMove(node),
+            text: 'Переместить',
+            iconStart: <Shuffle width={16} height={16} />,
+          },
+          {
+            action: () => onDelete(node),
+            text: 'Удалить',
+            theme: 'danger',
+            iconStart: <TrashBin width={16} height={16} />,
+          },
+        ]}
+      />
+    </Flex>
   );
 }
 
 /** Categories page: tree table (GET /categories), create (POST), rename (PATCH), move, delete. */
 export function CategoriesPage() {
   const [typeFilter, setTypeFilter] = useState<CategoryType | undefined>(undefined);
+  const [search, setSearch] = useState('');
   const [createDefaults, setCreateDefaults] = useState<CategoryCreateDefaults | null>(null);
   const [editing, setEditing] = useState<Category | null>(null);
   const [moving, setMoving] = useState<Category | null>(null);
@@ -126,10 +145,25 @@ export function CategoriesPage() {
   const updateMutation = useUpdateCategoryMutation();
   const deleteMutation = useDeleteCategoryMutation();
 
-  const tree = useMemo(
-    () => buildCategoryTree(categoriesQuery.data ?? []),
-    [categoriesQuery.data],
-  );
+  const filteredCategories = useMemo(() => {
+    const all = categoriesQuery.data ?? [];
+    const query = search.trim().toLowerCase();
+    if (query === '') return all;
+
+    const byId = new Map(all.map((category) => [category.id, category]));
+    const visible = new Set<number>();
+    for (const category of all) {
+      if (!category.name.toLowerCase().includes(query)) continue;
+      let current: Category | undefined = category;
+      while (current) {
+        visible.add(current.id);
+        current = current.parentId === null ? undefined : byId.get(current.parentId);
+      }
+    }
+    return all.filter((category) => visible.has(category.id));
+  }, [categoriesQuery.data, search]);
+
+  const tree = useMemo(() => buildCategoryTree(filteredCategories), [filteredCategories]);
 
   const columns = useMemo<ColumnDef<CategoryNode>[]>(
     () => [
@@ -209,13 +243,13 @@ export function CategoriesPage() {
         onRetry={() => void categoriesQuery.refetch()}
       />
     );
-  } else if (!categoriesQuery.data || categoriesQuery.data.length === 0) {
+  } else if (filteredCategories.length === 0) {
     content = (
       <EmptyState
-        title={typeFilter ? 'Ничего не найдено' : 'Категорий пока нет'}
+        title={typeFilter || search.trim() !== '' ? 'Категорий не найдено' : 'Категорий пока нет'}
         description={
-          typeFilter
-            ? 'Под выбранный тип пока нет категорий'
+          typeFilter || search.trim() !== ''
+            ? 'Измените поисковый запрос или фильтр типа'
             : 'Создайте первую категорию, чтобы структурировать доходы и расходы'
         }
         action={
@@ -238,6 +272,7 @@ export function CategoriesPage() {
 
   return (
     <div className={styles.page}>
+      <div data-qa="categories-header">
       <PageHeader
         title="Категории"
         subtitle="Древовидная структура статей доходов и расходов"
@@ -248,9 +283,23 @@ export function CategoriesPage() {
           </Button>
         }
       />
+      </div>
 
-      <FilterBar>
+      <Flex gap="3" alignItems="center" wrap className={styles.toolbar}>
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            placeholder="Поиск по названию"
+            aria-label="Поиск по категориям"
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="category-search"
+          />
+        </div>
         <Select
+          size="m"
           label="Тип"
           options={TYPE_FILTER_OPTIONS}
           value={[typeFilter ?? 'all']}
@@ -258,7 +307,7 @@ export function CategoriesPage() {
           className={styles.filterSelect}
           qa="category-type-filter"
         />
-      </FilterBar>
+      </Flex>
 
       <ContentCard className={styles.tableCard}>{content}</ContentCard>
 

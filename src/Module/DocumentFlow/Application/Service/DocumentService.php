@@ -33,7 +33,15 @@ use function trim;
 
 final readonly class DocumentService implements DocumentServiceInterface
 {
-    private const EXTRA_FIELDS = ['basis', 'paymentPurpose', 'transport', 'cargo', 'comment'];
+    private const EXTRA_FIELDS = [
+        'basis',
+        'paymentPurpose',
+        'transport',
+        'cargo',
+        'comment',
+        'template_id',
+        'template_name',
+    ];
     private const SIGNATURE_FIELDS = ['name', 'position', 'signedAt'];
 
     public function __construct(
@@ -53,11 +61,12 @@ final readonly class DocumentService implements DocumentServiceInterface
         $kind = $this->kind($data['kind'] ?? null);
         $issuedAt = $this->date($data['issued_at'] ?? 'today');
         $number = trim((string) ($data['number'] ?? ''));
-        if ($number === '') {
+        $skipNumbering = ($data['skip_numbering'] ?? false) === true;
+        if ($number === '' && !$skipNumbering) {
             $number = $this->numbers->generate($kind, (int) $issuedAt->format('Y'));
         }
         $counterpartyId = $this->nullableInt($data['counterparty_id'] ?? null);
-        if ($this->documents->existsNumber($kind->value, $number, $counterpartyId)) {
+        if ($number !== '' && $this->documents->existsNumber($kind->value, $number, $counterpartyId)) {
             throw DocumentConflictException::duplicateNumber($number);
         }
 
@@ -96,7 +105,9 @@ final readonly class DocumentService implements DocumentServiceInterface
 
         if (array_key_exists('kind', $data) && $data['kind'] !== null) {
             $document->changeKind($this->kind($data['kind']));
-            $document->changeNumber($this->numbers->generate($document->getKind(), (int) $document->getIssuedAt()->format('Y')));
+            if ($document->getNumber() !== '') {
+                $document->changeNumber($this->numbers->generate($document->getKind(), (int) $document->getIssuedAt()->format('Y')));
+            }
         }
         if (array_key_exists('number', $data) && is_string($data['number']) && trim($data['number']) !== '') {
             $number = trim($data['number']);
@@ -212,6 +223,11 @@ final readonly class DocumentService implements DocumentServiceInterface
     public function checkCompleteness(int $id): array
     {
         return $this->completeness->check($this->find($id));
+    }
+
+    public function findBySource(string $sourceEntityType, int $sourceEntityId): array
+    {
+        return $this->documents->findBySource($sourceEntityType, $sourceEntityId);
     }
 
     public function bulkCheckCompleteness(array $ids): array

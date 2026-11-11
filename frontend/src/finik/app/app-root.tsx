@@ -63,6 +63,9 @@ import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
 import { InvoicesPage } from '../pages/invoices/invoices-page';
 import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
+import { DealsPage } from '../pages/deals/deals-page';
+import { DealDetailPage } from '../pages/deals/deal-detail-page';
+import { AccountingPage } from '../pages/accounting/accounting-page';
 import { ProjectsPage } from '../pages/projects/projects-page';
 import { ProjectDetailPage } from '../pages/projects/project-detail-page';
 import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
@@ -117,6 +120,9 @@ const ROUTE_SECTION: Record<
   contract: 'contracts',
   invoices: 'invoices',
   invoice: 'invoices',
+  deals: 'deals',
+  deal: 'deals',
+  accounting: 'accounting',
   projects: 'projects',
   project: 'projects',
   'fixed-assets': 'fixed-assets',
@@ -170,6 +176,9 @@ const ROUTE_PAGE: Record<
   contract: () => <ContractDetailPage />,
   invoices: () => <InvoicesPage />,
   invoice: () => <InvoiceDetailPage />,
+  deals: () => <DealsPage />,
+  deal: () => <DealDetailPage />,
+  accounting: () => <AccountingPage />,
   projects: () => <ProjectsPage />,
   project: () => <ProjectDetailPage />,
   'fixed-assets': () => <FixedAssetsPage />,

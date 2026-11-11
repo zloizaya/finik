@@ -1,36 +1,29 @@
 .column {
   display: flex;
-  flex: 1 1 0;
+  flex: 0 0 300px;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  max-height: calc(100vh - 140px);
-  padding-right: 4px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  width: 300px;
+  min-width: 300px;
+  max-width: 300px;
+  max-height: 560px;
+  overflow: hidden;
   background: var(--g-color-base-generic-ultralight);
   border: 1px solid var(--g-color-line-generic);
-  border-radius: 10px;
-  scrollbar-color: var(--g-color-line-generic) transparent;
-  scrollbar-width: thin;
+  border-radius: 8px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .dragOver {
-  border-color: var(--g-color-line-info);
-  box-shadow: 0 0 0 1px var(--g-color-line-info);
+  border-color: var(--g-color-base-brand);
+  box-shadow: 0 0 0 1px var(--g-color-base-brand);
 }
 
 .header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
-  padding: 11px 12px 10px;
-  background: inherit;
+  padding: 12px;
   border-bottom: 1px solid var(--g-color-line-generic);
 }
 
@@ -55,12 +48,10 @@
   flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
-  min-height: 100px;
-  padding: 8px;
-}
-
-.dragOver .body {
-  background: var(--g-color-base-generic-ultralight);
+  min-height: 120px;
+  padding: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .empty {
@@ -70,8 +61,8 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 160px;
-  padding: 20px 12px;
+  min-height: 150px;
+  padding: 16px 12px;
   color: inherit;
   font: inherit;
   text-align: center;
@@ -91,29 +82,25 @@
 }
 
 .dragOver .empty {
-  border-color: var(--g-color-line-info);
+  border-color: var(--g-color-base-brand);
 }
 
 .emptyIcon {
   display: inline-flex;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   color: var(--g-color-text-secondary);
   opacity: 0.7;
 }
 
 .emptyTitle {
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   color: var(--g-color-text-primary);
-}
-
-@media (max-width: 1279px) {
-  .column {
-    flex: 0 0 272px;
-  }
 }
 
 @media (max-width: 767px) {
   .column {
     flex-basis: 260px;
+    min-width: 260px;
+    max-width: 260px;
   }
 }

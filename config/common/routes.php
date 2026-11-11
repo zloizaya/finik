@@ -45,7 +45,26 @@ use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\DaData\Api\Controller\DaDataSettingsController;
+use App\Module\Deal\Api\Controller\DealAccountingController;
+use App\Module\Deal\Api\Controller\DealBulkController;
+use App\Module\Deal\Api\Controller\DealCommentController;
+use App\Module\Deal\Api\Controller\DealController;
+use App\Module\Deal\Api\Controller\DealDocumentController;
+use App\Module\Deal\Api\Controller\DealExportController;
+use App\Module\Deal\Api\Controller\DealFeedController;
+use App\Module\Deal\Api\Controller\DealImportController;
+use App\Module\Deal\Api\Controller\DealKanbanController;
+use App\Module\Deal\Api\Controller\DealPipelineController;
+use App\Module\Deal\Api\Controller\DealStageController;
+use App\Module\Deal\Api\Controller\DealTagController;
+use App\Module\Deal\Api\Controller\DealTypeController;
+use App\Module\Accounting\Api\Controller\AccountController;
+use App\Module\Accounting\Api\Controller\AccountingEntryController;
+use App\Module\Accounting\Api\Controller\AccountingPeriodController;
+use App\Module\Accounting\Api\Controller\AccountingRuleController;
+use App\Module\Accounting\Api\Controller\TrialBalanceController;
 use App\Module\Currency\Api\Controller\CurrencyController;
+use App\Module\Currency\Api\Controller\CurrencyDirectoryController;
 use App\Module\DocumentFlow\Api\Controller\DocumentController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -132,6 +151,17 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([OneCController::class, 'push'])
         ->name('onec/push'),
+
+    Route::get('/1c/export/deals')
+        ->action([OneCController::class, 'exportDeals'])
+        ->name('onec/export-deals'),
+    Route::post('/1c/import/deals')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([OneCController::class, 'importDeals'])
+        ->name('onec/import-deals'),
+    Route::get('/1c/export/accounting')
+        ->action([OneCController::class, 'exportAccounting'])
+        ->name('onec/export-accounting'),
 
     Route::post('/auth/tokens')
         ->middleware(LoginRateLimitMiddleware::class)
@@ -636,6 +666,26 @@ return [
         ->action([SettingsController::class, 'delete'])
         ->name('setting/delete'),
 
+    // Справочник валют: /currency/codes — литерал, объявлен до /currency/rates.
+    Route::get('/currency/codes')
+        ->action([CurrencyController::class, 'codes'])
+        ->name('currency/codes'),
+    Route::get('/currencies')
+        ->action([CurrencyDirectoryController::class, 'index'])
+        ->name('currency/index'),
+    Route::post('/currencies')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CurrencyDirectoryController::class, 'create'])
+        ->name('currency/create'),
+    Route::patch('/currencies/{code}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CurrencyDirectoryController::class, 'update'])
+        ->name('currency/update'),
+    Route::delete('/currencies/{code}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CurrencyDirectoryController::class, 'delete'])
+        ->name('currency/delete'),
+
     Route::get('/currency/rates')
         ->action([CurrencyController::class, 'index'])
         ->name('currency/rates'),
@@ -656,6 +706,66 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([CurrencyController::class, 'import'])
         ->name('currency/rates/import'),
+
+    // --- Модуль Accounting: план счетов, проводки, периоды, правила ---
+    Route::get('/accounting/accounts')
+        ->action([AccountController::class, 'index'])
+        ->name('accounting-account/index'),
+    Route::post('/accounting/accounts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountController::class, 'create'])
+        ->name('accounting-account/create'),
+    Route::patch('/accounting/accounts/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountController::class, 'update'])
+        ->name('accounting-account/update'),
+    Route::delete('/accounting/accounts/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountController::class, 'delete'])
+        ->name('accounting-account/delete'),
+
+    Route::get('/accounting/entries')
+        ->action([AccountingEntryController::class, 'index'])
+        ->name('accounting-entry/index'),
+    Route::post('/accounting/entries')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingEntryController::class, 'create'])
+        ->name('accounting-entry/create'),
+    Route::get('/accounting/entries/{id}')
+        ->action([AccountingEntryController::class, 'view'])
+        ->name('accounting-entry/view'),
+    Route::post('/accounting/entries/{id}/post')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingEntryController::class, 'post'])
+        ->name('accounting-entry/post'),
+    Route::post('/accounting/entries/{id}/reverse')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingEntryController::class, 'reverse'])
+        ->name('accounting-entry/reverse'),
+
+    Route::get('/accounting/trial-balance')
+        ->action([TrialBalanceController::class, 'index'])
+        ->name('accounting-trial-balance/index'),
+
+    Route::get('/accounting/periods')
+        ->action([AccountingPeriodController::class, 'index'])
+        ->name('accounting-period/index'),
+    Route::post('/accounting/periods/{id}/close')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingPeriodController::class, 'close'])
+        ->name('accounting-period/close'),
+    Route::post('/accounting/periods/{id}/reopen')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingPeriodController::class, 'reopen'])
+        ->name('accounting-period/reopen'),
+
+    Route::get('/accounting/rules')
+        ->action([AccountingRuleController::class, 'index'])
+        ->name('accounting-rule/index'),
+    Route::patch('/accounting/rules/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AccountingRuleController::class, 'update'])
+        ->name('accounting-rule/update'),
 
     Route::get('/rbac/roles')
         ->action([RbacRoleController::class, 'index'])
@@ -1466,6 +1576,133 @@ return [
     Route::get('/crm/webhook-url/{provider}')
         ->action([CrmController::class, 'webhookUrl'])
         ->name('crm/webhook-url'),
+
+    // --- Модуль Deal: CRM-сделки, воронки, стадии, типы, теги (этап P4) ---
+    // Справочники CRM.
+    Route::get('/deal-pipelines')
+        ->action([DealPipelineController::class, 'index'])
+        ->name('deal-pipeline/index'),
+    Route::post('/deal-pipelines')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealPipelineController::class, 'create'])
+        ->name('deal-pipeline/create'),
+    Route::patch('/deal-pipelines/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealPipelineController::class, 'update'])
+        ->name('deal-pipeline/update'),
+    Route::delete('/deal-pipelines/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealPipelineController::class, 'delete'])
+        ->name('deal-pipeline/delete'),
+
+    // Литерал /deal-stages/reorder — до /deal-stages/{id}.
+    Route::post('/deal-stages/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealStageController::class, 'reorder'])
+        ->name('deal-stage/reorder'),
+    Route::post('/deal-stages')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealStageController::class, 'create'])
+        ->name('deal-stage/create'),
+    Route::patch('/deal-stages/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealStageController::class, 'update'])
+        ->name('deal-stage/update'),
+    Route::delete('/deal-stages/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealStageController::class, 'delete'])
+        ->name('deal-stage/delete'),
+
+    Route::get('/deal-types')
+        ->action([DealTypeController::class, 'index'])
+        ->name('deal-type/index'),
+    Route::post('/deal-types')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTypeController::class, 'create'])
+        ->name('deal-type/create'),
+    Route::patch('/deal-types/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTypeController::class, 'update'])
+        ->name('deal-type/update'),
+    Route::delete('/deal-types/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTypeController::class, 'delete'])
+        ->name('deal-type/delete'),
+
+    Route::post('/deal-tags/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTagController::class, 'reorder'])
+        ->name('deal-tag/reorder'),
+    Route::get('/deal-tags')
+        ->action([DealTagController::class, 'index'])
+        ->name('deal-tag/index'),
+    Route::post('/deal-tags')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTagController::class, 'create'])
+        ->name('deal-tag/create'),
+    Route::patch('/deal-tags/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTagController::class, 'update'])
+        ->name('deal-tag/update'),
+    Route::delete('/deal-tags/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealTagController::class, 'delete'])
+        ->name('deal-tag/delete'),
+
+    // Литералы /deals/kanban, /deals/automation/preview, /deals/export,
+    // /deals/import и /deals/bulk — строго до /deals/{id}.
+    Route::get('/deals/kanban')
+        ->action([DealKanbanController::class, 'index'])
+        ->name('deal/kanban'),
+    Route::get('/deals/automation/preview')
+        ->action([DealController::class, 'automationPreview'])
+        ->name('deal/automation-preview'),
+    Route::get('/deals/export')
+        ->action([DealExportController::class, 'index'])
+        ->name('deal/export'),
+    Route::post('/deals/import')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealImportController::class, 'create'])
+        ->name('deal/import'),
+    Route::post('/deals/bulk')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealBulkController::class, 'create'])
+        ->name('deal/bulk'),
+    Route::get('/deals')
+        ->action([DealController::class, 'index'])
+        ->name('deal/index'),
+    Route::post('/deals')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealController::class, 'create'])
+        ->name('deal/create'),
+    Route::get('/deals/{id}/feed')
+        ->action([DealFeedController::class, 'index'])
+        ->name('deal/feed'),
+    Route::post('/deals/{id}/comments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealCommentController::class, 'create'])
+        ->name('deal-comment/create'),
+    Route::post('/deals/{id}/documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealDocumentController::class, 'create'])
+        ->name('deal-document/create'),
+    Route::get('/deals/{id}/documents/{documentId}/docx')
+        ->action([DealDocumentController::class, 'docx'])
+        ->name('deal-document/docx'),
+    Route::get('/deals/{id}/postings')
+        ->action([DealAccountingController::class, 'index'])
+        ->name('deal-accounting/index'),
+    Route::get('/deals/{id}')
+        ->action([DealController::class, 'view'])
+        ->name('deal/view'),
+    Route::patch('/deals/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealController::class, 'update'])
+        ->name('deal/update'),
+    Route::delete('/deals/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealController::class, 'delete'])
+        ->name('deal/delete'),
 
     Group::create(
         '/swagger',

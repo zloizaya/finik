@@ -14,6 +14,7 @@ interface DocumentRepositoryInterface
     public function findWithDeleted(int $id): ?Document;
     public function existsNumber(string $kind, string $number, ?int $counterpartyId, ?int $exceptId = null): bool;
     public function findMaxNumberSequence(string $kind, string $prefix, int $year): int;
+    /** @return list<Document> */
     public function findBySource(string $sourceEntityType, int $sourceEntityId): array;
     /** @param array<string, mixed> $filters
      *  @return PaginatedResult<Document>

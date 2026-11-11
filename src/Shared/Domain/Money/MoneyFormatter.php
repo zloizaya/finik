@@ -22,16 +22,17 @@ declare(strict_types=1);
 
 namespace App\Shared\Domain\Money;
 
+use function max;
+use function min;
 use function number_format;
 
 /**
- * Форматирование денежных сумм для документов (PDF): копейки → «12 345,67 ₽».
- * Разделитель разрядов — неразрывный пробел, десятичная запятая — по русской норме.
+ * Форматирование денежных сумм для документов (PDF): минорные единицы →
+ * «12 345,67 ₽». Разделитель разрядов — неразрывный пробел, десятичная
+ * запятая — по русской норме. Масштаб валюты задаётся явно (по умолчанию 2).
  */
 final class MoneyFormatter
 {
-    private const MINOR_UNITS = 100;
-
     private const CURRENCY_SYMBOLS = [
         'RUB' => '₽',
         'USD' => '$',
@@ -40,9 +41,18 @@ final class MoneyFormatter
         'BYN' => 'Br',
     ];
 
-    public static function format(int $minorUnits, string $currency = 'RUB', bool $withSymbol = true): string
-    {
-        $formatted = number_format($minorUnits / self::MINOR_UNITS, 2, ',', "\u{00A0}");
+    /**
+     * @param int $minorUnits масштаб валюты (2 — копейки, 0 — иены, 3 — динары)
+     */
+    public static function format(
+        int $minorUnits,
+        string $currency = 'RUB',
+        bool $withSymbol = true,
+        int $scale = 2,
+    ): string {
+        $scale = max(0, min(4, $scale));
+        $divisor = 10 ** $scale;
+        $formatted = number_format($minorUnits / $divisor, $scale, ',', "\u{00A0}");
         $symbol = self::CURRENCY_SYMBOLS[$currency] ?? $currency;
 
         return $withSymbol ? $formatted . "\u{00A0}" . $symbol : $formatted;

@@ -442,7 +442,8 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
     public function findOverdue(DateTimeImmutable $asOf): array { return []; }
     public function findUnpaid(): array { return []; }
     public function findByContract(int $contractId): array { return []; }
-    public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
+    public function findByDealId(int $dealId): array { return []; }
+    public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?int $departmentId = null, ?int $dealId = null): array { return []; }
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null, ?array $allowedProjectIds = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool { return false; }
     public function save(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
@@ -538,6 +539,13 @@ final class AccrualFakeCurrencyService implements \App\Module\Currency\Domain\Se
     public function updateManualRate(int $id, int $rate, ?DateTimeImmutable $rateDate = null): \App\Module\Currency\Domain\Entity\CurrencyRate { throw new \RuntimeException('not implemented'); }
     public function deleteRate(int $id): void {}
     public function importCbrRates(DateTimeImmutable $date): array { return []; }
+    public function listCurrencies(bool $onlyActive = false): array { return []; }
+    public function findCurrency(string $code): ?\App\Module\Currency\Domain\Entity\Currency { return null; }
+    public function createCurrency(string $code, string $name, ?string $symbol = null, int $minorUnits = 2, bool $isActive = true, int $sortOrder = 0): \App\Module\Currency\Domain\Entity\Currency { throw new \RuntimeException('not implemented'); }
+    public function updateCurrency(string $code, array $data): \App\Module\Currency\Domain\Entity\Currency { throw new \RuntimeException('not implemented'); }
+    public function deleteCurrency(string $code): void {}
+    public function listCodes(): array { return []; }
+    public function getMinorUnits(string $code): int { return 2; }
 }
 
 final class FakeCurrencyRateRepository implements \App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface

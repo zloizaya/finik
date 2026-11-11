@@ -21,6 +21,8 @@ declare(strict_types=1);
  */
 
 use App\Console;
+use App\Module\Accounting\Console\AccountingBalanceCheckCommand;
+use App\Module\Accounting\Console\AccountingRetryCommand;
 use App\Module\Auth\Console\LoginAttemptsPurgeCommand;
 use App\Module\Bank\Console\BankConnectionsListCommand;
 use App\Module\Bank\Console\BankCorrespondentSyncCommand;
@@ -32,6 +34,7 @@ use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
 use App\Module\Crm\Console\CrmEventReplayCommand;
 use App\Module\Crm\Console\CrmWebhookGenerateCommand;
+use App\Module\Deal\Console\DealAutomationScanCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
@@ -93,6 +96,11 @@ return [
     'idempotency:purge' => IdempotencyPurgeCommand::class,
     'import:purge' => ImportPurgeCommand::class,
     'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
+    // Двойная запись: повтор неудавшихся проводок и проверка баланса.
+    'accounting:retry-failed' => AccountingRetryCommand::class,
+    'accounting:check-balances' => AccountingBalanceCheckCommand::class,
+    // Авто-провал сделок с просроченными счетами (ежедневный cron).
+    'deal:automation-scan' => DealAutomationScanCommand::class,
     'bot:webhook:setup' => BotWebhookSetupCommand::class,
     'bot:updates:purge' => BotUpdatesPurgeCommand::class,
     'bot:webhook:delete' => BotWebhookDeleteCommand::class,

@@ -291,6 +291,16 @@ final class SettingsService implements SettingsServiceInterface
             );
         }
 
+        if ($key === SettingKey::CrmDefaultCurrency
+            && (string) $value !== ''
+            && preg_match('/^[A-Z]{3}$/', strtoupper((string) $value)) !== 1
+        ) {
+            throw SettingInvalidValueException::forKey(
+                $key->value,
+                'must be empty or a 3-letter ISO currency code (e.g. RUB)',
+            );
+        }
+
         if ($key === SettingKey::PaymentExecutionDefaultChannel && !in_array(
             (string) $value,
             SettingKey::PAYMENT_EXECUTION_CHANNELS,

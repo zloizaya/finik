@@ -1,5 +1,11 @@
-import { Card, Flex, Icon, Label, Text } from '@gravity-ui/uikit';
-import { Clock } from '@gravity-ui/icons';
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { Icon, Label, Text } from '@gravity-ui/uikit';
+import { Briefcase, Calendar, FileCheck, Folder, ListCheck, Persons } from '@gravity-ui/icons';
 import { dateTime } from '@gravity-ui/date-utils';
 import { API_DATE_FORMAT, formatDateRu } from '../../../shared/lib/date';
 import { navigateToTask } from '../../../app/router';
@@ -15,6 +21,16 @@ const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'dang
   normal: 'info',
   high: 'warning',
   urgent: 'danger',
+};
+
+/** API возвращает entityType/entityId, но сущность Task их пока не описывает. */
+type TaskWithLink = Task & { entityType?: string | null; entityId?: number | null };
+
+const LINK_META: Record<string, { label: string; icon: typeof Briefcase }> = {
+  deal: { label: 'Сделка', icon: Briefcase },
+  project: { label: 'Проект', icon: Folder },
+  document: { label: 'Документ', icon: FileCheck },
+  counterparty: { label: 'Контрагент', icon: Persons },
 };
 
 function daysUntil(value: string): number | null {
@@ -36,13 +52,25 @@ function dueTone(task: Task, days: number | null): 'danger' | 'warning' | 'muted
   return 'muted';
 }
 
+function initials(name: string | undefined): string {
+  if (!name) return '—';
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 export function TaskCard({
   task,
+  assigneeNames,
   isDragging,
   onDragStart,
   onDragEnd,
 }: {
   task: Task;
+  assigneeNames: ReadonlyMap<number, string>;
   isDragging: boolean;
   onDragStart: (id: number) => void;
   onDragEnd: () => void;
@@ -52,6 +80,9 @@ export function TaskCard({
   const tone = dueTone(task, days);
   const toneClass =
     tone === 'danger' ? styles.dueDanger : tone === 'warning' ? styles.dueWarning : styles.dueMuted;
+  const link = task as TaskWithLink;
+  const linkMeta = link.entityType ? LINK_META[link.entityType] : undefined;
+  const assigneeName = task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined;
 
   const openTask = () => {
     navigateToTask(task.id);
@@ -84,30 +115,45 @@ export function TaskCard({
       }}
       onDragEnd={onDragEnd}
     >
-      <Card view="raised" className={styles.surface}>
+      <div className={styles.cardHeader}>
         <h3 className={styles.title}>{task.title}</h3>
-        {task.description ? <p className={styles.description}>{task.description}</p> : null}
-        <div className={styles.meta}>
-          <Label
-            size="s"
-            theme={PRIORITY_THEME[task.priority]}
-            qa={`task-card-priority-${task.id}`}
-          >
+        <span data-qa={`task-card-priority-${task.id}`}>
+          <Label size="s" theme={PRIORITY_THEME[task.priority]}>
             {TASK_PRIORITY_LABELS[task.priority]}
           </Label>
-          {task.dueDate ? (
-            <Flex
-              alignItems="center"
-              gap="1"
-              className={`${styles.due} ${toneClass}`}
-              qa={`task-card-due-${task.id}`}
-            >
-              <Icon data={Clock} size={12} />
-              <Text variant="caption-2">{dueLabel(task, days)}</Text>
-            </Flex>
-          ) : null}
-        </div>
-      </Card>
+        </span>
+      </div>
+
+      {task.description ? <p className={styles.description}>{task.description}</p> : null}
+
+      <div className={styles.cardMeta}>
+        {linkMeta ? (
+          <span className={styles.linkBadge}>
+            <Icon data={linkMeta.icon} size={12} />
+            {linkMeta.label}
+          </span>
+        ) : (
+          <span className={styles.linkBadge}>
+            <Icon data={ListCheck} size={12} />
+            Задача
+          </span>
+        )}
+        {task.dueDate ? (
+          <span className={`${styles.due} ${toneClass}`} data-qa={`task-card-due-${task.id}`}>
+            <Icon data={Calendar} size={12} />
+            <Text variant="caption-1">{dueLabel(task, days)}</Text>
+          </span>
+        ) : (
+          <span className={styles.dueMuted}>Без срока</span>
+        )}
+      </div>
+
+      <div className={styles.cardFooter}>
+        <span className={styles.cardId}>#{task.id}</span>
+        <span className={styles.avatar} title={assigneeName ?? 'Без исполнителя'}>
+          {initials(assigneeName)}
+        </span>
+      </div>
     </div>
   );
 }

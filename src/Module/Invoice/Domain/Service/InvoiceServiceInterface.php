@@ -91,8 +91,9 @@ interface InvoiceServiceInterface
         ?string $description = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
-            ?int $departmentId = null,
-): Invoice;
+        ?int $departmentId = null,
+        ?int $dealId = null,
+    ): Invoice;
 
     /**
      * @param array<string, mixed> $fields

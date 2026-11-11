@@ -42,4 +42,13 @@ final class InvoiceEvent
      * Счёт удалён. Контекст: `invoiceId` (int).
      */
     public const DELETED = 'invoice.deleted';
+
+    /**
+     * Зарегистрирован платёж по счёту (после commit транзакции).
+     *
+     * Контекст: `invoiceId` (int), `dealId` (int|null), `paymentId` (int),
+     * `amount` (int, копейки — сумма этого платежа), `paidAmount` (int),
+     * `outstanding` (int), `fullyPaid` (bool), `paidAt` (Y-m-d).
+     */
+    public const PAYMENT_REGISTERED = 'invoice.payment_registered';
 }

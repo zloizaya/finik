@@ -16,20 +16,39 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useState } from 'react';
-import { Button, Table, Text, TextInput } from '@gravity-ui/uikit';
-import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Plus } from '@gravity-ui/icons';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Button,
+  DropdownMenu,
+  Flex,
+  Icon,
+  Label,
+  Select,
+  Table,
+  Text,
+  TextInput,
+} from '@gravity-ui/uikit';
+import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
+import {
+  ArrowRight,
+  Briefcase,
+  Copy,
+  EllipsisVertical,
+  Magnifier,
+  Person,
+  Plus,
+  Persons,
+} from '@gravity-ui/icons';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
 import { CounterpartyFormModal } from '../../features/counterparties/ui/counterparty-form-modal';
 import { CounterpartyDuplicatesDialog } from '../../features/counterparties/ui/counterparty-duplicates-dialog';
 import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import { navigateToCounterparty } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import {
   ContentCard,
   DataPagination,
-  EmptyState,
   ErrorState,
   LegalEntityName,
   PageHeader,
@@ -38,6 +57,35 @@ import {
 import { usePageState } from '../../shared/lib/use-pagination';
 import type { Counterparty } from '../../entities/counterparty';
 import styles from './counterparties-page.module.css';
+
+type CounterpartyRole = 'customer' | 'supplier';
+
+const STATUS_META: Record<
+  Counterparty['status'],
+  { label: string; theme: 'success' | 'warning' | 'danger'; visible: boolean }
+> = {
+  active: { label: 'Активный', theme: 'success', visible: false },
+  liquidating: { label: 'Ликвидируется', theme: 'warning', visible: true },
+  liquidated: { label: 'Ликвидирован', theme: 'danger', visible: true },
+  bankrupt: { label: 'Банкрот', theme: 'danger', visible: true },
+};
+
+const CORPORATE_PREFIXES = new Set([
+  'ООО',
+  'ОАО',
+  'ЗАО',
+  'ПАО',
+  'АО',
+  'НАО',
+  'ГУП',
+  'МУП',
+  'ФГУП',
+]);
+
+function isCorporate(name: string): boolean {
+  const first = name.trim().split(/\s+/)[0]?.toUpperCase().replace(/[«»"]/g, '') ?? '';
+  return CORPORATE_PREFIXES.has(first);
+}
 
 /** Debounces a rapidly-typing search input into a stable query value. */
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -49,59 +97,143 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
+function RowActions({ counterparty }: { counterparty: Counterparty }) {
+  const items: DropdownMenuItem[] = [
+    {
+      text: 'Открыть карточку',
+      iconStart: <ArrowRight width={16} height={16} />,
+      action: () => navigateToCounterparty(counterparty.id),
+    },
+  ];
+
+  return (
+    <span
+      className={styles.actions}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <DropdownMenu
+        aria-label={`Действия с контрагентом ${counterparty.name}`}
+        icon={<EllipsisVertical width={16} height={16} />}
+        size="m"
+        items={items}
+      />
+    </span>
+  );
+}
+
 /** Список контрагентов (GET /counterparties). */
 export function CounterpartiesPage() {
   const [inputValue, setInputValue] = useState('');
   const search = useDebouncedValue(inputValue.trim(), 300);
+  const [role, setRole] = useState<CounterpartyRole | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const canManage = useAuthStore((s) => s.grants.settings === true);
   const paging = usePageState(25);
+  const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
 
-  // Смена поискового запроса всегда возвращает на первую страницу.
   useEffect(() => {
     paging.reset();
-  }, [search, paging.reset]);
+  }, [search, role, paging.reset]);
 
-  const counterpartiesQuery = useCounterpartiesQuery({ search, ...paging.params });
+  const counterpartiesQuery = useCounterpartiesQuery({ search, role, legalEntityId, ...paging.params });
+  const items = counterpartiesQuery.data?.items ?? [];
+  const showSynced = items.some((item) => item.syncedAt !== null);
+  const showLegalEntity = items.some((item) => item.legalEntityId !== null);
 
-  const columns: TableColumnConfig<Counterparty>[] = [
-    {
-      id: 'name',
-      name: 'Название',
-      template: (counterparty) => (
-        <span className={styles.name}>{counterparty.name}</span>
-      ),
-    },
-    {
-      id: 'inn',
-      name: 'ИНН',
-      template: (counterparty) => counterparty.inn ?? <Text color="secondary">—</Text>,
-    },
-    {
-      id: 'account',
-      name: 'Счёт',
-      template: (counterparty) => counterparty.accountNumber ?? <Text color="secondary">—</Text>,
-    },
-    {
-      id: 'syncedAt',
-      name: 'Синхронизировано',
-      template: (counterparty) => (
-        <span className={styles.synced}>
-          {counterparty.syncedAt ? formatDateRu(counterparty.syncedAt.slice(0, 10)) : '—'}
-        </span>
-      ),
-    },
-    {
-      id: 'legalEntityId',
-      name: 'Юрлицо',
-      template: (counterparty) => <LegalEntityName legalEntityId={counterparty.legalEntityId} />,
-    },
-  ];
+  const columns = useMemo<Array<TableColumnConfig<Counterparty>>>(() => {
+    const result: Array<TableColumnConfig<Counterparty>> = [
+      {
+        id: 'name',
+        name: 'Наименование',
+        template: (counterparty) => {
+          const status = STATUS_META[counterparty.status];
+          return (
+            <Flex alignItems="center" gap="2" className={styles.nameCell}>
+              <span className={styles.typeIcon} aria-hidden>
+                <Icon
+                  data={isCorporate(counterparty.name) ? Briefcase : Person}
+                  size={16}
+                />
+              </span>
+              <span className={styles.name}>{counterparty.name}</span>
+              {status.visible ? (
+                <Label size="s" theme={status.theme}>
+                  {status.label}
+                </Label>
+              ) : null}
+            </Flex>
+          );
+        },
+      },
+      {
+        id: 'inn',
+        name: 'ИНН',
+        className: styles.hideNarrow,
+        template: (counterparty) =>
+          counterparty.inn ? (
+            <Text variant="code-2">{counterparty.inn}</Text>
+          ) : (
+            <Text color="secondary">—</Text>
+          ),
+      },
+      {
+        id: 'account',
+        name: 'Счёт',
+        className: styles.hideNarrow,
+        template: (counterparty) =>
+          counterparty.accountNumber ? (
+            <Text variant="code-2" className={styles.account}>
+              {counterparty.accountNumber}
+            </Text>
+          ) : (
+            <Text color="secondary">—</Text>
+          ),
+      },
+    ];
 
-  const open = (counterparty: Counterparty) => {
-    navigateToCounterparty(counterparty.id);
-  };
+    if (showSynced) {
+      result.push({
+        id: 'syncedAt',
+        name: 'Синхронизировано',
+        template: (counterparty) =>
+          counterparty.syncedAt ? (
+            <Flex alignItems="center" gap="2">
+              <Label size="s" theme="success">
+                Да
+              </Label>
+              <Text variant="caption-2" color="secondary">
+                {formatDateRu(counterparty.syncedAt.slice(0, 10))}
+              </Text>
+            </Flex>
+          ) : null,
+      });
+    }
+
+    if (showLegalEntity) {
+      result.push({
+        id: 'legalEntityId',
+        name: 'Юрлицо',
+        template: (counterparty) => (
+          <LegalEntityName legalEntityId={counterparty.legalEntityId} />
+        ),
+      });
+    }
+
+    result.push({
+      id: 'actions',
+      name: '',
+      align: 'end',
+      sticky: 'end',
+      width: 56,
+      template: (counterparty) => <RowActions counterparty={counterparty} />,
+    });
+
+    return result;
+  }, [showLegalEntity, showSynced]);
+
+  const hasFilters = search !== '' || role !== null;
 
   let content: React.ReactNode;
   if (counterpartiesQuery.isLoading) {
@@ -113,26 +245,41 @@ export function CounterpartiesPage() {
         onRetry={() => void counterpartiesQuery.refetch()}
       />
     );
-  } else if (!counterpartiesQuery.data || counterpartiesQuery.data.items.length === 0) {
+  } else if (items.length === 0) {
     content = (
-      <EmptyState
-        title={search ? 'Ничего не найдено' : 'Контрагентов пока нет'}
-        description={
-          search ? 'Измените поисковый запрос' : 'Создайте контрагента вручную или синхронизируйте выписки'
-        }
-      />
+      <div className={styles.emptyCard}>
+        <span className={styles.emptyIcon}>
+          <Icon data={Persons} size={40} />
+        </span>
+        <Text variant="subheader-2">
+          {hasFilters ? 'Контрагентов не найдено' : 'Контрагентов пока нет'}
+        </Text>
+        <Text variant="body-1" color="secondary" className={styles.emptyText}>
+          {hasFilters
+            ? 'Измените поисковый запрос или фильтр роли'
+            : 'Создайте контрагента вручную или синхронизируйте выписки'}
+        </Text>
+        {!hasFilters ? (
+          <Button view="action" onClick={() => setCreateOpen(true)}>
+            <Plus width={16} height={16} />
+            Новый контрагент
+          </Button>
+        ) : null}
+      </div>
     );
   } else {
     content = (
       <>
-        <Table
-          columns={columns}
-          data={counterpartiesQuery.data.items}
-          onRowClick={(counterparty) => open(counterparty)}
-          getRowId={(counterparty) => String(counterparty.id)}
-          width="max"
-          qa="counterparties-table"
-        />
+        <div className={styles.tableWrap}>
+          <Table
+            columns={columns}
+            data={items}
+            onRowClick={(counterparty) => navigateToCounterparty(counterparty.id)}
+            getRowId={(counterparty) => String(counterparty.id)}
+            width="max"
+            qa="counterparties-table"
+          />
+        </div>
         <DataPagination page={counterpartiesQuery.data} onPageChange={paging.onPageChange} />
       </>
     );
@@ -145,32 +292,63 @@ export function CounterpartiesPage() {
         subtitle="Справочник контрагентов"
         actions={
           <>
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="counterparty-create-button">
+            <Button
+              view="action"
+              onClick={() => setCreateOpen(true)}
+              qa="counterparty-create-button"
+            >
               <Plus width={16} height={16} aria-hidden />
               Новый контрагент
             </Button>
             {canManage ? (
-              <Button view="outlined" onClick={() => setDuplicatesOpen(true)} qa="counterparty-duplicates-button">
+              <Button
+                view="outlined"
+                onClick={() => setDuplicatesOpen(true)}
+                qa="counterparty-duplicates-button"
+              >
+                <Copy width={16} height={16} aria-hidden />
                 Дубли и обогащение
               </Button>
             ) : null}
-            <TextInput
-              label="Поиск"
-              placeholder="Название, ИНН или счёт"
-              value={inputValue}
-              onUpdate={setInputValue}
-              hasClear
-              qa="counterparty-search"
-            />
           </>
         }
       />
+
+      <div className={styles.toolbar}>
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            placeholder="Название, ИНН или счёт"
+            value={inputValue}
+            onUpdate={setInputValue}
+            hasClear
+            startContent={<Icon data={Magnifier} size={16} />}
+            aria-label="Поиск по контрагентам"
+            qa="counterparty-search"
+          />
+        </div>
+        <Select
+          width={220}
+          value={[role ?? 'all']}
+          onUpdate={(values) => {
+            const next = values[0] ?? 'all';
+            setRole(next === 'all' ? null : (next as CounterpartyRole));
+          }}
+          options={[
+            { value: 'all', content: 'Все роли' },
+            { value: 'customer', content: 'Покупатель' },
+            { value: 'supplier', content: 'Поставщик' },
+          ]}
+          aria-label="Роль контрагента"
+          qa="counterparty-role-filter"
+        />
+      </div>
 
       <ContentCard className={styles.tableCard} ariaLabel="Список контрагентов">
         {content}
       </ContentCard>
 
-      <CounterpartyFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CounterpartyFormModal key={legalEntityId ?? 'all'} open={createOpen} onClose={() => setCreateOpen(false)} />
       {duplicatesOpen ? (
         <CounterpartyDuplicatesDialog open onClose={() => setDuplicatesOpen(false)} />
       ) : null}

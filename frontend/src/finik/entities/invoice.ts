@@ -68,6 +68,8 @@ export interface CreateInvoicePayload {
   description?: string | null;
   projectId?: number | null;
   departmentId?: number | null;
+  /** Сделка CRM, к которой привязан счёт. */
+  dealId?: number | null;
 }
 
 export type UpdateInvoicePayload = Partial<Omit<CreateInvoicePayload, 'counterpartyId'>>;

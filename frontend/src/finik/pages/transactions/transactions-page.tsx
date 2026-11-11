@@ -19,10 +19,10 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Table, TextInput } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Flex, Icon, Label, Select, Table, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
-import { ArrowRightArrowLeft, Pencil, Plus, Tag, TrashBin } from '@gravity-ui/icons';
+import { ArrowRightArrowLeft, Magnifier, Minus, Pencil, Plus, Sparkles, Tag, TrashBin } from '@gravity-ui/icons';
 import { RangeDatePicker } from '@gravity-ui/date-components';
 import type { RangeValue } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
@@ -102,10 +102,12 @@ function RowActions({
   });
 
   return (
-    <DropdownMenu
-      aria-label={`Действия с операцией №${transaction.id}`}
-      items={items}
-    />
+    <span className={styles.rowActions}>
+      <DropdownMenu
+        aria-label={`Действия с операцией №${transaction.id}`}
+        items={items}
+      />
+    </span>
   );
 }
 
@@ -130,6 +132,7 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [categoryTarget, setCategoryTarget] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
+  const [showAllColumns, setShowAllColumns] = useState(false);
   const [autoCategorizeOpen, setAutoCategorizeOpen] = useState(false);
 
   const apiFilters = useMemo(
@@ -202,7 +205,7 @@ export function TransactionsPage() {
     });
   };
 
-  const columns: TableColumn<Transaction>[] = [
+  const allColumns: TableColumn<Transaction>[] = [
     {
       id: 'date',
       name: 'Дата',
@@ -247,7 +250,8 @@ export function TransactionsPage() {
     {
       id: 'counterparty',
       name: 'Контрагент',
-      template: (transaction) => transaction.counterpartyName ?? '—',
+      template: (transaction) =>
+        transaction.counterpartyName ?? <span className={styles.muted}>—</span>,
     },
     {
       id: 'project',
@@ -281,7 +285,9 @@ export function TransactionsPage() {
     {
       id: 'description',
       name: 'Описание',
-      template: (transaction) => transaction.description ?? '—',
+      template: (transaction) => (
+        <span className={styles.description}>{transaction.description ?? '—'}</span>
+      ),
     },
     {
       id: 'vat',
@@ -316,6 +322,11 @@ export function TransactionsPage() {
       ),
     },
   ];
+
+  const secondaryColumnIds = new Set(['project', 'article', 'product', 'employee', 'department', 'vat', 'transferGroup']);
+  const columns = allColumns.filter(
+    (column) => showAllColumns || !secondaryColumnIds.has(column.id ?? ''),
+  );
 
   const hasActiveFilters =
     walletId !== null || kind !== 'all' || period.from !== null || search.trim() !== '';
@@ -358,7 +369,9 @@ export function TransactionsPage() {
     content = (
       <>
         <Table columns={columns} data={visibleTransactions} qa="transactions-table" width="max" />
-        <DataPagination page={transactionsQuery.data} onPageChange={paging.onPageChange} />
+        <div className={styles.paginationWrap}>
+          <DataPagination page={transactionsQuery.data} onPageChange={paging.onPageChange} />
+        </div>
       </>
     );
   }
@@ -371,7 +384,8 @@ export function TransactionsPage() {
         actions={
           <>
             <Button
-              view="outlined-success"
+              view="action"
+              className={styles.buttonIncome}
               onClick={() => setCreating('income')}
               qa="transaction-create-income"
             >
@@ -379,11 +393,12 @@ export function TransactionsPage() {
               Доход
             </Button>
             <Button
-              view="outlined-danger"
+              view="action"
+              className={styles.buttonExpense}
               onClick={() => setCreating('expense')}
               qa="transaction-create-expense"
             >
-              <Plus width={16} height={16} aria-hidden />
+              <Minus width={16} height={16} aria-hidden />
               Расход
             </Button>
             <Button
@@ -399,14 +414,14 @@ export function TransactionsPage() {
               onClick={() => setAutoCategorizeOpen(true)}
               qa="transaction-auto-categorize"
             >
-              <Tag width={16} height={16} aria-hidden />
-              Авторазнесение
+              <Sparkles width={16} height={16} aria-hidden />
+              Автораспознавание
             </Button>
           </>
         }
       />
 
-      <FilterBar>
+      <Flex gap="3" wrap alignItems="center" className={styles.toolbar}>
         <div className={styles.walletField}>
           <Select
             label="Кошелёк"
@@ -448,16 +463,39 @@ export function TransactionsPage() {
             aria-label="Период транзакций"
           />
         </div>
-        <TextInput
-          label="Поиск"
-          placeholder="Описание или контрагент"
-          className={styles.searchField}
-          value={search}
-          onUpdate={setSearch}
-          hasClear
-          qa="transaction-search"
-        />
-      </FilterBar>
+        <div className={styles.searchField}>
+          <TextInput
+            size="m"
+            placeholder="Поиск по описанию или контрагенту"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="transaction-search"
+          />
+        </div>
+        <Button
+          view="flat"
+          size="s"
+          onClick={() => {
+            setWalletId(null);
+            setKind('all');
+            setPeriod({ from: null, to: null });
+            setSearch('');
+          }}
+          qa="transaction-reset-filters"
+        >
+          Сбросить фильтры
+        </Button>
+        <Button
+          view="flat"
+          size="s"
+          onClick={() => setShowAllColumns((value) => !value)}
+          qa="transaction-toggle-columns"
+        >
+          {showAllColumns ? 'Скрыть второстепенные' : 'Показать все колонки'}
+        </Button>
+      </Flex>
 
       <ContentCard className={styles.tableCard} ariaLabel="Список транзакций">
         {content}

@@ -1,0 +1,641 @@
+/* Деталка сделки. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ---------- Хлебные крошки и шапка ---------- */
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.crumbButton {
+  padding: 0;
+  color: var(--g-color-base-brand);
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.crumbButton:hover {
+  text-decoration: underline;
+}
+
+.crumbSeparator {
+  color: var(--g-color-text-secondary);
+}
+
+.crumbCurrent {
+  color: var(--g-color-text-secondary);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.titleBlock {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-header-2-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.metaText {
+  color: var(--g-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.actions :global(.g-button:not(.g-button_disabled)) {
+  transition:
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.actions :global(.g-button:not(.g-button_disabled):hover) {
+  box-shadow: 0 2px 6px var(--g-color-sfx-shadow);
+}
+
+/* ---------- Сетка ---------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.side {
+  min-width: 0;
+}
+
+/* ---------- Компактный прогресс стадий ---------- */
+
+.stageCard {
+  padding: 6px 8px;
+}
+
+.stageProgress {
+  width: 100%;
+  min-width: 0;
+}
+
+.stageTrack {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
+
+.stageTrack::-webkit-scrollbar {
+  display: none;
+}
+
+.stageItem {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.stageConnector {
+  flex: none;
+  width: 8px;
+  height: 1px;
+  margin: 0 1px;
+  background: var(--g-color-line-generic-solid);
+}
+
+.stageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-1-font-size);
+  line-height: var(--g-text-body-1-line-height);
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+.stageButton:hover:not(:disabled) {
+  color: var(--g-color-text-primary);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.stageButton:disabled {
+  cursor: default;
+}
+
+.stageButtonCurrent {
+  color: var(--g-color-text-primary);
+  font-weight: 600;
+  background: var(--g-color-base-info-light);
+  border-color: var(--g-color-line-info);
+}
+
+.stageButtonCurrent:disabled {
+  opacity: 1;
+}
+
+.stageDot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--g-color-line-generic-solid);
+  border-radius: 50%;
+}
+
+.stageButtonOpen .stageDot {
+  background: var(--g-color-base-info-heavy);
+}
+
+.stageButtonWon .stageDot {
+  background: var(--g-color-base-positive-heavy);
+}
+
+.stageButtonLost .stageDot {
+  background: var(--g-color-base-danger-heavy);
+}
+
+.stageButtonCurrent .stageDot {
+  width: 7px;
+  height: 7px;
+}
+
+.stageName {
+  white-space: nowrap;
+}
+
+.stageAuto {
+  padding: 0 3px;
+  color: var(--g-color-text-secondary);
+  font-size: 9px;
+  line-height: 12px;
+  text-transform: uppercase;
+  background: var(--g-color-base-generic-ultralight);
+  border-radius: 4px;
+}
+
+/* ---------- Вкладки ---------- */
+
+.tabsCard {
+  padding: 0;
+  overflow: hidden;
+}
+
+.tabsBar {
+  display: flex;
+  overflow-x: auto;
+  padding: 0 12px;
+  scrollbar-width: none;
+  --g-tabs-item-height: 48px;
+  --g-tabs-item-border-width: 3px;
+  --g-tabs-item-gap: 24px;
+  --g-color-line-brand: var(--g-color-base-brand);
+}
+
+.tabsBar :global(.g-tabs-legacy__item-title) {
+  font-size: var(--g-text-subheader-2-font-size);
+  line-height: var(--g-text-subheader-2-line-height);
+}
+
+.tabsBar :global(.g-tabs-legacy__item_active) {
+  border-color: var(--g-color-base-brand);
+}
+
+.tabsBar::-webkit-scrollbar {
+  display: none;
+}
+
+.tabBody {
+  padding: 16px;
+}
+
+.tabCount {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabCountEmpty {
+  margin-left: 4px;
+  color: var(--g-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Сайдбар ---------- */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.sidebarTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.amountBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sidebarAmount {
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-header-1-font-size);
+  font-weight: 700;
+  line-height: var(--g-text-header-1-line-height);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sidebarSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.sidebarSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebarMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.sidebarField {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.sidebarLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sidebarValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-body-2-font-size);
+  line-height: var(--g-text-body-2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.sidebarValueCaption {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.fieldIcon {
+  display: inline-flex;
+  color: var(--g-color-text-secondary);
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-2-font-size);
+}
+
+.tagsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sidebarFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.sidebarHint {
+  margin-top: 2px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+/* ---------- Пустые состояния ---------- */
+
+.emptyState {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 4px;
+}
+
+.emptyIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--g-color-text-secondary);
+}
+
+.emptyText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.emptyTitle {
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-body-1-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-body-1-line-height);
+}
+
+.emptyDescription {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+/* ---------- Задачи и комментарии ---------- */
+
+.quickRow {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.taskComposer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.taskComposerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.taskComposerField {
+  flex: 0 1 180px;
+  min-width: 140px;
+}
+
+.taskComposerTime {
+  flex: 0 1 110px;
+  min-width: 90px;
+}
+
+.taskComposerActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.taskCheck {
+  flex: none;
+  margin: 1px 0 0;
+  color: var(--g-color-text-secondary);
+}
+
+.taskCheckDone {
+  flex: none;
+  margin: 1px 0 0;
+  color: var(--g-color-text-positive-heavy);
+}
+
+.taskTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.taskDescription {
+  display: block;
+  margin-top: 2px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+  overflow-wrap: anywhere;
+}
+
+.quickInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.taskList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taskRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.taskRowDone {
+  opacity: 0.7;
+}
+
+.taskTypeOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.taskTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-body-2-font-size);
+  overflow-wrap: anywhere;
+}
+
+.taskTitleDone {
+  color: var(--g-color-text-secondary);
+  text-decoration: line-through;
+}
+
+.taskMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+}
+
+.commentList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.comment {
+  padding: 10px;
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+.commentMeta {
+  margin-bottom: 4px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+}
+
+.commentText {
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-body-2-font-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inlineActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.documentActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.linkButton {
+  padding: 0;
+  color: var(--g-color-base-brand);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Адаптив ---------- */
+
+@media (max-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .quickRow {
+    flex-direction: column;
+  }
+
+  .header {
+    gap: 12px;
+  }
+}

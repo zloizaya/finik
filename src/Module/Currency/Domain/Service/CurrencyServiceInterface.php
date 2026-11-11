@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Currency\Domain\Service;
 
+use App\Module\Currency\Domain\Entity\Currency;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -80,4 +81,62 @@ interface CurrencyServiceInterface
      * @return array{date: string, baseCurrency: string, imported: int, skipped: int, source: string}
      */
     public function importCbrRates(DateTimeImmutable $date): array;
+
+    /**
+     * Справочник валют в порядке `sort_order, code`.
+     *
+     * @return list<Currency>
+     */
+    public function listCurrencies(bool $onlyActive = false): array;
+
+    public function findCurrency(string $code): ?Currency;
+
+    public function createCurrency(
+        string $code,
+        string $name,
+        ?string $symbol = null,
+        int $minorUnits = 2,
+        bool $isActive = true,
+        int $sortOrder = 0,
+    ): Currency;
+
+    /**
+     * Смена кода валюты запрещена; обновляются name/symbol/minorUnits/isActive/sortOrder.
+     *
+     * @param array{
+     *     name?: string,
+     *     symbol?: string|null,
+     *     minorUnits?: int,
+     *     isActive?: bool,
+     *     sortOrder?: int
+     * } $data
+     *
+     * @throws \App\Module\Currency\Domain\Exception\CurrencyNotFoundException
+     */
+    public function updateCurrency(string $code, array $data): Currency;
+
+    /**
+     * @throws \App\Module\Currency\Domain\Exception\CurrencyNotFoundException
+     * @throws \App\Module\Currency\Domain\Exception\CurrencyInUseException
+     */
+    public function deleteCurrency(string $code): void;
+
+    /**
+     * Справочник для селектов: только активные валюты в порядке
+     * `sort_order, code`.
+     *
+     * @return list<array{
+     *     code: string,
+     *     name: string,
+     *     symbol: string|null,
+     *     minorUnits: int,
+     *     isDefault: bool
+     * }>
+     */
+    public function listCodes(): array;
+
+    /**
+     * Масштаб валюты (0..4); для неизвестного кода — 2 (обратная совместимость).
+     */
+    public function getMinorUnits(string $code): int;
 }

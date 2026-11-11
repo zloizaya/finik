@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Report;
 
+use App\Module\Currency\Domain\Entity\Currency;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
@@ -226,5 +227,46 @@ final class FakeCurrencyService implements CurrencyServiceInterface
     public function importCbrRates(DateTimeImmutable $date): array
     {
         return [];
+    }
+
+    public function listCurrencies(bool $onlyActive = false): array
+    {
+        return [];
+    }
+
+    public function findCurrency(string $code): ?Currency
+    {
+        return null;
+    }
+
+    public function createCurrency(
+        string $code,
+        string $name,
+        ?string $symbol = null,
+        int $minorUnits = 2,
+        bool $isActive = true,
+        int $sortOrder = 0,
+    ): Currency {
+        throw new \LogicException('not in test');
+    }
+
+    public function updateCurrency(string $code, array $data): Currency
+    {
+        throw new \LogicException('not in test');
+    }
+
+    public function deleteCurrency(string $code): void
+    {
+        throw new \LogicException('not in test');
+    }
+
+    public function listCodes(): array
+    {
+        return [];
+    }
+
+    public function getMinorUnits(string $code): int
+    {
+        return 2;
     }
 }

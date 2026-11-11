@@ -147,6 +147,22 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         return $invoices;
     }
 
+    public function findByDealId(int $dealId): array
+    {
+        /** @var list<Invoice> $invoices */
+        $invoices = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('deal_id', $dealId)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $invoices;
+    }
+
     public function findAll(
         ?string $kind = null,
         ?string $status = null,
@@ -156,8 +172,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?DateTimeImmutable $to = null,
         bool $includeDeleted = false,
         ?int $departmentId = null,
+        ?int $dealId = null,
     ): array {
-        $select = $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, null, null, $departmentId);
+        $select = $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, null, null, $departmentId, $dealId);
 
         $select->orderBy('id', 'ASC');
 
@@ -209,6 +226,7 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?int $dealId = null,
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -226,6 +244,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($contractId !== null) {
             $select->andWhere('contract_id', $contractId);
+        }
+        if ($dealId !== null) {
+            $select->andWhere('deal_id', $dealId);
         }
         if ($legalEntityFilter !== null) {
             $select->andWhere('legal_entity_id', 'IN', $legalEntityFilter);

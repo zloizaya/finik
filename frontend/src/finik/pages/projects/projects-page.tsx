@@ -19,9 +19,30 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
-import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import {
+  Button,
+  Card,
+  DropdownMenu,
+  Flex,
+  Icon,
+  Label,
+  Select,
+  Text,
+  TextInput,
+} from '@gravity-ui/uikit';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
+import {
+  Calendar,
+  EllipsisVertical,
+  FolderOpen,
+  Hashtag,
+  Magnifier,
+  Pencil,
+  Person,
+  Persons,
+  Plus,
+  TrashBin,
+} from '@gravity-ui/icons';
 import {
   PROJECT_STATUSES,
   PROJECT_STATUS_LABELS,
@@ -29,7 +50,6 @@ import {
   type Project,
   type ProjectStatus,
 } from '../../entities/project';
-import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
 import { formatDateRu } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -37,9 +57,7 @@ import {
   ConfirmDialog,
   ContentCard,
   DataPagination,
-  EmptyState,
   ErrorState,
-  FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -49,7 +67,7 @@ import { ProjectFormModal } from '../../features/projects/ui/project-form-modal'
 import { navigateToProject } from '../../app/router';
 import styles from './projects-page.module.css';
 
-function RowActions({
+function ProjectActions({
   project,
   onEdit,
   onDelete,
@@ -67,7 +85,21 @@ function RowActions({
       iconStart: <TrashBin width={16} height={16} />,
     },
   ];
-  return <DropdownMenu aria-label={`Действия с проектом ${project.name}`} items={items} />;
+
+  return (
+    <span
+      className={styles.actions}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <DropdownMenu
+        aria-label={`Действия с проектом ${project.name}`}
+        icon={<EllipsisVertical width={16} height={16} />}
+        size="m"
+        items={items}
+      />
+    </span>
+  );
 }
 
 function period(project: Project): string {
@@ -77,7 +109,17 @@ function period(project: Project): string {
   return `${from} — ${to}`;
 }
 
-/** Список проектов (GET /projects). */
+function projectsCountLabel(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return `Найдено: ${count} проект`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `Найдено: ${count} проекта`;
+  }
+  return `Найдено: ${count} проектов`;
+}
+
+/** Список проектов (GET /projects): карточки, поиск, статус и пагинация. */
 export function ProjectsPage() {
   const [status, setStatus] = useState<ProjectStatus | null>(null);
   const [search, setSearch] = useState('');
@@ -88,7 +130,7 @@ export function ProjectsPage() {
 
   useEffect(() => {
     paging.reset();
-  }, [status, paging.reset]);
+  }, [status, search, paging.reset]);
 
   const projectsQuery = useProjectsQuery({
     status,
@@ -108,57 +150,6 @@ export function ProjectsPage() {
     );
   }, [projectsQuery.data, search]);
 
-  const columns: TableColumnConfig<Project>[] = [
-    {
-      id: 'name',
-      name: 'Название',
-      template: (project) => <span className={styles.name}>{project.name}</span>,
-    },
-    {
-      id: 'code',
-      name: 'Код',
-      template: (project) => (project.code ? project.code : <Text color="secondary">—</Text>),
-    },
-    {
-      id: 'customer',
-      name: 'Заказчик',
-      template: (project) => project.customerName ?? <Text color="secondary">—</Text>,
-    },
-    {
-      id: 'responsible',
-      name: 'Ответственный',
-      template: (project) => project.responsibleUserName ?? <Text color="secondary">—</Text>,
-    },
-    { id: 'period', name: 'Период', template: (project) => period(project) },
-    {
-      id: 'budget',
-      name: 'Бюджет',
-      align: 'end',
-      template: (project) =>
-        project.budgetAmount === null ? (
-          <Text color="secondary">—</Text>
-        ) : (
-          <span className={styles.amount}>{formatKopecks(project.budgetAmount)}</span>
-        ),
-    },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (project) => (
-        <Label size="xs" theme={PROJECT_STATUS_THEMES[project.status]} qa={`project-status-${project.id}`}>
-          {PROJECT_STATUS_LABELS[project.status]}
-        </Label>
-      ),
-    },
-    {
-      id: 'actions',
-      name: '',
-      align: 'end',
-      sticky: 'end',
-      template: (project) => <RowActions project={project} onEdit={setEditing} onDelete={setDeleting} />,
-    },
-  ];
-
   const handleDelete = () => {
     if (!deleting) return;
     const target = deleting;
@@ -175,42 +166,118 @@ export function ProjectsPage() {
   };
 
   const hasActiveFilters = status !== null || search.trim() !== '';
+  const total = projectsQuery.data?.total ?? 0;
+  const foundCount = search.trim() === '' ? total : visibleProjects.length;
 
   let content: React.ReactNode;
   if (projectsQuery.isLoading) {
-    content = <SectionLoader />;
+    content = (
+      <ContentCard className={styles.stateCard} ariaLabel="Загрузка проектов">
+        <SectionLoader />
+      </ContentCard>
+    );
   } else if (projectsQuery.isError) {
-    content = <ErrorState message={projectsQuery.error.message} onRetry={() => void projectsQuery.refetch()} />;
+    content = (
+      <ContentCard className={styles.stateCard} ariaLabel="Ошибка загрузки проектов">
+        <ErrorState
+          message={projectsQuery.error.message}
+          onRetry={() => void projectsQuery.refetch()}
+        />
+      </ContentCard>
+    );
   } else if (visibleProjects.length === 0) {
-    content = hasActiveFilters ? (
-      <EmptyState title="Ничего не найдено" description="Попробуйте изменить фильтры" />
-    ) : (
-      <EmptyState
-        title="Проектов пока нет"
-        description="Создайте первый проект для учёта по направлениям"
-        action={
+    content = (
+      <ContentCard className={styles.emptyCard} ariaLabel="Проекты не найдены">
+        <span className={styles.emptyIcon}>
+          <Icon data={FolderOpen} size={40} />
+        </span>
+        <Text variant="subheader-2">Проектов не найдено</Text>
+        <Text variant="body-1" color="secondary" className={styles.emptyText}>
+          {hasActiveFilters
+            ? 'Измените запрос или фильтр статуса'
+            : 'Создайте первый проект или измените фильтры'}
+        </Text>
+        {!hasActiveFilters ? (
           <Button view="action" onClick={() => setCreateOpen(true)}>
-            <Plus width={16} height={16} aria-hidden />
+            <Plus width={16} height={16} />
             Новый проект
           </Button>
-        }
-      />
+        ) : null}
+      </ContentCard>
     );
   } else {
     content = (
-      <>
-        <Table
-          columns={columns}
-          data={visibleProjects}
-          onRowClick={(project, _index, event) => {
-            if (!isInteractiveRowClick(event)) navigateToProject(project.id);
-          }}
-          getRowId={(project) => String(project.id)}
-          width="max"
-          qa="projects-table"
-        />
-        <DataPagination page={projectsQuery.data} onPageChange={paging.onPageChange} />
-      </>
+      <div className={styles.grid} data-qa="projects-table">
+        {visibleProjects.map((project) => (
+          <Card
+            key={project.id}
+            type="action"
+            view="outlined"
+            className={styles.card}
+            onClick={() => navigateToProject(project.id)}
+            qa="project-card"
+            data-qa={`project-card-${project.id}`}
+          >
+            <div className={styles.cardTop}>
+              <Text variant="body-2" className={styles.cardTitle}>
+                {project.name}
+              </Text>
+              <Flex alignItems="center" gap="2" className={styles.cardTopRight}>
+                <Label
+                  size="s"
+                  theme={PROJECT_STATUS_THEMES[project.status]}
+                  qa={`project-status-${project.id}`}
+                >
+                  {PROJECT_STATUS_LABELS[project.status]}
+                </Label>
+                <ProjectActions project={project} onEdit={setEditing} onDelete={setDeleting} />
+              </Flex>
+            </div>
+
+            <div className={styles.metaList}>
+              {project.code ? (
+                <span className={styles.metaRow}>
+                  <Icon data={Hashtag} size={14} />
+                  {project.code}
+                </span>
+              ) : null}
+              {project.customerName ? (
+                <span className={styles.metaRow}>
+                  <Icon data={Person} size={14} />
+                  {project.customerName}
+                </span>
+              ) : null}
+              {project.responsibleUserName ? (
+                <span className={styles.metaRow}>
+                  <Icon data={Persons} size={14} />
+                  {project.responsibleUserName}
+                </span>
+              ) : null}
+              {project.startsAt || project.endsAt ? (
+                <span className={styles.metaRow}>
+                  <Icon data={Calendar} size={14} />
+                  {period(project)}
+                </span>
+              ) : null}
+            </div>
+
+            <div className={styles.budget}>
+              <Text variant="caption-2" color="secondary">
+                Бюджет
+              </Text>
+              {project.budgetAmount === null ? (
+                <Text variant="caption-1" color="secondary">
+                  Бюджет не задан
+                </Text>
+              ) : (
+                <Text variant="body-2" className={styles.budgetValue}>
+                  {formatKopecks(project.budgetAmount, project.currency)}
+                </Text>
+              )}
+            </div>
+          </Card>
+        ))}
+      </div>
     );
   }
 
@@ -220,38 +287,59 @@ export function ProjectsPage() {
         title="Проекты"
         subtitle="Учёт доходов и расходов в разрезе проектов"
         actions={
-          <>
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="project-create-button">
-              <Plus width={16} height={16} aria-hidden />
-              Новый проект
-            </Button>
-            <TextInput label="Поиск" placeholder="Название, код или заказчик" value={search} onUpdate={setSearch} hasClear qa="project-search" />
-          </>
+          <Button view="action" onClick={() => setCreateOpen(true)} qa="project-create-button">
+            <Plus width={16} height={16} aria-hidden />
+            Новый проект
+          </Button>
         }
       />
 
-      <FilterBar>
-        <div className={styles.statusField}>
-          <Select
-            label="Статус"
-            width="max"
-            value={[status ?? 'all']}
-            options={[
-              { value: 'all', content: 'Все статусы' },
-              ...PROJECT_STATUSES.map((value) => ({ value, content: PROJECT_STATUS_LABELS[value] })),
-            ]}
-            onUpdate={(value) => {
-              const next = value[0] ?? 'all';
-              setStatus(next === 'all' ? null : (next as ProjectStatus));
-            }}
-            qa="project-status-filter"
+      <div className={styles.toolbar}>
+        <div className={styles.search}>
+          <TextInput
+            size="m"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            placeholder="Поиск по названию, коду, заказчику"
+            aria-label="Поиск по проектам"
+            startContent={<Icon data={Magnifier} size={16} />}
+            qa="project-search"
           />
         </div>
-      </FilterBar>
+        <Select
+          width={220}
+          value={[status ?? 'all']}
+          options={[
+            { value: 'all', content: 'Все статусы' },
+            ...PROJECT_STATUSES.map((value) => ({
+              value,
+              content: PROJECT_STATUS_LABELS[value],
+            })),
+          ]}
+          onUpdate={(value) => {
+            const next = value[0] ?? 'all';
+            setStatus(next === 'all' ? null : (next as ProjectStatus));
+          }}
+          aria-label="Статус"
+          qa="project-status-filter"
+        />
+      </div>
 
-      <ContentCard className={styles.tableCard} ariaLabel="Список проектов">
-        {content}
-      </ContentCard>
+      {content}
+
+      {visibleProjects.length > 0 && projectsQuery.data && projectsQuery.data.total > 0 ? (
+        <div className={styles.footer}>
+          <Text variant="body-1" color="secondary">
+            {projectsCountLabel(foundCount)}
+          </Text>
+          <DataPagination
+            page={projectsQuery.data}
+            onPageChange={paging.onPageChange}
+            showTotal={false}
+          />
+        </div>
+      ) : null}
 
       <ProjectFormModal open={createOpen} project={null} onClose={() => setCreateOpen(false)} />
       <ProjectFormModal open={editing !== null} project={editing} onClose={() => setEditing(null)} />

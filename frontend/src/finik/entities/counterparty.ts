@@ -77,12 +77,14 @@ export interface CreateCounterpartyPayload {
   bankName?: string | null;
   bik?: string | null;
   correspondentAccount?: string | null;
+  legalEntityId?: number | null;
 }
 
 export interface CounterpartyListFilters {
   search?: string;
   /** Фильтр по флагам карточки (GET /counterparties?role=). */
   role?: 'customer' | 'supplier' | null;
+  legalEntityId?: number | null;
   page?: number;
   perPage?: number;
 }

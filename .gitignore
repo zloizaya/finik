@@ -32,15 +32,7 @@ docker/dev/override.env
 docker/test/override.env
 docker/prod/override.env
 frontend/worklog.md
-TZ.md
-TZ2.md
-AUDIT.md
 AGENTS.md
-TODO.md
-audit.md
-REPORT.MD
-Modulbank.md
-CRM.md
 kl_to_1c.txt
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

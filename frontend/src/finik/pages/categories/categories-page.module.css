@@ -33,3 +33,22 @@
     min-width: 0;
   }
 }
+
+.toolbar {
+  min-width: 0;
+}
+
+.search {
+  width: 240px;
+  max-width: 100%;
+}
+
+.tableCard :global(table.gt-styled-table tbody tr:hover) {
+  background: var(--g-color-base-generic-hover);
+}
+
+@media (max-width: 767px) {
+  .search {
+    width: 100%;
+  }
+}

@@ -119,10 +119,13 @@ const EMPTY_VALUES: InvoiceFormValues = {
 export function InvoiceFormModal({
   open,
   invoice,
+  dealId,
   onClose,
 }: {
   open: boolean;
   invoice: Invoice | null;
+  /** Привязка нового счёта к сделке CRM. */
+  dealId?: number | null;
   onClose: () => void;
 }) {
   const isEdit = invoice !== null;
@@ -165,6 +168,7 @@ export function InvoiceFormModal({
       amount,
       currency: values.currency,
       description: values.description === '' ? null : values.description,
+      ...(isEdit ? {} : { dealId: dealId ?? null }),
     };
     try {
       if (isEdit && invoice) {

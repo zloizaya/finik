@@ -1,7 +1,19 @@
 .card {
-  border-radius: var(--g-border-radius-m);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
   cursor: grab;
   outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.card:hover {
+  border-color: var(--g-color-line-generic-hover);
+  box-shadow: 0 1px 4px var(--g-color-sfx-shadow);
 }
 
 .card:active {
@@ -13,36 +25,24 @@
   outline-offset: 2px;
 }
 
-.surface {
-  height: 100%;
-  box-sizing: border-box;
-  padding: 12px;
-  transition: all 0.2s ease;
-}
-
-.card:hover .surface {
-  transform: translateY(-1px);
-  box-shadow: var(--g-shadow-elevation-2, 0 3px 10px var(--g-color-sfx-shadow));
-}
-
-.card:focus-visible .surface {
-  transform: translateY(-1px);
-  box-shadow: var(--g-shadow-elevation-2, 0 3px 10px var(--g-color-sfx-shadow));
-}
-
 .dragging {
   opacity: 0.45;
-}
-
-.dragging .surface {
-  box-shadow: none;
 }
 
 .finished {
   opacity: 0.72;
 }
 
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .title {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   color: var(--g-color-text-primary);
   font-family: var(--g-text-body-font-family);
@@ -55,7 +55,7 @@
 .description {
   display: -webkit-box;
   overflow: hidden;
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--g-color-text-secondary);
   font-family: var(--g-text-caption-font-family);
   font-size: var(--g-text-caption-2-font-size);
@@ -65,16 +65,27 @@
   -webkit-line-clamp: 2;
 }
 
-.meta {
+.cardMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 12px 0 8px;
-  border-top: 1px solid var(--g-color-line-generic);
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.linkBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
 }
 
 .due {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -88,4 +99,34 @@
 
 .dueMuted {
   color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.cardId {
+  color: var(--g-color-text-hint);
+  font-size: 11px;
+}
+
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--g-color-text-primary);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--g-color-base-generic);
+  border-radius: 50%;
 }

@@ -23,7 +23,18 @@ import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Button, Checkbox, Dialog, NumberInput, Select, Text, TextInput } from '@gravity-ui/uikit';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  NumberInput,
+  SegmentedRadioGroup,
+  Select,
+  Text,
+  TextArea,
+  TextInput,
+} from '@gravity-ui/uikit';
+import { ChevronDown, ChevronUp } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks, parseRublesInput } from '../../../shared/lib/money';
@@ -113,6 +124,8 @@ export interface TransactionFormModalProps {
   mode: 'create' | 'edit';
   type: 'income' | 'expense';
   transaction?: Transaction | null;
+  initialProjectId?: number | null;
+  initialWalletId?: number | null;
   onClose: () => void;
 }
 
@@ -125,11 +138,15 @@ export interface TransactionFormModalProps {
 export function TransactionFormModal({
   open,
   mode,
-  type,
+  type: initialType,
   transaction,
+  initialProjectId = null,
+  initialWalletId = null,
   onClose,
 }: TransactionFormModalProps) {
   const isEdit = mode === 'edit' && transaction !== null && transaction !== undefined;
+  const [type, setType] = useState<'income' | 'expense'>(initialType);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(type);
@@ -184,13 +201,13 @@ export function TransactionFormModal({
       });
     } else {
       form.reset({
-        walletId: '',
+        walletId: initialWalletId === null ? '' : String(initialWalletId),
         amount: '',
         date: today(),
         categoryId: '',
         description: '',
         counterpartyId: '',
-        projectId: '',
+        projectId: initialProjectId === null ? '' : String(initialProjectId),
         articleId: '',
         productId: '',
         employeeId: '',
@@ -198,7 +215,7 @@ export function TransactionFormModal({
         vatRate: null,
       });
     }
-  }, [open, isEdit, transaction, form]);
+  }, [open, isEdit, transaction, initialProjectId, initialWalletId, form]);
 
   const selectedCategoryId = form.watch('categoryId');
 
@@ -398,9 +415,13 @@ export function TransactionFormModal({
     [walletsQuery.data, walletId],
   );
 
+  const amountInputValue = form.watch('amount');
+  const parsedAmount = parseRublesInput(amountInputValue);
+  const canSubmit = parsedAmount !== null && parsedAmount > 0;
+
   return (
     <>
-    <Dialog open={open} onClose={onClose} aria-labelledby="transaction-form-title">
+    <Dialog open={open} onClose={onClose} size="l" aria-labelledby="transaction-form-title" className={styles.dialog}>
       <Dialog.Header
         id="transaction-form-title"
         caption={
@@ -423,41 +444,39 @@ export function TransactionFormModal({
                 : 'Форма создания расхода'
           }
         >
-          {!isEdit && (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginBottom: 12, flexWrap: 'wrap' }}>
-              <Select
-                label="Применить шаблон"
-                value={['']}
-                options={templateOptions}
-                onUpdate={(value) => applyTemplate(value[0] ?? '')}
-                width="max"
-                qa="transaction-template-select"
-              />
-              <Button
-                view="outlined"
-                onClick={() => {
-                  setTemplateName('');
-                  setTemplateShared(false);
-                  setTemplateDialogOpen(true);
-                }}
-                loading={createTemplateMutation.isPending}
-                qa="transaction-save-template"
-              >
-                Сохранить как шаблон
-              </Button>
-            </div>
-          )}
           <div className={styles.stack}>
             {!isEdit ? (
-              <Select
-                label="Тип"
-                value={[type]}
-                options={TYPE_OPTIONS}
-                disabled
+              <SegmentedRadioGroup
+                size="m"
                 width="max"
+                value={type}
+                onUpdate={(value) => setType(value as 'income' | 'expense')}
                 qa="transaction-type-select"
-              />
+              >
+                <SegmentedRadioGroup.Option value="expense" content="Расход" />
+                <SegmentedRadioGroup.Option value="income" content="Доход" />
+              </SegmentedRadioGroup>
             ) : null}
+
+            <div className={styles.amountField}>
+              <MoneyInput
+                label="Сумма"
+                placeholder="0,00"
+                size="l"
+                value={amountInputValue}
+                onUpdate={(value) => form.setValue('amount', value, { shouldValidate: true })}
+                validationState={form.formState.errors.amount ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.amount?.message}
+                qa="transaction-amount-input"
+              />
+            </div>
+
+            <MoneyWithBase
+              amount={amountKopecks}
+              currency={walletCurrency}
+              date={date || null}
+              qa="transaction-amount-base"
+            />
 
             <Select
               label="Кошелёк"
@@ -467,8 +486,7 @@ export function TransactionFormModal({
               loading={walletsQuery.isLoading}
               disabled={isEdit}
               onUpdate={(value) => {
-                const next = value[0] ?? '';
-                form.setValue('walletId', next, { shouldValidate: true });
+                form.setValue('walletId', value[0] ?? '', { shouldValidate: true });
               }}
               validationState={form.formState.errors.walletId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.walletId?.message}
@@ -476,21 +494,22 @@ export function TransactionFormModal({
               qa="transaction-wallet-select"
             />
 
-            <MoneyInput
-              label="Сумма"
-              placeholder="0,00"
-              value={form.watch('amount')}
-              onUpdate={(value) => form.setValue('amount', value, { shouldValidate: true })}
-              validationState={form.formState.errors.amount ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.amount?.message}
-              qa="transaction-amount-input"
-            />
-
-            <MoneyWithBase
-              amount={amountKopecks}
-              currency={walletCurrency}
-              date={date || null}
-              qa="transaction-amount-base"
+            <Select
+              label="Категория"
+              placeholder="Без категории"
+              value={[categoryId]}
+              options={categoryOptions}
+              loading={categoriesQuery.isLoading}
+              disabled={isEdit}
+              onUpdate={(value) => {
+                const next = value[0] ?? '';
+                if (next !== form.getValues('categoryId')) form.setValue('articleId', '');
+                form.setValue('categoryId', next);
+              }}
+              validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.categoryId?.message}
+              width="max"
+              qa="transaction-category-select"
             />
 
             <div className={styles.dateField} data-qa="transaction-date-picker">
@@ -507,37 +526,10 @@ export function TransactionFormModal({
               />
             </div>
 
-            <Select
-              label="Категория"
-              placeholder="Выберите категорию"
-              value={[categoryId]}
-              options={categoryOptions}
-              loading={categoriesQuery.isLoading}
-              disabled={isEdit}
-              onUpdate={(value) => {
-                const next = value[0] ?? '';
-                if (next !== form.getValues('categoryId')) {
-                  form.setValue('articleId', '');
-                }
-                form.setValue('categoryId', next);
-              }}
-              validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.categoryId?.message}
-              width="max"
-              qa="transaction-category-select"
-            />
-
-            {isEdit ? (
-              <Text variant="caption-1" color="secondary">
-                Кошелёк и контрагент задаются при создании, категория меняется через действие
-                «Сменить категорию».
-              </Text>
-            ) : null}
-
-            <TextInput
-              label="Описание"
+            <TextArea
               placeholder="Например, обед с клиентом"
-              controlProps={{ maxLength: MAX_TEXT_LENGTH }}
+              minRows={2}
+              maxRows={5}
               value={form.watch('description')}
               onUpdate={(value) => form.setValue('description', value)}
               validationState={form.formState.errors.description ? 'invalid' : undefined}
@@ -545,105 +537,126 @@ export function TransactionFormModal({
               qa="transaction-description-input"
             />
 
-            <Select
-              label="Контрагент"
-              placeholder="Без контрагента"
-              value={form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]}
-              options={counterpartyOptions}
-              loading={counterpartiesQuery.isLoading}
-              filterable
-              disabled={isEdit}
-              onUpdate={(value) => {
-                const next = value[0] ?? '';
-                form.setValue('counterpartyId', next);
-              }}
-              validationState={form.formState.errors.counterpartyId ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.counterpartyId?.message}
-              width="max"
-              qa="transaction-counterparty-select"
-            />
-            {!isEdit ? (
-              <Text variant="caption-1" color="secondary">
-                Без подходящей карточки в справочнике — создайте контрагента на странице «Контрагенты».
-              </Text>
+            <Button
+              view="flat"
+              size="s"
+              onClick={() => setAdvancedOpen((value) => !value)}
+              qa="transaction-advanced-toggle"
+            >
+              {advancedOpen ? <ChevronUp width={16} height={16} /> : <ChevronDown width={16} height={16} />}
+              {advancedOpen ? 'Скрыть дополнительно' : 'Показать ещё'}
+            </Button>
+
+            {advancedOpen ? (
+              <div className={styles.advanced}>
+                <Select
+                  label="Контрагент"
+                  placeholder="Без контрагента"
+                  value={form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]}
+                  options={counterpartyOptions}
+                  loading={counterpartiesQuery.isLoading}
+                  filterable
+                  disabled={isEdit}
+                  onUpdate={(value) => form.setValue('counterpartyId', value[0] ?? '')}
+                  width="max"
+                  qa="transaction-counterparty-select"
+                />
+
+                <Select
+                  label="Проект"
+                  placeholder="Без проекта"
+                  value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
+                  options={projectOptions}
+                  loading={projectsQuery.isLoading}
+                  filterable
+                  onUpdate={(value) => form.setValue('projectId', value[0] ?? '')}
+                  width="max"
+                  qa="transaction-project-select"
+                />
+
+                <Select
+                  label="Статья"
+                  placeholder="Без статьи"
+                  value={form.watch('articleId') === '' ? [] : [form.watch('articleId')]}
+                  options={articleOptions}
+                  loading={articlesQuery.isLoading}
+                  filterable
+                  onUpdate={(value) => form.setValue('articleId', value[0] ?? '')}
+                  width="max"
+                  qa="transaction-article-select"
+                />
+
+                <Select
+                  label="Товар"
+                  placeholder="Без товара"
+                  value={form.watch('productId') === '' ? [] : [form.watch('productId')]}
+                  options={productOptions}
+                  loading={productsQuery.isLoading}
+                  filterable
+                  onUpdate={(value) => form.setValue('productId', value[0] ?? '')}
+                  width="max"
+                  qa="transaction-product-select"
+                />
+
+                <Select
+                  label="Сотрудник"
+                  placeholder="Без сотрудника"
+                  value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')]}
+                  options={employeeOptions}
+                  loading={employeesQuery.isLoading}
+                  filterable
+                  onUpdate={(value) => form.setValue('employeeId', value[0] ?? '')}
+                  width="max"
+                  qa="transaction-employee-select"
+                />
+
+                <DepartmentSelect
+                  value={form.watch('departmentId')}
+                  onUpdate={(value) => form.setValue('departmentId', value)}
+                  qa="transaction-department-select"
+                />
+
+                <NumberInput
+                  label="Ставка НДС, %"
+                  placeholder="Необязательно"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={vatRate}
+                  onUpdate={(value) => form.setValue('vatRate', value, { shouldValidate: true })}
+                  validationState={form.formState.errors.vatRate ? 'invalid' : undefined}
+                  errorMessage={form.formState.errors.vatRate?.message}
+                  qa="transaction-vat-input"
+                />
+              </div>
             ) : null}
 
-            <Select
-              label="Проект"
-              placeholder="Без проекта"
-              value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
-              options={projectOptions}
-              loading={projectsQuery.isLoading}
-              filterable
-              onUpdate={(value) => {
-                form.setValue('projectId', value[0] ?? '');
-              }}
-              validationState={form.formState.errors.projectId ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.projectId?.message}
-              width="max"
-              qa="transaction-project-select"
-            />
-
-            <Select
-              label="Статья"
-              placeholder="Без статьи"
-              value={form.watch('articleId') === '' ? [] : [form.watch('articleId')]}
-              options={articleOptions}
-              loading={articlesQuery.isLoading}
-              filterable
-              onUpdate={(value) => {
-                form.setValue('articleId', value[0] ?? '');
-              }}
-              width="max"
-              qa="transaction-article-select"
-            />
-
-            <Select
-              label="Товар"
-              placeholder="Без товара"
-              value={form.watch('productId') === '' ? [] : [form.watch('productId')]}
-              options={productOptions}
-              loading={productsQuery.isLoading}
-              filterable
-              onUpdate={(value) => {
-                form.setValue('productId', value[0] ?? '');
-              }}
-              width="max"
-              qa="transaction-product-select"
-            />
-
-            <Select
-              label="Сотрудник"
-              placeholder="Без сотрудника"
-              value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')]}
-              options={employeeOptions}
-              loading={employeesQuery.isLoading}
-              filterable
-              onUpdate={(value) => {
-                form.setValue('employeeId', value[0] ?? '');
-              }}
-              width="max"
-              qa="transaction-employee-select"
-            />
-
-            <DepartmentSelect
-              value={form.watch('departmentId')}
-              onUpdate={(value) => form.setValue('departmentId', value)}
-              qa="transaction-department-select"
-            />
-
-            <NumberInput
-              label="Ставка НДС, %"
-              placeholder="Необязательно"
-              min={0}
-              max={100}
-              step={1}
-              value={vatRate}
-              onUpdate={(value) => form.setValue('vatRate', value, { shouldValidate: true })}
-              validationState={form.formState.errors.vatRate ? 'invalid' : undefined}
-              errorMessage={form.formState.errors.vatRate?.message}
-              qa="transaction-vat-input"
-            />
+            {!isEdit ? (
+              <div className={styles.templates}>
+                <Select
+                  label="Применить шаблон"
+                  size="s"
+                  value={['']}
+                  options={templateOptions}
+                  onUpdate={(value) => applyTemplate(value[0] ?? '')}
+                  width="max"
+                  qa="transaction-template-select"
+                />
+                <Button
+                  view="flat"
+                  size="s"
+                  onClick={() => {
+                    setTemplateName('');
+                    setTemplateShared(false);
+                    setTemplateDialogOpen(true);
+                  }}
+                  loading={createTemplateMutation.isPending}
+                  qa="transaction-save-template"
+                >
+                  Сохранить как шаблон
+                </Button>
+              </div>
+            ) : null}
           </div>
         </form>
       </Dialog.Body>
@@ -653,7 +666,7 @@ export function TransactionFormModal({
         textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
         onClickButtonApply={() => void submit()}
         loading={form.formState.isSubmitting}
-        propsButtonApply={{ qa: 'transaction-submit' }}
+        propsButtonApply={{ qa: 'transaction-submit', disabled: !canSubmit }}
       />
     </Dialog>
 

@@ -19,6 +19,7 @@
  */
 
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
 interface LegalEntityScopeState {
   /** Выбранное юрлицо для глобального фильтра «одно окно» (null = все). */
@@ -32,11 +33,19 @@ interface LegalEntityScopeState {
  * отчёты и списки всех разделов («одно окно»). Хранится в памяти сессии —
  * сброс к «всем» происходит при выходе из системы.
  */
-export const useLegalEntityScopeStore = create<LegalEntityScopeState>((set) => ({
-  legalEntityId: null,
-  setLegalEntityId: (legalEntityId) => set({ legalEntityId }),
-  reset: () => set({ legalEntityId: null }),
-}));
+export const useLegalEntityScopeStore = create<LegalEntityScopeState>()(
+  persist(
+    (set) => ({
+      legalEntityId: null,
+      setLegalEntityId: (legalEntityId) => set({ legalEntityId }),
+      reset: () => set({ legalEntityId: null }),
+    }),
+    {
+      name: 'finik.legal-entity-scope',
+      partialize: (state) => ({ legalEntityId: state.legalEntityId }),
+    },
+  ),
+);
 
 /** Удобное чтение глобального выбора для хуков-запросов. */
 export function legalEntityScopeParams(): { legalEntityId?: number } {

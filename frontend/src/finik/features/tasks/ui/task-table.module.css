@@ -1,0 +1,28 @@
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  background: none;
+  border: 0;
+}
+
+.sortButton:hover {
+  color: var(--g-color-base-brand);
+}
+
+.titleCell {
+  color: var(--g-color-text-primary);
+  font-weight: 500;
+}
+
+.dueCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--g-color-text-secondary);
+}
