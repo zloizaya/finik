@@ -750,7 +750,7 @@ return [
             $masterKey = '';
         }
 
-        // REPORT #20: в тестах ключ берётся из окружения (tests/prepare-db.sh
+        // в тестах ключ берётся из окружения (tests/prepare-db.sh
         // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
         // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);

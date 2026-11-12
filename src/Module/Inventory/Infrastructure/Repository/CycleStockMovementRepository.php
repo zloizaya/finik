@@ -37,7 +37,7 @@ use function iterator_to_array;
  * Движения по складам.
  *
  * Остатки и оценка считаются итерацией по движениям в PHP (raw-SQL в проекте
- * запрещён, см. AGENTS.md) — выборки всегда с явной сортировкой.
+ * запрещён) — выборки всегда с явной сортировкой.
  */
 final class CycleStockMovementRepository extends AbstractCycleRepository implements StockMovementRepositoryInterface
 {

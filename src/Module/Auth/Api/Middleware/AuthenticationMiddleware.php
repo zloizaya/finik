@@ -38,7 +38,7 @@ use function substr;
  *
  * Источники токена (в порядке приоритета):
  * 1. заголовок `Authorization: Bearer <token>` — API-клиенты (Postman, тесты);
- * 2. httpOnly-cookie `finik_auth_token` (REPORT #19) — фронтенд: браузер шлёт
+ * 2. httpOnly-cookie `finik_auth_token` — фронтенд: браузер шлёт
  *    её автоматически на same-origin запросы, JS к токену не имеет доступа.
  */
 final readonly class AuthenticationMiddleware implements MiddlewareInterface

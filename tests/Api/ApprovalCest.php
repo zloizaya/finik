@@ -309,7 +309,7 @@ final readonly class ApprovalCest
     }
 
     /**
-     * Интеграция из TZ.md (L2): операция выше порога правила порождает заявку
+     * Интеграция (L2): операция выше порога правила порождает заявку
      * на согласование автоматически, без отдельного вызова API.
      */
     public function transactionAboveThresholdCreatesRequest(ApiTester $I): void

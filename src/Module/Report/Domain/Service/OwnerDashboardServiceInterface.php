@@ -27,8 +27,7 @@ use DateTimeImmutable;
 /**
  * Дашборд собственника («Сколько я могу вывести»).
  *
- * Методология закреплена в ответе полем `methodology`
- * (см. API.md §40 и docs/owner-dashboard.md).
+ * Методология закреплена в ответе полем `methodology`.
  */
 interface OwnerDashboardServiceInterface
 {

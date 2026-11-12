@@ -82,7 +82,7 @@ final class UserSeedCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // REPORT #16: демо-учётки только для dev/test — в prod команда отказывает.
+        // демо-учётки только для dev/test — в prod команда отказывает.
         if (Environment::isProd()) {
             $output->writeln('<error>user:seed is dev/test only. In production create users via "yii user:create".</error>');
 

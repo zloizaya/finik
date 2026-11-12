@@ -25,7 +25,7 @@ import { toApiParams, type TransactionFilters } from '../../../entities/transact
 
 export type TransactionPageQuery = TransactionFilters & { page?: number; perPage?: number };
 
-/** GET /transactions with API.md filters (from/to only when both present) + page/perPage. */
+/** GET /transactions with from/to filters (from/to only when both present) + page/perPage. */
 export function useTransactionsQuery(filters: TransactionPageQuery, enabled = true) {
   return useQuery({
     queryKey: qk.transactions(filters),

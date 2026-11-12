@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/** Envelope of every Finik API response (see API.md «Формат ответов»). */
+/** Envelope of every Finik API response. */
 export interface ApiSuccessEnvelope<T> {
   status: 'success';
   data?: T;

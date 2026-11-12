@@ -150,7 +150,7 @@ const TASK_TYPE_LABELS: Record<string, string> = {
 };
 
 /**
- * TODO(backend): у задачи нет полей «тип» и «время» — сохраняем их в описании.
+ * у задачи нет полей «тип» и «время» — сохраняем их в описании.
  * После появления отдельных полей в API перенести в структурированный payload.
  */
 function buildTaskDescription(type: string, time: string, description: string): string {
@@ -314,7 +314,7 @@ export function DealDetailPage() {
 
   const completeTask = useMutation({
     mutationFn: (task: DealFeedTask) => apiRequest(`/tasks/${task.id}/complete`, { method: 'POST', body: {} }),
-    // TODO(backend): эндпоинт завершения не принимает фактическую дату.
+    // эндпоинт завершения не принимает фактическую дату.
     // Пишем её оптимистично в кеш ленты; после появления поля в API — передавать due_date.
     onMutate: async (task) => {
       if (id === null) return;
@@ -349,7 +349,7 @@ export function DealDetailPage() {
     onSuccess: () => {
       notifySuccess('Задача выполнена');
     },
-    // TODO(backend): не инвалидируем ленту, чтобы сохранить фактическую дату
+    // не инвалидируем ленту, чтобы сохранить фактическую дату
     // завершения в кеше. Когда API начнёт принимать дату — обновлять ленту штатно.
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['deals', 'task-counts'] });
@@ -823,7 +823,7 @@ export function DealDetailPage() {
         )}
         {canManage ? (
           <div>
-            {/* TODO(backend): заменить TextArea на RichTextEditor после появления компонента/поля. */}
+            {/* заменить TextArea на RichTextEditor после появления компонента/поля. */}
             <TextArea
               value={comment}
               onUpdate={setComment}

@@ -43,7 +43,7 @@ use function unlink;
  * Тип определяется по СОДЕРЖИМОМУ (это OOXML-архив — zip с обязательной
  * `[Content_Types].xml` и каталогом `word/` либо `xl/`), а не по расширению и не
  * по заголовку `Content-Type` из браузера: и то и другое задаёт клиент. Это тот
- * же приём, что в модуле `Attachment` (см. AGENTS.md).
+ * же приём, что в модуле `Attachment`.
  */
 final class OfficeTemplateInspector
 {

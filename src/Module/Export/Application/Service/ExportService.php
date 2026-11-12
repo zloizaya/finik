@@ -161,7 +161,7 @@ final class ExportService implements ExportServiceInterface
             return $trimmed;
         }
 
-        // CSV formula injection (REPORT #13): нейтрализуем опасные префиксы
+        // CSV formula injection: нейтрализуем опасные префиксы
         // (=, +, -, @, tab, CR), которые Excel/LibreOffice интерпретируют
         // как формулу. Апостроф — «щит»: Excel показывает значение как текст.
         if ($trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@', "\t", "\r"], true)) {

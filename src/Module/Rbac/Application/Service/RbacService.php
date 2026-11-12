@@ -229,7 +229,7 @@ final class RbacService implements RbacServiceInterface
                 'report/trial-balance',
                 'report/account-card',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
-                // ней не может — это прерогатива admin/accountant (TZ.md, L2).
+                // ней не может — это прерогатива admin/accountant.
                 'approval/index',
                 'approval/create',
                 'approval/rules',

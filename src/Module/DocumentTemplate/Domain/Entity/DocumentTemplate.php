@@ -36,7 +36,7 @@ use DateTimeImmutable;
  * Шаблонов на тип может быть несколько, но активен ровно один (`isActive`) —
  * именно он используется при генерации PDF вместо встроенного шаблона модуля Pdf.
  * `documentType` хранится строкой (не enum-колонкой): Cycle не умеет гидрировать
- * enum-колонки в этом проекте — см. AGENTS.md, грабля `type: 'enum'`.
+ * enum-колонки в этом проекте — грабля `type: 'enum'`.
  */
 #[Entity(table: 'document_templates')]
 #[CreatedAt(field: 'createdAt', column: 'created_at')]

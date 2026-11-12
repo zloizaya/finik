@@ -147,7 +147,7 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
               qa="counterparty-name-input"
             />
             {/*
-             * TODO: Counterparty API не поддерживает «ответственного пользователя»
+             * Counterparty API не поддерживает «ответственного пользователя»
              * (`responsibleUserId`) и флаг «доступен для всех» (`isAvailableForAll`).
              * Поля показаны как заглушки; включаем после появления в бэкенде.
              */}

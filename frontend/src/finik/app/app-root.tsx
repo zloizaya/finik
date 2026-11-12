@@ -238,7 +238,7 @@ export function FinikApp() {
     };
   }, []);
 
-  // session restore: the auth cookie is httpOnly (REPORT #19), so the only way
+  // session restore: the auth cookie is httpOnly, so the only way
   // to validate it is calling /auth/me; the response also resolves the user.
   useEffect(() => {
     if (!sessionActive) return;

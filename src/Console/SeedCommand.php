@@ -125,7 +125,7 @@ final class SeedCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        // REPORT #16: демо-данные только для dev/test — в prod команда отказывает.
+        // демо-данные только для dev/test — в prod команда отказывает.
         if (Environment::isProd()) {
             $output->writeln('<error>db:seed is dev/test only.</error>');
 

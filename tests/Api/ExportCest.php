@@ -193,7 +193,7 @@ final readonly class ExportCest
         $I->sendGET('/export?from=2026-09-01&to=2026-09-30');
         $I->seeResponseCodeIs(HttpCode::OK);
 
-        // REPORT #13: опасные префиксы экранируются апострофом — Excel
+        // опасные префиксы экранируются апострофом — Excel
         // интерпретирует значение как текст, а не как формулу.
         $I->seeResponseContains("'=1+1");
         $I->seeResponseContains("'=2+2");

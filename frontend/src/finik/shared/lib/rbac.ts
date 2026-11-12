@@ -22,7 +22,7 @@ import { useAuthStore, type SectionKey } from '@/finik/features/auth/model/auth-
 /**
  * RBAC-aware UI.
  *
- * The API contract (API.md) does not expose the roles of the current user:
+ * The API contract does not expose the roles of the current user:
  * `GET /auth/me` returns only `userId`, and `GET /rbac/roles` is admin-only.
  * Therefore the SPA resolves section visibility with a universal fallback —
  * a light "probe" request per section right after login:
@@ -38,7 +38,7 @@ import { useAuthStore, type SectionKey } from '@/finik/features/auth/model/auth-
 
 interface SectionDefinition {
   key: SectionKey;
-  /** Primary API route permission guarding the section (API.md naming). */
+  /** Primary API route permission guarding the section (route naming). */
   routeName: string;
   probe: () => Promise<unknown>;
 }

@@ -94,10 +94,10 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 
     private const READER_DOCX = 'Word2007';
 
-    /** Лимит распакованного объёма ZIP (REPORT #14, DoS «zip bomb»). */
+    /** Лимит распакованного объёма ZIP (DoS «zip bomb»). */
     private const MAX_UNCOMPRESSED_SIZE = 104_857_600;
 
-    /** Лимит числа записей в ZIP-пакете (REPORT #14, DoS «zip bomb»). */
+    /** Лимит числа записей в ZIP-пакете (DoS «zip bomb»). */
     private const MAX_ZIP_ENTRIES = 10_000;
 
     public function __construct(

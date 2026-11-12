@@ -19,7 +19,7 @@
 /**
  * Runtime configuration of the Finik SPA.
  *
- * The ready backend implements the contract from API.md.
+ * The ready backend implements the API contract.
  * - `NEXT_PUBLIC_API_URL` — call the backend directly (e.g. `http://localhost:8080`).
  * - By default the app uses the same-origin proxy `/finik-api` (next.config.ts rewrites)
  *   which forwards to `FINIK_API_URL` (default `http://localhost:8080`).
@@ -27,6 +27,6 @@
  */
 export const API_BASE: string = process.env.NEXT_PUBLIC_API_URL ?? '/finik-api';
 
-/** Swagger UI of the ready backend (public per API.md). */
+/** Swagger UI of the ready backend. */
 export const SWAGGER_URL: string = `${API_BASE}/swagger`;
 export const SWAGGER_JSON_URL: string = `${API_BASE}/swagger/json-url`;
