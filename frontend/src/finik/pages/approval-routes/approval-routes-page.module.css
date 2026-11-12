@@ -4,18 +4,12 @@
   gap: var(--g-spacing-4);
 }
 
-.tableCard {
-  width: 100%;
-}
-
-.name {
-  font-weight: 500;
-}
-
-.muted {
-  color: var(--g-color-text-secondary);
-}
-
 .statusField {
-  width: 180px;
+  width: 220px;
+}
+
+@media (max-width: 767px) {
+  .statusField {
+    width: 100%;
+  }
 }

@@ -35,6 +35,7 @@ interface DealRepositoryInterface
      *     tagId?: int,
      *     responsibleId?: int,
      *     counterpartyId?: int,
+     *     legalEntityId?: int,
      *     status?: DealStatus,
      *     search?: string,
      *     createdFrom?: DateTimeImmutable,
@@ -88,6 +89,13 @@ interface DealRepositoryInterface
      * @return list<Deal>
      */
     public function findByCounterparty(int $counterpartyId): array;
+
+    /**
+     * Сделки, привязанные к контакту.
+     *
+     * @return list<Deal>
+     */
+    public function findByContactId(int $contactId): array;
 
     /**
      * Открытые сделки для ежедневного скана автоматизации.

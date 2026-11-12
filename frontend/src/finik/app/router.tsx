@@ -66,6 +66,8 @@ export type RouteName =
   | 'invoice'
   | 'deals'
   | 'deal'
+  | 'contacts'
+  | 'contact'
   | 'accounting'
   | 'fixed-assets'
   | 'employees'
@@ -118,6 +120,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   contracts: 'contracts',
   invoices: 'invoices',
   deals: 'deals',
+  contacts: 'contacts',
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
@@ -161,6 +164,13 @@ function transactionIdFromPath(path: string): number | null {
 
 function documentIdFromPath(path: string): number | null {
   const match = /^documents\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+function contactIdFromPath(path: string): number | null {
+  const match = /^contacts\/(\d+)$/.exec(path);
   if (!match) return null;
   const id = Number(match[1]);
   return Number.isInteger(id) && id > 0 ? id : null;
@@ -227,6 +237,7 @@ function parseHash(hash: string): RouteName {
   if (transactionIdFromPath(raw) !== null) return 'transaction';
   if (documentIdFromPath(raw) !== null) return 'document';
   if (counterpartyIdFromPath(raw) !== null) return 'counterparty';
+  if (contactIdFromPath(raw) !== null) return 'contact';
   if (contractIdFromPath(raw) !== null) return 'contract';
   if (invoiceIdFromPath(raw) !== null) return 'invoice';
   if (dealIdFromPath(raw) !== null) return 'deal';
@@ -291,6 +302,13 @@ export function navigateToTransaction(id: number): void {
 export function navigateToDocument(id: number): void {
   if (typeof window === 'undefined') return;
   const nextHash = `#/documents/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+export function navigateToContact(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/contacts/${id}`;
   if (window.location.hash === nextHash) return;
   window.location.hash = nextHash;
 }
@@ -386,6 +404,12 @@ export function currentTransactionId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   return transactionIdFromPath(raw);
+}
+
+export function currentContactId(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
+  return contactIdFromPath(raw);
 }
 
 export function currentDocumentId(): number | null {

@@ -44,6 +44,7 @@ class Attachment
     public const ENTITY_TYPE_VAT_INVOICE = 'vat-invoice';
     public const ENTITY_TYPE_CONTRACT = 'contract';
     public const ENTITY_TYPE_COUNTERPARTY = 'counterparty';
+    public const ENTITY_TYPE_CONTACT = 'contact';
     public const ENTITY_TYPE_DOCUMENT = 'document';
 
     /** @var list<string> */
@@ -53,6 +54,7 @@ class Attachment
         self::ENTITY_TYPE_VAT_INVOICE,
         self::ENTITY_TYPE_CONTRACT,
         self::ENTITY_TYPE_COUNTERPARTY,
+        self::ENTITY_TYPE_CONTACT,
         self::ENTITY_TYPE_DOCUMENT,
     ];
 

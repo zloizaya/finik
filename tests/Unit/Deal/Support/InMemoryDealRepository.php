@@ -83,6 +83,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         ?DealStatus $status = null,
         ?string $search = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult {
         $items = $this->findAll([
             'pipelineId' => $pipelineId,
@@ -103,7 +104,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         );
     }
 
-    public function findByPipeline(int $pipelineId, bool $includeDeleted = false): array
+    public function findByPipeline(int $pipelineId, bool $includeDeleted = false, ?int $legalEntityId = null): array
     {
         return $this->findAll(['pipelineId' => $pipelineId], $includeDeleted);
     }
@@ -121,6 +122,14 @@ final class InMemoryDealRepository implements DealRepositoryInterface
     public function findByCounterparty(int $counterpartyId): array
     {
         return $this->findAll(['counterpartyId' => $counterpartyId]);
+    }
+
+    public function findByContactId(int $contactId): array
+    {
+        return array_values(array_filter(
+            $this->items,
+            static fn (Deal $deal): bool => !$deal->isDeleted() && $deal->getContactId() === $contactId,
+        ));
     }
 
     public function findOpenForAutomation(?int $pipelineId = null): array
@@ -207,7 +216,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         return $result;
     }
 
-    public function aggregateKanbanTotals(int $pipelineId): array
+    public function aggregateKanbanTotals(int $pipelineId, ?int $legalEntityId = null): array
     {
         $groups = [];
         foreach ($this->items as $deal) {

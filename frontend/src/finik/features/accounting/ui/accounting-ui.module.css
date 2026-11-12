@@ -1,0 +1,218 @@
+/* Таблицы и карточки раздела «Бухгалтерия». */
+
+.tableScroll {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--g-text-body-2-font-size);
+  line-height: var(--g-text-body-2-line-height);
+}
+
+.table th,
+.table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--g-color-base-float);
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.table tbody:last-child tr:last-child td {
+  border-bottom: none;
+}
+
+.row:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.groupRow th {
+  padding: 0;
+  background: var(--g-color-base-generic-ultralight);
+  border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.groupToggle,
+.mobileGroupHeader {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.groupToggle:hover,
+.mobileGroupHeader:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.chevron {
+  flex: none;
+  color: var(--g-color-text-secondary);
+  transition: transform 0.15s ease;
+}
+
+.chevronCollapsed {
+  transform: rotate(-90deg);
+}
+
+.groupTitle {
+  min-width: 0;
+}
+
+.groupCount {
+  margin-left: auto;
+  flex: none;
+}
+
+.accountCode {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.accountName {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.accountNameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archivedLabel {
+  flex: none;
+}
+
+.typeColumn {
+  white-space: nowrap;
+}
+
+.actionsCell {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+}
+
+.cards {
+  display: none;
+}
+
+.mobileGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.mobileGroupHeader {
+  padding: 8px 12px;
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.mobileGroupBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.mobileCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-float);
+}
+
+.mobileCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.mobileIdentity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mobileName {
+  overflow: hidden;
+  color: var(--g-color-text-primary);
+  text-overflow: ellipsis;
+}
+
+.mobileActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.span2 {
+  grid-column: span 2;
+}
+
+@media (max-width: 1023px) {
+  .typeColumn {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .tableScroll {
+    display: none;
+  }
+
+  .cards {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-4);
+  }
+
+  .formGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .span2 {
+    grid-column: span 1;
+  }
+}

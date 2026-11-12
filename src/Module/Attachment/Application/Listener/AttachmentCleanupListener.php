@@ -25,6 +25,7 @@ namespace App\Module\Attachment\Application\Listener;
 use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\ContractEvent;
+use App\Shared\Event\ContactEvent;
 use App\Shared\Event\CounterpartyEvent;
 use App\Shared\Event\DocumentEvent;
 use App\Shared\Event\InvoiceEvent;
@@ -46,6 +47,7 @@ final class AttachmentCleanupListener
         InvoiceEvent::DELETED => ['type' => 'invoice', 'key' => 'invoiceId'],
         ContractEvent::DELETED => ['type' => 'contract', 'key' => 'contractId'],
         CounterpartyEvent::DELETED => ['type' => 'counterparty', 'key' => 'counterpartyId'],
+        ContactEvent::DELETED => ['type' => 'contact', 'key' => 'contactId'],
         VatInvoiceEvent::DELETED => ['type' => 'vat-invoice', 'key' => 'vatInvoiceId'],
         DocumentEvent::DELETED => ['type' => 'document', 'key' => 'documentId'],
     ];

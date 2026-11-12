@@ -1,0 +1,113 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+export type ContactStatus = 'active' | 'archived';
+
+/** Контакт — физлицо, с которым работает компания. */
+export interface Contact {
+  id: number;
+  fullName: string;
+  position: string | null;
+  phone: string | null;
+  email: string | null;
+  counterpartyId: number | null;
+  counterpartyName: string | null;
+  responsibleId: number | null;
+  /** ФИО ответственного, как отдаёт GET /contacts/{id}. */
+  responsibleName: string | null;
+  /** true — карточка доступна всем пользователям. */
+  isAvailableForAll: boolean;
+  status: ContactStatus;
+  statusLabel: string;
+  tags: string[];
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  deletedAt: string | null;
+}
+
+/** Комментарий ленты контакта. */
+export interface ContactComment {
+  id: number;
+  contactId: number;
+  content: string;
+  authorId: number | null;
+  createdAt: string;
+}
+
+/** Лента контакта: комментарии и счётчики связанных сущностей. */
+export interface ContactFeed {
+  comments: ContactComment[];
+  counts: {
+    tasks: number;
+    deals: number;
+    documents: number;
+    comments: number;
+  };
+}
+
+export interface ContactListFilters {
+  search?: string;
+  counterpartyId?: number | null;
+  status?: ContactStatus | null;
+  standalone?: boolean;
+  page?: number;
+  perPage?: number;
+}
+
+export interface CreateContactPayload {
+  fullName: string;
+  position?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  counterpartyId?: number | null;
+  responsibleId?: number | null;
+  /** true — карточка доступна всем пользователям (по умолчанию на бэкенде true). */
+  isAvailableForAll?: boolean;
+  tags?: string[];
+  notes?: string | null;
+}
+
+export type UpdateContactPayload = Partial<
+  Pick<
+    CreateContactPayload,
+    | 'fullName'
+    | 'position'
+    | 'phone'
+    | 'email'
+    | 'counterpartyId'
+    | 'responsibleId'
+    | 'isAvailableForAll'
+    | 'tags'
+    | 'notes'
+  >
+> & { status?: ContactStatus };
+
+export const CONTACT_STATUS_LABELS: Record<ContactStatus, string> = {
+  active: 'Активный',
+  archived: 'В архиве',
+};
+
+export const CONTACT_STATUS_THEMES: Record<ContactStatus, 'success' | 'unknown'> = {
+  active: 'success',
+  archived: 'unknown',
+};
+
+/** Инициалы для аватара: «Иванов Иван» → «ИИ». */
+export function contactInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+}
+
+/** Человекочитаемый телефон: +79991234567 → +7 (999) 123-45-67. */
+export function formatPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D+/g, '');
+  if (digits.length !== 11 || digits[0] !== '7') return phone;
+  return `+7 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7, 9)}-${digits.slice(9, 11)}`;
+}

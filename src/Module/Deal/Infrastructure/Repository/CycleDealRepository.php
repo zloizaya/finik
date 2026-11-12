@@ -203,6 +203,22 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         return $deals;
     }
 
+    public function findByContactId(int $contactId): array
+    {
+        /** @var list<Deal> $deals */
+        $deals = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('contact_id', $contactId)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $deals;
+    }
+
     public function findOpenForAutomation(?int $pipelineId = null): array
     {
         $select = $this->repository()
@@ -352,6 +368,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
      *     tagId?: int|null,
      *     responsibleId?: int|null,
      *     counterpartyId?: int|null,
+     *     legalEntityId?: int|null,
      *     status?: DealStatus|null,
      *     search?: string|null,
      *     createdFrom?: DateTimeImmutable|null,

@@ -37,22 +37,27 @@ import {
   Magnifier,
   Person,
   Plus,
-  Persons,
 } from '@gravity-ui/icons';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
-import { CounterpartyFormModal } from '../../features/counterparties/ui/counterparty-form-modal';
-import { CounterpartyDuplicatesDialog } from '../../features/counterparties/ui/counterparty-duplicates-dialog';
+import {
+  CounterpartiesEmpty,
+  CounterpartyDuplicatesDialog,
+  CounterpartyFormModal,
+} from '../../features/counterparties/ui';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import { navigateToCounterparty } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import {
+  ColumnsSettingsPopover,
   ContentCard,
   DataPagination,
   ErrorState,
   LegalEntityName,
   PageHeader,
   SectionLoader,
+  useVisibleColumns,
+  type ColumnOption,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
 import type { Counterparty } from '../../entities/counterparty';
@@ -86,6 +91,22 @@ function isCorporate(name: string): boolean {
   const first = name.trim().split(/\s+/)[0]?.toUpperCase().replace(/[«»"]/g, '') ?? '';
   return CORPORATE_PREFIXES.has(first);
 }
+
+const COUNTERPARTY_COLUMN_OPTIONS: ColumnOption[] = [
+  { key: 'name', label: 'Наименование', required: true },
+  { key: 'inn', label: 'ИНН' },
+  { key: 'account', label: 'Счёт' },
+  { key: 'syncedAt', label: 'Синхронизировано' },
+  { key: 'legalEntityId', label: 'Юрлицо' },
+  { key: 'responsible', label: 'Ответственный' },
+  { key: 'actions', label: 'Действия', required: true },
+];
+
+const COUNTERPARTY_COLUMN_KEYS = COUNTERPARTY_COLUMN_OPTIONS.map((option) => option.key);
+const COUNTERPARTY_REQUIRED_KEYS = COUNTERPARTY_COLUMN_OPTIONS
+  .filter((option) => option.required === true)
+  .map((option) => option.key);
+const COUNTERPARTY_COLUMNS_STORAGE_KEY = 'finik.counterparties.visibleColumns';
 
 /** Debounces a rapidly-typing search input into a stable query value. */
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -142,6 +163,17 @@ export function CounterpartiesPage() {
   const showSynced = items.some((item) => item.syncedAt !== null);
   const showLegalEntity = items.some((item) => item.legalEntityId !== null);
 
+  const {
+    visibleColumns,
+    setVisibleColumns,
+    reset: resetColumns,
+    isVisible,
+  } = useVisibleColumns(
+    COUNTERPARTY_COLUMN_KEYS,
+    COUNTERPARTY_REQUIRED_KEYS,
+    COUNTERPARTY_COLUMNS_STORAGE_KEY,
+  );
+
   const columns = useMemo<Array<TableColumnConfig<Counterparty>>>(() => {
     const result: Array<TableColumnConfig<Counterparty>> = [
       {
@@ -167,7 +199,10 @@ export function CounterpartiesPage() {
           );
         },
       },
-      {
+    ];
+
+    if (isVisible('inn')) {
+      result.push({
         id: 'inn',
         name: 'ИНН',
         className: styles.hideNarrow,
@@ -177,8 +212,11 @@ export function CounterpartiesPage() {
           ) : (
             <Text color="secondary">—</Text>
           ),
-      },
-      {
+      });
+    }
+
+    if (isVisible('account')) {
+      result.push({
         id: 'account',
         name: 'Счёт',
         className: styles.hideNarrow,
@@ -190,10 +228,10 @@ export function CounterpartiesPage() {
           ) : (
             <Text color="secondary">—</Text>
           ),
-      },
-    ];
+      });
+    }
 
-    if (showSynced) {
+    if (showSynced && isVisible('syncedAt')) {
       result.push({
         id: 'syncedAt',
         name: 'Синхронизировано',
@@ -211,13 +249,30 @@ export function CounterpartiesPage() {
       });
     }
 
-    if (showLegalEntity) {
+    if (showLegalEntity && isVisible('legalEntityId')) {
       result.push({
         id: 'legalEntityId',
         name: 'Юрлицо',
         template: (counterparty) => (
           <LegalEntityName legalEntityId={counterparty.legalEntityId} />
         ),
+      });
+    }
+
+    if (isVisible('responsible')) {
+      result.push({
+        id: 'responsible',
+        name: 'Ответственный',
+        template: (counterparty) =>
+          counterparty.isAvailableForAll ? (
+            <Label size="xs" theme="info">
+              Доступен для всех
+            </Label>
+          ) : counterparty.responsibleUserName ? (
+            <Text>{counterparty.responsibleUserName}</Text>
+          ) : (
+            <Text color="secondary">Не назначен</Text>
+          ),
       });
     }
 
@@ -231,7 +286,7 @@ export function CounterpartiesPage() {
     });
 
     return result;
-  }, [showLegalEntity, showSynced]);
+  }, [showLegalEntity, showSynced, isVisible]);
 
   const hasFilters = search !== '' || role !== null;
 
@@ -246,27 +301,7 @@ export function CounterpartiesPage() {
       />
     );
   } else if (items.length === 0) {
-    content = (
-      <div className={styles.emptyCard}>
-        <span className={styles.emptyIcon}>
-          <Icon data={Persons} size={40} />
-        </span>
-        <Text variant="subheader-2">
-          {hasFilters ? 'Контрагентов не найдено' : 'Контрагентов пока нет'}
-        </Text>
-        <Text variant="body-1" color="secondary" className={styles.emptyText}>
-          {hasFilters
-            ? 'Измените поисковый запрос или фильтр роли'
-            : 'Создайте контрагента вручную или синхронизируйте выписки'}
-        </Text>
-        {!hasFilters ? (
-          <Button view="action" onClick={() => setCreateOpen(true)}>
-            <Plus width={16} height={16} />
-            Новый контрагент
-          </Button>
-        ) : null}
-      </div>
-    );
+    content = <CounterpartiesEmpty filtered={hasFilters} onCreate={() => setCreateOpen(true)} />;
   } else {
     content = (
       <>
@@ -280,7 +315,9 @@ export function CounterpartiesPage() {
             qa="counterparties-table"
           />
         </div>
-        <DataPagination page={counterpartiesQuery.data} onPageChange={paging.onPageChange} />
+        <div className={styles.tableFooter}>
+          <DataPagination page={counterpartiesQuery.data} onPageChange={paging.onPageChange} />
+        </div>
       </>
     );
   }
@@ -341,6 +378,13 @@ export function CounterpartiesPage() {
           ]}
           aria-label="Роль контрагента"
           qa="counterparty-role-filter"
+        />
+        <ColumnsSettingsPopover
+          columns={COUNTERPARTY_COLUMN_OPTIONS}
+          visibleColumns={visibleColumns}
+          onChange={setVisibleColumns}
+          onReset={resetColumns}
+          qa="counterparties-columns-settings"
         />
       </div>
 

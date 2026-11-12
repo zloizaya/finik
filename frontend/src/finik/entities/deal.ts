@@ -98,6 +98,7 @@ export interface Deal {
   responsibleId: number | null;
   projectId: number | null;
   contractId: number | null;
+  contactId: number | null;
   legalEntityId: number | null;
   status: DealStatus;
   closedAt: string | null;
@@ -166,6 +167,7 @@ export interface DealCreatePayload {
   description?: string | null;
   typeId?: number | null;
   counterpartyId?: number | null;
+  contactId?: number | null;
   responsibleId?: number | null;
   projectId?: number | null;
   contractId?: number | null;
@@ -434,6 +436,7 @@ export function dealFromApi(raw: Record<string, unknown>): Deal {
     stageId: asNumber(raw.stageId),
     typeId: asNullableNumber(raw.typeId),
     counterpartyId: asNullableNumber(raw.counterpartyId),
+    contactId: asNullableNumber(raw.contactId),
     responsibleId: asNullableNumber(raw.responsibleId),
     projectId: asNullableNumber(raw.projectId),
     contractId: asNullableNumber(raw.contractId),

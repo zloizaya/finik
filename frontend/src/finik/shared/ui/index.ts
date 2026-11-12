@@ -25,3 +25,4 @@ export { DataPagination } from './data-pagination';
 export { ReportWarnings } from './report-warnings';
 export { LegalEntityName } from './legal-entity-name';
 export type { ConfirmDialogProps } from './confirm-dialog';
+export { ColumnsSettingsPopover, useVisibleColumns, type ColumnOption } from './columns-settings';

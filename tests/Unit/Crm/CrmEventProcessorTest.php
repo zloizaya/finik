@@ -555,6 +555,7 @@ final class FakeCrmCounterpartyRepository implements \App\Module\Counterparty\Do
         string $query,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): \App\Shared\Api\Pagination\PaginatedResult {
         return \App\Shared\Api\Pagination\PaginatedResult::empty();
     }

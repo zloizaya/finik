@@ -46,6 +46,7 @@ use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\CurrentUser\CurrentUserIdHolder;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -74,6 +75,7 @@ final readonly class CounterpartyController
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private TransactionRepositoryInterface $transactionRepository,
         private TransactionPresenter $transactionPresenter,
+        private CounterpartyPresenter $presenter,
         private CounterpartyEnrichmentServiceInterface $enrichmentService,
         private CounterpartyDeduplicatorInterface $deduplicator,
         private CounterpartyMergeServiceInterface $mergeService,
@@ -81,6 +83,7 @@ final readonly class CounterpartyController
         private DaDataClientInterface $daDataClient,
         private PdfGeneratorInterface $pdfGenerator,
         private ResponseFactoryInterface $psrResponseFactory,
+        private CurrentUserIdHolder $currentUser,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
     ) {
@@ -132,7 +135,7 @@ final readonly class CounterpartyController
 
         return $this->responseFactory->paginated(
             $page,
-            new CounterpartyPresenter(),
+            $this->presenter,
         );
     }
 
@@ -193,6 +196,8 @@ final readonly class CounterpartyController
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'email' => [new StringValue(skipOnEmpty: true), new Email(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
             'phone' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+            'responsibleUserId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'isAvailableForAll' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -217,6 +222,8 @@ final readonly class CounterpartyController
                 isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
                 isset($data['email']) ? (string) $data['email'] : null,
                 isset($data['phone']) ? (string) $data['phone'] : null,
+                isset($data['responsibleUserId']) ? (int) $data['responsibleUserId'] : $this->currentUser->get(),
+                (bool) ($data['isAvailableForAll'] ?? true),
             );
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -227,7 +234,7 @@ final readonly class CounterpartyController
         }
 
         return $this->responseFactory
-            ->success($counterparty, new CounterpartyPresenter())
+            ->success($counterparty, $this->presenter)
             ->withStatus(Status::CREATED);
     }
 
@@ -251,7 +258,7 @@ final readonly class CounterpartyController
             return $this->responseFactory->notFound('Counterparty not found.');
         }
 
-        return $this->responseFactory->success($counterparty, new CounterpartyPresenter());
+        return $this->responseFactory->success($counterparty, $this->presenter);
     }
 
     #[OA\Patch(
@@ -350,6 +357,12 @@ final readonly class CounterpartyController
         if (\array_key_exists('phone', $data)) {
             $rules['phone'] = [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)];
         }
+        if (\array_key_exists('responsibleUserId', $data)) {
+            $rules['responsibleUserId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+        if (\array_key_exists('isAvailableForAll', $data)) {
+            $rules['isAvailableForAll'] = [new BooleanValue()];
+        }
 
         $result = $this->validator->validate($data, $rules);
 
@@ -367,7 +380,7 @@ final readonly class CounterpartyController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($updated, new CounterpartyPresenter());
+        return $this->responseFactory->success($updated, $this->presenter);
     }
 
     #[OA\Delete(

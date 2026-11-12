@@ -22,6 +22,7 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { Deal, DealCreatePayload, DealPipeline, DealTag, DealType } from '../../../entities/deal';
 import type { CurrencyCode } from '../../../entities/currency';
 import { defaultCurrencyCode } from '../../currency/api/currencies-api';
+import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useAllProjectsQuery } from '../../projects/api/projects-api';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
@@ -42,6 +43,7 @@ const schema = z.object({
   stageId: z.string(),
   typeId: z.string(),
   counterpartyId: z.string(),
+  contactId: z.string(),
   responsibleId: z.string(),
   projectId: z.string(),
   contractId: z.string(),
@@ -61,6 +63,7 @@ function emptyValues(currency: string, pipeline?: DealPipeline): FormValues {
     stageId: pipeline?.stages[0] ? String(pipeline.stages[0].id) : '',
     typeId: '',
     counterpartyId: '',
+    contactId: '',
     responsibleId: '',
     projectId: '',
     contractId: '',
@@ -79,6 +82,7 @@ function fromDeal(deal: Deal, currencyCodes: CurrencyCode[] | undefined): FormVa
     stageId: String(deal.stageId),
     typeId: deal.typeId === null ? '' : String(deal.typeId),
     counterpartyId: deal.counterpartyId === null ? '' : String(deal.counterpartyId),
+    contactId: deal.contactId === null ? '' : String(deal.contactId),
     responsibleId: deal.responsibleId === null ? '' : String(deal.responsibleId),
     projectId: deal.projectId === null ? '' : String(deal.projectId),
     contractId: deal.contractId === null ? '' : String(deal.contractId),
@@ -141,6 +145,7 @@ export function DealFormModal({
 
   const counterpartyId = form.watch('counterpartyId');
   const counterpartyQuery = useCounterpartiesQuery({ perPage: 200 }, open);
+  const contactsQuery = useContactsQuery({ perPage: 200 });
   const projectsQuery = useAllProjectsQuery(open);
   const contractsQuery = useContractsQuery({
     counterpartyId: counterpartyId === '' ? null : Number(counterpartyId),
@@ -166,6 +171,7 @@ export function DealFormModal({
       currency: values.currency,
       typeId: values.typeId === '' ? null : Number(values.typeId),
       counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId),
+      contactId: values.contactId === '' ? null : Number(values.contactId),
       responsibleId: values.responsibleId === '' ? null : Number(values.responsibleId),
       projectId: values.projectId === '' ? null : Number(values.projectId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
@@ -326,6 +332,23 @@ export function DealFormModal({
               {(counterpartyQuery.data?.items ?? []).map((item) => (
                 <Select.Option key={item.id} value={String(item.id)}>
                   {item.name}
+                </Select.Option>
+              ))}
+            </Select>
+
+            <Select
+              label="Контакт"
+              width="max"
+              filterable
+              value={form.watch('contactId') ? [form.watch('contactId')] : []}
+              onUpdate={(values) => form.setValue('contactId', values[0] ?? '')}
+              loading={contactsQuery.isLoading}
+              placeholder="Не выбран"
+              qa="deal-contact-select"
+            >
+              {(contactsQuery.data?.items ?? []).map((item) => (
+                <Select.Option key={item.id} value={String(item.id)}>
+                  {item.fullName}
                 </Select.Option>
               ))}
             </Select>

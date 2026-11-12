@@ -6,8 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
-import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import { MAX_PER_PAGE, type PaginatedResponse } from '../../../shared/api/pagination';
 import { API_BASE } from '../../../shared/config/env';
 import type { CreateDocumentPayload, Document, DocumentCompleteness, DocumentKind, DocumentStatus } from '../../../entities/document';
 
@@ -19,12 +18,28 @@ export interface DocumentFilters {
   perPage?: number;
 }
 
+/**
+ * Query-строка реестра документов.
+ *
+ * Бэкенд требует параметр `q` даже пустым: правило `StringValue` без
+ * `skipOnEmpty` отклоняет запрос без `q`. Общий `buildQuery` отбрасывает
+ * пустые значения, поэтому строка собирается здесь вручную.
+ */
+function documentsSearchParams(filters: DocumentFilters): string {
+  const params = new URLSearchParams();
+  params.set('q', filters.q ?? '');
+  params.set('page', String(filters.page ?? 1));
+  params.set('perPage', String(filters.perPage ?? MAX_PER_PAGE));
+  if (filters.kind !== undefined && filters.kind !== '') params.set('kind', filters.kind);
+  if (filters.status !== undefined && filters.status !== '') params.set('status', filters.status);
+  return params.toString();
+}
+
 export function useDocumentsQuery(filters: DocumentFilters = {}) {
   return useQuery({
     queryKey: ['documents', filters],
-    queryFn: () => apiRequest<PaginatedResponse<Document>>('/documents', {
-      params: withPagination({ kind: filters.kind, status: filters.status, q: filters.q }, filters.page, filters.perPage ?? MAX_PER_PAGE),
-    }),
+    queryFn: () =>
+      apiRequest<PaginatedResponse<Document>>(`/documents?${documentsSearchParams(filters)}`),
     placeholderData: (previous) => previous,
   });
 }

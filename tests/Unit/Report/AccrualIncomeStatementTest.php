@@ -524,7 +524,7 @@ final class FakeCounterpartyRepository implements \App\Module\Counterparty\Domai
     public function save(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function delete(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
     public function restore(\App\Module\Counterparty\Domain\Entity\Counterparty $counterparty): void {}
-    public function searchPage(\App\Shared\Api\Pagination\PaginationParams $params, string $query, ?string $role = null, bool $includeDeleted = false): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
+    public function searchPage(\App\Shared\Api\Pagination\PaginationParams $params, string $query, ?string $role = null, bool $includeDeleted = false, ?int $legalEntityId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function resolveForOperation(?string $inn, ?string $name, ?string $email = null, ?string $ogrn = null): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function deleteAll(): void {}
 }

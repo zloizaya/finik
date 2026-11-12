@@ -79,57 +79,35 @@
 .details {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.fieldsCard {
-  padding: 16px;
-  border-radius: var(--g-border-radius-l);
-}
-
-.detailGroup {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.detailGroup + .detailGroup {
-  padding-top: 14px;
-  border-top: 1px solid var(--g-color-line-generic);
-}
-
-.detailGroupTitle {
-  margin: 0;
-}
-
-.detailsGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px 24px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: var(--g-spacing-4);
   min-width: 0;
 }
 
-.fieldLabel {
-  color: var(--g-color-text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.fieldValue {
-  color: var(--g-color-text-primary);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
 .tableCard {
+  min-width: 0;
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
+}
+
+.tableCard :global(.g-table__cell) {
+  padding: 12px var(--g-spacing-4);
+  border-block-end: 1px solid var(--g-color-line-generic);
+}
+
+.tableCard :global(.g-table__head .g-table__cell) {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.tableCard :global(.g-table__body .g-table__row_interactive:hover) {
+  background: var(--g-color-base-generic-hover);
+}
+
+.tableFooter {
+  border-top: 1px solid var(--g-color-line-generic);
+  padding: 0 var(--g-spacing-4) var(--g-spacing-4);
 }
 
 .date {
@@ -158,9 +136,16 @@
 .tabs {
   align-self: stretch;
   max-width: 100%;
+  margin-top: var(--g-spacing-1);
+  padding-inline: var(--g-spacing-4);
   overflow-x: auto;
   scrollbar-width: thin;
   --g-color-line-brand: var(--g-color-base-brand);
+}
+
+.tabContent {
+  min-width: 0;
+  margin-top: var(--g-spacing-2);
 }
 
 .tabs :global(.g-tabs-legacy__item_active) {

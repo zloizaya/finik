@@ -59,6 +59,10 @@ class Deal
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $contractId = null;
 
+    /** Контакт, привязанный к сделке. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $contactId = null;
+
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
@@ -99,6 +103,7 @@ class Deal
         ?DateTimeImmutable $dueDate = null,
         ?string $externalId = null,
         DealStatus $status = DealStatus::Open,
+        ?int $contactId = null,
     ) {
         if (trim($title) === '') {
             throw new InvalidArgumentException('Deal title must not be empty.');
@@ -129,6 +134,7 @@ class Deal
         $this->dueDate = $dueDate;
         $this->externalId = $externalId === null || trim($externalId) === '' ? null : trim($externalId);
         $this->status = $status->value;
+        $this->contactId = $contactId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -195,6 +201,11 @@ class Deal
     public function getContractId(): ?int
     {
         return $this->contractId;
+    }
+
+    public function getContactId(): ?int
+    {
+        return $this->contactId;
     }
 
     public function getLegalEntityId(): ?int
@@ -342,6 +353,12 @@ class Deal
     public function linkCounterparty(?int $counterpartyId): void
     {
         $this->counterpartyId = $counterpartyId;
+        $this->touch();
+    }
+
+    public function linkContact(?int $contactId): void
+    {
+        $this->contactId = $contactId;
         $this->touch();
     }
 

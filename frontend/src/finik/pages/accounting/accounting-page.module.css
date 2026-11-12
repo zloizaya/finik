@@ -13,7 +13,50 @@
 }
 
 .tabBody {
-  padding: 14px;
+  padding: 16px;
+}
+
+.tabs {
+  padding: 0 var(--g-spacing-4);
+}
+
+.tabs :global(.g-tabs-legacy__item_active) {
+  border-bottom-width: 3px;
+}
+
+.tabs :global(.g-tabs-legacy__item_active) :global(.g-tabs-legacy__item-title) {
+  font-weight: 600;
+  color: var(--g-color-text-brand);
+}
+
+.dataTable {
+  max-height: 70vh;
+}
+
+.dataTable :global(.g-table__cell) {
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--g-color-line-generic);
+}
+
+.dataTable :global(.g-table__cell:first-child) {
+  padding-inline-start: 16px;
+}
+
+.dataTable :global(.g-table__cell:last-child) {
+  padding-inline-end: 16px;
+}
+
+.dataTable :global(.g-table__head .g-table__cell) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--g-color-base-float);
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+}
+
+.dataTable :global(.g-table__body .g-table__row_interactive:hover) {
+  background: var(--g-color-base-generic-hover);
 }
 
 .toolbar {
@@ -94,6 +137,14 @@
 }
 
 @media (max-width: 767px) {
+  .tabs {
+    --g-tabs-item-gap: 16px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 var(--g-spacing-3);
+  }
+
   .formGrid {
     grid-template-columns: minmax(0, 1fr);
   }

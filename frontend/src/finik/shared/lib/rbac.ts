@@ -234,6 +234,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     // deal/kanban is available to accountant; index requires deal/index
     probe: () => apiRequest('/deals?perPage=1', probeOptions),
   },
+  contacts: {
+    key: 'contacts',
+    routeName: 'contact/index',
+    probe: () => apiRequest('/contacts?perPage=1', probeOptions),
+  },
   accounting: {
     key: 'accounting',
     routeName: 'accounting-account/index',

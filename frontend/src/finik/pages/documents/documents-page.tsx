@@ -6,28 +6,22 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect, useState } from 'react';
-import { Button, Dialog, Label, Table, Text, TextInput } from '@gravity-ui/uikit';
-import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Plus } from '@gravity-ui/icons';
-import { ContentCard, DataPagination, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Button, PlaceholderContainer } from '@gravity-ui/uikit';
+import { Plus, TriangleExclamation } from '@gravity-ui/icons';
+import { ApiError } from '../../shared/api/http-client';
+import { ContentCard, DataPagination, PageHeader, SectionLoader } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
-import { formatDateRu, today } from '../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../shared/lib/money';
-import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { navigateToDocument } from '../../app/router';
+import type { DocumentKind, DocumentStatus } from '../../entities/document';
+import { useDocumentsQuery } from '../../features/documents/api/documents-api';
 import {
-  DOCUMENT_KIND_LABELS,
-  DOCUMENT_STATUS_LABELS,
-  type CreateDocumentPayload,
-  type Document,
-  type DocumentKind,
-  type DocumentStatus,
-} from '../../entities/document';
-import { useCreateDocumentMutation, useDocumentsQuery } from '../../features/documents/api/documents-api';
-
-const KIND_OPTIONS: Array<DocumentKind | ''> = ['', 'upd', 'torg12', 'ttn', 'act', 'invoice', 'contract', 'other'];
-const STATUS_OPTIONS: Array<DocumentStatus | ''> = ['', 'draft', 'ready', 'signed', 'archived'];
+  CreateDocumentDialog,
+  DocumentsCards,
+  DocumentsEmpty,
+  DocumentsTable,
+  DocumentsToolbar,
+} from '../../features/documents/ui';
+import styles from './documents-page.module.css';
 
 export function DocumentsPage() {
   const [kind, setKind] = useState<DocumentKind | ''>('');
@@ -41,140 +35,114 @@ export function DocumentsPage() {
     paging.reset();
   }, [kind, status, search, paging.reset]);
 
-  const columns: TableColumnConfig<Document>[] = [
-    { id: 'number', name: 'Номер', template: (item) => <strong>{item.number}</strong> },
-    { id: 'kind', name: 'Вид', template: (item) => item.kindLabel },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (item) => (
-        <Label theme={item.status === 'archived' ? 'normal' : item.status === 'signed' ? 'success' : 'info'} size="xs">
-          {item.statusLabel}
-        </Label>
-      ),
-    },
-    { id: 'issuedAt', name: 'Дата', template: (item) => formatDateRu(item.issuedAt) },
-    { id: 'counterparty', name: 'Контрагент', template: (item) => item.counterpartyName ?? <Text color="secondary">—</Text> },
-    {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (item) =>
-        item.amount === null ? <Text color="secondary">—</Text> : <span>{formatKopecks(asKopecks(item.amount))}</span>,
-    },
-    { id: 'title', name: 'Заголовок', template: (item) => item.title ?? <Text color="secondary">—</Text> },
-  ];
+  const resetFilters = () => {
+    setKind('');
+    setStatus('');
+    setSearch('');
+    paging.reset();
+  };
 
-  let content: React.ReactNode;
-  if (query.isLoading) content = <SectionLoader />;
-  else if (query.isError) content = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  else if (!query.data || query.data.items.length === 0) {
-    content = <EmptyState title="Документов пока нет" description="Создайте первый документ или загрузите вложение" />;
+  const hasFilters = kind !== '' || status !== '' || search.trim() !== '';
+
+  let content: ReactNode;
+  if (query.isLoading) {
+    content = <SectionLoader />;
+  } else if (query.isError) {
+    content = (
+      <DocumentsError
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        onReset={resetFilters}
+      />
+    );
+  } else if (!query.data || query.data.items.length === 0) {
+    content = (
+      <DocumentsEmpty
+        filtered={hasFilters}
+        onCreate={() => setCreateOpen(true)}
+        onReset={resetFilters}
+      />
+    );
   } else {
     content = (
       <>
-        <Table
-          columns={columns}
-          data={query.data.items}
-          getRowId={(item) => String(item.id)}
-          onRowClick={(item) => navigateToDocument(item.id)}
-          width="max"
-          qa="documents-table"
-        />
-        <DataPagination page={query.data} onPageChange={paging.onPageChange} />
+        <div className={styles.tableView}>
+          <DocumentsTable documents={query.data.items} />
+        </div>
+        <div className={styles.cardsView}>
+          <DocumentsCards documents={query.data.items} />
+        </div>
+        <div className={styles.tableFooter}>
+          <DataPagination page={query.data} onPageChange={paging.onPageChange} />
+        </div>
       </>
     );
   }
 
   return (
-    <div>
+    <div className={styles.page}>
       <PageHeader
         title="Документы"
         subtitle="УПД, ТОРГ-12, ТТН, акты и прочие документы"
         actions={
-          <>
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="document-create">
-              <Plus width={16} height={16} aria-hidden /> Новый документ
-            </Button>
-            <TextInput label="Поиск" value={search} onUpdate={setSearch} hasClear qa="document-search" />
-          </>
+          <Button view="action" onClick={() => setCreateOpen(true)} qa="document-create">
+            <Plus width={16} height={16} aria-hidden /> Новый документ
+          </Button>
         }
       />
-      <ContentCard ariaLabel="Реестр документов">
-        <div style={{ display: 'flex', gap: 16, marginBottom: 16 }}>
-          <label>
-            Вид{' '}
-            <select value={kind} onChange={(event) => setKind(event.target.value as DocumentKind | '')}>
-              {KIND_OPTIONS.map((value) => <option key={value} value={value}>{value === '' ? 'Все' : DOCUMENT_KIND_LABELS[value]}</option>)}
-            </select>
-          </label>
-          <label>
-            Статус{' '}
-            <select value={status} onChange={(event) => setStatus(event.target.value as DocumentStatus | '')}>
-              {STATUS_OPTIONS.map((value) => <option key={value} value={value}>{value === '' ? 'Все' : DOCUMENT_STATUS_LABELS[value]}</option>)}
-            </select>
-          </label>
-        </div>
+
+      <DocumentsToolbar
+        kind={kind}
+        status={status}
+        search={search}
+        onKindChange={setKind}
+        onStatusChange={setStatus}
+        onSearchChange={setSearch}
+      />
+
+      <ContentCard ariaLabel="Реестр документов" className={styles.tableCard}>
         {content}
       </ContentCard>
+
       <CreateDocumentDialog open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   );
 }
 
-function CreateDocumentDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const create = useCreateDocumentMutation();
-  const [kind, setKind] = useState<DocumentKind>('upd');
-  const [number, setNumber] = useState('');
-  const [issuedAt, setIssuedAt] = useState(today());
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-
-  const submit = async () => {
-    const payload: CreateDocumentPayload = {
-      kind,
-      issued_at: issuedAt,
-      title: title.trim() || null,
-      amount: amount === '' ? null : Number(amount),
-      currency: 'RUB',
-    };
-    if (number.trim() !== '') payload.number = number.trim();
-    try {
-      const document = await create.mutateAsync(payload);
-      notifySuccess('Документ создан', document.number);
-      onClose();
-      navigateToDocument(document.id);
-    } catch (error) {
-      notifyError('Не удалось создать документ', error instanceof Error ? error.message : undefined);
-    }
-  };
+/** Ошибка загрузки реестра с подсказкой и сбросом фильтров. */
+function DocumentsError({
+  error,
+  onRetry,
+  onReset,
+}: {
+  error: Error;
+  onRetry: () => void;
+  onReset: () => void;
+}) {
+  const details =
+    error instanceof ApiError && error.isValidationError
+      ? Object.entries(error.errorData)
+          .flatMap(([field, messages]) => messages.map((message) => `${field}: ${message}`))
+          .join('; ')
+      : '';
 
   return (
-    <Dialog open={open} onClose={onClose} size="m" aria-label="Новый документ">
-      <Dialog.Header caption="Новый документ" />
-      <Dialog.Body>
-        <div style={{ display: 'grid', gap: 12 }}>
-          <label>
-            Вид{' '}
-            <select value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)}>
-              {(Object.keys(DOCUMENT_KIND_LABELS) as DocumentKind[]).map((value) => (
-                <option key={value} value={value}>{DOCUMENT_KIND_LABELS[value]}</option>
-              ))}
-            </select>
-          </label>
-          <TextInput label="Номер (пусто — автоматически)" value={number} onUpdate={setNumber} qa="document-number" />
-          <TextInput label="Дата" value={issuedAt} onUpdate={setIssuedAt} qa="document-issued-at" />
-          <TextInput label="Заголовок" value={title} onUpdate={setTitle} qa="document-title" />
-          <TextInput label="Сумма, копейки" value={amount} onUpdate={setAmount} qa="document-amount" />
-        </div>
-      </Dialog.Body>
-      <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
-        propsButtonApply={{ loading: create.isPending, qa: 'document-submit' }}
-        textButtonApply="Создать"
-        textButtonCancel="Отмена"
-      />
-    </Dialog>
+    <PlaceholderContainer
+      image={<TriangleExclamation width={40} height={40} aria-hidden />}
+      title="Не удалось загрузить документы"
+      description={
+        details
+          ? `Сервер отклонил параметры запроса (${details}). Проверьте фильтры или сбросьте их.`
+          : `${error.message} Проверьте фильтры или повторите попытку.`
+      }
+      actions={[
+        { text: 'Повторить', view: 'outlined', onClick: onRetry },
+        { text: 'Сбросить фильтры', view: 'outlined', onClick: onReset },
+      ]}
+      size="m"
+      maxWidth={480}
+      align="center"
+      qa="error-state"
+    />
   );
 }

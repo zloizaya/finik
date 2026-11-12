@@ -1,0 +1,372 @@
+/* Секции карточки и списка контрагентов. Только токены Gravity. */
+
+/* Общая карточка-секция (реквизиты, вкладки). */
+.sectionCard {
+  position: relative;
+  z-index: 0;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--g-spacing-5);
+  border-radius: var(--g-border-radius-l);
+}
+
+.sectionCardFlush {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--g-border-radius-l);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  margin-bottom: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--g-text-subheader-2-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-subheader-2-line-height);
+}
+
+/* Подраздел внутри карточки «Реквизиты». */
+.requisitesSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.requisitesSection + .requisitesSection {
+  margin-top: var(--g-spacing-4);
+  border-top: 1px solid var(--g-color-line-generic);
+  padding-top: var(--g-spacing-4);
+}
+
+.sectionSubtitle {
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-subheader-3-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-subheader-3-line-height);
+}
+
+/* Список банковских реквизитов контрагента. */
+.bankList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.bankCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: transparent;
+}
+
+.bankCardTitle {
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+/* Поля внутри карточки банка: 3 → 2 → 1 колонки. */
+.bankGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+/* Сетка реквизитов: 4 → 2 → 1 колонки. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--g-spacing-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.fieldValue {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.gridWide {
+  grid-column: span 2;
+}
+
+/* Сетка полей в модалке редактирования: 2 колонки. */
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+/* Поле «Ответственное юрлицо»: подпись + Select на всю ширину. */
+.legalEntityField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+/* Футер таблицы внутри вкладки. */
+.tableFooter {
+  border-top: 1px solid var(--g-color-line-generic);
+  padding: 0 var(--g-spacing-4) var(--g-spacing-4);
+}
+
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* Тулбар списка. */
+.toolbar {
+  width: 100%;
+}
+
+.search {
+  width: 280px;
+  max-width: 100%;
+}
+
+.roleSelect {
+  width: 220px;
+}
+
+/* KPI-карточки рентабельности. */
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-generic);
+}
+
+.kpiCardIncome {
+  border-inline-start: 3px solid var(--g-color-line-positive);
+  background: var(--g-color-base-positive-light);
+}
+
+.kpiCardExpense {
+  border-inline-start: 3px solid var(--g-color-line-danger);
+  background: var(--g-color-base-danger-light);
+}
+
+.kpiCardMargin {
+  border-inline-start: 3px solid var(--g-color-line-positive);
+}
+
+.kpiLabel {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.kpiValue {
+  font-size: var(--g-text-header-2-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-2-line-height);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kpiValuePositive {
+  color: var(--g-color-text-positive-heavy);
+}
+
+.kpiValueDanger {
+  color: var(--g-color-text-danger-heavy);
+}
+
+.kpiValueLarge {
+  font-size: var(--g-text-header-1-font-size);
+  line-height: 1.2;
+}
+
+/* Полоса структуры «доход / расход / маржа». */
+.structure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.structureRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.structureHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.structureTrack {
+  height: 8px;
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic);
+  overflow: hidden;
+}
+
+.structureFill {
+  height: 100%;
+  border-radius: var(--g-border-radius-m);
+}
+
+.structureFillIncome {
+  background: var(--g-color-text-positive);
+}
+
+.structureFillExpense {
+  background: var(--g-color-text-danger);
+}
+
+.structureFillMargin {
+  background: var(--g-color-text-positive-heavy);
+}
+
+.detailsTable {
+  width: 100%;
+}
+
+.detailsTable :global(.g-table__cell) {
+  padding: 10px var(--g-spacing-4);
+}
+
+.detailsTable :global(.g-table__cell:first-child) {
+  padding-inline-start: 0;
+  color: var(--g-color-text-secondary);
+}
+
+.detailsTable :global(.g-table__cell:last-child) {
+  padding-inline-end: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 1279px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1023px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .bankGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .grid,
+  .formGrid,
+  .bankGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gridWide {
+    grid-column: span 1;
+  }
+
+  .kpiGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search,
+  .roleSelect {
+    width: 100%;
+  }
+}
+
+/* Компактный тулбар вкладки контактов. */
+.contactsToolbar {
+  width: 100%;
+  padding: var(--g-spacing-4) var(--g-spacing-4) 0;
+}
+
+/* Кастомное пустое состояние вкладки контактов. */
+.contactsEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-10) var(--g-spacing-4);
+  text-align: center;
+}
+
+.contactsEmptyIcon {
+  color: var(--g-color-text-secondary);
+  opacity: 0.8;
+}
+
+.contactsEmptyTitle {
+  font-size: var(--g-text-subheader-2-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-subheader-2-line-height);
+}
+
+.contactsEmptyText {
+  max-width: 420px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-2-font-size);
+  line-height: var(--g-text-body-2-line-height);
+}
+
+.contactsEmptyAction {
+  margin-top: var(--g-spacing-2);
+}

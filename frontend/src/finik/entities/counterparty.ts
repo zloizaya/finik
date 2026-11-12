@@ -33,6 +33,12 @@ export interface Counterparty {
   syncedAt: string | null;
   /** Юрлицо группы компаний (N4). */
   legalEntityId: number | null;
+  /** Ответственный пользователь. */
+  responsibleUserId: number | null;
+  /** ФИО ответственного, как отдаёт GET /counterparties/{id}. */
+  responsibleUserName: string | null;
+  /** true — карточка доступна всем пользователям. */
+  isAvailableForAll: boolean;
   /** ISO-8601 дата последнего обогащения через DaData. */
   dadataSyncedAt: string | null;
   /** Статус организации по DaData. */
@@ -78,6 +84,9 @@ export interface CreateCounterpartyPayload {
   bik?: string | null;
   correspondentAccount?: string | null;
   legalEntityId?: number | null;
+  responsibleUserId?: number | null;
+  /** true — карточка доступна всем пользователям (по умолчанию на бэкенде true). */
+  isAvailableForAll?: boolean;
 }
 
 export interface CounterpartyListFilters {

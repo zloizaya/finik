@@ -4,282 +4,119 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+'use client';
+
 import { useState } from 'react';
-import {
-  Button,
-  Dialog,
-  Flex,
-  Icon,
-  Table,
-  Text,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Flex, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Envelope, Pencil, Person, Handset, Plus, TrashBin } from '@gravity-ui/icons';
-import { notifySuccess } from '../../../shared/lib/toasts';
-import { useLocalStorageState } from './use-local-storage';
-import styles from './counterparty-contacts.module.css';
+import { Person, Plus } from '@gravity-ui/icons';
+import type { Contact } from '../../../entities/contact';
+import { formatPhone } from '../../../entities/contact';
+import { ErrorState, SectionLoader } from '../../../shared/ui';
+import { navigateToContact } from '../../../app/router';
+import { useCounterpartyContactsQuery } from '../../contacts/api/contacts-api';
+import { ContactFormModal, ContactPerson, ContactStatusLabel, MutedDash } from '../../contacts/ui';
+import styles from './counterparty-sections.module.css';
 
-export interface CounterpartyContact {
-  id: number;
-  name: string;
-  position: string;
-  phone: string;
-  email: string;
-}
-
-function isContact(value: unknown): value is CounterpartyContact {
-  if (!value || typeof value !== 'object') return false;
-  const contact = value as Partial<CounterpartyContact>;
-  return (
-    typeof contact.id === 'number' &&
-    typeof contact.name === 'string' &&
-    typeof contact.position === 'string' &&
-    typeof contact.phone === 'string' &&
-    typeof contact.email === 'string'
-  );
-}
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Контакты контрагента. API их не поддерживает, поэтому данные локальные. */
+/** Контакты контрагента (реальные данные модуля «Контакты»). */
 export function CounterpartyContacts({ counterpartyId }: { counterpartyId: number }) {
-  const [stored, setStored] = useLocalStorageState<unknown>(
-    `finik.counterparty.contacts.${counterpartyId}`,
-    [],
-  );
-  const contacts: CounterpartyContact[] = Array.isArray(stored)
-    ? stored.filter(isContact)
-    : [];
+  const query = useCounterpartyContactsQuery(counterpartyId);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<CounterpartyContact | null>(null);
-  const [name, setName] = useState('');
-  const [position, setPosition] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-
-  const emailValid = email.trim() === '' || EMAIL_RE.test(email.trim());
-  const canSave = name.trim() !== '' && emailValid;
-
-  const resetForm = () => {
-    setName('');
-    setPosition('');
-    setPhone('');
-    setEmail('');
-    setEditing(null);
-  };
-
-  const openCreate = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
-
-  const openEdit = (contact: CounterpartyContact) => {
-    setEditing(contact);
-    setName(contact.name);
-    setPosition(contact.position);
-    setPhone(contact.phone);
-    setEmail(contact.email);
-    setDialogOpen(true);
-  };
-
-  const closeDialog = () => {
-    setDialogOpen(false);
-    resetForm();
-  };
-
-  const save = () => {
-    if (!canSave) return;
-    const next: CounterpartyContact = {
-      id: editing?.id ?? Date.now(),
-      name: name.trim(),
-      position: position.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-    };
-    setStored(
-      editing
-        ? contacts.map((contact) => (contact.id === editing.id ? next : contact))
-        : [...contacts, next],
-    );
-    notifySuccess(editing ? 'Контакт обновлён' : 'Контакт добавлен');
-    closeDialog();
-  };
-
-  const remove = (contact: CounterpartyContact) => {
-    setStored(contacts.filter((item) => item.id !== contact.id));
-    notifySuccess('Контакт удалён');
-  };
-
-  const columns: TableColumnConfig<CounterpartyContact>[] = [
+  const columns: TableColumnConfig<Contact>[] = [
     {
-      id: 'name',
+      id: 'fullName',
       name: 'ФИО',
-      template: (contact) => (
-        <span className={styles.name}>
-          <span className={styles.avatar}>
-            <Icon data={Person} size={14} />
-          </span>
-          {contact.name}
-        </span>
-      ),
-    },
-    {
-      id: 'position',
-      name: 'Должность',
-      template: (contact) => contact.position || <Text color="secondary">—</Text>,
+      template: (contact) => <ContactPerson fullName={contact.fullName} position={contact.position} />,
     },
     {
       id: 'phone',
       name: 'Телефон',
-      template: (contact) =>
-        contact.phone ? (
-          <span className={styles.contactRow}>
-            <Icon data={Handset} size={14} />
-            {contact.phone}
-          </span>
-        ) : (
-          <Text color="secondary">—</Text>
-        ),
+      template: (contact) => {
+        const phone = formatPhone(contact.phone);
+        return phone ? <span className={styles.amount}>{phone}</span> : <MutedDash />;
+      },
     },
     {
       id: 'email',
       name: 'Email',
-      template: (contact) =>
-        contact.email ? (
-          <span className={styles.contactRow}>
-            <Icon data={Envelope} size={14} />
-            {contact.email}
-          </span>
-        ) : (
-          <Text color="secondary">—</Text>
-        ),
+      template: (contact) => (contact.email ? <Text>{contact.email}</Text> : <MutedDash />),
     },
     {
-      id: 'actions',
-      name: '',
-      align: 'end',
-      width: 100,
-      template: (contact) => (
-        <Flex gap="1" justifyContent="flex-end">
-          <Button
-            view="flat"
-            size="s"
-            aria-label={`Редактировать контакт «${contact.name}»`}
-            onClick={() => openEdit(contact)}
-            qa={`counterparty-contact-edit-${contact.id}`}
-          >
-            <Pencil width={14} height={14} />
-          </Button>
-          <Button
-            view="flat-danger"
-            size="s"
-            aria-label={`Удалить контакт «${contact.name}»`}
-            onClick={() => remove(contact)}
-            qa={`counterparty-contact-delete-${contact.id}`}
-          >
-            <TrashBin width={14} height={14} />
-          </Button>
-        </Flex>
-      ),
+      id: 'status',
+      name: 'Статус',
+      template: (contact) => <ContactStatusLabel status={contact.status} />,
     },
   ];
 
-  return (
-    <div className={styles.wrapper} data-qa="counterparty-contacts">
-      <Flex alignItems="center" justifyContent="space-between" gap="2">
-        <Flex alignItems="center" gap="2">
-          <Text variant="subheader-2">Контакты</Text>
-          {contacts.length > 0 ? (
-            <Text variant="body-1" color="secondary">
-              {contacts.length}
-            </Text>
-          ) : null}
-        </Flex>
-        <Button view="action" size="m" onClick={openCreate} qa="counterparty-contact-add">
-          <Plus width={16} height={16} />
-          Добавить контакт
-        </Button>
-      </Flex>
+  if (query.isLoading) return <SectionLoader />;
+  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
 
+  const contacts = query.data?.items ?? [];
+
+  return (
+    <div className={styles.stack} data-qa="counterparty-contacts-panel">
       {contacts.length === 0 ? (
-        <div className={styles.empty}>
-          <Icon data={Person} size={32} />
-          <Text variant="subheader-2">Контактов нет, добавьте первый</Text>
-          <Text variant="body-1" color="secondary">
-            Сохраняйте телефоны и email менеджеров, бухгалтеров и руководителей.
-          </Text>
-          <Button view="outlined" onClick={openCreate}>
-            <Plus width={16} height={16} />
-            Добавить контакт
-          </Button>
+        <div className={styles.contactsEmpty} data-qa="counterparty-contacts-empty">
+          <Person
+            width={64}
+            height={64}
+            aria-hidden
+            className={styles.contactsEmptyIcon}
+            data-qa="counterparty-contacts-empty-icon"
+          />
+          <div className={styles.contactsEmptyTitle}>Контактов нет</div>
+          <div className={styles.contactsEmptyText}>
+            Добавьте контактное лицо и привяжите его к этому контрагенту
+          </div>
+          <div className={styles.contactsEmptyAction}>
+            <Button view="action" size="m" onClick={() => setCreateOpen(true)} qa="counterparty-contact-create">
+              <Button.Icon>
+                <Plus width={16} height={16} aria-hidden />
+              </Button.Icon>
+              Добавить контакт
+            </Button>
+          </div>
         </div>
       ) : (
-        <Table
-          columns={columns}
-          data={contacts}
-          getRowId={(contact) => String(contact.id)}
-          width="max"
-          qa="counterparty-contacts-table"
-        />
+        <>
+          <Flex
+            justifyContent="flex-end"
+            alignItems="center"
+            wrap="wrap"
+            className={styles.contactsToolbar}
+          >
+            <Button
+              view="action"
+              size="m"
+              onClick={() => setCreateOpen(true)}
+              qa="counterparty-contact-create-top"
+            >
+              <Button.Icon>
+                <Plus width={16} height={16} aria-hidden />
+              </Button.Icon>
+              Добавить контакт
+            </Button>
+          </Flex>
+
+          <div className={styles.tableScroll}>
+            <Table
+              columns={columns}
+              data={contacts}
+              width="max"
+              qa="counterparty-contacts-table"
+              getRowId={(contact) => String(contact.id)}
+              onRowClick={(contact) => navigateToContact(contact.id)}
+            />
+          </div>
+        </>
       )}
 
-      <Dialog
-        open={dialogOpen}
-        onClose={closeDialog}
-        size="m"
-        aria-label={editing ? 'Редактировать контакт' : 'Новый контакт'}
-        qa="counterparty-contact-dialog"
-      >
-        <Dialog.Header caption={editing ? 'Редактировать контакт' : 'Новый контакт'} />
-        <Dialog.Body>
-          <div className={styles.form}>
-            <TextInput
-              label="ФИО"
-              value={name}
-              onUpdate={setName}
-              placeholder="Фамилия Имя Отчество"
-              qa="counterparty-contact-name"
-            />
-            <TextInput
-              label="Должность"
-              value={position}
-              onUpdate={setPosition}
-              placeholder="Генеральный директор"
-              qa="counterparty-contact-position"
-            />
-            <TextInput
-              label="Телефон"
-              value={phone}
-              onUpdate={setPhone}
-              placeholder="+7 900 000-00-00"
-              qa="counterparty-contact-phone"
-            />
-            <TextInput
-              label="Email"
-              type="email"
-              value={email}
-              onUpdate={setEmail}
-              placeholder="name@company.ru"
-              validationState={emailValid ? undefined : 'invalid'}
-              errorMessage={emailValid ? undefined : 'Некорректный email'}
-              qa="counterparty-contact-email"
-            />
-            {/* TODO(backend): API контактов контрагента отсутствует — данные хранятся в localStorage. */}
-            <Text variant="caption-2" color="secondary">
-              Контакты сохраняются локально на этом устройстве.
-            </Text>
-          </div>
-        </Dialog.Body>
-        <Dialog.Footer
-          onClickButtonCancel={closeDialog}
-          onClickButtonApply={save}
-          textButtonApply="Сохранить"
-          textButtonCancel="Отмена"
-          propsButtonApply={{ disabled: !canSave }}
-        />
-      </Dialog>
+      <ContactFormModal
+        open={createOpen}
+        defaultCounterpartyId={counterpartyId}
+        onClose={() => setCreateOpen(false)}
+      />
     </div>
   );
 }

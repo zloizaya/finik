@@ -6,15 +6,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Button, Label, Text } from '@gravity-ui/uikit';
-import { ArrowLeft } from '@gravity-ui/icons';
-import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { formatDateRu } from '../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../shared/lib/money';
+import { useState } from 'react';
+import { ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { currentDocumentId, navigate } from '../../app/router';
-import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
-import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
+import { useAttachmentsQuery } from '../../features/attachments/api/attachments-api';
+import { useMeQuery } from '../../features/auth/api/auth-api';
 import {
   documentPdfUrl,
   useArchiveDocumentMutation,
@@ -23,86 +20,110 @@ import {
   useDocumentQuery,
   useUnarchiveDocumentMutation,
 } from '../../features/documents/api/documents-api';
+import {
+  DocumentAttachmentsCard,
+  DocumentDetailHeader,
+  DocumentEditDialog,
+  DocumentHistory,
+  DocumentMetadata,
+} from '../../features/documents/ui';
+import styles from '../../features/documents/ui/document-detail.module.css';
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div style={{ display: 'grid', gap: 2 }}>
-      <Text color="secondary" variant="caption-1">{label}</Text>
-      <Text>{value}</Text>
-    </div>
-  );
+function canManageAttachments(roles: string[] | undefined): boolean {
+  return (roles ?? []).some((role) => role === 'admin' || role === 'manager');
 }
 
 export function DocumentDetailPage() {
   const id = currentDocumentId();
   const query = useDocumentQuery(id);
   const completeness = useDocumentCompletenessQuery(id);
+  const attachments = useAttachmentsQuery('document', id);
+  const me = useMeQuery(true);
   const archive = useArchiveDocumentMutation();
   const unarchive = useUnarchiveDocumentMutation();
   const remove = useDeleteDocumentMutation();
+  const [editOpen, setEditOpen] = useState(false);
 
   if (id === null) {
-    return <ErrorState message="Некорректный идентификатор документа" onRetry={() => navigate('documents')} />;
+    return (
+      <ErrorState
+        message="Некорректный идентификатор документа"
+        onRetry={() => navigate('documents')}
+      />
+    );
   }
   if (query.isLoading) return <SectionLoader />;
   if (query.isError || !query.data) {
-    return <ErrorState message={query.error?.message ?? 'Документ не найден'} onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorState
+        message={query.error?.message ?? 'Документ не найден'}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
+
   const document = query.data;
+  const files = attachments.data ?? [];
 
   return (
-    <div>
-      <PageHeader
-        title={`${document.kindLabel} ${document.number}`}
-        subtitle={document.title ?? 'Документ'}
-        actions={
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button view="outlined" onClick={() => window.open(documentPdfUrl(document.id), '_blank', 'noopener')} qa="document-pdf">
-              PDF
-            </Button>
-            {document.status === 'archived' ? (
-              <Button view="outlined" onClick={() => unarchive.mutate(document.id, { onSuccess: () => notifySuccess('Документ разархивирован') })}>
-                Разархивировать
-              </Button>
-            ) : (
-              <Button view="outlined" onClick={() => archive.mutate({ id: document.id, reason: 'Архив' }, { onSuccess: () => notifySuccess('Документ архивирован') })}>
-                В архив
-              </Button>
-            )}
-            <Button
-              view="outlined"
-              onClick={() => remove.mutate(document.id, {
-                onSuccess: () => { notifySuccess('Документ удалён'); navigate('documents'); },
-                onError: (error) => notifyError('Не удалось удалить документ', error.message),
-              })}
-            >
-              Удалить
-            </Button>
-            <Button view="flat" onClick={() => navigate('documents')}>
-              <ArrowLeft width={16} height={16} aria-hidden /> К списку
-            </Button>
-          </div>
+    <div className={styles.page}>
+      <DocumentDetailHeader
+        document={document}
+        fileName={files[0]?.fileName ?? null}
+        archiving={archive.isPending || unarchive.isPending}
+        deleting={remove.isPending}
+        onEdit={() => setEditOpen(true)}
+        onPdf={() => window.open(documentPdfUrl(document.id), '_blank', 'noopener')}
+        onArchive={() =>
+          archive.mutate(
+            { id: document.id, reason: 'Архив' },
+            { onSuccess: () => notifySuccess('Документ архивирован') },
+          )
+        }
+        onUnarchive={() =>
+          unarchive.mutate(document.id, {
+            onSuccess: () => notifySuccess('Документ разархивирован'),
+          })
+        }
+        onDelete={() =>
+          remove.mutate(document.id, {
+            onSuccess: () => {
+              notifySuccess('Документ удалён');
+              navigate('documents');
+            },
+            onError: (error) => notifyError('Не удалось удалить документ', error.message),
+          })
         }
       />
-      <ContentCard ariaLabel="Реквизиты документа">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 16 }}>
-          <Field label="Вид" value={document.kindLabel} />
-          <Field label="Статус" value={<Label size="xs" theme={document.status === 'archived' ? 'normal' : 'info'}>{document.statusLabel}</Label>} />
-          <Field label="Дата" value={formatDateRu(document.issuedAt)} />
-          <Field label="Контрагент" value={document.counterpartyName ?? '—'} />
-          <Field label="Сумма" value={document.amount === null ? '—' : formatKopecks(asKopecks(document.amount))} />
-          <Field label="Валюта" value={document.currency} />
-          <Field label="Источник" value={document.sourceEntityType ? `${document.sourceEntityType} #${document.sourceEntityId}` : '—'} />
-          <Field label="Комплектность" value={completeness.data ? (completeness.data.complete ? 'Полный' : `Нет: ${completeness.data.missing.join(', ')}`) : '—'} />
-        </div>
-        {document.description ? <p>{document.description}</p> : null}
+
+      <ContentCard ariaLabel="Реквизиты документа" className={styles.card}>
+        <DocumentMetadata document={document} completeness={completeness.data} />
+        {document.description ? (
+          <p className={styles.description}>{document.description}</p>
+        ) : null}
       </ContentCard>
-      <ContentCard ariaLabel="Вложения документа">
-        <RoleAwareAttachmentsPanel entityType="document" entityId={document.id} />
+
+      <ContentCard ariaLabel="Файлы документа" className={styles.card}>
+        <DocumentAttachmentsCard
+          entityType="document"
+          entityId={document.id}
+          attachments={files}
+          loading={attachments.isLoading}
+          error={attachments.error}
+          canManage={canManageAttachments(me.data?.roles)}
+          onRetry={() => void attachments.refetch()}
+        />
       </ContentCard>
-      <ContentCard ariaLabel="История документа">
-        <AuditHistoryTab entityType="document" entityId={String(document.id)} />
+
+      <ContentCard ariaLabel="История документа" className={styles.card}>
+        <DocumentHistory documentId={document.id} />
       </ContentCard>
+
+      <DocumentEditDialog
+        open={editOpen}
+        document={document}
+        onClose={() => setEditOpen(false)}
+      />
     </div>
   );
 }

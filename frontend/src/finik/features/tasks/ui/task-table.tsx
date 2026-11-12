@@ -16,7 +16,12 @@ import {
 } from '../../../entities/task';
 import { formatDateRu } from '../../../shared/lib/date';
 import { isInteractiveRowClick } from '../../../shared/lib/table';
-import { LegalEntityName } from '../../../shared/ui';
+import {
+  ColumnsSettingsPopover,
+  LegalEntityName,
+  useVisibleColumns,
+  type ColumnOption,
+} from '../../../shared/ui';
 import styles from './task-table.module.css';
 
 export type TaskSortKey = 'title' | 'dueDate';
@@ -52,6 +57,22 @@ function typeLabel(task: Task): string {
   return link.entityType ? LINK_LABELS[link.entityType] ?? link.entityType : 'Задача';
 }
 
+const TASK_COLUMN_OPTIONS: ColumnOption[] = [
+  { key: 'title', label: 'Заголовок', required: true },
+  { key: 'status', label: 'Статус' },
+  { key: 'priority', label: 'Приоритет' },
+  { key: 'type', label: 'Тип' },
+  { key: 'dueDate', label: 'Срок' },
+  { key: 'legalEntity', label: 'Юрлицо' },
+  { key: 'assignee', label: 'Исполнитель' },
+];
+
+const TASK_COLUMN_KEYS = TASK_COLUMN_OPTIONS.map((option) => option.key);
+const TASK_REQUIRED_KEYS = TASK_COLUMN_OPTIONS
+  .filter((option) => option.required === true)
+  .map((option) => option.key);
+const TASKS_COLUMNS_STORAGE_KEY = 'finik.tasks.table.visibleColumns';
+
 export function TaskTable({
   tasks,
   assigneeNames,
@@ -79,7 +100,14 @@ export function TaskTable({
     </button>
   );
 
-  const columns: TableColumnConfig<Task>[] = [
+  const {
+    visibleColumns,
+    setVisibleColumns,
+    reset: resetColumns,
+    isVisible,
+  } = useVisibleColumns(TASK_COLUMN_KEYS, TASK_REQUIRED_KEYS, TASKS_COLUMNS_STORAGE_KEY);
+
+  const allColumns: TableColumnConfig<Task>[] = [
     {
       id: 'title',
       name: sortHeader('Заголовок', 'title'),
@@ -143,17 +171,30 @@ export function TaskTable({
     },
   ];
 
+  const columns = allColumns.filter((column) => isVisible(column.id));
+
   return (
-    <Table
-      width="max"
-      data={tasks}
-      columns={columns}
-      getRowId={(task) => String(task.id)}
-      onRowClick={(task, _index, event) => {
-        if (isInteractiveRowClick(event)) return;
-        onOpen(task.id);
-      }}
-      qa="tasks-table"
-    />
+    <div className={styles.tableShell}>
+      <div className={styles.tableToolbar}>
+        <ColumnsSettingsPopover
+          columns={TASK_COLUMN_OPTIONS}
+          visibleColumns={visibleColumns}
+          onChange={setVisibleColumns}
+          onReset={resetColumns}
+          qa="tasks-columns-settings"
+        />
+      </div>
+      <Table
+        width="max"
+        data={tasks}
+        columns={columns}
+        getRowId={(task) => String(task.id)}
+        onRowClick={(task, _index, event) => {
+          if (isInteractiveRowClick(event)) return;
+          onOpen(task.id);
+        }}
+        qa="tasks-table"
+      />
+    </div>
   );
 }
