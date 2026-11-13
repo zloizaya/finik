@@ -34,10 +34,13 @@ use Throwable;
  */
 final readonly class HealthService implements HealthServiceInterface
 {
+    /**
+     * @param list<string> $migrationsDirectories
+     */
     public function __construct(
         private DatabaseInterface $database,
         private string $migrationsTable = 'migration',
-        private string $migrationsDirectory = '',
+        private array $migrationsDirectories = [],
     ) {}
 
     public function checkHealth(): array
@@ -104,16 +107,21 @@ final readonly class HealthService implements HealthServiceInterface
         return null;
     }
 
-    /** Количество файлов миграций в каталоге: столько должно быть применено. */
+    /** Количество файлов миграций во всех каталогах: столько должно быть применено. */
     private function migrationsCount(): int
     {
-        if ($this->migrationsDirectory === '' || !is_dir($this->migrationsDirectory)) {
-            return 0;
+        $count = 0;
+
+        foreach ($this->migrationsDirectories as $directory) {
+            if ($directory === '' || !is_dir($directory)) {
+                continue;
+            }
+
+            $files = glob(rtrim($directory, '/') . '/*.php');
+            $count += $files === false ? 0 : count($files);
         }
 
-        $files = glob(rtrim($this->migrationsDirectory, '/') . '/*.php');
-
-        return $files === false ? 0 : count($files);
+        return $count;
     }
 
     private function timestamp(): string

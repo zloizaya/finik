@@ -707,10 +707,15 @@ return [
     HealthServiceInterface::class => static function (
         \Cycle\Database\DatabaseProviderInterface $provider,
     ): HealthService {
+        $migrationsDirectories = array_values(array_filter(
+            glob(dirname(__DIR__, 3) . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
+        ));
+        $migrationsDirectories[] = dirname(__DIR__, 3) . '/migrations';
+
         return new HealthService(
             $provider->database('default'),
             'migration',
-            dirname(__DIR__, 3) . '/migrations',
+            $migrationsDirectories,
         );
     },
     ClientInterface::class => CurlHttpClient::class,

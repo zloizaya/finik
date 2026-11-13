@@ -6,6 +6,14 @@
 ## [Unreleased]
 
 ### Added
+- **Модульные миграции Cycle ORM.** Историческая цепочка из 96 миграций
+  схлопнута в 44 файла по DDD-модулям:
+  `src/Module/<Module>/Migration/`. Cycle находит их через
+  `vendorDirectories`; порядок задаётся timestamp в имени файла. Цикл
+  `Inventory → Payroll → Transaction` разорван двумя файлами `Transaction`.
+  Корневой `migrations/` оставлен staging для `migrate:create`. Схема,
+  CHECK/FK и данные `Основное` сохранены; старые файлы — в
+  `migrations.legacy.20261113/`.
 - **Ответственный пользователь и флаг доступности для контрагентов и
   контактов.** Миграция `20261112.120000` добавляет в `counterparties` поля
   `responsible_user_id` (FK → `users`, `ON DELETE SET NULL`) и

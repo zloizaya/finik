@@ -70,18 +70,36 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 ## Миграции
 - **Схема БД управляется только миграциями.** SyncTables убран из
   schema-providers.
+- Рабочие миграции лежат по модулям:
+  `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`.
+  Корневой `migrations/` — только staging для `migrate:create`; правила
+  именования и переноса — в `migrations/README.md`.
+- Cycle обходит `vendorDirectories` из `config/common/params.php`
+  (абсолютные пути, резолв alias не поддерживается) и сортирует миграции по
+  timestamp в имени файла. Порядок должен учитывать FK: родительская таблица
+  создаётся раньше ссылающейся.
+- Один модуль — один `create`-файл. Исключение — `Transaction`: два файла,
+  потому что цикл `Inventory → Payroll → Transaction` нельзя создать одним
+  проходом.
 - Workflow:
   ```bash
   # 1. Изменить сущности
-  # 2. Сгенерировать diff-миграцию
-  php ./yii migrate:generate
-  # 3. Применить
+  # 2. Создать миграцию (файл появится в migrations/)
+  php ./yii migrate:create add_something
+  # 3. Перенести файл в src/Module/<Module>/Migration/, поправить
+  #    namespace/класс и timestamp; для нового каталога — config:rebuild
+  # 4. Применить
   php ./yii migrate:up --no-interaction
   ```
-- `migrate:create`, `migrate:list`, `migrate:down`.
+- `migrate:generate` тоже пишет в корневой `migrations/`; сгенерированный
+  файл нужно перенести в модуль и вручную проверить FK/индексы.
+- `migrate:list`, `migrate:down` (по одной миграции), `migrate:create`.
+- `/ready` считает `*.php` во всех каталогах модулей плюс корневой
+  `migrations/`; `applied`/`total` должны совпадать.
 - Проверка схемы: `php ./yii cycle:schema` (с двоеточием).
 - `php ./yii config:rebuild` / `composer yii-config-rebuild` — после правки
-  `config/configuration.php` (пересобрать merge plan).
+  `config/configuration.php` или добавления нового каталога `Migration/`
+  (пересобрать merge plan).
 
 ### ГРАБЛИ `migrate:generate`
 | Грабля | Решение |

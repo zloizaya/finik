@@ -29,6 +29,7 @@ src/Module/<Имя>/
     Presenter/
     Middleware/
   Console/           # консольные команды модуля
+  Migration/         # Cycle-миграции модуля (см. docs/ops.md)
 ```
 
 ## API-слой
@@ -201,7 +202,9 @@ src/Module/<Имя>/
 ### LegalEntity
 - Nullable FK `legal_entity_id` в wallets/counterparties/contracts/invoices/
   fixed_assets/employees (SET NULL при удалении юрлица).
-- Миграция данных создаёт юрлицо «Основное» и привязывает существующие записи.
+- Миграция модуля LegalEntity создаёт юрлицо «Основное» (нужно для
+  demo/тестов). Backfill существующих записей не выполняется: цепочка
+  схлопнута под чистую установку.
 - `ContractService`/`InvoiceService` при create с пустым `legalEntityId`
   **наследуют** юрлицо контрагента (`$legalEntityId ??= $counterparty->getLegalEntityId()`).
 - Transaction юрлица не имеет — определяется через кошелёк.
