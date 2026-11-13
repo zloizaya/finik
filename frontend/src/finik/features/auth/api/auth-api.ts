@@ -76,7 +76,7 @@ export const authApi = {
   users: () => apiRequest<User[]>('/users'),
 };
 
-/** POST /auth/tokens: the server sets the httpOnly auth cookie (REPORT #19);
+/** POST /auth/tokens: the server sets the httpOnly auth cookie;
  * the JSON `token` field remains for API clients (Postman/tests) and is
  * ignored here — the browser cannot read the cookie. */
 export function useLoginMutation() {

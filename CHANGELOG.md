@@ -6,6 +6,29 @@
 ## [Unreleased]
 
 ### Added
+- **Ответственный пользователь и флаг доступности для контрагентов и
+  контактов.** Миграция `20261112.120000` добавляет в `counterparties` поля
+  `responsible_user_id` (FK → `users`, `ON DELETE SET NULL`) и
+  `is_available_for_all` (`bool`, по умолчанию `true`); в `contacts` —
+  `is_available_for_all` (колонка `responsible_id` уже существовала).
+  DTO `POST/PATCH` обоих модулей принимает `responsibleUserId` (`Integer`)
+  и `isAvailableForAll` (`Boolean`); при создании ответственный по умолчанию —
+  текущий пользователь. Презентеры возвращают `responsibleUserId` /
+  `responsibleUserName` у контрагента и `responsibleId` / `responsibleName`
+  у контакта. См. `API.md` §11, §37.
+- **Модуль «Контакты».** Новый раздел `#/contacts`: список с поиском и
+  фильтром по статусу, карточка контакта с редактированием ФИО прямо в
+  заголовке, боковой карточкой реквизитов и лентой (связанные задачи и
+  комментарии с редактированием/удалением). Бэкенд: модуль `src/Module/Contact`
+  с таблицами `contacts` и `contact_comments` (мягкое удаление, частичные
+  уникальные индексы по телефону и email), CRUD `/contacts`, привязка
+  `/contacts/{id}/link|unlink`, `GET /counterparties/{id}/contacts`, лента
+  `/contacts/{id}/feed` и комментарии `/contacts/{id}/comments`. Телефон
+  нормализуется в `+7XXXXXXXXXX`. Вкладка «Контакты» на карточке контрагента
+  переведена с localStorage на реальный API. У сделок появилось поле
+  `contactId` (миграция `20261112.110200`), задачи поддерживают
+  `entityType=contact`, вложения — `entityType=contact`. Тесты: Unit (785),
+  Api `ContactCest`.
 - **Фильтры на карточке кошелька и автор операции.** Страница `#/wallets/{id}`
   получила фильтры по периоду, типу, сумме (от/до), категории, контрагенту и
   сотруднику, а также колонку «Кто создал». В `transactions` добавлены

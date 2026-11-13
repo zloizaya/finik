@@ -2162,12 +2162,20 @@ id счёта по расчётному счёту из `externalAccountNumber`)
 { id, externalId, name, inn, kpp, ogrn, accountNumber, bankName, bik,
   correspondentAccount, syncedAt, dadataSyncedAt, status, okved,
   legalAddress, actualAddress, directorName, mergedIntoId,
-  isCustomer, isSupplier, creditLimit, paymentTermDays, notes }
+  isCustomer, isSupplier, creditLimit, paymentTermDays, notes,
+  legalEntityId, responsibleUserId, responsibleUserName, isAvailableForAll }
 ```
 
 `dadataPayload` в API не отдаётся. `status`: `active` | `liquidating` |
 `liquidated` | `bankrupt`. `mergedIntoId` заполнен у контрагента, который
 был объединён с каноническим; такой контрагент считается удалённым.
+
+`responsibleUserId` (`int|null`) — ответственный пользователь, по умолчанию
+текущий пользователь при создании; `responsibleUserName` — его ФИО (или
+`null`). `isAvailableForAll` (`bool`, по умолчанию `true`) — доступен ли
+контрагент всем пользователям, а не только ответственному. Оба поля
+принимаются в `POST /counterparties` и `PATCH /counterparties/{id}`
+(`responsibleUserId` — `Integer(min: 1)`, `isAvailableForAll` — `Boolean`).
 
 ### GET `/counterparties/{id}` — контрагент по id
 
@@ -6686,3 +6694,96 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 
 Запись в фонды (`POST/PATCH/DELETE /funds*`, распределения) доступна только
 `admin` и `manager`; для `accountant` любые такие запросы возвращают `403`.
+
+## 37. Contact — контакты
+
+Контакт — физлицо (ФИО, должность, телефон, email), с которым работает
+компания. Контакт может быть привязан к одному контрагенту
+(`counterpartyId`) либо существовать самостоятельно («Самостоятельный клиент»).
+Телефон хранится в нормализованном виде `+7XXXXXXXXXX`.
+
+Права: раздел `contacts` (маршруты `contact/*`). Телефон и email уникальны
+среди неудалённых контактов — при дубликате возвращается `409`.
+
+### `GET /contacts`
+
+Query: `search` (ФИО/телефон/email/должность), `counterpartyId`, `status`
+(`active|archived`), `standalone=true`, `page`, `perPage`.
+
+Постраничный ответ: `data = {items, total, page, perPage, pages}`.
+Элемент списка:
+
+```json
+{
+  "id": 1,
+  "fullName": "Иванов Иван Иванович",
+  "position": "Директор",
+  "phone": "+79991234567",
+  "email": "ivan@example.com",
+  "counterpartyId": 102,
+  "counterpartyName": "ООО Ромашка",
+  "responsibleId": 1,
+  "responsibleName": "Абрамов Алексей Викторович",
+  "isAvailableForAll": true,
+  "status": "active",
+  "statusLabel": "Активный",
+  "tags": ["VIP"],
+  "notes": null,
+  "createdAt": "2026-11-12T12:29:11+00:00",
+  "updatedAt": "2026-11-12T12:29:11+00:00",
+  "deletedAt": null
+}
+```
+
+### `POST /contacts`
+
+```json
+{
+  "fullName": "Иванов Иван Иванович",
+  "position": "Директор",
+  "phone": "+7 (999) 123-45-67",
+  "email": "ivan@example.com",
+  "counterpartyId": 102,
+  "responsibleId": 1,
+  "tags": ["VIP"],
+  "notes": "Основной контакт"
+}
+```
+
+`fullName` обязателен. `responsibleId` по умолчанию — текущий пользователь.
+`isAvailableForAll` (по умолчанию `true`) — доступен ли контакт всем
+пользователям. В ответе также `responsibleName` — ФИО ответственного.
+Ответ `201`, тело — созданный контакт. Ошибки: `409` (дубликат телефона или
+email), `422` (валидация, в т.ч. некорректный телефон).
+
+### `GET /contacts/{id}` · `PATCH /contacts/{id}` · `DELETE /contacts/{id}`
+
+`PATCH` принимает любое подмножество полей создания плюс `status`
+(`active|archived`); `null` очищает поле. Пустое тело — `422`.
+`DELETE` — мягкое удаление; `POST /contacts/{id}/restore` восстанавливает.
+
+### Привязка к контрагенту
+
+- `POST /contacts/{id}/link` — тело `{"counterpartyId": 102}`;
+- `POST /contacts/{id}/unlink` — снимает привязку;
+- `GET /counterparties/{id}/contacts` — контакты контрагента (постранично,
+  параметры `page`, `perPage`).
+
+### Лента и комментарии
+
+- `GET /contacts/{id}/feed` → `{comments: ContactComment[], counts: {tasks, deals, documents, comments}}`;
+- `GET /contacts/{id}/comments` → массив комментариев;
+- `POST /contacts/{id}/comments` — тело `{"content": "..."}` (`201`);
+- `PATCH /contacts/{id}/comments/{commentId}` — тело `{"content": "..."}`;
+- `DELETE /contacts/{id}/comments/{commentId}`.
+
+Комментарий: `{id, contactId, content, authorId, createdAt}`. Изменять и
+удалять комментарий может его автор или пользователь с ролью `admin` (`409`
+иначе).
+
+### Связанные сущности
+
+- Задачи: `GET /tasks?entityType=contact&entityId={id}`;
+- Сделки: у сделки появилось поле `contactId` (`POST/PATCH /deals`);
+- Документы: `sourceEntityType = "contact"`.
+- Вложения: `entityType = "contact"` (доверенности, паспорта и т.п.).

@@ -45,6 +45,8 @@ interface CounterpartyServiceInterface
         ?int $legalEntityId = null,
         ?string $email = null,
         ?string $phone = null,
+        ?int $responsibleUserId = null,
+        bool $isAvailableForAll = true,
     ): Counterparty;
 
     /**

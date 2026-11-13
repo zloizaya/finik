@@ -19,11 +19,20 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Button, Flex, Icon, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Card, Flex, Icon, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
-import { ArrowLeft, ArrowsRotateLeft, FileText, Receipt, Sparkles } from '@gravity-ui/icons';
+import {
+  Archive,
+  ArrowLeft,
+  ArrowsRotateLeft,
+  FileText,
+  Pencil,
+  Receipt,
+  Sparkles,
+  TrashBin,
+} from '@gravity-ui/icons';
 import {
   reconciliationStatementUrl,
   useCounterpartyQuery,
@@ -33,7 +42,6 @@ import {
 import { useContractsQuery } from '../../features/contracts/api/contracts-api';
 import { useInvoicesQuery } from '../../features/invoices/api/invoices-api';
 import { useArApQuery } from '../../features/reports/api/report-api';
-import { useCustomerProfitabilityQuery } from '../../features/customer-analytics/api/customer-analytics-api';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
@@ -57,11 +65,10 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { today, formatDateRu, lastMonthsRanges } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, formatSignedKopecks, type Kopecks } from '../../shared/lib/money';
 import {
-  ContentCard,
+  ConfirmDialog,
   DataPagination,
   EmptyState,
   ErrorState,
-  ReportWarnings,
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
@@ -69,7 +76,13 @@ import { useAuthStore } from '../../features/auth/model/auth-store';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
-import { CounterpartyContacts } from '../../features/counterparties/ui/counterparty-contacts';
+import {
+  CounterpartyContacts,
+  CounterpartyEditDialog,
+  CounterpartyProfitability,
+  CounterpartyRequisites,
+  useDeleteCounterpartyMutation,
+} from '../../features/counterparties/ui';
 import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
@@ -118,37 +131,6 @@ const STATUS_META: Record<
   liquidated: { label: 'Ликвидирован', theme: 'danger' },
   bankrupt: { label: 'Банкрот', theme: 'danger' },
 };
-
-function hasDetailValue(value: React.ReactNode): boolean {
-  return value !== null && value !== undefined && value !== '' && value !== '—';
-}
-
-function DetailGroup({
-  title,
-  items,
-}: {
-  title: string;
-  items: Array<{ label: string; value: React.ReactNode }>;
-}) {
-  const visible = items.filter((item) => hasDetailValue(item.value));
-  if (visible.length === 0) return null;
-
-  return (
-    <section className={styles.detailGroup}>
-      <Text as="h3" variant="subheader-3" className={styles.detailGroupTitle}>
-        {title}
-      </Text>
-      <div className={styles.detailsGrid}>
-        {visible.map((item) => (
-          <div key={item.label} className={styles.field}>
-            <span className={styles.fieldLabel}>{item.label}</span>
-            <span className={styles.fieldValue}>{item.value}</span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 function DebtView({ counterpartyId }: { counterpartyId: number }) {
   const asOf = today();
@@ -209,119 +191,6 @@ function DebtView({ counterpartyId }: { counterpartyId: number }) {
   );
 }
 
-/** Мини-виджет «Рентабельность» (этап P1): маржа контрагента за 12 месяцев. */
-function ProfitabilityView({ counterpartyId }: { counterpartyId: number }) {
-  const from = lastMonthsRanges(12)[0].from;
-  const to = today();
-  const query = useCustomerProfitabilityQuery(from, to, true, { counterpartyId, perPage: 1 });
-
-  if (query.isLoading) return <SectionLoader />;
-  if (query.isError) {
-    return (
-      <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
-    );
-  }
-
-  const data = query.data;
-  const row = data?.byCounterparty[0];
-  if (!data || !row) {
-    return (
-      <EmptyState
-        title="Нет данных"
-        description="За последние 12 месяцев по контрагенту не было поступлений"
-      />
-    );
-  }
-
-  const marginTone: 'success' | 'danger' = row.margin >= 0 ? 'success' : 'danger';
-
-  return (
-    <>
-      <div className={styles.debtGrid} data-qa="counterparty-profitability">
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Доход
-        </Text>
-        <Text variant="subheader-3" className={styles.amount}>
-          {formatKopecks(row.income)}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Прямые расходы
-        </Text>
-        <Text variant="subheader-3" className={styles.amount}>
-          {formatKopecks(row.directExpense)}
-        </Text>
-      </div>
-      <div className={marginTone === 'success' ? styles.debtCardPositive : styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Маржа
-        </Text>
-        <Text variant="subheader-3" className={row.margin < 0 ? styles.amountDanger : styles.amount}>
-          {formatKopecks(row.margin)}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Маржа, %
-        </Text>
-        <Text variant="subheader-3" className={styles.amount}>
-          {row.marginPercent === null ? '—' : `${row.marginPercent}%`}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Оплат
-        </Text>
-        <Text variant="subheader-3" className={styles.amount}>
-          {row.invoiceCount}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Средний чек
-        </Text>
-        <Text variant="subheader-3" className={styles.amount}>
-          {formatKopecks(row.avgInvoiceAmount)}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Первая оплата
-        </Text>
-        <Text variant="subheader-3">
-          {row.firstIncomeAt ? formatDateRu(row.firstIncomeAt) : '—'}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Последняя оплата
-        </Text>
-        <Text variant="subheader-3">
-          {row.lastIncomeAt ? formatDateRu(row.lastIncomeAt) : '—'}
-        </Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Жизнь, дн.
-        </Text>
-        <Text variant="subheader-3">{row.lifetimeDays ?? '—'}</Text>
-      </div>
-      <div className={styles.debtCard}>
-        <Text variant="caption-1" color="secondary">
-          Период
-        </Text>
-        <Text variant="subheader-3">
-          {formatDateRu(from)} — {formatDateRu(to)}
-        </Text>
-      </div>
-      </div>
-      <ReportWarnings warnings={data.warnings} qa="counterparty-profitability-warnings" />
-    </>
-  );
-}
-
 function useArApRows(
   receivable: NonNullable<ArApReport['byCounterparty']>[number] | undefined,
   payable: NonNullable<ArApReport['byCounterparty']>[number] | undefined,
@@ -363,9 +232,26 @@ export function CounterpartyDetailPage() {
   });
 
   const [activeTab, setActiveTab] = useState<TabId>('transactions');
+  const [editOpen, setEditOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
   const canManage = useAuthStore((s) => s.grants.settings === true);
   const enrichMutation = useEnrichCounterpartyMutation(id);
+  const deleteMutation = useDeleteCounterpartyMutation();
+
+  const removeCounterparty = () => {
+    if (id === null) return;
+    deleteMutation.mutate(id, {
+      onSuccess: () => {
+        notifySuccess('Контрагент убран из справочника');
+        setArchiveOpen(false);
+        setDeleteOpen(false);
+        navigate('counterparties');
+      },
+      onError: (error) => notifyError('Не удалось удалить контрагента', error.message),
+    });
+  };
 
   const enrich = (force: boolean) => {
     enrichMutation.mutate(force, {
@@ -501,9 +387,9 @@ export function CounterpartyDetailPage() {
 
   function tabCard(title: string, qa: string, content: React.ReactNode): React.ReactNode {
     return (
-      <ContentCard className={styles.tableCard} ariaLabel={title}>
+      <Card view="outlined" className={styles.tableCard} aria-label={title} qa={qa}>
         {content}
-      </ContentCard>
+      </Card>
     );
   }
 
@@ -576,7 +462,12 @@ export function CounterpartyDetailPage() {
             width="max"
             qa="counterparty-contracts-table"
           />
-          <DataPagination page={contractsQuery.data} onPageChange={contractsPaging.onPageChange} />
+          <div className={styles.tableFooter}>
+            <DataPagination
+              page={contractsQuery.data}
+              onPageChange={contractsPaging.onPageChange}
+            />
+          </div>
         </>
       );
     }
@@ -602,7 +493,12 @@ export function CounterpartyDetailPage() {
             width="max"
             qa="counterparty-invoices-table"
           />
-          <DataPagination page={invoicesQuery.data} onPageChange={invoicesPaging.onPageChange} />
+          <div className={styles.tableFooter}>
+            <DataPagination
+              page={invoicesQuery.data}
+              onPageChange={invoicesPaging.onPageChange}
+            />
+          </div>
         </>
       );
     }
@@ -621,7 +517,7 @@ export function CounterpartyDetailPage() {
     );
   } else if (activeTab === 'profitability') {
     tabsContent = id !== null ? (
-      <ProfitabilityView counterpartyId={id} />
+      <CounterpartyProfitability counterpartyId={id} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
@@ -656,51 +552,7 @@ export function CounterpartyDetailPage() {
   } else {
     body = (
       <div className={styles.details}>
-        <ContentCard className={styles.fieldsCard} ariaLabel="Реквизиты контрагента">
-          <DetailGroup
-            title="Основные"
-            items={[
-              { label: 'КПП', value: counterparty.kpp ?? '—' },
-              { label: 'ОГРН', value: counterparty.ogrn ?? '—' },
-              { label: 'ОКВЭД', value: counterparty.okved ?? '—' },
-            ]}
-          />
-          <DetailGroup
-            title="Банк"
-            items={[
-              { label: 'Расчётный счёт', value: counterparty.accountNumber ?? '—' },
-              { label: 'Банк', value: counterparty.bankName ?? '—' },
-              { label: 'БИК', value: counterparty.bik ?? '—' },
-              { label: 'Корр. счёт банка', value: counterparty.correspondentAccount ?? '—' },
-            ]}
-          />
-          <DetailGroup
-            title="Адреса и контакты"
-            items={[
-              { label: 'Юридический адрес', value: counterparty.legalAddress ?? '—' },
-              { label: 'Фактический адрес', value: counterparty.actualAddress ?? '—' },
-              { label: 'Руководитель', value: counterparty.directorName ?? '—' },
-            ]}
-          />
-          <DetailGroup
-            title="DaData"
-            items={[
-              {
-                label: 'Обновлено',
-                value: counterparty.dadataSyncedAt
-                  ? formatDateRu(counterparty.dadataSyncedAt.slice(0, 10))
-                  : '—',
-              },
-              { label: 'Внешний ID', value: counterparty.externalId ?? '—' },
-              {
-                label: 'Синхронизировано',
-                value: counterparty.syncedAt
-                  ? formatDateRu(counterparty.syncedAt.slice(0, 10))
-                  : '—',
-              },
-            ]}
-          />
-        </ContentCard>
+        <CounterpartyRequisites counterparty={counterparty} />
 
         <Tabs
           size="m"
@@ -714,7 +566,7 @@ export function CounterpartyDetailPage() {
           qa="counterparty-tabs"
         />
 
-        {tabsContent}
+        <div className={styles.tabContent}>{tabsContent}</div>
       </div>
     );
   }
@@ -755,6 +607,33 @@ export function CounterpartyDetailPage() {
         <div className={styles.actions}>
           {id !== null ? (
             <>
+              <Button
+                view="outlined"
+                size="m"
+                onClick={() => setEditOpen(true)}
+                qa="counterparty-edit"
+              >
+                <Icon data={Pencil} size={16} />
+                Редактировать
+              </Button>
+              <Button
+                view="outlined"
+                size="m"
+                onClick={() => setArchiveOpen(true)}
+                qa="counterparty-archive"
+              >
+                <Icon data={Archive} size={16} />
+                В архив
+              </Button>
+              <Button
+                view="outlined-danger"
+                size="m"
+                onClick={() => setDeleteOpen(true)}
+                qa="counterparty-delete"
+              >
+                <Icon data={TrashBin} size={16} />
+                Удалить
+              </Button>
               <Button
                 view="outlined"
                 size="m"
@@ -807,6 +686,35 @@ export function CounterpartyDetailPage() {
       </header>
 
       {body}
+
+      {counterparty ? (
+        <>
+          <CounterpartyEditDialog
+            open={editOpen}
+            counterparty={counterparty}
+            onClose={() => setEditOpen(false)}
+          />
+          <ConfirmDialog
+            open={archiveOpen}
+            title="Убрать контрагента в архив?"
+            message="Контрагент будет скрыт из справочника. Данные сохранятся, восстановить можно позже."
+            confirmLabel="В архив"
+            loading={deleteMutation.isPending}
+            onConfirm={removeCounterparty}
+            onClose={() => setArchiveOpen(false)}
+          />
+          <ConfirmDialog
+            open={deleteOpen}
+            title="Удалить контрагента?"
+            message="Контрагент будет удалён из справочника. Если есть связанные документы, удаление может быть отклонено."
+            confirmLabel="Удалить"
+            danger
+            loading={deleteMutation.isPending}
+            onConfirm={removeCounterparty}
+            onClose={() => setDeleteOpen(false)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

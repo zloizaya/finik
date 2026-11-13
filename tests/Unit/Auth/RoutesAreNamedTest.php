@@ -30,7 +30,7 @@ use function sprintf;
 use function substr_count;
 
 /**
- * REPORT #18: каждый роут в config/common/routes.php обязан иметь имя
+ * каждый роут в config/common/routes.php обязан иметь имя
  * (`->name(...)`), иначе AccessControlMiddleware отдаёт 500 (fail-closed).
  * Смоук-тест ловит добавление безымянного роута до прогона API-тестов.
  */

@@ -105,6 +105,7 @@ final class DealService implements DealServiceInterface
         $projectId = $this->nullableId($data['projectId'] ?? null);
         $contractId = $this->nullableId($data['contractId'] ?? null);
         $legalEntityId = $this->nullableId($data['legalEntityId'] ?? null);
+        $contactId = $this->nullableId($data['contactId'] ?? null);
         $this->assertLinks($responsibleId, $counterpartyId, $projectId, $contractId);
 
         $externalId = $this->normalizeExternalId($data['externalId'] ?? null);
@@ -128,6 +129,7 @@ final class DealService implements DealServiceInterface
             projectId: $projectId,
             contractId: $contractId,
             legalEntityId: $legalEntityId,
+            contactId: $contactId,
             dueDate: $dueDate,
             externalId: $externalId,
             status: $status,
@@ -231,6 +233,9 @@ final class DealService implements DealServiceInterface
         }
         if (array_key_exists('legalEntityId', $data)) {
             $deal->changeLegalEntity($this->nullableId($data['legalEntityId']));
+        }
+        if (array_key_exists('contactId', $data)) {
+            $deal->linkContact($this->nullableId($data['contactId']));
         }
         if (array_key_exists('dueDate', $data)) {
             $deal->changeDueDate($this->parseDate($data['dueDate']));
@@ -665,6 +670,7 @@ final class DealService implements DealServiceInterface
             'responsibleId' => $deal->getResponsibleId(),
             'projectId' => $deal->getProjectId(),
             'contractId' => $deal->getContractId(),
+            'contactId' => $deal->getContactId(),
             'externalId' => $deal->getExternalId(),
             'automationPaused' => $deal->isAutomationPaused(),
             'dueDate' => $deal->getDueDate()?->format('Y-m-d'),

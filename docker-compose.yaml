@@ -47,6 +47,7 @@ services:
     restart: unless-stopped
     working_dir: /app
     command: sh -c "bun install && bun run build && bun run start"
+    # command: sh -c "bun run start"
     depends_on:
       - app
     environment:

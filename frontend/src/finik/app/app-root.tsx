@@ -58,6 +58,8 @@ import { TaxPage } from '../pages/tax/tax-page';
 import { TasksPage } from '../pages/tasks/tasks-page';
 import { TaskDetailPage } from '../pages/tasks/task-detail-page';
 import { DocumentDetailPage } from '../pages/documents/document-detail-page';
+import { ContactsPage } from '../pages/contacts/contacts-page';
+import { ContactDetailPage } from '../pages/contacts/contact-detail-page';
 import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
 import { ContractsPage } from '../pages/contracts/contracts-page';
 import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
@@ -122,6 +124,8 @@ const ROUTE_SECTION: Record<
   invoice: 'invoices',
   deals: 'deals',
   deal: 'deals',
+  contacts: 'contacts',
+  contact: 'contacts',
   accounting: 'accounting',
   projects: 'projects',
   project: 'projects',
@@ -178,6 +182,8 @@ const ROUTE_PAGE: Record<
   invoice: () => <InvoiceDetailPage />,
   deals: () => <DealsPage />,
   deal: () => <DealDetailPage />,
+  contacts: () => <ContactsPage />,
+  contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,
   projects: () => <ProjectsPage />,
   project: () => <ProjectDetailPage />,
@@ -232,7 +238,7 @@ export function FinikApp() {
     };
   }, []);
 
-  // session restore: the auth cookie is httpOnly (REPORT #19), so the only way
+  // session restore: the auth cookie is httpOnly, so the only way
   // to validate it is calling /auth/me; the response also resolves the user.
   useEffect(() => {
     if (!sessionActive) return;

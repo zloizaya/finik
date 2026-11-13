@@ -959,6 +959,7 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         string $query,
         ?string $role = null,
         bool $includeDeleted = false,
+        ?int $legalEntityId = null,
     ): PaginatedResult {
         return PaginatedResult::empty();
     }

@@ -39,7 +39,7 @@ use function strtoupper;
 use function trim;
 
 /**
- * CSRF-защита для cookie-аутентификации (REPORT #19).
+ * CSRF-защита для cookie-аутентификации.
  *
  * Основная защита — `SameSite=Strict` у auth-cookie: браузер не шлёт её на
  * кросс-сайтовых запросах. Этот middleware — вторичный барьер (defense in

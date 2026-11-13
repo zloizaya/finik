@@ -29,7 +29,7 @@ export interface Wallet {
 }
 
 export interface WalletBalance {
-  /** Kopecks (API.md: сумма в копейках). */
+  /** Kopecks (сумма в копейках). */
   balance: Kopecks;
 }
 

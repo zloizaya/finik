@@ -86,6 +86,7 @@ export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
   { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
   { route: 'deals', section: 'deals', title: 'Сделки', icon: Briefcase, groupId: 'work' },
+  { route: 'contacts', section: 'contacts', title: 'Контакты', icon: Person, groupId: 'work' },
   { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'work' },
   {
     route: 'counterparties',

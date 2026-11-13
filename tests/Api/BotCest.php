@@ -659,7 +659,7 @@ final class BotCest
         $I->amBearerAuthenticated((string) json_decode($I->grabResponse(), true)['data']['token']);
 
         // Логин ставит httpOnly-cookie; чистим джар, иначе cookie админа
-        // продолжит аутентифицировать запросы без Bearer (REPORT #19).
+        // продолжит аутентифицировать запросы без Bearer.
         $I->clearCookies();
     }
 

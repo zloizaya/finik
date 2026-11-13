@@ -37,7 +37,7 @@ final readonly class OwnerDashboardCalculator
     /**
      * Идентификатор методологии ответа: свободный кэш = остатки − резервы,
      * дивиденды = min(прибыль с начала года − выплачено, кэш × доля).
-     * Расшифровка — в API.md §40 и docs/owner-dashboard.md.
+     * Расшифровка — в поле methodology ответа.
      */
     public const METHODOLOGY = 'free_cash_reserves';
 

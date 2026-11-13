@@ -24,6 +24,8 @@ interface DealServiceInterface
      *     responsibleId?: int|null,
      *     projectId?: int|null,
      *     contractId?: int|null,
+     *     legalEntityId?: int|null,
+     *     contactId?: int|null,
      *     dueDate?: \DateTimeImmutable|string|null,
      *     externalId?: string|null,
      *     tags?: list<int>

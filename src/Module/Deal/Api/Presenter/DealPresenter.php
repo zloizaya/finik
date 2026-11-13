@@ -71,6 +71,7 @@ final readonly class DealPresenter implements PresenterInterface
             'responsibleId' => $value->getResponsibleId(),
             'projectId' => $value->getProjectId(),
             'contractId' => $value->getContractId(),
+            'contactId' => $value->getContactId(),
             'legalEntityId' => $value->getLegalEntityId(),
             'status' => $value->getStatus()->value,
             'closedAt' => $value->getClosedAt()?->format(DATE_ATOM),

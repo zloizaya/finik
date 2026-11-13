@@ -1,59 +1,99 @@
-.grid {
+/* Детальная карточка заявки на оплату. */
+
+.dialog {
+  --_--side-padding: var(--g-spacing-6);
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.headerTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-3);
+}
+
+.headerTitle {
+  min-width: 0;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.sectionTitle {
+  margin: 0;
+}
+
+.fieldGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--g-spacing-2) var(--g-spacing-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3) var(--g-spacing-4);
 }
 
 .field {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--g-spacing-1);
 }
 
 .fieldLabel {
-  font-size: 12px;
-  color: var(--g-color-text-secondary);
+  line-height: 1.3;
 }
 
 .fieldValue {
-  font-size: 14px;
-  color: var(--g-color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .description {
-  margin-top: var(--g-spacing-3);
-  font-size: 14px;
-  color: var(--g-color-text-primary);
   white-space: pre-wrap;
 }
 
-.sectionTitle {
-  margin-top: var(--g-spacing-4);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--g-color-text-primary);
-}
-
-.empty {
-  margin-top: var(--g-spacing-2);
-  font-size: 13px;
-  color: var(--g-color-text-secondary);
+.bankActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--g-spacing-2);
 }
 
 .approvals {
   display: flex;
   flex-direction: column;
   gap: var(--g-spacing-2);
-  margin-top: var(--g-spacing-2);
 }
 
 .approval {
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: var(--g-border-radius-m);
-  padding: var(--g-spacing-2) var(--g-spacing-3);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-float);
 }
 
 .approvalHeader {
@@ -63,24 +103,12 @@
   gap: var(--g-spacing-2);
 }
 
-.approvalOrder {
-  font-size: 12px;
-  color: var(--g-color-text-secondary);
-}
-
 .approver {
-  font-size: 14px;
-  color: var(--g-color-text-primary);
+  font-weight: 500;
 }
 
 .comment {
-  font-size: 13px;
-  color: var(--g-color-text-primary);
-}
-
-.decidedAt {
-  font-size: 12px;
-  color: var(--g-color-text-secondary);
+  white-space: pre-wrap;
 }
 
 .approvalUrl {
@@ -88,29 +116,37 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--g-spacing-1);
-  margin-top: var(--g-spacing-2);
-}
-
-.approvalUrlLabel {
-  font-size: 12px;
-  color: var(--g-color-text-secondary);
+  margin-top: var(--g-spacing-1);
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
 }
 
 .approvalUrlValue {
   flex: 1 1 100%;
   word-break: break-all;
-  font-size: 12px;
+  font-size: var(--g-text-caption-2-font-size);
   color: var(--g-color-text-primary);
 }
 
-.bankSection {
-  margin-bottom: var(--g-spacing-4);
-}
+@media (max-width: 767px) {
+  .dialog {
+    --_--side-padding: var(--g-spacing-4);
+  }
 
-.bankActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--g-spacing-2);
-  margin-top: var(--g-spacing-3);
+  .fieldGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section {
+    padding: var(--g-spacing-3);
+  }
+
+  .approval {
+    padding: var(--g-spacing-3);
+  }
+
+  .bankActions {
+    align-items: stretch;
+  }
 }

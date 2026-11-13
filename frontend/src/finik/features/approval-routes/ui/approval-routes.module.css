@@ -1,0 +1,102 @@
+/* Карточки маршрутов согласования. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: var(--g-spacing-4);
+  align-items: start;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  padding: var(--g-spacing-5);
+  border-radius: var(--g-border-radius-l);
+  transition: box-shadow 0.15s ease;
+}
+
+.card:hover {
+  box-shadow: 0 4px 16px var(--g-color-base-generic-hover);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.cardTitle {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardHeaderActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--g-spacing-1);
+}
+
+.cardSection {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.sectionLabel {
+  margin: 0;
+}
+
+.conditionList,
+.stepsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conditionItem {
+  overflow-wrap: anywhere;
+}
+
+.stepItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+}
+
+.stepOrder {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: 1;
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+}
+
+@media (max-width: 1023px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .card {
+    padding: var(--g-spacing-4);
+  }
+}

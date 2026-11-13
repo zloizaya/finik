@@ -251,7 +251,7 @@ export function TaskDetailPage() {
     const early = task.dueDate !== null && task.dueDate > today();
     complete.mutate(task.id, {
       onSuccess: (updated) => {
-        // TODO(backend): эндпоинт завершения не принимает фактическую дату.
+        // эндпоинт завершения не принимает фактическую дату.
         // Для досрочного завершения показываем сегодняшнюю дату в кеше задачи.
         if (early) {
           queryClient.setQueryData(['task', task.id], { ...updated, dueDate: today() });

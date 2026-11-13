@@ -140,7 +140,7 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
     {
         $routeName = $this->currentRoute->getName();
 
-        // REPORT #18: безымянный роут — ошибка конфигурации, а не «пропуск».
+        // безымянный роут — ошибка конфигурации, а не «пропуск».
         // Раньше null-имя молча пускало запрос мимо RBAC (fail-open).
         if ($routeName === null) {
             return $this->responseFactory->fail(

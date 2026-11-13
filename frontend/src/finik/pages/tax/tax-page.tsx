@@ -7,11 +7,13 @@
  */
 
 import { useState } from 'react';
-import { Button, Label, Table, Text } from '@gravity-ui/uikit';
-import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { formatDateRu } from '../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../shared/lib/money';
+import type { ReactNode } from 'react';
+import { Button, Select, Text } from '@gravity-ui/uikit';
+import type { SelectOption } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
+import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { Calendar, Pencil } from '@gravity-ui/icons';
+import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { TAX_STATUS_LABELS, type TaxCalendarRule, type TaxObligation, type TaxObligationStatus } from '../../entities/tax-obligation';
@@ -23,12 +25,36 @@ import {
   useTaxRulesQuery,
   useUpdateTaxRuleMutation,
 } from '../../features/tax/api/tax-api';
+import { TaxObligationsTable, TaxRulesTable } from '../../features/tax/ui';
+import styles from '../../features/tax/ui/tax-calendar.module.css';
 
-const STATUS_OPTIONS: Array<TaxObligationStatus | ''> = ['', 'planned', 'paid', 'overdue', 'cancelled'];
+type TaxTab = 'obligations' | 'rules';
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+const YEAR_OPTIONS: SelectOption[] = Array.from({ length: 7 }, (_, index) => {
+  const value = CURRENT_YEAR - 2 + index;
+  return { value: String(value), content: String(value) };
+});
+
+const STATUS_OPTIONS: SelectOption[] = [
+  { value: '', content: 'Все' },
+  { value: 'overdue', content: TAX_STATUS_LABELS.overdue },
+  { value: 'planned', content: TAX_STATUS_LABELS.planned },
+  { value: 'paid', content: TAX_STATUS_LABELS.paid },
+  { value: 'cancelled', content: TAX_STATUS_LABELS.cancelled },
+];
+
+const TAB_ITEMS: TabsItemProps[] = [
+  { id: 'obligations', title: 'Обязательства' },
+  { id: 'rules', title: 'Правила' },
+];
 
 export function TaxPage() {
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [year, setYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState<TaxObligationStatus | ''>('');
+  const [tab, setTab] = useState<TaxTab>('obligations');
+
   const query = useTaxCalendarQuery(year, status);
   const generate = useGenerateTaxCalendarMutation();
   const pay = usePayTaxMutation();
@@ -37,106 +63,115 @@ export function TaxPage() {
   const rules = useTaxRulesQuery(isAdmin);
   const updateRule = useUpdateTaxRuleMutation();
 
-  const ruleColumns: TableColumnConfig<TaxCalendarRule>[] = [
-    { id: 'regime', name: 'Режим', template: (rule) => rule.regime },
-    { id: 'kind', name: 'Вид', template: (rule) => rule.kind },
-    { id: 'periodicity', name: 'Периодичность', template: (rule) => rule.periodicity },
-    { id: 'due', name: 'Срок', template: (rule) => `${rule.dueDay}.${rule.dueMonthOffset}` },
-    {
-      id: 'actions',
-      name: '',
-      template: (rule) => (
-        <Button size="s" view="flat" onClick={() => {
-          const raw = window.prompt('День уплаты (1..31)', String(rule.dueDay));
-          if (raw === null) return;
-          updateRule.mutate({ id: rule.id, dueDay: Number(raw) }, {
-            onSuccess: () => notifySuccess('Правило обновлено'),
-            onError: (error) => notifyError('Не удалось обновить правило', error.message),
-          });
-        }}>Изменить</Button>
-      ),
-    },
-  ];
+  const handlePay = (item: TaxObligation) => {
+    const raw = window.prompt('ID расходной операции в RUB для оплаты');
+    if (raw === null) return;
+    const transactionId = Number(raw);
+    if (!Number.isInteger(transactionId) || transactionId <= 0) {
+      notifyError('Некорректный ID операции', 'Введите целое положительное число.');
+      return;
+    }
+    pay.mutate({ id: item.id, transactionId }, {
+      onSuccess: () => notifySuccess('Налог отмечен оплаченным'),
+      onError: (error) => notifyError('Не удалось оплатить налог', error.message),
+    });
+  };
 
-  const columns: TableColumnConfig<TaxObligation>[] = [
-    { id: 'kind', name: 'Вид', template: (item) => item.kind },
-    { id: 'period', name: 'Период', template: (item) => `${formatDateRu(item.periodStart)} — ${formatDateRu(item.periodEnd)}` },
-    { id: 'dueDate', name: 'Срок', template: (item) => formatDateRu(item.dueDate) },
-    {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (item) => item.amount === null ? <Text color="secondary">—</Text> : formatKopecks(asKopecks(item.amount)),
-    },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (item) => (
-        <Label size="xs" theme={item.status === 'paid' ? 'success' : item.status === 'overdue' ? 'danger' : item.status === 'cancelled' ? 'normal' : 'info'}>
-          {TAX_STATUS_LABELS[item.status]}
-        </Label>
-      ),
-    },
-    {
-      id: 'actions',
-      name: '',
-      template: (item) => (
-        <div style={{ display: 'flex', gap: 8 }}>
-          {item.status !== 'paid' && item.status !== 'cancelled' && (
-            <>
-              <Button
-                size="s"
-                view="outlined"
-                onClick={() => {
-                  const raw = window.prompt('ID расходной операции в RUB для оплаты');
-                  if (raw === null) return;
-                  pay.mutate({ id: item.id, transactionId: Number(raw) }, {
-                    onSuccess: () => notifySuccess('Налог отмечен оплаченным'),
-                    onError: (error) => notifyError('Не удалось оплатить налог', error.message),
-                  });
-                }}
-              >
-                Оплатить
-              </Button>
-              <Button
-                size="s"
-                view="flat"
-                onClick={() => cancel.mutate(item.id, { onSuccess: () => notifySuccess('Обязательство отменено') })}
-              >
-                Отменить
-              </Button>
-            </>
-          )}
-        </div>
-      ),
-    },
-  ];
+  const handleCancel = (item: TaxObligation) => {
+    cancel.mutate(item.id, {
+      onSuccess: () => notifySuccess('Обязательство отменено'),
+      onError: (error) => notifyError('Не удалось отменить обязательство', error.message),
+    });
+  };
 
-  let content: React.ReactNode;
-  if (query.isLoading) content = <SectionLoader />;
-  else if (query.isError) content = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  else if (!query.data || query.data.obligations.length === 0) {
-    content = <EmptyState title="Обязательств нет" description="Сгенерируйте календарь на год" />;
+  const handleEditRule = (rule: TaxCalendarRule) => {
+    const raw = window.prompt('День уплаты (1..31)', String(rule.dueDay));
+    if (raw === null) return;
+    const dueDay = Number(raw);
+    if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
+      notifyError('Некорректный день уплаты', 'Введите число от 1 до 31.');
+      return;
+    }
+    updateRule.mutate({ id: rule.id, dueDay }, {
+      onSuccess: () => notifySuccess('Правило обновлено'),
+      onError: (error) => notifyError('Не удалось обновить правило', error.message),
+    });
+  };
+
+  let obligationsContent: ReactNode;
+  if (query.isLoading) {
+    obligationsContent = <SectionLoader />;
+  } else if (query.isError) {
+    obligationsContent = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
+  } else if (!query.data || query.data.obligations.length === 0) {
+    obligationsContent = (
+      <div className={styles.empty} data-qa="empty-state">
+        <span className={styles.emptyIcon}><Calendar width={40} height={40} aria-hidden /></span>
+        <Text variant="subheader-2">Обязательств нет</Text>
+        <Text color="secondary">Сгенерируйте календарь на год</Text>
+      </div>
+    );
   } else {
-    content = <Table columns={columns} data={query.data.obligations} getRowId={(item) => String(item.id)} width="max" qa="tax-obligations-table" />;
+    obligationsContent = (
+      <TaxObligationsTable
+        obligations={query.data.obligations}
+        onPay={handlePay}
+        onCancel={handleCancel}
+        payPendingId={pay.isPending ? pay.variables?.id : undefined}
+        cancelPendingId={cancel.isPending ? cancel.variables : undefined}
+      />
+    );
+  }
+
+  let rulesContent: ReactNode;
+  if (rules.isLoading) {
+    rulesContent = <SectionLoader />;
+  } else if (rules.isError) {
+    rulesContent = <ErrorState message={rules.error.message} onRetry={() => void rules.refetch()} />;
+  } else if (!rules.data || rules.data.length === 0) {
+    rulesContent = (
+      <div className={styles.empty} data-qa="empty-state">
+        <span className={styles.emptyIcon}><Pencil width={40} height={40} aria-hidden /></span>
+        <Text variant="subheader-2">Правил нет</Text>
+        <Text color="secondary">Правила появятся после настройки налогового профиля</Text>
+      </div>
+    );
+  } else {
+    rulesContent = (
+      <TaxRulesTable
+        rules={rules.data}
+        onEdit={handleEditRule}
+        editingRuleId={updateRule.isPending ? updateRule.variables?.id : undefined}
+      />
+    );
   }
 
   return (
-    <div>
+    <div className={styles.page}>
       <PageHeader
         title="Налоговый календарь"
         subtitle="Плановые налоги и сроки уплаты"
         actions={
-          <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
-            <label>
-              Год <input type="number" value={year} onChange={(event) => setYear(Number(event.target.value))} />
-            </label>
-            <label>
-              Статус{' '}
-              <select value={status} onChange={(event) => setStatus(event.target.value as TaxObligationStatus | '')}>
-                {STATUS_OPTIONS.map((item) => <option key={item} value={item}>{item === '' ? 'Все' : TAX_STATUS_LABELS[item]}</option>)}
-              </select>
-            </label>
+          <div className={styles.headerControls}>
+            <Select
+              label="Год"
+              width={120}
+              value={[String(year)]}
+              options={YEAR_OPTIONS}
+              onUpdate={(value) => {
+                const nextYear = Number(value[0]);
+                if (Number.isInteger(nextYear)) setYear(nextYear);
+              }}
+              qa="tax-year"
+            />
+            <Select
+              label="Статус"
+              width={180}
+              value={[status]}
+              options={STATUS_OPTIONS}
+              onUpdate={(value) => setStatus((value[0] ?? '') as TaxObligationStatus | '')}
+              qa="tax-status"
+            />
             <Button
               view="action"
               loading={generate.isPending}
@@ -146,15 +181,29 @@ export function TaxPage() {
               })}
               qa="tax-generate"
             >
-              Сгенерировать за год
+              Сгенерировать на год
             </Button>
           </div>
         }
       />
-      <ContentCard ariaLabel="Налоговые обязательства">{content}</ContentCard>
-      {isAdmin && rules.data && rules.data.length > 0 && (
-        <ContentCard ariaLabel="Правила календаря">
-          <Table columns={ruleColumns} data={rules.data} getRowId={(rule) => String(rule.id)} width="max" qa="tax-rules-table" />
+
+      {isAdmin ? (
+        <Tabs
+          size="m"
+          activeTab={tab}
+          items={TAB_ITEMS}
+          onSelectTab={(tabId) => setTab(tabId as TaxTab)}
+          qa="tax-tabs"
+        />
+      ) : null}
+
+      {tab === 'obligations' ? (
+        <ContentCard ariaLabel="Налоговые обязательства" className={styles.card}>
+          {obligationsContent}
+        </ContentCard>
+      ) : (
+        <ContentCard ariaLabel="Правила календаря" className={styles.card}>
+          {rulesContent}
         </ContentCard>
       )}
     </div>

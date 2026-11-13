@@ -156,6 +156,13 @@ final class RbacService implements RbacServiceInterface
                 'deal/kanban',
                 'deal/feed',
                 'deal/export',
+                // Контакты: бухгалтерия читает карточки и ленту,
+                // но не создаёт и не редактирует их (CRM — зона менеджера).
+                'contact/index',
+                'contact/view',
+                'contact/feed',
+                'contact-comment/index',
+                'counterparty/contacts',
                 'deal-accounting/index',
                 'deal-document/docx',
                 'deal-pipeline/index',
@@ -191,7 +198,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -199,6 +206,9 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'counterparty/crm-events',
+                // Контакты контрагента — часть карточки контрагента,
+                // доступной менеджеру; CRM-контакты он ведёт сам.
+                'counterparty/contacts',
                 'contract/invoices',
                 'payment-calendar/index',
                 // Отчёт о прибылях и убытках (включая EBITDA) — рабочий
@@ -219,7 +229,7 @@ final class RbacService implements RbacServiceInterface
                 'report/trial-balance',
                 'report/account-card',
                 // Заявку автор создаёт и правила настраивает сам, но решать по
-                // ней не может — это прерогатива admin/accountant (TZ.md, L2).
+                // ней не может — это прерогатива admin/accountant.
                 'approval/index',
                 'approval/create',
                 'approval/rules',

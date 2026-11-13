@@ -107,7 +107,7 @@ final readonly class ImportService implements ImportServiceInterface
 
     public function preview(UploadedFileInterface $file, string $createdBy): ImportPreview
     {
-        // REPORT #14 (DoS): отклоняем заведомо большие тела ДО чтения потока.
+        // DoS: отклоняем заведомо большие тела ДО чтения потока.
         $contentLength = $_SERVER['CONTENT_LENGTH'] ?? '';
         if ($contentLength !== '' && ctype_digit($contentLength) && (int) $contentLength > self::MAX_FILE_SIZE) {
             throw ImportFileTooLargeException::forSize((int) $contentLength, self::MAX_FILE_SIZE);

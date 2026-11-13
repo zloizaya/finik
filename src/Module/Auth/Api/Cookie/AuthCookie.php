@@ -32,7 +32,7 @@ use function substr;
 use function trim;
 
 /**
- * HttpOnly-cookie с API-токеном (REPORT #19: токен больше не живёт в localStorage).
+ * HttpOnly-cookie с API-токеном (токен больше не живёт в localStorage).
  *
  * Браузер шлёт cookie автоматически на same-origin запросы фронта
  * (прокси `/finik-api/*`), поэтому JS токен не видит и не хранит.

@@ -18,19 +18,28 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
 import type { CreateCounterpartyPayload } from '../../../entities/counterparty';
+import type { User } from '../../../entities/user';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { useUsersQuery } from '../../auth/api/auth-api';
+import { useAuthStore } from '../../auth/model/auth-store';
 import { useCreateCounterpartyMutation } from '../api/counterparties-api';
-import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
-import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
 import styles from './counterparty-form-modal.module.css';
+
+function userDisplayName(user: User): string {
+  const name = [user.lastName, user.firstName, user.middleName]
+    .filter((part): part is string => Boolean(part && part.trim() !== ''))
+    .join(' ')
+    .trim();
+  return name !== '' ? name : user.email;
+}
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Введите название').max(500, 'Не больше 500 символов'),
@@ -53,8 +62,25 @@ export interface CounterpartyFormModalProps {
 /** Create counterparty dialog: POST /counterparties (ручная карточка справочника). */
 export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalProps) {
   const createMutation = useCreateCounterpartyMutation();
-  const globalLegalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
-  const [legalEntityId, setLegalEntityId] = useState<number | null>(globalLegalEntityId);
+  const canReadUsers = useAuthStore((state) => state.grants.users === true);
+  const users = useUsersQuery(canReadUsers);
+  const [responsibleUserId, setResponsibleUserId] = useState<number | null>(null);
+  const [availableForAll, setAvailableForAll] = useState(true);
+  const responsibleLocked = !canReadUsers || users.isError;
+  const responsibleDisabled = responsibleLocked || availableForAll;
+  const responsibleTooltip = responsibleLocked
+    ? 'Доступно только администратору.'
+    : availableForAll
+      ? 'Не требуется, если доступен для всех'
+      : undefined;
+
+  const responsibleOptions = useMemo(
+    () => [
+      { value: 'none', content: 'Не назначен' },
+      ...(users.data ?? []).map((user) => ({ value: user.userId, content: userDisplayName(user) })),
+    ],
+    [users.data],
+  );
 
   const form = useForm<CounterpartyFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -81,7 +107,8 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       bankName: emptyToNull(values.bankName),
       bik: emptyToNull(values.bik),
       correspondentAccount: emptyToNull(values.correspondentAccount),
-      legalEntityId,
+      responsibleUserId: availableForAll ? null : responsibleUserId,
+      isAvailableForAll: availableForAll,
     };
     try {
       await createMutation.mutateAsync(payload);
@@ -119,6 +146,40 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
               {...fieldProps('name')}
               qa="counterparty-name-input"
             />
+            {/*
+             * Counterparty API не поддерживает «ответственного пользователя»
+             * (`responsibleUserId`) и флаг «доступен для всех» (`isAvailableForAll`).
+             * Поля показаны как заглушки; включаем после появления в бэкенде.
+             */}
+            <Tooltip content={responsibleTooltip} disablePortal>
+              <div>
+                <Select
+                  label="Ответственный пользователь"
+                  size="m"
+                  width="max"
+                  value={[responsibleLocked || responsibleUserId === null ? 'none' : String(responsibleUserId)]}
+                  options={responsibleOptions}
+                  onUpdate={(value) => {
+                    const next = value[0] ?? 'none';
+                    setResponsibleUserId(next === 'none' ? null : Number(next));
+                  }}
+                  placeholder="Выберите ответственного"
+                  disabled={responsibleDisabled}
+                  qa="counterparty-responsible"
+                />
+              </div>
+            </Tooltip>
+            <Tooltip content={responsibleLocked ? 'Доступно только администратору.' : undefined} disablePortal>
+              <div>
+                <Checkbox
+                  checked={availableForAll}
+                  onUpdate={setAvailableForAll}
+                  disabled={responsibleLocked}
+                  content="Доступен для всех пользователей"
+                  qa="counterparty-available-all"
+                />
+              </div>
+            </Tooltip>
             <div className={styles.grid}>
               <TextInput label="ИНН" placeholder="7701234567" {...fieldProps('inn')} qa="counterparty-inn-input" />
               <TextInput label="КПП" placeholder="770101001" {...fieldProps('kpp')} qa="counterparty-kpp-input" />
@@ -137,7 +198,6 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
                 {...fieldProps('correspondentAccount')}
                 qa="counterparty-correspondent-account-input"
               />
-              <LegalEntityField value={legalEntityId} onChange={setLegalEntityId} />
             </div>
           </div>
         </form>

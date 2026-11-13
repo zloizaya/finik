@@ -19,7 +19,7 @@
 import { create } from 'zustand';
 
 /**
- * localStorage key with the session flag (REPORT #19: the API token itself
+ * localStorage key with the session flag (the API token itself
  * lives only in an httpOnly cookie and is invisible to JS). The flag means
  * «a cookie session probably exists» — it is confirmed on boot via /auth/me;
  * the server is the source of truth and can invalidate the cookie anytime.
@@ -29,7 +29,7 @@ export const AUTH_SESSION_STORAGE_KEY = 'finik.auth.session';
 /** Pre-cookie-auth key holding the raw token — removed on load (migration). */
 const LEGACY_TOKEN_STORAGE_KEY = 'finik.auth.token';
 
-/** Application sections gated by RBAC (route names come from API.md «Rbac»). */
+/** Application sections gated by RBAC (route names come from the RBAC route list). */
 export type SectionKey =
   | 'dashboard'
   | 'wallets'
@@ -60,6 +60,7 @@ export type SectionKey =
   | 'contracts'
   | 'invoices'
   | 'deals'
+  | 'contacts'
   | 'accounting'
   | 'fixed-assets'
   | 'employees'
@@ -119,6 +120,7 @@ const emptyGrants: Grants = {
   contracts: undefined,
   invoices: undefined,
   deals: undefined,
+  contacts: undefined,
   accounting: undefined,
   'fixed-assets': undefined,
   employees: undefined,

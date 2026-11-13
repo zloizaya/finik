@@ -25,6 +25,7 @@ namespace App\Module\Attachment\Application\Service;
 use App\Module\Attachment\Domain\Entity\Attachment;
 use App\Module\Attachment\Domain\Exception\AttachmentEntityNotFoundException;
 use App\Module\Attachment\Domain\Service\AttachmentTargetResolverInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
@@ -47,6 +48,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
         private ContractRepositoryInterface $contractRepository,
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private DocumentRepositoryInterface $documentRepository,
+        private ContactRepositoryInterface $contactRepository,
     ) {
     }
 
@@ -59,6 +61,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
             Attachment::ENTITY_TYPE_CONTRACT => $this->contractRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_COUNTERPARTY => $this->counterpartyRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_DOCUMENT => $this->documentRepository->findById($this->toId($entityId)) !== null,
+            Attachment::ENTITY_TYPE_CONTACT => $this->contactRepository->findById($this->toId($entityId)) !== null,
             default => false,
         };
 

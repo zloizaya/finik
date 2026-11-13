@@ -52,6 +52,7 @@ final readonly class DealController
         'projectId',
         'contractId',
         'legalEntityId',
+        'contactId',
         'dueDate',
         'externalId',
         'tags',
@@ -70,6 +71,7 @@ final readonly class DealController
         'projectId',
         'contractId',
         'legalEntityId',
+        'contactId',
         'dueDate',
         'externalId',
         'tags',
@@ -84,6 +86,7 @@ final readonly class DealController
         'responsibleId',
         'projectId',
         'contractId',
+        'contactId',
     ];
 
     public function __construct(
@@ -121,6 +124,7 @@ final readonly class DealController
             'responsibleId' => [new Integer(min: 1, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'status' => [new In(DealStatus::values(), skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
@@ -177,6 +181,7 @@ final readonly class DealController
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'dueDate' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'externalId' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
             'tags' => [new Each(new Integer(min: 1), skipOnEmpty: true)],

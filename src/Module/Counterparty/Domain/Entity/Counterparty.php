@@ -138,6 +138,14 @@ class Counterparty
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Ответственный пользователь. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $responsibleUserId = null;
+
+    /** Доступен для всех пользователей (иначе — только ответственному). */
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $isAvailableForAll = true;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -176,6 +184,8 @@ class Counterparty
         ?DateTimeImmutable $dadataSyncedAt = null,
         ?array $dadataPayload = null,
         ?int $mergedIntoId = null,
+        ?int $responsibleUserId = null,
+        bool $isAvailableForAll = true,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -204,6 +214,8 @@ class Counterparty
         $this->dadataSyncedAt = $dadataSyncedAt;
         $this->dadataPayload = $dadataPayload;
         $this->mergedIntoId = $mergedIntoId;
+        $this->responsibleUserId = $responsibleUserId;
+        $this->isAvailableForAll = $isAvailableForAll;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -351,6 +363,26 @@ class Counterparty
     public function getMergedIntoId(): ?int
     {
         return $this->mergedIntoId;
+    }
+
+    public function getResponsibleUserId(): ?int
+    {
+        return $this->responsibleUserId;
+    }
+
+    public function changeResponsibleUser(?int $responsibleUserId): void
+    {
+        $this->responsibleUserId = $responsibleUserId;
+    }
+
+    public function isAvailableForAll(): bool
+    {
+        return $this->isAvailableForAll;
+    }
+
+    public function changeAvailableForAll(bool $isAvailableForAll): void
+    {
+        $this->isAvailableForAll = $isAvailableForAll;
     }
 
     public function markMergedInto(int $canonicalId): void

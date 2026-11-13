@@ -76,7 +76,7 @@ final readonly class ReportController
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — по датам операций; accrual — выручка/расход по счетам (issuedAt), оплаты по invoice_payments исключены. Методология — в API.md'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — по датам операций; accrual — выручка/расход по счетам (issuedAt), оплаты по invoice_payments исключены.'),
         ],
         responses: [
             new OA\Response(
@@ -160,7 +160,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на ДДС не влияет: движение денег всегда по факту операций (см. API.md)'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на ДДС не влияет: движение денег всегда по факту операций'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Операционная деятельность, netChange. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -214,7 +214,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только операции и ОС проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — обязательства не ведутся; accrual — ДЗ добавляется в активы, КЗ становится обязательствами (см. API.md)'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Метод начисления: cash (по умолчанию) — обязательства не ведутся; accrual — ДЗ добавляется в активы, КЗ становится обязательствами'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Активы/пассивы и детализация по кошелькам. Непересчитанные суммы исключены и перечислены в warnings; при непустых warnings exchangeDifference = null'),
@@ -376,7 +376,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -428,7 +428,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоговая сумма и разбивка по контрагентам. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -481,7 +481,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'projectId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по проекту: только счета проекта'),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета (см. API.md)'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'cash'), description: 'Принимается и валидируется, но на расчёт не влияет: отчёт и так описывает счета'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Суммы по бакетам d0_30/d31_60/d61_90/d90plus. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -530,7 +530,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
             new OA\Parameter(name: 'to', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-30')),
             new OA\Parameter(name: 'legalEntityId', in: 'query', required: false, schema: new OA\Schema(type: 'integer'), description: 'Фильтр по юрлицу: без параметра restricted-пользователь видит только доступные юрлица'),
 new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1), description: 'Фильтр по подразделению'),
-            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'accrual'), description: 'Базис книги: accrual (по умолчанию) — по счетам-фактурам (issuedAt); cash — по операциям с НДС (даты операций). Методология — в API.md'),
+            new OA\Parameter(name: 'method', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['cash', 'accrual'], default: 'accrual'), description: 'Базис книги: accrual (по умолчанию) — по счетам-фактурам (issuedAt); cash — по операциям с НДС (даты операций).'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Итоги по продажам/покупкам, разбивка по ставкам и контрагентам, сверка по операциям. Непересчитанные суммы исключены и перечислены в warnings'),
@@ -875,7 +875,7 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
         summary: 'Дашборд собственника: сколько я могу вывести',
         description: 'Свободный кэш (остатки − резервы под обязательства в горизонте 30 дней), чистая прибыль '
             . '(3 месяца и YTD), дивидендный потенциал и запас прочности в месяцах. Методология закреплена в '
-            . 'поле methodology (free_cash_reserves) и описана в API.md §40.',
+            . 'поле methodology (free_cash_reserves).',
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'asOf', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата среза (Y-m-d), по умолчанию сегодня (UTC)'),

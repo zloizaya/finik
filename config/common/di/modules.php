@@ -225,6 +225,14 @@ use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\OwnerDashboardServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\Contact\Application\Service\ContactActivityService;
+use App\Module\Contact\Application\Service\ContactService;
+use App\Module\Contact\Domain\Repository\ContactCommentRepositoryInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
+use App\Module\Contact\Domain\Service\ContactActivityServiceInterface;
+use App\Module\Contact\Domain\Service\ContactServiceInterface;
+use App\Module\Contact\Infrastructure\Repository\CycleContactCommentRepository;
+use App\Module\Contact\Infrastructure\Repository\CycleContactRepository;
 use App\Module\Counterparty\Application\Service\CounterpartyDeduplicator;
 use App\Module\Counterparty\Application\Service\CounterpartyEnrichmentService;
 use App\Module\Counterparty\Application\Service\CounterpartyMergeService;
@@ -470,6 +478,10 @@ return [
     BankConnectionServiceInterface::class => BankConnectionService::class,
     BankStatementSyncServiceInterface::class => BankStatementSyncService::class,
     BankCorrespondentSyncServiceInterface::class => BankCorrespondentSyncService::class,
+    ContactRepositoryInterface::class => CycleContactRepository::class,
+    ContactCommentRepositoryInterface::class => CycleContactCommentRepository::class,
+    ContactServiceInterface::class => ContactService::class,
+    ContactActivityServiceInterface::class => ContactActivityService::class,
     CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
     CounterpartyMergeLogRepositoryInterface::class => CycleCounterpartyMergeLogRepository::class,
     CounterpartyServiceInterface::class => CounterpartyService::class,
@@ -738,7 +750,7 @@ return [
             $masterKey = '';
         }
 
-        // REPORT #20: в тестах ключ берётся из окружения (tests/prepare-db.sh
+        // в тестах ключ берётся из окружения (tests/prepare-db.sh
         // или .env.test), а не захардкожен в коде. Без ключа сервис бросает
         // MissingMasterKeyException при первой операции с учётными данными.
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);

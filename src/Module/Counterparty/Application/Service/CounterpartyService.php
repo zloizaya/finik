@@ -70,6 +70,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?int $legalEntityId = null,
         ?string $email = null,
         ?string $phone = null,
+        ?int $responsibleUserId = null,
+        bool $isAvailableForAll = true,
     ): Counterparty {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -105,6 +107,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $legalEntityId,
             $email,
             $this->nullableOrNull($phone),
+            responsibleUserId: $responsibleUserId,
+            isAvailableForAll: $isAvailableForAll,
         );
         $this->counterpartyRepository->save($counterparty);
 
@@ -151,7 +155,12 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'paymentTermDays' => 'changePaymentTermDays',
             'notes' => 'changeNotes',
             'phone' => 'changePhone',
+            'responsibleUserId' => 'changeResponsibleUser',
         ];
+
+        if (\array_key_exists('isAvailableForAll', $fields)) {
+            $counterparty->changeAvailableForAll((bool) $fields['isAvailableForAll']);
+        }
 
         $email = null;
         if (\array_key_exists('email', $fields)) {

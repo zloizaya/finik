@@ -67,7 +67,7 @@ final readonly class AttachmentController
         summary: 'Список вложений',
         tags: ['Attachment'],
         parameters: [
-            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty'])),
+            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact'])),
             new OA\Parameter(name: 'entityId', in: 'query', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200)),
@@ -113,7 +113,7 @@ final readonly class AttachmentController
                     required: ['file', 'entityType', 'entityId'],
                     properties: [
                         new OA\Property(property: 'file', type: 'string', format: 'binary'),
-                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty']),
+                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact']),
                         new OA\Property(property: 'entityId', type: 'string', example: '1'),
                     ],
                 ),

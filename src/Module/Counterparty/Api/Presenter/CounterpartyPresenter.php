@@ -23,17 +23,43 @@ declare(strict_types=1);
 namespace App\Module\Counterparty\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+
+use function array_filter;
+use function implode;
+use function trim;
 
 /**
  * @implements PresenterInterface<Counterparty>
  */
 final readonly class CounterpartyPresenter implements PresenterInterface
 {
+    public function __construct(
+        private UserRepositoryInterface $users,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Counterparty) {
             return [];
+        }
+
+        $responsibleUserId = $value->getResponsibleUserId();
+        $responsibleUserName = null;
+        if ($responsibleUserId !== null) {
+            $user = $this->users->findById($responsibleUserId);
+            if ($user !== null) {
+                $responsibleUserName = trim(implode(' ', array_filter([
+                    $user->getLastName(),
+                    $user->getFirstName(),
+                    $user->getMiddleName(),
+                ], static fn (?string $part): bool => $part !== null && trim($part) !== '')));
+                if ($responsibleUserName === '') {
+                    $responsibleUserName = $user->getEmail();
+                }
+            }
         }
 
         return [
@@ -63,6 +89,9 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             'email' => $value->getEmail(),
             'phone' => $value->getPhone(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'responsibleUserId' => $responsibleUserId,
+            'responsibleUserName' => $responsibleUserName,
+            'isAvailableForAll' => $value->isAvailableForAll(),
         ];
     }
 }

@@ -119,7 +119,7 @@ export interface IncomeStatement {
   income: Kopecks;
   expense: Kopecks;
   profit: Kopecks;
-  /** EBITDA = прибыль + амортизация + налоги (см. API.md). */
+  /** EBITDA = прибыль + амортизация + налоги. */
   ebitda: Kopecks;
   /** Рентабельность EBITDA, %; null при нулевой выручке. */
   ebitdaMarginPercent: number | null;

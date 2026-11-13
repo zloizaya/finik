@@ -22,12 +22,10 @@ import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
-  ACCOUNT_TYPE_LABELS,
   ACCOUNTING_EVENT_TYPE_LABELS,
   ENTRY_STATUS_LABELS,
   ENTRY_STATUS_THEMES,
   type Account,
-  type AccountType,
   type AccountingEntry,
   type AccountingRule,
   type EntryLinePayload,
@@ -42,10 +40,8 @@ import { asKopecks, formatMinorUnits, parseMinorUnitsInput } from '../../shared/
 import { notifyConflict, notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { usePageState } from '../../shared/lib/use-pagination';
 import {
-  ConfirmDialog,
   ContentCard,
   DataPagination,
-  EmptyState,
   ErrorState,
   PageHeader,
   SectionLoader,
@@ -59,16 +55,19 @@ import {
   useAccountingRulesQuery,
   useAccountsQuery,
   useClosePeriodMutation,
-  useCreateAccountMutation,
   useCreateEntryMutation,
-  useDeleteAccountMutation,
   usePostEntryMutation,
   useReopenPeriodMutation,
   useReverseEntryMutation,
   useTrialBalanceQuery,
-  useUpdateAccountMutation,
   useUpdateAccountingRuleMutation,
 } from '../../features/accounting/api/accounting-api';
+import {
+  AccountingEmpty,
+  AccountDialog,
+  AccountsTab,
+  DeleteAccountDialog,
+} from '../../features/accounting/ui';
 import styles from './accounting-page.module.css';
 
 type Tab = 'accounts' | 'entries' | 'trial-balance' | 'rules';
@@ -85,6 +84,11 @@ export function AccountingPage() {
   const isAdmin = roles.includes('admin');
   const canWrite = isAdmin || roles.includes('accountant');
   const [activeTab, setActiveTab] = useState<Tab>('accounts');
+  const [accountModal, setAccountModal] = useState<{ open: boolean; account: Account | null }>({
+    open: false,
+    account: null,
+  });
+  const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   if (meQuery.isLoading) return <SectionLoader />;
   if (!canWrite) {
@@ -103,9 +107,22 @@ export function AccountingPage() {
       <PageHeader
         title="Бухгалтерия"
         subtitle="Управленческий регистр двойной записи: счета, проводки, обороты и правила. Не заменяет РСБУ."
+        actions={
+          isAdmin ? (
+            <Button
+              view="action"
+              qa="accounting-account-create"
+              onClick={() => setAccountModal({ open: true, account: null })}
+            >
+              <Plus width={16} height={16} />
+              Новый счёт
+            </Button>
+          ) : undefined
+        }
       />
       <ContentCard className={styles.tabsCard}>
         <Tabs
+          className={styles.tabs}
           size="l"
           activeTab={activeTab}
           items={tabs}
@@ -113,182 +130,27 @@ export function AccountingPage() {
           qa="accounting-tabs"
         />
         <div className={styles.tabBody}>
-          {activeTab === 'accounts' ? <AccountsTab isAdmin={isAdmin} /> : null}
+          {activeTab === 'accounts' ? (
+            <AccountsTab
+              isAdmin={isAdmin}
+              onEdit={(account) => setAccountModal({ open: true, account })}
+              onDelete={setDeletingAccount}
+            />
+          ) : null}
           {activeTab === 'entries' ? <EntriesTab /> : null}
           {activeTab === 'trial-balance' ? <TrialBalanceTab /> : null}
           {activeTab === 'rules' ? <RulesTab isAdmin={isAdmin} canWrite={canWrite} /> : null}
         </div>
       </ContentCard>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// План счетов
-// ---------------------------------------------------------------------------
-
-const EMPTY_ACCOUNT = {
-  code: '',
-  name: '',
-  accountType: 'asset' as AccountType,
-  isActive: true,
-};
-
-function AccountsTab({ isAdmin }: { isAdmin: boolean }) {
-  const query = useAccountsQuery();
-  const createMutation = useCreateAccountMutation();
-  const updateMutation = useUpdateAccountMutation();
-  const deleteMutation = useDeleteAccountMutation();
-  const [modal, setModal] = useState<{ open: boolean; account: Account | null }>({ open: false, account: null });
-  const [form, setForm] = useState(EMPTY_ACCOUNT);
-  const [deleting, setDeleting] = useState<Account | null>(null);
-
-  const openModal = (account: Account | null) => {
-    setForm(
-      account
-        ? { code: account.code, name: account.name, accountType: account.accountType, isActive: account.isActive }
-        : EMPTY_ACCOUNT,
-    );
-    setModal({ open: true, account });
-  };
-
-  const save = async () => {
-    if (form.code.trim() === '' || form.name.trim() === '') return;
-    try {
-      if (modal.account) {
-        await updateMutation.mutateAsync({ id: modal.account.id, payload: form });
-        notifySuccess('Счёт обновлён', form.code);
-      } else {
-        await createMutation.mutateAsync(form);
-        notifySuccess('Счёт создан', form.code);
-      }
-      setModal({ open: false, account: null });
-    } catch (error) {
-      notifyError('Не удалось сохранить счёт', errorToMessage(error));
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleting) return;
-    try {
-      await deleteMutation.mutateAsync(deleting.id);
-      notifySuccess('Счёт удалён', deleting.code);
-      setDeleting(null);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 409) notifyConflict(error.message);
-      else notifyError('Не удалось удалить счёт', errorToMessage(error));
-    }
-  };
-
-  const columns: TableColumnConfig<Account>[] = [
-    { id: 'code', name: 'Код', width: 100, template: (account) => <span className={styles.mono}>{account.code}</span> },
-    { id: 'name', name: 'Название', template: (account) => account.name },
-    { id: 'type', name: 'Тип', template: (account) => ACCOUNT_TYPE_LABELS[account.accountType] },
-    {
-      id: 'active',
-      name: 'Активность',
-      template: (account) => (
-        <Label size="xs" theme={account.isActive ? 'success' : 'normal'}>
-          {account.isActive ? 'активный' : 'выключен'}
-        </Label>
-      ),
-    },
-    ...(isAdmin
-      ? [
-          {
-            id: 'actions',
-            name: '',
-            align: 'end' as const,
-            template: (account: Account) => (
-              <div className={styles.toolbar} style={{ margin: 0 }}>
-                <Button view="flat" size="s" onClick={() => openModal(account)} aria-label="Изменить счёт">
-                  <Pencil width={16} height={16} />
-                </Button>
-                <Button
-                  view="flat-danger"
-                  size="s"
-                  onClick={() => setDeleting(account)}
-                  aria-label="Удалить счёт"
-                >
-                  <TrashBin width={16} height={16} />
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ];
-
-  if (query.isLoading) return <SectionLoader />;
-  if (query.isError) return <ErrorState message={errorToMessage(query.error)} onRetry={() => void query.refetch()} />;
-
-  return (
-    <div>
-      <div className={styles.toolbar}>
-        <span className={styles.toolbarSpacer} />
-        {isAdmin ? (
-          <Button view="action" onClick={() => openModal(null)} qa="accounting-account-create">
-            <Plus width={16} height={16} />
-            Новый счёт
-          </Button>
-        ) : null}
-      </div>
-      {(query.data ?? []).length === 0 ? (
-        <EmptyState title="План счетов пуст" />
-      ) : (
-        <Table
-          width="max"
-          data={query.data ?? []}
-          columns={columns}
-          getRowId={(account) => String(account.id)}
-          qa="accounting-accounts-table"
+      {accountModal.open ? (
+        <AccountDialog
+          key={accountModal.account?.id ?? 'new'}
+          open
+          account={accountModal.account}
+          onClose={() => setAccountModal({ open: false, account: null })}
         />
-      )}
-
-      <Dialog open={modal.open} onClose={() => setModal({ open: false, account: null })} size="s" qa="accounting-account-dialog">
-        <Dialog.Header caption={modal.account ? 'Изменить счёт' : 'Новый счёт'} />
-        <Dialog.Body>
-          <div className={styles.formGrid}>
-            <TextInput label="Код" value={form.code} onUpdate={(value) => setForm({ ...form, code: value })} />
-            <TextInput label="Название" value={form.name} onUpdate={(value) => setForm({ ...form, name: value })} />
-            <Select
-              label="Тип"
-              width="max"
-              value={[form.accountType]}
-              onUpdate={(values) => setForm({ ...form, accountType: (values[0] as AccountType) ?? 'asset' })}
-            >
-              {(Object.keys(ACCOUNT_TYPE_LABELS) as AccountType[]).map((type) => (
-                <Select.Option key={type} value={type}>
-                  {ACCOUNT_TYPE_LABELS[type]}
-                </Select.Option>
-              ))}
-            </Select>
-            <Checkbox
-              checked={form.isActive}
-              onUpdate={(checked) => setForm({ ...form, isActive: checked })}
-              content="Активный"
-            />
-          </div>
-        </Dialog.Body>
-        <Dialog.Footer
-          onClickButtonCancel={() => setModal({ open: false, account: null })}
-          textButtonCancel="Отмена"
-          textButtonApply="Сохранить"
-          onClickButtonApply={() => void save()}
-          propsButtonApply={{ loading: createMutation.isPending || updateMutation.isPending }}
-        />
-      </Dialog>
-
-      <ConfirmDialog
-        open={deleting !== null}
-        title="Удалить счёт?"
-        message={<>Счёт {deleting?.code ?? ''} будет удалён, если не используется в проводках и правилах.</>}
-        confirmLabel="Удалить"
-        danger
-        loading={deleteMutation.isPending}
-        onConfirm={() => void confirmDelete()}
-        onClose={() => setDeleting(null)}
-      />
+      ) : null}
+      <DeleteAccountDialog account={deletingAccount} onClose={() => setDeletingAccount(null)} />
     </div>
   );
 }
@@ -414,9 +276,10 @@ function EntriesTab() {
       ) : query.isError ? (
         <ErrorState message={errorToMessage(query.error)} onRetry={() => void query.refetch()} />
       ) : (query.data?.items.length ?? 0) === 0 ? (
-        <EmptyState title="Проводок за период нет" />
+        <AccountingEmpty title="Проводок за период нет" description="За выбранный период проводок не найдено." />
       ) : (
         <Table
+          className={styles.dataTable}
           width="max"
           data={query.data?.items ?? []}
           columns={columns}
@@ -687,9 +550,10 @@ function TrialBalanceTab() {
             </div>
           ) : null}
           {(query.data?.items.length ?? 0) === 0 ? (
-            <EmptyState title="Оборотов за период нет" />
+            <AccountingEmpty title="Оборотов за период нет" description="Измените период или проверьте наличие проводок." />
           ) : (
             <Table
+              className={styles.dataTable}
               width="max"
               data={query.data?.items ?? []}
               columns={columns}
@@ -822,9 +686,10 @@ function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }
         </Text>
       </div>
       {(rulesQuery.data ?? []).length === 0 ? (
-        <EmptyState title="Правил пока нет" />
+        <AccountingEmpty title="Правил пока нет" description="Правила появятся после настройки проводок." />
       ) : (
         <Table
+          className={styles.dataTable}
           width="max"
           data={rulesQuery.data ?? []}
           columns={columns}
@@ -837,6 +702,7 @@ function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }
         Периоды
       </Text>
       <Table
+        className={styles.dataTable}
         width="max"
         data={periods}
         columns={[

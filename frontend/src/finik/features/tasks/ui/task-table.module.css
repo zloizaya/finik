@@ -26,3 +26,18 @@
   gap: 6px;
   color: var(--g-color-text-secondary);
 }
+
+/* Таблица задач: панель настройки столбцов над заголовком. */
+.tableShell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.tableToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+}

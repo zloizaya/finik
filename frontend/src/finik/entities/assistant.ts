@@ -33,7 +33,7 @@ export function assistantAnswerFromApi(raw: {
   return { ...raw };
 }
 
-/** Быстрые вопросы чипсов: гарантированные интенты парсера (API.md §36). */
+/** Быстрые вопросы чипсов: гарантированные интенты парсера. */
 export const ASSISTANT_QUICK_QUESTIONS = [
   { intent: 'spend_by_category', question: 'Сколько потратили в этом месяце?' },
   { intent: 'receivables', question: 'Кто нам должен?' },

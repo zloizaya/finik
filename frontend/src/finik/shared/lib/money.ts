@@ -28,8 +28,8 @@ declare const kopecksBrand: unique symbol;
  * Integer amount in kopecks as accepted/returned by the API.
  *
  * Хранятся как `number` (JS-safe до 2^53-1 ≈ 90 трлн ₽ / 45 трлн ₸).
- * При приближении к границе — отдельная задача по `bigint`
- * (см. API.md, раздел «Суммы и точность»); не менять тип без
+ * При приближении к границе — отдельная задача по `bigint`;
+ * не менять тип без
  * согласования — сломает формы, zod-схемы и мутации.
  * Runtime-guard небезопасных целых — в `apiRequest` (http-client).
  */

@@ -90,6 +90,9 @@ use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Job\Api\Controller\JobController;
 use App\Module\LegalEntity\Api\Controller\LegalEntityController;
+use App\Module\Contact\Api\Controller\ContactCommentController;
+use App\Module\Contact\Api\Controller\ContactController;
+use App\Module\Contact\Api\Controller\ContactFeedController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
@@ -920,6 +923,53 @@ return [
     Route::get('/counterparties/{id}/reconciliation-statement')
         ->action([CounterpartyController::class, 'reconciliationStatement'])
         ->name('counterparty/reconciliation-statement'),
+    Route::get('/contacts')
+        ->action([ContactController::class, 'index'])
+        ->name('contact/index'),
+    Route::post('/contacts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactController::class, 'create'])
+        ->name('contact/create'),
+    Route::get('/contacts/{id}')
+        ->action([ContactController::class, 'view'])
+        ->name('contact/view'),
+    Route::patch('/contacts/{id}')
+        ->action([ContactController::class, 'update'])
+        ->name('contact/update'),
+    Route::delete('/contacts/{id}')
+        ->action([ContactController::class, 'delete'])
+        ->name('contact/delete'),
+    Route::methods(['POST'], '/contacts/{id}/restore')
+        ->action([ContactController::class, 'restore'])
+        ->name('contact/restore'),
+    Route::post('/contacts/{id}/link')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactController::class, 'link'])
+        ->name('contact/link'),
+    Route::post('/contacts/{id}/unlink')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactController::class, 'unlink'])
+        ->name('contact/unlink'),
+    Route::get('/contacts/{id}/feed')
+        ->action([ContactFeedController::class, 'view'])
+        ->name('contact/feed'),
+    Route::get('/contacts/{id}/comments')
+        ->action([ContactCommentController::class, 'index'])
+        ->name('contact-comment/index'),
+    Route::post('/contacts/{id}/comments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactCommentController::class, 'create'])
+        ->name('contact-comment/create'),
+    Route::patch('/contacts/{id}/comments/{commentId}')
+        ->action([ContactCommentController::class, 'update'])
+        ->name('contact-comment/update'),
+    Route::delete('/contacts/{id}/comments/{commentId}')
+        ->action([ContactCommentController::class, 'delete'])
+        ->name('contact-comment/delete'),
+    Route::get('/counterparties/{id}/contacts')
+        ->action([ContactController::class, 'byCounterparty'])
+        ->name('counterparty/contacts'),
+
     Route::get('/counterparties/{id}')
         ->action([CounterpartyController::class, 'view'])
         ->name('counterparty/view'),

@@ -58,7 +58,7 @@ export const EMPTY_TRANSACTION_FILTERS: TransactionFilters = {
   search: '',
 };
 
-/** Translates UI filters into API.md query params. */
+/** Translates UI filters into API query params. */
 export function toApiParams(filters: TransactionFilters): {
   walletId?: number;
   type?: 'income' | 'expense' | 'transfer';
@@ -85,7 +85,7 @@ export function toApiParams(filters: TransactionFilters): {
   } = {};
   if (filters.walletId !== null) params.walletId = filters.walletId;
   if (filters.type !== 'all') params.type = filters.type;
-  // per API.md: from/to apply only when both are present
+  // from/to apply only when both are present
   if (filters.from && filters.to) {
     params.from = filters.from;
     params.to = filters.to;
