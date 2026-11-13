@@ -1,0 +1,2389 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Console\Seed;
+
+use App\Module\Accounting\Domain\Entity\AccountingEntry;
+use App\Module\Accounting\Domain\Entity\AccountingEntryLine;
+use App\Module\Accounting\Domain\Entity\AccountingPeriod;
+use App\Module\Accounting\Domain\Entity\Account;
+use App\Module\Accounting\Domain\Enum\AccountingEventType;
+use App\Module\Accounting\Domain\Enum\EntryStatus;
+use App\Module\Approval\Domain\Entity\ApprovalRequest;
+use App\Module\Approval\Domain\Entity\ApprovalRule;
+use App\Module\Approval\Domain\Enum\ApprovalStatus;
+use App\Module\Article\Domain\Entity\Article;
+use App\Module\Attachment\Domain\Entity\Attachment;
+use App\Module\Audit\Domain\Entity\AuditLog;
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Auth\Domain\Entity\ApiToken;
+use App\Module\Auth\Domain\Entity\LoginAttempt;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Module\Bank\Domain\Entity\BankConnection;
+use App\Module\Bank\Domain\Entity\BankStatementImport;
+use App\Module\Bank\Domain\Entity\BankSyncLog;
+use App\Module\Bank\Domain\Enum\BankProviderCode;
+use App\Module\Bank\Domain\Enum\BankSyncStatus;
+use App\Module\Bot\Domain\Entity\BotLinkCode;
+use App\Module\Bot\Domain\Entity\BotProcessedUpdate;
+use App\Module\Bot\Domain\Entity\BotUserLink;
+use App\Module\Bot\Domain\Enum\BotProvider;
+use App\Module\Budget\Domain\Entity\Budget;
+use App\Module\Budget\Domain\Entity\BudgetPlan;
+use App\Module\Categorization\Domain\Entity\CategorizationRule;
+use App\Module\Categorization\Domain\Enum\CategorizationField;
+use App\Module\Categorization\Domain\Enum\CategorizationOperator;
+use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
+use App\Module\Category\Domain\Entity\Category;
+use App\Module\Contact\Domain\Entity\Contact;
+use App\Module\Contact\Domain\Entity\ContactComment;
+use App\Module\Contract\Domain\Entity\Contract;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Entity\CounterpartyMergeLog;
+use App\Module\Crm\Domain\Entity\CrmEvent;
+use App\Module\Crm\Domain\Enum\CrmEventType;
+use App\Module\Crm\Domain\Enum\CrmProvider;
+use App\Module\Deal\Domain\Entity\Deal;
+use App\Module\Department\Domain\Entity\Department;
+use App\Module\DocumentFlow\Domain\Entity\Document;
+use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
+use App\Module\DocumentFlow\Domain\Enum\DocumentStatus;
+use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
+use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
+use App\Module\FixedAsset\Domain\Entity\DepreciationEntry;
+use App\Module\FixedAsset\Domain\Entity\FixedAsset;
+use App\Module\FixedAsset\Domain\Enum\DepreciationMethod;
+use App\Module\Idempotency\Domain\Entity\IdempotencyKey;
+use App\Module\Import\Domain\Entity\ImportRowFingerprint;
+use App\Module\Import\Domain\Entity\ImportSession;
+use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Entity\StockMovement;
+use App\Module\Inventory\Domain\Entity\Warehouse;
+use App\Module\Inventory\Domain\Enum\StockMovementType;
+use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Entity\InvoicePayment;
+use App\Module\Job\Domain\Entity\Job;
+use App\Module\Job\Domain\Enum\JobType;
+use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\LegalEntity\Domain\Entity\UserLegalEntityAccess;
+use App\Module\Notification\Domain\Entity\Notification;
+use App\Module\Notification\Domain\Entity\NotificationRead;
+use App\Module\Notification\Domain\Entity\NotificationRule;
+use App\Module\Notification\Domain\Enum\NotificationChannel;
+use App\Module\Notification\Domain\Enum\NotificationEvent;
+use App\Module\PaymentExecution\Domain\Entity\PaymentExport;
+use App\Module\PaymentExecution\Domain\Entity\PaymentSubmission;
+use App\Module\PaymentExecution\Domain\Enum\PaymentStatus;
+use App\Module\PaymentRequest\Domain\Entity\ApprovalRoute;
+use App\Module\PaymentRequest\Domain\Entity\ApprovalToken;
+use App\Module\PaymentRequest\Domain\Entity\PaymentRequest;
+use App\Module\PaymentRequest\Domain\Entity\PaymentRequestApproval;
+use App\Module\PaymentRequest\Domain\Enum\DecidedVia;
+use App\Module\PaymentRequest\Domain\Enum\PaymentRequestStatus;
+use App\Module\PaymentRequest\Domain\Enum\StepMode;
+use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Entity\PayrollPayment;
+use App\Module\Payroll\Domain\Enum\EmployeeStatus;
+use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
+use App\Module\Project\Domain\Entity\Project;
+use App\Module\Project\Domain\Entity\ProjectMember;
+use App\Module\Project\Domain\Enum\ProjectMemberRole;
+use App\Module\Project\Domain\Enum\ProjectStatus;
+use App\Module\Rbac\Domain\Entity\RoleObjectScope;
+use App\Module\Recurring\Domain\Entity\RecurringRule;
+use App\Module\Recurring\Domain\Enum\RecurrenceFrequency;
+use App\Module\Recurring\Domain\ValueObject\TransactionTemplate as RecurringTransactionTemplate;
+use App\Module\Settings\Domain\Entity\Setting;
+use App\Module\Settings\Domain\Enum\SettingKey;
+use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Enum\TaskPriority;
+use App\Module\Task\Domain\Enum\TaskStatus;
+use App\Module\Tax\Domain\Entity\TaxObligation;
+use App\Module\Tax\Domain\Entity\TaxProfile;
+use App\Module\Tax\Domain\Enum\TaxObligationKind;
+use App\Module\Tax\Domain\Enum\TaxObligationStatus;
+use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Module\Transaction\Domain\Entity\Transaction;
+use App\Module\TransactionTemplate\Domain\Entity\TransactionTemplate;
+use App\Module\Vat\Domain\Entity\VatInvoice;
+use App\Module\Vat\Domain\Enum\VatInvoiceKind;
+use App\Module\Wallet\Domain\Entity\Wallet;
+use Cycle\ORM\EntityManagerInterface;
+use Cycle\ORM\ORMInterface;
+use DateTimeImmutable;
+
+/**
+ * Демо-данные для всех сущностей, которые не покрывает основной SeedCommand.
+ *
+ * Идемпотентность строится на естественных ключах (номер, код, название,
+ * уникальный индекс). Повторный `db:seed` не создаёт ни одной новой строки.
+ *
+ * @psalm-suppress PossiblyNullArgument
+ * @psalm-suppress PossiblyNullReference
+ */
+final class DemoDataSeeder
+{
+    private const ADMIN_EMAIL = 'admin@finik.local';
+    private const ADMIN_PASSWORD = 'secret123';
+    private const LEGAL_ENTITY_NAME = 'ООО Финик';
+
+    private int $created = 0;
+
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ORMInterface $orm,
+        private readonly AuthServiceInterface $authService,
+        private readonly UserRepositoryInterface $userRepository,
+    ) {
+    }
+
+    public function seed(): int
+    {
+        $this->created = 0;
+
+        $adminId = $this->adminUserId();
+        if ($adminId === null) {
+            return 0;
+        }
+
+        $legalEntityId = $this->legalEntityId();
+
+        $this->seedSettings();
+        $this->seedDepartments($legalEntityId, $adminId);
+        $this->seedProjects($adminId);
+        $this->seedContacts($adminId);
+        $this->seedArticles();
+        $this->seedInventory();
+        $this->seedEmployees($legalEntityId);
+        $this->seedFixedAssets($legalEntityId);
+        $this->seedDocuments($legalEntityId, $adminId);
+        $this->seedAccounting($adminId);
+        $this->seedBudgetPlans();
+        $this->seedCategorizationRules();
+        $this->seedRecurringRules();
+        $this->seedTransactionTemplates($adminId, $legalEntityId);
+        $this->seedTaxes($legalEntityId);
+        $this->seedTasks($legalEntityId, $adminId);
+        $this->seedNotifications($adminId);
+        $this->seedBank();
+        $this->seedBot($adminId);
+        $this->seedCrmEvents();
+        $this->seedImports($adminId);
+        $this->seedJobs();
+        $this->seedAuditLogs($adminId);
+        $this->seedAttachments($adminId);
+        $this->seedIdempotencyKeys($adminId);
+        $this->seedApiTokens($adminId);
+        $this->seedLoginAttempts();
+        $this->seedUserAccess($adminId, $legalEntityId);
+        $this->seedRoleScopes();
+        $this->seedApprovalRules();
+        $this->seedPaymentRequests($adminId);
+        $this->seedApprovalRequests($adminId);
+        $this->seedApprovalRouteAndToken($adminId);
+        $this->seedPaymentExecution($adminId);
+        $this->seedInvoicePayments();
+        $this->seedVatInvoices();
+        $this->seedCounterpartyMergeLog($adminId);
+
+        return $this->created;
+    }
+
+    private function seedSettings(): void
+    {
+        $settings = [
+            SettingKey::VatRate->value => '22',
+            SettingKey::DefaultCurrency->value => 'RUB',
+            SettingKey::BudgetWarningThreshold->value => '30',
+        ];
+
+        foreach ($settings as $key => $value) {
+            $this->ensure(Setting::class, ['key' => $key], static fn(): Setting => new Setting($key, $value));
+        }
+    }
+
+    private function seedDepartments(?int $legalEntityId, int $adminId): void
+    {
+        $parentScope = $legalEntityId === null
+            ? ['name' => 'Администрация']
+            : ['name' => 'Администрация', 'legalEntityId' => $legalEntityId];
+
+        $parent = $this->ensure(
+            Department::class,
+            $parentScope,
+            static fn(): Department => new Department(
+                'Администрация',
+                'ADM',
+                $legalEntityId,
+                null,
+                $adminId,
+                true,
+                'Управляющее подразделение компании.',
+            ),
+        );
+
+        if (!$parent instanceof Department || $parent->getId() === null) {
+            return;
+        }
+
+        $parentId = $parent->getId();
+        $scope = $legalEntityId === null
+            ? ['name' => 'Финансовый отдел']
+            : ['name' => 'Финансовый отдел', 'legalEntityId' => $legalEntityId];
+
+        $this->ensure(
+            Department::class,
+            $scope,
+            static fn(): Department => new Department(
+                'Финансовый отдел',
+                'FIN',
+                $legalEntityId,
+                $parentId,
+                $adminId,
+                true,
+                'Бюджетирование, казначейство и управленческая отчётность.',
+            ),
+        );
+    }
+
+    private function seedProjects(int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $romashka = $this->counterparty('7701234567');
+        $techno = $this->counterparty('5003123456');
+
+        $project = $this->ensure(
+            Project::class,
+            ['code' => 'PRJ-2026-001'],
+            static fn(): Project => new Project(
+                name: 'Внедрение управленческого учёта',
+                code: 'PRJ-2026-001',
+                status: ProjectStatus::ACTIVE->value,
+                startsAt: $today->modify('-2 months'),
+                endsAt: $today->modify('+4 months'),
+                budgetAmount: 500_000_000,
+                currency: 'RUB',
+                customerId: $romashka?->getId(),
+                responsibleUserId: $adminId,
+                description: 'Постановка управленческого учёта и автоматизация отчётности.',
+            ),
+        );
+
+        $projectId = $project instanceof Project ? $project->getId() : null;
+        if ($projectId !== null) {
+            $this->ensure(
+                ProjectMember::class,
+                ['projectId' => $projectId, 'userId' => $adminId],
+                static fn(): ProjectMember => new ProjectMember(
+                    $projectId,
+                    $adminId,
+                    ProjectMemberRole::MANAGER->value,
+                ),
+            );
+        }
+
+        $warehouseProject = $this->ensure(
+            Project::class,
+            ['code' => 'PRJ-2026-002'],
+            static fn(): Project => new Project(
+                name: 'Автоматизация складского учёта',
+                code: 'PRJ-2026-002',
+                status: ProjectStatus::ACTIVE->value,
+                startsAt: $today->modify('-1 month'),
+                endsAt: $today->modify('+3 months'),
+                budgetAmount: 300_000_000,
+                currency: 'RUB',
+                customerId: $techno?->getId(),
+                responsibleUserId: $adminId,
+                description: 'Учёт остатков, движений и себестоимости товаров.',
+            ),
+        );
+
+        $warehouseProjectId = $warehouseProject instanceof Project ? $warehouseProject->getId() : null;
+        if ($warehouseProjectId !== null) {
+            $this->ensure(
+                ProjectMember::class,
+                ['projectId' => $warehouseProjectId, 'userId' => $adminId],
+                static fn(): ProjectMember => new ProjectMember(
+                    $warehouseProjectId,
+                    $adminId,
+                    ProjectMemberRole::MEMBER->value,
+                ),
+            );
+        }
+    }
+
+    private function seedContacts(int $adminId): void
+    {
+        $romashka = $this->counterparty('7701234567');
+        $romashkaId = $romashka?->getId();
+        if ($romashkaId !== null) {
+            $contact = $this->ensure(
+                Contact::class,
+                ['email' => 'petrov@romashka.ru'],
+                static fn(): Contact => new Contact(
+                    fullName: 'Петров Пётр Петрович',
+                    position: 'Генеральный директор',
+                    phone: '+7 900 200-20-01',
+                    email: 'petrov@romashka.ru',
+                    counterpartyId: $romashkaId,
+                    responsibleId: $adminId,
+                    isAvailableForAll: true,
+                    tags: ['decision-maker', 'vip'],
+                    notes: 'Основной контакт по договору Д-2026-001.',
+                ),
+            );
+
+            $contactId = $contact instanceof Contact ? $contact->getId() : null;
+            if ($contactId !== null) {
+                $this->ensure(
+                    ContactComment::class,
+                    ['contactId' => $contactId, 'content' => 'Обсудили сроки поставки мебели.'],
+                    static fn(): ContactComment => new ContactComment(
+                        $contactId,
+                        'Обсудили сроки поставки мебели.',
+                        $adminId,
+                    ),
+                );
+                $this->ensure(
+                    ContactComment::class,
+                    ['contactId' => $contactId, 'content' => 'Клиент запросил счёт на предоплату.'],
+                    static fn(): ContactComment => new ContactComment(
+                        $contactId,
+                        'Клиент запросил счёт на предоплату.',
+                        $adminId,
+                    ),
+                );
+            }
+        }
+
+        $gazprom = $this->counterparty('7736050003');
+        $gazpromId = $gazprom?->getId();
+        if ($gazpromId !== null) {
+            $contact = $this->ensure(
+                Contact::class,
+                ['email' => 'ivanova@gazprom.ru'],
+                static fn(): Contact => new Contact(
+                    fullName: 'Иванова Ольга Викторовна',
+                    position: 'Руководитель отдела закупок',
+                    phone: '+7 900 300-30-02',
+                    email: 'ivanova@gazprom.ru',
+                    counterpartyId: $gazpromId,
+                    responsibleId: $adminId,
+                    isAvailableForAll: false,
+                    tags: ['key-account'],
+                    notes: 'Согласует договоры аренды складов.',
+                ),
+            );
+
+            $contactId = $contact instanceof Contact ? $contact->getId() : null;
+            if ($contactId !== null) {
+                $this->ensure(
+                    ContactComment::class,
+                    ['contactId' => $contactId, 'content' => 'Согласовали условия аренды на квартал.'],
+                    static fn(): ContactComment => new ContactComment(
+                        $contactId,
+                        'Согласовали условия аренды на квартал.',
+                        $adminId,
+                    ),
+                );
+            }
+        }
+    }
+
+    private function seedArticles(): void
+    {
+        $rent = $this->category('Аренда', 'expense');
+        $revenue = $this->category('Выручка от реализации', 'income');
+        $misc = $this->category('Прочие расходы', 'expense');
+
+        $this->ensure(
+            Article::class,
+            ['name' => 'Аренда офиса', 'type' => Article::TYPE_EXPENSE],
+            static fn(): Article => new Article(
+                'Аренда офиса',
+                Article::TYPE_EXPENSE,
+                $rent?->getId(),
+                true,
+                'Арендные платежи по договору Д-2026-002.',
+            ),
+        );
+        $this->ensure(
+            Article::class,
+            ['name' => 'Выручка по договорам', 'type' => Article::TYPE_INCOME],
+            static fn(): Article => new Article(
+                'Выручка по договорам',
+                Article::TYPE_INCOME,
+                $revenue?->getId(),
+                true,
+                'Поступления от реализации товаров и услуг.',
+            ),
+        );
+        $this->ensure(
+            Article::class,
+            ['name' => 'Хозяйственные расходы', 'type' => Article::TYPE_EXPENSE],
+            static fn(): Article => new Article(
+                'Хозяйственные расходы',
+                Article::TYPE_EXPENSE,
+                $misc?->getId(),
+                true,
+                'Канцелярия, мелкий инвентарь и прочие расходы.',
+            ),
+        );
+    }
+
+    private function seedInventory(): void
+    {
+        $today = new DateTimeImmutable('today');
+
+        $mainWarehouse = $this->ensure(
+            Warehouse::class,
+            ['name' => 'Основной склад'],
+            static fn(): Warehouse => new Warehouse('Основной склад', 'Москва, ул. Складская, 1'),
+        );
+        $reserveWarehouse = $this->ensure(
+            Warehouse::class,
+            ['name' => 'Резервный склад'],
+            static fn(): Warehouse => new Warehouse('Резервный склад', 'Московская обл., г. Химки, ул. Промышленная, 5'),
+        );
+
+        $chair = $this->ensure(
+            Product::class,
+            ['sku' => 'SKU-001'],
+            static fn(): Product => new Product('SKU-001', 'Офисный стул', 'шт', 450_000, 750_000, 20),
+        );
+        $desk = $this->ensure(
+            Product::class,
+            ['sku' => 'SKU-002'],
+            static fn(): Product => new Product('SKU-002', 'Письменный стол', 'шт', 1_200_000, 1_900_000, 20),
+        );
+        $paper = $this->ensure(
+            Product::class,
+            ['sku' => 'SKU-003'],
+            static fn(): Product => new Product('SKU-003', 'Бумага А4, 500 листов', 'упак', 25_000, 39_000, 20),
+        );
+
+        if (
+            $chair instanceof Product
+            && $chair->getId() !== null
+            && $mainWarehouse instanceof Warehouse
+            && $mainWarehouse->getId() !== null
+        ) {
+            $chairId = $chair->getId();
+            $warehouseId = $mainWarehouse->getId();
+            $inDate = $today->modify('-20 days');
+            $outDate = $today->modify('-15 days');
+            $adjustmentDate = $today->modify('-10 days');
+
+            $this->ensure(
+                StockMovement::class,
+                [
+                    'product_id' => $chairId,
+                    'warehouse_id' => $warehouseId,
+                    'type' => StockMovementType::IN->value,
+                    'date' => $inDate,
+                ],
+                static fn(): StockMovement => new StockMovement(
+                    $chair,
+                    $mainWarehouse,
+                    StockMovementType::IN,
+                    100,
+                    $inDate,
+                    450_000,
+                ),
+            );
+            $this->ensure(
+                StockMovement::class,
+                [
+                    'product_id' => $chairId,
+                    'warehouse_id' => $warehouseId,
+                    'type' => StockMovementType::OUT->value,
+                    'date' => $outDate,
+                ],
+                static fn(): StockMovement => new StockMovement(
+                    $chair,
+                    $mainWarehouse,
+                    StockMovementType::OUT,
+                    10,
+                    $outDate,
+                    450_000,
+                ),
+            );
+            $this->ensure(
+                StockMovement::class,
+                [
+                    'product_id' => $chairId,
+                    'warehouse_id' => $warehouseId,
+                    'type' => StockMovementType::ADJUSTMENT->value,
+                    'date' => $adjustmentDate,
+                ],
+                static fn(): StockMovement => new StockMovement(
+                    $chair,
+                    $mainWarehouse,
+                    StockMovementType::ADJUSTMENT,
+                    -2,
+                    $adjustmentDate,
+                    450_000,
+                ),
+            );
+        }
+
+        if (
+            $desk instanceof Product
+            && $desk->getId() !== null
+            && $reserveWarehouse instanceof Warehouse
+            && $reserveWarehouse->getId() !== null
+        ) {
+            $deskId = $desk->getId();
+            $warehouseId = $reserveWarehouse->getId();
+            $date = $today->modify('-12 days');
+
+            $this->ensure(
+                StockMovement::class,
+                [
+                    'product_id' => $deskId,
+                    'warehouse_id' => $warehouseId,
+                    'type' => StockMovementType::IN->value,
+                    'date' => $date,
+                ],
+                static fn(): StockMovement => new StockMovement(
+                    $desk,
+                    $reserveWarehouse,
+                    StockMovementType::IN,
+                    25,
+                    $date,
+                    1_200_000,
+                ),
+            );
+        }
+
+        if (
+            $paper instanceof Product
+            && $paper->getId() !== null
+            && $mainWarehouse instanceof Warehouse
+            && $mainWarehouse->getId() !== null
+        ) {
+            $paperId = $paper->getId();
+            $warehouseId = $mainWarehouse->getId();
+            $date = $today->modify('-8 days');
+
+            $this->ensure(
+                StockMovement::class,
+                [
+                    'product_id' => $paperId,
+                    'warehouse_id' => $warehouseId,
+                    'type' => StockMovementType::IN->value,
+                    'date' => $date,
+                ],
+                static fn(): StockMovement => new StockMovement(
+                    $paper,
+                    $mainWarehouse,
+                    StockMovementType::IN,
+                    500,
+                    $date,
+                    25_000,
+                ),
+            );
+        }
+    }
+
+    private function seedEmployees(?int $legalEntityId): void
+    {
+        $today = new DateTimeImmutable('today');
+
+        $accountant = $this->ensure(
+            Employee::class,
+            ['fullName' => 'Смирнова Анна Сергеевна'],
+            static fn(): Employee => new Employee(
+                'Смирнова Анна Сергеевна',
+                'Главный бухгалтер',
+                $today->modify('-24 months'),
+                18_000_000,
+                'RUB',
+                10,
+                EmployeeStatus::ACTIVE,
+                $legalEntityId,
+            ),
+        );
+        $this->ensure(
+            Employee::class,
+            ['fullName' => 'Кузнецов Дмитрий Игоревич'],
+            static fn(): Employee => new Employee(
+                'Кузнецов Дмитрий Игоревич',
+                'Менеджер по продажам',
+                $today->modify('-12 months'),
+                12_000_000,
+                'RUB',
+                10,
+                EmployeeStatus::ACTIVE,
+                $legalEntityId,
+            ),
+        );
+        $this->ensure(
+            Employee::class,
+            ['fullName' => 'Волкова Мария Павловна'],
+            static fn(): Employee => new Employee(
+                'Волкова Мария Павловна',
+                'Финансовый аналитик',
+                $today->modify('-6 months'),
+                15_000_000,
+                'RUB',
+                10,
+                EmployeeStatus::ACTIVE,
+                $legalEntityId,
+            ),
+        );
+
+        if (!$accountant instanceof Employee || $accountant->getId() === null) {
+            return;
+        }
+
+        $employeeId = $accountant->getId();
+        $periodStart = $today->modify('first day of last month');
+        $periodEnd = $periodStart->modify('last day of this month');
+        $gross = 18_000_000;
+        $ndfl = 2_340_000;
+        $amount = new PayrollAmount($gross, $ndfl, 5_400_000, $gross - $ndfl, 'RUB', 1);
+
+        $this->ensure(
+            PayrollPayment::class,
+            [
+                'employee_id' => $employeeId,
+                'period_start' => $periodStart,
+                'period_end' => $periodEnd,
+            ],
+            static fn(): PayrollPayment => new PayrollPayment($accountant, $periodStart, $periodEnd, $amount),
+        );
+    }
+
+    private function seedFixedAssets(?int $legalEntityId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $wallet = $this->wallet('Основной счёт');
+        $category = $this->category('Прочие расходы', 'expense');
+        $project = $this->findOne(Project::class, ['code' => 'PRJ-2026-001']);
+
+        $laptop = $this->ensure(
+            FixedAsset::class,
+            ['inventoryNumber' => 'ОС-2026-001'],
+            static fn(): FixedAsset => new FixedAsset(
+                'Ноутбук Dell Latitude',
+                'ОС-2026-001',
+                $today->modify('-10 months'),
+                9_000_000,
+                6_000_000,
+                36,
+                DepreciationMethod::LINEAR,
+                $wallet,
+                $category,
+                $project?->getId(),
+                $legalEntityId,
+            ),
+        );
+
+        if ($laptop instanceof FixedAsset && $laptop->getId() !== null) {
+            $periodStart = $today->modify('first day of last month');
+            $periodEnd = $periodStart->modify('last day of this month');
+
+            $this->ensure(
+                DepreciationEntry::class,
+                ['asset_id' => $laptop->getId(), 'period_start' => $periodStart],
+                static fn(): DepreciationEntry => new DepreciationEntry(
+                    $laptop,
+                    $periodStart,
+                    $periodEnd,
+                    250_000,
+                ),
+            );
+        }
+
+        $server = $this->ensure(
+            FixedAsset::class,
+            ['inventoryNumber' => 'ОС-2026-002'],
+            static fn(): FixedAsset => new FixedAsset(
+                'Сервер 1С',
+                'ОС-2026-002',
+                $today->modify('-6 months'),
+                25_000_000,
+                20_000_000,
+                60,
+                DepreciationMethod::LINEAR,
+                $wallet,
+                $category,
+                $project?->getId(),
+                $legalEntityId,
+            ),
+        );
+
+        if ($server instanceof FixedAsset && $server->getId() !== null) {
+            $periodStart = $today->modify('first day of last month');
+            $periodEnd = $periodStart->modify('last day of this month');
+
+            $this->ensure(
+                DepreciationEntry::class,
+                ['asset_id' => $server->getId(), 'period_start' => $periodStart],
+                static fn(): DepreciationEntry => new DepreciationEntry(
+                    $server,
+                    $periodStart,
+                    $periodEnd,
+                    416_667,
+                ),
+            );
+        }
+    }
+
+    private function seedDocuments(?int $legalEntityId, int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $romashka = $this->counterparty('7701234567');
+        $gazprom = $this->counterparty('7736050003');
+        $contract = $this->contract('Д-2026-001');
+        $invoice = $this->invoice('С-2026-001');
+        $project = $this->findOne(Project::class, ['code' => 'PRJ-2026-001']);
+        $romashkaId = $romashka?->getId();
+        $gazpromId = $gazprom?->getId();
+        $contractId = $contract?->getId();
+        $invoiceId = $invoice?->getId();
+        $projectId = $project?->getId();
+
+        $updScope = ['number' => 'УПД-2026-001', 'kind' => DocumentKind::Upd->value];
+        if ($romashkaId !== null) {
+            $updScope['counterpartyId'] = $romashkaId;
+        }
+
+        $this->ensure(
+            Document::class,
+            $updScope,
+            static fn(): Document => new Document(
+                number: 'УПД-2026-001',
+                kind: DocumentKind::Upd,
+                issuedAt: $today->modify('-30 days'),
+                counterpartyId: $romashkaId,
+                contractId: $contractId,
+                invoiceId: $invoiceId,
+                projectId: $projectId,
+                legalEntityId: $legalEntityId,
+                amount: 25_000_000,
+                currency: 'RUB',
+                title: 'УПД по счёту С-2026-001',
+                description: 'Универсальный передаточный документ по поставке офисной мебели.',
+                extra: ['source' => 'seed', 'paymentPurpose' => 'Оплата по счёту С-2026-001'],
+                signatures: ['director' => 'Петров П.П.', 'accountant' => 'Смирнова А.С.'],
+                sourceEntityType: 'invoice',
+                sourceEntityId: $invoiceId,
+                createdBy: $adminId,
+                status: DocumentStatus::Signed,
+            ),
+        );
+
+        $actScope = ['number' => 'АКТ-2026-001', 'kind' => DocumentKind::Act->value];
+        if ($gazpromId !== null) {
+            $actScope['counterpartyId'] = $gazpromId;
+        }
+
+        $actContract = $this->contract('Д-2026-002');
+        $actInvoice = $this->invoice('С-2026-002');
+        $actContractId = $actContract?->getId();
+        $actInvoiceId = $actInvoice?->getId();
+
+        $this->ensure(
+            Document::class,
+            $actScope,
+            static fn(): Document => new Document(
+                number: 'АКТ-2026-001',
+                kind: DocumentKind::Act,
+                issuedAt: $today->modify('-12 days'),
+                counterpartyId: $gazpromId,
+                contractId: $actContractId,
+                invoiceId: $actInvoiceId,
+                projectId: $projectId,
+                legalEntityId: $legalEntityId,
+                amount: 120_000_000,
+                currency: 'RUB',
+                title: 'Акт выполненных работ по аренде склада',
+                description: 'Аренда складских помещений за квартал.',
+                extra: ['source' => 'seed'],
+                signatures: ['customer' => 'Иванова О.В.', 'contractor' => 'Смирнова А.С.'],
+                createdBy: $adminId,
+                status: DocumentStatus::Ready,
+            ),
+        );
+
+        $contractScope = ['number' => 'ДГ-2026-001', 'kind' => DocumentKind::Contract->value];
+        if ($romashkaId !== null) {
+            $contractScope['counterpartyId'] = $romashkaId;
+        }
+
+        $this->ensure(
+            Document::class,
+            $contractScope,
+            static fn(): Document => new Document(
+                number: 'ДГ-2026-001',
+                kind: DocumentKind::Contract,
+                issuedAt: $today->modify('-8 months'),
+                counterpartyId: $romashka?->getId(),
+                contractId: $contract?->getId(),
+                projectId: $project?->getId(),
+                legalEntityId: $legalEntityId,
+                amount: 120_000_000,
+                currency: 'RUB',
+                title: 'Договор поставки офисной мебели',
+                description: 'Скан-копия подписанного договора Д-2026-001.',
+                extra: ['source' => 'seed'],
+                signatures: ['director' => 'Петров П.П.'],
+                createdBy: $adminId,
+                status: DocumentStatus::Signed,
+            ),
+        );
+
+        $this->ensure(
+            DocumentTemplate::class,
+            ['name' => 'Шаблон счёта на оплату'],
+            static fn(): DocumentTemplate => new DocumentTemplate(
+                'Шаблон счёта на оплату',
+                DocumentType::INVOICE,
+                'invoice-template.docx',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                45_000,
+                'seed/templates/invoice-template.docx',
+                (string) $adminId,
+                true,
+            ),
+        );
+        $this->ensure(
+            DocumentTemplate::class,
+            ['name' => 'Шаблон акта выполненных работ'],
+            static fn(): DocumentTemplate => new DocumentTemplate(
+                'Шаблон акта выполненных работ',
+                DocumentType::ACT,
+                'act-template.docx',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                38_000,
+                'seed/templates/act-template.docx',
+                (string) $adminId,
+                true,
+            ),
+        );
+    }
+
+    private function seedAccounting(int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $this->ensure(
+            AccountingPeriod::class,
+            ['period' => $today->format('Y-m')],
+            static fn(): AccountingPeriod => new AccountingPeriod($today->format('Y-m')),
+        );
+
+        $debitAccountId = $this->requireOne(Account::class, ['code' => '51'])->getId();
+        $creditAccountId = $this->requireOne(Account::class, ['code' => '62.01'])->getId();
+        if ($debitAccountId === null || $creditAccountId === null) {
+            return;
+        }
+
+        $dealId = $this->requireOne(Deal::class, ['externalId' => 'seed-deal-1'])->getId();
+        $counterpartyId = $this->counterparty('7701234567')?->getId();
+
+        $entry = $this->ensure(
+            AccountingEntry::class,
+            ['description' => 'Демо-проводка: оплата по счёту С-2026-001'],
+            static fn(): AccountingEntry => new AccountingEntry(
+                $today,
+                'Демо-проводка: оплата по счёту С-2026-001',
+                AccountingEventType::Manual,
+                null,
+                null,
+                $dealId,
+                $adminId,
+                EntryStatus::Draft,
+            ),
+        );
+
+        $entryId = $entry instanceof AccountingEntry ? $entry->getId() : null;
+        if ($entryId === null) {
+            return;
+        }
+
+        if ($entry instanceof AccountingEntry && $entry->getStatus() === EntryStatus::Draft) {
+            $entry->markPosted($today);
+            $this->entityManager->persist($entry)->run();
+        }
+
+        $amount = 25_000_000;
+
+        $this->ensure(
+            AccountingEntryLine::class,
+            [
+                'entryId' => $entryId,
+                'accountId' => $debitAccountId,
+                'debit' => $amount,
+                'credit' => 0,
+            ],
+            static fn(): AccountingEntryLine => new AccountingEntryLine(
+                $entryId,
+                $debitAccountId,
+                $amount,
+                0,
+                'RUB',
+                'Поступление оплаты по счёту С-2026-001',
+                $counterpartyId,
+                $dealId,
+            ),
+        );
+        $this->ensure(
+            AccountingEntryLine::class,
+            [
+                'entryId' => $entryId,
+                'accountId' => $creditAccountId,
+                'debit' => 0,
+                'credit' => $amount,
+            ],
+            static fn(): AccountingEntryLine => new AccountingEntryLine(
+                $entryId,
+                $creditAccountId,
+                0,
+                $amount,
+                'RUB',
+                'Погашение дебиторской задолженности',
+                $counterpartyId,
+                $dealId,
+            ),
+        );
+    }
+
+    private function seedBudgetPlans(): void
+    {
+        $budget = $this->budget();
+        if (!$budget instanceof Budget) {
+            return;
+        }
+
+        $budgetId = $budget->getId();
+        if ($budgetId === null) {
+            return;
+        }
+
+        $periodStart = $budget->getPeriodStart();
+        $periodEnd = $budget->getPeriodEnd();
+        $amount = max(1, $budget->getLimit());
+
+        $this->ensure(
+            BudgetPlan::class,
+            ['budgetId' => $budgetId, 'periodStart' => $periodStart],
+            static fn(): BudgetPlan => new BudgetPlan($budgetId, $periodStart, $periodEnd, $amount),
+        );
+    }
+
+    private function seedCategorizationRules(): void
+    {
+        $rent = $this->category('Аренда', 'expense');
+        if ($rent !== null) {
+            $this->ensure(
+                CategorizationRule::class,
+                ['priority' => 10],
+                static fn(): CategorizationRule => new CategorizationRule(
+                    10,
+                    new CategorizationCondition(
+                        CategorizationField::DESCRIPTION,
+                        CategorizationOperator::CONTAINS,
+                        'демо: аренда',
+                    ),
+                    $rent,
+                ),
+            );
+        }
+
+        $connection = $this->category('Связь и интернет', 'expense');
+        if ($connection !== null) {
+            $this->ensure(
+                CategorizationRule::class,
+                ['priority' => 20],
+                static fn(): CategorizationRule => new CategorizationRule(
+                    20,
+                    new CategorizationCondition(
+                        CategorizationField::DESCRIPTION,
+                        CategorizationOperator::CONTAINS,
+                        'демо: интернет',
+                    ),
+                    $connection,
+                ),
+            );
+        }
+    }
+
+    private function seedRecurringRules(): void
+    {
+        $wallet = $this->wallet('Основной счёт');
+        if (!$wallet instanceof Wallet) {
+            return;
+        }
+
+        $walletId = $wallet->getId();
+        if ($walletId === null) {
+            return;
+        }
+
+        $today = new DateTimeImmutable('today');
+        $rent = $this->category('Аренда', 'expense');
+        $revenue = $this->category('Выручка от реализации', 'income');
+
+        $rentTemplate = new RecurringTransactionTemplate(
+            Transaction::TYPE_EXPENSE,
+            5_000_000,
+            $walletId,
+            $rent?->getId(),
+            null,
+            'Аренда офиса (по правилу)',
+            null,
+        );
+
+        $this->ensure(
+            RecurringRule::class,
+            ['name' => 'Аренда офиса ежемесячно'],
+            static fn(): RecurringRule => new RecurringRule(
+                'Аренда офиса ежемесячно',
+                RecurrenceFrequency::MONTHLY->value,
+                $today,
+                $today->modify('+1 month'),
+                $rentTemplate,
+                1,
+                null,
+                1,
+                null,
+                false,
+                true,
+            ),
+        );
+
+        $revenueTemplate = new RecurringTransactionTemplate(
+            Transaction::TYPE_INCOME,
+            10_000_000,
+            $walletId,
+            $revenue?->getId(),
+            null,
+            'Поступление выручки (по правилу)',
+            null,
+        );
+
+        $this->ensure(
+            RecurringRule::class,
+            ['name' => 'Поступление выручки еженедельно'],
+            static fn(): RecurringRule => new RecurringRule(
+                'Поступление выручки еженедельно',
+                RecurrenceFrequency::WEEKLY->value,
+                $today,
+                $today->modify('+7 days'),
+                $revenueTemplate,
+                1,
+                1,
+                null,
+                null,
+                false,
+                true,
+            ),
+        );
+    }
+
+    private function seedTransactionTemplates(int $adminId, ?int $legalEntityId): void
+    {
+        $wallet = $this->wallet('Основной счёт');
+        $rent = $this->category('Аренда', 'expense');
+        $purchase = $this->category('Закупка товаров', 'expense');
+        $revenue = $this->category('Выручка от реализации', 'income');
+        $techno = $this->counterparty('5003123456');
+        $romashka = $this->counterparty('7701234567');
+        $project = $this->findOne(Project::class, ['code' => 'PRJ-2026-001']);
+
+        $this->ensure(
+            TransactionTemplate::class,
+            ['name' => 'Аренда офиса', 'createdBy' => $adminId],
+            static fn(): TransactionTemplate => new TransactionTemplate(
+                'Аренда офиса',
+                TransactionTemplate::TYPE_EXPENSE,
+                $adminId,
+                $wallet?->getId(),
+                null,
+                $rent?->getId(),
+                null,
+                $project?->getId(),
+                5_000_000,
+                'Ежемесячная аренда офиса',
+                20,
+                true,
+                $legalEntityId,
+                true,
+            ),
+        );
+        $this->ensure(
+            TransactionTemplate::class,
+            ['name' => 'Оплата поставщику', 'createdBy' => $adminId],
+            static fn(): TransactionTemplate => new TransactionTemplate(
+                'Оплата поставщику',
+                TransactionTemplate::TYPE_EXPENSE,
+                $adminId,
+                $wallet?->getId(),
+                null,
+                $purchase?->getId(),
+                $techno?->getId(),
+                $project?->getId(),
+                1_000_000,
+                'Типовая оплата поставщику',
+                20,
+                true,
+                $legalEntityId,
+                false,
+            ),
+        );
+        $this->ensure(
+            TransactionTemplate::class,
+            ['name' => 'Поступление оплаты', 'createdBy' => $adminId],
+            static fn(): TransactionTemplate => new TransactionTemplate(
+                'Поступление оплаты',
+                TransactionTemplate::TYPE_INCOME,
+                $adminId,
+                $wallet?->getId(),
+                null,
+                $revenue?->getId(),
+                $romashka?->getId(),
+                $project?->getId(),
+                2_500_000,
+                'Типовое поступление от клиента',
+                20,
+                true,
+                $legalEntityId,
+                true,
+            ),
+        );
+    }
+
+    private function seedTaxes(?int $legalEntityId): void
+    {
+        if ($legalEntityId === null) {
+            return;
+        }
+
+        $profile = $this->ensure(
+            TaxProfile::class,
+            ['regime' => TaxRegime::USN_INCOME->value, 'legalEntityId' => $legalEntityId],
+            static fn(): TaxProfile => new TaxProfile(
+                TaxRegime::USN_INCOME,
+                6,
+                'Москва',
+                true,
+                $legalEntityId,
+            ),
+        );
+
+        if (!$profile instanceof TaxProfile || $profile->getId() === null) {
+            return;
+        }
+
+        $today = new DateTimeImmutable('today');
+        $month = (int) $today->format('n');
+        $quarterStartMonth = intdiv($month - 1, 3) * 3 + 1;
+        $periodStart = $today->setDate((int) $today->format('Y'), $quarterStartMonth, 1);
+        $periodEnd = $periodStart->modify('+2 months')->modify('last day of this month');
+        $nextMonth = $periodEnd->modify('first day of next month');
+        $dueDate = $nextMonth->setDate(
+            (int) $nextMonth->format('Y'),
+            (int) $nextMonth->format('n'),
+            28,
+        );
+
+        $profileId = $profile->getId();
+
+        $this->ensure(
+            TaxObligation::class,
+            [
+                'taxProfileId' => $profileId,
+                'kind' => TaxObligationKind::UsnAdvance->value,
+                'periodStart' => $periodStart,
+                'periodEnd' => $periodEnd,
+                'dueDate' => $dueDate,
+            ],
+            static fn(): TaxObligation => new TaxObligation(
+                TaxObligationKind::UsnAdvance,
+                $periodStart,
+                $periodEnd,
+                $dueDate,
+                4_500_000,
+                $profileId,
+                'Авансовый платёж по УСН за текущий квартал (демо).',
+                TaxObligationStatus::Planned,
+            ),
+        );
+    }
+
+    private function seedTasks(?int $legalEntityId, int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $project = $this->findOne(Project::class, ['code' => 'PRJ-2026-001']);
+        $counterparty = $this->counterparty('7701234567');
+        $document = $this->findOne(Document::class, ['number' => 'УПД-2026-001']);
+        $documentId = $document?->getId();
+        $entityType = $documentId === null ? null : 'document';
+
+        $this->ensure(
+            Task::class,
+            ['title' => 'Подготовить отчёт по бюджету за месяц'],
+            static fn(): Task => new Task(
+                'Подготовить отчёт по бюджету за месяц',
+                $adminId,
+                TaskStatus::InProgress,
+                TaskPriority::High,
+                $today->modify('+3 days'),
+                $adminId,
+                $project?->getId(),
+                null,
+                null,
+                $legalEntityId,
+                'Свести план/факт по бюджетам и подготовить комментарии.',
+                0,
+            ),
+        );
+        $this->ensure(
+            Task::class,
+            ['title' => 'Сверить акт с ООО Ромашка'],
+            static fn(): Task => new Task(
+                'Сверить акт с ООО Ромашка',
+                $adminId,
+                TaskStatus::Todo,
+                TaskPriority::Normal,
+                $today->modify('+5 days'),
+                $adminId,
+                $project?->getId(),
+                $counterparty?->getId(),
+                $documentId,
+                $legalEntityId,
+                'Проверить суммы и подписи в акте выполненных работ.',
+                1,
+                $entityType,
+                $documentId,
+            ),
+        );
+        $this->ensure(
+            Task::class,
+            ['title' => 'Проверить остатки на складе'],
+            static fn(): Task => new Task(
+                'Проверить остатки на складе',
+                $adminId,
+                TaskStatus::Review,
+                TaskPriority::Low,
+                $today->modify('+7 days'),
+                $adminId,
+                $project?->getId(),
+                null,
+                null,
+                $legalEntityId,
+                'Сверить данные складского учёта с фактическим наличием.',
+                2,
+            ),
+        );
+        $this->ensure(
+            Task::class,
+            ['title' => 'Закрыть месяц в учёте'],
+            static fn(): Task => new Task(
+                'Закрыть месяц в учёте',
+                $adminId,
+                TaskStatus::Done,
+                TaskPriority::Urgent,
+                $today->modify('-2 days'),
+                $adminId,
+                $project?->getId(),
+                null,
+                null,
+                $legalEntityId,
+                'Проверить проводки и закрыть учётный период.',
+                3,
+            ),
+        );
+    }
+
+    private function seedNotifications(int $adminId): void
+    {
+        $budgetNotification = $this->ensure(
+            Notification::class,
+            ['dedupeKey' => 'seed-notification-budget-1'],
+            static fn(): Notification => new Notification(
+                'Бюджет «Аренда» близок к лимиту',
+                'Израсходовано 85% лимита бюджета на аренду. Проверьте план/факт.',
+                $adminId,
+                NotificationChannel::IN_APP,
+                NotificationEvent::BUDGET_THRESHOLD->value,
+                null,
+                'seed-notification-budget-1',
+                ['category' => 'Аренда', 'usagePercent' => 85],
+            ),
+        );
+
+        $this->ensure(
+            Notification::class,
+            ['dedupeKey' => 'seed-notification-invoice-1'],
+            static fn(): Notification => new Notification(
+                'Счёт С-2026-001 просрочен',
+                'Срок оплаты счёта С-2026-001 истёк. Свяжитесь с контрагентом.',
+                $adminId,
+                NotificationChannel::EMAIL,
+                NotificationEvent::INVOICE_OVERDUE->value,
+                'admin@finik.local',
+                'seed-notification-invoice-1',
+                ['invoice' => 'С-2026-001'],
+            ),
+        );
+
+        $this->ensure(
+            Notification::class,
+            ['dedupeKey' => 'seed-notification-broadcast-1'],
+            static fn(): Notification => new Notification(
+                'Напоминание: сдача отчётности',
+                'До конца месяца осталось две недели. Подготовьте отчётность.',
+                null,
+                NotificationChannel::IN_APP,
+                null,
+                null,
+                'seed-notification-broadcast-1',
+                ['period' => 'month'],
+            ),
+        );
+
+        $notificationId = $budgetNotification instanceof Notification ? $budgetNotification->getId() : null;
+        if ($notificationId !== null) {
+            $this->ensure(
+                NotificationRead::class,
+                ['notificationId' => $notificationId, 'userId' => $adminId],
+                static fn(): NotificationRead => new NotificationRead(
+                    $notificationId,
+                    $adminId,
+                    new DateTimeImmutable('-1 hour'),
+                ),
+            );
+        }
+
+        $budget = $this->budget();
+        $budgetId = $budget?->getId();
+        if ($budgetId !== null) {
+            $this->ensure(
+                NotificationRule::class,
+                ['name' => 'Порог бюджета'],
+                static fn(): NotificationRule => new NotificationRule(
+                    'Порог бюджета',
+                    NotificationEvent::BUDGET_THRESHOLD,
+                    NotificationChannel::IN_APP,
+                    ['budgetId' => $budgetId, 'percentAtLeast' => 80],
+                    [(string) $adminId],
+                    'Бюджет: превышен порог',
+                    true,
+                ),
+            );
+        }
+
+        $invoice = $this->invoice('С-2026-001');
+        $invoiceId = $invoice?->getId();
+        if ($invoiceId !== null) {
+            $this->ensure(
+                NotificationRule::class,
+                ['name' => 'Просроченный счёт'],
+                static fn(): NotificationRule => new NotificationRule(
+                    'Просроченный счёт',
+                    NotificationEvent::INVOICE_OVERDUE,
+                    NotificationChannel::EMAIL,
+                    ['invoiceId' => $invoiceId],
+                    ['admin@finik.local'],
+                    'Счёт просрочен',
+                    true,
+                ),
+            );
+        }
+    }
+
+    private function seedBank(): void
+    {
+        $wallet = $this->wallet('Основной счёт');
+        if (!$wallet instanceof Wallet || $wallet->getId() === null) {
+            return;
+        }
+
+        $connection = $this->ensure(
+            BankConnection::class,
+            [
+                'providerCode' => BankProviderCode::STUB->value,
+                'externalAccountNumber' => '40702810100000000001',
+            ],
+            static fn(): BankConnection => new BankConnection(
+                BankProviderCode::STUB->value,
+                $wallet,
+                '40702810100000000001',
+                'Демо-подключение банка',
+                true,
+            ),
+        );
+
+        if (!$connection instanceof BankConnection || $connection->getId() === null) {
+            return;
+        }
+
+        $connectionId = $connection->getId();
+        $today = new DateTimeImmutable('today');
+
+        $this->ensure(
+            BankSyncLog::class,
+            [
+                'bank_connection_id' => $connectionId,
+                'syncType' => 'statement',
+                'status' => BankSyncStatus::SUCCESS->value,
+            ],
+            static fn(): BankSyncLog => new BankSyncLog(
+                $connection,
+                'statement',
+                BankSyncStatus::SUCCESS->value,
+                $today->modify('-1 day'),
+                $today,
+                12,
+            ),
+        );
+        $this->ensure(
+            BankSyncLog::class,
+            [
+                'bank_connection_id' => $connectionId,
+                'syncType' => 'statement',
+                'status' => BankSyncStatus::FAILED->value,
+            ],
+            static fn(): BankSyncLog => new BankSyncLog(
+                $connection,
+                'statement',
+                BankSyncStatus::FAILED->value,
+                $today->modify('-2 days'),
+                $today->modify('-1 day'),
+                0,
+                'Таймаут банковского API (демо).',
+            ),
+        );
+
+        $transaction = $this->firstTransaction();
+        $transactionId = $transaction?->getId();
+        if ($transactionId !== null) {
+            $this->ensure(
+                BankStatementImport::class,
+                [
+                    'bank_connection_id' => $connectionId,
+                    'external_operation_id' => 'seed-bank-op-1',
+                ],
+                static fn(): BankStatementImport => new BankStatementImport(
+                    $connection,
+                    'seed-bank-op-1',
+                    $transactionId,
+                ),
+            );
+        }
+    }
+
+    private function seedBot(int $adminId): void
+    {
+        $this->ensure(
+            BotLinkCode::class,
+            ['code' => '123456'],
+            static fn(): BotLinkCode => new BotLinkCode(
+                '123456',
+                $adminId,
+                (new DateTimeImmutable())->modify('+10 minutes'),
+            ),
+        );
+        $this->ensure(
+            BotProcessedUpdate::class,
+            ['provider' => BotProvider::TELEGRAM->value, 'updateId' => 'seed-update-1'],
+            static fn(): BotProcessedUpdate => new BotProcessedUpdate(
+                BotProvider::TELEGRAM->value,
+                'seed-update-1',
+                new DateTimeImmutable('-1 day'),
+            ),
+        );
+        $this->ensure(
+            BotUserLink::class,
+            ['provider' => BotProvider::TELEGRAM->value, 'externalUserId' => 'seed-telegram-1'],
+            static fn(): BotUserLink => new BotUserLink(
+                BotProvider::TELEGRAM->value,
+                'seed-telegram-1',
+                $adminId,
+                'Администратор',
+            ),
+        );
+    }
+
+    private function seedCrmEvents(): void
+    {
+        $today = new DateTimeImmutable('today');
+
+        $this->ensure(
+            CrmEvent::class,
+            [
+                'provider' => CrmProvider::AMO_CRM->value,
+                'externalId' => 'seed-crm-1',
+                'eventType' => CrmEventType::DEAL_WON->value,
+            ],
+            static fn(): CrmEvent => new CrmEvent(
+                CrmProvider::AMO_CRM->value,
+                'seed-crm-1',
+                CrmEventType::DEAL_WON->value,
+                25_000_000,
+                'RUB',
+                'ООО Ромашка',
+                'petrov@romashka.ru',
+                '+7 900 200-20-01',
+                '7701234567',
+                'Поставка офисной мебели',
+                $today->modify('-2 days'),
+                '{"source":"seed"}',
+            ),
+        );
+        $this->ensure(
+            CrmEvent::class,
+            [
+                'provider' => CrmProvider::BITRIX24->value,
+                'externalId' => 'seed-crm-2',
+                'eventType' => CrmEventType::DEAL_LOST->value,
+            ],
+            static fn(): CrmEvent => new CrmEvent(
+                CrmProvider::BITRIX24->value,
+                'seed-crm-2',
+                CrmEventType::DEAL_LOST->value,
+                50_000_000,
+                'RUB',
+                'ПАО Газпром',
+                null,
+                null,
+                '7736050003',
+                'Модернизация склада',
+                $today->modify('-12 days'),
+                '{"source":"seed"}',
+            ),
+        );
+        $this->ensure(
+            CrmEvent::class,
+            [
+                'provider' => CrmProvider::AMO_CRM->value,
+                'externalId' => 'seed-crm-3',
+                'eventType' => CrmEventType::DEAL_STAGE_CHANGED->value,
+            ],
+            static fn(): CrmEvent => new CrmEvent(
+                CrmProvider::AMO_CRM->value,
+                'seed-crm-3',
+                CrmEventType::DEAL_STAGE_CHANGED->value,
+                120_000_000,
+                'RUB',
+                'ПАО Газпром',
+                'ivanova@gazprom.ru',
+                null,
+                '7736050003',
+                'Аренда склада',
+                $today->modify('+30 days'),
+                '{"source":"seed"}',
+            ),
+        );
+    }
+
+    private function seedImports(int $adminId): void
+    {
+        $session = $this->ensure(
+            ImportSession::class,
+            ['fileName' => 'seed-import-2026-11.csv'],
+            static fn(): ImportSession => new ImportSession(
+                'seed-import-2026-11.csv',
+                2_048,
+                'seed/imports/seed-import-2026-11.csv',
+                ['date', 'amount', 'description'],
+                ['date' => 0, 'amount' => 1, 'description' => 2],
+                (string) $adminId,
+            ),
+        );
+
+        if (!$session instanceof ImportSession || $session->getId() === null) {
+            return;
+        }
+
+        $sessionId = $session->getId();
+        $fingerprint = hash('sha256', 'seed-import-row-1');
+        $transaction = $this->firstTransaction();
+
+        $this->ensure(
+            ImportRowFingerprint::class,
+            ['fingerprint' => $fingerprint],
+            static fn(): ImportRowFingerprint => new ImportRowFingerprint(
+                $fingerprint,
+                $sessionId,
+                $transaction?->getId(),
+            ),
+        );
+    }
+
+    private function seedJobs(): void
+    {
+        /** @var list<array{0: JobType, 1: array<string, int>}> $jobs */
+        $jobs = [
+            [JobType::BankStatementSync, ['connectionId' => 1]],
+            [JobType::RecurringRun, []],
+            [JobType::NotificationProcess, ['limit' => 50]],
+        ];
+
+        foreach ($jobs as [$type, $payload]) {
+            $this->ensure(
+                Job::class,
+                ['type' => $type->value],
+                static fn(): Job => new Job($type, $payload),
+            );
+        }
+    }
+
+    private function seedAuditLogs(int $adminId): void
+    {
+        $invoice = $this->invoice('С-2026-001');
+        $invoiceEntityId = $invoice?->getId();
+        if ($invoiceEntityId !== null) {
+            $invoiceId = (string) $invoiceEntityId;
+            $this->ensure(
+                AuditLog::class,
+                [
+                    'entityType' => 'invoice',
+                    'entityId' => $invoiceId,
+                    'action' => AuditAction::Create->value,
+                    'userId' => (string) $adminId,
+                ],
+                static fn(): AuditLog => new AuditLog(
+                    'invoice',
+                    $invoiceId,
+                    AuditAction::Create->value,
+                    (string) $adminId,
+                    ['number' => ['old' => null, 'new' => 'С-2026-001']],
+                ),
+            );
+        }
+
+        $deal = $this->findOne(Deal::class, ['externalId' => 'seed-deal-1']);
+        $dealEntityId = $deal?->getId();
+        if ($dealEntityId !== null) {
+            $dealId = (string) $dealEntityId;
+            $this->ensure(
+                AuditLog::class,
+                [
+                    'entityType' => 'deal',
+                    'entityId' => $dealId,
+                    'action' => AuditAction::Update->value,
+                    'userId' => (string) $adminId,
+                ],
+                static fn(): AuditLog => new AuditLog(
+                    'deal',
+                    $dealId,
+                    AuditAction::Update->value,
+                    (string) $adminId,
+                    ['stage' => ['old' => 'Новый лид', 'new' => 'Квалификация']],
+                ),
+            );
+        }
+
+        $contact = $this->findOne(Contact::class, ['email' => 'petrov@romashka.ru']);
+        $contactEntityId = $contact?->getId();
+        if ($contactEntityId !== null) {
+            $contactId = (string) $contactEntityId;
+            $this->ensure(
+                AuditLog::class,
+                [
+                    'entityType' => 'contact',
+                    'entityId' => $contactId,
+                    'action' => AuditAction::Create->value,
+                    'userId' => (string) $adminId,
+                ],
+                static fn(): AuditLog => new AuditLog(
+                    'contact',
+                    $contactId,
+                    AuditAction::Create->value,
+                    (string) $adminId,
+                    ['fullName' => ['old' => null, 'new' => 'Петров Пётр Петрович']],
+                ),
+            );
+        }
+    }
+
+    private function seedAttachments(int $adminId): void
+    {
+        $invoice = $this->invoice('С-2026-001');
+        $invoiceEntityId = $invoice?->getId();
+        if ($invoiceEntityId !== null) {
+            $invoiceId = (string) $invoiceEntityId;
+            $this->ensure(
+                Attachment::class,
+                [
+                    'entityType' => Attachment::ENTITY_TYPE_INVOICE,
+                    'entityId' => $invoiceId,
+                    'fileName' => 'schet-S-2026-001.pdf',
+                ],
+                static fn(): Attachment => new Attachment(
+                    Attachment::ENTITY_TYPE_INVOICE,
+                    $invoiceId,
+                    'schet-S-2026-001.pdf',
+                    'application/pdf',
+                    245_760,
+                    'seed/attachments/schet-S-2026-001.pdf',
+                    (string) $adminId,
+                ),
+            );
+        }
+
+        $contract = $this->contract('Д-2026-001');
+        $contractEntityId = $contract?->getId();
+        if ($contractEntityId !== null) {
+            $contractId = (string) $contractEntityId;
+            $this->ensure(
+                Attachment::class,
+                [
+                    'entityType' => Attachment::ENTITY_TYPE_CONTRACT,
+                    'entityId' => $contractId,
+                    'fileName' => 'dogovor-D-2026-001.pdf',
+                ],
+                static fn(): Attachment => new Attachment(
+                    Attachment::ENTITY_TYPE_CONTRACT,
+                    $contractId,
+                    'dogovor-D-2026-001.pdf',
+                    'application/pdf',
+                    512_000,
+                    'seed/attachments/dogovor-D-2026-001.pdf',
+                    (string) $adminId,
+                ),
+            );
+        }
+    }
+
+    private function seedIdempotencyKeys(int $adminId): void
+    {
+        $now = new DateTimeImmutable();
+        $userId = (string) $adminId;
+
+        $this->ensure(
+            IdempotencyKey::class,
+            ['idempotency_key' => 'seed-idempotency-1', 'user_id' => $userId],
+            static fn(): IdempotencyKey => new IdempotencyKey(
+                'seed-idempotency-1',
+                'POST /api/v1/invoices',
+                hash('sha256', 'seed-request-1'),
+                $now,
+                $now->modify('+1 day'),
+                $userId,
+                201,
+                '{"id":1}',
+                'application/json',
+            ),
+        );
+        $this->ensure(
+            IdempotencyKey::class,
+            ['idempotency_key' => 'seed-idempotency-2', 'user_id' => $userId],
+            static fn(): IdempotencyKey => new IdempotencyKey(
+                'seed-idempotency-2',
+                'POST /api/v1/transactions',
+                hash('sha256', 'seed-request-2'),
+                $now,
+                $now->modify('+1 day'),
+                $userId,
+                201,
+                '{"id":2}',
+                'application/json',
+            ),
+        );
+    }
+
+    private function seedApiTokens(int $adminId): void
+    {
+        $tokenHash = hash('sha256', 'seed-demo-api-token');
+
+        $this->ensure(
+            ApiToken::class,
+            ['tokenHash' => $tokenHash],
+            static fn(): ApiToken => new ApiToken(
+                $tokenHash,
+                $adminId,
+                (new DateTimeImmutable())->modify('+30 days'),
+            ),
+        );
+    }
+
+    private function seedLoginAttempts(): void
+    {
+        $emailHash = hash('sha256', 'demo.user@finik.local');
+        $attemptedAt = new DateTimeImmutable('2026-01-15 09:00:00');
+
+        $this->ensure(
+            LoginAttempt::class,
+            [
+                'emailHash' => $emailHash,
+                'ip' => '127.0.0.1',
+                'attemptedAt' => $attemptedAt,
+                'success' => true,
+            ],
+            static fn(): LoginAttempt => new LoginAttempt(
+                $emailHash,
+                '127.0.0.1',
+                $attemptedAt,
+                true,
+            ),
+        );
+
+        $failedAt = new DateTimeImmutable('2026-01-15 09:05:00');
+        $this->ensure(
+            LoginAttempt::class,
+            [
+                'emailHash' => $emailHash,
+                'ip' => '127.0.0.1',
+                'attemptedAt' => $failedAt,
+                'success' => false,
+            ],
+            static fn(): LoginAttempt => new LoginAttempt(
+                $emailHash,
+                '127.0.0.1',
+                $failedAt,
+                false,
+            ),
+        );
+    }
+
+    private function seedUserAccess(int $adminId, ?int $legalEntityId): void
+    {
+        if ($legalEntityId === null) {
+            return;
+        }
+
+        $this->ensure(
+            UserLegalEntityAccess::class,
+            ['userId' => $adminId, 'legalEntityId' => $legalEntityId],
+            static fn(): UserLegalEntityAccess => new UserLegalEntityAccess($adminId, $legalEntityId),
+        );
+    }
+
+    private function seedRoleScopes(): void
+    {
+        $wallet = $this->wallet('Основной счёт');
+        $walletId = $wallet?->getId();
+        if ($walletId !== null) {
+            $this->ensure(
+                RoleObjectScope::class,
+                [
+                    'role' => 'admin',
+                    'resourceType' => RoleObjectScope::RESOURCE_TYPE_WALLET,
+                    'resourceId' => $walletId,
+                ],
+                static fn(): RoleObjectScope => new RoleObjectScope(
+                    'admin',
+                    RoleObjectScope::RESOURCE_TYPE_WALLET,
+                    $walletId,
+                ),
+            );
+        }
+
+        $budget = $this->budget();
+        $budgetId = $budget?->getId();
+        if ($budgetId !== null) {
+            $this->ensure(
+                RoleObjectScope::class,
+                [
+                    'role' => 'admin',
+                    'resourceType' => RoleObjectScope::RESOURCE_TYPE_BUDGET,
+                    'resourceId' => $budgetId,
+                ],
+                static fn(): RoleObjectScope => new RoleObjectScope(
+                    'admin',
+                    RoleObjectScope::RESOURCE_TYPE_BUDGET,
+                    $budgetId,
+                ),
+            );
+        }
+    }
+
+    private function seedApprovalRules(): void
+    {
+        $this->ensure(
+            ApprovalRule::class,
+            [
+                'entityType' => 'payment_request',
+                'thresholdAmount' => 1_000_000,
+                'role' => 'manager',
+            ],
+            static fn(): ApprovalRule => new ApprovalRule('payment_request', 1_000_000, 'manager'),
+        );
+        $this->ensure(
+            ApprovalRule::class,
+            [
+                'entityType' => 'invoice',
+                'thresholdAmount' => 50_000_000,
+                'role' => 'accountant',
+            ],
+            static fn(): ApprovalRule => new ApprovalRule('invoice', 50_000_000, 'accountant'),
+        );
+    }
+
+    private function seedPaymentRequests(int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $project = $this->findOne(Project::class, ['code' => 'PRJ-2026-001']);
+        $warehouseProject = $this->findOne(Project::class, ['code' => 'PRJ-2026-002']);
+        $budget = $this->budget();
+        $wallet = $this->wallet('Основной счёт');
+        $gazprom = $this->counterparty('7736050003');
+        $techno = $this->counterparty('5003123456');
+        $rent = $this->category('Аренда', 'expense');
+        $purchase = $this->category('Закупка товаров', 'expense');
+
+        $request = $this->ensure(
+            PaymentRequest::class,
+            ['number' => 'ЗП-2026-001'],
+            static fn(): PaymentRequest => new PaymentRequest(
+                'ЗП-2026-001',
+                4_500_000,
+                'RUB',
+                $today->modify('+10 days'),
+                $adminId,
+                $project?->getId(),
+                $budget?->getId(),
+                $gazprom?->getId(),
+                $wallet?->getId(),
+                $rent?->getId(),
+                'Оплата аренды склада за ноябрь.',
+            ),
+        );
+
+        if ($request instanceof PaymentRequest) {
+            $requestId = $request->getId();
+            if ($requestId !== null) {
+                if ($request->getStatus() === PaymentRequestStatus::DRAFT) {
+                    $request->submit();
+                    $this->entityManager->persist($request)->run();
+                }
+
+                $this->ensure(
+                    PaymentRequestApproval::class,
+                    ['requestId' => $requestId, 'approverId' => $adminId],
+                    static fn(): PaymentRequestApproval => new PaymentRequestApproval(
+                        $requestId,
+                        $adminId,
+                    ),
+                );
+            }
+        }
+
+        $approved = $this->ensure(
+            PaymentRequest::class,
+            ['number' => 'ЗП-2026-002'],
+            static fn(): PaymentRequest => new PaymentRequest(
+                'ЗП-2026-002',
+                12_000_000,
+                'RUB',
+                $today->modify('+15 days'),
+                $adminId,
+                $warehouseProject?->getId(),
+                $budget?->getId(),
+                $techno?->getId(),
+                $wallet?->getId(),
+                $purchase?->getId(),
+                'Оплата сервисного обслуживания оборудования.',
+            ),
+        );
+
+        if ($approved instanceof PaymentRequest) {
+            $requestId = $approved->getId();
+            if ($requestId !== null) {
+                if ($approved->getStatus() === PaymentRequestStatus::DRAFT) {
+                    $approved->submit();
+                }
+                if ($approved->getStatus() === PaymentRequestStatus::PENDING) {
+                    $approved->markApproved($today);
+                }
+                $this->entityManager->persist($approved)->run();
+
+                $approval = $this->ensure(
+                    PaymentRequestApproval::class,
+                    ['requestId' => $requestId, 'approverId' => $adminId],
+                    static fn(): PaymentRequestApproval => new PaymentRequestApproval(
+                        $requestId,
+                        $adminId,
+                    ),
+                );
+
+                if ($approval instanceof PaymentRequestApproval && !$approval->isDecided()) {
+                    $approval->approve('Согласовано (демо).', DecidedVia::WEB, $today);
+                    $this->entityManager->persist($approval)->run();
+                }
+            }
+        }
+    }
+
+    private function seedApprovalRequests(int $adminId): void
+    {
+        $rule = $this->findOne(
+            ApprovalRule::class,
+            [
+                'entityType' => 'payment_request',
+                'thresholdAmount' => 1_000_000,
+                'role' => 'manager',
+            ],
+        );
+        $ruleId = $rule?->getId();
+
+        $paymentRequest = $this->requireOne(PaymentRequest::class, ['number' => 'ЗП-2026-001']);
+        $paymentRequestId = $paymentRequest->getId();
+        if ($paymentRequestId !== null) {
+            $this->ensure(
+                ApprovalRequest::class,
+                ['entityType' => 'payment_request', 'entityId' => $paymentRequestId],
+                static function () use ($paymentRequestId, $adminId, $ruleId): ApprovalRequest {
+                    $request = new ApprovalRequest('payment_request', $paymentRequestId, $adminId);
+                    if ($ruleId !== null) {
+                        $request->setRuleId($ruleId);
+                    }
+
+                    return $request;
+                },
+            );
+        }
+
+        $invoice = $this->requireOne(Invoice::class, ['number' => 'С-2026-001']);
+        $invoiceId = $invoice->getId();
+        if ($invoiceId !== null) {
+            $approval = $this->ensure(
+                ApprovalRequest::class,
+                ['entityType' => 'invoice', 'entityId' => $invoiceId],
+                static fn(): ApprovalRequest => new ApprovalRequest('invoice', $invoiceId, $adminId),
+            );
+
+            if ($approval instanceof ApprovalRequest && $approval->getStatus() === ApprovalStatus::PENDING) {
+                $approval->approve($adminId, 'Согласовано (демо).');
+                $this->entityManager->persist($approval)->run();
+            }
+        }
+    }
+
+    private function seedApprovalRouteAndToken(int $adminId): void
+    {
+        $this->ensure(
+            ApprovalRoute::class,
+            ['name' => 'Маршрут согласования платежей'],
+            static fn(): ApprovalRoute => new ApprovalRoute(
+                'Маршрут согласования платежей',
+                ['amount' => ['from' => 1_000_000]],
+                [
+                    ['order' => 1, 'role' => 'manager', 'mode' => StepMode::ALL->value],
+                    ['order' => 2, 'role' => 'accountant', 'mode' => StepMode::ANY->value],
+                ],
+            ),
+        );
+
+        $paymentRequest = $this->requireOne(PaymentRequest::class, ['number' => 'ЗП-2026-001']);
+        $requestId = $paymentRequest->getId();
+        if ($requestId === null) {
+            return;
+        }
+
+        $token = hash('sha256', 'seed-approval-token-1');
+
+        $this->ensure(
+            ApprovalToken::class,
+            ['token' => $token],
+            static fn(): ApprovalToken => new ApprovalToken(
+                $token,
+                $requestId,
+                $adminId,
+                new DateTimeImmutable(),
+            ),
+        );
+    }
+
+    private function seedPaymentExecution(int $adminId): void
+    {
+        $request = $this->findOne(PaymentRequest::class, ['number' => 'ЗП-2026-002']);
+        if (!$request instanceof PaymentRequest || $request->getId() === null) {
+            return;
+        }
+
+        $requestId = $request->getId();
+        $submission = $this->ensure(
+            PaymentSubmission::class,
+            ['paymentRequestId' => $requestId, 'channel' => 'file_1c'],
+            static fn(): PaymentSubmission => new PaymentSubmission(
+                $requestId,
+                'file_1c',
+                PaymentStatus::SIGNED,
+                $adminId,
+                'seed-bank-payment-1',
+                null,
+                'Файл для банка сформирован (демо).',
+                '{"source":"seed"}',
+            ),
+        );
+
+        if (!$submission instanceof PaymentSubmission || $submission->getId() === null) {
+            return;
+        }
+
+        $submissionId = $submission->getId();
+        $export = $this->ensure(
+            PaymentExport::class,
+            ['paymentSubmissionId' => $submissionId, 'fileName' => 'payment-2026-002.txt'],
+            static fn(): PaymentExport => new PaymentExport(
+                $submissionId,
+                'payment-2026-002.txt',
+                "1CClientBankExchange\nВерсияФормата=1.03\nОтправитель=ООО Финик\nПолучатель=ПАО Сбербанк\nСумма=120000.00\n",
+                $adminId,
+            ),
+        );
+
+        if (
+            $export instanceof PaymentExport
+            && $export->getId() !== null
+            && $submission->getExportId() === null
+        ) {
+            $submission->changeExportId($export->getId());
+            $this->entityManager->persist($submission)->run();
+        }
+    }
+
+    private function seedInvoicePayments(): void
+    {
+        $invoice = $this->invoice('С-2026-001');
+        $transaction = $this->firstTransaction();
+        if ($invoice?->getId() === null || $transaction?->getId() === null) {
+            return;
+        }
+
+        $invoiceId = $invoice->getId();
+        $transactionId = $transaction->getId();
+        $amount = $invoice->getAmount();
+        $paidAt = $transaction->getDate();
+
+        $this->ensure(
+            InvoicePayment::class,
+            ['invoiceId' => $invoiceId, 'transactionId' => $transactionId],
+            static fn(): InvoicePayment => new InvoicePayment(
+                $invoiceId,
+                $transactionId,
+                $amount,
+                $paidAt,
+            ),
+        );
+    }
+
+    private function seedVatInvoices(): void
+    {
+        $today = new DateTimeImmutable('today');
+        $invoice = $this->invoice('С-2026-001');
+        $contract = $this->contract('Д-2026-001');
+        $romashka = $this->counterparty('7701234567');
+
+        if ($invoice?->getId() === null || $romashka?->getId() === null) {
+            return;
+        }
+
+        $invoiceId = $invoice->getId();
+        $counterpartyId = $romashka->getId();
+        $contractId = $contract?->getId();
+
+        $sale = $this->ensure(
+            VatInvoice::class,
+            ['number' => 'НДС-2026-001'],
+            static fn(): VatInvoice => new VatInvoice(
+                'НДС-2026-001',
+                $today->modify('-10 days'),
+                VatInvoiceKind::SALE,
+                $counterpartyId,
+                20_833_333,
+                4_166_667,
+                25_000_000,
+                20,
+                $contractId,
+                $invoiceId,
+            ),
+        );
+
+        if ($sale instanceof VatInvoice && $sale->isDraft()) {
+            $sale->issue();
+            $this->entityManager->persist($sale)->run();
+        }
+
+        $purchaseInvoice = $this->invoice('С-2026-003');
+        $techno = $this->counterparty('5003123456');
+        if ($purchaseInvoice?->getId() === null || $techno?->getId() === null) {
+            return;
+        }
+
+        $purchaseContract = $this->contract('Д-2026-003');
+
+        $purchase = $this->ensure(
+            VatInvoice::class,
+            ['number' => 'НДС-2026-002'],
+            static fn(): VatInvoice => new VatInvoice(
+                'НДС-2026-002',
+                $today->modify('-8 days'),
+                VatInvoiceKind::PURCHASE,
+                $techno->getId(),
+                3_750_000,
+                750_000,
+                4_500_000,
+                20,
+                $purchaseContract?->getId(),
+                $purchaseInvoice->getId(),
+            ),
+        );
+
+        if ($purchase instanceof VatInvoice && $purchase->isDraft()) {
+            $purchase->issue();
+            $this->entityManager->persist($purchase)->run();
+        }
+    }
+
+    private function seedCounterpartyMergeLog(int $adminId): void
+    {
+        $canonical = $this->counterparty('7701234567');
+        $merged = $this->counterparty('5006123456');
+        if ($canonical?->getId() === null || $merged?->getId() === null) {
+            return;
+        }
+
+        $canonicalId = $canonical->getId();
+        $mergedId = $merged->getId();
+
+        $this->ensure(
+            CounterpartyMergeLog::class,
+            ['canonicalId' => $canonicalId, 'mergedId' => $mergedId],
+            static fn(): CounterpartyMergeLog => new CounterpartyMergeLog(
+                $canonicalId,
+                $mergedId,
+                ['reason' => 'seed-demo', 'mergedInn' => '5006123456'],
+                $adminId,
+            ),
+        );
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @param array<string, mixed> $scope
+     * @param callable(): (T|null) $create
+     * @return T|null
+     */
+    private function ensure(string $class, array $scope, callable $create): ?object
+    {
+        /** @var T|null $existing */
+        $existing = $this->orm->getRepository($class)->findOne($scope);
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $entity = $create();
+        if ($entity === null) {
+            return null;
+        }
+
+        $this->entityManager->persist($entity)->run();
+        $this->created++;
+
+        return $entity;
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @param array<string, mixed> $scope
+     * @return T|null
+     */
+    private function findOne(string $class, array $scope): ?object
+    {
+        /** @var T|null $entity */
+        $entity = $this->orm->getRepository($class)->findOne($scope);
+
+        return $entity;
+    }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @param array<string, mixed> $scope
+     * @return T
+     */
+    private function requireOne(string $class, array $scope): object
+    {
+        $entity = $this->findOne($class, $scope);
+        if ($entity === null) {
+            throw new \RuntimeException(sprintf('Seed base entity %s not found', $class));
+        }
+
+        return $entity;
+    }
+
+    private function adminUserId(): ?int
+    {
+        $user = $this->userRepository->findByEmail(self::ADMIN_EMAIL);
+        if ($user === null) {
+            $user = $this->authService->createUser(self::ADMIN_EMAIL, self::ADMIN_PASSWORD);
+        }
+
+        return $user->getId();
+    }
+
+    private function legalEntityId(): ?int
+    {
+        return $this->findOne(LegalEntity::class, ['name' => self::LEGAL_ENTITY_NAME])?->getId();
+    }
+
+    private function wallet(string $name): ?Wallet
+    {
+        return $this->findOne(Wallet::class, ['name' => $name]);
+    }
+
+    private function category(string $name, string $type): ?Category
+    {
+        return $this->findOne(Category::class, ['name' => $name, 'type' => $type]);
+    }
+
+    private function counterparty(string $inn): ?Counterparty
+    {
+        return $this->findOne(Counterparty::class, ['inn' => $inn]);
+    }
+
+    private function contract(string $number): ?Contract
+    {
+        return $this->findOne(Contract::class, ['number' => $number]);
+    }
+
+    private function invoice(string $number): ?Invoice
+    {
+        return $this->findOne(Invoice::class, ['number' => $number]);
+    }
+
+    private function budget(): ?Budget
+    {
+        $rent = $this->category('Аренда', 'expense');
+        if ($rent?->getId() === null) {
+            return null;
+        }
+
+        return $this->findOne(Budget::class, ['category_id' => $rent->getId()]);
+    }
+
+    private function firstTransaction(): ?Transaction
+    {
+        return $this->findOne(Transaction::class, ['type' => Transaction::TYPE_INCOME]);
+    }
+}

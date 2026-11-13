@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Console\Seed\DemoDataSeeder;
 use App\Environment;
 use App\Module\Accounting\Domain\Entity\Account;
 use App\Module\Accounting\Domain\Entity\AccountingRule;
@@ -119,6 +120,7 @@ final class SeedCommand extends Command
         private readonly DealTagLinkRepositoryInterface $dealTagLinkRepository,
         private readonly DealRepositoryInterface $dealRepository,
         private readonly DealCommentRepositoryInterface $dealCommentRepository,
+        private readonly DemoDataSeeder $demoDataSeeder,
     ) {
         parent::__construct();
     }
@@ -201,6 +203,7 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
         $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
         $output->writeln(\sprintf('Seed deal comments: %d created', $this->seedDealComments()));
+        $output->writeln(\sprintf('Seed demo entities: %d created', $this->demoDataSeeder->seed()));
 
         return Command::SUCCESS;
     }
