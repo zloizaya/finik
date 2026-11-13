@@ -137,9 +137,6 @@ use DateTimeImmutable;
  *
  * Идемпотентность строится на естественных ключах (номер, код, название,
  * уникальный индекс). Повторный `db:seed` не создаёт ни одной новой строки.
- *
- * @psalm-suppress PossiblyNullArgument
- * @psalm-suppress PossiblyNullReference
  */
 final class DemoDataSeeder
 {
@@ -1426,11 +1423,10 @@ final class DemoDataSeeder
         $connection = $this->ensure(
             BankConnection::class,
             [
-                'providerCode' => BankProviderCode::STUB->value,
                 'externalAccountNumber' => '40702810100000000001',
             ],
             static fn(): BankConnection => new BankConnection(
-                BankProviderCode::STUB->value,
+                BankProviderCode::MODULBANK->value,
                 $wallet,
                 '40702810100000000001',
                 'Демо-подключение банка',
@@ -2113,12 +2109,12 @@ final class DemoDataSeeder
 
     private function seedPaymentExecution(int $adminId): void
     {
-        $request = $this->findOne(PaymentRequest::class, ['number' => 'ЗП-2026-002']);
-        if (!$request instanceof PaymentRequest || $request->getId() === null) {
+        $request = $this->requireOne(PaymentRequest::class, ['number' => 'ЗП-2026-002']);
+        $requestId = $request->getId();
+        if ($requestId === null) {
             return;
         }
 
-        $requestId = $request->getId();
         $submission = $this->ensure(
             PaymentSubmission::class,
             ['paymentRequestId' => $requestId, 'channel' => 'file_1c'],
@@ -2134,11 +2130,11 @@ final class DemoDataSeeder
             ),
         );
 
-        if (!$submission instanceof PaymentSubmission || $submission->getId() === null) {
+        $submissionId = $submission instanceof PaymentSubmission ? $submission->getId() : null;
+        if ($submissionId === null) {
             return;
         }
 
-        $submissionId = $submission->getId();
         $export = $this->ensure(
             PaymentExport::class,
             ['paymentSubmissionId' => $submissionId, 'fileName' => 'payment-2026-002.txt'],
@@ -2150,26 +2146,31 @@ final class DemoDataSeeder
             ),
         );
 
+        $exportId = $export instanceof PaymentExport ? $export->getId() : null;
         if (
-            $export instanceof PaymentExport
-            && $export->getId() !== null
+            $exportId !== null
+            && $submission instanceof PaymentSubmission
             && $submission->getExportId() === null
         ) {
-            $submission->changeExportId($export->getId());
+            $submission->changeExportId($exportId);
             $this->entityManager->persist($submission)->run();
         }
     }
 
     private function seedInvoicePayments(): void
     {
-        $invoice = $this->invoice('С-2026-001');
+        $invoice = $this->requireOne(Invoice::class, ['number' => 'С-2026-001']);
         $transaction = $this->firstTransaction();
-        if ($invoice?->getId() === null || $transaction?->getId() === null) {
+        if ($transaction === null) {
             return;
         }
 
         $invoiceId = $invoice->getId();
         $transactionId = $transaction->getId();
+        if ($invoiceId === null || $transactionId === null) {
+            return;
+        }
+
         $amount = $invoice->getAmount();
         $paidAt = $transaction->getDate();
 
@@ -2188,16 +2189,16 @@ final class DemoDataSeeder
     private function seedVatInvoices(): void
     {
         $today = new DateTimeImmutable('today');
-        $invoice = $this->invoice('С-2026-001');
+        $invoice = $this->requireOne(Invoice::class, ['number' => 'С-2026-001']);
         $contract = $this->contract('Д-2026-001');
-        $romashka = $this->counterparty('7701234567');
-
-        if ($invoice?->getId() === null || $romashka?->getId() === null) {
-            return;
-        }
+        $romashka = $this->requireOne(Counterparty::class, ['inn' => '7701234567']);
 
         $invoiceId = $invoice->getId();
         $counterpartyId = $romashka->getId();
+        if ($invoiceId === null || $counterpartyId === null) {
+            return;
+        }
+
         $contractId = $contract?->getId();
 
         $sale = $this->ensure(
@@ -2222,9 +2223,11 @@ final class DemoDataSeeder
             $this->entityManager->persist($sale)->run();
         }
 
-        $purchaseInvoice = $this->invoice('С-2026-003');
-        $techno = $this->counterparty('5003123456');
-        if ($purchaseInvoice?->getId() === null || $techno?->getId() === null) {
+        $purchaseInvoice = $this->requireOne(Invoice::class, ['number' => 'С-2026-003']);
+        $techno = $this->requireOne(Counterparty::class, ['inn' => '5003123456']);
+        $purchaseInvoiceId = $purchaseInvoice->getId();
+        $technoId = $techno->getId();
+        if ($purchaseInvoiceId === null || $technoId === null) {
             return;
         }
 
@@ -2237,13 +2240,13 @@ final class DemoDataSeeder
                 'НДС-2026-002',
                 $today->modify('-8 days'),
                 VatInvoiceKind::PURCHASE,
-                $techno->getId(),
+                $technoId,
                 3_750_000,
                 750_000,
                 4_500_000,
                 20,
                 $purchaseContract?->getId(),
-                $purchaseInvoice->getId(),
+                $purchaseInvoiceId,
             ),
         );
 
@@ -2257,12 +2260,11 @@ final class DemoDataSeeder
     {
         $canonical = $this->counterparty('7701234567');
         $merged = $this->counterparty('5006123456');
-        if ($canonical?->getId() === null || $merged?->getId() === null) {
+        $canonicalId = $canonical?->getId();
+        $mergedId = $merged?->getId();
+        if ($canonicalId === null || $mergedId === null) {
             return;
         }
-
-        $canonicalId = $canonical->getId();
-        $mergedId = $merged->getId();
 
         $this->ensure(
             CounterpartyMergeLog::class,
@@ -2375,11 +2377,12 @@ final class DemoDataSeeder
     private function budget(): ?Budget
     {
         $rent = $this->category('Аренда', 'expense');
-        if ($rent?->getId() === null) {
+        $rentId = $rent?->getId();
+        if ($rentId === null) {
             return null;
         }
 
-        return $this->findOne(Budget::class, ['category_id' => $rent->getId()]);
+        return $this->findOne(Budget::class, ['category_id' => $rentId]);
     }
 
     private function firstTransaction(): ?Transaction

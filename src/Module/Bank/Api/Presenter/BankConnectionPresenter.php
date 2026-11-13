@@ -26,6 +26,7 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Bank\Application\Service\BankCredentialService;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Domain\Entity\BankConnection;
+use App\Module\Bank\Domain\Enum\BankProviderCode;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -51,7 +52,9 @@ final readonly class BankConnectionPresenter implements PresenterInterface
         }
 
         $providerCode = $value->getProviderCode();
-        $providerDisplayName = $this->providerRegistry->get($providerCode)->getDisplayName();
+        $providerDisplayName = $this->providerRegistry->has($providerCode)
+            ? $this->providerRegistry->get($providerCode)->getDisplayName()
+            : (BankProviderCode::tryFrom($providerCode)?->label() ?? $providerCode);
 
         return [
             'id' => $value->getId(),
@@ -72,7 +75,12 @@ final readonly class BankConnectionPresenter implements PresenterInterface
      */
     private function credentials(BankConnection $value): array
     {
-        $provider = $this->providerRegistry->get($value->getProviderCode());
+        $providerCode = $value->getProviderCode();
+        if (!$this->providerRegistry->has($providerCode)) {
+            return [];
+        }
+
+        $provider = $this->providerRegistry->get($providerCode);
 
         $values = [];
         $ciphertext = $value->getCredentialsEncrypted();
