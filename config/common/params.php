@@ -78,6 +78,13 @@ return [
 
         'migrations' => [
             'directory' => '@root/migrations',
+            // Модульные миграции лежат в src/Module/<Module>/Migration.
+            // Cycle обходит vendorDirectories рекурсивно; порядок задаётся
+            // timestamp в именах файлов. Абсолютные пути обязательны:
+            // MigrationConfigFactory резолвит alias только для directory.
+            'vendorDirectories' => array_values(array_filter(
+                glob(dirname(__DIR__, 2) . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
+            )),
             'namespace' => 'App\\Migration',
             'table' => 'migration',
             'safe' => false,
