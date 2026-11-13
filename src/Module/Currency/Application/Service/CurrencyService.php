@@ -300,6 +300,14 @@ final readonly class CurrencyService implements CurrencyServiceInterface
                 continue;
             }
 
+            // ЦБ публикует больше валют, чем ведётся в справочнике. Курс
+            // неизвестной валюты не сохраняем: currency_rates.currency
+            // ссылается на currencies.code, и вставка упала бы по FK.
+            if (!$this->currencyRepository->existsByCode($currency)) {
+                $skipped++;
+                continue;
+            }
+
             // Курс ЦБ приходит float («60,1234») — конвертация в минорные
             // единицы курса, не денежная сумма.
             $rate = (int) round($valute['value'] * self::minorFactor($baseMinorUnits));
