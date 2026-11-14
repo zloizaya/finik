@@ -13,13 +13,13 @@ import { currentDocumentId, navigate } from '../../app/router';
 import { useAttachmentsQuery } from '../../features/attachments/api/attachments-api';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import {
-  documentPdfUrl,
   useArchiveDocumentMutation,
   useDeleteDocumentMutation,
   useDocumentCompletenessQuery,
   useDocumentQuery,
   useUnarchiveDocumentMutation,
 } from '../../features/documents/api/documents-api';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   DocumentAttachmentsCard,
   DocumentDetailHeader,
@@ -42,6 +42,7 @@ export function DocumentDetailPage() {
   const archive = useArchiveDocumentMutation();
   const unarchive = useUnarchiveDocumentMutation();
   const remove = useDeleteDocumentMutation();
+  const downloadPdf = useDownloadPdfMutation();
   const [editOpen, setEditOpen] = useState(false);
 
   if (id === null) {
@@ -73,7 +74,7 @@ export function DocumentDetailPage() {
         archiving={archive.isPending || unarchive.isPending}
         deleting={remove.isPending}
         onEdit={() => setEditOpen(true)}
-        onPdf={() => window.open(documentPdfUrl(document.id), '_blank', 'noopener')}
+        onPdf={() => downloadPdf.mutate({ kind: 'document', id: document.id, number: document.number })}
         onArchive={() =>
           archive.mutate(
             { id: document.id, reason: 'Архив' },

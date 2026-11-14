@@ -26,9 +26,10 @@ namespace App\Module\DocumentTemplate\Domain\Enum;
  * Тип документа, для которого пользователь может загрузить свой шаблон.
  *
  * Набор расширяемый: значения совпадают с видами документов, которые уже
- * генерирует модуль Pdf (`invoice/pdf`, `invoice/act-pdf`, `contract/pdf`,
- * `vat-invoice/pdf`). Чтобы добавить новый вид, достаточно дописать case —
- * запись в БД хранится строкой, поэтому миграция не нужна.
+ * генерирует модуль Pdf (счёт, акт, договор, счёт-фактура, дивиденды, акт
+ * сверки) и документооборот (УПД/ТОРГ-12/ТТН/прочие). Чтобы добавить новый
+ * вид, достаточно дописать case — запись в БД хранится строкой, поэтому
+ * миграция не нужна.
  */
 enum DocumentType: string
 {
@@ -47,6 +48,8 @@ enum DocumentType: string
     case UPD = 'upd';
     case TORG12 = 'torg12';
     case TTN = 'ttn';
+    /** Прочие документы документооборота (`GET /documents/{id}/pdf`). */
+    case OTHER = 'other';
 
     public function label(): string
     {
@@ -60,10 +63,11 @@ enum DocumentType: string
             self::UPD => 'УПД',
             self::TORG12 => 'ТОРГ-12',
             self::TTN => 'ТТН',
+            self::OTHER => 'Документ',
         };
     }
 
-    /** Подпись типа в шапке PDF, как в `DompdfPdfGenerator::KIND_LABELS`. */
+    /** Подпись типа в шапке PDF. */
     public function documentTitle(): string
     {
         return $this->label();

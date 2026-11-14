@@ -77,7 +77,7 @@ src/Module/<Имя>/
 | Currency | Курсы валют |
 | Vat | НДС, счета-фактуры, книга НДС |
 | Attachment | Вложения, каскадное удаление |
-| Pdf | PDF-формы (Dompdf) |
+| Pdf | PDF-формы из DOCX/XLSX-шаблонов (mPDF) |
 | DocumentTemplate | Office-шаблоны (.docx/.xlsx) |
 | OneC | Обмен CommerceML 3.1 |
 | Tax | Налоговые режимы |
@@ -221,26 +221,34 @@ src/Module/<Имя>/
 - Ключи плейсхолдеров — только `[A-Za-z0-9_.]+` (кириллица не распознаётся,
   попадает в `unknownPlaceholders`).
 - **Ошибка рендера НЕ проглатывается:** любой Throwable →
-  `DocumentTemplateRenderFailedException` → HTTP 400. Молчаливый откат на
-  встроенный бланк опаснее ошибки.
+  `DocumentTemplateRenderFailedException` → HTTP 400. Встроенных бланков и
+  отката на них больше нет.
+- Шаблон для печати разрешает `DocumentTemplateResolver`: без `templateId` —
+  ровно один активный шаблон вида; ноль активных → `422
+  document_template_missing`, несколько → `422 document_template_ambiguous` со
+  списком `availableTemplates`. Явный `templateId` должен существовать, быть
+  активным и совпадать по виду документа, иначе `422
+  document_template_not_selectable`.
 - HTML — промежуточный формат: колонтитулы DOCX подставляются, но в HTML/PDF
   не попадают (PhpWord Html writer их не вызывает).
 - Конвейер рендера: `fillPlaceholders()` (распаковка ZIP → `OfficeXmlPlaceholderReplacer`
   → новый ZIP) → DOCX `Word2007`→HTML, XLSX `PhpSpreadsheet\Writer\Html` → PDF
-  через модуль Pdf (Dompdf).
+  через модуль Pdf (mPDF).
 - `OfficeXmlPlaceholderReplacer` — **строковый, не DOM**: группы «абзац/`<si>`/`<is>`»
   склеиваются перед поиском (Word режет `{{document.number}}` на раны), результат
   разносится обратно; кодирование **ровно один раз**
   (`htmlspecialchars(…, ENT_QUOTES | ENT_XML1)`).
 
 ### Pdf
-- Dompdf + `Yiisoft\View` (корень `resources`, шаблоны
-  `resources/templates/pdf/`).
-- Кириллица в PDF — шрифты DejaVu в образе (`fonts-dejavu-core`), регистр
-  `dejavu`, `isRemoteEnabled = false`. Иначе пустые глифы.
-- `DompdfPdfGenerator` инжектит `DocumentTemplateRepositoryInterface` +
-  `TemplateStorageInterface` + `TemplateRendererInterface` + `PlaceholderValuesBuilder`
-  и первым шагом пробует `renderCustom(DocumentType, $values)`.
+- mPDF (чистый PHP, UTF-8/кириллица, без внешних процессов). Встроенных
+  HTML-бланков и `resources/templates/pdf/` больше нет.
+- `MpdfPdfGenerator` инжектит `DocumentTemplateServiceInterface` +
+  `TemplateStorageInterface` + `TemplateRendererInterface` + `PlaceholderValuesBuilder`.
+  Каждый метод сначала вызывает `resolveTemplate(documentType, templateId)`,
+  затем рендерит HTML из шаблона и конвертирует его в PDF.
+- Все PDF-эндпоинты принимают необязательный `?templateId=`; ошибки разрешения
+  шаблона контроллеры преобразуют в `422` через `PdfTemplateErrorResponder`.
+- Кириллица в PDF — шрифт `dejavusans` mPDF.
 
 ### Attachment
 - MIME определяется **по содержимому** (`finfo(FILEINFO_MIME_TYPE)->buffer()`),

@@ -46,6 +46,19 @@ export function notifyError(title: string, content?: string): void {
   });
 }
 
+/** Error with a link-action to the existing document templates settings tab. */
+export function notifyTemplateRequired(title: string, content: string, onOpen: () => void): void {
+  toaster.add({
+    name: `template-required-${Date.now()}-${Math.random()}`,
+    title,
+    content,
+    theme: 'warning',
+    autoHiding: false,
+    isClosable: true,
+    actions: [{ label: 'Открыть шаблоны', onClick: onOpen, removeAfterClick: true }],
+  });
+}
+
 /** HTTP 409 — conflicting operation (deletion with dependencies, transfer edits). */
 export function notifyConflict(message: string): void {
   toaster.add({

@@ -81,6 +81,7 @@ import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-pag
 import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
+import { PdfTemplateDialog } from '../features/pdf/ui/pdf-template-dialog';
 
 const ROUTE_SECTION: Record<
   Exclude<RouteName, 'forbidden' | 'not-found' | 'login' | 'profile'>,
@@ -306,5 +307,10 @@ export function FinikApp() {
     }
   }
 
-  return <AppShell route={route}>{page}</AppShell>;
+  return (
+    <AppShell route={route}>
+      {page}
+      <PdfTemplateDialog />
+    </AppShell>
+  );
 }

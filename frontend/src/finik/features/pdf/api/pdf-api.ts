@@ -17,11 +17,22 @@
  */
 
 import { useMutation } from '@tanstack/react-query';
-import { apiDownload } from '../../../shared/api/http-client';
+import { ApiError, apiDownload } from '../../../shared/api/http-client';
 import { triggerBlobDownload } from '../../../shared/lib/download';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { notifyError, notifySuccess, notifyTemplateRequired } from '../../../shared/lib/toasts';
+import {
+  usePdfTemplateDialogStore,
+  type PdfTemplateDetails,
+  type PdfTemplateOption,
+} from '../model/pdf-template-dialog-store';
 
-export type PdfDocumentKind = 'invoice' | 'act' | 'contract' | 'vat-invoice' | 'dividend-decision';
+export type PdfDocumentKind =
+  | 'invoice'
+  | 'act'
+  | 'contract'
+  | 'vat-invoice'
+  | 'dividend-decision'
+  | 'document';
 
 interface PdfDownloadInput {
   kind: PdfDocumentKind;
@@ -33,8 +44,11 @@ interface PdfDownloadInput {
   asOf?: string;
 }
 
+type PdfDownloadResult = 'downloaded' | 'cancelled' | 'template-required';
+
 function pdfPath(kind: PdfDocumentKind, id?: number): string {
   if (kind === 'dividend-decision') return '/reports/dividend-decision/pdf';
+  if (kind === 'document') return `/documents/${id}/pdf`;
   return kind === 'invoice'
     ? `/invoices/${id}/pdf`
     : kind === 'act'
@@ -52,29 +66,101 @@ function fallbackName(kind: PdfDocumentKind, id?: number, number?: string | null
   return `${kind === 'act' ? 'act' : kind}_${label}.pdf`;
 }
 
-/** GET PDF endpoints (счёт, акт, договор, счёт-фактура, решение о дивидендах) + сохранение в браузере. */
+function label(kind: PdfDocumentKind): string {
+  return kind === 'invoice'
+    ? 'Счёт'
+    : kind === 'act'
+      ? 'Акт'
+      : kind === 'contract'
+        ? 'Договор'
+        : kind === 'dividend-decision'
+          ? 'Решение о дивидендах'
+          : kind === 'document'
+            ? 'Документ'
+            : 'Счёт-фактура';
+}
+
+function parseTemplateDetails(error: ApiError): PdfTemplateDetails | null {
+  const raw = error.details.availableTemplates;
+  if (!Array.isArray(raw)) return null;
+
+  const templates: PdfTemplateOption[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const id = Number(record.id);
+    if (!Number.isInteger(id) || id <= 0) continue;
+    templates.push({
+      id,
+      name: typeof record.name === 'string' ? record.name : `Шаблон #${id}`,
+      documentType: typeof record.documentType === 'string' ? record.documentType : '',
+      documentTypeLabel:
+        typeof record.documentTypeLabel === 'string' ? record.documentTypeLabel : undefined,
+      isActive: record.isActive === true,
+    });
+  }
+
+  return {
+    documentType: typeof error.details.documentType === 'string' ? error.details.documentType : '',
+    message: error.message,
+    templates,
+    templatesUrl:
+      typeof error.details.templatesUrl === 'string'
+        ? error.details.templatesUrl
+        : '#/settings?tab=templates',
+  };
+}
+
+async function downloadPdf(
+  kind: PdfDocumentKind,
+  id: number | undefined,
+  number: string | null | undefined,
+  asOf: string | undefined,
+  templateId?: number,
+): Promise<void> {
+  const params: Record<string, string> = {};
+  if (asOf) params.asOf = asOf;
+  if (templateId) params.templateId = String(templateId);
+
+  const { blob, filename } = await apiDownload(pdfPath(kind, id), params, {
+    fallbackFilename: fallbackName(kind, id, number, asOf),
+  });
+  triggerBlobDownload(blob, filename);
+}
+
+/** GET PDF endpoints + выбор шаблона при структурированном ответе 422. */
 export function useDownloadPdfMutation() {
+  const requestSelection = usePdfTemplateDialogStore((state) => state.requestSelection);
+
   return useMutation({
-    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput) => {
-      const { blob, filename } = await apiDownload(
-        pdfPath(kind, id),
-        asOf ? { asOf } : {},
-        { fallbackFilename: fallbackName(kind, id, number, asOf) },
-      );
-      return triggerBlobDownload(blob, filename);
+    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput): Promise<PdfDownloadResult> => {
+      try {
+        await downloadPdf(kind, id, number, asOf);
+        return 'downloaded';
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 422) throw error;
+
+        const details = parseTemplateDetails(error);
+        if (!details || details.templates.length === 0) {
+          notifyTemplateRequired(
+            'Шаблон документа не выбран',
+            error.message,
+            () => {
+              window.location.hash = details?.templatesUrl ?? '#/settings?tab=templates';
+            },
+          );
+          return 'template-required';
+        }
+
+        const templateId = await requestSelection(details);
+        if (templateId === null) return 'cancelled';
+
+        await downloadPdf(kind, id, number, asOf, templateId);
+        return 'downloaded';
+      }
     },
-    onSuccess: (_result, variables) => {
-      const label =
-        variables.kind === 'invoice'
-          ? 'Счёт'
-          : variables.kind === 'act'
-            ? 'Акт'
-            : variables.kind === 'contract'
-              ? 'Договор'
-              : variables.kind === 'dividend-decision'
-                ? 'Решение о дивидендах'
-                : 'Счёт-фактура';
-      notifySuccess(`${label}: PDF скачан`);
+    onSuccess: (result, variables) => {
+      if (result === 'downloaded') notifySuccess(`${label(variables.kind)}: PDF скачан`);
     },
     onError: (error) => {
       notifyError(error instanceof Error ? error.message : 'Не удалось скачать PDF.');

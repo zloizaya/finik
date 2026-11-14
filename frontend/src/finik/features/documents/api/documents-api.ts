@@ -7,7 +7,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { MAX_PER_PAGE, type PaginatedResponse } from '../../../shared/api/pagination';
-import { API_BASE } from '../../../shared/config/env';
 import type { CreateDocumentPayload, Document, DocumentCompleteness, DocumentKind, DocumentStatus } from '../../../entities/document';
 
 export interface DocumentFilters {
@@ -141,8 +140,4 @@ export function useDeleteDocumentMutation() {
     mutationFn: (id: number) => apiRequest<{ deleted: boolean }>(`/documents/${id}`, { method: 'DELETE' }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['documents'] }),
   });
-}
-
-export function documentPdfUrl(id: number): string {
-  return `${API_BASE}/documents/${id}/pdf`;
 }

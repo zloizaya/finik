@@ -16,6 +16,9 @@ use App\Module\DocumentFlow\Domain\Service\DocumentControlServiceInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentRegistryServiceInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\Export\Domain\Service\ExportServiceInterface;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
@@ -53,6 +56,7 @@ final readonly class DocumentController
         private CounterpartyRepositoryInterface $counterparties,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -222,7 +226,7 @@ final readonly class DocumentController
     }
 
     #[OA\Get(path: '/documents/{id}/pdf', summary: 'PDF документа', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    public function pdf(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $document = $this->documents->findById($id);
         if ($document === null) {
@@ -232,7 +236,15 @@ final readonly class DocumentController
         $counterpartyName = $counterpartyId === null
             ? null
             : $this->counterparties->findById($counterpartyId)?->getName();
-        $contents = $this->pdfGenerator->document($document, $counterpartyName);
+        try {
+            $contents = $this->pdfGenerator->document(
+                $document,
+                $counterpartyName,
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
 

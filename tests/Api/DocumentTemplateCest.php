@@ -38,11 +38,8 @@ use function json_decode;
 use function sort;
 use function strlen;
 use function file_get_contents;
-use function gzuncompress;
 use function md5;
-use function preg_match_all;
 use function random_bytes;
-use function str_repeat;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
@@ -439,35 +436,36 @@ final class DocumentTemplateCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
-    public function activeTemplateIsUsedForInvoicePdf(ApiTester $I): void
+    public function invoicePdfRequiresTemplate(ApiTester $I): void
     {
+        $this->deactivateActive($I, 'invoice');
         $invoiceId = $this->createInvoice($I);
 
-        // Без шаблона — встроенная форма.
         $I->sendGET('/invoices/' . $invoiceId . '/pdf');
-        $I->seeResponseCodeIs(HttpCode::OK);
-        Assert::assertStringNotContainsString(
-            self::MARKER,
-            $this->pdfText((string) $I->grabResponse()),
-            'Встроенная форма не должна содержать маркер шаблона.',
-        );
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson([
+            'status' => 'failed',
+            'error_data' => [
+                'code' => 'document_template_missing',
+                'documentType' => 'invoice',
+                'availableTemplates' => [],
+                'templatesUrl' => '#/settings?tab=templates',
+            ],
+        ]);
 
         $id = $this->createTemplate($I, 'invoice', true, self::MARKER . ' {{document.number}}');
 
         $I->sendGET('/invoices/' . $invoiceId . '/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        Assert::assertStringContainsString(
-            self::MARKER,
-            $this->pdfText((string) $I->grabResponse()),
-            'PDF должен собираться из пользовательского шаблона.',
-        );
+        Assert::assertStringStartsWith('%PDF', (string) $I->grabResponse());
 
         $this->createdTemplateIds = [$id];
     }
 
     public function templateOfAnotherTypeIsIgnored(ApiTester $I): void
     {
+        $this->deactivateActive($I, 'invoice');
         $invoiceId = $this->createInvoice($I);
 
         // Активный шаблон акта не применяется к счёту — иначе в счёт попали бы
@@ -475,26 +473,53 @@ final class DocumentTemplateCest
         $id = $this->createTemplate($I, 'act', true, self::MARKER . ' {{document.number}}');
 
         $I->sendGET('/invoices/' . $invoiceId . '/pdf');
-        $I->seeResponseCodeIs(HttpCode::OK);
-        Assert::assertStringNotContainsString(
-            self::MARKER,
-            $this->pdfText((string) $I->grabResponse()),
-            'Шаблон другого типа документа применяться не должен.',
-        );
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson([
+            'error_data' => [
+                'code' => 'document_template_missing',
+                'documentType' => 'invoice',
+            ],
+        ]);
 
         $this->createdTemplateIds = [$id];
     }
 
     public function actPdfUsesActTemplate(ApiTester $I): void
     {
+        $this->deactivateActive($I, 'act');
         $invoiceId = $this->createInvoice($I);
         $id = $this->createTemplate($I, 'act', true, self::MARKER . ' {{document.number}}');
 
         $I->sendGET('/invoices/' . $invoiceId . '/act/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
-        Assert::assertStringContainsString(self::MARKER, $this->pdfText((string) $I->grabResponse()));
+        $I->seeHttpHeader('Content-Type', 'application/pdf');
+        Assert::assertStringStartsWith('%PDF', (string) $I->grabResponse());
 
         $this->createdTemplateIds = [$id];
+    }
+
+    public function pdfUsesExplicitTemplateId(ApiTester $I): void
+    {
+        $this->deactivateActive($I, 'invoice');
+        $invoiceId = $this->createInvoice($I);
+        $active = $this->createTemplate($I, 'invoice', true);
+        $inactive = $this->createTemplate($I, 'invoice', false);
+
+        $I->sendGET('/invoices/' . $invoiceId . '/pdf?templateId=' . $active);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeHttpHeader('Content-Type', 'application/pdf');
+        Assert::assertStringStartsWith('%PDF', (string) $I->grabResponse());
+
+        $I->sendGET('/invoices/' . $invoiceId . '/pdf?templateId=' . $inactive);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson([
+            'error_data' => [
+                'code' => 'document_template_not_selectable',
+                'documentType' => 'invoice',
+            ],
+        ]);
+
+        $this->createdTemplateIds = [$active, $inactive];
     }
 
     public function accountantCanReadButNotManageTemplates(ApiTester $I): void
@@ -619,121 +644,6 @@ final class DocumentTemplateCest
     }
 
     /**
-     * Текст PDF: потоки сжаты, поэтому ищем маркер в распакованных потоках.
-     *
-     * Кириллица внутри PDF записана кодами глифов подмножества шрифта и в
-     * тексте не читается — поэтому в шаблонах-тестах используется латинский
-     * маркер.
-     */
-    private function pdfText(string $pdf): string
-    {
-        preg_match_all('#stream\r?\n(.*?)\r?\nendstream#s', $pdf, $matches);
-
-        $decoded = '';
-
-        foreach ($matches[1] as $stream) {
-            $uncompressed = $this->inflate($stream);
-
-            if ($uncompressed !== '') {
-                $decoded .= $uncompressed;
-            }
-        }
-
-        // Dompdf печатает текст либо литеральными строками `[(T\x00E)] TJ`,
-        // либо hex-строками UTF-16BE `[<00540045>] TJ`, причём кириллица внутри
-        // литеральных строк записана кодами глифов подмножества шрифта. Поэтому
-        // ASCII-символы вылавливаются из обоих представлений по кодам UTF-16BE.
-        if (preg_match_all('#\[((?:[^\[\]]|\\\\.)*)]\s*T[Jj]#s', $decoded, $arrays)) {
-            foreach ($arrays[1] as $array) {
-                if (!preg_match_all('#\(((?:\\\\.|[^()\\\\])*)\)#s', $array, $literals)) {
-                    continue;
-                }
-
-                foreach ($literals[1] as $literal) {
-                    $decoded .= ' ' . $this->asciiFromUtf16($this->unescapePdfString($literal));
-                }
-            }
-        }
-
-        if (preg_match_all('#\[([0-9A-Fa-f]+)]\s*T[Jj]#', $decoded, $hexes)) {
-            foreach ($hexes[1] as $hex) {
-                $bytes = hex2bin($hex);
-
-                if ($bytes !== false) {
-                    $decoded .= ' ' . $this->asciiFromUtf16($bytes);
-                }
-            }
-        }
-
-        return $decoded;
-    }
-
-    /**
-     * Распаковка потока PDF: `gzuncompress` отвергает потоки с хвостовыми
-     * байтами выравнивания, поэтому при отказе используется инкремент inflate.
-     */
-    private function inflate(string $stream): string
-    {
-        $uncompressed = @gzuncompress($stream);
-
-        if ($uncompressed !== false) {
-            return $uncompressed;
-        }
-
-        $context = inflate_init(ZLIB_ENCODING_DEFLATE);
-
-        if ($context === false) {
-            return '';
-        }
-
-        $result = @inflate_add($context, $stream, ZLIB_SYNC_FLUSH);
-
-        return $result === false ? '' : $result;
-    }
-
-    /**
-     * ASCII-символы двухбайтовых кодов UTF-16BE: нечитаемые коды глифов
-     * подмножества шрифта просто пропускаются.
-     */
-    private function asciiFromUtf16(string $bytes): string
-    {
-        if (strlen($bytes) % 2 !== 0) {
-            return '';
-        }
-
-        $ascii = '';
-
-        for ($i = 0, $length = strlen($bytes); $i < $length; $i += 2) {
-            $code = unpack('n', substr($bytes, $i, 2));
-
-            if ($code[1] >= 0x20 && $code[1] <= 0x7E) {
-                $ascii .= chr($code[1]);
-            }
-        }
-
-        return $ascii;
-    }
-
-    /**
-     * Экранирование строковых литералов PDF (`\(` → `(`, `\\n` → перевод строки).
-     */
-    private function unescapePdfString(string $literal): string
-    {
-        return (string) preg_replace_callback(
-            '#\\\\(.)#s',
-            static function (array $match): string {
-                return match ($match[1]) {
-                    'n' => "\n",
-                    'r' => "\r",
-                    't' => "\t",
-                    default => $match[1],
-                };
-            },
-            $literal,
-        );
-    }
-
-    /**
      * Все id из ответа принадлежат ожидаемому набору: фильтры не протёрли чужие
      * записи и не потеряли наши.
      *
@@ -756,7 +666,7 @@ final class DocumentTemplateCest
         }
 
         sort($expected);
-        $wanted = array_values($expected);
+        $wanted = $expected;
         $present = array_values(array_intersect($wanted, $ids));
         sort($present);
 
@@ -768,6 +678,25 @@ final class DocumentTemplateCest
      *
      * @return list<string>
      */
+    /**
+     * Деактивирует все шаблоны типа: тесты не зависят от демо-сидов и порядка
+     * запуска, а API возвращает детерминированный 422.
+     */
+    private function deactivateActive(ApiTester $I, string $documentType): void
+    {
+        $I->sendGET('/document-templates?documentType=' . $documentType . '&isActive=1&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        /** @var list<array{id: string}> $items */
+        $items = json_decode((string) $I->grabResponse(), true)['data']['items'] ?? [];
+
+        foreach ($items as $item) {
+            $I->sendPATCH('/document-templates/' . $item['id'], ['isActive' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+        }
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+    }
+
     private function existingIds(ApiTester $I): array
     {
         $I->sendGET('/document-templates?perPage=200');

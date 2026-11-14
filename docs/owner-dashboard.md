@@ -110,8 +110,8 @@ potential  = max(0, min(ytdNetProfit − paid, cashShare))
 `GET /reports/dividend-decision/pdf?asOf=...` отдаёт PDF с итогами
 дашборда (свободный кэш, резерв, прибыль, рекомендуемая выплата). Если
 загружен активный шаблон вида `dividend-decision` (§30 DocumentTemplate) —
-печатается он; иначе встроенная форма
-`resources/templates/pdf/dividend-decision.php`. Плейсхолдеры шаблона —
+печатается он; встроенной формы больше нет. Без активного шаблона — `422
+document_template_missing`, можно передать `?templateId=<id>`. Плейсхолдеры шаблона —
 `GET /document-templates/placeholders?documentType=dividend-decision`.
 
 ## Доступ

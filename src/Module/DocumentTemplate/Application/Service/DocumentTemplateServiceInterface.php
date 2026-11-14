@@ -26,7 +26,10 @@ use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateInvalidDocumentException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateNotFoundException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateNotSelectableException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeException;
+use App\Module\DocumentTemplate\Domain\Exception\MultipleTemplatesException;
+use App\Module\DocumentTemplate\Domain\Exception\NoActiveTemplateException;
 use App\Module\DocumentTemplate\Domain\ValueObject\RenderedDocument;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUpload;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUploadResult;
@@ -36,9 +39,10 @@ use App\Shared\Api\Pagination\PaginationParams;
 /**
  * Прикладные сценарии модуля шаблонов документов (API настроек).
  *
- * Генерация PDF из шаблона живёт не здесь, а в модуле `Pdf`: он находит активный
- * шаблон через репозиторий и обращается к рендереру. Этот сервис отвечает за
- * управление шаблонами: загрузку файла, его проверку, хранение и активацию.
+ * Генерация PDF из шаблона живёт не здесь, а в модуле `Pdf`: он запрашивает
+ * разрешённый шаблон через {@see self::resolveTemplate()} и обращается к рендереру.
+ * Этот сервис отвечает за управление шаблонами: загрузку файла, его проверку,
+ * хранение и активацию.
  */
 interface DocumentTemplateServiceInterface
 {
@@ -56,6 +60,19 @@ interface DocumentTemplateServiceInterface
 
     /** @throws DocumentTemplateNotFoundException */
     public function getTemplate(int $id): DocumentTemplate;
+
+    /**
+     * Возвращает шаблон, из которого нужно печатать документ.
+     *
+     * Без `$templateId` используется единственный активный шаблон типа. Если
+     * активного шаблона нет или активных несколько, выбрасывается исключение
+     * с данными для выбора шаблона на клиенте.
+     *
+     * @throws NoActiveTemplateException
+     * @throws MultipleTemplatesException
+     * @throws DocumentTemplateNotSelectableException
+     */
+    public function resolveTemplate(string $documentType, ?int $templateId = null): DocumentTemplate;
 
     /**
      * Загрузка шаблона: проверка по содержимому, запись в хранилище, карточка в БД.

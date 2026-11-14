@@ -27,7 +27,7 @@ namespace App\Module\DocumentTemplate\Domain\Service;
  *
  * Реализация подставляет значения в копию файла шаблона (исходник в хранилище
  * не меняется) и отдаёт HTML, который модуль `Pdf` конвертирует в PDF через
- * Dompdf. Так модуль шаблонов ничего не знает про Dompdf, а модуль `Pdf` —
+ * mPDF. Так модуль шаблонов ничего не знает про mPDF, а модуль `Pdf` —
  * про PhpWord/PhpSpreadsheet.
  */
 interface TemplateRendererInterface

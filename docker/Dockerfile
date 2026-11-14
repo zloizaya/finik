@@ -22,7 +22,8 @@ RUN install-php-extensions \
     simplexml \
     pdo \
     pdo_pgsql \
-    pgsql
+    pgsql \
+    gd
 
 ENV LC_ALL=C.UTF-8
 

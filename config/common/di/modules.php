@@ -168,7 +168,7 @@ use App\Module\Notification\Domain\Service\NotificationServiceInterface;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationReadRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepository;
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
-use App\Module\Pdf\Application\Service\DompdfPdfGenerator;
+use App\Module\Pdf\Application\Service\MpdfPdfGenerator;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
@@ -518,13 +518,9 @@ return [
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     PdfGeneratorInterface::class => static function (ContainerInterface $c): PdfGeneratorInterface {
-        $resources = dirname(__DIR__, 3) . '/resources';
-
-        // Пользовательские шаблоны: активный DOCX/XLSX вместо встроенной формы.
-        return new DompdfPdfGenerator(
-            new View($resources),
-            $resources,
-            $c->get(DocumentTemplateRepositoryInterface::class),
+        // PDF печатается только из загруженного DOCX/XLSX-шаблона (mPDF).
+        return new MpdfPdfGenerator(
+            $c->get(DocumentTemplateServiceInterface::class),
             $c->get(TemplateStorageInterface::class),
             $c->get(TemplateRendererInterface::class),
             $c->get(PlaceholderValuesBuilder::class),

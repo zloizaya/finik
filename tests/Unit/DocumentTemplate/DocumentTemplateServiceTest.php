@@ -13,6 +13,7 @@ use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeExcepti
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
+use App\Module\DocumentTemplate\Domain\Service\DocumentTemplateResolver;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
@@ -67,6 +68,7 @@ final class DocumentTemplateServiceTest extends Unit
             new OfficeTemplateInspector(new OfficeXmlPlaceholderReplacer()),
             new FakePlaceholderCatalog(),
             new OfficeTemplateRenderer(new OfficeXmlPlaceholderReplacer()),
+            new DocumentTemplateResolver($this->repository),
         );
     }
 
@@ -406,6 +408,14 @@ final class InMemoryDocumentTemplateRepository implements DocumentTemplateReposi
         }
 
         return null;
+    }
+
+    public function findByType(string $documentType): array
+    {
+        return array_values(array_filter(
+            $this->templates,
+            static fn (DocumentTemplate $template): bool => $template->getDocumentType()->value === $documentType,
+        ));
     }
 
     public function findPage(

@@ -80,7 +80,7 @@ final readonly class DocumentTemplateController
         summary: 'Список шаблонов документов',
         tags: ['DocumentTemplate'],
         parameters: [
-            new OA\Parameter(name: 'documentType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice'])),
+            new OA\Parameter(name: 'documentType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice', 'dividend-decision', 'reconciliation-statement', 'upd', 'torg12', 'ttn', 'other'])),
             new OA\Parameter(name: 'isActive', in: 'query', schema: new OA\Schema(type: 'boolean')),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200)),
@@ -122,7 +122,7 @@ final readonly class DocumentTemplateController
         description: 'Ключи вида {{ключ}}, доступные в шаблонах. Без documentType — по всем видам документов.',
         tags: ['DocumentTemplate'],
         parameters: [
-            new OA\Parameter(name: 'documentType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice'])),
+            new OA\Parameter(name: 'documentType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice', 'dividend-decision', 'reconciliation-statement', 'upd', 'torg12', 'ttn', 'other'])),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Справочник плейсхолдеров по видам документов'),
@@ -183,7 +183,7 @@ final readonly class DocumentTemplateController
                     properties: [
                         new OA\Property(property: 'file', type: 'string', format: 'binary'),
                         new OA\Property(property: 'name', type: 'string', maxLength: 255),
-                        new OA\Property(property: 'documentType', type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice']),
+                        new OA\Property(property: 'documentType', type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice', 'dividend-decision', 'reconciliation-statement', 'upd', 'torg12', 'ttn', 'other']),
                         new OA\Property(property: 'isActive', type: 'boolean', description: 'Сразу сделать единственным активным для этого вида документа'),
                     ],
                 ),
@@ -264,7 +264,7 @@ final readonly class DocumentTemplateController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'name', type: 'string', maxLength: 255),
-                    new OA\Property(property: 'documentType', type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice']),
+                    new OA\Property(property: 'documentType', type: 'string', enum: ['invoice', 'act', 'contract', 'vat-invoice', 'dividend-decision', 'reconciliation-statement', 'upd', 'torg12', 'ttn', 'other']),
                     new OA\Property(property: 'isActive', type: 'boolean'),
                 ],
             ),

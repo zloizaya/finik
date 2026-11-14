@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
@@ -96,9 +96,35 @@ function RowActions({
 
 export type SettingsTab = 'system' | 'bank' | 'bots' | 'crm' | 'onec' | 'dadata' | 'currency' | 'templates';
 
+const SETTINGS_TABS: SettingsTab[] = [
+  'system',
+  'bank',
+  'bots',
+  'crm',
+  'onec',
+  'dadata',
+  'currency',
+  'templates',
+];
+
+function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
+  if (typeof window === 'undefined') return fallback;
+  const queryIndex = window.location.hash.indexOf('?');
+  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
+    'tab',
+  );
+  return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : fallback;
+}
+
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState(() => settingsTabFromHash(initialTab));
+
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(settingsTabFromHash(initialTab));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [initialTab]);
 
   return (
     <div className={styles.page}>

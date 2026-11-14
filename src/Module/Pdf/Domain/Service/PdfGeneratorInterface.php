@@ -28,33 +28,39 @@ use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 
 /**
- * Генерация PDF-документов. Методы возвращают бинарное содержимое файла.
+ * Печать документов в PDF.
+ *
+ * Реализация обязана печатать только из загруженного шаблона. Если шаблон не
+ * выбран или выбран некорректно, выбрасывается исключение разрешения шаблона;
+ * контроллеры преобразуют его в HTTP 422 с данными для выбора шаблона.
  */
 interface PdfGeneratorInterface
 {
-    public function invoice(Invoice $invoice, ?string $counterpartyName = null): string;
+    /**
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException
+     * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException
+     */
+    public function invoice(Invoice $invoice, ?string $counterpartyName = null, ?int $templateId = null): string;
 
-    /** Акт выполненных работ по счёту. */
-    public function act(Invoice $invoice, ?string $counterpartyName = null): string;
+    public function act(Invoice $invoice, ?string $counterpartyName = null, ?int $templateId = null): string;
 
-    public function vatInvoice(VatInvoice $invoice, ?string $counterpartyName = null): string;
+    public function vatInvoice(
+        VatInvoice $invoice,
+        ?string $counterpartyName = null,
+        ?int $templateId = null,
+    ): string;
 
-    public function contract(Contract $contract, ?string $counterpartyName = null): string;
+    public function contract(Contract $contract, ?string $counterpartyName = null, ?int $templateId = null): string;
 
     /**
-     * Решение о дивидендах по данным дашборда собственника.
-     *
-     * @param array<string, mixed> $dashboard результат `OwnerDashboardServiceInterface::dashboard()`
+     * @param array<string, mixed> $dashboard
      */
-    public function dividendDecision(array $dashboard): string;
+    public function dividendDecision(array $dashboard, ?int $templateId = null): string;
 
     /**
-     * Акт сверки с контрагентом.
-     *
-     * @param array<string, mixed> $statement результат `ReconciliationStatementServiceInterface::statement()`
+     * @param array<string, mixed> $statement
      */
-    public function reconciliationStatement(array $statement): string;
+    public function reconciliationStatement(array $statement, ?int $templateId = null): string;
 
-    /** Печать документа документооборота (УПД/ТОРГ-12/ТТН и др.). */
-    public function document(Document $document, ?string $counterpartyName = null): string;
+    public function document(Document $document, ?string $counterpartyName = null, ?int $templateId = null): string;
 }
