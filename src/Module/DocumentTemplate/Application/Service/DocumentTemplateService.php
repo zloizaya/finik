@@ -29,6 +29,7 @@ use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateTooLargeExcepti
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
+use App\Module\DocumentTemplate\Domain\Service\DocumentTemplateResolver;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
@@ -63,6 +64,7 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         private OfficeTemplateInspector $inspector,
         private PlaceholderCatalogInterface $catalog,
         private TemplateRendererInterface $renderer,
+        private DocumentTemplateResolver $resolver,
     ) {
     }
 
@@ -83,6 +85,11 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         }
 
         return $template;
+    }
+
+    public function resolveTemplate(string $documentType, ?int $templateId = null): DocumentTemplate
+    {
+        return $this->resolver->resolve($documentType, $templateId);
     }
 
     public function createTemplate(TemplateUpload $upload): TemplateUploadResult

@@ -42,6 +42,9 @@ use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
@@ -86,6 +89,7 @@ final readonly class CounterpartyController
         private CurrentUserIdHolder $currentUser,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -788,7 +792,10 @@ final readonly class CounterpartyController
             $to = (string) $query['to'];
             $statement = $this->reconciliationService->statement($id, $from, $to);
             if (($query['format'] ?? 'json') === 'pdf') {
-                $contents = $this->pdfGenerator->reconciliationStatement($statement);
+                $contents = $this->pdfGenerator->reconciliationStatement(
+                    $statement,
+                    PdfTemplateRequest::templateId($request),
+                );
                 $response = $this->psrResponseFactory->createResponse(Status::OK);
                 $response->getBody()->write($contents);
 
@@ -802,6 +809,8 @@ final readonly class CounterpartyController
             }
 
             return $this->responseFactory->success($statement);
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
         } catch (CounterpartyNotFoundException) {
             return $this->responseFactory->notFound('Counterparty not found.');
         } catch (CounterpartyValidationException $e) {

@@ -44,7 +44,7 @@ use function date;
  */
 final readonly class PlaceholderValuesBuilder
 {
-    /** Та же разметка, что `DompdfPdfGenerator::STATUS_LABELS`. */
+    /** Та же разметка, что `MpdfPdfGenerator` использует для PDF. */
     private const STATUS_LABELS = [
         'draft' => 'Черновик',
         'sent' => 'Отправлен',

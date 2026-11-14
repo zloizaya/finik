@@ -17,7 +17,17 @@
  */
 
 /** Вид документа, для которого предназначен шаблон (совпадает с `DocumentType` бэкенда). */
-export type DocumentTemplateType = 'invoice' | 'act' | 'contract' | 'vat-invoice';
+export type DocumentTemplateType =
+  | 'invoice'
+  | 'act'
+  | 'contract'
+  | 'vat-invoice'
+  | 'dividend-decision'
+  | 'reconciliation-statement'
+  | 'upd'
+  | 'torg12'
+  | 'ttn'
+  | 'other';
 
 /** Карточка шаблона документа (ответ `GET /document-templates`). */
 export interface DocumentTemplate {

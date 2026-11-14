@@ -58,13 +58,14 @@ import { TASK_STATUS_LABELS } from '../../entities/task';
 import { invoiceFromApi, INVOICE_STATUS_LABELS, type Invoice } from '../../entities/invoice';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_STATUS_LABELS, type Document } from '../../entities/document';
 import { ACCOUNTING_EVENT_TYPE_LABELS, ENTRY_STATUS_LABELS, ENTRY_STATUS_THEMES, type EntryStatus } from '../../entities/accounting';
-import { apiDownload, apiRequest, apiUpload } from '../../shared/api/http-client';
+import { apiRequest, apiUpload } from '../../shared/api/http-client';
 import { errorToMessage } from '../../shared/lib/form';
 import { formatDateRu, toApiDate, today, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { triggerBlobDownload } from '../../shared/lib/download';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
 import { useMeQuery } from '../../features/auth/api/auth-api';
+import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   currentDealId,
   navigateToContract,
@@ -356,12 +357,7 @@ export function DealDetailPage() {
     },
   });
 
-  const downloadPdf = useMutation({
-    mutationFn: (document: Document) =>
-      apiDownload(`/documents/${document.id}/pdf`, {}, { fallbackFilename: `${document.number || document.id}.pdf` }),
-    onSuccess: (result) => triggerBlobDownload(result.blob, result.filename),
-    onError: (error) => notifyError('Не удалось скачать PDF', errorToMessage(error)),
-  });
+  const downloadPdf = useDownloadPdfMutation();
 
   const invoices = useMemo<Invoice[]>(() => {
     if (!feed) return [];
@@ -621,7 +617,13 @@ export function DealDetailPage() {
           <Button view="flat" size="s" onClick={() => navigateToDocument(document.id)}>
             Открыть
           </Button>
-          <Button view="flat" size="s" onClick={() => downloadPdf.mutate(document)}>
+          <Button
+            view="flat"
+            size="s"
+            onClick={() =>
+              downloadPdf.mutate({ kind: 'document', id: document.id, number: document.number })
+            }
+          >
             PDF
           </Button>
           {dealDocumentTemplateId(document.extra) !== null ? (

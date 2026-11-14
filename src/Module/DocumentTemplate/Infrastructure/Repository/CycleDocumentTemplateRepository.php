@@ -60,6 +60,20 @@ final class CycleDocumentTemplateRepository extends AbstractCycleRepository impl
         return $template instanceof DocumentTemplate ? $template : null;
     }
 
+    public function findByType(string $documentType): array
+    {
+        /** @var Select<DocumentTemplate> $select */
+        $select = $this->repository()
+            ->select()
+            ->where('document_type', $documentType)
+            ->orderBy('id', 'ASC');
+
+        /** @var list<DocumentTemplate> $templates */
+        $templates = iterator_to_array($select->fetchAll(), false);
+
+        return $templates;
+    }
+
     public function findPage(
         PaginationParams $params,
         ?string $documentType = null,

@@ -36,6 +36,9 @@ use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -71,6 +74,7 @@ final readonly class InvoiceController
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -619,7 +623,7 @@ final readonly class InvoiceController
             new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    public function pdf(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $invoice = $this->service->findById($id);
 
@@ -629,10 +633,17 @@ final readonly class InvoiceController
 
         $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
 
-        return $this->pdfResponse(
-            $this->pdfGenerator->invoice($invoice, $counterparty?->getName()),
-            'invoice_' . $invoice->getNumber() . '.pdf',
-        );
+        try {
+            $contents = $this->pdfGenerator->invoice(
+                $invoice,
+                $counterparty?->getName(),
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
+
+        return $this->pdfResponse($contents, 'invoice_' . $invoice->getNumber() . '.pdf');
     }
 
     #[OA\Get(
@@ -647,7 +658,7 @@ final readonly class InvoiceController
             new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function actPdf(#[RouteArgument] int $id): ResponseInterface
+    public function actPdf(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $invoice = $this->service->findById($id);
 
@@ -657,10 +668,17 @@ final readonly class InvoiceController
 
         $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
 
-        return $this->pdfResponse(
-            $this->pdfGenerator->act($invoice, $counterparty?->getName()),
-            'act_' . $invoice->getNumber() . '.pdf',
-        );
+        try {
+            $contents = $this->pdfGenerator->act(
+                $invoice,
+                $counterparty?->getName(),
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
+
+        return $this->pdfResponse($contents, 'act_' . $invoice->getNumber() . '.pdf');
     }
 
     private function pdfResponse(string $contents, string $fileName): ResponseInterface

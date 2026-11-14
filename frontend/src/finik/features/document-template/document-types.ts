@@ -27,4 +27,10 @@ export const DOCUMENT_TYPES: { value: DocumentTemplateType; content: string }[] 
   { value: 'act', content: 'Акт' },
   { value: 'contract', content: 'Договор' },
   { value: 'vat-invoice', content: 'Счёт-фактура' },
+  { value: 'dividend-decision', content: 'Решение о дивидендах' },
+  { value: 'reconciliation-statement', content: 'Акт сверки' },
+  { value: 'upd', content: 'УПД' },
+  { value: 'torg12', content: 'ТОРГ-12' },
+  { value: 'ttn', content: 'ТТН' },
+  { value: 'other', content: 'Прочий документ' },
 ];

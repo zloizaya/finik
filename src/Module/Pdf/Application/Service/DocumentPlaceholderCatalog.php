@@ -62,7 +62,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             DocumentType::CONTRACT => $this->contractDefinitions(),
             DocumentType::DIVIDEND_DECISION => $this->dividendDecisionDefinitions(),
             DocumentType::RECONCILIATION_STATEMENT => $this->reconciliationStatementDefinitions(),
-            DocumentType::UPD, DocumentType::TORG12, DocumentType::TTN => $this->documentDefinitions(),
+            DocumentType::UPD, DocumentType::TORG12, DocumentType::TTN, DocumentType::OTHER => $this->documentDefinitions(),
         };
 
         if ($documentType === DocumentType::DIVIDEND_DECISION) {

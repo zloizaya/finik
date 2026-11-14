@@ -36,6 +36,9 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -67,6 +70,7 @@ final readonly class ContractController
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -453,7 +457,7 @@ final readonly class ContractController
             new OA\Response(response: 404, description: 'Договор не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    public function pdf(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $contract = $this->service->findById($id);
 
@@ -463,8 +467,18 @@ final readonly class ContractController
 
         $counterparty = $this->counterpartyRepository->findById($contract->getCounterpartyId());
 
+        try {
+            $contents = $this->pdfGenerator->contract(
+                $contract,
+                $counterparty?->getName(),
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
+
         $response = $this->psrResponseFactory->createResponse(Status::OK);
-        $response->getBody()->write($this->pdfGenerator->contract($contract, $counterparty?->getName()));
+        $response->getBody()->write($contents);
 
         return $response
             ->withHeader('Content-Type', 'application/pdf')

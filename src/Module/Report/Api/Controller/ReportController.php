@@ -30,6 +30,9 @@ use App\Module\Report\Domain\Service\CashFlowForecastServiceInterface;
 use App\Module\Report\Domain\Service\CustomerAnalyticsServiceInterface;
 use App\Module\Report\Domain\Service\OwnerDashboardServiceInterface;
 use App\Module\Report\Domain\Service\ReportServiceInterface;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -63,6 +66,7 @@ final readonly class ReportController
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
         private ValidatorInterface $validator,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -962,7 +966,15 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
         );
 
         $response = $this->psrResponseFactory->createResponse(Status::OK);
-        $response->getBody()->write($this->pdfGenerator->dividendDecision($dashboard));
+        try {
+            $contents = $this->pdfGenerator->dividendDecision(
+                $dashboard,
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
+        $response->getBody()->write($contents);
 
         return $response
             ->withHeader('Content-Type', 'application/pdf')

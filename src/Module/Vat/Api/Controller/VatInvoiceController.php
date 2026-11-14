@@ -32,6 +32,9 @@ use App\Module\Vat\Domain\Exception\VatInvoiceInvalidTransitionException;
 use App\Module\Vat\Domain\Exception\VatInvoiceNotFoundException;
 use App\Module\Vat\Domain\Exception\VatInvoiceNumberAlreadyExistsException;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
+use App\Module\Pdf\Api\PdfTemplateErrorResponder;
+use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -67,6 +70,7 @@ final readonly class VatInvoiceController
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
+        private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
     }
 
@@ -459,7 +463,7 @@ final readonly class VatInvoiceController
             new OA\Response(response: 404, description: 'Счёт-фактура не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function pdf(#[RouteArgument] int $id): ResponseInterface
+    public function pdf(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $invoice = $this->service->findById($id);
 
@@ -469,8 +473,18 @@ final readonly class VatInvoiceController
 
         $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
 
+        try {
+            $contents = $this->pdfGenerator->vatInvoice(
+                $invoice,
+                $counterparty?->getName(),
+                PdfTemplateRequest::templateId($request),
+            );
+        } catch (DocumentTemplateResolutionException $exception) {
+            return $this->pdfTemplateErrors->respond($exception);
+        }
+
         $response = $this->psrResponseFactory->createResponse(Status::OK);
-        $response->getBody()->write($this->pdfGenerator->vatInvoice($invoice, $counterparty?->getName()));
+        $response->getBody()->write($contents);
 
         return $response
             ->withHeader('Content-Type', 'application/pdf')

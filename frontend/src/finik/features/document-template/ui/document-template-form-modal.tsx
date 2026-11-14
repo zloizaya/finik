@@ -50,9 +50,23 @@ const MAX_NAME_LENGTH = 255;
 
 const templateSchema = z.object({
   name: z.string().trim().min(1, 'Укажите название шаблона').max(MAX_NAME_LENGTH, 'Слишком длинное название'),
-  documentType: z.enum(['invoice', 'act', 'contract', 'vat-invoice'], {
-    message: 'Выберите вид документа',
-  }),
+  documentType: z.enum(
+    [
+      'invoice',
+      'act',
+      'contract',
+      'vat-invoice',
+      'dividend-decision',
+      'reconciliation-statement',
+      'upd',
+      'torg12',
+      'ttn',
+      'other',
+    ],
+    {
+      message: 'Выберите вид документа',
+    },
+  ),
   isActive: z.boolean(),
 });
 

@@ -34,6 +34,11 @@ interface DocumentTemplateRepositoryInterface
     public function findActiveByType(string $documentType): ?DocumentTemplate;
 
     /**
+     * @return list<DocumentTemplate>
+     */
+    public function findByType(string $documentType): array;
+
+    /**
      * @return PaginatedResult<DocumentTemplate>
      */
     public function findPage(
