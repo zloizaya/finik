@@ -25,6 +25,24 @@ use Cycle\Database\Config\PostgresDriverConfig;
 use Cycle\Schema\Generator;
 use Yiisoft\Yii\Cycle\Schema\Provider\FromConveyorSchemaProvider;
 
+$moduleApiPaths = static function (string $moduleRoot): array {
+    $paths = [];
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($moduleRoot, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST,
+    );
+
+    foreach ($iterator as $file) {
+        if ($file->isDir() && $file->getFilename() === 'Api') {
+            $paths[] = $file->getPathname();
+        }
+    }
+
+    sort($paths);
+
+    return $paths;
+};
+
 return [
     'crm' => [
         'deals' => [
@@ -109,7 +127,7 @@ return [
     'yiisoft/yii-swagger' => [
         'annotation-paths' => [
             '@src/Api',
-            '@src/Module',
+            ...$moduleApiPaths(dirname(__DIR__, 2) . '/src/Module'),
         ],
         'ui-params' => [
             'persistAuthorization' => true,
