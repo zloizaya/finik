@@ -37,6 +37,16 @@ use function strtolower;
 
 final class CycleEmployeeRepository extends AbstractCycleRepository implements EmployeeRepositoryInterface
 {
+    /** @var array<string, string> */
+    private const SORT_COLUMNS = [
+        'fullName' => 'full_name',
+        'hireDate' => 'hire_date',
+        'salary' => 'salary',
+        'paymentDay' => 'payment_day',
+        'status' => 'status',
+        'createdAt' => 'created_at',
+    ];
+
     protected function entityClass(): string
     {
         return Employee::class;
@@ -66,8 +76,18 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
         ?string $search = null,
         ?array $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?string $sort = null,
+        string $order = 'asc',
     ): PaginatedResult {
-        return $this->paginate($this->criteriaSelect($status, $search, $legalEntityFilter, $departmentId), ['id' => 'ASC'], $params);
+        $column = $sort !== null ? (self::SORT_COLUMNS[$sort] ?? 'id') : 'id';
+        $direction = strtoupper($order) === 'DESC' ? 'DESC' : 'ASC';
+        $orderBy = $column === 'id' ? ['id' => $direction] : [$column => $direction, 'id' => 'ASC'];
+
+        return $this->paginate(
+            $this->criteriaSelect($status, $search, $legalEntityFilter, $departmentId),
+            $orderBy,
+            $params,
+        );
     }
 
     public function findWorkingDuring(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): array

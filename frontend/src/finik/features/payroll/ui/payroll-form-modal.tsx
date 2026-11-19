@@ -32,11 +32,30 @@ import { useAllEmployeesQuery, useCreatePayrollMutation, useUpdatePayrollMutatio
 import type { PayrollPayment } from '../../../entities/employee';
 import styles from './payroll-form-modal.module.css';
 
-const schema = z.object({
-  employeeId: z.string().min(1, 'Выберите сотрудника'),
-  periodStart: z.string().min(1, 'Укажите начало периода'),
-  periodEnd: z.string().min(1, 'Укажите конец периода'),
-});
+const schema = z
+  .object({
+    employeeId: z.string().min(1, 'Выберите сотрудника'),
+    periodStart: z.string().min(1, 'Укажите начало периода'),
+    periodEnd: z.string().min(1, 'Укажите конец периода'),
+  })
+  .superRefine((values, context) => {
+    if (values.periodStart === '' || values.periodEnd === '') return;
+    if (values.periodEnd < values.periodStart) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Конец периода раньше начала',
+        path: ['periodEnd'],
+      });
+      return;
+    }
+    if (values.periodStart.slice(0, 7) !== values.periodEnd.slice(0, 7)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Период начисления должен лежать в пределах одного календарного месяца',
+        path: ['periodEnd'],
+      });
+    }
+  });
 
 type PayrollFormValues = z.infer<typeof schema>;
 
@@ -104,7 +123,7 @@ export function PayrollFormModal({ open, payment, defaultEmployeeId, onClose }: 
       }
       notifyError(
         isEdit ? 'Не удалось сохранить начисление' : 'Не удалось создать начисление',
-        error instanceof Error ? error.message : undefined,
+        error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
       );
     }
   });
@@ -163,6 +182,11 @@ export function PayrollFormModal({ open, payment, defaultEmployeeId, onClose }: 
                 />
               </div>
             </div>
+            {form.formState.errors.periodStart?.message || form.formState.errors.periodEnd?.message ? (
+              <p className={styles.error} role="alert">
+                {form.formState.errors.periodStart?.message ?? form.formState.errors.periodEnd?.message}
+              </p>
+            ) : null}
           </div>
         </form>
       </Dialog.Body>

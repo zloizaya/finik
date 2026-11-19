@@ -1,0 +1,70 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { hashSearchParams } from '../../app/router';
+
+export type HashFilterValue = string | number | boolean | null | undefined;
+export type HashFilters = Record<string, HashFilterValue>;
+export type SortOrder = 'asc' | 'desc';
+
+/**
+ * Состояние фильтров страницы, синхронизированное с query-строкой hash-адреса.
+ *
+ * `defaults` и `parse` должны быть стабильными (модульными константами),
+ * иначе подписка на `hashchange` будет пересоздаваться на каждом рендере.
+ */
+export function useHashFilters<T extends object>(
+  defaults: T,
+  parse: (params: URLSearchParams) => T,
+): readonly [T, (patch: Partial<T>, mode?: 'push' | 'replace') => void] {
+  const defaultsRecord = defaults as Record<string, HashFilterValue>;
+  const read = useCallback((): T => {
+    if (typeof window === 'undefined') return defaults;
+    return parse(hashSearchParams(window.location.hash));
+  }, [defaults, parse]);
+
+  const [filters, setFilters] = useState<T>(read);
+
+  useEffect(() => {
+    const onHashChange = () => setFilters(read());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [read]);
+
+  const update = useCallback(
+    (patch: Partial<T>, mode: 'push' | 'replace' = 'replace') => {
+      if (typeof window === 'undefined') return;
+      const next = { ...read(), ...patch };
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(next)) {
+        if (value === undefined || value === null || value === '') continue;
+        if (value === defaultsRecord[key]) continue;
+        params.set(key, String(value));
+      }
+      const base = window.location.hash.split('?')[0] || '#/';
+      const hash = params.toString() === '' ? base : `${base}?${params.toString()}`;
+      window.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', hash);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    },
+    [defaults, read],
+  );
+
+  return [filters, update] as const;
+}
+
+/** Переключение направления сортировки по клику на заголовок. */
+export function nextSortOrder(
+  currentField: string,
+  currentOrder: SortOrder,
+  field: string,
+  defaultOrder: SortOrder = 'asc',
+): { sort: string; order: SortOrder } {
+  if (currentField !== field) return { sort: field, order: defaultOrder };
+  return { sort: field, order: currentOrder === 'asc' ? 'desc' : 'asc' };
+}

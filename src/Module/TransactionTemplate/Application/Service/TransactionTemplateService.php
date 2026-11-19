@@ -139,6 +139,10 @@ final readonly class TransactionTemplateService implements TransactionTemplateSe
         int $actorId,
         ?string $type = null,
         ?string $search = null,
+        ?int $walletId = null,
+        ?string $access = null,
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult {
         $items = $this->templates->findAllForUser(
             $actorId,
@@ -150,13 +154,76 @@ final readonly class TransactionTemplateService implements TransactionTemplateSe
                 static fn (TransactionTemplate $template): bool => $template->getType() === $type,
             ));
         }
+        if ($walletId !== null) {
+            $items = array_values(array_filter(
+                $items,
+                static fn (TransactionTemplate $template): bool => $template->getWalletId() === $walletId
+                    || $template->getToWalletId() === $walletId,
+            ));
+        }
+        if ($access === 'shared') {
+            $items = array_values(array_filter(
+                $items,
+                static fn (TransactionTemplate $template): bool => $template->isShared(),
+            ));
+        } elseif ($access === 'personal') {
+            $items = array_values(array_filter(
+                $items,
+                static fn (TransactionTemplate $template): bool => $template->getCreatedBy() === $actorId,
+            ));
+        }
         if ($search !== null && $search !== '') {
             $needle = mb_strtolower($search);
             $items = array_values(array_filter(
                 $items,
-                static fn (TransactionTemplate $template): bool => mb_stripos($template->getName(), $needle) !== false,
+                static function (TransactionTemplate $template) use ($needle): bool {
+                    if (mb_stripos($template->getName(), $needle) !== false) {
+                        return true;
+                    }
+                    $description = $template->getDescription();
+
+                    return $description !== null && mb_stripos($description, $needle) !== false;
+                },
             ));
         }
+
+        $sortField = in_array($sort, ['updatedAt', 'name', 'amount'], true) ? $sort : 'updatedAt';
+        $direction = $order === 'asc' ? 1 : -1;
+        usort($items, static function (TransactionTemplate $a, TransactionTemplate $b) use ($sortField, $direction): int {
+            if ($sortField === 'name') {
+                $cmp = strcmp(mb_strtolower($a->getName()), mb_strtolower($b->getName()));
+            } elseif ($sortField === 'amount') {
+                $aAmount = $a->getAmount();
+                $bAmount = $b->getAmount();
+                if ($aAmount === null && $bAmount === null) {
+                    $cmp = 0;
+                } elseif ($aAmount === null) {
+                    return 1;
+                } elseif ($bAmount === null) {
+                    return -1;
+                } else {
+                    $cmp = $aAmount <=> $bAmount;
+                }
+            } else {
+                $aDate = $a->getUpdatedAt();
+                $bDate = $b->getUpdatedAt();
+                if ($aDate === null && $bDate === null) {
+                    $cmp = 0;
+                } elseif ($aDate === null) {
+                    return 1;
+                } elseif ($bDate === null) {
+                    return -1;
+                } else {
+                    $cmp = $aDate->getTimestamp() <=> $bDate->getTimestamp();
+                }
+            }
+
+            if ($cmp === 0) {
+                return $a->getId() <=> $b->getId();
+            }
+
+            return $cmp * $direction;
+        });
 
         $total = count($items);
         $slice = array_slice($items, $params->offset(), $params->perPage);

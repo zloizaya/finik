@@ -56,6 +56,10 @@ final readonly class TransactionTemplateController
             ...PaginationParams::rules(),
             'type' => [new In(TransactionTemplate::TYPES, skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'access' => [new In(['shared', 'personal'], skipOnEmpty: true)],
+            'sort' => [new In(['updatedAt', 'name', 'amount'], skipOnEmpty: true)],
+            'order' => [new In(['asc', 'desc'], skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -69,6 +73,22 @@ final readonly class TransactionTemplateController
         if (isset($query['search']) && is_string($query['search'])) {
             $search = $query['search'];
         }
+        $walletId = null;
+        if (isset($query['walletId']) && is_numeric($query['walletId'])) {
+            $walletId = (int) $query['walletId'];
+        }
+        $access = null;
+        if (isset($query['access']) && is_string($query['access'])) {
+            $access = $query['access'];
+        }
+        $sort = null;
+        if (isset($query['sort']) && is_string($query['sort'])) {
+            $sort = $query['sort'];
+        }
+        $order = null;
+        if (isset($query['order']) && is_string($query['order'])) {
+            $order = $query['order'];
+        }
 
         return $this->responseFactory->paginated(
             $this->service->findPage(
@@ -76,6 +96,10 @@ final readonly class TransactionTemplateController
                 $this->userId($request),
                 $type,
                 $search,
+                $walletId,
+                $access,
+                $sort,
+                $order,
             ),
             $this->presenter,
         );

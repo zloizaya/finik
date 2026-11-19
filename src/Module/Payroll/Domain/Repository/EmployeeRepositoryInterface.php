@@ -44,6 +44,8 @@ interface EmployeeRepositoryInterface
         ?string $search = null,
         ?array $legalEntityFilter = null,
         ?int $departmentId = null,
+        ?string $sort = null,
+        string $order = 'asc',
     ): PaginatedResult;
 
     /**

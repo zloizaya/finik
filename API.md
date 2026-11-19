@@ -936,12 +936,18 @@ Query-параметры (все опциональны):
 
 | Метод | Путь | Назначение |
 |-------|------|------------|
-| GET | `/transaction-templates` | список (`page`, `perPage`, `type`, `search`) |
+| GET | `/transaction-templates` | список (`page`, `perPage`, `type`, `search`, `walletId`, `access`, `sort`, `order`) |
 | POST | `/transaction-templates` | создать (поддерживает `Idempotency-Key`) |
 | GET | `/transaction-templates/{id}` | карточка шаблона |
 | PATCH | `/transaction-templates/{id}` | изменить |
 | DELETE | `/transaction-templates/{id}` | мягкое удаление |
 | POST | `/transaction-templates/{id}/apply` | создать операцию по шаблону, **200** |
+
+Список дополнительно фильтруется по `walletId` (кошелёк списания или
+зачисления) и `access` (`shared` — общие, `personal` — созданные текущим
+пользователем). `search` ищет по названию и описанию. Сортировка задаётся
+`sort` (`updatedAt|name|amount`) и `order` (`asc|desc`); по умолчанию —
+`updatedAt desc`, при равенстве — `id ASC`, пустые значения всегда в конце.
 
 Поля шаблона: `name`, `type` (`income|expense|transfer`), `walletId`,
 `toWalletId`, `categoryId`, `counterpartyId`, `projectId`, `amount` (копейки),
@@ -3972,7 +3978,7 @@ Idempotency-Replayed: true
 
 | Метод | Путь | Назначение |
 |--------|------|------------|
-| `GET` | `/employees` | список (постраничный): фильтры `status`, `search` (ФИО/должность, без учёта регистра), `page`, `perPage` |
+| `GET` | `/employees` | список (постраничный): фильтры `status`, `search` (ФИО/должность, без учёта регистра), `page`, `perPage`; сортировка `sort=fullName\|hireDate\|salary\|paymentDay\|status\|createdAt`, `order=asc\|desc` |
 | `POST` | `/employees` | добавить (`201`) |
 | `GET` | `/employees/{id}` | карточка |
 | `PATCH` | `/employees/{id}` | изменить (хотя бы одно поле) |
@@ -4008,7 +4014,7 @@ Idempotency-Replayed: true
 
 | Метод | Путь | Назначение |
 |--------|------|------------|
-| `GET` | `/payroll` | список (постраничный): фильтры `employeeId`, `status`, `from`, `to` (даты), `page`, `perPage` |
+| `GET` | `/payroll` | список (постраничный): фильтры `employeeId`, `status`, `from`, `to` (даты), `page`, `perPage`; сортировка `sort=period\|employee\|gross\|ndfl\|contributions\|net\|status\|createdAt`, `order=asc\|desc` |
 | `POST` | `/payroll` | создать начисление (`201`; повтор за тот же период — `409`) |
 | `GET` | `/payroll/{id}` | начисление |
 | `PATCH` | `/payroll/{id}` | изменить период (только `calculated`; `paid`/`cancelled` — `409`) |

@@ -38,9 +38,9 @@ export function DataPagination({ page, onPageChange, showTotal = true }: DataPag
   if (!page || page.total === 0) return null;
 
   return (
-    <div className={styles.pagination}>
+    <div className={styles.pagination} role="navigation" aria-label="Постраничная навигация">
       {showTotal && (
-        <span className={styles.paginationTotal}>
+        <span className={styles.paginationTotal} role="status" aria-live="polite">
           Найдено: {page.total}
         </span>
       )}

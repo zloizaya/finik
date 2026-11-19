@@ -78,8 +78,10 @@ final class PayrollService implements PayrollServiceInterface
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?string $sort = null,
+        string $order = 'asc',
     ): PaginatedResult {
-        return $this->paymentRepository->findPage($params, $employeeId, $status, $from, $to);
+        return $this->paymentRepository->findPage($params, $employeeId, $status, $from, $to, $sort, $order);
     }
 
     public function findAll(

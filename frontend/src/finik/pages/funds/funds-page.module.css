@@ -1,157 +1,431 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+/* ── Сводка «Свободные деньги» ─────────────────────────────────────────── */
+
 .summaryCard {
-  margin-bottom: 16px;
-  padding: 20px;
+  padding: var(--g-spacing-5);
   border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-generic);
+}
+
+.summaryTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-6);
 }
 
 .summaryMain {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--g-spacing-2);
   min-width: 0;
+}
+
+.summaryTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+}
+
+.infoButton {
+  color: var(--g-color-text-secondary);
 }
 
 .summaryValue,
 .summaryValueDanger {
-  font-size: var(--g-text-header-2-font-size);
+  font-size: calc(var(--g-text-header-1-font-size) * 1.55);
+  line-height: 1.08;
   font-weight: 700;
-  line-height: var(--g-text-header-2-line-height);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--g-color-text-primary);
   overflow-wrap: anywhere;
-}
-
-.summaryValue {
-  color: var(--g-color-text-positive-heavy);
 }
 
 .summaryValueDanger {
   color: var(--g-color-text-danger);
 }
 
-.infoButton {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  color: var(--g-color-text-secondary);
-  cursor: help;
-  background: none;
-  border: 0;
-}
-
-.summaryHeader {
+.summaryMeta {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1) var(--g-spacing-2);
+  font-size: var(--g-text-body-1-font-size);
+  line-height: var(--g-text-body-1-line-height);
+  color: var(--g-color-text-secondary);
 }
 
-.summaryStats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 8px 24px;
+.metaDot {
+  margin-right: var(--g-spacing-2);
+  color: var(--g-color-text-hint);
 }
+
+.reserve {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 112px;
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-background);
+  cursor: help;
+}
+
+.reserve:focus-visible {
+  outline: 2px solid var(--g-color-base-brand);
+  outline-offset: 2px;
+}
+
+.reserveValue {
+  font-size: var(--g-text-header-2-font-size);
+  line-height: var(--g-text-header-2-line-height);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--g-color-text-primary);
+}
+
+.summaryWarnings {
+  margin-top: var(--g-spacing-3);
+}
+
+.summaryError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.summaryError > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+/* ── Заголовок списка ───────────────────────────────────────────────────── */
+
+.sectionBar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  margin-top: var(--g-spacing-2);
+}
+
+/* ── Сетка карточек ─────────────────────────────────────────────────────── */
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+  align-items: stretch;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 240px;
-  padding: 16px;
+  gap: var(--g-spacing-3);
+  height: 100%;
+  min-width: 0;
+  padding: var(--g-spacing-4);
   border-radius: var(--g-border-radius-l);
-  transition: box-shadow 0.15s ease;
+  transition:
+    box-shadow 120ms ease,
+    border-color 120ms ease;
 }
 
 .card:hover {
-  box-shadow: 0 4px 16px var(--g-color-sfx-shadow);
+  border-color: var(--g-color-line-generic-hover);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--g-color-base-brand);
+  outline-offset: 2px;
 }
 
 .cardHeader {
   display: flex;
-  justify-content: space-between;
   align-items: flex-start;
-  gap: 8px;
-}
-
-.cardHeaderActions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
 }
 
 .cardHeading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
   min-width: 0;
 }
 
 .cardTitle {
-  margin: 0 0 4px;
-  font-size: var(--g-text-body-2-font-size);
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--g-text-subheader-2-font-size);
+  line-height: var(--g-text-subheader-2-line-height);
   font-weight: 600;
-  line-height: 1.3;
+  color: var(--g-color-text-primary);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.cardLabels {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
 }
 
 .description {
   display: -webkit-box;
+  min-height: calc(var(--g-text-body-1-line-height) * 2);
+  margin: 0;
   overflow: hidden;
+  font-size: var(--g-text-body-1-font-size);
+  line-height: var(--g-text-body-1-line-height);
+  color: var(--g-color-text-secondary);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
-.amount {
-  font-size: var(--g-text-header-3-font-size);
+.balanceRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  padding-top: var(--g-spacing-1);
+}
+
+.balance {
+  font-size: var(--g-text-header-2-font-size);
+  line-height: var(--g-text-header-2-line-height);
   font-weight: 700;
-  line-height: var(--g-text-header-3-line-height);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-primary);
 }
 
-.amount span {
-  font-variant-numeric: tabular-nums;
-}
-
-.currency {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--g-color-text-secondary);
-}
+/* ── Цель и прогресс ────────────────────────────────────────────────────── */
 
 .goal {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-height: 88px;
+  padding-top: var(--g-spacing-3);
+  border-top: 1px solid var(--g-color-line-generic);
 }
 
-.row {
+.goalRow {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--g-spacing-2);
+}
+
+.goalAmount {
+  font-size: var(--g-text-body-1-font-size);
+  line-height: var(--g-text-body-1-line-height);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-primary);
+}
+
+.progress {
+  display: block;
+  width: 100%;
+}
+
+.progressMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.goalEmpty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--g-spacing-1);
+  min-height: 62px;
+}
+
+.cardMeta {
+  margin-top: auto;
 }
 
 .actions {
   display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
+  padding-top: var(--g-spacing-1);
 }
 
+/* ── Скелетоны ──────────────────────────────────────────────────────────── */
 
-.card :global(.g-progress) {
+.skeletonTitle,
+.skeletonHero,
+.skeletonMeta,
+.skeletonReserve,
+.skeletonCardTitle,
+.skeletonIcon,
+.skeletonText,
+.skeletonTextShort,
+.skeletonBalance,
+.skeletonProgress,
+.skeletonActions {
+  border-radius: var(--g-border-radius-s);
+  background: var(--g-color-base-generic);
+  animation: fundsSkeletonPulse 1.2s ease-in-out infinite;
+}
+
+.skeletonTitle {
+  width: 160px;
+  height: 16px;
+}
+
+.skeletonHero {
+  width: min(360px, 70%);
+  height: 40px;
+}
+
+.skeletonMeta {
+  width: min(520px, 90%);
+  height: 14px;
+}
+
+.skeletonReserve {
+  width: 112px;
+  height: 56px;
+}
+
+.skeletonCardTitle {
+  width: 65%;
+  height: 20px;
+}
+
+.skeletonIcon {
+  width: 24px;
+  height: 24px;
+}
+
+.skeletonText {
+  width: 100%;
+  height: 14px;
+}
+
+.skeletonTextShort {
+  width: 72%;
+  height: 14px;
+}
+
+.skeletonBalance {
+  width: 55%;
+  height: 26px;
+  margin-top: auto;
+}
+
+.skeletonProgress {
   width: 100%;
   height: 8px;
-  border-radius: 4px;
 }
 
-.card :global(.g-progress__item) {
-  height: 100%;
+.skeletonActions {
+  width: 100%;
+  height: 32px;
 }
 
-@media (max-width: 1024px) {
+@keyframes fundsSkeletonPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ── Адаптивность ───────────────────────────────────────────────────────── */
+
+@media (max-width: 1199px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .summaryCard {
+    padding: var(--g-spacing-4);
+  }
+
+  .summaryTop {
+    flex-direction: column;
+    gap: var(--g-spacing-4);
+  }
+
+  .reserve {
+    align-items: flex-start;
+    width: 100%;
+  }
+
   .grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .summaryValue,
+  .summaryValueDanger {
+    font-size: calc(var(--g-text-header-1-font-size) * 1.25);
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .actions > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 479px) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actions > :last-child {
+    grid-column: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonTitle,
+  .skeletonHero,
+  .skeletonMeta,
+  .skeletonReserve,
+  .skeletonCardTitle,
+  .skeletonIcon,
+  .skeletonText,
+  .skeletonTextShort,
+  .skeletonBalance,
+  .skeletonProgress,
+  .skeletonActions {
+    animation: none;
+  }
+
+  .card {
+    transition: none;
   }
 }

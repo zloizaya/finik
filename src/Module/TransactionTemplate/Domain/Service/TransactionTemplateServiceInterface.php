@@ -22,7 +22,16 @@ interface TransactionTemplateServiceInterface
     /**
      * @return PaginatedResult<TransactionTemplate>
      */
-    public function findPage(PaginationParams $params, int $actorId, ?string $type = null, ?string $search = null): PaginatedResult;
+    public function findPage(
+        PaginationParams $params,
+        int $actorId,
+        ?string $type = null,
+        ?string $search = null,
+        ?int $walletId = null,
+        ?string $access = null,
+        ?string $sort = null,
+        ?string $order = null,
+    ): PaginatedResult;
 
     public function apply(int $id, array $overrides, int $actorId): Transaction;
 }

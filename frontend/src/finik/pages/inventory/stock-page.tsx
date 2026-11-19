@@ -3,28 +3,21 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMemo, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Table } from '@gravity-ui/uikit';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Button, DropdownMenu, Select, Table } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { DatePicker } from '@gravity-ui/date-components';
-import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { EllipsisVertical, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import type {
+  InventoryValuationItem,
+  StockBalance,
+  StockMovement,
+} from '../../entities/inventory';
 import {
   useAllWarehousesQuery,
   useDeleteStockMovementMutation,
@@ -33,29 +26,75 @@ import {
   useStockMovementsQuery,
 } from '../../features/inventory/api/inventory-api';
 import { StockMovementFormModal } from '../../features/inventory/ui/stock-movement-form-modal';
-import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { formatDateRu, fromApiDate, toApiDate, today, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
-import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../shared/lib/date';
+import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
+  ConfirmDialog,
   ContentCard,
   DataPagination,
   EmptyState,
   ErrorState,
-  FilterBar,
   PageHeader,
-  SectionLoader,
   StatRow,
 } from '../../shared/ui';
-import { usePageState } from '../../shared/lib/use-pagination';
-import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import type {
-  InventoryValuationItem,
-  StockBalance,
-  StockMovement,
-  StockMovementType,
-} from '../../entities/inventory';
+import {
+  DataCard,
+  DataCardList,
+  DataCardRow,
+  NumberCell,
+  ResponsiveFilters,
+  SortableHeader,
+  StatusLabel,
+  TableSkeleton,
+  TwoLineCell,
+} from '../../shared/ui/data-table';
+import tableStyles from '../../shared/ui/data-table.module.css';
 import styles from './stock-page.module.css';
+
+type StockTab = 'movements' | 'balances' | 'valuation';
+type TypeFilter = 'all' | 'in' | 'out' | 'adjustment';
+
+interface StockFilters {
+  tab: StockTab;
+  warehouse: string;
+  type: TypeFilter;
+  asOf: string;
+  sort: string;
+  order: SortOrder;
+  page: number;
+  perPage: number;
+}
+
+const DEFAULT_TAB: StockTab = 'movements';
+const DEFAULT_SORT: Record<StockTab, string> = {
+  movements: 'date',
+  balances: 'name',
+  valuation: 'totalValue',
+};
+const DEFAULT_ORDER: Record<StockTab, SortOrder> = {
+  movements: 'desc',
+  balances: 'asc',
+  valuation: 'desc',
+};
+const SORT_FIELDS: Record<StockTab, string[]> = {
+  movements: ['date', 'type', 'name', 'quantity', 'totalCost'],
+  balances: ['name', 'warehouse', 'quantity'],
+  valuation: ['name', 'warehouse', 'quantity', 'averageUnitCost', 'totalValue'],
+};
+
+const DEFAULT_FILTERS: StockFilters = {
+  tab: DEFAULT_TAB,
+  warehouse: 'all',
+  type: 'all',
+  asOf: today(),
+  sort: DEFAULT_SORT[DEFAULT_TAB],
+  order: DEFAULT_ORDER[DEFAULT_TAB],
+  page: 1,
+  perPage: 20,
+};
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'movements', title: 'Движения' },
@@ -63,289 +102,657 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'valuation', title: 'Оценка запасов' },
 ];
 
-const TYPE_LABELS: Record<StockMovementType, string> = {
+const TYPE_LABELS: Record<string, string> = {
   in: 'Приход',
   out: 'Расход',
   adjustment: 'Инвентаризация',
 };
 
-const TYPE_THEMES: Record<StockMovementType, 'success' | 'warning' | 'info'> = {
+const TYPE_THEMES: Record<string, 'success' | 'warning' | 'info'> = {
   in: 'success',
   out: 'warning',
   adjustment: 'info',
 };
 
-/** Stock movements, balances and moving-average valuation. */
+function parseFilters(params: URLSearchParams): StockFilters {
+  const tabRaw = params.get('tab');
+  const tab: StockTab =
+    tabRaw === 'balances' || tabRaw === 'valuation' ? tabRaw : DEFAULT_TAB;
+  const typeRaw = params.get('type');
+  const sortRaw = params.get('sort') ?? DEFAULT_SORT[tab];
+  const sort = SORT_FIELDS[tab].includes(sortRaw) ? sortRaw : DEFAULT_SORT[tab];
+  const pageRaw = Number(params.get('page'));
+  const perPageRaw = Number(params.get('perPage'));
+  const asOfRaw = params.get('asOf') ?? '';
+  return {
+    tab,
+    warehouse: params.get('warehouse') ?? 'all',
+    type: typeRaw === 'in' || typeRaw === 'out' || typeRaw === 'adjustment' ? typeRaw : 'all',
+    asOf: /^\d{4}-\d{2}-\d{2}$/.test(asOfRaw) ? asOfRaw : today(),
+    sort,
+    order:
+      params.get('order') === 'asc'
+        ? 'asc'
+        : params.get('order') === 'desc'
+          ? 'desc'
+          : DEFAULT_ORDER[tab],
+    page: Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1,
+    perPage: [20, 50, 100, 200].includes(perPageRaw) ? perPageRaw : DEFAULT_FILTERS.perPage,
+  };
+}
+
+function formatQuantity(value: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 }).format(value);
+}
+
+function formatSignedQuantity(value: number): string {
+  const formatted = formatQuantity(value);
+  return value > 0 ? `+${formatted}` : formatted;
+}
+
+function compareText(a: string, b: string): number {
+  return a.localeCompare(b, 'ru');
+}
+
+function sortMovements(items: StockMovement[], sort: string, order: SortOrder): StockMovement[] {
+  const factor = order === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    let result = 0;
+    switch (sort) {
+      case 'type':
+        result = compareText(TYPE_LABELS[a.type] ?? a.type, TYPE_LABELS[b.type] ?? b.type);
+        break;
+      case 'name':
+        result = compareText(a.productName, b.productName);
+        break;
+      case 'quantity':
+        result = a.quantity - b.quantity;
+        break;
+      case 'totalCost':
+        result = a.totalCost - b.totalCost;
+        break;
+      default:
+        result = a.date.localeCompare(b.date);
+    }
+    return result === 0 ? b.id - a.id : result * factor;
+  });
+}
+
+function sortBalances(items: StockBalance[], sort: string, order: SortOrder): StockBalance[] {
+  const factor = order === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    let result = 0;
+    switch (sort) {
+      case 'warehouse':
+        result = compareText(a.warehouseName, b.warehouseName);
+        break;
+      case 'quantity':
+        result = a.quantity - b.quantity;
+        break;
+      default:
+        result = compareText(a.productName, b.productName);
+    }
+    return result === 0 ? a.productId - b.productId : result * factor;
+  });
+}
+
+function sortValuation(
+  items: InventoryValuationItem[],
+  sort: string,
+  order: SortOrder,
+): InventoryValuationItem[] {
+  const factor = order === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    let result = 0;
+    switch (sort) {
+      case 'warehouse':
+        result = compareText(a.warehouseName ?? '', b.warehouseName ?? '');
+        break;
+      case 'quantity':
+        result = a.quantity - b.quantity;
+        break;
+      case 'averageUnitCost':
+        result = a.averageUnitCost - b.averageUnitCost;
+        break;
+      case 'totalValue':
+        result = a.totalValue - b.totalValue;
+        break;
+      default:
+        result = compareText(a.name, b.name);
+    }
+    return result === 0 ? a.productId - b.productId : result * factor;
+  });
+}
+
+function clientPage<T>(items: T[], page: number, perPage: number) {
+  const total = items.length;
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const currentPage = Math.min(Math.max(1, page), pages);
+  const start = (currentPage - 1) * perPage;
+  return {
+    items: items.slice(start, start + perPage),
+    total,
+    page: currentPage,
+    perPage,
+    pages,
+  };
+}
+
 export function StockPage() {
-  const [tab, setTab] = useState('movements');
-  const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [asOf, setAsOf] = useState(today());
+  const [filters, update] = useHashFilters(DEFAULT_FILTERS, parseFilters);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<StockMovement | null>(null);
   const [deleting, setDeleting] = useState<StockMovement | null>(null);
-  const paging = usePageState(25);
 
-  const warehousesQuery = useAllWarehousesQuery();
-  const deleteMutation = useDeleteStockMovementMutation();
-
-  const warehouseId = warehouseFilter === 'all' ? null : Number(warehouseFilter);
-
-  const warehouseOptions = useMemo(
-    () => [
-      { value: 'all', content: 'Все склады' },
-      ...(warehousesQuery.data ?? []).map((warehouse) => ({
-        value: String(warehouse.id),
-        content: warehouse.name,
-      })),
-    ],
-    [warehousesQuery.data],
-  );
-
-  const movementQuery = useStockMovementsQuery(
+  const warehousesQuery = useAllWarehousesQuery(true);
+  const warehouseId = filters.warehouse === 'all' ? null : Number(filters.warehouse);
+  const movementsQuery = useStockMovementsQuery(
     {
       warehouseId,
-      type: typeFilter === 'all' ? null : (typeFilter as StockMovementType),
+      type: filters.type === 'all' ? undefined : filters.type,
     },
-    paging.page,
-    paging.perPage,
+    filters.page,
+    filters.perPage,
   );
-
-  const balancesQuery = useStockBalancesQuery(warehouseId, tab === 'balances' ? asOf : null, tab === 'balances');
-  const valuationQuery = useInventoryValuationQuery(
-    asOf,
+  const balancesQuery = useStockBalancesQuery(
     warehouseId,
-    tab === 'valuation',
+    filters.asOf,
+    filters.tab === 'balances',
   );
+  const valuationQuery = useInventoryValuationQuery(
+    filters.asOf,
+    warehouseId,
+    filters.tab === 'valuation',
+  );
+  const deleteMutation = useDeleteStockMovementMutation();
 
-  const confirmDelete = (): void => {
-    if (!deleting) return;
-    deleteMutation
-      .mutateAsync(deleting.id)
-      .then(() => {
-        notifySuccess('Движение удалено');
-        setDeleting(null);
-      })
-      .catch((error: unknown) => {
-        notifyError('Не удалось удалить движение', error instanceof Error ? error.message : undefined);
-      });
+  const warehouseOptions = [
+    { value: 'all', content: 'Все склады' },
+    ...(warehousesQuery.data ?? []).map((warehouse) => ({
+      value: String(warehouse.id),
+      content: warehouse.name,
+    })),
+  ];
+
+  const switchTab = (tab: StockTab) => {
+    update({
+      tab,
+      sort: DEFAULT_SORT[tab],
+      order: DEFAULT_ORDER[tab],
+      page: 1,
+    });
   };
 
-  const rowActions = (movement: StockMovement): DropdownMenuItem[] => [
+  const changeSort = (field: string) => {
+    const next = nextSortOrder(
+      filters.sort,
+      filters.order,
+      field,
+      filters.sort === field ? DEFAULT_ORDER[filters.tab] : 'asc',
+    );
+    update({ ...next, page: 1 });
+  };
+
+  const resetFilters = () => {
+    update({
+      warehouse: 'all',
+      type: 'all',
+      asOf: today(),
+      sort: DEFAULT_SORT[filters.tab],
+      order: DEFAULT_ORDER[filters.tab],
+      page: 1,
+    });
+  };
+
+  const activeFilterCount =
+    (filters.warehouse !== 'all' ? 1 : 0) +
+    (filters.tab === 'movements' && filters.type !== 'all' ? 1 : 0) +
+    (filters.tab !== 'movements' && filters.asOf !== today() ? 1 : 0);
+
+  const sortedMovements = useMemo(
+    () => sortMovements(movementsQuery.data?.items ?? [], filters.sort, filters.order),
+    [movementsQuery.data?.items, filters.sort, filters.order],
+  );
+  const sortedBalances = useMemo(
+    () => sortBalances(balancesQuery.data ?? [], filters.sort, filters.order),
+    [balancesQuery.data, filters.sort, filters.order],
+  );
+  const sortedValuation = useMemo(
+    () => sortValuation(valuationQuery.data?.items ?? [], filters.sort, filters.order),
+    [valuationQuery.data?.items, filters.sort, filters.order],
+  );
+  const balancePage = useMemo(
+    () => clientPage(sortedBalances, filters.page, filters.perPage),
+    [sortedBalances, filters.page, filters.perPage],
+  );
+  const valuationPage = useMemo(
+    () => clientPage(sortedValuation, filters.page, filters.perPage),
+    [sortedValuation, filters.page, filters.perPage],
+  );
+
+  const deleteMovement = async () => {
+    if (!deleting) return;
+    try {
+      await deleteMutation.mutateAsync(deleting.id);
+      notifySuccess('Движение удалено', `${deleting.productName} · ${deleting.warehouseName}`);
+      setDeleting(null);
+    } catch {
+      notifyError(
+        'Не удалось удалить движение',
+        'Не удалось выполнить операцию. Повторите попытку.',
+      );
+    }
+  };
+
+  const movementActions = (movement: StockMovement): DropdownMenuItem[] => [
     {
-      action: () => setEditing(movement),
       text: 'Изменить',
-      iconStart: <Pencil width={16} height={16} />,
+      iconStart: <Pencil />,
+      action: () => setEditing(movement),
     },
     {
-      action: () => setDeleting(movement),
       text: 'Удалить',
+      iconStart: <TrashBin />,
       theme: 'danger',
-      iconStart: <TrashBin width={16} height={16} />,
+      action: () => setDeleting(movement),
     },
   ];
+
+  const actionSwitcher = (label: string) => (
+    <Button view="flat" size="s" aria-label={label}>
+      <Button.Icon>
+        <EllipsisVertical width={16} height={16} aria-hidden />
+      </Button.Icon>
+    </Button>
+  );
 
   const movementColumns: TableColumnConfig<StockMovement>[] = [
     {
       id: 'date',
-      name: 'Дата',
-      template: (movement) => movement.date,
+      name: () => (
+        <SortableHeader label="Дата" field="date" sort={filters.sort} order={filters.order} onSort={changeSort} />
+      ),
+      width: '12%',
+      template: (movement) => formatDateRu(movement.date),
     },
     {
       id: 'type',
-      name: 'Тип',
+      name: () => (
+        <SortableHeader label="Тип" field="type" sort={filters.sort} order={filters.order} onSort={changeSort} />
+      ),
+      width: '14%',
       template: (movement) => (
-        <Label size="s" theme={TYPE_THEMES[movement.type]}>
-          {TYPE_LABELS[movement.type]}
-        </Label>
+        <StatusLabel theme={TYPE_THEMES[movement.type] ?? 'info'}>
+          {TYPE_LABELS[movement.type] ?? movement.type}
+        </StatusLabel>
       ),
     },
     {
-      id: 'product',
-      name: 'Товар',
+      id: 'name',
+      name: () => (
+        <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
+      ),
+      width: '32%',
       template: (movement) => (
-        <div>
-          <span className={styles.name}>{movement.productName}</span>
-          <span className={styles.sub}>
-            {movement.productSku} · {movement.warehouseName}
-          </span>
-        </div>
+        <TwoLineCell
+          primary={movement.productName}
+          secondary={`${movement.productSku} · ${movement.warehouseName}`}
+        />
       ),
     },
     {
       id: 'quantity',
-      name: 'Количество',
+      name: () => (
+        <SortableHeader label="Количество" field="quantity" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
+      width: '16%',
       template: (movement) => (
-        <span className={movement.signedQuantity < 0 ? styles.negative : undefined}>
-          {movement.signedQuantity > 0 ? '+' : ''}
-          {movement.signedQuantity} {movement.unit}
-        </span>
+        <NumberCell
+          value={formatSignedQuantity(movement.signedQuantity)}
+          unit={movement.unit}
+          tone={movement.signedQuantity < 0 ? 'danger' : 'default'}
+        />
       ),
     },
     {
       id: 'totalCost',
-      name: 'Сумма',
+      name: () => (
+        <SortableHeader label="Сумма" field="totalCost" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
-      template: (movement) => formatKopecks(movement.totalCost),
+      width: '16%',
+      template: (movement) => (
+        <NumberCell
+          value={formatKopecks(movement.totalCost)}
+          tone={movement.totalCost < 0 ? 'danger' : 'default'}
+        />
+      ),
     },
     {
       id: 'actions',
       name: '',
+      width: 60,
+      align: 'end',
+      sticky: 'end',
       template: (movement) => (
         <DropdownMenu
-          aria-label="Действия с движением"
-          items={rowActions(movement)}
+          items={movementActions(movement)}
+          size="s"
+          switcher={actionSwitcher(`Действия с движением «${movement.productName}»`)}
         />
       ),
-      width: 60,
     },
   ];
 
   const balanceColumns: TableColumnConfig<StockBalance>[] = [
     {
-      id: 'product',
-      name: 'Товар',
-      template: (balance) => (
-        <div>
-          <span className={styles.name}>{balance.productName}</span>
-          <span className={styles.sub}>{balance.productSku}</span>
-        </div>
+      id: 'name',
+      name: () => (
+        <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
+      width: '52%',
+      template: (balance) => <TwoLineCell primary={balance.productName} secondary={balance.productSku} />,
     },
-    { id: 'warehouse', name: 'Склад', template: (balance) => balance.warehouseName },
+    {
+      id: 'warehouse',
+      name: () => (
+        <SortableHeader label="Склад" field="warehouse" sort={filters.sort} order={filters.order} onSort={changeSort} />
+      ),
+      width: '30%',
+      template: (balance) => balance.warehouseName,
+    },
     {
       id: 'quantity',
-      name: 'Остаток',
+      name: () => (
+        <SortableHeader label="Остаток" field="quantity" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
+      width: '18%',
       template: (balance) => (
-        <span className={balance.quantity < 0 ? styles.negative : undefined}>
-          {balance.quantity} {balance.unit}
-        </span>
+        <NumberCell
+          value={formatQuantity(balance.quantity)}
+          unit={balance.unit}
+          tone={balance.quantity < 0 ? 'danger' : 'default'}
+        />
       ),
     },
   ];
 
   const valuationColumns: TableColumnConfig<InventoryValuationItem>[] = [
     {
-      id: 'product',
-      name: 'Товар',
+      id: 'name',
+      name: () => (
+        <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
+      ),
+      width: '40%',
       template: (item) => (
-        <div>
-          <span className={styles.name}>{item.name}</span>
-          <span className={styles.sub}>
-            {item.sku}
-            {item.warehouseName ? ` · ${item.warehouseName}` : ''}
-          </span>
-        </div>
+        <TwoLineCell
+          primary={item.name}
+          secondary={`${item.sku}${item.warehouseName ? ` · ${item.warehouseName}` : ''}`}
+        />
       ),
     },
     {
       id: 'quantity',
-      name: 'Остаток',
+      name: () => (
+        <SortableHeader label="Количество" field="quantity" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
-      template: (item) => `${item.quantity} ${item.unit}`,
+      width: '16%',
+      template: (item) => <NumberCell value={formatQuantity(item.quantity)} unit={item.unit} />,
     },
     {
       id: 'averageUnitCost',
-      name: 'Средняя',
+      name: () => (
+        <SortableHeader label="Средняя себестоимость" field="averageUnitCost" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
-      template: (item) => formatKopecks(item.averageUnitCost),
+      width: '22%',
+      template: (item) => <NumberCell value={formatKopecks(item.averageUnitCost)} />,
     },
     {
       id: 'totalValue',
-      name: 'Стоимость',
+      name: () => (
+        <SortableHeader label="Стоимость" field="totalValue" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
       align: 'end',
-      template: (item) => formatKopecks(item.totalValue),
+      width: '22%',
+      template: (item) => <NumberCell value={formatKopecks(item.totalValue)} />,
     },
   ];
 
-  let content: React.ReactNode;
-  if (tab === 'movements') {
-    if (movementQuery.isLoading) {
-      content = <SectionLoader />;
-    } else if (movementQuery.isError) {
+  let content: ReactNode;
+
+  if (filters.tab === 'movements') {
+    if (movementsQuery.isLoading) {
       content = (
-        <ErrorState
-          message={movementQuery.error.message}
-          onRetry={() => void movementQuery.refetch()}
-        />
+        <ContentCard className={styles.tableCard} ariaLabel="Движения товаров">
+          <TableSkeleton rows={8} columns={6} label="Загрузка движений" />
+        </ContentCard>
       );
-    } else if (!movementQuery.data || movementQuery.data.items.length === 0) {
+    } else if (movementsQuery.isError) {
       content = (
-        <EmptyState
-          title="Движений пока нет"
-          description="Оприходуйте первый товар, чтобы увидеть движения"
-        />
+        <ContentCard className={styles.tableCard} ariaLabel="Движения товаров">
+          <ErrorState
+            message="Не удалось загрузить движения. Проверьте соединение и повторите попытку."
+            onRetry={() => void movementsQuery.refetch()}
+          />
+        </ContentCard>
+      );
+    } else if (sortedMovements.length === 0) {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Движения товаров">
+          <EmptyState
+            title="Движений пока нет"
+            description="Оприходуйте первый товар, чтобы увидеть движения"
+            action={
+              <Button view="action" onClick={() => setCreateOpen(true)}>
+                Новое движение
+              </Button>
+            }
+          />
+        </ContentCard>
       );
     } else {
       content = (
-        <>
-          <Table
-            columns={movementColumns}
-            data={movementQuery.data.items}
-            getRowId={(movement) => String(movement.id)}
-            onRowClick={(movement, _index, event) => {
-              // Клик по «…» всплывает до строки — иначе модалка перекроет меню.
-              if (!isInteractiveRowClick(event)) setEditing(movement);
-            }}
-            width="max"
-            qa="stock-movements-table"
+        <ContentCard className={styles.tableCard} ariaLabel="Движения товаров">
+          <div className={tableStyles.tableOnly}>
+            <Table
+              columns={movementColumns}
+              data={sortedMovements}
+              getRowId={(movement) => String(movement.id)}
+              width="max"
+              qa="stock-movements-table"
+              aria-label="Движения товаров"
+              onRowClick={(movement, _index, event) => {
+                if (!isInteractiveRowClick(event)) setEditing(movement);
+              }}
+            />
+          </div>
+          <DataCardList label="Движения товаров" busy={movementsQuery.isFetching}>
+            {sortedMovements.map((movement) => (
+              <DataCard
+                key={movement.id}
+                title={movement.productName}
+                subtitle={`${movement.productSku} · ${movement.warehouseName}`}
+                badge={
+                  <StatusLabel theme={TYPE_THEMES[movement.type] ?? 'info'}>
+                    {TYPE_LABELS[movement.type] ?? movement.type}
+                  </StatusLabel>
+                }
+                actions={
+                  <DropdownMenu
+                    items={movementActions(movement)}
+                    size="s"
+                    switcher={actionSwitcher(`Действия с движением «${movement.productName}»`)}
+                  />
+                }
+                ariaLabel={`Движение: ${movement.productName}, ${movement.date}`}
+              >
+                <DataCardRow label="Дата">{formatDateRu(movement.date)}</DataCardRow>
+                <DataCardRow label="Количество">
+                  <NumberCell
+                    value={formatSignedQuantity(movement.signedQuantity)}
+                    unit={movement.unit}
+                    tone={movement.signedQuantity < 0 ? 'danger' : 'default'}
+                  />
+                </DataCardRow>
+                <DataCardRow label="Сумма">{formatKopecks(movement.totalCost)}</DataCardRow>
+              </DataCard>
+            ))}
+          </DataCardList>
+          <DataPagination
+            page={movementsQuery.data}
+            onPageChange={(page, perPage) => update({ page, perPage })}
           />
-          <DataPagination page={movementQuery.data} onPageChange={paging.onPageChange} />
-        </>
+        </ContentCard>
       );
     }
-  } else if (tab === 'balances') {
+  } else if (filters.tab === 'balances') {
     if (balancesQuery.isLoading) {
-      content = <SectionLoader />;
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Складские остатки">
+          <TableSkeleton rows={8} columns={3} label="Загрузка остатков" />
+        </ContentCard>
+      );
     } else if (balancesQuery.isError) {
       content = (
-        <ErrorState
-          message={balancesQuery.error.message}
-          onRetry={() => void balancesQuery.refetch()}
-        />
+        <ContentCard className={styles.tableCard} ariaLabel="Складские остатки">
+          <ErrorState
+            message="Не удалось загрузить остатки. Проверьте соединение и повторите попытку."
+            onRetry={() => void balancesQuery.refetch()}
+          />
+        </ContentCard>
       );
-    } else if (!balancesQuery.data || balancesQuery.data.length === 0) {
-      content = <EmptyState title="Остатков нет" description="Добавьте движения, чтобы увидеть остатки" />;
+    } else if (sortedBalances.length === 0) {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Складские остатки">
+          <EmptyState
+            title="Остатков нет"
+            description="Добавьте движения, чтобы увидеть остатки на выбранную дату"
+            action={
+              <Button view="action" onClick={() => setCreateOpen(true)}>
+                Новое движение
+              </Button>
+            }
+          />
+        </ContentCard>
+      );
     } else {
       content = (
-        <Table
-          columns={balanceColumns}
-          data={balancesQuery.data}
-          getRowId={(balance) => `${balance.productId}-${balance.warehouseId}`}
-          width="max"
-          qa="stock-balances-table"
-        />
+        <ContentCard className={styles.tableCard} ariaLabel="Складские остатки">
+          <div className={tableStyles.tableOnly}>
+            <Table
+              columns={balanceColumns}
+              data={balancePage.items}
+              getRowId={(balance) => `${balance.productId}-${balance.warehouseId}`}
+              width="max"
+              qa="stock-balances-table"
+              aria-label="Складские остатки"
+            />
+          </div>
+          <DataCardList label="Складские остатки" busy={balancesQuery.isFetching}>
+            {balancePage.items.map((balance) => (
+              <DataCard
+                key={`${balance.productId}-${balance.warehouseId}`}
+                title={balance.productName}
+                subtitle={balance.productSku}
+                actions={
+                  <StatusLabel theme={balance.quantity < 0 ? 'danger' : 'normal'}>
+                    {formatQuantity(balance.quantity)} {balance.unit}
+                  </StatusLabel>
+                }
+              >
+                <DataCardRow label="Склад">{balance.warehouseName}</DataCardRow>
+                <DataCardRow label="Остаток">
+                  <NumberCell
+                    value={formatQuantity(balance.quantity)}
+                    unit={balance.unit}
+                    tone={balance.quantity < 0 ? 'danger' : 'default'}
+                  />
+                </DataCardRow>
+              </DataCard>
+            ))}
+          </DataCardList>
+          <DataPagination
+            page={balancePage}
+            onPageChange={(page, perPage) => update({ page, perPage })}
+          />
+        </ContentCard>
       );
     }
   } else if (valuationQuery.isLoading) {
-    content = <SectionLoader />;
-  } else if (valuationQuery.isError) {
-    content = (
-      <ErrorState
-        message={valuationQuery.error.message}
-        onRetry={() => void valuationQuery.refetch()}
-      />
-    );
-  } else if (!valuationQuery.data || valuationQuery.data.items.length === 0) {
-    content = <EmptyState title="Нет данных для оценки" description="Нет приходов на выбранную дату" />;
-  } else {
     content = (
       <>
-        <div className={styles.stats}>
-          <StatRow label="Стоимость запасов" value={formatKopecks(valuationQuery.data.totalValue)} />
-          <StatRow label="Позиций" value={String(valuationQuery.data.productCount)} />
-          <StatRow label="Всего единиц" value={String(valuationQuery.data.totalQuantity)} />
+        <div className={styles.summaryGrid} aria-hidden>
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className={styles.summarySkeleton} />
+          ))}
         </div>
-        <Table
-          columns={valuationColumns}
-          data={valuationQuery.data.items}
-          getRowId={(item) => `${item.productId}-${item.warehouseId ?? 0}`}
-          width="max"
-          qa="inventory-valuation-table"
-        />
+        <ContentCard className={styles.tableCard} ariaLabel="Оценка запасов">
+          <TableSkeleton rows={8} columns={4} label="Загрузка оценки запасов" />
+        </ContentCard>
       </>
+    );
+  } else if (valuationQuery.isError) {
+    content = (
+      <ContentCard className={styles.tableCard} ariaLabel="Оценка запасов">
+        <ErrorState
+          message="Не удалось загрузить оценку запасов. Проверьте соединение и повторите попытку."
+          onRetry={() => void valuationQuery.refetch()}
+        />
+      </ContentCard>
+    );
+  } else if (sortedValuation.length === 0) {
+    content = (
+      <ContentCard className={styles.tableCard} ariaLabel="Оценка запасов">
+        <EmptyState
+          title="Нет данных для оценки"
+          description="Нет приходов на выбранную дату. Измените дату или добавьте движение."
+          action={
+            <Button view="action" onClick={() => setCreateOpen(true)}>
+              Новое движение
+            </Button>
+          }
+        />
+      </ContentCard>
+    );
+  } else {
+    content = (
+      <ContentCard className={styles.tableCard} ariaLabel="Оценка запасов">
+        <div className={tableStyles.tableOnly}>
+          <Table
+            columns={valuationColumns}
+            data={valuationPage.items}
+            getRowId={(item) => `${item.productId}-${item.warehouseId ?? 'all'}`}
+            width="max"
+            qa="inventory-valuation-table"
+            aria-label="Оценка запасов"
+          />
+        </div>
+        <DataCardList label="Оценка запасов" busy={valuationQuery.isFetching}>
+          {valuationPage.items.map((item) => (
+            <DataCard
+              key={`${item.productId}-${item.warehouseId ?? 'all'}`}
+              title={item.name}
+              subtitle={`${item.sku}${item.warehouseName ? ` · ${item.warehouseName}` : ''}`}
+            >
+              <DataCardRow label="Количество">
+                <NumberCell value={formatQuantity(item.quantity)} unit={item.unit} />
+              </DataCardRow>
+              <DataCardRow label="Средняя себестоимость">
+                {formatKopecks(item.averageUnitCost)}
+              </DataCardRow>
+              <DataCardRow label="Стоимость">{formatKopecks(item.totalValue)}</DataCardRow>
+            </DataCard>
+          ))}
+        </DataCardList>
+        <DataPagination
+          page={valuationPage}
+          onPageChange={(page, perPage) => update({ page, perPage })}
+        />
+      </ContentCard>
     );
   }
 
@@ -355,59 +762,78 @@ export function StockPage() {
         title="Складские остатки"
         subtitle="Движения, остатки и оценка запасов по средней себестоимости"
         actions={
-          tab === 'movements' ? (
+          filters.tab === 'movements' ? (
             <Button view="action" onClick={() => setCreateOpen(true)} qa="movement-create-button">
-              <Plus width={16} height={16} aria-hidden />
+              <Button.Icon>
+                <Plus />
+              </Button.Icon>
               Новое движение
             </Button>
           ) : undefined
         }
       />
 
-      <Tabs size="m" activeTab={tab} items={TAB_ITEMS} onSelectTab={setTab} qa="stock-tabs" />
+      <Tabs
+        size="m"
+        activeTab={filters.tab}
+        items={TAB_ITEMS}
+        onSelectTab={(tabId) => switchTab(tabId as StockTab)}
+        qa="stock-tabs"
+      />
 
-      <FilterBar>
+      <ResponsiveFilters activeCount={activeFilterCount} onReset={resetFilters}>
         <Select
           label="Склад"
-          width="max"
-          value={[warehouseFilter]}
-          options={warehouseOptions}
-          onUpdate={(value) => setWarehouseFilter(value[0] ?? 'all')}
+          value={[filters.warehouse]}
+          onUpdate={(value) => update({ warehouse: value[0] ?? 'all', page: 1 })}
+          width={220}
           qa="stock-warehouse-filter"
+          options={warehouseOptions}
         />
-        {tab === 'movements' ? (
+        {filters.tab === 'movements' ? (
           <Select
             label="Тип"
-            width="max"
-            value={[typeFilter]}
+            value={[filters.type]}
+            onUpdate={(value) => update({ type: (value[0] as TypeFilter) ?? 'all', page: 1 })}
+            width={220}
+            qa="stock-type-filter"
             options={[
-              { value: 'all', content: 'Все' },
+              { value: 'all', content: 'Все движения' },
               { value: 'in', content: 'Приход' },
               { value: 'out', content: 'Расход' },
               { value: 'adjustment', content: 'Инвентаризация' },
             ]}
-            onUpdate={(value) => setTypeFilter(value[0] ?? 'all')}
-            qa="stock-type-filter"
           />
-        ) : null}
-        {tab === 'balances' || tab === 'valuation' ? (
+        ) : (
           <div className={styles.field}>
             <span className={styles.label}>На дату</span>
             <DatePicker
               format={UI_DATE_FORMAT}
-              value={fromApiDate(asOf)}
-              onUpdate={(value) => {
-                if (value) setAsOf(toApiDate(value));
+              value={fromApiDate(filters.asOf)}
+              onUpdate={(date) => {
+                if (date) update({ asOf: toApiDate(date), page: 1 });
               }}
               className={styles.dateControl}
             />
           </div>
-        ) : null}
-      </FilterBar>
+        )}
+      </ResponsiveFilters>
 
-      <ContentCard className={styles.tableCard} ariaLabel={tab === 'movements' ? 'Складские движения' : 'Складские данные'}>
-        {content}
-      </ContentCard>
+      {filters.tab === 'valuation' && valuationQuery.data ? (
+        <div className={styles.summaryGrid}>
+          <div className={styles.summaryCard}>
+            <StatRow label="Стоимость запасов" value={formatKopecks(valuationQuery.data.totalValue)} />
+          </div>
+          <div className={styles.summaryCard}>
+            <StatRow label="Позиций" value={String(valuationQuery.data.productCount)} />
+          </div>
+          <div className={styles.summaryCard}>
+            <StatRow label="Всего единиц" value={formatQuantity(valuationQuery.data.totalQuantity)} />
+          </div>
+        </div>
+      ) : null}
+
+      {content}
 
       <StockMovementFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <StockMovementFormModal
@@ -418,11 +844,20 @@ export function StockPage() {
       <ConfirmDialog
         open={deleting !== null}
         title="Удалить движение?"
-        message="Движение будет удалено, остаток пересчитается. Если движение покрывало расход, расход может быть отклонён."
+        message={
+          deleting ? (
+            <>
+              Движение по товару <b>{deleting.productName}</b> будет удалено, остаток
+              пересчитается. Если движение покрывало расход, расход может быть отклонён.
+            </>
+          ) : (
+            ''
+          )
+        }
         confirmLabel="Удалить"
         danger
         loading={deleteMutation.isPending}
-        onConfirm={confirmDelete}
+        onConfirm={() => void deleteMovement()}
         onClose={() => setDeleting(null)}
       />
     </div>

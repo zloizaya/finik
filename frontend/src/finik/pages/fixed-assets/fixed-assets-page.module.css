@@ -6,8 +6,8 @@
 }
 
 .tableCard {
-  padding: 0;
-  overflow: auto;
+  padding: var(--g-spacing-4);
+  overflow: hidden;
 }
 
 .name {

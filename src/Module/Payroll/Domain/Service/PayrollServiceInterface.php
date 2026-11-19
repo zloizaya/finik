@@ -39,6 +39,8 @@ interface PayrollServiceInterface
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?string $sort = null,
+        string $order = 'asc',
     ): PaginatedResult;
 
     /**

@@ -66,14 +66,16 @@ export function EmptyState({
   title,
   description,
   action,
+  icon,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
     <PlaceholderContainer
-      image={<TriangleExclamation width={40} height={40} aria-hidden />}
+      image={icon ?? <TriangleExclamation width={40} height={40} aria-hidden />}
       title={title}
       description={description}
       actions={action}

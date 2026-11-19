@@ -53,6 +53,8 @@ use function array_key_exists;
 final readonly class EmployeeController
 {
     private const STATUS_LIST = ['active', 'on_leave', 'terminated'];
+    private const SORT_LIST = ['fullName', 'hireDate', 'salary', 'paymentDay', 'status', 'createdAt'];
+    private const ORDER_LIST = ['asc', 'desc'];
 
     public function __construct(
         private EmployeeServiceInterface $service,
@@ -69,6 +71,8 @@ final readonly class EmployeeController
         parameters: [
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['active', 'on_leave', 'terminated'])),
             new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Поиск по ФИО и должности (без учёта регистра)'),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['fullName', 'hireDate', 'salary', 'paymentDay', 'status', 'createdAt'])),
+            new OA\Parameter(name: 'order', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50)),
         ],
@@ -86,6 +90,8 @@ final readonly class EmployeeController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'sort' => [new In(self::SORT_LIST, skipOnEmpty: true)],
+            'order' => [new In(self::ORDER_LIST, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -98,6 +104,8 @@ final readonly class EmployeeController
             self::stringOrNull($query, 'search'),
             LegalEntityScope::effectiveList($request),
             isset($query['departmentId']) ? (int) $query['departmentId'] : null,
+            self::stringOrNull($query, 'sort'),
+            self::stringOrNull($query, 'order') ?? 'asc',
         );
 
         return $this->responseFactory->paginated($page, new EmployeePresenter());

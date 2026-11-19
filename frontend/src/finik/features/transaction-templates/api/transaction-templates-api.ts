@@ -14,9 +14,15 @@ import {
   type TransactionTemplateType,
 } from '../../../entities/transaction-template';
 
+export type TransactionTemplateAccess = 'shared' | 'personal';
+
 export interface TransactionTemplateFilters {
   type?: TransactionTemplateType | null;
   search?: string;
+  walletId?: number | null;
+  access?: TransactionTemplateAccess | null;
+  sort?: 'updatedAt' | 'name' | 'amount';
+  order?: 'asc' | 'desc';
   page?: number;
   perPage?: number;
 }
@@ -50,6 +56,10 @@ export function useTransactionTemplatesQuery(
           perPage: filters.perPage ?? MAX_PER_PAGE,
           ...(filters.type ? { type: filters.type } : {}),
           ...(filters.search ? { search: filters.search } : {}),
+          ...(filters.walletId ? { walletId: filters.walletId } : {}),
+          ...(filters.access ? { access: filters.access } : {}),
+          ...(filters.sort ? { sort: filters.sort } : {}),
+          ...(filters.order ? { order: filters.order } : {}),
         },
       });
 
@@ -70,6 +80,16 @@ export function useCreateTransactionTemplateMutation() {
   });
 }
 
+export function useUpdateTransactionTemplateMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: TransactionTemplatePayload }) =>
+      apiRequest<TransactionTemplateRaw>(`/transaction-templates/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: qk.transactionTemplatesAll }),
+  });
+}
+
 export function useDeleteTransactionTemplateMutation() {
   const queryClient = useQueryClient();
 
@@ -85,7 +105,11 @@ export interface ApplyTransactionTemplatePayload {
   walletId?: number;
   toWalletId?: number;
   categoryId?: number;
+  counterpartyId?: number;
+  projectId?: number;
   description?: string;
+  vatRate?: number | null;
+  vatIncluded?: boolean;
 }
 
 export function useApplyTransactionTemplateMutation() {

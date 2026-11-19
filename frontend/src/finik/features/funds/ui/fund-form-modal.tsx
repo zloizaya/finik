@@ -3,31 +3,33 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useState } from 'react';
-import { Button, Dialog, Flex, Icon, Select, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
-import { ChevronDown, ChevronUp, CircleInfo } from '@gravity-ui/icons';
+import { useMemo, useState } from 'react';
+import {
+  Button,
+  Dialog,
+  Flex,
+  Icon,
+  Select,
+  Text,
+  TextArea,
+  TextInput,
+  Tooltip,
+} from '@gravity-ui/uikit';
+import { CircleInfo } from '@gravity-ui/icons';
 import { kopecksToRubles, parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Fund } from '../../../entities/fund';
 import { useAllLegalEntitiesQuery } from '../../legal-entity/api/legal-entity-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useCreateFundMutation, useUpdateFundMutation } from '../api/fund-api';
+import {
+  useCreateFundMutation,
+  useUpdateFundMutation,
+  type FundPayload,
+} from '../api/fund-api';
 import styles from './fund-form-modal.module.css';
 
 function groupThousands(value: string): string {
@@ -48,16 +50,23 @@ function amountFromKopecks(value: Kopecks): string {
 export interface FundFormModalProps {
   open: boolean;
   fund?: Fund | null;
+  baseCurrency?: string;
   onClose: () => void;
 }
 
-export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
+interface FormErrors {
+  name?: string;
+  target?: string;
+}
+
+export function FundFormModal({ open, fund, baseCurrency, onClose }: FundFormModalProps) {
   const isEdit = fund !== null && fund !== undefined;
   const walletsQuery = useWalletsQuery({ page: 1, perPage: 200 }, { enabled: open });
   const legalEntitiesQuery = useAllLegalEntitiesQuery(open);
   const createMutation = useCreateFundMutation();
   const updateMutation = useUpdateFundMutation();
 
+  const wallets = walletsQuery.data?.items ?? [];
   const [name, setName] = useState(fund?.name ?? '');
   const [description, setDescription] = useState(fund?.description ?? '');
   const [targetAmount, setTargetAmount] = useState(
@@ -69,34 +78,70 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
   const [legalEntityId, setLegalEntityId] = useState(
     fund?.legalEntityId ? String(fund.legalEntityId) : '',
   );
-  const [sortOrder, setSortOrder] = useState(String(fund?.sortOrder ?? 0));
-  const [error, setError] = useState<string | null>(null);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [currency, setCurrency] = useState(
+    fund?.currency ?? fund?.walletCurrency ?? baseCurrency ?? 'RUB',
+  );
+  const [touched, setTouched] = useState<{ name?: boolean; target?: boolean }>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const pending = createMutation.isPending || updateMutation.isPending;
+
+  const currencyOptions = useMemo(() => {
+    const values = new Set<string>();
+    for (const wallet of wallets) values.add(wallet.currency);
+    if (baseCurrency) values.add(baseCurrency);
+    if (fund?.currency) values.add(fund.currency);
+    if (values.size === 0) values.add('RUB');
+    return [...values].sort().map((value) => ({ value, content: value }));
+  }, [wallets, baseCurrency, fund]);
+
+  const walletOptions = useMemo(
+    () =>
+      wallets
+        .filter((wallet) => wallet.currency === currency)
+        .map((wallet) => ({
+          value: String(wallet.id),
+          content: `${wallet.name} · ${wallet.currency}`,
+        })),
+    [wallets, currency],
+  );
+
+  const errors: FormErrors = {};
+  const trimmedName = name.trim();
+  if (trimmedName === '') errors.name = 'Укажите название фонда';
+  else if (trimmedName.length < 2) errors.name = 'Название должно содержать минимум 2 символа';
+  else if (trimmedName.length > 80) errors.name = 'Название должно быть не длиннее 80 символов';
+
+  const parsedTarget = targetAmount.trim() === '' ? null : parseRublesInput(targetAmount);
+  if (targetAmount.trim() !== '' && (parsedTarget === null || parsedTarget <= 0)) {
+    errors.target = 'Цель фонда должна быть больше нуля';
+  }
+
+  const hasErrors = Object.keys(errors).length > 0;
+
+  const selectCurrency = (value: string) => {
+    setCurrency(value);
+    const selectedWallet = wallets.find((wallet) => String(wallet.id) === walletId);
+    if (selectedWallet && selectedWallet.currency !== value) setWalletId('');
+  };
+
+  const selectWallet = (value: string) => {
+    setWalletId(value);
+    const selectedWallet = wallets.find((wallet) => String(wallet.id) === value);
+    if (selectedWallet) setCurrency(selectedWallet.currency);
+  };
 
   const submit = (): void => {
-    const trimmedName = name.trim();
+    setTouched({ name: true, target: true });
+    if (hasErrors || pending) return;
 
-    if (trimmedName === '') {
-      setError('Укажите название фонда');
-      return;
-    }
-
-    let target: number | null = null;
-    if (targetAmount.trim() !== '') {
-      target = parseRublesInput(targetAmount);
-      if (target === null || target < 0) {
-        setError('Целевая сумма должна быть неотрицательной');
-        return;
-      }
-    }
-
-    const payload = {
+    const payload: FundPayload = {
       name: trimmedName,
       description: description.trim() === '' ? null : description.trim(),
-      targetAmount: target,
+      targetAmount: parsedTarget,
       walletId: walletId === '' ? null : Number(walletId),
       legalEntityId: legalEntityId === '' ? null : Number(legalEntityId),
-      sortOrder: Number(sortOrder) || 0,
+      sortOrder: fund?.sortOrder ?? 0,
     };
 
     const onSuccess = (): void => {
@@ -104,7 +149,7 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
       onClose();
     };
     const onError = (mutationError: Error): void => {
-      setError(mutationError.message);
+      setServerError(mutationError.message);
       notifyError('Не удалось сохранить фонд', mutationError.message);
     };
 
@@ -112,14 +157,20 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
       updateMutation.mutate({ id: fund.id, payload }, { onSuccess, onError });
       return;
     }
-
     createMutation.mutate(payload, { onSuccess, onError });
   };
 
-  const pending = createMutation.isPending || updateMutation.isPending;
-
   return (
-    <Dialog open={open} onClose={onClose} size="m" aria-label="Фонд" className={styles.dialog}>
+    <Dialog
+      open={open}
+      onClose={() => {
+        if (!pending) onClose();
+      }}
+      size="m"
+      aria-label={isEdit ? 'Редактировать фонд' : 'Новый фонд'}
+      className={styles.dialog}
+      qa="fund-form-dialog"
+    >
       <Dialog.Header
         caption={
           <Flex alignItems="center" gap="1">
@@ -134,92 +185,104 @@ export function FundFormModal({ open, fund, onClose }: FundFormModalProps) {
       />
       <Dialog.Body>
         <div className={styles.form}>
-          <TextInput
-            label="Название"
-            size="l"
-            value={name}
-            onUpdate={setName}
-            qa="fund-name"
-            autoFocus
-          />
           <div className={styles.field}>
-            <Text variant="caption-1" color="secondary">Описание</Text>
+            <TextInput
+              label="Название"
+              size="l"
+              value={name}
+              onUpdate={setName}
+              onBlur={() => setTouched((current) => ({ ...current, name: true }))}
+              validationState={touched.name && errors.name ? 'invalid' : undefined}
+              errorMessage={touched.name ? errors.name : undefined}
+              autoFocus
+              qa="fund-name"
+            />
+          </div>
+
+          <div className={styles.field}>
+            <Text variant="caption-1" color="secondary">
+              Описание и цель
+            </Text>
             <TextArea
               placeholder="Например, подушка безопасности на 6 месяцев"
               minRows={2}
               maxRows={4}
               value={description}
-              onUpdate={setDescription}
+              onUpdate={(value) => setDescription(value.slice(0, 500))}
               qa="fund-description"
             />
+            <Text variant="caption-2" color="hint">
+              {description.length}/500
+            </Text>
           </div>
-          <MoneyInput
-            label="Целевая сумма"
-            placeholder="0,00"
-            value={targetAmount}
-            onUpdate={(value) => setTargetAmount(formatAmountInput(value))}
-            qa="fund-target-amount"
-          />
+
+          <div className={styles.grid}>
+            <MoneyInput
+              label="Целевая сумма"
+              placeholder="Необязательно"
+              value={targetAmount}
+              onUpdate={(value) => setTargetAmount(formatAmountInput(value))}
+              onBlur={() => setTouched((current) => ({ ...current, target: true }))}
+              validationState={touched.target && errors.target ? 'invalid' : undefined}
+              errorMessage={touched.target ? errors.target : undefined}
+              qa="fund-target-amount"
+            />
+            <Select
+              label="Валюта"
+              value={[currency]}
+              options={currencyOptions}
+              onUpdate={(values) => selectCurrency(values[0] ?? 'RUB')}
+              width="max"
+              qa="fund-currency"
+            />
+          </div>
+          <Text variant="caption-2" color="hint">
+            Валюта определяется кошельком. Без привязки к кошельку используется базовая валюта.
+          </Text>
+
           <Select
             label="Кошелёк"
-            placeholder="Базовая валюта"
+            placeholder={walletOptions.length === 0 ? 'Нет кошельков в этой валюте' : 'Базовая валюта'}
             value={walletId === '' ? [] : [walletId]}
-            options={[
-              { value: '', content: 'Базовая валюта' },
-              ...(walletsQuery.data?.items ?? []).map((wallet) => ({
-                value: String(wallet.id),
-                content: `${wallet.name} · ${wallet.currency}`,
-              })),
-            ]}
+            options={walletOptions}
             filterable
-            onUpdate={(value) => setWalletId(value[0] ?? '')}
+            onUpdate={(values) => selectWallet(values[0] ?? '')}
             width="max"
+            disabled={walletOptions.length === 0}
             qa="fund-wallet"
           />
+
           <Select
             label="Юрлицо"
-            placeholder="Не указано"
+            placeholder="Все юрлица"
             value={legalEntityId === '' ? [] : [legalEntityId]}
-            options={[
-              { value: '', content: 'Не указано' },
-              ...(legalEntitiesQuery.data ?? []).map((entity) => ({
-                value: String(entity.id),
-                content: entity.name,
-              })),
-            ]}
+            options={(legalEntitiesQuery.data ?? []).map((entity) => ({
+              value: String(entity.id),
+              content: entity.name,
+            }))}
             filterable
-            onUpdate={(value) => setLegalEntityId(value[0] ?? '')}
+            hasClear
+            onUpdate={(values) => setLegalEntityId(values[0] ?? '')}
             width="max"
             qa="fund-legal-entity"
           />
-          <Button
-            view="flat"
-            size="s"
-            onClick={() => setAdvancedOpen((value) => !value)}
-            qa="fund-advanced-toggle"
-          >
-            {advancedOpen ? <ChevronUp width={16} height={16} /> : <ChevronDown width={16} height={16} />}
-            {advancedOpen ? 'Скрыть дополнительно' : 'Дополнительно'}
-          </Button>
-          {advancedOpen ? (
-            <TextInput
-              label="Порядок сортировки"
-              type="number"
-              value={sortOrder}
-              onUpdate={setSortOrder}
-              qa="fund-sort-order"
-            />
-          ) : null}
-          {error !== null ? <Text color="danger">{error}</Text> : null}
+
+          {serverError && (
+            <Text color="danger" role="alert">
+              {serverError}
+            </Text>
+          )}
         </div>
       </Dialog.Body>
       <Dialog.Footer
-        onClickButtonCancel={onClose}
+        onClickButtonCancel={() => {
+          if (!pending) onClose();
+        }}
         onClickButtonApply={submit}
-        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
         textButtonCancel="Отмена"
+        textButtonApply={isEdit ? 'Сохранить' : 'Создать фонд'}
         loading={pending}
-        propsButtonApply={{ qa: 'fund-submit', disabled: name.trim() === '' }}
+        propsButtonApply={{ disabled: hasErrors || pending }}
       />
     </Dialog>
   );

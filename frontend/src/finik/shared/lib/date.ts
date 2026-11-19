@@ -41,7 +41,9 @@ export function fromApiDate(value: string): DateTime | null {
 
 /** API string (Y-m-d) -> UI string (dd.MM.yyyy). */
 export function formatDateRu(value: string): string {
-  const parsed = fromApiDate(value);
+  // API may return a plain date (Y-m-d) or an ISO datetime for audit fields.
+  const datePart = value.includes('T') ? value.slice(0, 10) : value.split(' ')[0];
+  const parsed = fromApiDate(datePart);
   return parsed ? parsed.format(UI_DATE_FORMAT) : value;
 }
 
