@@ -40,7 +40,7 @@ jobs:
         with:
           args: >-
             --context=dir://${{ gitverse.workspace }}
-            --dockerfile=docker/Dockerfile
+            --dockerfile=docker/Dockerfile.prod
             --target=prod
             --destination=${{ env.APP_IMAGE }}:latest
             --destination=${{ env.APP_IMAGE }}:${{ github.sha }}

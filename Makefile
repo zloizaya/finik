@@ -190,7 +190,7 @@ DOCKER_COMPOSE_PROD := docker compose -f docker-compose.prod.yaml
 
 ifeq ($(PRIMARY_GOAL),prod-build)
 prod-build: ## Build production backend and frontend images.
-	docker build --file docker/Dockerfile --target prod --pull \
+	docker build --file docker/Dockerfile.prod --target prod --pull \
 		--provenance=false --sbom=false \
 		-t ${IMAGE}:${IMAGE_TAG} .
 	docker build --file frontend/Dockerfile --pull \

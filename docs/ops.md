@@ -210,6 +210,8 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 Стенд обновляется пересозданием контейнеров из готовых образов. Исходники в
 runtime-контейнеры не монтируются: `/opt/finik:/app` и `./frontend:/app`
 перекрывают содержимое образов, поэтому обновление тега ничего не меняет.
+Production backend собирается из `docker/Dockerfile.prod`; `docker/Dockerfile`
+остаётся dev-образом (Debian + Xdebug).
 
 1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
    `gitverse.ru/zloizaya/finikerp-app` и
