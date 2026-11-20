@@ -221,13 +221,15 @@ Production backend собирается из `docker/Dockerfile.prod`; `docker/D
 2. Локальная сборка/пуш: `make prod-build`, `make prod-push` (для GitVerse
    надёжнее CI: Docker Desktop может отправлять blob слишком крупными
    запросами и получать `413/503` от QRATOR).
-3. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
+3. Готовый стек для Portainer + NPM — `docker-compose.portainer.yaml`
+   (внешняя сеть `npm-net`, без bind-mount исходников).
+4. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
    с включённым Re-pull image.
-4. Миграции: сервис `migrate` выполняет `migrate:up --no-interaction` до
+5. Миграции: сервис `migrate` выполняет `migrate:up --no-interaction` до
    старта `app`; вручную — `docker compose exec app php /app/yii migrate:up --no-interaction`.
-5. `admin:sync`, `user:seed` — **только в dev/test** (в проде guard
+6. `admin:sync`, `user:seed` — **только в dev/test** (в проде guard
    `Environment::isProd()` → FAILURE).
-6. Healthcheck: `curl http://<host>:8080/health`, `/ready`.
+7. Healthcheck: `curl http://<host>:8080/health`, `/ready`.
 
 Frontend-образ собирается с `--build-arg FINIK_API_URL=http://app:80`:
 `next.config.ts` фиксирует rewrites на этапе сборки, поэтому смена только
