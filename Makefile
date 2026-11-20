@@ -191,8 +191,10 @@ DOCKER_COMPOSE_PROD := docker compose -f docker-compose.prod.yaml
 ifeq ($(PRIMARY_GOAL),prod-build)
 prod-build: ## Build production backend and frontend images.
 	docker build --file docker/Dockerfile --target prod --pull \
+		--provenance=false --sbom=false \
 		-t ${IMAGE}:${IMAGE_TAG} .
 	docker build --file frontend/Dockerfile --pull \
+		--provenance=false --sbom=false \
 		--build-arg FINIK_API_URL=http://app:80 \
 		-t ${FRONTEND_IMAGE}:${FRONTEND_IMAGE_TAG} frontend
 endif

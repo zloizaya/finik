@@ -89,22 +89,58 @@ COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
 #
 # Production
 #
+# Отдельная Alpine-база: у Debian-образа слой PHPIZE_DEPS после сжатия
+# превышает лимит QRATOR на размер запроса при push в GitVerse Registry.
+# Alpine-слои заметно меньше, а набор расширений тот же.
+#
 
-FROM base AS prod-builder
+FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS alpine-base
+
+RUN apk add --no-cache unzip
+
+RUN install-php-extensions \
+    opcache \
+    zip \
+    mbstring \
+    intl \
+    dom \
+    ctype \
+    curl \
+    phar \
+    openssl \
+    xml \
+    xmlwriter \
+    simplexml \
+    pdo \
+    pdo_pgsql \
+    pgsql \
+    gd
+
+ENV LC_ALL=C.UTF-8
+
+RUN mkdir -p /data/attachments /data/document-templates /data/imports
+
+COPY docker/php/99-finik.ini /usr/local/etc/php/conf.d/99-finik.ini
+
+# Корневой сертификат Russian Trusted Root CA (см. комментарий выше).
+COPY docker/ca/*.crt /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+
+FROM alpine-base AS prod-builder
 COPY --from=composer /composer /usr/bin/composer
 COPY . /app
-RUN composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
+RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
     rm composer.lock composer.json
 
-FROM base AS prod
+FROM alpine-base AS prod
 ARG USER_ID=1000
 ARG GROUP_ID=1000
 ARG USER_NAME=appuser
 ARG GROUP_NAME=appuser
 ENV APP_ENV=prod
 RUN \
-	groupadd --gid ${GROUP_ID} ${GROUP_NAME}; \
-    useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
+	addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
+    adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
