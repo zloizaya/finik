@@ -2,6 +2,8 @@ name: publish-images
 
 # Собирает и публикует production-образы в container registry GitVerse.
 # Облачный раннер GitVerse не имеет docker.sock, поэтому используется Kaniko.
+# Kaniko только собирает tar-архивы: его прямая загрузка больших слоёв упирается
+# в лимит QRATOR (413), а crane отправляет их частями и стабильно публикует образы.
 on:
   push:
     branches: [dev]
@@ -81,7 +83,15 @@ jobs:
                       print(f"skip {package}:{name}: {error}")
           PY
 
-      - name: Build and push backend
+      - name: Install crane
+        run: |
+          set -eu
+          curl -fsSL \
+            https://github.com/google/go-containerregistry/releases/download/v0.20.2/go-containerregistry_Linux_x86_64.tar.gz \
+            | tar -xz -C /tmp crane
+          /tmp/crane version
+
+      - name: Build backend image
         uses: docker://gcr.io/kaniko-project/executor:v1.24.0
         env:
           DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
@@ -91,10 +101,21 @@ jobs:
             --dockerfile=docker/Dockerfile.prod
             --target=prod
             --destination=${{ env.APP_IMAGE }}:latest
-            --destination=${{ env.APP_IMAGE }}:${{ github.sha }}
             --cache=false
+            --no-push
+            --tar-path=${{ gitverse.workspace }}/finikerp-app.tar
 
-      - name: Build and push frontend
+      - name: Push backend image
+        env:
+          DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
+        run: |
+          set -eu
+          /tmp/crane push \
+            "${{ gitverse.workspace }}/finikerp-app.tar" \
+            "$APP_IMAGE:${{ github.sha }}"
+          /tmp/crane tag "$APP_IMAGE:${{ github.sha }}" latest
+
+      - name: Build frontend image
         uses: docker://gcr.io/kaniko-project/executor:v1.24.0
         env:
           DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
@@ -104,5 +125,16 @@ jobs:
             --dockerfile=Dockerfile
             --build-arg=FINIK_API_URL=${{ env.FINIK_API_URL }}
             --destination=${{ env.FRONTEND_IMAGE }}:latest
-            --destination=${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
             --cache=false
+            --no-push
+            --tar-path=${{ gitverse.workspace }}/finikerp-frontend.tar
+
+      - name: Push frontend image
+        env:
+          DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
+        run: |
+          set -eu
+          /tmp/crane push \
+            "${{ gitverse.workspace }}/finikerp-frontend.tar" \
+            "$FRONTEND_IMAGE:${{ github.sha }}"
+          /tmp/crane tag "$FRONTEND_IMAGE:${{ github.sha }}" latest
