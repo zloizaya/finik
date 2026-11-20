@@ -42,8 +42,13 @@ RUN update-ca-certificates
 FROM alpine-base AS prod-builder
 COPY --from=composer /composer /usr/bin/composer
 COPY . /app
+# Крупные CJK-шрифты mPDF выносим в отдельные слои: QRATOR не принимает
+# blob приложения целиком (413), а по файлам они проходят.
 RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
-    rm composer.lock composer.json
+    rm composer.lock composer.json && \
+    mkdir -p /fontslarge && \
+    mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf /fontslarge/ && \
+    mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf /fontslarge/
 
 FROM alpine-base AS prod
 ARG USER_ID=1000
@@ -58,6 +63,10 @@ RUN \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
+    /fontslarge/Sun-ExtA.ttf /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
+    /fontslarge/Sun-ExtB.ttf /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf
 RUN mkdir -p /app/runtime \
     && chown -R ${USER_NAME}:${GROUP_NAME} /app/runtime
 USER ${USER_NAME}
