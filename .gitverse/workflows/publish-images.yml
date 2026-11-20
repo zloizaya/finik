@@ -33,6 +33,54 @@ jobs:
           AUTH="$(printf '%s:%s' "$GITVERSE_USERNAME" "$GITVERSE_TOKEN" | base64 -w0)"
           printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$REGISTRY" "$AUTH" > .docker/config.json
 
+      - name: Prune old image versions
+        env:
+          GITVERSE_TOKEN: ${{ secrets.GV_REGISTRY_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          owner = os.environ["OWNER"]
+          sha = os.environ["CURRENT_SHA"]
+          headers = {
+              "Authorization": "Bearer " + os.environ["GITVERSE_TOKEN"],
+              "Accept": "application/vnd.gitverse.object+json;version=1",
+          }
+
+          for package in ("finikerp-app", "finikerp-frontend"):
+              url = (
+                  f"https://api.gitverse.ru/users/{owner}/packages/container/"
+                  f"{package}/versions?per_page=100"
+              )
+              try:
+                  with urllib.request.urlopen(
+                      urllib.request.Request(url, headers=headers)
+                  ) as response:
+                      versions = json.load(response)
+              except Exception as error:
+                  print(f"skip {package}: {error}")
+                  continue
+
+              for version in versions:
+                  name = version.get("name", "")
+                  if name in ("latest", sha):
+                      continue
+                  delete_url = (
+                      f"https://api.gitverse.ru/users/{owner}/packages/container/"
+                      f"{package}/versions/{version['id']}"
+                  )
+                  request = urllib.request.Request(
+                      delete_url, headers=headers, method="DELETE"
+                  )
+                  try:
+                      urllib.request.urlopen(request).read()
+                      print(f"deleted {package}:{name}")
+                  except Exception as error:
+                      print(f"skip {package}:{name}: {error}")
+          PY
+
       - name: Build and push backend
         uses: docker://gcr.io/kaniko-project/executor:v1.24.0
         env:
