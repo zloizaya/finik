@@ -214,7 +214,11 @@ runtime-контейнеры не монтируются: `/opt/finik:/app` и `
 1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
    `gitverse.ru/zloizaya/finikerp-app` и
    `gitverse.ru/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
-2. Локальная сборка/пуш: `make prod-build`, `make prod-push`.
+   В настройках репозитория нужен секрет `GV_REGISTRY_TOKEN` с правом записи в
+   packages; имя пользователя берётся из `github.repository_owner`.
+2. Локальная сборка/пуш: `make prod-build`, `make prod-push` (для GitVerse
+   надёжнее CI: Docker Desktop может отправлять blob слишком крупными
+   запросами и получать `413/503` от QRATOR).
 3. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
    с включённым Re-pull image.
 4. Миграции: сервис `migrate` выполняет `migrate:up --no-interaction` до
