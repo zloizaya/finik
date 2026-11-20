@@ -57,6 +57,8 @@ use function array_key_exists;
 final readonly class PayrollController
 {
     private const STATUS_LIST = ['calculated', 'paid', 'cancelled'];
+    private const SORT_LIST = ['period', 'employee', 'gross', 'ndfl', 'contributions', 'net', 'status', 'createdAt'];
+    private const ORDER_LIST = ['asc', 'desc'];
 
     public function __construct(
         private PayrollServiceInterface $service,
@@ -75,6 +77,8 @@ final readonly class PayrollController
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['calculated', 'paid', 'cancelled'])),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date', description: 'Период начисления пересекается с [from, to]')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['period', 'employee', 'gross', 'ndfl', 'contributions', 'net', 'status', 'createdAt'])),
+            new OA\Parameter(name: 'order', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'asc')),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50)),
         ],
@@ -93,6 +97,8 @@ final readonly class PayrollController
             'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'sort' => [new In(self::SORT_LIST, skipOnEmpty: true)],
+            'order' => [new In(self::ORDER_LIST, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -105,6 +111,8 @@ final readonly class PayrollController
             self::stringOrNull($query, 'status'),
             self::dateOrNull($query, 'from'),
             self::dateOrNull($query, 'to'),
+            self::stringOrNull($query, 'sort'),
+            self::stringOrNull($query, 'order') ?? 'asc',
         );
 
         return $this->responseFactory->paginated($page, new PayrollPaymentPresenter());
@@ -176,7 +184,7 @@ final readonly class PayrollController
             ]),
         ),
         responses: [
-            new OA\Response(response: 200, description: 'Итог расчёта: employeesProcessed, payments[], skipped[], gross/net'),
+            new OA\Response(response: 200, description: 'Итог расчёта: employeesProcessed, created, skipped, totalGross, totalNet, payments[], skippedReasons[]'),
             new OA\Response(response: 422, description: 'Ошибки валидации или период вне месяца', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]

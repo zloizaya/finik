@@ -3,25 +3,13 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Sheet, Table, Text } from '@gravity-ui/uikit';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Button, DropdownMenu, Select, Sheet, Table, Text } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Calendar, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { Calendar, EllipsisVertical, Eye, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   useAssetDepreciationQuery,
   useDeleteFixedAssetMutation,
@@ -35,18 +23,29 @@ import { FixedAssetFormModal } from '../../features/fixed-asset/ui/fixed-asset-f
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { formatDateRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks } from '../../shared/lib/money';
+import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ContentCard,
   DataPagination,
   EmptyState,
   ErrorState,
-  FilterBar,
   PageHeader,
   SectionLoader,
   StatRow,
 } from '../../shared/ui';
-import { usePageState } from '../../shared/lib/use-pagination';
+import {
+  DataCard,
+  DataCardList,
+  DataCardRow,
+  NumberCell,
+  ResponsiveFilters,
+  SortableHeader,
+  StatusLabel,
+  TableSkeleton,
+  TwoLineCell,
+} from '../../shared/ui/data-table';
+import tableStyles from '../../shared/ui/data-table.module.css';
 import { isInteractiveRowClick } from '../../shared/lib/table';
 import {
   DEPRECIATION_METHOD_LABEL,
@@ -55,10 +54,100 @@ import {
 } from '../../entities/fixed-asset';
 import styles from './fixed-assets-page.module.css';
 
-/** Fixed assets: cards, depreciation schedule, write-off (GET /fixed-assets). */
+type AssetStatus = 'all' | FixedAsset['status'];
+type AssetMethod = 'all' | FixedAsset['depreciationMethod'];
+
+interface AssetsFilters {
+  status: AssetStatus;
+  method: AssetMethod;
+  sort: string;
+  order: SortOrder;
+  page: number;
+  perPage: number;
+}
+
+const DEFAULT_FILTERS: AssetsFilters = {
+  status: 'all',
+  method: 'all',
+  sort: 'name',
+  order: 'asc',
+  page: 1,
+  perPage: 20,
+};
+
+const SORT_FIELDS = [
+  'name',
+  'acquiredAt',
+  'initialCost',
+  'accumulatedDepreciation',
+  'bookValue',
+  'status',
+  'method',
+  'createdAt',
+];
+const DEFAULT_ORDER: Record<string, SortOrder> = {
+  name: 'asc',
+  acquiredAt: 'desc',
+  initialCost: 'desc',
+  accumulatedDepreciation: 'desc',
+  bookValue: 'desc',
+  status: 'asc',
+  method: 'asc',
+  createdAt: 'desc',
+};
+
+function parseFilters(params: URLSearchParams): AssetsFilters {
+  const statusRaw = params.get('status');
+  const methodRaw = params.get('method');
+  const sortRaw = params.get('sort') ?? DEFAULT_FILTERS.sort;
+  const pageRaw = Number(params.get('page'));
+  const perPageRaw = Number(params.get('perPage'));
+  return {
+    status: statusRaw === 'active' || statusRaw === 'disposed' ? statusRaw : 'all',
+    method:
+      methodRaw === 'linear' || methodRaw === 'reducing_balance' ? methodRaw : 'all',
+    sort: SORT_FIELDS.includes(sortRaw) ? sortRaw : DEFAULT_FILTERS.sort,
+    order: params.get('order') === 'desc' ? 'desc' : 'asc',
+    page: Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1,
+    perPage: [20, 50, 100, 200].includes(perPageRaw) ? perPageRaw : DEFAULT_FILTERS.perPage,
+  };
+}
+
+function sortAssets(items: FixedAsset[], sort: string, order: SortOrder): FixedAsset[] {
+  const factor = order === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    let result = 0;
+    switch (sort) {
+      case 'acquiredAt':
+        result = a.acquiredAt.localeCompare(b.acquiredAt);
+        break;
+      case 'initialCost':
+        result = a.initialCost - b.initialCost;
+        break;
+      case 'accumulatedDepreciation':
+        result = a.accumulatedDepreciation - b.accumulatedDepreciation;
+        break;
+      case 'bookValue':
+        result = a.bookValue - b.bookValue;
+        break;
+      case 'status':
+        result = a.status.localeCompare(b.status);
+        break;
+      case 'method':
+        result = a.depreciationMethod.localeCompare(b.depreciationMethod);
+        break;
+      case 'createdAt':
+        result = a.createdAt.localeCompare(b.createdAt);
+        break;
+      default:
+        result = a.name.localeCompare(b.name, 'ru');
+    }
+    return result === 0 ? a.id - b.id : result * factor;
+  });
+}
+
 export function FixedAssetsPage() {
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [filters, update] = useHashFilters(DEFAULT_FILTERS, parseFilters);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<FixedAsset | null>(null);
   const [depreciating, setDepreciating] = useState<FixedAsset | null>(null);
@@ -66,27 +155,47 @@ export function FixedAssetsPage() {
   const [disposing, setDisposing] = useState<FixedAsset | null>(null);
   const [deleting, setDeleting] = useState<FixedAsset | null>(null);
   const [details, setDetails] = useState<FixedAsset | null>(null);
-  const paging = usePageState(25);
 
   const deleteMutation = useDeleteFixedAssetMutation();
   const disposeMutation = useDisposeFixedAssetMutation();
   const restoreMutation = useRestoreFixedAssetMutation();
   const depreciateMutation = useDepreciateFixedAssetMutation();
   const depreciateAllMutation = useDepreciateAllAssetsMutation();
-  const depreciationQuery = useAssetDepreciationQuery(depreciating?.id ?? null, depreciating !== null);
-
-  useEffect(() => {
-    paging.reset();
-  }, [statusFilter, methodFilter, paging.reset]);
+  const depreciationQuery = useAssetDepreciationQuery(
+    depreciating?.id ?? null,
+    depreciating !== null,
+  );
 
   const assetsQuery = useFixedAssetsQuery(
     {
-      status: statusFilter === 'all' ? null : (statusFilter as FixedAsset['status']),
-      method: methodFilter === 'all' ? null : (methodFilter as FixedAsset['depreciationMethod']),
+      status: filters.status === 'all' ? null : filters.status,
+      method: filters.method === 'all' ? null : filters.method,
     },
-    paging.page,
-    paging.perPage,
+    filters.page,
+    filters.perPage,
   );
+
+  const sortedItems = useMemo(
+    () => sortAssets(assetsQuery.data?.items ?? [], filters.sort, filters.order),
+    [assetsQuery.data?.items, filters.sort, filters.order],
+  );
+
+  const activeFilterCount =
+    (filters.status !== 'all' ? 1 : 0) + (filters.method !== 'all' ? 1 : 0);
+
+  const changeSort = (field: string) => {
+    const next = nextSortOrder(
+      filters.sort,
+      filters.order,
+      field,
+      DEFAULT_ORDER[field] ?? 'asc',
+    );
+    update({ ...next, page: 1 });
+  };
+
+  const resetFilters = () => update(DEFAULT_FILTERS);
+  const actionPending =
+    disposeMutation.isPending || deleteMutation.isPending || restoreMutation.isPending;
 
   const runDepreciate = (asset: FixedAsset): void => {
     depreciateMutation
@@ -99,7 +208,12 @@ export function FixedAssetsPage() {
         setDepreciating(null);
       })
       .catch((error: unknown) =>
-        notifyError('Не удалось начислить амортизацию', error instanceof Error ? error.message : undefined),
+        notifyError(
+          'Не удалось начислить амортизацию',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
       );
   };
 
@@ -114,7 +228,12 @@ export function FixedAssetsPage() {
         setDepreciatingAll(false);
       })
       .catch((error: unknown) =>
-        notifyError('Не удалось начислить амортизацию', error instanceof Error ? error.message : undefined),
+        notifyError(
+          'Не удалось начислить амортизацию',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
       );
   };
 
@@ -126,7 +245,12 @@ export function FixedAssetsPage() {
         setDisposing(null);
       })
       .catch((error: unknown) =>
-        notifyError('Не удалось списать основное средство', error instanceof Error ? error.message : undefined),
+        notifyError(
+          'Не удалось списать основное средство',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
       );
   };
 
@@ -135,7 +259,12 @@ export function FixedAssetsPage() {
       .mutateAsync(asset.id)
       .then(() => notifySuccess('Карточка восстановлена', asset.inventoryNumber))
       .catch((error: unknown) =>
-        notifyError('Не удалось восстановить карточку', error instanceof Error ? error.message : undefined),
+        notifyError(
+          'Не удалось восстановить карточку',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
       );
   };
 
@@ -147,85 +276,183 @@ export function FixedAssetsPage() {
         setDeleting(null);
       })
       .catch((error: unknown) =>
-        notifyError('Не удалось удалить карточку', error instanceof Error ? error.message : undefined),
+        notifyError(
+          'Не удалось удалить карточку',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
       );
   };
 
   const rowActions = (asset: FixedAsset): DropdownMenuItem[] => {
-    const items: DropdownMenuItem[] = [];
+    const items: DropdownMenuItem[] = [
+      {
+        action: () => setDetails(asset),
+        text: 'Открыть карточку',
+        iconStart: <Eye width={16} height={16} aria-hidden />,
+      },
+    ];
     if (asset.status === 'active') {
       items.push(
-        { action: () => setEditing(asset), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
+        {
+          action: () => setEditing(asset),
+          text: 'Изменить',
+          iconStart: <Pencil width={16} height={16} aria-hidden />,
+          disabled: actionPending,
+        },
         {
           action: () => setDepreciating(asset),
           text: 'Амортизация и график',
-          iconStart: <Calendar width={16} height={16} />,
+          iconStart: <Calendar width={16} height={16} aria-hidden />,
+          disabled: actionPending,
         },
         {
           action: () => setDisposing(asset),
           text: 'Списать',
           theme: 'danger',
-          iconStart: <TrashBin width={16} height={16} />,
+          iconStart: <TrashBin width={16} height={16} aria-hidden />,
+          disabled: actionPending,
         },
       );
     } else {
       items.push({
         action: () => runRestore(asset),
         text: 'Восстановить',
-        iconStart: <Calendar width={16} height={16} />,
+        iconStart: <Calendar width={16} height={16} aria-hidden />,
+        disabled: actionPending,
       });
     }
     items.push({
       action: () => setDeleting(asset),
       text: 'Удалить карточку',
       theme: 'danger',
-      iconStart: <TrashBin width={16} height={16} />,
+      iconStart: <TrashBin width={16} height={16} aria-hidden />,
+      disabled: actionPending,
     });
     return items;
   };
 
+  const actionSwitcher = (asset: FixedAsset) => (
+    <Button
+      view="flat"
+      size="s"
+      aria-label={`Действия с карточкой «${asset.name}»`}
+      disabled={actionPending}
+    >
+      <Button.Icon>
+        <EllipsisVertical width={16} height={16} aria-hidden />
+      </Button.Icon>
+    </Button>
+  );
+
   const columns: TableColumnConfig<FixedAsset>[] = [
     {
       id: 'name',
-      name: 'Наименование',
-      template: (asset) => (
-        <div>
-          <span className={styles.name}>{asset.name}</span>
-          <span className={styles.sub}>{asset.inventoryNumber}</span>
-        </div>
+      name: () => (
+        <SortableHeader
+          label="Наименование"
+          field="name"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
       ),
+      width: '26%',
+      template: (asset) => <TwoLineCell primary={asset.name} secondary={asset.inventoryNumber} />,
     },
-    { id: 'acquiredAt', name: 'Постановка', template: (asset) => formatDateRu(asset.acquiredAt) },
+    {
+      id: 'acquiredAt',
+      name: () => (
+        <SortableHeader
+          label="Постановка"
+          field="acquiredAt"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
+      ),
+      width: '11%',
+      template: (asset) => formatDateRu(asset.acquiredAt),
+    },
     {
       id: 'initialCost',
-      name: 'Первоначальная',
+      name: () => (
+        <SortableHeader
+          label="Первоначальная"
+          field="initialCost"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
+      ),
       align: 'end',
-      template: (asset) => formatKopecks(asset.initialCost),
+      width: '14%',
+      template: (asset) => <NumberCell value={formatKopecks(asset.initialCost)} />,
     },
     {
       id: 'accumulatedDepreciation',
-      name: 'Амортизация',
+      name: () => (
+        <SortableHeader
+          label="Амортизация"
+          field="accumulatedDepreciation"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
+      ),
       align: 'end',
-      template: (asset) => formatKopecks(asset.accumulatedDepreciation),
+      width: '14%',
+      template: (asset) => <NumberCell value={formatKopecks(asset.accumulatedDepreciation)} />,
     },
     {
       id: 'bookValue',
-      name: 'Остаточная',
+      name: () => (
+        <SortableHeader
+          label="Остаточная"
+          field="bookValue"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
+      ),
       align: 'end',
-      template: (asset) => formatKopecks(asset.bookValue),
+      width: '13%',
+      template: (asset) => <NumberCell value={formatKopecks(asset.bookValue)} />,
     },
     {
       id: 'method',
-      name: 'Метод',
+      name: () => (
+        <SortableHeader
+          label="Метод"
+          field="method"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
+      ),
+      width: '12%',
       template: (asset) => DEPRECIATION_METHOD_LABEL[asset.depreciationMethod],
     },
     {
       id: 'status',
-      name: 'Статус',
+      name: () => (
+        <SortableHeader
+          label="Статус"
+          field="status"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
+      ),
+      width: '10%',
       template: (asset) => (
-        <Label size="s" theme={asset.status === 'active' ? 'success' : 'unknown'}>
+        <StatusLabel theme={asset.status === 'active' ? 'success' : 'unknown'}>
           {FIXED_ASSET_STATUS_LABEL[asset.status]}
-        </Label>
+        </StatusLabel>
       ),
     },
     {
@@ -233,41 +460,106 @@ export function FixedAssetsPage() {
       name: '',
       template: (asset) => (
         <DropdownMenu
-          aria-label={`Действия с карточкой «${asset.name}»`}
           items={rowActions(asset)}
+          size="s"
+          switcher={actionSwitcher(asset)}
         />
       ),
       width: 60,
+      align: 'end',
+      sticky: 'end',
     },
   ];
 
-  let content: React.ReactNode;
+  let content: ReactNode;
   if (assetsQuery.isLoading) {
-    content = <SectionLoader />;
+    content = <TableSkeleton rows={8} columns={8} label="Загрузка основных средств" />;
   } else if (assetsQuery.isError) {
-    content = <ErrorState message={assetsQuery.error.message} onRetry={() => void assetsQuery.refetch()} />;
-  } else if (!assetsQuery.data || assetsQuery.data.items.length === 0) {
+    content = (
+      <ErrorState
+        message="Не удалось загрузить основные средства. Проверьте соединение и повторите попытку."
+        onRetry={() => void assetsQuery.refetch()}
+      />
+    );
+  } else if (sortedItems.length === 0) {
     content = (
       <EmptyState
-        title="Основных средств пока нет"
-        description="Добавьте карточку: компьютер, мебель, транспорт"
+        title={activeFilterCount > 0 ? 'Ничего не найдено' : 'Основных средств пока нет'}
+        description={
+          activeFilterCount > 0
+            ? 'Измените фильтры или сбросьте их'
+            : 'Добавьте карточку: компьютер, мебель, транспорт'
+        }
+        action={
+          activeFilterCount > 0 ? (
+            <Button view="outlined" onClick={resetFilters}>
+              Сбросить фильтры
+            </Button>
+          ) : (
+            <Button view="action" onClick={() => setCreateOpen(true)}>
+              Новое средство
+            </Button>
+          )
+        }
       />
     );
   } else {
     content = (
       <>
-        <Table
-          columns={columns}
-          data={assetsQuery.data.items}
-          getRowId={(asset) => String(asset.id)}
-          onRowClick={(asset, _index, event) => {
-            // Клик по «…» всплывает до строки — иначе карточка перекроет меню.
-            if (!isInteractiveRowClick(event)) setDetails(asset);
-          }}
-          width="max"
-          qa="fixed-assets-table"
+        <div className={tableStyles.tableOnly}>
+          <Table
+            columns={columns}
+            data={sortedItems}
+            getRowId={(asset) => String(asset.id)}
+            onRowClick={(asset, _index, event) => {
+              // Клик по «…» всплывает до строки — иначе карточка перекроет меню.
+              if (!isInteractiveRowClick(event)) setDetails(asset);
+            }}
+            width="max"
+            qa="fixed-assets-table"
+            aria-label="Основные средства"
+          />
+        </div>
+        <DataCardList label="Основные средства" busy={assetsQuery.isFetching}>
+          {sortedItems.map((asset) => (
+            <DataCard
+              key={asset.id}
+              title={asset.name}
+              subtitle={asset.inventoryNumber}
+              badge={
+                <StatusLabel theme={asset.status === 'active' ? 'success' : 'unknown'}>
+                  {FIXED_ASSET_STATUS_LABEL[asset.status]}
+                </StatusLabel>
+              }
+              actions={
+                <DropdownMenu
+                  items={rowActions(asset)}
+                  size="s"
+                  switcher={actionSwitcher(asset)}
+                />
+              }
+              ariaLabel={`Карточка основного средства «${asset.name}»`}
+            >
+              <DataCardRow label="Постановка">{formatDateRu(asset.acquiredAt)}</DataCardRow>
+              <DataCardRow label="Первоначальная">
+                <NumberCell value={formatKopecks(asset.initialCost)} />
+              </DataCardRow>
+              <DataCardRow label="Амортизация">
+                <NumberCell value={formatKopecks(asset.accumulatedDepreciation)} />
+              </DataCardRow>
+              <DataCardRow label="Остаточная">
+                <NumberCell value={formatKopecks(asset.bookValue)} />
+              </DataCardRow>
+              <DataCardRow label="Метод">
+                {DEPRECIATION_METHOD_LABEL[asset.depreciationMethod]}
+              </DataCardRow>
+            </DataCard>
+          ))}
+        </DataCardList>
+        <DataPagination
+          page={assetsQuery.data}
+          onPageChange={(page, perPage) => update({ page, perPage })}
         />
-        <DataPagination page={assetsQuery.data} onPageChange={paging.onPageChange} />
       </>
     );
   }
@@ -279,44 +571,58 @@ export function FixedAssetsPage() {
         subtitle="Карточки активов, амортизация и списание"
         actions={
           <>
-            <Button view="outlined" onClick={() => setDepreciatingAll(true)} qa="asset-depreciate-all-button">
-              <Calendar width={16} height={16} aria-hidden />
+            <Button
+              view="outlined"
+              onClick={() => setDepreciatingAll(true)}
+              qa="asset-depreciate-all-button"
+              loading={depreciateAllMutation.isPending}
+              disabled={depreciateAllMutation.isPending}
+            >
+              <Button.Icon>
+                <Calendar width={16} height={16} aria-hidden />
+              </Button.Icon>
               Начислить всё
             </Button>
             <Button view="action" onClick={() => setCreateOpen(true)} qa="asset-create-button">
-              <Plus width={16} height={16} aria-hidden />
+              <Button.Icon>
+                <Plus width={16} height={16} aria-hidden />
+              </Button.Icon>
               Новое средство
             </Button>
           </>
         }
       />
 
-      <FilterBar>
+      <ResponsiveFilters activeCount={activeFilterCount} onReset={resetFilters}>
         <Select
           label="Статус"
-          width="max"
-          value={[statusFilter]}
+          width={220}
+          value={[filters.status]}
           options={[
             { value: 'all', content: 'Все' },
             { value: 'active', content: 'На балансе' },
             { value: 'disposed', content: 'Списано' },
           ]}
-          onUpdate={(value) => setStatusFilter(value[0] ?? 'all')}
+          onUpdate={(value) =>
+            update({ status: (value[0] as AssetStatus) ?? 'all', page: 1 })
+          }
           qa="asset-status-filter"
         />
         <Select
           label="Метод амортизации"
-          width="max"
-          value={[methodFilter]}
+          width={260}
+          value={[filters.method]}
           options={[
             { value: 'all', content: 'Любой' },
             { value: 'linear', content: 'Линейный' },
             { value: 'reducing_balance', content: 'Уменьшаемого остатка' },
           ]}
-          onUpdate={(value) => setMethodFilter(value[0] ?? 'all')}
+          onUpdate={(value) =>
+            update({ method: (value[0] as AssetMethod) ?? 'all', page: 1 })
+          }
           qa="asset-method-filter"
         />
-      </FilterBar>
+      </ResponsiveFilters>
 
       <ContentCard className={styles.tableCard} ariaLabel="Список основных средств">
         {content}
@@ -393,10 +699,12 @@ export function FixedAssetsPage() {
             <Button
               view="action"
               loading={depreciateMutation.isPending}
+              disabled={depreciateMutation.isPending}
               onClick={() => void runDepreciate(depreciating)}
-              qa="asset-depreciate-button"
             >
-              <Calendar width={16} height={16} aria-hidden />
+              <Button.Icon>
+                <Calendar width={16} height={16} aria-hidden />
+              </Button.Icon>
               Начислить до текущей даты
             </Button>
             {depreciationQuery.isLoading ? (
@@ -427,7 +735,6 @@ export function FixedAssetsPage() {
                     data={depreciationQuery.data.entries}
                     getRowId={(entry) => String(entry.id)}
                     width="max"
-                    qa="asset-depreciation-entries"
                   />
                 ) : (
                   <Text color="secondary">Проводок пока нет</Text>
@@ -451,7 +758,6 @@ export function FixedAssetsPage() {
                     data={depreciationQuery.data.schedule}
                     getRowId={(row) => `${row.periodStart}-${row.periodEnd}`}
                     width="max"
-                    qa="asset-depreciation-schedule"
                   />
                 ) : (
                   <Text color="secondary">Плана нет (карточка списана)</Text>
@@ -476,7 +782,10 @@ export function FixedAssetsPage() {
               <StatRow label="Дата постановки" value={formatDateRu(details.acquiredAt)} />
               <StatRow label="Первоначальная стоимость" value={formatKopecks(details.initialCost)} />
               <StatRow label="Остаточная стоимость" value={formatKopecks(details.residualValue)} />
-              <StatRow label="Накопленная амортизация" value={formatKopecks(details.accumulatedDepreciation)} />
+              <StatRow
+                label="Накопленная амортизация"
+                value={formatKopecks(details.accumulatedDepreciation)}
+              />
               <StatRow label="Балансовая стоимость" value={formatKopecks(details.bookValue)} />
               <StatRow label="Срок использования" value={`${details.usefulLifeMonths} мес.`} />
               <StatRow label="Метод" value={DEPRECIATION_METHOD_LABEL[details.depreciationMethod]} />

@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { EllipsisVertical, FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
@@ -92,18 +92,39 @@ function RowActions({
     {
       action: () => onDownloadPdf(invoice),
       text: 'Скачать PDF',
-      iconStart: <FileArrowDown width={16} height={16} />,
+      iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
     },
     {
       action: () => onDownloadAct(invoice),
       text: 'Скачать акт (PDF)',
-      iconStart: <FileArrowDown width={16} height={16} />,
+      iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
     },
-    { action: () => onEdit(invoice), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
-    { action: () => onDelete(invoice), text: 'Удалить', theme: 'danger', iconStart: <TrashBin width={16} height={16} /> },
+    {
+      action: () => onEdit(invoice),
+      text: 'Изменить',
+      iconStart: <Pencil width={16} height={16} aria-hidden />,
+    },
+    {
+      action: () => onDelete(invoice),
+      text: 'Удалить',
+      theme: 'danger',
+      iconStart: <TrashBin width={16} height={16} aria-hidden />,
+    },
   );
 
-  return <DropdownMenu aria-label={`Действия со счётом ${invoice.number}`} items={items} />;
+  return (
+    <DropdownMenu
+      aria-label={`Действия со счётом ${invoice.number}`}
+      items={items}
+      switcher={
+        <Button view="flat" size="s" qa={`invoice-actions-${invoice.id}`}>
+          <Button.Icon>
+            <EllipsisVertical width={16} height={16} aria-hidden />
+          </Button.Icon>
+        </Button>
+      }
+    />
+  );
 }
 
 /** Список счетов (GET /invoices). */
@@ -157,6 +178,7 @@ export function InvoicesPage() {
     {
       id: 'project',
       name: 'Проект',
+      className: styles.hideMedium,
       template: (invoice) =>
         invoice.projectId !== null
           ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
@@ -181,6 +203,7 @@ export function InvoicesPage() {
     {
       id: 'legalEntityId',
       name: 'Юрлицо',
+      className: styles.hideMedium,
       template: (invoice) => <LegalEntityName legalEntityId={invoice.legalEntityId} />,
     },
     {
@@ -290,18 +313,23 @@ export function InvoicesPage() {
   } else {
     content = (
       <>
-        <Table
-          columns={columns}
-          data={visibleInvoices}
-          onRowClick={(invoice, _index, event) => {
-            // Клик по «…» всплывает до строки — иначе меню уводит на карточку.
-            if (!isInteractiveRowClick(event)) navigateToInvoice(invoice.id);
-          }}
-          getRowId={(invoice) => String(invoice.id)}
-          width="max"
-          qa="invoices-table"
-        />
-        <DataPagination page={invoicesQuery.data} onPageChange={paging.onPageChange} />
+        <div className={styles.tableScroll}>
+          <Table
+            columns={columns}
+            data={visibleInvoices}
+            className={styles.table}
+            onRowClick={(invoice, _index, event) => {
+              // Клик по «…» всплывает до строки — иначе меню уводит на карточку.
+              if (!isInteractiveRowClick(event)) navigateToInvoice(invoice.id);
+            }}
+            getRowId={(invoice) => String(invoice.id)}
+            width="max"
+            qa="invoices-table"
+          />
+        </div>
+        <div className={styles.tableFooter}>
+          <DataPagination page={invoicesQuery.data} onPageChange={paging.onPageChange} />
+        </div>
       </>
     );
   }

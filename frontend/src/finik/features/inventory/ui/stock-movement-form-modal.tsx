@@ -34,6 +34,7 @@ import {
   useAllProductsQuery,
   useAllWarehousesQuery,
   useCreateStockMovementMutation,
+  useStockBalancesQuery,
   useUpdateStockMovementMutation,
 } from '../api/inventory-api';
 import type {
@@ -49,16 +50,30 @@ const TYPE_OPTIONS = [
   { value: 'adjustment', content: 'Инвентаризация' },
 ];
 
-const schema = z.object({
-  productId: z.string().min(1, 'Выберите товар'),
-  warehouseId: z.string().min(1, 'Выберите склад'),
-  type: z.enum(['in', 'out', 'adjustment']),
-  quantity: z
-    .string()
-    .refine((value) => parseQuantity(value) !== null, 'Введите количество'),
-  unitCost: z.string(),
-  date: z.string().min(1, 'Укажите дату'),
-});
+const schema = z
+  .object({
+    productId: z.string().min(1, 'Выберите товар'),
+    warehouseId: z.string().min(1, 'Выберите склад'),
+    type: z.enum(['in', 'out', 'adjustment']),
+    quantity: z
+      .string()
+      .refine(
+        (value) => parseQuantity(value) !== null,
+        'Укажите количество больше нуля',
+      ),
+    unitCost: z.string(),
+    date: z.string().min(1, 'Укажите дату'),
+  })
+  .superRefine((values, context) => {
+    const quantity = parseQuantity(values.quantity);
+    if (quantity !== null && values.type !== 'adjustment' && quantity <= 0) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['quantity'],
+        message: 'Укажите количество больше нуля',
+      });
+    }
+  });
 
 type MovementFormValues = z.infer<typeof schema>;
 
@@ -137,6 +152,13 @@ export function StockMovementFormModal({
   }, [open, movement, defaultProductId, defaultWarehouseId, form]);
 
   const type = form.watch('type');
+  const warehouseId = form.watch('warehouseId');
+  const movementDate = form.watch('date');
+  const balancesQuery = useStockBalancesQuery(
+    warehouseId === '' ? null : Number(warehouseId),
+    movementDate === '' ? null : movementDate,
+    open && type === 'out' && warehouseId !== '' && movementDate !== '',
+  );
 
   // Смена типа на инвентаризацию показывает подсказку про знак количества.
   const quantityHint =
@@ -147,8 +169,38 @@ export function StockMovementFormModal({
   const submit = form.handleSubmit(async (values) => {
     const quantity = parseQuantity(values.quantity);
     if (quantity === null) {
-      notifyError('Не удалось сохранить движение', 'Проверьте количество');
+      form.setError('quantity', {
+        type: 'manual',
+        message: 'Укажите количество больше нуля',
+      });
       return;
+    }
+    if (values.type === 'out' && balancesQuery.data) {
+      const productId = Number(values.productId);
+      const targetWarehouseId = Number(values.warehouseId);
+      const current = balancesQuery.data?.find(
+        (balance) =>
+          balance.productId === productId && balance.warehouseId === targetWarehouseId,
+      );
+      const alreadyWrittenOff =
+        isEdit &&
+        movement?.type === 'out' &&
+        movement.productId === productId &&
+        movement.warehouseId === targetWarehouseId
+          ? movement.quantity
+          : 0;
+      const available = (current?.quantity ?? 0) + alreadyWrittenOff;
+      if (quantity > available) {
+        form.setError('quantity', {
+          type: 'manual',
+          message: 'Недостаточно остатка на складе на выбранную дату',
+        });
+        notifyError(
+          'Недостаточно остатка на складе на выбранную дату',
+          'Уменьшите количество или измените дату',
+        );
+        return;
+      }
     }
     const payload: CreateStockMovementPayload = {
       productId: Number(values.productId),
@@ -205,6 +257,7 @@ export function StockMovementFormModal({
         value={form.watch(field) === '' ? [] : [form.watch(field)]}
         options={options}
         onUpdate={(value) => form.setValue(field, value[0] ?? '', { shouldValidate: true })}
+        validationState={form.formState.errors[field] ? 'invalid' : undefined}
         errorMessage={form.formState.errors[field]?.message}
         qa={qa}
       />

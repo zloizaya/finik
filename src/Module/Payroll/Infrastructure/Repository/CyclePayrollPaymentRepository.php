@@ -38,6 +38,18 @@ use function iterator_to_array;
 
 final class CyclePayrollPaymentRepository extends AbstractCycleRepository implements PayrollPaymentRepositoryInterface
 {
+    /** @var array<string, string> */
+    private const SORT_COLUMNS = [
+        'period' => 'period_start',
+        'employee' => 'employee.full_name',
+        'gross' => 'gross_amount',
+        'ndfl' => 'ndfl',
+        'contributions' => 'contributions',
+        'net' => 'net_amount',
+        'status' => 'status',
+        'createdAt' => 'created_at',
+    ];
+
     public function __construct(
         ORMInterface $orm,
         EntityManagerInterface $entityManager,
@@ -91,12 +103,20 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
         ?string $status = null,
         ?DateTimeImmutable $from = null,
         ?DateTimeImmutable $to = null,
+        ?string $sort = null,
+        string $order = 'asc',
     ): PaginatedResult {
-        return $this->paginate(
-            $this->criteriaSelect($employeeId, $status, $from, $to),
-            ['id' => 'ASC'],
-            $params,
-        );
+        $select = $this->criteriaSelect($employeeId, $status, $from, $to);
+        $column = $sort !== null ? (self::SORT_COLUMNS[$sort] ?? 'id') : 'id';
+
+        if ($column === 'employee.full_name') {
+            $select->with('employee');
+        }
+
+        $direction = strtoupper($order) === 'DESC' ? 'DESC' : 'ASC';
+        $orderBy = $column === 'id' ? ['id' => $direction] : [$column => $direction, 'id' => 'ASC'];
+
+        return $this->paginate($select, $orderBy, $params);
     }
 
     public function findOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array

@@ -25,6 +25,7 @@ import { qk } from '../../../shared/api/query-keys';
 import {
   employeeFromApi,
   payrollPaymentFromApi,
+  payrollRunFromApi,
   type CreateEmployeePayload,
   type CreatePayrollPayload,
   type Employee,
@@ -33,7 +34,6 @@ import {
   type PayrollPayment,
   type PayrollRunResult,
 } from '../../../entities/employee';
-import { asKopecks } from '../../../shared/lib/money';
 
 /** GET /employees?search=&status= */
 export function useEmployeesQuery(
@@ -194,19 +194,11 @@ export function useCalculatePayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: { periodStart: string; periodEnd: string }) => {
-      const raw = await apiRequest<{
-        created: number;
-        skipped: number;
-        failed: number;
-        gross: number;
-        net: number;
-        errors: string[];
-      }>('/payroll/calculate', { method: 'POST', body: payload });
-      return {
-        ...raw,
-        gross: asKopecks(raw.gross),
-        net: asKopecks(raw.net),
-      } as PayrollRunResult;
+      const raw = await apiRequest<Parameters<typeof payrollRunFromApi>[0]>('/payroll/calculate', {
+        method: 'POST',
+        body: payload,
+      });
+      return payrollRunFromApi(raw) as PayrollRunResult;
     },
     onSuccess: () => invalidatePayroll(queryClient),
   });

@@ -39,7 +39,12 @@ const schema = z.object({
   fullName: z.string().trim().min(1, 'Введите ФИО').max(255, 'Не больше 255 символов'),
   position: z.string().trim().min(1, 'Введите должность').max(255, 'Не больше 255 символов'),
   hireDate: z.string().min(1, 'Укажите дату приёма'),
-  salary: z.string(),
+  salary: z
+    .string()
+    .refine((value) => {
+      const parsed = parseRublesInput(value);
+      return parsed !== null && parsed > 0;
+    }, 'Укажите оклад больше нуля'),
   currency: z
     .string()
     .trim()
@@ -118,7 +123,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       }
       notifyError(
         isEdit ? 'Не удалось сохранить сотрудника' : 'Не удалось добавить сотрудника',
-        error instanceof Error ? error.message : undefined,
+        error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
       );
     }
   });
@@ -169,7 +174,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
                 <MoneyInput
                   value={form.watch('salary')}
                   onUpdate={(value) => form.setValue('salary', value, { shouldValidate: true })}
-                  errorMessage={moneyErrorOrNull(form.watch('salary')) ?? undefined}
+                  errorMessage={moneyErrorOrNull(form.watch('salary')) ?? form.formState.errors.salary?.message ?? undefined}
                   qa="employee-salary-input"
                 />
               </div>

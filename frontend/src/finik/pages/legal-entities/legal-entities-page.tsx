@@ -79,7 +79,10 @@ function RowActions({
     },
   ];
   return (
-    <DropdownMenu aria-label={`Действия с юрлицом ${entity.name}`} items={items} />
+    <DropdownMenu
+      defaultSwitcherProps={{ 'aria-label': `Действия с юрлицом ${entity.name}` }}
+      items={items}
+    />
   );
 }
 
@@ -150,7 +153,11 @@ export function LegalEntitiesPage() {
       name: 'Ставка',
       align: 'end',
       template: ({ entity }) =>
-        entity.taxRate === null ? <Text color="secondary">—</Text> : `${entity.taxRate} %`,
+        entity.taxRate === null ? (
+          <Text color="secondary">—</Text>
+        ) : (
+          <span className={styles.numeric}>{entity.taxRate} %</span>
+        ),
     },
     {
       id: 'currency',
@@ -182,6 +189,7 @@ export function LegalEntitiesPage() {
       name: '',
       align: 'end',
       sticky: 'end',
+      width: 60,
       template: ({ entity, canManage: manage }) => (
         <RowActions
           entity={entity}
@@ -236,13 +244,16 @@ export function LegalEntitiesPage() {
   } else {
     content = (
       <>
-        <Table
-          columns={columns}
-          data={rows}
-          getRowId={({ entity }) => String(entity.id)}
-          width="max"
-          qa="legal-entities-table"
-        />
+        <div className={styles.tableWrap}>
+          <Table
+            columns={columns}
+            data={rows}
+            getRowId={({ entity }) => String(entity.id)}
+            width="max"
+            qa="legal-entities-table"
+            aria-label="Юридические лица"
+          />
+        </div>
         <DataPagination page={entitiesQuery.data} onPageChange={paging.onPageChange} />
       </>
     );
@@ -283,7 +294,9 @@ export function LegalEntitiesPage() {
         </div>
       </FilterBar>
 
-      {content}
+      <ContentCard className={styles.tableCard} ariaLabel="Список юридических лиц">
+        {content}
+      </ContentCard>
 
       <LegalEntityFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <LegalEntityFormModal open={editing !== null} entity={editing} onClose={() => setEditing(null)} />

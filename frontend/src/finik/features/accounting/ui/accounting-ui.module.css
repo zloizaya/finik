@@ -1,8 +1,7 @@
 /* Таблицы и карточки раздела «Бухгалтерия». */
 
 .tableScroll {
-  max-height: 70vh;
-  overflow: auto;
+  overflow: visible;
 }
 
 .table {

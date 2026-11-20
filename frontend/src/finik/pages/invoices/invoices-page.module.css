@@ -24,8 +24,46 @@
 }
 
 .tableCard {
+  min-width: 0;
   padding: 0;
-  overflow: auto;
+  overflow: hidden;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.table {
+  width: 100%;
+}
+
+.table :global(.g-table__cell) {
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--g-color-line-generic);
+}
+
+.table :global(.g-table__cell:first-child) {
+  padding-inline-start: 16px;
+}
+
+.table :global(.g-table__cell:last-child) {
+  padding-inline-end: 16px;
+}
+
+.table :global(.g-table__head .g-table__cell) {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.table :global(.g-table__body .g-table__row_interactive:hover) {
+  background: var(--g-color-base-generic-hover);
+}
+
+.tableFooter {
+  padding: 0 var(--g-spacing-4) var(--g-spacing-4);
 }
 
 .kindField {
@@ -38,6 +76,7 @@
 
 .number {
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .date {
@@ -47,6 +86,12 @@
 .amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+@media (max-width: 1023px) {
+  .hideMedium {
+    display: none;
+  }
 }
 
 @media (max-width: 767px) {

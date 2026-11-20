@@ -85,7 +85,10 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
         applyServerErrors(error, form.setError);
         return;
       }
-      notifyError('Не удалось провести выплату', error instanceof Error ? error.message : undefined);
+      notifyError(
+        'Не удалось провести выплату',
+        error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
+      );
     }
   });
 
@@ -94,6 +97,10 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
     content: `${wallet.name} (${wallet.currency})`,
     disabled: payment !== null && wallet.currency !== payment.currency,
   }));
+  const hasCompatibleWallet =
+    payment === null ||
+    walletsQuery.data === undefined ||
+    walletsQuery.data.items.some((wallet) => wallet.currency === payment.currency);
 
   return (
     <Dialog open={open} onClose={onClose} qa="payroll-pay-dialog" size="m">
@@ -117,6 +124,11 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
                 errorMessage={form.formState.errors.walletId?.message}
                 qa="payroll-pay-wallet-select"
               />
+              {!hasCompatibleWallet ? (
+                <p className={styles.error} role="alert">
+                  Валюта кошелька не совпадает с валютой начисления
+                </p>
+              ) : null}
             </div>
             <div className={styles.field}>
               <span className={styles.label}>Дата выплаты</span>
@@ -140,7 +152,7 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
         textButtonCancel="Отмена"
         textButtonApply="Выплатить"
         loading={form.formState.isSubmitting}
-        propsButtonApply={{ view: 'action', qa: 'payroll-pay-submit' }}
+        propsButtonApply={{ view: 'action', qa: 'payroll-pay-submit', disabled: !hasCompatibleWallet }}
       />
     </Dialog>
   );

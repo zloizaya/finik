@@ -3,118 +3,191 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { useMemo, useState } from 'react';
 import { Button, Dialog, Label, Table, Text } from '@gravity-ui/uikit';
-import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { TrashBin } from '@gravity-ui/icons';
-import { formatKopecks } from '../../../shared/lib/money';
+import { formatDateRu } from '../../../shared/lib/date';
+import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+import {
+  ConfirmDialog,
+  DataPagination,
+  EmptyState,
+  ErrorState,
+  SectionLoader,
+} from '../../../shared/ui';
 import type { Fund, FundAllocation } from '../../../entities/fund';
 import {
   useDeleteFundAllocationMutation,
   useFundAllocationsQuery,
 } from '../api/fund-api';
+import styles from './fund-modals.module.css';
+
+const PER_PAGE = 10;
 
 export interface FundAllocationsDialogProps {
   open: boolean;
-  fund: Fund | null;
+  fund: Fund;
   onClose: () => void;
 }
 
 export function FundAllocationsDialog({ open, fund, onClose }: FundAllocationsDialogProps) {
-  const query = useFundAllocationsQuery(fund?.id ?? null, open);
+  const query = useFundAllocationsQuery(fund.id, open);
   const remove = useDeleteFundAllocationMutation();
+  const [page, setPage] = useState(1);
+  const [deleteTarget, setDeleteTarget] = useState<FundAllocation | null>(null);
 
-  const columns: TableColumnConfig<FundAllocation>[] = [
-    { id: 'date', name: 'Дата', width: 110 },
+  const total = query.data?.length ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const safePage = Math.min(page, pages);
+  const pageData = useMemo(
+    () => ({
+      items: (query.data ?? []).slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE),
+      total,
+      page: safePage,
+      perPage: PER_PAGE,
+      pages,
+    }),
+    [query.data, safePage, total, pages],
+  );
+
+  const columns = [
     {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (allocation) => (
-        <Text color={allocation.amount < 0 ? 'danger' : 'positive'}>
-          {formatKopecks(allocation.amount)}
-        </Text>
-      ),
+      id: 'date',
+      name: 'Дата',
+      width: 110,
+      template: (allocation: FundAllocation) => formatDateRu(allocation.date),
     },
     {
       id: 'kind',
       name: 'Тип',
-      width: 100,
-      template: (allocation) => (
-        <Label size="xs" theme={allocation.amount < 0 ? 'danger' : 'success'}>
-          {allocation.amount < 0 ? 'Изъятие' : 'Пополнение'}
-        </Label>
+      width: 120,
+      template: (allocation: FundAllocation) =>
+        allocation.amount >= 0 ? (
+          <Label theme="success" size="xs">
+            Пополнение
+          </Label>
+        ) : (
+          <Label theme="danger" size="xs">
+            Изъятие
+          </Label>
+        ),
+    },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'right' as const,
+      width: 150,
+      template: (allocation: FundAllocation) => (
+        <Text
+          className={styles.historyAmount}
+          color={allocation.amount >= 0 ? 'positive' : 'danger'}
+        >
+          {allocation.amount >= 0 ? '+' : '−'}
+          {formatKopecks(asKopecks(Math.abs(allocation.amount)), fund.currency)}
+        </Text>
       ),
     },
-    { id: 'description', name: 'Комментарий', template: (item) => item.description ?? '—' },
-    { id: 'author', name: 'Автор', template: (item) => item.createdByName ?? '—' },
+    {
+      id: 'description',
+      name: 'Комментарий',
+      template: (allocation: FundAllocation) => allocation.description || '—',
+    },
+    {
+      id: 'author',
+      name: 'Автор',
+      width: 160,
+      template: (allocation: FundAllocation) => allocation.createdByName || '—',
+    },
     {
       id: 'actions',
       name: '',
-      width: 50,
-      template: (allocation) => (
+      width: 56,
+      template: (allocation: FundAllocation) => (
         <Button
           view="flat-danger"
           size="s"
-          aria-label="Удалить распределение"
-          onClick={() => {
-            if (!fund) return;
-            remove.mutate(
-              { fundId: fund.id, allocationId: allocation.id },
-              {
-                onSuccess: () => notifySuccess('Распределение удалено'),
-                onError: (error) =>
-                  notifyError('Не удалось удалить распределение', error.message),
-              },
-            );
-          }}
-          qa={`fund-allocation-delete-${allocation.id}`}
+          onClick={() => setDeleteTarget(allocation)}
+          aria-label={`Удалить движение от ${formatDateRu(allocation.date)}`}
         >
-          <TrashBin width={16} height={16} aria-hidden />
+          Удалить
         </Button>
       ),
     },
   ];
 
+  const confirmDelete = (): void => {
+    if (!deleteTarget) return;
+    remove.mutate(
+      { fundId: fund.id, allocationId: deleteTarget.id },
+      {
+        onSuccess: () => {
+          setDeleteTarget(null);
+          notifySuccess('Движение удалено');
+        },
+        onError: (error) => notifyError('Не удалось удалить движение', error.message),
+      },
+    );
+  };
+
   return (
-    <Dialog open={open} onClose={onClose} size="l" aria-label="Движения фонда">
-      <Dialog.Header caption={fund ? `Движения фонда «${fund.name}»` : 'Движения фонда'} />
-      <Dialog.Body>
-        {query.isLoading ? (
-          <SectionLoader />
-        ) : query.isError ? (
-          <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
-        ) : (query.data ?? []).length === 0 ? (
-          <EmptyState
-            title="Движений нет"
-            description="Пополните фонд или изымите средства — операции появятся здесь"
-          />
-        ) : (
-          <Table
-            columns={columns}
-            data={query.data ?? []}
-            qa="fund-allocations-table"
-            width="max"
-          />
-        )}
-      </Dialog.Body>
-      <Dialog.Footer onClickButtonCancel={onClose} textButtonCancel="Закрыть" />
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        size="l"
+        aria-label={`История движений фонда «${fund.name}»`}
+        qa="fund-allocations-dialog"
+      >
+        <Dialog.Header caption="История движений" />
+        <Dialog.Body>
+          <div className={styles.historyToolbar}>
+            <div className={styles.historySummary}>
+              <Text variant="subheader-1">{fund.name}</Text>
+              <Text color="secondary">
+                Остаток: <Text className={styles.historyAmount}>{formatKopecks(fund.balance)}</Text>
+              </Text>
+            </div>
+          </div>
+
+          {query.isLoading && <SectionLoader label="Загружаем движения…" />}
+          {query.isError && (
+            <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+          )}
+          {!query.isLoading && !query.isError && total === 0 && (
+            <EmptyState
+              title="Движений пока нет"
+              description="Пополнения и изъятия появятся здесь после первой операции."
+            />
+          )}
+          {!query.isLoading && !query.isError && total > 0 && (
+            <>
+              <Table data={pageData.items} columns={columns} getRowId={(row) => String(row.id)} />
+              <DataPagination page={pageData} onPageChange={setPage} />
+            </>
+          )}
+        </Dialog.Body>
+        <Dialog.Footer
+          onClickButtonCancel={onClose}
+          textButtonCancel="Закрыть"
+        />
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Удалить движение?"
+        message="Остаток фонда будет пересчитан. Созданные операции не изменятся."
+        confirmLabel="Удалить"
+        cancelLabel="Отмена"
+        danger
+        loading={remove.isPending}
+        onConfirm={confirmDelete}
+        onClose={() => {
+          if (!remove.isPending) setDeleteTarget(null);
+        }}
+      />
+    </>
   );
 }

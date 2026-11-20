@@ -30,7 +30,7 @@
 }
 
 .dataTable {
-  max-height: 70vh;
+  overflow: visible;
 }
 
 .dataTable :global(.g-table__cell) {

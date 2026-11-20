@@ -31,7 +31,7 @@ export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = {
 export const PAYROLL_STATUS_LABEL: Record<PayrollPaymentStatus, string> = {
   calculated: 'Начислено',
   paid: 'Выплачено',
-  cancelled: 'Аннулировано',
+  cancelled: 'Отменено',
 };
 
 /** Employee entity (GET /employees). */
@@ -77,6 +77,8 @@ export function employeeFromApi(raw: RawEmployee): Employee {
 export interface EmployeeFilters {
   search?: string;
   status?: EmployeeStatus | null;
+  sort?: string | null;
+  order?: 'asc' | 'desc' | null;
 }
 
 /** Тело POST /employees. Оклад — в копейках. */
@@ -153,6 +155,8 @@ export interface PayrollFilters {
   /** Y-m-d */
   from?: string | null;
   to?: string | null;
+  sort?: string | null;
+  order?: 'asc' | 'desc' | null;
 }
 
 /** Тело POST /payroll. Суммы — в копейках. */
@@ -164,14 +168,67 @@ export interface CreatePayrollPayload {
   periodEnd: string;
 }
 
+/** Созданное начисление в ответе POST /payroll/calculate. */
+export interface PayrollRunPayment {
+  paymentId: number;
+  employeeId: number;
+  employeeName: string;
+  currency: string;
+  gross: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  net: Kopecks;
+  months: number;
+}
+
 /** Ответ POST /payroll/calculate. */
 export interface PayrollRunResult {
+  employeesProcessed: number;
   created: number;
   skipped: number;
-  failed: number;
-  gross: Kopecks;
-  net: Kopecks;
-  errors: string[];
+  periodStart: string;
+  periodEnd: string;
+  totalGross: Kopecks;
+  totalNet: Kopecks;
+  payments: PayrollRunPayment[];
+  skippedReasons: string[];
+}
+
+interface RawPayrollRunResult {
+  employeesProcessed: number;
+  created: number;
+  skipped: number;
+  periodStart: string;
+  periodEnd: string;
+  totalGross: number;
+  totalNet: number;
+  payments: {
+    paymentId: number;
+    employeeId: number;
+    employeeName: string;
+    currency: string;
+    gross: number;
+    ndfl: number;
+    contributions: number;
+    net: number;
+    months: number;
+  }[];
+  skippedReasons: string[];
+}
+
+export function payrollRunFromApi(raw: RawPayrollRunResult): PayrollRunResult {
+  return {
+    ...raw,
+    totalGross: asKopecks(raw.totalGross),
+    totalNet: asKopecks(raw.totalNet),
+    payments: raw.payments.map((payment) => ({
+      ...payment,
+      gross: asKopecks(payment.gross),
+      ndfl: asKopecks(payment.ndfl),
+      contributions: asKopecks(payment.contributions),
+      net: asKopecks(payment.net),
+    })),
+  };
 }
 
 /** Раздел отчёта по ФОТ (GET /reports/payroll → byEmployee). */
