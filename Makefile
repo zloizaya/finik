@@ -24,6 +24,13 @@ endif
 
 include docker/.env
 
+IMAGE ?= gitverse.ru/zloizaya/finikerp-app
+FRONTEND_IMAGE ?= gitverse.ru/zloizaya/finikerp-frontend
+IMAGE_TAG ?= latest
+FRONTEND_IMAGE_TAG ?= $(IMAGE_TAG)
+
+export IMAGE FRONTEND_IMAGE IMAGE_TAG FRONTEND_IMAGE_TAG
+
 # Current user ID and group ID except MacOS where it conflicts with Docker abilities
 ifeq ($(shell uname), Darwin)
     export UID=1000
@@ -182,13 +189,18 @@ endif
 DOCKER_COMPOSE_PROD := docker compose -f docker-compose.prod.yaml
 
 ifeq ($(PRIMARY_GOAL),prod-build)
-prod-build: ## Build a production image.
-	docker build --file docker/Dockerfile --target prod --pull -t ${IMAGE}:${IMAGE_TAG} .
+prod-build: ## Build production backend and frontend images.
+	docker build --file docker/Dockerfile --target prod --pull \
+		-t ${IMAGE}:${IMAGE_TAG} .
+	docker build --file frontend/Dockerfile --pull \
+		--build-arg FINIK_API_URL=http://app:80 \
+		-t ${FRONTEND_IMAGE}:${FRONTEND_IMAGE_TAG} frontend
 endif
 
 ifeq ($(PRIMARY_GOAL),prod-up)
-prod-up: ## Up the production compose stack (app + db).
-	$(DOCKER_COMPOSE_PROD) up -d --build
+prod-up: ## Pull production images and up the stack.
+	$(DOCKER_COMPOSE_PROD) pull
+	$(DOCKER_COMPOSE_PROD) up -d --remove-orphans
 endif
 
 ifeq ($(PRIMARY_GOAL),prod-down)
@@ -197,8 +209,9 @@ prod-down: ## Down the production compose stack.
 endif
 
 ifeq ($(PRIMARY_GOAL),prod-push)
-prod-push: ## Push image to repository.
+prod-push: ## Push production backend and frontend images.
 	docker push ${IMAGE}:${IMAGE_TAG}
+	docker push ${FRONTEND_IMAGE}:${FRONTEND_IMAGE_TAG}
 endif
 
 #

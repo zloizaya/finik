@@ -8,6 +8,7 @@
 !/config
 !/migrations
 !/public
+!/resources
 !/src
 !/vendor
 !yii

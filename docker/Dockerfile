@@ -92,9 +92,8 @@ COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
 
 FROM base AS prod-builder
 COPY --from=composer /composer /usr/bin/composer
-COPY .. /app
-RUN --mount=type=cache,target=/tmp/cache \
-    composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
+COPY . /app
+RUN composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
     rm composer.lock composer.json
 
 FROM base AS prod
@@ -110,4 +109,6 @@ RUN \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
+RUN mkdir -p /app/runtime \
+    && chown -R ${USER_NAME}:${GROUP_NAME} /app/runtime
 USER ${USER_NAME}

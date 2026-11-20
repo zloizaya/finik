@@ -1,0 +1,60 @@
+name: publish-images
+
+# Собирает и публикует production-образы в container registry GitVerse.
+# Облачный раннер GitVerse не имеет docker.sock, поэтому используется Kaniko.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+env:
+  REGISTRY: gitverse.ru
+  APP_IMAGE: gitverse.ru/zloizaya/finikerp-app
+  FRONTEND_IMAGE: gitverse.ru/zloizaya/finikerp-frontend
+  FINIK_API_URL: http://app:80
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare registry auth
+        env:
+          GITVERSE_USERNAME: ${{ secrets.GITVERSE_USERNAME }}
+          GITVERSE_TOKEN: ${{ secrets.GITVERSE_TOKEN }}
+        run: |
+          set -eu
+          test -n "$GITVERSE_USERNAME" || { echo "GITVERSE_USERNAME secret is required"; exit 1; }
+          test -n "$GITVERSE_TOKEN" || { echo "GITVERSE_TOKEN secret is required"; exit 1; }
+          mkdir -p .docker
+          AUTH="$(printf '%s:%s' "$GITVERSE_USERNAME" "$GITVERSE_TOKEN" | base64 -w0)"
+          printf '{"auths":{"%s":{"auth":"%s"}}}\n' "$REGISTRY" "$AUTH" > .docker/config.json
+
+      - name: Build and push backend
+        uses: docker://gcr.io/kaniko-project/executor:v1.24.0
+        env:
+          DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
+        with:
+          args: >-
+            --context=dir://${{ gitverse.workspace }}
+            --dockerfile=docker/Dockerfile
+            --target=prod
+            --destination=${{ env.APP_IMAGE }}:latest
+            --destination=${{ env.APP_IMAGE }}:${{ github.sha }}
+            --cache=false
+
+      - name: Build and push frontend
+        uses: docker://gcr.io/kaniko-project/executor:v1.24.0
+        env:
+          DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
+        with:
+          args: >-
+            --context=dir://${{ gitverse.workspace }}/frontend
+            --dockerfile=Dockerfile
+            --build-arg=FINIK_API_URL=${{ env.FINIK_API_URL }}
+            --destination=${{ env.FRONTEND_IMAGE }}:latest
+            --destination=${{ env.FRONTEND_IMAGE }}:${{ github.sha }}
+            --cache=false
