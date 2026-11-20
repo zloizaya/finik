@@ -23,11 +23,11 @@ jobs:
 
       - name: Prepare registry auth
         env:
-          GITVERSE_USERNAME: ${{ secrets.GITVERSE_USERNAME }}
+          GITVERSE_USERNAME: ${{ github.repository_owner }}
           GITVERSE_TOKEN: ${{ secrets.GITVERSE_TOKEN }}
         run: |
           set -eu
-          test -n "$GITVERSE_USERNAME" || { echo "GITVERSE_USERNAME secret is required"; exit 1; }
+          test -n "$GITVERSE_USERNAME" || { echo "GITVERSE_USERNAME is empty"; exit 1; }
           test -n "$GITVERSE_TOKEN" || { echo "GITVERSE_TOKEN secret is required"; exit 1; }
           mkdir -p .docker
           AUTH="$(printf '%s:%s' "$GITVERSE_USERNAME" "$GITVERSE_TOKEN" | base64 -w0)"
