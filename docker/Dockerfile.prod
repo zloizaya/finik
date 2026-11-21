@@ -40,6 +40,9 @@ COPY docker/ca/*.crt /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 
 FROM alpine-base AS prod-builder
+# Composer запускается от root внутри контейнера. Без этого флага Composer
+# отключает плагины, и yiisoft/config не создаёт config/.merge-plan.php.
+ENV COMPOSER_ALLOW_SUPERUSER=1
 COPY --from=composer /composer /usr/bin/composer
 COPY . /app
 
