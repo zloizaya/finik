@@ -42,7 +42,9 @@ services:
       PORT: "3000"
       NODE_OPTIONS: "--max-old-space-size=768"
     networks:
-      - npm-net
+      npm-net:
+        aliases:
+          - finik-frontend
     deploy:
       resources:
         limits:
