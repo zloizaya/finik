@@ -42,9 +42,14 @@ RUN update-ca-certificates
 FROM alpine-base AS prod-builder
 COPY --from=composer /composer /usr/bin/composer
 COPY . /app
-# Крупные CJK-шрифты mPDF выносим в отдельные слои: QRATOR не принимает
-# blob приложения целиком (413), а по файлам они проходят.
+
+# Устанавливаем зависимости, затем ПРИНУДИТЕЛЬНО пересобираем план слияния конфигураций.
+# Команда `yii-config-rebuild` гарантирует создание файла /app/config/.merge-plan.php,
+# который требуется для запуска консольных команд (migrate) и работы приложения.
 RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
+    php /usr/bin/composer yii-config-rebuild && \
+    # Проверяем, что файл плана действительно создан. Если нет — сборка упадёт с понятной ошибкой.
+    test -f /app/config/.merge-plan.php || (echo "ERROR: .merge-plan.php not generated!" && exit 1) && \
     rm composer.lock composer.json && \
     mkdir -p /fontslarge && \
     mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf /fontslarge/ && \

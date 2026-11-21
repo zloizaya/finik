@@ -1,19 +1,7 @@
-# Portainer stack для демо-стенда за Nginx Proxy Manager.
-# Образы собираются CI (.gitverse/workflows/publish-images.yml) и тянутся из
-# GitVerse Registry. Исходники в контейнеры не монтируются.
-#
-# Перед запуском:
-#   1. Создайте внешнюю сеть: docker network create npm-net
-#   2. В NPM проксируйте домен на frontend:3000
-#   3. Секреты БД и приложения положите в /opt/finik/.env
-#   4. В Portainer включите Re-pull image при обновлении стека.
-
 services:
   app:
     image: ${IMAGE:-gitverse.ru/zloizaya/finikerp-app}:${IMAGE_TAG:-latest}
     pull_policy: always
-    env_file:
-      - /opt/finik/.env
     environment:
       APP_ENV: prod
       APP_DEBUG: "false"
@@ -63,8 +51,6 @@ services:
   migrate:
     image: ${IMAGE:-gitverse.ru/zloizaya/finikerp-app}:${IMAGE_TAG:-latest}
     pull_policy: always
-    env_file:
-      - /opt/finik/.env
     environment:
       APP_ENV: prod
       APP_DEBUG: "false"
