@@ -21,7 +21,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Label, Select, Text } from '@gravity-ui/uikit';
 import type { SelectOption } from '@gravity-ui/uikit';
-import { Calendar, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
 import { RangeDatePicker } from '@gravity-ui/date-components';
@@ -326,7 +326,11 @@ function PaymentsCard({
   onDelete: (payment: ScheduledPayment) => void;
 }) {
   const paymentsQuery = useScheduledPaymentsQuery({ walletId });
-  const projectNames = useProjectNameMap();
+  const projectNames = useProjectNameMap(
+    (paymentsQuery.data ?? [])
+      .map((payment) => payment.projectId)
+      .filter((id): id is number => id !== null),
+  );
 
   let content: React.ReactNode;
   if (paymentsQuery.isLoading) {

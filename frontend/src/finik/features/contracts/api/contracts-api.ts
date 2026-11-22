@@ -20,7 +20,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
-import type { Invoice } from '../../../entities/invoice';
 import { invoiceFromApi } from '../../../entities/invoice';
 import {
   contractFromApi,

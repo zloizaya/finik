@@ -254,7 +254,7 @@ export function StockMovementFormModal({
         width="max"
         filterable
         placeholder="Не выбрано"
-        value={form.watch(field) === '' ? [] : [form.watch(field)]}
+        value={form.watch(field) === '' ? [] : [form.watch(field)] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
         options={options}
         onUpdate={(value) => form.setValue(field, value[0] ?? '', { shouldValidate: true })}
         validationState={form.formState.errors[field] ? 'invalid' : undefined}

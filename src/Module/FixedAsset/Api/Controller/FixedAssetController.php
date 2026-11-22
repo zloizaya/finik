@@ -134,6 +134,11 @@ final readonly class FixedAssetController
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (по умолчанию — юрлицо кошелька)'),
+                    new OA\Property(property: 'departmentId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'model', type: 'string', maxLength: 255, nullable: true),
+                    new OA\Property(property: 'serialNumber', type: 'string', maxLength: 255, nullable: true),
+                    new OA\Property(property: 'color', type: 'string', maxLength: 64, nullable: true),
+                    new OA\Property(property: 'assignedEmployeeId', type: 'integer', nullable: true),
                 ],
                 type: 'object',
             ),
@@ -161,6 +166,10 @@ final readonly class FixedAssetController
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'model' => [new StringValue(), new Length(max: 255, skipOnEmpty: true)],
+            'serialNumber' => [new StringValue(), new Length(max: 255, skipOnEmpty: true)],
+            'color' => [new StringValue(), new Length(max: 64, skipOnEmpty: true)],
+            'assignedEmployeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$check->isValid()) {
@@ -180,6 +189,10 @@ final readonly class FixedAssetController
                 isset($data['categoryId']) && $data['categoryId'] !== '' ? (int) $data['categoryId'] : null,
                 isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
                 isset($data['departmentId']) && $data['departmentId'] !== '' ? (int) $data['departmentId'] : null,
+                isset($data['model']) && $data['model'] !== '' ? (string) $data['model'] : null,
+                isset($data['serialNumber']) && $data['serialNumber'] !== '' ? (string) $data['serialNumber'] : null,
+                isset($data['color']) && $data['color'] !== '' ? (string) $data['color'] : null,
+                isset($data['assignedEmployeeId']) && $data['assignedEmployeeId'] !== '' ? (int) $data['assignedEmployeeId'] : null,
             );
         } catch (FixedAssetInventoryNumberExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
@@ -240,6 +253,11 @@ final readonly class FixedAssetController
                     new OA\Property(property: 'walletId', type: 'integer', nullable: true),
                     new OA\Property(property: 'categoryId', type: 'integer', nullable: true),
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
+                    new OA\Property(property: 'departmentId', type: 'integer', nullable: true, description: 'ID подразделения (null — снять привязку)'),
+                    new OA\Property(property: 'model', type: 'string', maxLength: 255, nullable: true),
+                    new OA\Property(property: 'serialNumber', type: 'string', maxLength: 255, nullable: true),
+                    new OA\Property(property: 'color', type: 'string', maxLength: 64, nullable: true),
+                    new OA\Property(property: 'assignedEmployeeId', type: 'integer', nullable: true, description: 'ID сотрудника (null — снять привязку)'),
                 ],
                 type: 'object',
             ),
@@ -288,9 +306,14 @@ final readonly class FixedAssetController
         if (array_key_exists('depreciationMethod', $data)) {
             $rules['depreciationMethod'] = [new In(self::METHOD_LIST)];
         }
-        foreach (['walletId', 'categoryId', 'legalEntityId'] as $field) {
+        foreach (['walletId', 'categoryId', 'legalEntityId', 'departmentId', 'assignedEmployeeId'] as $field) {
             if (array_key_exists($field, $data)) {
                 $rules[$field] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
+        }
+        foreach (['model' => 255, 'serialNumber' => 255, 'color' => 64] as $field => $maxLength) {
+            if (array_key_exists($field, $data)) {
+                $rules[$field] = [new StringValue(), new Length(max: $maxLength, skipOnEmpty: true)];
             }
         }
 

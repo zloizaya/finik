@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
 import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
@@ -71,8 +71,8 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
 
   const isEdit = connection !== null;
 
-  const providers = providersQuery.data ?? [];
-  const wallets = walletsQuery.data?.items ?? [];
+  const providers = useMemo(() => providersQuery.data ?? [], [providersQuery.data]);
+  const wallets = useMemo(() => walletsQuery.data?.items ?? [], [walletsQuery.data]);
 
   const [credentials, setCredentials] = useState<Record<string, string>>({});
 
@@ -87,9 +87,10 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
     },
   });
 
+  const providerCode = useWatch({ control: form.control, name: 'providerCode' });
   const selectedProvider = useMemo(
-    () => providers.find((provider) => provider.code === form.watch('providerCode')) ?? null,
-    [providers, form.watch('providerCode')],
+    () => providers.find((provider) => provider.code === providerCode) ?? null,
+    [providers, providerCode],
   );
 
   const editingProvider = useMemo(
@@ -117,7 +118,7 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
       }
       setCredentials(initial);
     }
-  }, [open, connection, editingProvider]);
+  }, [open, connection, editingProvider, form, isEdit]);
 
   const setCredential = (key: string, value: string) => {
     setCredentials((previous) => ({ ...previous, [key]: value }));
@@ -178,6 +179,7 @@ export function BankConnectionFormModal({ open, onClose, connection }: BankConne
   });
 
   const fieldProps = (field: 'externalAccountNumber' | 'displayName') => ({
+    // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
     onUpdate: (value: string) => form.setValue(field, value),
     validationState: form.formState.errors[field] ? ('invalid' as const) : undefined,

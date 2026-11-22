@@ -40,9 +40,12 @@
 
 	# REPORT #17: Swagger скрыт по умолчанию в проде; включить — SWAGGER_PUBLIC=1
 	# (передаётся как переменная окружения Caddy).
-	@if !env(SWAGGER_PUBLIC) {
-		respond /swagger* 404
+	@swaggerHidden {
+		path /swagger*
+		expression `{env.SWAGGER_PUBLIC} != "1"`
 	}
+
+	respond @swaggerHidden 404
 
 	encode zstd br gzip
 	php_server {
@@ -51,8 +54,6 @@
 			match *
 			file /app/worker.php
 		}
-		# Ограничиваем память одного PHP-процесса.
-		# При 2 воркерах пик ~512M, что безопасно для 6 ГБ сервера.
-		php_ini memory_limit 256M
+		# memory_limit задаётся в docker/php/99-finik.ini (256M).
 	}
 }

@@ -77,6 +77,7 @@ function RowActions({
 interface ContractsTableProps {
   contracts: Contract[];
   projectNames: Map<number, string>;
+  legalEntityNames: Map<number, string>;
   onEdit: (contract: Contract) => void;
   onDelete: (contract: Contract) => void;
   onActivate: (contract: Contract) => void;
@@ -88,6 +89,7 @@ interface ContractsTableProps {
 export function ContractsTable({
   contracts,
   projectNames,
+  legalEntityNames,
   onEdit,
   onDelete,
   onActivate,
@@ -137,7 +139,16 @@ export function ContractsTable({
       id: 'legalEntity',
       name: 'Юрлицо',
       className: styles.hideMedium,
-      template: (contract) => <LegalEntityName legalEntityId={contract.legalEntityId} />,
+      template: (contract) => (
+        <LegalEntityName
+          legalEntityId={contract.legalEntityId}
+          name={
+            contract.legalEntityId === null
+              ? null
+              : legalEntityNames.get(contract.legalEntityId)
+          }
+        />
+      ),
     },
     {
       id: 'amount',

@@ -147,7 +147,7 @@ export function PayrollFormModal({ open, payment, defaultEmployeeId, onClose }: 
                 width="max"
                 filterable
                 placeholder="Не выбран"
-                value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')]}
+                value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 options={employeeOptions}
                 onUpdate={(value) => form.setValue('employeeId', value[0] ?? '', { shouldValidate: true })}
                 errorMessage={form.formState.errors.employeeId?.message}

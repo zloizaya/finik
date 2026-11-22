@@ -1,0 +1,13 @@
+node_modules
+.next
+.next.*
+.next.stale-rootfiles
+dev.log
+server.log
+playwright-report
+test-results
+coverage
+.env
+.env.*
+*.tsbuildinfo
+.DS_Store

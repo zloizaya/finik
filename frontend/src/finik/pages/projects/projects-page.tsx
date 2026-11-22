@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   Card,
@@ -62,6 +62,7 @@ import {
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
+import { useDebouncedValue } from '../../shared/lib/use-debounced-value';
 import { useDeleteProjectMutation, useProjectsQuery } from '../../features/projects/api/projects-api';
 import { ProjectFormModal } from '../../features/projects/ui/project-form-modal';
 import { navigateToProject } from '../../app/router';
@@ -123,32 +124,25 @@ function projectsCountLabel(count: number): string {
 export function ProjectsPage() {
   const [status, setStatus] = useState<ProjectStatus | null>(null);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   useEffect(() => {
-    paging.reset();
-  }, [status, search, paging.reset]);
+    resetPaging();
+  }, [status, debouncedSearch, resetPaging]);
 
   const projectsQuery = useProjectsQuery({
+    search: debouncedSearch,
     status,
     ...paging.params,
   });
   const deleteMutation = useDeleteProjectMutation();
 
-  const visibleProjects = useMemo(() => {
-    const all = projectsQuery.data?.items ?? [];
-    const query = search.trim().toLowerCase();
-    if (query === '') return all;
-    return all.filter(
-      (project) =>
-        project.name.toLowerCase().includes(query) ||
-        (project.code ?? '').toLowerCase().includes(query) ||
-        (project.customerName ?? '').toLowerCase().includes(query),
-    );
-  }, [projectsQuery.data, search]);
+  const visibleProjects = projectsQuery.data?.items ?? [];
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -165,9 +159,9 @@ export function ProjectsPage() {
     });
   };
 
-  const hasActiveFilters = status !== null || search.trim() !== '';
+  const hasActiveFilters = status !== null || debouncedSearch.trim() !== '';
   const total = projectsQuery.data?.total ?? 0;
-  const foundCount = search.trim() === '' ? total : visibleProjects.length;
+  const foundCount = total;
 
   let content: React.ReactNode;
   if (projectsQuery.isLoading) {

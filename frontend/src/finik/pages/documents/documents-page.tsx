@@ -29,11 +29,12 @@ export function DocumentsPage() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const paging = usePageState(25);
+  const resetPaging = paging.reset;
   const query = useDocumentsQuery({ kind, status, q: search, ...paging.params });
 
   useEffect(() => {
-    paging.reset();
-  }, [kind, status, search, paging.reset]);
+    resetPaging();
+  }, [kind, status, search, resetPaging]);
 
   const resetFilters = () => {
     setKind('');

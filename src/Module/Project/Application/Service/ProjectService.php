@@ -129,12 +129,31 @@ final class ProjectService implements ProjectServiceInterface, ProjectAccessServ
         return $this->projectRepository->findById($id);
     }
 
+    public function findByIds(array $ids, ?array $allowedIds = null): array
+    {
+        if ($allowedIds === []) {
+            return [];
+        }
+
+        $projects = $this->projectRepository->findByIds($ids);
+
+        if ($allowedIds === null) {
+            return $projects;
+        }
+
+        return array_values(array_filter(
+            $projects,
+            static fn (Project $project): bool => in_array($project->getId(), $allowedIds, true),
+        ));
+    }
+
     public function findPage(
         PaginationParams $params,
         ?string $status = null,
         ?array $allowedIds = null,
+        ?string $search = null,
     ): PaginatedResult {
-        return $this->projectRepository->findPage($params, $status, $allowedIds);
+        return $this->projectRepository->findPage($params, $status, $allowedIds, $search);
     }
 
     public function update(int $id, array $changes): Project

@@ -141,5 +141,11 @@
             "infection/extension-installer": true,
             "yiisoft/config": true
         }
+    },
+    "repositories": {
+        "yii3-skill": {
+            "type": "vcs",
+            "url": "https://github.com/yii3/skill"
+        }
     }
 }

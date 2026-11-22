@@ -118,7 +118,7 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
                 label="Кошелёк"
                 width="max"
                 placeholder="Не выбран"
-                value={form.watch('walletId') === '' ? [] : [form.watch('walletId')]}
+                value={form.watch('walletId') === '' ? [] : [form.watch('walletId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 options={walletOptions}
                 onUpdate={(value) => form.setValue('walletId', value[0] ?? '', { shouldValidate: true })}
                 errorMessage={form.formState.errors.walletId?.message}

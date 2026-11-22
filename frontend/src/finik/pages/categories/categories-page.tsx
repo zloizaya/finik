@@ -33,7 +33,6 @@ import {
   ContentCard,
   EmptyState,
   ErrorState,
-  FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';

@@ -24,7 +24,7 @@ import type { CurrencyCode } from '../../../entities/currency';
 import { defaultCurrencyCode } from '../../currency/api/currencies-api';
 import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
@@ -146,7 +146,6 @@ export function DealFormModal({
   const counterpartyId = form.watch('counterpartyId');
   const counterpartyQuery = useCounterpartiesQuery({ perPage: 200 }, open);
   const contactsQuery = useContactsQuery({ perPage: 200 });
-  const projectsQuery = useAllProjectsQuery(open);
   const contractsQuery = useContractsQuery({
     counterpartyId: counterpartyId === '' ? null : Number(counterpartyId),
     status: null,
@@ -300,7 +299,7 @@ export function DealFormModal({
               qa="deal-type-select"
             >
               {types
-                .filter((type) => type.isActive || form.watch('typeId') === String(type.id))
+                .filter((type) => type.isActive || form.watch('typeId') === String(type.id)) /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */
                 .map((type) => (
                   <Select.Option key={type.id} value={String(type.id)}>
                     {type.name}
@@ -371,22 +370,17 @@ export function DealFormModal({
               ))}
             </Select>
 
-            <Select
+            <ProjectSelect
               label="Проект"
-              width="max"
-              filterable
-              value={form.watch('projectId') ? [form.watch('projectId')] : []}
-              onUpdate={(values) => form.setValue('projectId', values[0] ?? '')}
-              loading={projectsQuery.isLoading}
+              value={form.watch('projectId') ? Number(form.watch('projectId')) : null}
+              onChange={(value) =>
+                form.setValue('projectId', value === null ? '' : String(value))
+              }
               placeholder="Без проекта"
+              emptyLabel="Без проекта"
+              enabled={open}
               qa="deal-project-select"
-            >
-              {(projectsQuery.data ?? []).map((project) => (
-                <Select.Option key={project.id} value={String(project.id)}>
-                  {project.name}
-                </Select.Option>
-              ))}
-            </Select>
+            />
 
             <Select
               label="Договор"

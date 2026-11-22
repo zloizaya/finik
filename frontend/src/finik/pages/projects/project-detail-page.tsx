@@ -19,8 +19,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Button, Card, DropdownMenu, Flex, Icon, Label, Select, Table, Text } from '@gravity-ui/uikit';
-import type { DropdownMenuItem } from '@gravity-ui/uikit';
+import { Button, Card, DropdownMenu, Icon, Label, Select, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
@@ -41,7 +40,6 @@ import {
   PROJECT_MEMBER_ROLE_LABELS,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUS_THEMES,
-  type Project,
   type ProjectMember,
   type ProjectMemberRole,
   type ProjectPlanCategoryRow,

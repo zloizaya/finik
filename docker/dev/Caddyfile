@@ -21,6 +21,7 @@
 	skip_install_trust
 
 	frankenphp {
+		worker /app/worker.php 2
 	}
 }
 
@@ -31,7 +32,6 @@
 		worker {
 			match *
 			file /app/worker.php
-			watch /app/**/*.php
 		}
 	}
 }

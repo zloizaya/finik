@@ -116,6 +116,7 @@ final class RbacService implements RbacServiceInterface
                 // Проекты: бухгалтер смотрит проекты и план-факт,
                 // но не управляет командой/данными.
                 'project/index',
+                'project/names',
                 'project/view',
                 'project/plan-vs-fact',
                 // Заявки на оплату: бухгалтер решает по заявкам и
@@ -138,6 +139,7 @@ final class RbacService implements RbacServiceInterface
                 // Группа компаний: бухгалтер смотрит юрлица и
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
+                'legal-entity/names',
                 'legal-entity/view',
                 'department/index',
                 'department/view',
@@ -241,6 +243,7 @@ final class RbacService implements RbacServiceInterface
                 // Группа компаний: менеджер видит юрлица,
                 // но не создаёт и не редактирует их.
                 'legal-entity/index',
+                'legal-entity/names',
                 'legal-entity/view',
                 // CRM-сделки: префикс `deal` даёт CRUD сделок; чтение
                 // справочников и создание комментариев/документов — точными

@@ -27,6 +27,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\LegalEntity\Api\Presenter\LegalEntityAccessPresenter;
+use App\Module\LegalEntity\Api\Presenter\LegalEntityNamePresenter;
 use App\Module\LegalEntity\Api\Presenter\LegalEntityPresenter;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityAccessAlreadyExistsException;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityAccessNotFoundException;
@@ -53,13 +54,18 @@ use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\RuleInterface;
 use Yiisoft\Validator\ValidatorInterface;
 
+use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_slice;
+use function array_unique;
 use function array_values;
 use function ctype_digit;
+use function explode;
 use function in_array;
 use function intval;
 use function is_array;
+use function is_string;
 use function trim;
 use function strtoupper;
 
@@ -68,6 +74,8 @@ use OpenApi\Attributes as OA;
 final readonly class LegalEntityController
 {
     private const NAME_MAX = 255;
+
+    private const NAMES_MAX = 200;
 
     private const INN_MAX = 12;
 
@@ -101,6 +109,7 @@ final readonly class LegalEntityController
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['active', 'inactive']), description: 'Фильтр по активности'),
+            new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string', maxLength: 255), description: 'Поиск по названию или ИНН'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница списка юрлиц', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
@@ -116,6 +125,7 @@ final readonly class LegalEntityController
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
             'status' => [new In(['active', 'inactive'], skipOnEmpty: true)],
+            'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -128,9 +138,64 @@ final readonly class LegalEntityController
             PaginationParams::fromQuery($query),
             isset($query['status']) && $query['status'] !== '' ? (string) $query['status'] : null,
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+            isset($query['search']) && $query['search'] !== '' ? trim((string) $query['search']) : null,
         );
 
         return $this->responseFactory->paginated($page, new LegalEntityPresenter());
+    }
+
+    #[OA\Get(
+        path: '/legal-entities/names',
+        summary: 'Названия юрлиц по списку id',
+        description: 'Служебный batch-эндпоинт для подстановки названий в таблицы и селекторы. '
+            . 'Для ролей с ограничением по доступу выдаются только разрешённые юрлица. '
+            . 'Максимум 200 id за запрос.',
+        tags: ['LegalEntity'],
+        parameters: [
+            new OA\Parameter(
+                name: 'ids',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'string', example: '1,2,3'),
+                description: 'Через запятую, только положительные целые (не более 200)',
+            ),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Список {id, name}', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function names(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+
+        $result = $this->validator->validate($query, [
+            'ids' => [
+                new StringValue(skipOnEmpty: true),
+                new Length(max: 4000, skipOnEmpty: true),
+                new Regex('/^\d+(,\d+)*$/', skipOnEmpty: true),
+            ],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $rawIds = $query['ids'] ?? '';
+        $ids = $this->parseIds(is_string($rawIds) ? $rawIds : '');
+        $allowedIds = $request->getAttribute('allowedLegalEntityIds');
+
+        $legalEntities = $this->legalEntityService->findByIds(
+            $ids,
+            is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+        );
+
+        return $this->responseFactory->success(
+            $legalEntities,
+            new CollectionPresenter(new LegalEntityNamePresenter()),
+        );
     }
 
     #[OA\Post(
@@ -618,6 +683,22 @@ final readonly class LegalEntityController
     private function parseDate(string $value): DateTimeImmutable
     {
         return new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function parseIds(string $raw): array
+    {
+        $parts = array_filter(
+            array_map(static fn (string $part): string => trim($part), explode(',', $raw)),
+            static fn (string $part): bool => $part !== '',
+        );
+
+        /** @var list<int> $ids */
+        $ids = array_values(array_unique(array_map(intval(...), $parts)));
+
+        return array_slice($ids, 0, self::NAMES_MAX);
     }
 
     private function conflict(string $message): ResponseInterface

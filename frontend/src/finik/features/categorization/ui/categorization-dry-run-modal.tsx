@@ -80,7 +80,11 @@ export function CategorizationDryRunModal({ open, onClose }: CategorizationDryRu
     open,
   );
   const categoriesQuery = useAllCategoriesQuery();
-  const projectNames = useProjectNameMap();
+  const projectNames = useProjectNameMap(
+    (dryRun?.suggestions ?? [])
+      .map((suggestion) => suggestion.projectId)
+      .filter((id): id is number => id !== null),
+  );
   const dryRunMutation = useCategorizationDryRunMutation();
   const applyMutation = useCategorizationApplyMutation();
 

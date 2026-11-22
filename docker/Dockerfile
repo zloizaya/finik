@@ -86,28 +86,3 @@ USER ${USER_NAME}
 
 COPY docker/dev/Caddyfile /etc/frankenphp/Caddyfile
 
-#
-# Production
-#
-
-FROM base AS prod-builder
-COPY --from=composer /composer /usr/bin/composer
-COPY .. /app
-RUN --mount=type=cache,target=/tmp/cache \
-    composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
-    rm composer.lock composer.json
-
-FROM base AS prod
-ARG USER_ID=1000
-ARG GROUP_ID=1000
-ARG USER_NAME=appuser
-ARG GROUP_NAME=appuser
-ENV APP_ENV=prod
-RUN \
-	groupadd --gid ${GROUP_ID} ${GROUP_NAME}; \
-    useradd --gid ${GROUP_ID} --uid ${USER_ID} ${GROUP_NAME}; \
-	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
-	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
-COPY docker/Caddyfile /etc/frankenphp/Caddyfile
-COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
-USER ${USER_NAME}

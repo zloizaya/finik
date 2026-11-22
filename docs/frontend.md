@@ -98,8 +98,17 @@ bun install && bun run dev                       # dev (порт 3000, треб�
 - **Пагинация:** `shared/api/pagination.ts` (`withPagination`, `fetchAllPages`,
   `clampPage`, `apiRequest(path, { params })`), `shared/lib/use-pagination.ts`
   (`usePageState`), `shared/ui/data-pagination.tsx` (`DataPagination` + «Найдено: N»,
-  `PAGE_SIZE_OPTIONS=[20,50,100,200]`). Справочники (Select) — `perPage=200`;
-  дерево категорий и дашборд — `fetchAllPages`.
+  `PAGE_SIZE_OPTIONS=[20,50,100,200]`). Полные списки через `fetchAllPages` —
+  только деревья/агрегаты (категории, дашборд).
+- **Асинхронные Select:** `features/projects/ui/project-select.tsx` и
+  `features/legal-entity/ui/legal-entity-select.tsx` на базе
+  `shared/ui/async-entity-select.tsx`. Gravity Select в controlled-режиме
+  (`filter`, `onFilterChange`, `filterable`, `filterOption={() => true}`),
+  debounce `useDebouncedValue` 300 мс, первая страница 30 записей, серверный
+  поиск от 2 символов. Выбранное значение восстанавливается batch-эндпоинтом
+  `/projects/names` или `/legal-entities/names`; полный справочник в формы
+  и Zustand не грузится. Глобальный фильтр юрлица хранит `{id, name}` в
+  `finik.legal-entity-scope` и догружает карточку по id.
 - **Скачивание PDF/файлов:** `shared/lib/download.ts` (fetch с cookie → blob →
   object URL), не `<a href>` (вернёт 401).
 - **Деньги:** `formatKopecks`, `kopecksToRubles(x).toFixed(2).replace('.', ',')`

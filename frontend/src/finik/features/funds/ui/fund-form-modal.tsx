@@ -8,7 +8,6 @@
 
 import { useMemo, useState } from 'react';
 import {
-  Button,
   Dialog,
   Flex,
   Icon,
@@ -23,7 +22,7 @@ import { kopecksToRubles, parseRublesInput, type Kopecks } from '../../../shared
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Fund } from '../../../entities/fund';
-import { useAllLegalEntitiesQuery } from '../../legal-entity/api/legal-entity-api';
+import { LegalEntitySelect } from '../../legal-entity/ui/legal-entity-select';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import {
   useCreateFundMutation,
@@ -62,11 +61,10 @@ interface FormErrors {
 export function FundFormModal({ open, fund, baseCurrency, onClose }: FundFormModalProps) {
   const isEdit = fund !== null && fund !== undefined;
   const walletsQuery = useWalletsQuery({ page: 1, perPage: 200 }, { enabled: open });
-  const legalEntitiesQuery = useAllLegalEntitiesQuery(open);
   const createMutation = useCreateFundMutation();
   const updateMutation = useUpdateFundMutation();
 
-  const wallets = walletsQuery.data?.items ?? [];
+  const wallets = useMemo(() => walletsQuery.data?.items ?? [], [walletsQuery.data]);
   const [name, setName] = useState(fund?.name ?? '');
   const [description, setDescription] = useState(fund?.description ?? '');
   const [targetAmount, setTargetAmount] = useState(
@@ -252,18 +250,13 @@ export function FundFormModal({ open, fund, baseCurrency, onClose }: FundFormMod
             qa="fund-wallet"
           />
 
-          <Select
+          <LegalEntitySelect
             label="Юрлицо"
             placeholder="Все юрлица"
-            value={legalEntityId === '' ? [] : [legalEntityId]}
-            options={(legalEntitiesQuery.data ?? []).map((entity) => ({
-              value: String(entity.id),
-              content: entity.name,
-            }))}
-            filterable
-            hasClear
-            onUpdate={(values) => setLegalEntityId(values[0] ?? '')}
-            width="max"
+            emptyLabel="Все юрлица"
+            value={legalEntityId === '' ? null : Number(legalEntityId)}
+            onChange={(value) => setLegalEntityId(value === null ? '' : String(value))}
+            enabled={open}
             qa="fund-legal-entity"
           />
 

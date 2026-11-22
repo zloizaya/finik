@@ -56,7 +56,7 @@ interface LegalEntityRepositoryInterface
      * @param list<int>|null $allowedIds null = без ограничения, [] = ни одного
      * @return PaginatedResult<LegalEntity>
      */
-    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null): PaginatedResult;
+    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?string $search = null): PaginatedResult;
 
     public function save(LegalEntity $legalEntity): void;
 

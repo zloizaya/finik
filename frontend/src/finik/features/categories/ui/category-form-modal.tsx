@@ -158,6 +158,7 @@ function CreateCategoryForm({
     },
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selectedType = form.watch('type');
   const parentsQuery = useCategoriesQuery(selectedType);
 
@@ -284,7 +285,7 @@ function RenameCategoryForm({ category, onClose, onSubmit }: RenameCategoryFormP
             <TextInput
               label="Название"
               controlProps={{ maxLength: 255 }}
-              value={form.watch('name')}
+              value={form.watch('name') /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
               onUpdate={(value) => form.setValue('name', value)}
               validationState={form.formState.errors.name ? 'invalid' : undefined}
               errorMessage={form.formState.errors.name?.message}

@@ -109,6 +109,7 @@ export function InvoicePaymentModal({
     }
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const dateValue = dateTime({ input: form.watch('date') || today(), format: 'YYYY-MM-DD' });
 
   return (

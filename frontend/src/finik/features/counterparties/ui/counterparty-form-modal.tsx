@@ -124,6 +124,7 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
   });
 
   const fieldProps = (field: keyof CounterpartyFormValues) => ({
+    // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
     onUpdate: (value: string) => form.setValue(field, value),
     validationState: form.formState.errors[field] ? ('invalid' as const) : undefined,

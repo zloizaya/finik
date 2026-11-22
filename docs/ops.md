@@ -206,13 +206,44 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 - Baseline Unit (06.10.2026): 6.69% строк (1311/19594), 5.64% классов,
   9.66% методов.
 
-## Деплой (кратко)
-1. Собрать образ: `make build` (после правки Dockerfile/Caddyfile).
-2. Прод-compose: `docker compose -f docker-compose.prod.yaml up -d`.
-3. Миграции: `docker compose exec app php ./yii migrate:up --no-interaction`.
-4. `admin:sync`, `user:seed` — **только в dev/test** (в проде guard
+## Деплой (образы)
+Стенд обновляется пересозданием контейнеров из готовых образов. Исходники в
+runtime-контейнеры не монтируются: `/opt/finik:/app` и `./frontend:/app`
+перекрывают содержимое образов, поэтому обновление тега ничего не меняет.
+Production backend собирается из `docker/Dockerfile.prod`; `docker/Dockerfile`
+остаётся dev-образом (Debian + Xdebug).
+
+1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
+   `gitverse.ru/zloizaya/finikerp-app` и
+   `gitverse.ru/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
+   В настройках репозитория нужен секрет `GV_REGISTRY_TOKEN` с правом записи в
+   packages; имя пользователя берётся из `github.repository_owner`.
+2. Локальная сборка/пуш: `make prod-build`, `make prod-push` (для GitVerse
+   надёжнее CI: Docker Desktop может отправлять blob слишком крупными
+   запросами и получать `413/503` от QRATOR).
+3. Готовый стек для Portainer + NPM — `docker-compose.portainer.yaml`
+   (внешняя сеть `npm-net`, без bind-mount исходников).
+4. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
+   с включённым Re-pull image.
+5. Миграции: сервис `migrate` выполняет `migrate:up --no-interaction` до
+   старта `app`; вручную — `docker compose exec app php /app/yii migrate:up --no-interaction`.
+6. `admin:sync`, `user:seed` — **только в dev/test** (в проде guard
    `Environment::isProd()` → FAILURE).
-5. Healthcheck: `curl http://<host>:8080/health`, `/ready`.
+7. Healthcheck: `curl http://<host>:8080/health`, `/ready`.
+
+Frontend-образ собирается с `--build-arg FINIK_API_URL=http://app:80`:
+`next.config.ts` фиксирует rewrites на этапе сборки, поэтому смена только
+runtime-env не перенаправит API.
+
+`latest` — изменяемый тег. Для воспроизводимого деплоя и отката используйте
+`IMAGE_TAG`/`FRONTEND_IMAGE_TAG` с SHA коммита.
+
+GitVerse Registry ограничен 500 МБ на пакеты, а QRATOR отклоняет слишком
+большие blob-запросы (`413`). Поэтому production backend собирается на
+Alpine-базе: у Debian-варианта слой PHPIZE_DEPS после сжатия превышал лимит
+размера запроса. CI собирает образ Kaniko в tar, а публикует его через crane;
+крупные CJK-шрифты mPDF (`Sun-ExtA/B`) вынесены в отдельные слои, чтобы каждый
+blob укладывался в лимит QRATOR.
 
 ## ГРАБЛИ окружения
 | Грабля | Решение |

@@ -23,7 +23,6 @@ export function useHashFilters<T extends object>(
   defaults: T,
   parse: (params: URLSearchParams) => T,
 ): readonly [T, (patch: Partial<T>, mode?: 'push' | 'replace') => void] {
-  const defaultsRecord = defaults as Record<string, HashFilterValue>;
   const read = useCallback((): T => {
     if (typeof window === 'undefined') return defaults;
     return parse(hashSearchParams(window.location.hash));
@@ -40,6 +39,7 @@ export function useHashFilters<T extends object>(
   const update = useCallback(
     (patch: Partial<T>, mode: 'push' | 'replace' = 'replace') => {
       if (typeof window === 'undefined') return;
+      const defaultsRecord = defaults as Record<string, HashFilterValue>;
       const next = { ...read(), ...patch };
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(next)) {

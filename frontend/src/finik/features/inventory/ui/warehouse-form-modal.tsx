@@ -93,6 +93,7 @@ export function WarehouseFormModal({ open, warehouse, onClose }: WarehouseFormMo
   });
 
   const fieldProps = (field: 'name' | 'address') => ({
+    // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
     onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
     validationState: form.formState.errors[field] ? ('invalid' as const) : undefined,

@@ -62,6 +62,10 @@ final readonly class FixedAssetPresenter implements PresenterInterface
             'legalEntityId' => $value->getLegalEntityId(),
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
+            'model' => $value->getModel(),
+            'serialNumber' => $value->getSerialNumber(),
+            'color' => $value->getColor(),
+            'assignedEmployeeId' => $value->getAssignedEmployeeId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

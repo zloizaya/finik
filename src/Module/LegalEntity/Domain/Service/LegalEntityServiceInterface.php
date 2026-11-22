@@ -37,10 +37,19 @@ interface LegalEntityServiceInterface
     public function findById(int $id): ?LegalEntity;
 
     /**
+     * Юрлица по списку id (для подстановки названий в таблицы).
+     *
+     * @param list<int> $ids
+     * @param list<int>|null $allowedIds null = без ограничения, [] = ни одного
+     * @return list<LegalEntity>
+     */
+    public function findByIds(array $ids, ?array $allowedIds = null): array;
+
+    /**
      * @param list<int>|null $allowedIds null = без ограничения, [] = ни одного
      * @return PaginatedResult<LegalEntity>
      */
-    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null): PaginatedResult;
+    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?string $search = null): PaginatedResult;
 
     /**
      * Обновление по карте изменений: ключ присутствует — применить

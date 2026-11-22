@@ -90,6 +90,19 @@ class FixedAsset
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
 
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $model = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $serialNumber = null;
+
+    #[Column(type: 'string(64)', nullable: true)]
+    private ?string $color = null;
+
+    /** Сотрудник, за которым закреплена позиция (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $assignedEmployeeId = null;
+
     #[RefersTo(target: Wallet::class, nullable: true, innerKey: 'wallet_id', fkAction: 'SET NULL')]
     private ?Wallet $wallet = null;
 
@@ -348,4 +361,35 @@ class FixedAsset
         $this->departmentId = $departmentId;
     }
 
+    public function getModel(): ?string
+    {
+        return $this->model;
+    }
+
+    public function getSerialNumber(): ?string
+    {
+        return $this->serialNumber;
+    }
+
+    public function getColor(): ?string
+    {
+        return $this->color;
+    }
+
+    public function getAssignedEmployeeId(): ?int
+    {
+        return $this->assignedEmployeeId;
+    }
+
+    public function changeAssignment(
+        ?string $model,
+        ?string $serialNumber,
+        ?string $color,
+        ?int $assignedEmployeeId,
+    ): void {
+        $this->model = $model;
+        $this->serialNumber = $serialNumber;
+        $this->color = $color;
+        $this->assignedEmployeeId = $assignedEmployeeId;
+    }
 }

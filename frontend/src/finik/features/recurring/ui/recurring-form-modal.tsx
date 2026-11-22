@@ -155,9 +155,10 @@ export function RecurringFormModal({
     }
   }, [open, isEdit, rule, form]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const frequency = form.watch('frequency');
   const type = form.watch('type');
-  const categories = categoriesQuery.data?.items ?? [];
+  const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
 
   const walletOptions = useMemo(
     () => (walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
@@ -213,7 +214,7 @@ export function RecurringFormModal({
       return;
     }
 
-    let payload: CreateRecurringRulePayload = {
+    const payload: CreateRecurringRulePayload = {
       name: values.name.trim(),
       frequency: values.frequency,
       interval,

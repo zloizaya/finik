@@ -40,7 +40,6 @@ import {
   DataPagination,
   EmptyState,
   ErrorState,
-  FilterBar,
   LegalEntityName,
   PageHeader,
   SectionLoader,
@@ -53,6 +52,7 @@ import {
   useSendInvoiceMutation,
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
@@ -139,10 +139,11 @@ export function InvoicesPage() {
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const [paying, setPaying] = useState<Invoice | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   useEffect(() => {
-    paging.reset();
-  }, [kind, status, paging.reset]);
+    resetPaging();
+  }, [kind, status, resetPaging]);
 
   const invoicesQuery = useInvoicesQuery({
     kind,
@@ -155,7 +156,16 @@ export function InvoicesPage() {
   const pdfMutation = useDownloadPdfMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
-  const projectNames = useProjectNameMap();
+  const projectNames = useProjectNameMap(
+    (invoicesQuery.data?.items ?? [])
+      .map((invoice) => invoice.projectId)
+      .filter((id): id is number => id !== null),
+  );
+  const legalEntityNames = useLegalEntityNameMap(
+    (invoicesQuery.data?.items ?? [])
+      .map((invoice) => invoice.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
 
   /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
   const visibleInvoices = useMemo(() => {
@@ -204,7 +214,16 @@ export function InvoicesPage() {
       id: 'legalEntityId',
       name: 'Юрлицо',
       className: styles.hideMedium,
-      template: (invoice) => <LegalEntityName legalEntityId={invoice.legalEntityId} />,
+      template: (invoice) => (
+        <LegalEntityName
+          legalEntityId={invoice.legalEntityId}
+          name={
+            invoice.legalEntityId === null
+              ? null
+              : legalEntityNames.get(invoice.legalEntityId)
+          }
+        />
+      ),
     },
     {
       id: 'amount',
@@ -336,21 +355,20 @@ export function InvoicesPage() {
 
   return (
     <div className={styles.page}>
-      <PageHeader
-        title="Счета"
-        subtitle="Счета на оплату: дебиторка и кредиторка"
-        actions={
-          <>
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="invoice-create-button">
-              <Plus width={16} height={16} aria-hidden />
-              Новый счёт
-            </Button>
-            <TextInput label="Поиск" placeholder="Номер или контрагент" value={search} onUpdate={setSearch} hasClear qa="invoice-search" />
-          </>
-        }
-      />
+      <PageHeader title="Счета" subtitle="Счета на оплату: дебиторка и кредиторка" />
 
-      <FilterBar>
+      <div className={styles.toolbar} role="group" aria-label="Фильтры и действия">
+        <div className={styles.searchField}>
+          <TextInput
+            label="Поиск"
+            placeholder="Номер или контрагент"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            qa="invoice-search"
+          />
+        </div>
+
         <div className={styles.kindField}>
           <Select
             label="Направление"
@@ -368,6 +386,7 @@ export function InvoicesPage() {
             qa="invoice-kind-select"
           />
         </div>
+
         <div className={styles.statusField}>
           <Select
             label="Статус"
@@ -389,7 +408,17 @@ export function InvoicesPage() {
             qa="invoice-status-select"
           />
         </div>
-      </FilterBar>
+
+        <Button
+          className={styles.createButton}
+          view="action"
+          onClick={() => setCreateOpen(true)}
+          qa="invoice-create-button"
+        >
+          <Plus width={16} height={16} aria-hidden />
+          Новый счёт
+        </Button>
+      </div>
 
       <ContentCard className={styles.tableCard} ariaLabel="Список счетов">
         {content}

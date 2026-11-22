@@ -114,6 +114,7 @@ export function AuditTab() {
     to: null,
   });
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   const filters: AuditFilters = {
     entityType: entityType || null,
@@ -125,8 +126,8 @@ export function AuditTab() {
   };
   // Смена любого фильтра возвращает журнал на первую страницу.
   useEffect(() => {
-    paging.reset();
-  }, [entityType, entityId, userId, action, period.from, period.to, paging.reset]);
+    resetPaging();
+  }, [entityType, entityId, userId, action, period.from, period.to, resetPaging]);
 
   const logsQuery = useAuditLogsQuery({ ...filters, ...paging.params });
   const [detail, setDetail] = useState<AuditLog | null>(null);

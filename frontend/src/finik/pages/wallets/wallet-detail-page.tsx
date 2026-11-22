@@ -46,6 +46,7 @@ import {
   navigateToTransaction,
 } from '../../app/router';
 import { ContentCard, EmptyState, ErrorState, FilterBar, LegalEntityName, PageHeader, SectionLoader } from '../../shared/ui';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { formatDateRu, fromApiDate, toApiDate } from '../../shared/lib/date';
 import { formatKopecks, parseRublesInput } from '../../shared/lib/money';
 import { usePageState } from '../../shared/lib/use-pagination';
@@ -107,7 +108,11 @@ export function WalletDetailPage() {
 
 function WalletDetailContent({ id }: { id: number }) {
   const paging = usePageState();
+  const resetPaging = paging.reset;
   const walletQuery = useWalletQuery(id);
+  const legalEntityNames = useLegalEntityNameMap(
+    walletQuery.data?.legalEntityId ? [walletQuery.data.legalEntityId] : [],
+  );
   const balanceQuery = useWalletBalanceQuery(id);
 
   const [kind, setKind] = useState<TransactionKindFilter>('all');
@@ -142,8 +147,8 @@ function WalletDetailContent({ id }: { id: number }) {
   const transactionsQuery = useTransactionsQuery({ ...filters, ...paging.params });
 
   useEffect(() => {
-    paging.reset();
-  }, [filters, paging.reset]);
+    resetPaging();
+  }, [filters, resetPaging]);
 
   const periodValue = useMemo<RangeValue<DateTime> | null>(() => {
     if (!period.from || !period.to) return null;
@@ -411,7 +416,14 @@ function WalletDetailContent({ id }: { id: number }) {
                 Юрлицо
               </Text>
               <Text variant="body-1" qa="wallet-detail-legal-entity">
-                <LegalEntityName legalEntityId={wallet.legalEntityId} />
+                <LegalEntityName
+                  legalEntityId={wallet.legalEntityId}
+                  name={
+                    wallet.legalEntityId === null
+                      ? null
+                      : legalEntityNames.get(wallet.legalEntityId)
+                  }
+                />
               </Text>
             </Flex>
           </Flex>

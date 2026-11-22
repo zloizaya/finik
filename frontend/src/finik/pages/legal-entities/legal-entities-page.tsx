@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { Key, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
@@ -27,7 +27,6 @@ import {
   type LegalEntity,
   type TaxRegime,
 } from '../../entities/legal-entity';
-import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatDateRu } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
@@ -41,6 +40,7 @@ import {
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
+import { useDebouncedValue } from '../../shared/lib/use-debounced-value';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import {
   useDeleteLegalEntityMutation,
@@ -94,19 +94,23 @@ interface RowType {
 /** Справочник юридических лиц (GET /legal-entities). */
 export function LegalEntitiesPage() {
   const [status, setStatus] = useState<'active' | 'inactive' | null>(null);
+  const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<LegalEntity | null>(null);
   const [accessing, setAccessing] = useState<LegalEntity | null>(null);
   const [deleting, setDeleting] = useState<LegalEntity | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
   const meQuery = useMeQuery(true);
   const canManage = meQuery.data?.roles.includes('admin') === true;
 
   useEffect(() => {
-    paging.reset();
-  }, [status, paging.reset, canManage]);
+    resetPaging();
+  }, [status, debouncedSearch, resetPaging, canManage]);
 
   const entitiesQuery = useLegalEntitiesQuery({
+    search: debouncedSearch,
     status,
     ...paging.params,
   });
@@ -217,7 +221,7 @@ export function LegalEntitiesPage() {
     });
   };
 
-  const hasActiveFilters = status !== null;
+  const hasActiveFilters = status !== null || debouncedSearch.trim() !== '';
 
   let content: React.ReactNode;
   if (entitiesQuery.isLoading) {
@@ -275,6 +279,16 @@ export function LegalEntitiesPage() {
       />
 
       <FilterBar>
+        <div className={styles.searchField}>
+          <TextInput
+            label="Поиск"
+            placeholder="Название или ИНН"
+            value={search}
+            onUpdate={setSearch}
+            hasClear
+            qa="legal-entity-search"
+          />
+        </div>
         <div className={styles.statusField}>
           <Select
             label="Статус"

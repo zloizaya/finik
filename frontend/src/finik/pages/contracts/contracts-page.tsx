@@ -26,6 +26,7 @@ import {
   ContractsTable,
   ContractsToolbar,
 } from '../../features/contracts/ui';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import styles from './contracts-page.module.css';
@@ -39,10 +40,11 @@ export function ContractsPage() {
   const [activating, setActivating] = useState<Contract | null>(null);
   const [terminating, setTerminating] = useState<Contract | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   useEffect(() => {
-    paging.reset();
-  }, [status, paging.reset]);
+    resetPaging();
+  }, [status, resetPaging]);
 
   const contractsQuery = useContractsQuery({
     counterpartyId: null,
@@ -54,7 +56,16 @@ export function ContractsPage() {
   const downloadPdf = useDownloadPdfMutation();
   const activateContract = useActivateContractMutation();
   const terminateContract = useTerminateContractMutation();
-  const projectNames = useProjectNameMap();
+  const projectNames = useProjectNameMap(
+    (contractsQuery.data?.items ?? [])
+      .map((contract) => contract.projectId)
+      .filter((id): id is number => id !== null),
+  );
+  const legalEntityNames = useLegalEntityNameMap(
+    (contractsQuery.data?.items ?? [])
+      .map((contract) => contract.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
 
   /** Поиск работает в пределах текущей страницы: серверный фильтр `q` не предусмотрен. */
   const visibleContracts = useMemo(() => {
@@ -124,6 +135,7 @@ export function ContractsPage() {
         <ContractsTable
           contracts={visibleContracts}
           projectNames={projectNames}
+          legalEntityNames={legalEntityNames}
           onOpen={(contract) => navigateToContract(contract.id)}
           onEdit={(contract) => setEditing(contract)}
           onDelete={(contract) => setDeleting(contract)}

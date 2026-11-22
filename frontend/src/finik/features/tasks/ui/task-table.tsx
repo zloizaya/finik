@@ -76,6 +76,7 @@ const TASKS_COLUMNS_STORAGE_KEY = 'finik.tasks.table.visibleColumns';
 export function TaskTable({
   tasks,
   assigneeNames,
+  legalEntityNames,
   sortKey,
   sortDirection,
   onSort,
@@ -83,6 +84,7 @@ export function TaskTable({
 }: {
   tasks: Task[];
   assigneeNames: ReadonlyMap<number, string>;
+  legalEntityNames?: Map<number, string>;
   sortKey: TaskSortKey;
   sortDirection: 'asc' | 'desc';
   onSort: (key: TaskSortKey) => void;
@@ -158,7 +160,16 @@ export function TaskTable({
       id: 'legalEntity',
       name: 'Юрлицо',
       width: 150,
-      template: (task) => <LegalEntityName legalEntityId={task.legalEntityId} />,
+      template: (task) => (
+        <LegalEntityName
+          legalEntityId={task.legalEntityId}
+          name={
+            task.legalEntityId === null
+              ? null
+              : legalEntityNames?.get(task.legalEntityId)
+          }
+        />
+      ),
     },
     {
       id: 'assignee',

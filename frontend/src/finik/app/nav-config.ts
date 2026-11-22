@@ -237,6 +237,7 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'invoices') return route === 'invoice';
   if (item.route === 'deals') return route === 'deal';
   if (item.route === 'projects') return route === 'project';
+  if (item.route === 'fixed-assets') return route === 'fixed-asset';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
 }

@@ -29,6 +29,7 @@ use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Project\Api\Presenter\ProjectMemberPresenter;
+use App\Module\Project\Api\Presenter\ProjectNamePresenter;
 use App\Module\Project\Api\Presenter\ProjectPresenter;
 use App\Module\Project\Domain\Enum\ProjectMemberRole;
 use App\Module\Project\Domain\Enum\ProjectStatus;
@@ -49,15 +50,20 @@ use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
+use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\RuleInterface;
 use Yiisoft\Validator\ValidatorInterface;
 
+use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_slice;
+use function array_unique;
 use function array_values;
 use function ctype_digit;
+use function explode;
 use function is_array;
 use function is_scalar;
 use function intval;
@@ -68,6 +74,8 @@ use OpenApi\Attributes as OA;
 final readonly class ProjectController
 {
     private const PROFILE_FIELDS_MAX = 10000;
+
+    private const NAMES_MAX = 200;
 
     public function __construct(
         private ProjectServiceInterface $projectService,
@@ -87,6 +95,7 @@ final readonly class ProjectController
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ProjectStatus::class), description: 'Фильтр по статусу: active|paused|completed|archived'),
+            new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string', maxLength: 255), description: 'Поиск по названию или коду'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница списка проектов', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),
@@ -102,6 +111,7 @@ final readonly class ProjectController
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
             'status' => [new In(ProjectStatus::values(), skipOnEmpty: true)],
+            'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -114,9 +124,64 @@ final readonly class ProjectController
             PaginationParams::fromQuery($query),
             isset($query['status']) && $query['status'] !== '' ? (string) $query['status'] : null,
             is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+            isset($query['search']) && $query['search'] !== '' ? trim((string) $query['search']) : null,
         );
 
         return $this->responseFactory->paginated($page, $this->presenter());
+    }
+
+    #[OA\Get(
+        path: '/projects/names',
+        summary: 'Названия проектов по списку id',
+        description: 'Служебный batch-эндпоинт для подстановки названий в таблицы и селекторы. '
+            . 'Мягко удалённые проекты не возвращаются; для ролей с ограничением по членству '
+            . 'выдаются только доступные проекты. Максимум 200 id за запрос.',
+        tags: ['Project'],
+        parameters: [
+            new OA\Parameter(
+                name: 'ids',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'string', example: '1,2,3'),
+                description: 'Через запятую, только положительные целые (не более 200)',
+            ),
+        ],
+        responses: [
+            new OA\Response(response: 200, description: 'Список {id, name, code}', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function names(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+
+        $result = $this->validator->validate($query, [
+            'ids' => [
+                new StringValue(skipOnEmpty: true),
+                new Length(max: 4000, skipOnEmpty: true),
+                new Regex(pattern: '/^\d+(,\d+)*$/', skipOnEmpty: true),
+            ],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $rawIds = $query['ids'] ?? '';
+        $ids = $this->parseIds(is_string($rawIds) ? $rawIds : '');
+        $allowedIds = $request->getAttribute('allowedProjectIds');
+
+        $projects = $this->projectService->findByIds(
+            $ids,
+            is_array($allowedIds) ? array_values(array_map(intval(...), $allowedIds)) : null,
+        );
+
+        return $this->responseFactory->success(
+            $projects,
+            new CollectionPresenter(new ProjectNamePresenter()),
+        );
     }
 
     #[OA\Post(
@@ -616,6 +681,22 @@ final readonly class ProjectController
     private function parseDate(string $value): DateTimeImmutable
     {
         return new DateTimeImmutable($value, new DateTimeZone('UTC'));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function parseIds(string $raw): array
+    {
+        $parts = array_filter(
+            array_map(static fn (string $part): string => trim($part), explode(',', $raw)),
+            static fn (string $part): bool => $part !== '',
+        );
+
+        /** @var list<int> $ids */
+        $ids = array_values(array_unique(array_map(intval(...), $parts)));
+
+        return array_slice($ids, 0, self::NAMES_MAX);
     }
 
     private function conflict(string $message): ResponseInterface

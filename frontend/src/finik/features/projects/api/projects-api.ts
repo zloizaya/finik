@@ -16,12 +16,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import {
-  fetchAllPages,
   MAX_PER_PAGE,
   withPagination,
   type PaginatedResponse,
@@ -39,14 +37,15 @@ import {
 
 type ProjectApi = Parameters<typeof projectFromApi>[0];
 
-/** GET /projects?status=&page=&perPage= */
-export function useProjectsQuery(filters: ProjectListFilters) {
+/** GET /projects?search=&status=&page=&perPage= */
+export function useProjectsQuery(filters: ProjectListFilters, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: qk.projects(filters),
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const raw = await apiRequest<PaginatedResponse<ProjectApi>>('/projects', {
         params: withPagination(
-          { status: filters.status },
+          { search: filters.search, status: filters.status },
           filters.page,
           filters.perPage ?? MAX_PER_PAGE,
         ),
@@ -69,26 +68,49 @@ export function useProjectQuery(id: number | null) {
   });
 }
 
+/** Только нужные id: без нулей/дублей, стабильный порядок для ключа кеша. */
+function normalizeIds(ids: readonly number[]): number[] {
+  return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
+}
+
+/** Строка `id,name` из batch-эндпоинта `/projects/names`. */
+export interface ProjectName {
+  id: number;
+  name: string;
+  code: string | null;
+}
+
 /**
- * Полный справочник проектов (все страницы) для резолва имени по id
- * и выпадающих списков выбора проекта.
+ * Названия проектов по списку id (GET /projects/names).
+ *
+ * Заменяет загрузку всего справочника: таблицы собирают id текущей страницы
+ * и получают названия одним запросом. Мягко удалённые и недоступные
+ * пользователю проекты бэкенд не возвращает.
  */
-export function useAllProjectsQuery(enabled = true) {
+export function useProjectNamesQuery(ids: readonly number[], enabled = true) {
+  const normalizedIds = normalizeIds(ids);
   return useQuery({
-    queryKey: qk.projectsAll,
-    enabled,
+    queryKey: qk.projectNames(normalizedIds),
+    enabled: enabled && normalizedIds.length > 0,
     queryFn: async () => {
-      const raw = await fetchAllPages<ProjectApi>('/projects');
-      return raw.map(projectFromApi);
+      const raw = await apiRequest<ProjectName[]>('/projects/names', {
+        params: { ids: normalizedIds.join(',') },
+      });
+      return new Map(raw.map((project) => [project.id, project.name]));
     },
   });
 }
 
 /** Карта id → название проекта для колонок «Проект» в таблицах. */
-export function useProjectNameMap(): Map<number, string> {
-  const { data } = useAllProjectsQuery();
-  return useMemo(() => new Map((data ?? []).map((project) => [project.id, project.name])), [data]);
+export function useProjectNameMap(
+  ids: readonly number[],
+  enabled = true,
+): Map<number, string> {
+  const { data } = useProjectNamesQuery(ids, enabled);
+  return data ?? EMPTY_PROJECT_NAMES;
 }
+
+const EMPTY_PROJECT_NAMES: Map<number, string> = new Map();
 
 /** GET /projects/{id}/plan-vs-fact?from=&to= */
 export function useProjectPlanVsFactQuery(id: number | null, from: string, to: string) {
@@ -139,7 +161,7 @@ export function useCreateProjectMutation() {
     mutationFn: (payload: CreateProjectPayload) =>
       apiRequest<ProjectApi>('/projects', { method: 'POST', body: payload }),
     onSuccess: (project) => {
-      void queryClient.invalidateQueries({ queryKey: qk.projectsAll });
+      void queryClient.invalidateQueries({ queryKey: qk.projectsRoot });
       void queryClient.invalidateQueries({ queryKey: qk.project(project.id) });
     },
   });
@@ -152,8 +174,7 @@ export function useUpdateProjectMutation() {
     mutationFn: ({ id, payload }: { id: number; payload: UpdateProjectPayload }) =>
       apiRequest<ProjectApi>(`/projects/${id}`, { method: 'PATCH', body: payload }),
     onSuccess: (project) => {
-      void queryClient.invalidateQueries({ queryKey: qk.projectsAll });
-      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: qk.projectsRoot });
       void queryClient.invalidateQueries({ queryKey: qk.project(project.id) });
     },
   });
@@ -168,8 +189,7 @@ export function useDeleteProjectMutation() {
   return useMutation({
     mutationFn: (id: number) => apiRequest<unknown>(`/projects/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.projectsAll });
-      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: qk.projectsRoot });
     },
   });
 }
@@ -180,8 +200,7 @@ export function useRestoreProjectMutation() {
   return useMutation({
     mutationFn: (id: number) => apiRequest<unknown>(`/projects/${id}/restore`, { method: 'POST' }),
     onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: qk.projectsAll });
-      void queryClient.invalidateQueries({ queryKey: ['projects'] });
+      void queryClient.invalidateQueries({ queryKey: qk.projectsRoot });
       void queryClient.invalidateQueries({ queryKey: qk.project(id) });
     },
   });

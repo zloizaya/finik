@@ -24,7 +24,7 @@ import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
 import { ArrowDownFromLine, ListUl } from '@gravity-ui/icons';
 import { Dialog } from '@gravity-ui/uikit';
-import { formatDateRu, formatDateTimeRu } from '../../shared/lib/date';
+import { formatDateTimeRu } from '../../shared/lib/date';
 import { usePageState } from '../../shared/lib/use-pagination';
 import {
   ContentCard,
@@ -36,8 +36,13 @@ import {
 } from '../../shared/ui';
 import type { ImportSession } from '../../entities/import';
 import { useImportSessionsQuery } from '../../features/import/api/import-api';
-import { ImportWizardModal } from '../../features/import/ui/import-wizard-modal';
+import dynamic from 'next/dynamic';
 import styles from './imports-page.module.css';
+
+const ImportWizardModal = dynamic(
+  () => import('../../features/import/ui/import-wizard-modal').then((module) => module.ImportWizardModal),
+  { ssr: false },
+);
 
 function StatusLabel({ session }: { session: ImportSession }) {
   if (session.status === 'committed') {
@@ -171,11 +176,9 @@ export function ImportsPage() {
         {content}
       </ContentCard>
 
-      <ImportWizardModal
-        key={wizardOpen ? 'import-wizard-open' : 'import-wizard-closed'}
-        open={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-      />
+      {wizardOpen ? (
+        <ImportWizardModal open={true} onClose={() => setWizardOpen(false)} />
+      ) : null}
 
       <Dialog
         open={errorsSession !== null}

@@ -93,6 +93,7 @@ export function UserFormModal({ open, mode, user, roles, onClose, onSubmit }: Us
     },
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const emailValue = watch('email');
   const passwordValue = watch('password');
   const roleValue = watch('role');

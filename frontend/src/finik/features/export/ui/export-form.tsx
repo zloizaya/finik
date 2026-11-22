@@ -74,6 +74,7 @@ export function ExportForm() {
     defaultValues: { from: null, to: null, format: 'csv' },
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const from = watch('from');
   const to = watch('to');
   const format = watch('format');

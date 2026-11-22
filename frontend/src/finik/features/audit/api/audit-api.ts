@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
-import { auditLogFromApi, type AuditFilters, type AuditLog } from '../../../entities/audit';
+import { auditLogFromApi, type AuditFilters } from '../../../entities/audit';
 
 export type AuditLogPageQuery = AuditFilters & { page?: number; perPage?: number };
 

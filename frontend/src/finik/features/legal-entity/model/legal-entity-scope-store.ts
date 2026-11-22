@@ -24,25 +24,36 @@ import { persist } from 'zustand/middleware';
 interface LegalEntityScopeState {
   /** Выбранное юрлицо для глобального фильтра «одно окно» (null = все). */
   legalEntityId: number | null;
-  setLegalEntityId: (legalEntityId: number | null) => void;
+  /** Название выбранного юрлица — чтобы шапка не зависела от загрузки списка. */
+  legalEntityName: string | null;
+  selectLegalEntity: (entity: { id: number; name: string } | null) => void;
   reset: () => void;
 }
 
 /**
  * Глобальный фильтр групповой компании: выбранное юрлицо передаётся в
- * отчёты и списки всех разделов («одно окно»). Хранится в памяти сессии —
- * сброс к «всем» происходит при выходе из системы.
+ * отчёты и списки всех разделов («одно окно»). В persist лежит только
+ * пара {id, name}, без полного справочника; название при необходимости
+ * догружается по id через карточку юрлица.
  */
 export const useLegalEntityScopeStore = create<LegalEntityScopeState>()(
   persist(
     (set) => ({
       legalEntityId: null,
-      setLegalEntityId: (legalEntityId) => set({ legalEntityId }),
-      reset: () => set({ legalEntityId: null }),
+      legalEntityName: null,
+      selectLegalEntity: (entity) =>
+        set({
+          legalEntityId: entity?.id ?? null,
+          legalEntityName: entity?.name ?? null,
+        }),
+      reset: () => set({ legalEntityId: null, legalEntityName: null }),
     }),
     {
       name: 'finik.legal-entity-scope',
-      partialize: (state) => ({ legalEntityId: state.legalEntityId }),
+      partialize: (state) => ({
+        legalEntityId: state.legalEntityId,
+        legalEntityName: state.legalEntityName,
+      }),
     },
   ),
 );

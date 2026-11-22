@@ -24,7 +24,6 @@ import { qk } from '../../../shared/api/query-keys';
 import {
   paymentCalendarFromApi,
   scheduledPaymentFromApi,
-  type PaymentCalendar,
   type ScheduledPayment,
 } from '../../../entities/payment';
 

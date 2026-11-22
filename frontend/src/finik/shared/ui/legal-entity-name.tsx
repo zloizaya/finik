@@ -22,12 +22,29 @@ import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-ent
 /**
  * Название юрлица по id (группа компаний). Используется колонкой «Юрлицо» в таблицах
  * кошельков/контрагентов/договоров/счетов. При отсутствии привязки — «—».
+ *
+ * Если таблица уже загрузила batch-карту имён, передавайте `name` — компонент
+ * не будет делать отдельный запрос на каждую строку.
  */
-export function LegalEntityName({ legalEntityId }: { legalEntityId: number | null }) {
-  const nameMap = useLegalEntityNameMap();
+export function LegalEntityName({
+  legalEntityId,
+  name,
+}: {
+  legalEntityId: number | null;
+  name?: string | null;
+}) {
   if (legalEntityId === null) {
     return <Text color="secondary">—</Text>;
   }
+  if (name !== undefined && name !== null && name !== '') {
+    return <Text>{name}</Text>;
+  }
+  return <LegalEntityNameFallback legalEntityId={legalEntityId} />;
+}
+
+/** Резервный путь для одиночных карточек, где карта имён не собиралась. */
+function LegalEntityNameFallback({ legalEntityId }: { legalEntityId: number }) {
+  const nameMap = useLegalEntityNameMap([legalEntityId]);
   const name = nameMap.get(legalEntityId);
   return name ? <Text>{name}</Text> : <Text color="secondary">—</Text>;
 }

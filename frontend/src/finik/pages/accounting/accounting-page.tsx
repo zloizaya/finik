@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
   Checkbox,

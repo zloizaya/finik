@@ -33,7 +33,7 @@ import { parseRublesInput } from '../../../shared/lib/money';
 import { toApiDate, UI_DATE_FORMAT, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import {
@@ -145,9 +145,8 @@ export function InvoiceFormModal({
 
   const counterpartiesQuery = useCounterpartiesQuery();
   const counterparties = counterpartiesQuery.data?.items ?? [];
-  const projectsQuery = useAllProjectsQuery(open);
-  const projects = projectsQuery.data ?? [];
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selectedCounterparty = form.watch('counterpartyId');
   const selectedCounterpartyId = selectedCounterparty ? Number(selectedCounterparty) : null;
   const contractsQuery = useContractsQuery({ counterpartyId: selectedCounterpartyId, status: null, expiringDays: null });
@@ -250,23 +249,19 @@ export function InvoiceFormModal({
             </Select>
           </div>
           <div className={styles.spacing}>
-            <Select
+            <ProjectSelect
               label="Проект (необязательно)"
-              width="max"
               placeholder="Без проекта"
-              value={form.watch('projectId') ? [form.watch('projectId') as string] : []}
-              filterable
-              filterPlaceholder="Поиск по названию"
-              loading={projectsQuery.isLoading}
-              onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+              emptyLabel="Без проекта"
+              value={form.watch('projectId') ? Number(form.watch('projectId')) : null}
+              onChange={(value) =>
+                form.setValue('projectId', value === null ? '' : String(value), {
+                  shouldValidate: true,
+                })
+              }
+              enabled={open}
               qa="invoice-project-select"
-            >
-              {projects.map((project) => (
-                <Select.Option key={project.id} value={String(project.id)}>
-                  {project.name}
-                </Select.Option>
-              ))}
-            </Select>
+            />
           </div>
           <div className={styles.spacing}>
             <DepartmentSelect

@@ -22,7 +22,7 @@ import { useEffect } from 'react';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { Button, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
@@ -37,7 +37,7 @@ import {
   useUpdateScheduledPaymentMutation,
 } from '../api/payment-calendar-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import styles from './payment-form-modal.module.css';
 
@@ -91,7 +91,6 @@ export function PaymentFormModal({
   const createMutation = useCreateScheduledPaymentMutation();
   const updateMutation = useUpdateScheduledPaymentMutation();
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
-  const projectsQuery = useAllProjectsQuery(open);
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -107,11 +106,6 @@ export function PaymentFormModal({
   const walletOptions = [
     { value: '', content: 'Без кошелька' },
     ...(walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
-  ];
-
-  const projectOptions = [
-    { value: '', content: 'Без проекта' },
-    ...(projectsQuery.data ?? []).map((project) => ({ value: String(project.id), content: project.name })),
   ];
 
   const submit = form.handleSubmit(async (values) => {
@@ -153,6 +147,7 @@ export function PaymentFormModal({
     }
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const dueDateValue = form.watch('dueDate')
     ? dateTime({ input: form.watch('dueDate'), format: 'YYYY-MM-DD' })
     : null;
@@ -219,15 +214,17 @@ export function PaymentFormModal({
                 />
               </div>
             </div>
-            <Select
+            <ProjectSelect
               label="Проект"
-              width="max"
               placeholder="Без проекта"
-              value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
-              options={projectOptions}
-              loading={projectsQuery.isLoading}
-              filterable
-              onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+              emptyLabel="Без проекта"
+              value={form.watch('projectId') === '' ? null : Number(form.watch('projectId'))}
+              onChange={(value) =>
+                form.setValue('projectId', value === null ? '' : String(value), {
+                  shouldValidate: true,
+                })
+              }
+              enabled={open}
               qa="scheduled-payment-project-input"
             />
             <DepartmentSelect

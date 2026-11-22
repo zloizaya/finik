@@ -108,6 +108,7 @@ function SettingEditForm({ setting, onClose }: { setting: Setting; onClose: () =
     defaultValues: { value: normalizeInitialValue(setting) },
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const watchedValue = watch('value');
 
   const submit = handleSubmit(async (values) => {

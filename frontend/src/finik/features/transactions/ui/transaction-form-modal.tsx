@@ -56,7 +56,7 @@ import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { useAllArticlesQuery } from '../../articles/api/articles-api';
 import { filterArticlesForCategory } from '../../../entities/article';
 import { useAllProductsQuery } from '../../inventory/api/inventory-api';
@@ -96,11 +96,6 @@ const transactionSchema = z.object({
 });
 
 type TransactionFormValues = z.infer<typeof transactionSchema>;
-
-const TYPE_OPTIONS = [
-  { value: 'income', content: 'Доход' },
-  { value: 'expense', content: 'Расход' },
-];
 
 /** Kopecks -> editable ruble string ("150050" -> "1500,50"). */
 function amountToInput(amount: number): string {
@@ -146,12 +141,18 @@ export function TransactionFormModal({
 }: TransactionFormModalProps) {
   const isEdit = mode === 'edit' && transaction !== null && transaction !== undefined;
   const [type, setType] = useState<'income' | 'expense'>(initialType);
+
+  // Модалка смонтирована постоянно: при открытии дочерней формы тип приходит
+  // пропом, а локальный state хранит последний выбор пользователя. Синхронизируем
+  // его, иначе после расхода форма дохода продолжит показывать expense-категории.
+  useEffect(() => {
+    setType(initialType);
+  }, [initialType]);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery();
-  const projectsQuery = useAllProjectsQuery(open);
   const articlesQuery = useAllArticlesQuery(type, open);
   const productsQuery = useAllProductsQuery({}, open);
   const employeesQuery = useAllEmployeesQuery(open);
@@ -217,6 +218,7 @@ export function TransactionFormModal({
     }
   }, [open, isEdit, transaction, initialProjectId, initialWalletId, form]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selectedCategoryId = form.watch('categoryId');
 
   const walletOptions = useMemo(
@@ -301,17 +303,6 @@ export function TransactionFormModal({
       onError: (error) => notifyError('Не удалось сохранить шаблон', error.message),
     });
   };
-
-  const projectOptions = useMemo(
-    () => [
-      { value: '', content: 'Без проекта' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
 
   const articleOptions = useMemo(
     () => [
@@ -562,15 +553,15 @@ export function TransactionFormModal({
                   qa="transaction-counterparty-select"
                 />
 
-                <Select
+                <ProjectSelect
                   label="Проект"
                   placeholder="Без проекта"
-                  value={form.watch('projectId') === '' ? [] : [form.watch('projectId')]}
-                  options={projectOptions}
-                  loading={projectsQuery.isLoading}
-                  filterable
-                  onUpdate={(value) => form.setValue('projectId', value[0] ?? '')}
-                  width="max"
+                  emptyLabel="Без проекта"
+                  value={form.watch('projectId') === '' ? null : Number(form.watch('projectId'))}
+                  onChange={(value) =>
+                    form.setValue('projectId', value === null ? '' : String(value))
+                  }
+                  enabled={open}
                   qa="transaction-project-select"
                 />
 

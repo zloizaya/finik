@@ -28,6 +28,7 @@ use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
+use Cycle\ORM\Select\QueryBuilder;
 
 final class CycleLegalEntityRepository extends AbstractCycleRepository implements LegalEntityRepositoryInterface
 {
@@ -93,8 +94,12 @@ final class CycleLegalEntityRepository extends AbstractCycleRepository implement
         return $entities;
     }
 
-    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null): PaginatedResult
-    {
+    public function findPage(
+        PaginationParams $params,
+        ?string $status = null,
+        ?array $allowedIds = null,
+        ?string $search = null,
+    ): PaginatedResult {
         if ($allowedIds !== null && $allowedIds === []) {
             /** @var PaginatedResult<LegalEntity> $empty */
             $empty = PaginatedResult::empty($params->page, $params->perPage);
@@ -112,6 +117,14 @@ final class CycleLegalEntityRepository extends AbstractCycleRepository implement
         }
         if ($allowedIds !== null) {
             $select->andWhere('id', 'IN', $allowedIds);
+        }
+        if ($search !== null && $search !== '') {
+            $select->andWhere(
+                static function (QueryBuilder $q) use ($search): void {
+                    $q->where('name', 'ILIKE', '%' . $search . '%')
+                        ->orWhere('inn', 'ILIKE', '%' . $search . '%');
+                },
+            );
         }
 
         return $this->paginate($select, ['id' => 'DESC'], $params);

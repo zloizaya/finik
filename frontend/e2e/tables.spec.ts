@@ -17,6 +17,7 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { asKopecks } from '../src/finik/shared/lib/money';
 import { login } from './support/ui';
 import type { MockInvoice } from './support/api-mock';
 
@@ -25,16 +26,27 @@ import type { MockInvoice } from './support/api-mock';
  * уводить на карточку (isInteractiveRowClick), клик по строке — открывает.
  */
 
-const INVOICE: MockInvoice = {
+const INVOICE = {
   id: 5,
   number: 'С-2026-005',
+  counterpartyId: 1,
   counterpartyName: 'ООО Ромашка',
+  contractId: null,
   kind: 'receivable',
   status: 'sent',
-  amount: 100000,
-  paidAmount: 0,
-  outstanding: 100000,
-};
+  issuedAt: '2026-01-15',
+  dueAt: null,
+  amount: asKopecks(100000),
+  paidAmount: asKopecks(0),
+  outstanding: asKopecks(100000),
+  currency: 'RUB',
+  description: null,
+  projectId: null,
+  legalEntityId: 1,
+  createdAt: '2026-01-15T00:00:00+00:00',
+  updatedAt: null,
+  departmentId: null,
+} satisfies MockInvoice;
 
 test('меню действий в таблице счетов не открывает карточку, клик по строке открывает', async ({ page }) => {
   await login(page, 'admin', { invoices: [INVOICE] });

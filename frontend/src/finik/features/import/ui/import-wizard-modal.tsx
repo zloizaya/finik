@@ -19,7 +19,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, Label, Select } from '@gravity-ui/uikit';
+import { Dialog, Label, Select } from '@gravity-ui/uikit';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type {

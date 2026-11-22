@@ -1,0 +1,83 @@
+# Production image for Finik.
+#
+# Собирается отдельно от dev-образа: Kaniko строит все стадии Dockerfile,
+# поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в production
+# pipeline. Все слои Alpine укладываются в лимит QRATOR/GitVerse Registry.
+
+FROM composer/composer:2-bin AS composer
+
+FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS alpine-base
+
+RUN apk add --no-cache unzip
+
+RUN install-php-extensions \
+    opcache \
+    zip \
+    mbstring \
+    intl \
+    dom \
+    ctype \
+    curl \
+    phar \
+    openssl \
+    xml \
+    xmlwriter \
+    simplexml \
+    pdo \
+    pdo_pgsql \
+    pgsql \
+    gd
+
+ENV LC_ALL=C.UTF-8
+
+RUN mkdir -p /data/attachments /data/document-templates /data/imports
+
+COPY docker/php/99-finik.ini /usr/local/etc/php/conf.d/99-finik.ini
+
+# Корневой сертификат Russian Trusted Root CA: API российских банков
+# (Модульбанк) выдаёт цепочку с этим самоподписанным корнем.
+COPY docker/ca/*.crt /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+
+FROM alpine-base AS prod-builder
+# Composer запускается от root внутри контейнера. Без этого флага Composer
+# отключает плагины, и yiisoft/config не создаёт config/.merge-plan.php.
+ENV COMPOSER_ALLOW_SUPERUSER=1
+COPY --from=composer /composer /usr/bin/composer
+COPY . /app
+
+# Устанавливаем зависимости, затем ПРИНУДИТЕЛЬНО пересобираем план слияния конфигураций.
+# Команда `yii-config-rebuild` гарантирует создание файла /app/config/.merge-plan.php,
+# который требуется для запуска консольных команд (migrate) и работы приложения.
+RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --classmap-authoritative && \
+    php /usr/bin/composer yii-config-rebuild && \
+    # Проверяем, что файл плана действительно создан. Если нет — сборка упадёт с понятной ошибкой.
+    test -f /app/config/.merge-plan.php || (echo "ERROR: .merge-plan.php not generated!" && exit 1) && \
+    rm composer.lock composer.json && \
+    mkdir -p /fontslarge && \
+    mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf /fontslarge/ && \
+    mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf /fontslarge/
+
+FROM alpine-base AS prod
+ARG USER_ID=1000
+ARG GROUP_ID=1000
+ARG USER_NAME=appuser
+ARG GROUP_NAME=appuser
+ENV APP_ENV=prod
+RUN \
+	addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
+    adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
+	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
+	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
+    /fontslarge/Sun-ExtA.ttf /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
+    /fontslarge/Sun-ExtB.ttf /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf
+RUN mkdir -p /app/runtime \
+    && chown -R ${USER_NAME}:${GROUP_NAME} /app/runtime
+USER ${USER_NAME}
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD curl -fsS http://127.0.0.1/health || exit 1

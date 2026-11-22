@@ -1,13 +1,5 @@
 import type { NextConfig } from 'next';
 
-const isProd = process.env.NODE_ENV === 'production';
-const withPWA = require('next-pwa')({
-  dest: 'public',
-  disable: !isProd,
-  register: true,
-  skipWaiting: true,
-});
-
 const nextConfig: NextConfig = {
   output: 'standalone',
   turbopack: {},
@@ -37,4 +29,4 @@ const nextConfig: NextConfig = {
   ],
 };
 
-export default withPWA(nextConfig);
+export default nextConfig;

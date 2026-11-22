@@ -45,9 +45,14 @@ test('развёрнутый сайдбар показывает группы и
   await page.getByText('Контрагенты', { exact: true }).first().click();
   await expect(page).toHaveURL(/#\/counterparties$/);
 
-  // пункт группы «Склад»
-  await page.goto('/#/');
-  await page.getByText('Товары', { exact: true }).first().click();
+  // пункт группы «Склад» — без full reload, чтобы не терять shell приложения.
+  const productsLink = page.getByText('Товары', { exact: true }).first();
+  if (!(await productsLink.isVisible().catch(() => false))) {
+    await page.getByText('Склад', { exact: true }).first().click();
+  }
+
+  await expect(productsLink).toBeVisible();
+  await productsLink.click();
   await expect(page).toHaveURL(/#\/products$/);
   await expect(page.locator('[data-qa="products-table"]')).toBeVisible();
 });

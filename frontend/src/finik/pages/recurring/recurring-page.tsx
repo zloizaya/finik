@@ -24,7 +24,7 @@ import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
 import { Pencil, Play, Plus, Power, TrashBin } from '@gravity-ui/icons';
 import { formatDateRu } from '../../shared/lib/date';
-import { formatKopecks, formatSignedKopecks } from '../../shared/lib/money';
+import { formatSignedKopecks } from '../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ContentCard,
@@ -38,7 +38,6 @@ import {
 import type {
   RecurrenceFrequency,
   RecurringRule,
-  TemplateTransactionType,
 } from '../../entities/recurring';
 import {
   useDeleteRecurringRuleMutation,
@@ -75,16 +74,6 @@ const WEEKDAYS_RU: Record<number, string> = {
   5: 'Пятница',
   6: 'Суббота',
   7: 'Воскресенье',
-};
-
-const WEEKDAYS_SHORT: Record<number, string> = {
-  1: 'Пн',
-  2: 'Вт',
-  3: 'Ср',
-  4: 'Чт',
-  5: 'Пт',
-  6: 'Сб',
-  7: 'Вс',
 };
 
 function capitalize(value: string): string {

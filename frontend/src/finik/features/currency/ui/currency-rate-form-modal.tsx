@@ -125,6 +125,7 @@ export function CurrencyRateFormModal({ rate, open, defaultDate, onClose }: Curr
     }
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const baseCurrency = form.watch('baseCurrency');
   const ratePreview = useMemo(() => {
     const parsed = parseRublesInput(form.watch('rate'));

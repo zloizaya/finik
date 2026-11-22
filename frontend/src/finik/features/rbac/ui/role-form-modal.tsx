@@ -77,6 +77,7 @@ export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit
     defaultValues: { name: '', description: '', permissions: [], walletIds: [], budgetIds: [] },
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const nameValue = watch('name');
   const descriptionValue = watch('description');
   const selectedPermissions = watch('permissions');

@@ -32,7 +32,7 @@ import {
   SectionLoader,
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
-import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { useCategoriesQuery } from '../../features/categories/api/category-api';
 import {
   useApprovalRoutesQuery,
@@ -57,21 +57,26 @@ export function ApprovalRoutesPage() {
   const [deleting, setDeleting] = useState<ApprovalRoute | null>(null);
   const [toggling, setToggling] = useState<ApprovalRoute | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   useEffect(() => {
-    paging.reset();
-  }, [isActive, paging.reset]);
+    resetPaging();
+  }, [isActive, resetPaging]);
 
   const routesQuery = useApprovalRoutesQuery({ isActive, ...paging.params });
   const deleteMutation = useDeleteApprovalRouteMutation();
   const updateMutation = useUpdateApprovalRouteMutation();
-  const projectsQuery = useAllProjectsQuery();
   const categoriesQuery = useCategoriesQuery('expense');
 
-  const projectNames = useMemo(
-    () => new Map((projectsQuery.data ?? []).map((project) => [project.id, project.name])),
-    [projectsQuery.data],
+  const visible = useMemo(() => routesQuery.data?.items ?? [], [routesQuery.data]);
+  const projectIds = useMemo(
+    () =>
+      visible
+        .map((route) => route.condition.projectId)
+        .filter((id): id is number => id !== null && id !== undefined),
+    [visible],
   );
+  const projectNames = useProjectNameMap(projectIds);
   const categoryNames = useMemo(
     () =>
       new Map(
@@ -80,7 +85,6 @@ export function ApprovalRoutesPage() {
     [categoriesQuery.data],
   );
 
-  const visible = routesQuery.data?.items ?? [];
   const hasActiveFilters = isActive !== null;
 
   const handleDelete = () => {

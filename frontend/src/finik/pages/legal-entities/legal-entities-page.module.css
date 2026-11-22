@@ -41,6 +41,11 @@
   white-space: nowrap;
 }
 
+.searchField {
+  width: 280px;
+  max-width: 100%;
+}
+
 .statusField {
   width: 220px;
 }

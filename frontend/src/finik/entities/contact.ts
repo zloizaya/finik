@@ -99,9 +99,11 @@ export const CONTACT_STATUS_THEMES: Record<ContactStatus, 'success' | 'unknown'>
 /** Инициалы для аватара: «Иванов Иван» → «ИИ». */
 export function contactInitials(fullName: string): string {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0] ?? ''}${parts[1]![0] ?? ''}`.toUpperCase();
+  const first = parts[0];
+  if (first === undefined) return '?';
+  const second = parts[1];
+  if (second === undefined) return first.slice(0, 2).toUpperCase();
+  return `${first[0] ?? ''}${second[0] ?? ''}`.toUpperCase();
 }
 
 /** Человекочитаемый телефон: +79991234567 → +7 (999) 123-45-67. */

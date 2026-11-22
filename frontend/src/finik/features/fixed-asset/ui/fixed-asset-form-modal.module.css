@@ -1,39 +1,115 @@
 .stack {
   display: flex;
   flex-direction: column;
+  gap: var(--g-spacing-4);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
   gap: var(--g-spacing-3);
 }
 
-.grid {
+.sectionTitle {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-header-3-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-3-line-height);
+}
+
+.fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--g-spacing-3);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3) var(--g-spacing-4);
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.fieldWide {
+  grid-column: 1 / -1;
 }
 
 .label {
-  font-size: 13px;
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-body-1-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-body-1-line-height);
+}
+
+.required {
+  color: var(--g-color-text-danger);
+  margin-inline-start: 2px;
+}
+
+.optional {
   color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.hint {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.error {
+  color: var(--g-color-text-danger);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.suffix {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-1-font-size);
 }
 
 .dateControl {
   width: 100%;
 }
 
-.sectionTitle {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--g-color-text-primary);
-  margin-top: var(--g-spacing-1);
-}
-
-.checkboxes {
+.employeeOption {
   display: flex;
   flex-direction: column;
-  gap: var(--g-spacing-2);
+  gap: 2px;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.employeeName {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employeeMeta {
+  overflow: hidden;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.employeeEmpty {
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-1-font-size);
+}
+
+@media (max-width: 720px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+
+  .fieldWide {
+    grid-column: auto;
+  }
 }
