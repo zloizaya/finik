@@ -10,7 +10,7 @@ import { useMemo, useState } from 'react';
 import { Button, Card, Dialog, Flex, Icon, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { FolderOpen, Magnifier, Plus, TrashBin } from '@gravity-ui/icons';
-import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ARTICLE_TYPE_LABELS, type Article, type ArticleType } from '../../entities/article';
 import {

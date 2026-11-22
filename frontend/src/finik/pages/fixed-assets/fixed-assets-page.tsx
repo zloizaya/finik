@@ -21,6 +21,7 @@ import {
 } from '../../features/fixed-asset/api/fixed-asset-api';
 import { FixedAssetFormModal } from '../../features/fixed-asset/ui/fixed-asset-form-modal';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { navigateToFixedAsset } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks } from '../../shared/lib/money';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
@@ -154,7 +155,6 @@ export function FixedAssetsPage() {
   const [depreciatingAll, setDepreciatingAll] = useState(false);
   const [disposing, setDisposing] = useState<FixedAsset | null>(null);
   const [deleting, setDeleting] = useState<FixedAsset | null>(null);
-  const [details, setDetails] = useState<FixedAsset | null>(null);
 
   const deleteMutation = useDeleteFixedAssetMutation();
   const disposeMutation = useDisposeFixedAssetMutation();
@@ -288,7 +288,7 @@ export function FixedAssetsPage() {
   const rowActions = (asset: FixedAsset): DropdownMenuItem[] => {
     const items: DropdownMenuItem[] = [
       {
-        action: () => setDetails(asset),
+        action: () => navigateToFixedAsset(asset.id),
         text: 'Открыть карточку',
         iconStart: <Eye width={16} height={16} aria-hidden />,
       },
@@ -359,7 +359,15 @@ export function FixedAssetsPage() {
         />
       ),
       width: '26%',
-      template: (asset) => <TwoLineCell primary={asset.name} secondary={asset.inventoryNumber} />,
+      template: (asset) => (
+        <a
+          href={`#/fixed-assets/${asset.id}`}
+          className={styles.nameLink}
+          aria-label={`Открыть карточку «${asset.name}»`}
+        >
+          <TwoLineCell primary={asset.name} secondary={asset.inventoryNumber} />
+        </a>
+      ),
     },
     {
       id: 'acquiredAt',
@@ -513,7 +521,7 @@ export function FixedAssetsPage() {
             getRowId={(asset) => String(asset.id)}
             onRowClick={(asset, _index, event) => {
               // Клик по «…» всплывает до строки — иначе карточка перекроет меню.
-              if (!isInteractiveRowClick(event)) setDetails(asset);
+              if (!isInteractiveRowClick(event)) navigateToFixedAsset(asset.id);
             }}
             width="max"
             qa="fixed-assets-table"
@@ -539,6 +547,7 @@ export function FixedAssetsPage() {
                 />
               }
               ariaLabel={`Карточка основного средства «${asset.name}»`}
+              onClick={() => navigateToFixedAsset(asset.id)}
             >
               <DataCardRow label="Постановка">{formatDateRu(asset.acquiredAt)}</DataCardRow>
               <DataCardRow label="Первоначальная">
@@ -768,38 +777,6 @@ export function FixedAssetsPage() {
         ) : null}
       </Sheet>
 
-      <Sheet
-        visible={details !== null}
-        onClose={() => setDetails(null)}
-        id="fixed-asset-details"
-        aria-label="Карточка основного средства"
-      >
-        {details ? (
-          <div className={styles.drawer}>
-            <h3 className={styles.drawerTitle}>{details.name}</h3>
-            <div className={styles.stats}>
-              <StatRow label="Инвентарный номер" value={details.inventoryNumber} />
-              <StatRow label="Дата постановки" value={formatDateRu(details.acquiredAt)} />
-              <StatRow label="Первоначальная стоимость" value={formatKopecks(details.initialCost)} />
-              <StatRow label="Остаточная стоимость" value={formatKopecks(details.residualValue)} />
-              <StatRow
-                label="Накопленная амортизация"
-                value={formatKopecks(details.accumulatedDepreciation)}
-              />
-              <StatRow label="Балансовая стоимость" value={formatKopecks(details.bookValue)} />
-              <StatRow label="Срок использования" value={`${details.usefulLifeMonths} мес.`} />
-              <StatRow label="Метод" value={DEPRECIATION_METHOD_LABEL[details.depreciationMethod]} />
-              <StatRow label="Кошелёк" value={details.walletName ?? '—'} />
-              <StatRow label="Категория" value={details.categoryName ?? '—'} />
-              {details.disposedAt ? (
-                <StatRow label="Дата списания" value={formatDateRu(details.disposedAt)} tone="danger" />
-              ) : null}
-            </div>
-          </div>
-        ) : (
-          <Text>—</Text>
-        )}
-      </Sheet>
     </div>
   );
 }

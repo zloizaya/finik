@@ -37,11 +37,9 @@ import {
   type ApprovalRouteFilters,
   type CreateApprovalRoutePayload,
   type CreatePaymentRequestPayload,
-  type PaymentRequest,
   type PaymentRequestDetail,
   type PaymentRequestFilters,
   type PayPaymentRequestPayload,
-  type PaymentSubmission,
   type PaymentSubmissionChannel,
 } from '../../../entities/payment-request';
 

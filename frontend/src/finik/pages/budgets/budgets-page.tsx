@@ -23,7 +23,6 @@ import { Button, Card, Dialog, DropdownMenu, Label, Progress, Text, TextInput } 
 import type { DropdownMenuItem, ProgressTheme } from '@gravity-ui/uikit';
 import { ArrowRight, Pencil, Plus, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
 import { dateTime } from '@gravity-ui/date-utils';
-import type { DateTime } from '@gravity-ui/date-utils';
 import { ApiError } from '../../shared/api/http-client';
 import { formatKopecks, parseRublesInput } from '../../shared/lib/money';
 import { API_DATE_FORMAT, UI_DATE_FORMAT } from '../../shared/lib/date';
@@ -80,10 +79,12 @@ function usageProgressTheme(usage: BudgetUsage): ProgressTheme {
  */
 function BudgetUsageCard({
   budget,
+  projectNames,
   onEdit,
   onDelete,
 }: {
   budget: Budget;
+  projectNames: Map<number, string>;
   onEdit: (budget: Budget) => void;
   onDelete: (budget: Budget) => void;
 }) {
@@ -91,7 +92,6 @@ function BudgetUsageCard({
   const usage = usageQuery.data;
   const exceeded = usage?.thresholdExceeded ?? false;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
-  const projectNames = useProjectNameMap();
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const items: DropdownMenuItem[] = [
@@ -379,6 +379,11 @@ function PlanFactSection({ budget }: { budget: Budget }) {
 export function BudgetsPage() {
   const paging = usePageState();
   const budgetsQuery = useBudgetsQuery(paging.params);
+  const projectNames = useProjectNameMap(
+    (budgetsQuery.data?.items ?? [])
+      .map((budget) => budget.projectId)
+      .filter((id): id is number => id !== null),
+  );
   const deleteMutation = useDeleteBudgetMutation();
 
   const [creating, setCreating] = useState(false);
@@ -435,6 +440,7 @@ export function BudgetsPage() {
             <BudgetUsageCard
               key={budget.id}
               budget={budget}
+              projectNames={projectNames}
               onEdit={setEditing}
               onDelete={setDeleting}
             />

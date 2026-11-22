@@ -17,6 +17,8 @@
  */
 
 import type { Page, Route } from '@playwright/test';
+import type { Invoice } from '../../src/finik/entities/invoice';
+import type { User } from '../../src/finik/entities/user';
 
 /** Демо-роли и учётные записи (совпадают с `user:seed` на бэкенде). */
 export type DemoRole = 'admin' | 'manager' | 'accountant';
@@ -26,6 +28,37 @@ export const DEMO_ACCOUNTS: Record<DemoRole, { email: string; password: string }
   manager: { email: 'manager@finik.local', password: 'mng123' },
   accountant: { email: 'accountant@finik.local', password: 'acc123' },
 };
+
+/** GET /users возвращает массив (не страницу), как и authApi.users(). */
+const DEMO_USERS: User[] = [
+  {
+    userId: 'e2e-admin',
+    email: DEMO_ACCOUNTS.admin.email,
+    firstName: 'Алексей',
+    lastName: 'Абрамов',
+    middleName: '',
+    phone: null,
+    roles: ['admin'],
+  },
+  {
+    userId: 'e2e-manager',
+    email: DEMO_ACCOUNTS.manager.email,
+    firstName: 'Борис',
+    lastName: 'Борисов',
+    middleName: '',
+    phone: null,
+    roles: ['manager'],
+  },
+  {
+    userId: 'e2e-accountant',
+    email: DEMO_ACCOUNTS.accountant.email,
+    firstName: 'Виктор',
+    lastName: 'Волков',
+    middleName: '',
+    phone: null,
+    roles: ['accountant'],
+  },
+];
 
 export interface MockWallet {
   id: number;
@@ -42,16 +75,8 @@ export interface MockCategory {
   isActive: boolean;
 }
 
-export interface MockInvoice {
-  id: number;
-  number: string;
-  counterpartyName: string;
-  kind: 'receivable' | 'payable';
-  status: string;
-  amount: number;
-  paidAmount: number;
-  outstanding: number;
-}
+/** E2E-фикстура счёта обязана совпадать с доменным DTO. */
+export type MockInvoice = Invoice;
 
 export interface MockTransaction {
   id: number;
@@ -89,9 +114,16 @@ export interface MockProduct {
   salePrice: number | null;
 }
 
+export interface MockProject {
+  id: number;
+  name: string;
+  code: string | null;
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
+  projects?: MockProject[];
   invoices?: MockInvoice[];
   transactions?: MockTransaction[];
   products?: MockProduct[];
@@ -217,6 +249,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const {
     wallets = [],
     categories = [],
+    projects = [],
     invoices = [],
     transactions = [],
     products = [],
@@ -253,6 +286,11 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     // RBAC: роль без права на секцию → 403 (флоу probeSection и редиректы)
     if (isDenied(pathname, role)) {
       return json(route, 403, { status: 'failed', error_message: 'Forbidden' });
+    }
+
+    // Пользователи: authApi.users() ждёт User[], а не постраничный LIST.
+    if (method === 'GET' && pathname === '/users') {
+      return ok(route, DEMO_USERS);
     }
 
     // Справочники
@@ -294,6 +332,34 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/products') {
       return ok(route, LIST(products));
     }
+    if (method === 'GET' && pathname === '/projects') {
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = search === ''
+        ? projects
+        : projects.filter((project) =>
+          project.name.toLowerCase().includes(search) ||
+          (project.code ?? '').toLowerCase().includes(search),
+        );
+      return ok(route, LIST(filtered.map((project) => ({
+        id: project.id,
+        name: project.name,
+        code: project.code,
+        status: 'active',
+        statusLabel: 'Активный',
+        startsAt: null,
+        endsAt: null,
+        budgetAmount: null,
+        currency: 'RUB',
+        customerId: null,
+        customerName: null,
+        responsibleUserId: null,
+        responsibleUserName: null,
+        description: null,
+        createdAt: null,
+        updatedAt: null,
+        deletedAt: null,
+      }))));
+    }
     if (method === 'GET' && pathname === '/funds') {
       return ok(route, LIST([]));
     }
@@ -327,6 +393,33 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         perPage: 1,
         pages: 0,
         conversion: { from, to, rate: conversionRate },
+      });
+    }
+
+    // Batch-названия для селекторов/таблиц: массив, а не постраничный конверт.
+    if (method === 'GET' && pathname === '/projects/names') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean).map(Number);
+      return ok(route, projects.filter((project) => ids.includes(project.id)));
+    }
+    if (method === 'GET' && pathname === '/legal-entities/names') {
+      return ok(route, []);
+    }
+    const legalEntityById = pathname.match(/^\/legal-entities\/(\d+)$/);
+    if (method === 'GET' && legalEntityById) {
+      return ok(route, {
+        id: Number(legalEntityById[1]),
+        name: 'ООО Ромашка',
+        inn: '7701234567',
+        kpp: '770101001',
+        ogrn: '1027700132195',
+        taxRegime: 'usn_income',
+        taxRegimeLabel: 'УСН «Доходы»',
+        taxRate: 6,
+        region: 'Москва',
+        currency: 'RUB',
+        isActive: true,
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: '2026-01-01T00:00:00+00:00',
       });
     }
 
@@ -569,7 +662,7 @@ export interface WaitedRequest {
 }
 
 /** Регистрирует ожидание вызова эндпоинта по подстроке пути (для ассертов). */
-export async function waitForApiCall(page: Page, pathPart: string, timeout = 10_000): Promise<WaitedRequest> {
+export async function waitForApiCall(page: Page, pathPart: string): Promise<WaitedRequest> {
   let resolveFulfilled!: () => void;
   const fulfilled = new Promise<void>((resolve) => {
     resolveFulfilled = resolve;

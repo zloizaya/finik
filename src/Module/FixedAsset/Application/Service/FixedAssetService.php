@@ -42,6 +42,7 @@ use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
 use App\Module\FixedAsset\Domain\ValueObject\DepreciationRunResult;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -64,6 +65,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
+        private readonly ?EmployeeRepositoryInterface $employeeRepository = null,
     ) {
     }
 
@@ -100,6 +102,10 @@ final class FixedAssetService implements FixedAssetServiceInterface
         ?int $categoryId,
         ?int $legalEntityId = null,
         ?int $departmentId = null,
+        ?string $model = null,
+        ?string $serialNumber = null,
+        ?string $color = null,
+        ?int $assignedEmployeeId = null,
     ): FixedAsset {
         if ($this->assetRepository->existsInventoryNumber(trim($inventoryNumber))) {
             throw FixedAssetInventoryNumberExistsException::forNumber($inventoryNumber);
@@ -136,6 +142,13 @@ final class FixedAssetService implements FixedAssetServiceInterface
             legalEntityId: $legalEntityId,
         );
         $asset->changeDepartment($departmentId);
+        $this->assertEmployee($assignedEmployeeId);
+        $asset->changeAssignment(
+            $this->nullableString($model),
+            $this->nullableString($serialNumber),
+            $this->nullableString($color),
+            $assignedEmployeeId,
+        );
         $this->assetRepository->save($asset);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $asset->getId(), AuditAction::Create);
@@ -155,6 +168,28 @@ final class FixedAssetService implements FixedAssetServiceInterface
 
         if ($asset->isDisposed()) {
             throw FixedAssetDisposedException::create();
+        }
+
+        if (
+            array_key_exists('model', $fields)
+            || array_key_exists('serialNumber', $fields)
+            || array_key_exists('color', $fields)
+            || array_key_exists('assignedEmployeeId', $fields)
+        ) {
+            $assignedEmployeeId = array_key_exists('assignedEmployeeId', $fields)
+                ? ($fields['assignedEmployeeId'] === null || $fields['assignedEmployeeId'] === ''
+                    ? null
+                    : (int) $fields['assignedEmployeeId'])
+                : $asset->getAssignedEmployeeId();
+            $this->assertEmployee($assignedEmployeeId);
+            $asset->changeAssignment(
+                array_key_exists('model', $fields) ? $this->nullableString($fields['model']) : $asset->getModel(),
+                array_key_exists('serialNumber', $fields)
+                    ? $this->nullableString($fields['serialNumber'])
+                    : $asset->getSerialNumber(),
+                array_key_exists('color', $fields) ? $this->nullableString($fields['color']) : $asset->getColor(),
+                $assignedEmployeeId,
+            );
         }
 
         $inventoryNumber = $asset->getInventoryNumber();
@@ -394,4 +429,21 @@ final class FixedAssetService implements FixedAssetServiceInterface
         }
     }
 
+    private function assertEmployee(?int $employeeId): void
+    {
+        if ($employeeId !== null && $this->employeeRepository?->findById($employeeId) === null) {
+            throw new InvalidArgumentException("Employee with id {$employeeId} not found.");
+        }
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
 }

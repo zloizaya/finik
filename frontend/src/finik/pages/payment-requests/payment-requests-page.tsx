@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   DropdownMenu,
@@ -57,7 +57,7 @@ import {
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
 import { isInteractiveRowClick } from '../../shared/lib/table';
-import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
+import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
   useDeletePaymentRequestMutation,
   usePaymentRequestsQuery,
@@ -171,10 +171,11 @@ export function PaymentRequestsPage() {
   const [viewing, setViewing] = useState<PaymentRequest | null>(null);
   const [resending, setResending] = useState<PaymentRequest | null>(null);
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   useEffect(() => {
-    paging.reset();
-  }, [status, projectFilter, paging.reset]);
+    resetPaging();
+  }, [status, projectFilter, resetPaging]);
 
   const requestsQuery = usePaymentRequestsQuery({
     status,
@@ -184,19 +185,7 @@ export function PaymentRequestsPage() {
   const deleteMutation = useDeletePaymentRequestMutation();
   const submitMutation = useSubmitPaymentRequestMutation();
   const resendMutation = useResendApprovalMutation();
-  const projectsQuery = useAllProjectsQuery();
   const detailQuery = usePaymentRequestQuery(viewing !== null ? viewing.id : null);
-
-  const projectFilterOptions = useMemo(
-    () => [
-      { value: '', content: 'Все проекты' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
 
   const visible = requestsQuery.data?.items ?? [];
 
@@ -394,16 +383,11 @@ export function PaymentRequestsPage() {
           />
         </div>
         <div className={styles.statusField}>
-          <Select
+          <ProjectSelect
             label="Проект"
-            width="max"
-            value={projectFilter === null ? [''] : [String(projectFilter)]}
-            options={projectFilterOptions}
-            loading={projectsQuery.isLoading}
-            onUpdate={(value) => {
-              const next = value[0] ?? '';
-              setProjectFilter(next === '' ? null : Number(next));
-            }}
+            emptyLabel="Все проекты"
+            value={projectFilter}
+            onChange={setProjectFilter}
             qa="payment-request-project-filter"
           />
         </div>

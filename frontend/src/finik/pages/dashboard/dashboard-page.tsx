@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -32,11 +32,11 @@ import {
   Text,
 } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Chart } from '@gravity-ui/charts';
+import dynamic from 'next/dynamic';
 import type { ChartData } from '@gravity-ui/charts';
 import { dateTime } from '@gravity-ui/date-utils';
 import { EmptyRow, KpiCard, CardLink, ControlCard, SectionHeader } from '../../shared/ui/dashboard';
-import { EmptyState, ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
+import { ErrorState, PageHeader, ReportWarnings, SectionLoader } from '../../shared/ui';
 import {
   asKopecks,
   formatKopecks,
@@ -90,6 +90,14 @@ import { EMPTY_TRANSACTION_FILTERS } from '../../entities/transaction-filters';
 import type { Budget } from '../../entities/budget';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './dashboard-page.module.css';
+
+const Chart = dynamic(
+  () => import('@gravity-ui/charts').then((module) => module.Chart),
+  {
+    ssr: false,
+    loading: () => <SectionLoader label="Загрузка графика" />,
+  },
+);
 
 const MONTHS_COUNT = 6;
 const RECENT_TRANSACTIONS_LIMIT = 8;

@@ -52,8 +52,6 @@ export function rublesToKopecks(rubles: number): Kopecks {
   return Math.round(rubles * 100) as Kopecks;
 }
 
-const RUBLES_INPUT_REGEX = /^(?:0|[1-9]\d*|[1-9]\d{0,11})(?:[.,]\d{1,2})?$/;
-
 /** Builds a strict "major units" input regex for the given currency scale (0..4). */
 function minorUnitsInputRegex(minorUnits: number): RegExp {
   if (minorUnits <= 0) return /^(?:0|[1-9]\d{0,11})$/;

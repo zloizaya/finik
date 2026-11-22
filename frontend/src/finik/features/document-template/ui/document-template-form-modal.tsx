@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Button, Checkbox, Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors, errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
@@ -216,7 +216,7 @@ export function DocumentTemplateFormModal({ template, open, onClose }: DocumentT
             <TextInput
               label="Название"
               placeholder="Счёт — стандартный"
-              value={form.watch('name')}
+              value={form.watch('name') /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
               onUpdate={(value) => form.setValue('name', value, { shouldValidate: true })}
               validationState={form.formState.errors.name ? 'invalid' : undefined}
               errorMessage={form.formState.errors.name?.message}

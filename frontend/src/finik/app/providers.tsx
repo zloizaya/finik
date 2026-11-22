@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ThemeProvider, ToasterComponent, ToasterProvider, configure } from '@gravity-ui/uikit';
 import { toaster } from '@gravity-ui/uikit/toaster-singleton';
 import { settings as dateSettings } from '@gravity-ui/date-utils';
@@ -32,21 +32,26 @@ void dateSettings
   .then(() => dateSettings.setLocale('ru'))
   .catch(() => undefined);
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
-      staleTime: 30_000,
-    },
-    mutations: {
-      retry: 0,
-    },
-  },
-});
-
 /** App-wide providers: Gravity UI light theme + TanStack Query + toasts. */
 export function FinikProviders({ children }: { children: ReactNode }) {
+  // Создаём кэш на инстанс провайдера, а не на модуль: иначе SSR-запросы
+  // делят один QueryClient и могут увидеть данные другого пользователя.
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            refetchOnWindowFocus: false,
+            staleTime: 30_000,
+          },
+          mutations: {
+            retry: 0,
+          },
+        },
+      }),
+  );
+
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider theme="light">

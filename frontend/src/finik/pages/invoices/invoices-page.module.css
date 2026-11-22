@@ -66,12 +66,29 @@
   padding: 0 var(--g-spacing-4) var(--g-spacing-4);
 }
 
+.toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.searchField {
+  flex: 0 1 280px;
+  min-width: 220px;
+}
+
 .kindField {
   width: 190px;
 }
 
 .statusField {
   width: 220px;
+}
+
+.createButton {
+  margin-inline-start: auto;
 }
 
 .number {
@@ -91,6 +108,23 @@
 @media (max-width: 1023px) {
   .hideMedium {
     display: none;
+  }
+
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  .searchField {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .createButton {
+    margin-inline-start: 0;
+    justify-self: end;
   }
 }
 

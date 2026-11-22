@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { formatMinorUnits, minorUnitsToInput, parseMinorUnitsInput } from './money';
 
 describe('parseMinorUnitsInput', () => {

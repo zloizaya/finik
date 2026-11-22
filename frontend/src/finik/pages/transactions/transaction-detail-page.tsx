@@ -85,7 +85,9 @@ function DetailField({ label, value, muted = false }: DetailItem) {
 export function TransactionDetailPage() {
   const id = currentTransactionId();
   const query = useTransactionQuery(id);
-  const projectNames = useProjectNameMap();
+  const projectNames = useProjectNameMap(
+    query.data?.projectId ? [query.data.projectId] : [],
+  );
   const [editing, setEditing] = useState(false);
 
   if (id === null) {

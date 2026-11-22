@@ -21,7 +21,7 @@ import { API_BASE } from '../../../shared/config/env';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
-import { transactionFromApi, type Transaction } from '../../../entities/transaction';
+import { transactionFromApi } from '../../../entities/transaction';
 import type {
   Counterparty,
   CounterpartyEnrichResult,

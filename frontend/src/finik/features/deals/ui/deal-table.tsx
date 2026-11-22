@@ -29,6 +29,7 @@ import styles from './deals.module.css';
 export interface DealTableProps {
   deals: Deal[];
   selected: ReadonlySet<number>;
+  legalEntityNames?: Map<number, string>;
   currencyCodes: CurrencyCode[] | undefined;
   onToggle: (id: number) => void;
   onOpen: (id: number) => void;
@@ -57,7 +58,17 @@ const DEAL_REQUIRED_KEYS = DEAL_COLUMN_OPTIONS
 const DEALS_COLUMNS_STORAGE_KEY = 'finik.deals.table.visibleColumns';
 
 /** Таблица сделок: ID, название, контрагент, сумма, стадия, статус, ответственный, дата. */
-export function DealTable({ deals, selected, currencyCodes, onToggle, onOpen, onEdit, onDelete, canManage = true }: DealTableProps) {
+export function DealTable({
+  deals,
+  selected,
+  legalEntityNames,
+  currencyCodes,
+  onToggle,
+  onOpen,
+  onEdit,
+  onDelete,
+  canManage = true,
+}: DealTableProps) {
   const {
     visibleColumns,
     setVisibleColumns,
@@ -167,7 +178,16 @@ export function DealTable({ deals, selected, currencyCodes, onToggle, onOpen, on
       id: 'legalEntity',
       name: 'Юрлицо',
       width: '10%',
-      template: (deal) => <LegalEntityName legalEntityId={deal.legalEntityId} />,
+      template: (deal) => (
+        <LegalEntityName
+          legalEntityId={deal.legalEntityId}
+          name={
+            deal.legalEntityId === null
+              ? null
+              : legalEntityNames?.get(deal.legalEntityId)
+          }
+        />
+      ),
     });
   }
 

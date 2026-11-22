@@ -28,6 +28,7 @@ use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
+use Cycle\ORM\Select\QueryBuilder;
 
 final class CycleProjectRepository extends AbstractCycleRepository implements ProjectRepositoryInterface
 {
@@ -113,6 +114,7 @@ final class CycleProjectRepository extends AbstractCycleRepository implements Pr
         PaginationParams $params,
         ?string $status = null,
         ?array $allowedIds = null,
+        ?string $search = null,
     ): PaginatedResult {
         if ($allowedIds !== null && $allowedIds === []) {
             /** @var PaginatedResult<Project> $empty */
@@ -129,6 +131,14 @@ final class CycleProjectRepository extends AbstractCycleRepository implements Pr
         }
         if ($allowedIds !== null) {
             $select->andWhere('id', 'IN', $allowedIds);
+        }
+        if ($search !== null && $search !== '') {
+            $select->andWhere(
+                static function (QueryBuilder $q) use ($search): void {
+                    $q->where('name', 'ILIKE', '%' . $search . '%')
+                        ->orWhere('code', 'ILIKE', '%' . $search . '%');
+                },
+            );
         }
 
         return $this->paginate($select, ['id' => 'DESC'], $params);

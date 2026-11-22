@@ -62,7 +62,8 @@ import {
   type TaskStatus,
 } from '../../entities/task';
 import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
-import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
+import { useProjectNameMap } from '../../features/projects/api/projects-api';
+import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
   useCompleteTaskMutation,
   useCreateSubtaskMutation,
@@ -156,7 +157,7 @@ export function TaskDetailPage() {
   const meQuery = useMeQuery(true);
   const canListUsers = meQuery.data?.roles.includes('admin') === true;
   const usersQuery = useUsersQuery(canListUsers);
-  const projectsQuery = useAllProjectsQuery();
+  const projectNames = useProjectNameMap(query.data?.projectId ? [query.data.projectId] : []);
   const update = useUpdateTaskMutation();
   const move = useMoveTaskMutation();
   const complete = useCompleteTaskMutation();
@@ -191,10 +192,7 @@ export function TaskDetailPage() {
     return map;
   }, [meQuery.data, usersQuery.data]);
 
-  const projects = projectsQuery.data ?? [];
-  const projectName = task?.projectId
-    ? projects.find((project) => project.id === task.projectId)?.name
-    : null;
+  const projectName = task?.projectId ? (projectNames.get(task.projectId) ?? null) : null;
   const linkLabel = link?.entityType ? LINK_LABELS[link.entityType] ?? link.entityType : null;
   const groupLabel = projectName ?? (linkLabel ? `${linkLabel} #${link?.entityId ?? ''}` : 'Без проекта');
   const assigneeName =
@@ -638,13 +636,11 @@ export function TaskDetailPage() {
             </SidebarField>
 
             <SidebarField label="Проект">
-              <Select
-                width="max"
-                value={task.projectId ? [String(task.projectId)] : []}
-                onUpdate={(values) => {
-                  const value = values[0];
+              <ProjectSelect
+                value={task.projectId ?? null}
+                onChange={(value) => {
                   update.mutate(
-                    { id: task.id, payload: { project_id: value ? Number(value) : null } },
+                    { id: task.id, payload: { project_id: value } },
                     {
                       onSuccess: () => notifySuccess('Проект обновлён'),
                       onError: (error) => notifyError('Не удалось обновить проект', error.message),
@@ -653,13 +649,7 @@ export function TaskDetailPage() {
                 }}
                 placeholder="Без проекта"
                 qa="task-project-select"
-              >
-                {projects.map((project) => (
-                  <Select.Option key={project.id} value={String(project.id)}>
-                    {project.name}
-                  </Select.Option>
-                ))}
-              </Select>
+              />
             </SidebarField>
 
             <Text variant="caption-2" color="secondary" className={styles.groupTitle}>

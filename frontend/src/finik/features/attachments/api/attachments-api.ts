@@ -97,7 +97,7 @@ export function useUploadAttachmentMutation() {
 export function useDeleteAttachmentMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, entityType, entityId }: { id: string; entityType: AttachmentEntityType; entityId: number }) =>
+    mutationFn: ({ id }: { id: string; entityType: AttachmentEntityType; entityId: number }) =>
       apiRequest<{ deleted: boolean }>(`/attachments/${id}`, { method: 'DELETE' }),
     onSuccess: (_result, input) => {
       void queryClient.invalidateQueries({ queryKey: qk.attachments(input.entityType, String(input.entityId)) });

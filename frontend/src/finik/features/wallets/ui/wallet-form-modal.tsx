@@ -20,7 +20,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Button, Checkbox, Dialog, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Dialog, TextInput } from '@gravity-ui/uikit';
 import type { UseFormSetError } from 'react-hook-form';
 import type { Wallet } from '../../../entities/wallet';
 import type { CreateWalletPayload } from '../api/wallet-api';
@@ -126,7 +126,7 @@ export function WalletFormModal({ open, mode, wallet, onClose, onSubmit }: Walle
               <TextInput
                 label="Название"
                 placeholder="Основной счёт"
-                value={createForm.watch('name')}
+                value={createForm.watch('name') /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 onUpdate={(value) => createForm.setValue('name', value)}
                 validationState={createForm.formState.errors.name ? 'invalid' : undefined}
                 errorMessage={createForm.formState.errors.name?.message}

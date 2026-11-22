@@ -107,6 +107,7 @@ export function TransactionCategoryModal({
     }
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selected = form.watch('categoryId');
 
   return (

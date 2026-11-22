@@ -146,9 +146,10 @@ export const qk = {
   invoice: (id: number) => ['invoice', id] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
 
-  projectsAll: ['projects'] as const,
-  projects: (filters: { status?: string | null; page?: number; perPage?: number }) =>
+  projectsRoot: ['projects'] as const,
+  projects: (filters: { search?: string; status?: string | null; page?: number; perPage?: number }) =>
     ['projects', filters] as const,
+  projectNames: (ids: readonly number[]) => ['projects', 'names', ids] as const,
   project: (id: number) => ['project', id] as const,
   projectPlanVsFact: (id: number, from: string, to: string) =>
     ['project', id, 'plan-vs-fact', from, to] as const,
@@ -167,9 +168,10 @@ export const qk = {
     filters: { isActive?: boolean | null; page?: number; perPage?: number },
   ) => ['approval-routes', filters] as const,
 
-  legalEntitiesAll: ['legal-entities'] as const,
-  legalEntities: (filters: { status?: string | null; page?: number; perPage?: number }) =>
+  legalEntitiesRoot: ['legal-entities'] as const,
+  legalEntities: (filters: { search?: string; status?: string | null; page?: number; perPage?: number }) =>
     ['legal-entities', filters] as const,
+  legalEntityNames: (ids: readonly number[]) => ['legal-entities', 'names', ids] as const,
   legalEntity: (id: number) => ['legal-entity', id] as const,
   legalEntityAccess: (id: number) => ['legal-entity', id, 'access'] as const,
   legalEntityConsolidated: (from: string, to: string, legalEntityId: number | null) =>

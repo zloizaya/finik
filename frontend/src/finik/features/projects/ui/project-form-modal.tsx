@@ -71,18 +71,17 @@ const schema = z
 
 type ProjectFormValues = z.infer<typeof schema>;
 
-const FIELD_KEYS = [
-  'name',
-  'code',
-  'startsAt',
-  'endsAt',
-  'budgetAmount',
-  'customerId',
-  'responsibleUserId',
-  'description',
-] as const;
+type ProjectFieldKey =
+  | 'name'
+  | 'code'
+  | 'startsAt'
+  | 'endsAt'
+  | 'budgetAmount'
+  | 'customerId'
+  | 'responsibleUserId'
+  | 'description';
 
-function fieldProps(form: ReturnType<typeof useForm<ProjectFormValues>>, field: (typeof FIELD_KEYS)[number]) {
+function fieldProps(form: ReturnType<typeof useForm<ProjectFormValues>>, field: ProjectFieldKey) {
   return {
     value: form.watch(field) ?? '',
     onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
@@ -213,7 +212,7 @@ export function ProjectFormModal({
               <Select
                 label="Статус"
                 width="max"
-                value={[form.watch('status')]}
+                value={[form.watch('status')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 onUpdate={(value) =>
                   form.setValue('status', (value[0] ?? 'active') as ProjectStatus, { shouldValidate: true })
                 }

@@ -30,13 +30,17 @@ export function CrmGeneralTab() {
   const currencySetting = settings.find((setting) => setting.key === 'crm.default_currency');
   const daysSetting = settings.find((setting) => setting.key === 'crm.auto_lose_overdue_days');
 
-  useEffect(() => {
-    if (currencySetting) setCurrency(String(currencySetting.value ?? ''));
-  }, [currencySetting?.value]);
+  const currencySettingValue =
+    currencySetting === undefined ? undefined : String(currencySetting.value ?? '');
+  const daysSettingValue = daysSetting === undefined ? undefined : String(daysSetting.value ?? '0');
 
   useEffect(() => {
-    if (daysSetting) setDays(String(daysSetting.value ?? '0'));
-  }, [daysSetting?.value]);
+    if (currencySettingValue !== undefined) setCurrency(currencySettingValue);
+  }, [currencySettingValue]);
+
+  useEffect(() => {
+    if (daysSettingValue !== undefined) setDays(daysSettingValue);
+  }, [daysSettingValue]);
 
   const save = async () => {
     const parsedDays = Number.parseInt(days, 10);

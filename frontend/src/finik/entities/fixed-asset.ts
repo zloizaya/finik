@@ -55,6 +55,10 @@ export interface FixedAsset {
   createdAt: string;
   updatedAt: string | null;
   departmentId?: number | null;
+  model?: string | null;
+  serialNumber?: string | null;
+  color?: string | null;
+  assignedEmployeeId?: number | null;
 }
 
 interface RawFixedAsset {
@@ -76,6 +80,11 @@ interface RawFixedAsset {
   categoryName: string | null;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
+  model?: string | null;
+  serialNumber?: string | null;
+  color?: string | null;
+  assignedEmployeeId?: number | null;
 }
 
 export function fixedAssetFromApi(raw: RawFixedAsset): FixedAsset {
@@ -109,6 +118,10 @@ export interface CreateFixedAssetPayload {
   walletId?: number | null;
   categoryId?: number | null;
   departmentId?: number | null;
+  model?: string | null;
+  serialNumber?: string | null;
+  color?: string | null;
+  assignedEmployeeId?: number | null;
 }
 
 /** Проводка амортизации (GET /fixed-assets/{id}/depreciation). */

@@ -1424,6 +1424,10 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([ProjectController::class, 'create'])
         ->name('project/create'),
+    // Литерал /projects/names регистрируется ДО /projects/{id}.
+    Route::get('/projects/names')
+        ->action([ProjectController::class, 'names'])
+        ->name('project/names'),
     Route::get('/projects/{id}')
         ->action([ProjectController::class, 'view'])
         ->name('project/view'),
@@ -1460,6 +1464,9 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([LegalEntityController::class, 'create'])
         ->name('legal-entity/create'),
+    Route::get('/legal-entities/names')
+        ->action([LegalEntityController::class, 'names'])
+        ->name('legal-entity/names'),
     Route::get('/legal-entities/consolidated-report')
         ->action([LegalEntityController::class, 'consolidated'])
         ->name('legal-entity/consolidated'),

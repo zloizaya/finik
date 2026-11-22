@@ -178,6 +178,44 @@ final class LegalEntityCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    public function searchAndBatchNamesByIds(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+        $alphaInn = '77' . random_int(10000000, 99999999);
+        $betaInn = '78' . random_int(10000000, 99999999);
+        $alpha = $this->createEntity($I, [
+            'name' => 'Альфа ' . $suffix,
+            'inn' => $alphaInn,
+        ]);
+        $beta = $this->createEntity($I, [
+            'name' => 'Бета ' . $suffix,
+            'inn' => $betaInn,
+        ]);
+
+        $I->sendGET('/legal-entities', ['search' => 'Альфа ' . $suffix, 'perPage' => 200]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$alpha})]");
+        $I->dontSeeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$beta})]");
+
+        $I->sendGET('/legal-entities', ['search' => $betaInn, 'perPage' => 200]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$beta})]");
+
+        $I->sendGET('/legal-entities/names', ['ids' => "{$alpha},{$beta},9999999"]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $names = $I->grabDataFromResponseByJsonPath('$.data')[0];
+        Assert::assertCount(2, $names);
+        $I->seeResponseContainsJson([
+            'data' => [
+                ['id' => $alpha, 'name' => 'Альфа ' . $suffix],
+                ['id' => $beta, 'name' => 'Бета ' . $suffix],
+            ],
+        ]);
+
+        $I->sendGET('/legal-entities/names', ['ids' => '1,,2']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
     public function updateRejectsUnknownEmptyAndDuplicates(ApiTester $I): void
     {
         $id = $this->createEntity($I);
@@ -391,6 +429,13 @@ final class LegalEntityCest
         $I->seeResponseContainsJson(['data' => ['items' => [['id' => $entityA]]]]);
         $I->dontSeeResponseJsonMatchesJsonPath('$.data.items[?(@.id==' . $entityB . ')]');
         $I->dontSeeResponseJsonMatchesJsonPath('$.data.items[?(@.id==' . $mainId . ')]');
+
+        // Batch-имена не раскрывают юрлица вне области доступа.
+        $I->sendGET('/legal-entities/names', ['ids' => $entityA . ',' . $entityB . ',' . $mainId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath('$.data[?(@.id==' . $entityA . ')]');
+        $I->dontSeeResponseJsonMatchesJsonPath('$.data[?(@.id==' . $entityB . ')]');
+        $I->dontSeeResponseJsonMatchesJsonPath('$.data[?(@.id==' . $mainId . ')]');
 
         $I->sendGET('/legal-entities?legalEntityId=' . $entityB);
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);

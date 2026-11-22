@@ -1,0 +1,138 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.titleBlock {
+  display: flex;
+  flex: 1 1 420px;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.back {
+  align-self: flex-start;
+  margin-inline-start: calc(-1 * var(--g-spacing-2));
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--g-text-header-2-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.inventory {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-1-font-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.card {
+  padding: var(--g-spacing-4);
+}
+
+.fieldsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--g-spacing-4) var(--g-spacing-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.fieldValue {
+  font-size: var(--g-text-body-1-font-size);
+  overflow-wrap: anywhere;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.historyCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+}
+
+.historyHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: var(--g-text-header-3-font-size);
+  font-weight: 600;
+  line-height: var(--g-text-header-3-line-height);
+}
+
+.historyCount {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.tableWrap {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
+  .header {
+    flex-direction: column;
+  }
+
+  .actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .fieldsGrid {
+    grid-template-columns: 1fr;
+  }
+}

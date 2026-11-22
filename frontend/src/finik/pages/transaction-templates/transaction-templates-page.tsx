@@ -40,7 +40,6 @@ import { ConfirmDialog, FilterBar, PageHeader, SectionLoader } from '../../share
 import { formatKopecks } from '../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { hashSearchParams } from '../../app/router';
-import { MAX_PER_PAGE } from '../../shared/api/pagination';
 import {
   TRANSACTION_TEMPLATE_TYPE_LABELS,
   type TransactionTemplate,
@@ -69,11 +68,8 @@ import {
 import styles from '../../features/transaction-templates/ui/transaction-templates.module.css';
 
 const PAGE_SIZE = 20;
-const SORT_FIELDS = ['updatedAt', 'name', 'amount'] as const;
-const SORT_ORDERS = ['asc', 'desc'] as const;
-
-type SortField = (typeof SORT_FIELDS)[number];
-type SortOrder = (typeof SORT_ORDERS)[number];
+type SortField = 'updatedAt' | 'name' | 'amount';
+type SortOrder = 'asc' | 'desc';
 type TypeFilter = '' | TransactionTemplateType;
 type AccessFilter = '' | TransactionTemplateAccess;
 

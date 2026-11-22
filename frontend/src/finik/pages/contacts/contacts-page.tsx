@@ -30,11 +30,12 @@ export function ContactsPage() {
   const [archiving, setArchiving] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState<Contact | null>(null);
   const paging = usePageState(25);
+  const resetPaging = paging.reset;
   const { visibleColumns, toggleColumn, resetColumns } = useVisibleColumns();
 
   useEffect(() => {
-    paging.reset();
-  }, [search, status, paging.reset]);
+    resetPaging();
+  }, [search, status, resetPaging]);
 
   const query = useContactsQuery({ search, status, ...paging.params });
   const patchContact = usePatchContactMutation();

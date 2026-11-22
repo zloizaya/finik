@@ -18,7 +18,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+// Должен выполняться до импорта страниц: Zod v4 не должен зондировать eval.
+import '../shared/lib/zod-jitless';
+
 import { useEffect, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { Loader } from '@gravity-ui/uikit';
 import { UNAUTHORIZED_EVENT, FORBIDDEN_EVENT, ApiError } from '../shared/api/http-client';
 import { probeAllSections } from '../shared/lib/rbac';
@@ -36,15 +40,15 @@ import { ArticlesPage } from '../pages/articles/articles-page';
 import { DepartmentsPage } from '../pages/departments/departments-page';
 import { TransactionsPage } from '../pages/transactions/transactions-page';
 import { TransactionDetailPage } from '../pages/transactions/transaction-detail-page';
-import { TransactionTemplatesPage } from '../pages/transaction-templates/transaction-templates-page';
+
 import { BudgetsPage } from '../pages/budgets/budgets-page';
 import { FundsPage } from '../pages/funds/funds-page';
 import { RecurringPage } from '../pages/recurring/recurring-page';
 import { NotificationsPage } from '../pages/notifications/notifications-page';
 import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
-import { PaymentCalendarPage } from '../pages/payment-calendar/payment-calendar-page';
-import { ReportsPage } from '../pages/reports/reports-page';
-import { OwnerDashboardPage } from '../pages/owner-dashboard/owner-dashboard-page';
+
+
+
 import { ExportPage } from '../pages/export/export-page';
 import { ImportsPage } from '../pages/imports/imports-page';
 import { SettingsPage } from '../pages/settings/settings-page';
@@ -70,6 +74,7 @@ import { DealDetailPage } from '../pages/deals/deal-detail-page';
 import { AccountingPage } from '../pages/accounting/accounting-page';
 import { ProjectsPage } from '../pages/projects/projects-page';
 import { ProjectDetailPage } from '../pages/projects/project-detail-page';
+import { FixedAssetDetailPage } from '../pages/fixed-assets/fixed-asset-detail-page';
 import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
 import { ProductsPage } from '../pages/inventory/products-page';
 import { WarehousesPage } from '../pages/inventory/warehouses-page';
@@ -82,6 +87,35 @@ import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 import { PdfTemplateDialog } from '../features/pdf/ui/pdf-template-dialog';
+
+const TransactionTemplatesPage = dynamic(
+  () =>
+    import('../pages/transaction-templates/transaction-templates-page').then(
+      (module) => module.TransactionTemplatesPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка шаблонов" /> },
+);
+
+const PaymentCalendarPage = dynamic(
+  () =>
+    import('../pages/payment-calendar/payment-calendar-page').then(
+      (module) => module.PaymentCalendarPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка календаря" /> },
+);
+
+const ReportsPage = dynamic(
+  () => import('../pages/reports/reports-page').then((module) => module.ReportsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка отчётов" /> },
+);
+
+const OwnerDashboardPage = dynamic(
+  () =>
+    import('../pages/owner-dashboard/owner-dashboard-page').then(
+      (module) => module.OwnerDashboardPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
+);
 
 const ROUTE_SECTION: Record<
   Exclude<RouteName, 'forbidden' | 'not-found' | 'login' | 'profile'>,
@@ -131,6 +165,7 @@ const ROUTE_SECTION: Record<
   projects: 'projects',
   project: 'projects',
   'fixed-assets': 'fixed-assets',
+  'fixed-asset': 'fixed-assets',
   employees: 'employees',
   payroll: 'payroll',
   products: 'products',
@@ -189,6 +224,7 @@ const ROUTE_PAGE: Record<
   projects: () => <ProjectsPage />,
   project: () => <ProjectDetailPage />,
   'fixed-assets': () => <FixedAssetsPage />,
+  'fixed-asset': () => <FixedAssetDetailPage />,
   employees: () => <EmployeesPage />,
   payroll: () => <PayrollPage />,
   products: () => <ProductsPage />,

@@ -73,6 +73,7 @@ export interface Project {
 }
 
 export interface ProjectListFilters {
+  search?: string;
   status?: ProjectStatus | null;
   page?: number;
   perPage?: number;

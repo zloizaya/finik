@@ -27,7 +27,6 @@ import { ArrowLeft, FileArrowDown, Pencil, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,
   CONTRACT_STATUS_THEMES,
-  type Contract,
 } from '../../entities/contract';
 import {
   INVOICE_STATUS_LABELS,

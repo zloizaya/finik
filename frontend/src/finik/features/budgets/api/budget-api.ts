@@ -26,9 +26,6 @@ import {
   budgetUsageFromApi,
   planVsFactFromApi,
   type Budget,
-  type BudgetPlanInfo,
-  type BudgetUsage,
-  type PlanVsFact,
 } from '../../../entities/budget';
 
 /** GET /budgets — постранично; без параметров справочник запрашивает максимум записей. */

@@ -49,6 +49,7 @@ export interface LegalEntity {
 }
 
 export interface LegalEntityListFilters {
+  search?: string;
   status?: 'active' | 'inactive' | null;
   page?: number;
   perPage?: number;

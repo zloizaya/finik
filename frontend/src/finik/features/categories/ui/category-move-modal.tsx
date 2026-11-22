@@ -137,7 +137,7 @@ function MoveCategoryForm({ category, onClose }: { category: Category; onClose: 
             <Select
               label="Новая родительская категория"
               options={parentOptions}
-              value={[form.watch('parentId')]}
+              value={[form.watch('parentId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
               onUpdate={([value]) => form.setValue('parentId', value ?? '')}
               className={styles.selectField}
               validationState={form.formState.errors.parentId ? 'invalid' : undefined}

@@ -15,7 +15,6 @@ import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { CircleInfo } from '@gravity-ui/icons';
 import {
-  API_DATE_FORMAT,
   UI_DATE_FORMAT,
   fromApiDate,
   toApiDate,

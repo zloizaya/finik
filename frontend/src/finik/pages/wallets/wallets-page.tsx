@@ -54,6 +54,7 @@ import {
   useWalletBalanceQuery,
   useWalletsQuery,
 } from '../../features/wallets/api/wallet-api';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { WalletFormModal } from '../../features/wallets/ui/wallet-form-modal';
 import { WalletsSummary } from '../../features/wallets/ui/wallets-summary';
 import { formatWalletCount } from '../../features/wallets/ui/wallet-format';
@@ -149,6 +150,11 @@ export function WalletsPage() {
   const paging = usePageState();
   const isMobile = useMediaQuery(MEDIA_MOBILE);
   const walletsQuery = useWalletsQuery(paging.params);
+  const legalEntityNames = useLegalEntityNameMap(
+    (walletsQuery.data?.items ?? [])
+      .map((wallet) => wallet.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
   const createMutation = useCreateWalletMutation();
   const updateMutation = useUpdateWalletMutation();
   const deleteMutation = useDeleteWalletMutation();
@@ -244,7 +250,16 @@ export function WalletsPage() {
     {
       id: 'legalEntityId',
       name: 'Юрлицо',
-      template: (wallet) => <LegalEntityName legalEntityId={wallet.legalEntityId} />,
+      template: (wallet) => (
+        <LegalEntityName
+          legalEntityId={wallet.legalEntityId}
+          name={
+            wallet.legalEntityId === null
+              ? null
+              : legalEntityNames.get(wallet.legalEntityId)
+          }
+        />
+      ),
     },
     ...(hasInactive ? [statusColumn] : []),
     {

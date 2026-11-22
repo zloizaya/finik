@@ -70,6 +70,7 @@ export type RouteName =
   | 'contact'
   | 'accounting'
   | 'fixed-assets'
+  | 'fixed-asset'
   | 'employees'
   | 'payroll'
   | 'products'
@@ -230,6 +231,14 @@ function projectIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a fixed asset detail page (`#/fixed-assets/123`). */
+function fixedAssetIdFromPath(path: string): number | null {
+  const match = /^fixed-assets\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hashPath(hash);
   if (taskIdFromPath(raw) !== null) return 'task';
@@ -242,6 +251,7 @@ function parseHash(hash: string): RouteName {
   if (invoiceIdFromPath(raw) !== null) return 'invoice';
   if (dealIdFromPath(raw) !== null) return 'deal';
   if (projectIdFromPath(raw) !== null) return 'project';
+  if (fixedAssetIdFromPath(raw) !== null) return 'fixed-asset';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -378,6 +388,14 @@ export function navigateToProject(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the detail page of a fixed asset (`#/fixed-assets/{id}`). */
+export function navigateToFixedAsset(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/fixed-assets/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the receivables (`#/reports/receivables`) or payables report. */
 export function navigateToArAp(kind: 'receivable' | 'payable'): void {
   if (typeof window === 'undefined') return;
@@ -457,6 +475,12 @@ export function currentProjectId(): number | null {
   if (typeof window === 'undefined') return null;
   const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   return projectIdFromPath(raw);
+}
+
+/** Reads the id of the currently open fixed asset detail page (`#/fixed-assets/{id}`). */
+export function currentFixedAssetId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return fixedAssetIdFromPath(hashPath(window.location.hash));
 }
 
 export function useNavigateTo(): (route: RouteName) => void {

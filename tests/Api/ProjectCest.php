@@ -24,6 +24,7 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
 
 use function bin2hex;
 use function random_bytes;
@@ -161,6 +162,51 @@ final readonly class ProjectCest
         $I->seeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$b})]");
 
         $this->cleanupProjects($I, [$a, $b]);
+    }
+
+    public function searchAndBatchNamesByIds(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+        $alpha = $this->createProject($I, [
+            'name' => 'Альфа ' . $suffix,
+            'code' => 'AL-' . $suffix,
+        ]);
+        $beta = $this->createProject($I, [
+            'name' => 'Бета ' . $suffix,
+            'code' => 'BE-' . $suffix,
+        ]);
+
+        $I->sendGET('/projects', ['search' => 'Альфа ' . $suffix, 'perPage' => 200]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$alpha})]");
+        $I->dontSeeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$beta})]");
+
+        $I->sendGET('/projects', ['search' => 'AL-' . $suffix, 'perPage' => 200]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath("\$.data.items[?(@.id == {$alpha})]");
+
+        $I->sendGET('/projects/names', ['ids' => "{$alpha},{$beta},9999999"]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $names = $I->grabDataFromResponseByJsonPath('$.data')[0];
+        Assert::assertCount(2, $names);
+        $I->seeResponseContainsJson([
+            'data' => [
+                ['id' => $alpha, 'name' => 'Альфа ' . $suffix, 'code' => 'AL-' . $suffix],
+                ['id' => $beta, 'name' => 'Бета ' . $suffix, 'code' => 'BE-' . $suffix],
+            ],
+        ]);
+
+        $I->sendGET('/projects/names', ['ids' => 'not-a-list']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Мягко удалённый проект исчезает из batch-выдачи.
+        $I->sendDELETE("/projects/{$beta}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/projects/names', ['ids' => "{$alpha},{$beta}"]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->dontSeeResponseJsonMatchesJsonPath("\$.data[?(@.id == {$beta})]");
+
+        $this->cleanupProjects($I, [$alpha]);
     }
 
     public function viewProjectReturnsDetailAndNotFound(ApiTester $I): void
@@ -438,6 +484,12 @@ final readonly class ProjectCest
         $I->sendGET("/projects/{$adminProjectId}");
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
+        // Batch-имена тоже не раскрывают чужой проект.
+        $I->sendGET('/projects/names', ['ids' => "{$adminProjectId},{$managerProjectId}"]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseJsonMatchesJsonPath("\$.data[?(@.id == {$managerProjectId})]");
+        $I->dontSeeResponseJsonMatchesJsonPath("\$.data[?(@.id == {$adminProjectId})]");
+
         // Вернёмся под admin для подчистки.
         $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
         $I->amBearerAuthenticated($adminToken);
@@ -455,6 +507,11 @@ final readonly class ProjectCest
 
         $I->sendGET('/projects?perPage=200');
         $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Batch-имена доступны бухгалтерии на чтение.
+        $I->sendGET('/projects/names', ['ids' => (string) $projectId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [['id' => $projectId]]]);
 
         $I->sendPOST('/projects', ['name' => 'Нельзя']);
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);

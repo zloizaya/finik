@@ -36,7 +36,7 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Budget } from '../../../entities/budget';
 import { useCategoriesQuery } from '../../categories/api/category-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useCreateBudgetMutation, useUpdateBudgetMutation } from '../api/budget-api';
 import styles from './budget-form-modal.module.css';
@@ -145,7 +145,6 @@ export function BudgetFormModal({ open, mode, budget, initialProjectId = null, o
   const isEdit = mode === 'edit' && budget !== null && budget !== undefined;
 
   const categoriesQuery = useCategoriesQuery('expense');
-  const projectsQuery = useAllProjectsQuery(open);
   const createMutation = useCreateBudgetMutation();
   const updateMutation = useUpdateBudgetMutation();
 
@@ -195,17 +194,7 @@ export function BudgetFormModal({ open, mode, budget, initialProjectId = null, o
     [categoriesQuery.data],
   );
 
-  const projectOptions = useMemo(
-    () => [
-      { value: '', content: 'Без проекта' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
-
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const categoryId = form.watch('categoryId');
   const projectId = form.watch('projectId');
   const limit = form.watch('limit');
@@ -292,20 +281,19 @@ export function BudgetFormModal({ open, mode, budget, initialProjectId = null, o
               </Text>
             ) : null}
 
-            <Select
+            <ProjectSelect
               label="Проект"
               placeholder="Без проекта"
-              value={projectId === '' ? [] : [projectId]}
-              options={projectOptions}
-              loading={projectsQuery.isLoading}
-              filterable
-              onUpdate={(value) => {
-                const next = value[0] ?? '';
-                form.setValue('projectId', next, { shouldValidate: shouldRevalidate });
+              emptyLabel="Без проекта"
+              value={projectId === '' ? null : Number(projectId)}
+              onChange={(value) => {
+                form.setValue('projectId', value === null ? '' : String(value), {
+                  shouldValidate: shouldRevalidate,
+                });
               }}
               validationState={form.formState.errors.projectId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.projectId?.message}
-              width="max"
+              enabled={open}
               qa="budget-project-select"
             />
 

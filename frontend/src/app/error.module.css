@@ -1,0 +1,17 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--g-spacing-4);
+  min-height: 100vh;
+  padding: var(--g-spacing-6);
+  background: var(--g-color-base-background);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--g-spacing-2);
+}

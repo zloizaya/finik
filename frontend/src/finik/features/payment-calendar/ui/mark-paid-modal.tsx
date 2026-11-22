@@ -124,7 +124,7 @@ export function MarkPaidModal({
                 width="max"
                 filterable
                 filterPlaceholder="Поиск по описанию"
-                value={form.watch('transactionId') ? [form.watch('transactionId')] : []}
+                value={form.watch('transactionId') ? [form.watch('transactionId')] : [] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 options={transactionOptions}
                 onUpdate={(value) =>
                   form.setValue('transactionId', value[0] ?? '', { shouldValidate: true })

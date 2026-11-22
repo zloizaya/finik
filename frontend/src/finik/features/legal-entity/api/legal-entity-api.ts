@@ -16,12 +16,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import {
-  fetchAllPages,
   MAX_PER_PAGE,
   withPagination,
   type PaginatedResponse,
@@ -29,22 +27,28 @@ import {
 import {
   consolidatedReportFromApi,
   legalEntityFromApi as legalEntityFromApiInner,
-  type ConsolidatedReport,
   type CreateLegalEntityPayload,
-  type LegalEntity,
   type LegalEntityAccess,
   type LegalEntityListFilters,
   type UpdateLegalEntityPayload,
 } from '../../../entities/legal-entity';
 
-/** GET /legal-entities?status=&page=&perPage= */
-export function useLegalEntitiesQuery(filters: LegalEntityListFilters) {
+/** GET /legal-entities?search=&status=&page=&perPage= */
+export function useLegalEntitiesQuery(
+  filters: LegalEntityListFilters,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: qk.legalEntities(filters),
+    enabled: options?.enabled ?? true,
     queryFn: async () => {
       const raw = await apiRequest<PaginatedResponse<Parameters<typeof legalEntityFromApiInner>[0]>>(
         '/legal-entities',
-        { params: withPagination({ status: filters.status }, filters.page, filters.perPage ?? MAX_PER_PAGE) },
+        { params: withPagination(
+          { search: filters.search, status: filters.status },
+          filters.page,
+          filters.perPage ?? MAX_PER_PAGE,
+        ) },
       );
       return { ...raw, items: raw.items.map(legalEntityFromApiInner) };
     },
@@ -64,26 +68,48 @@ export function useLegalEntityQuery(id: number | null) {
   });
 }
 
-/** Полный справочник юрлиц (все страницы) для селектора/карт имён. */
-export function useAllLegalEntitiesQuery(enabled = true) {
+/** Только нужные id: без нулей/дублей, стабильный порядок для ключа кеша. */
+function normalizeIds(ids: readonly number[]): number[] {
+  return [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].sort((a, b) => a - b);
+}
+
+/** Строка `id,name` из batch-эндпоинта `/legal-entities/names`. */
+export interface LegalEntityName {
+  id: number;
+  name: string;
+}
+
+/**
+ * Названия юрлиц по списку id (GET /legal-entities/names).
+ *
+ * Заменяет загрузку всего справочника: таблицы собирают id текущей страницы
+ * и получают названия одним запросом. Бэкенд не возвращает юрлица вне
+ * области доступа пользователя.
+ */
+export function useLegalEntityNamesQuery(ids: readonly number[], enabled = true) {
+  const normalizedIds = normalizeIds(ids);
   return useQuery({
-    queryKey: qk.legalEntitiesAll,
-    enabled,
+    queryKey: qk.legalEntityNames(normalizedIds),
+    enabled: enabled && normalizedIds.length > 0,
     queryFn: async () => {
-      const raw = await fetchAllPages<Parameters<typeof legalEntityFromApiInner>[0]>('/legal-entities');
-      return raw.map(legalEntityFromApiInner);
+      const raw = await apiRequest<LegalEntityName[]>('/legal-entities/names', {
+        params: { ids: normalizedIds.join(',') },
+      });
+      return new Map(raw.map((entity) => [entity.id, entity.name]));
     },
   });
 }
 
 /** Карта id → название юрлица для колонок «Юрлицо» в таблицах. */
-export function useLegalEntityNameMap(): Map<number, string> {
-  const { data } = useAllLegalEntitiesQuery();
-  return useMemo(
-    () => new Map((data ?? []).map((entity) => [entity.id, entity.name])),
-    [data],
-  );
+export function useLegalEntityNameMap(
+  ids: readonly number[],
+  enabled = true,
+): Map<number, string> {
+  const { data } = useLegalEntityNamesQuery(ids, enabled);
+  return data ?? EMPTY_LEGAL_ENTITY_NAMES;
 }
+
+const EMPTY_LEGAL_ENTITY_NAMES: Map<number, string> = new Map();
 
 /** GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency= */
 export function useLegalEntityConsolidatedQuery(
@@ -148,8 +174,7 @@ export function useCreateLegalEntityMutation() {
         body: payload,
       }),
     onSuccess: (entity) => {
-      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesAll });
-      void queryClient.invalidateQueries({ queryKey: ['legal-entities'] });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesRoot });
       void queryClient.invalidateQueries({ queryKey: qk.legalEntity(entity.id) });
     },
   });
@@ -165,8 +190,7 @@ export function useUpdateLegalEntityMutation() {
         body: payload,
       }),
     onSuccess: (entity) => {
-      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesAll });
-      void queryClient.invalidateQueries({ queryKey: ['legal-entities'] });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesRoot });
       void queryClient.invalidateQueries({ queryKey: qk.legalEntity(entity.id) });
     },
   });
@@ -178,8 +202,7 @@ export function useDeleteLegalEntityMutation() {
   return useMutation({
     mutationFn: (id: number) => apiRequest<unknown>(`/legal-entities/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesAll });
-      void queryClient.invalidateQueries({ queryKey: ['legal-entities'] });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntitiesRoot });
     },
   });
 }

@@ -25,10 +25,7 @@ import {
   fundBalancesFromApi,
   fundFreeCashFromApi,
   fundFromApi,
-  type Fund,
   type FundAllocation,
-  type FundBalances,
-  type FundFreeCash,
 } from '../../../entities/fund';
 
 /** GET /funds — постранично. */

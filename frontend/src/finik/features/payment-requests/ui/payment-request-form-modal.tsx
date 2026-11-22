@@ -32,7 +32,7 @@ import { toApiDate, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { MoneyInput } from '../../../shared/ui';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { useBudgetsQuery } from '../../budgets/api/budget-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
@@ -131,25 +131,14 @@ export function PaymentRequestFormModal({
     }
   }, [open, isEdit, request, initialProjectId, form]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const projectId = form.watch('projectId');
   const amountValue = form.watch('amount');
 
-  const projectsQuery = useAllProjectsQuery(open);
   const budgetsQuery = useBudgetsQuery();
   const counterpartiesQuery = useCounterpartiesQuery({}, open);
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery('expense');
-
-  const projectOptions = useMemo(
-    () => [
-      { value: '', content: 'Без проекта' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
 
   const budgetOptions = useMemo(() => {
     const projects = budgetsQuery.data?.items ?? [];
@@ -305,15 +294,16 @@ export function PaymentRequestFormModal({
                 />
               </div>
               <div className={styles.field}>
-                <Select
+                <ProjectSelect
                   label="Проект"
-                  width="max"
-                  value={projectId === '' ? [] : [projectId]}
-                  options={projectOptions}
-                  loading={projectsQuery.isLoading}
-                  onUpdate={(value) =>
-                    form.setValue('projectId', value[0] ?? '', { shouldValidate: true })
+                  emptyLabel="Без проекта"
+                  value={projectId === '' ? null : Number(projectId)}
+                  onChange={(value) =>
+                    form.setValue('projectId', value === null ? '' : String(value), {
+                      shouldValidate: true,
+                    })
                   }
+                  enabled={open}
                   qa="payment-request-project-select"
                 />
               </div>

@@ -22,7 +22,6 @@ import {
 } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
-import { dateTime } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
@@ -32,7 +31,6 @@ import {
   Check,
   CircleCheck,
   Comment,
-  Copy,
   Ellipsis,
   EllipsisVertical,
   Envelope,
@@ -54,7 +52,6 @@ import {
   type DealPosting,
   type DealStage,
 } from '../../entities/deal';
-import { TASK_STATUS_LABELS } from '../../entities/task';
 import { invoiceFromApi, INVOICE_STATUS_LABELS, type Invoice } from '../../entities/invoice';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_STATUS_LABELS, type Document } from '../../entities/document';
 import { ACCOUNTING_EVENT_TYPE_LABELS, ENTRY_STATUS_LABELS, ENTRY_STATUS_THEMES, type EntryStatus } from '../../entities/accounting';
@@ -68,12 +65,10 @@ import { useMeQuery } from '../../features/auth/api/auth-api';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   currentDealId,
-  navigateToContract,
   navigateToCounterparty,
   navigateToDeals,
   navigateToDocument,
   navigateToInvoice,
-  navigateToProject,
   navigateToTask,
 } from '../../app/router';
 import {
@@ -1064,7 +1059,9 @@ export function DealDetailPage() {
                     ? [
                         {
                           text: 'Открыть контрагента',
-                          action: () => navigateToCounterparty(deal.counterparty!.id),
+                          action: () => {
+                        if (deal.counterparty) navigateToCounterparty(deal.counterparty.id);
+                      },
                         },
                       ]
                     : []),

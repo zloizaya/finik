@@ -123,7 +123,9 @@ function bankAccountsOf(counterparty: Counterparty): BankAccount[] {
 /** Блок «Реквизиты»: все заполненные реквизиты контрагента как юрлица. */
 export function CounterpartyRequisites({ counterparty }: { counterparty: Counterparty }) {
   const extended = counterparty as CounterpartyExtended;
-  const legalEntityNames = useLegalEntityNameMap();
+  const legalEntityNames = useLegalEntityNameMap(
+    counterparty.legalEntityId === null ? [] : [counterparty.legalEntityId],
+  );
   const status = STATUS_META[counterparty.status];
   const syncedAt = counterparty.dadataSyncedAt ?? counterparty.syncedAt;
   const bankAccounts = bankAccountsOf(counterparty);

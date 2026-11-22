@@ -18,7 +18,7 @@
 
 import { expect, test } from '@playwright/test';
 import { expectGravityOptions, login, selectGravityOption } from './support/ui';
-import type { MockCategory } from './support/api-mock';
+import type { MockCategory, MockProject } from './support/api-mock';
 
 /**
  * Форма операции: список категорий должен перечитываться по типу операции
@@ -32,6 +32,10 @@ const CATEGORIES: MockCategory[] = [
   { id: 10, name: 'Аренда', type: 'expense', parentId: null, isActive: true },
   { id: 11, name: 'Зарплата', type: 'expense', parentId: null, isActive: true },
 ];
+const PROJECTS: MockProject[] = [
+  { id: 1, name: 'Альфа проект', code: 'AL-1' },
+  { id: 2, name: 'Бета проект', code: 'BE-2' },
+];
 
 test('категории фильтруются по типу операции', async ({ page }) => {
   const requestLog: string[] = [];
@@ -41,7 +45,9 @@ test('категории фильтруются по типу операции',
   await page.goto('/#/transactions');
   await page.locator('[data-qa="transaction-create-expense"]').click();
   await expectGravityOptions(page, 'transaction-category-select', ['Аренда', 'Зарплата'], ['Продажи', 'Проценты'], page.locator('.g-dialog'));
-  await page.keyboard.press('Escape');
+  // Escape внутри Gravity Select закрывает только listbox; форму закрываем явно.
+  await page.locator('.g-dialog').getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.locator('.g-dialog')).toHaveCount(0);
 
   // доходная форма — категории перечитываются с типом income
   await page.locator('[data-qa="transaction-create-income"]').click();
@@ -49,6 +55,43 @@ test('категории фильтруются по типу операции',
 
   expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=income'))).toBe(true);
   expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=expense'))).toBe(true);
+});
+
+test('проект ищется на сервере и выбранное значение восстанавливается по id', async ({ page }) => {
+  const requestLog: string[] = [];
+  await login(page, 'admin', {
+    requestLog,
+    wallets: WALLETS,
+    categories: CATEGORIES,
+    projects: PROJECTS,
+  });
+
+  await page.goto('/#/transactions');
+  await page.locator('[data-qa="transaction-create-expense"]').click();
+  const dialog = page.locator('.g-dialog');
+  await dialog.getByRole('button', { name: 'Показать ещё' }).click();
+  const trigger = dialog.locator('[data-qa="transaction-project-select"]');
+  await trigger.click();
+
+  const listbox = page.locator('[role="listbox"]');
+  await expect(listbox).toBeVisible();
+  await expect(listbox.locator('[role="option"]', { hasText: 'Альфа проект' })).toBeVisible();
+
+  // До 2 символов серверный поиск не уходит; после debounce — фильтрует API.
+  await page.getByPlaceholder('Поиск по названию или коду').fill('Бета');
+  await expect(listbox.locator('[role="option"]', { hasText: 'Бета проект' })).toBeVisible();
+  await expect(listbox.locator('[role="option"]', { hasText: 'Альфа проект' })).toHaveCount(0);
+
+  await listbox.locator('[role="option"]', { hasText: 'Бета проект' }).click({ force: true });
+  await expect(trigger).toContainText('Бета проект');
+
+  expect(
+    requestLog.some((line) => line.startsWith('GET /projects?') && line.includes('search=')),
+  ).toBe(true);
+  // Название выбранного проекта догружается batch-эндпоинтом по id.
+  expect(
+    requestLog.some((line) => line.startsWith('GET /projects/names?') && line.includes('ids=2')),
+  ).toBe(true);
 });
 
 test('создание расходной операции через форму', async ({ page }) => {

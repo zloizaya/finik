@@ -74,6 +74,7 @@ interface ProjectRepositoryInterface
         PaginationParams $params,
         ?string $status = null,
         ?array $allowedIds = null,
+        ?string $search = null,
     ): PaginatedResult;
 
     public function save(Project $project): void;

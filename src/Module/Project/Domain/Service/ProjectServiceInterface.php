@@ -51,6 +51,15 @@ interface ProjectServiceInterface
     public function findById(int $id): ?Project;
 
     /**
+     * Проекты по списку id без soft-deleted (для подстановки названий в таблицы).
+     *
+     * @param list<int> $ids
+     * @param list<int>|null $allowedIds null = без ограничения, [] = ни одного
+     * @return list<Project>
+     */
+    public function findByIds(array $ids, ?array $allowedIds = null): array;
+
+    /**
      * Постраничный список без soft-deleted.
      *
      * @param string|null $status значение enum ProjectStatus
@@ -61,6 +70,7 @@ interface ProjectServiceInterface
         PaginationParams $params,
         ?string $status = null,
         ?array $allowedIds = null,
+        ?string $search = null,
     ): PaginatedResult;
 
     /**

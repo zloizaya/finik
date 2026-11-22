@@ -48,9 +48,10 @@ import {
   useUpdateDealMutation,
 } from '../../features/deals/api/deals-api';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import { useDealsViewStore, type DealsView } from '../../features/deals/model/deals-view-store';
-import { KanbanBoard } from '../../features/deals/ui/kanban-board';
+import dynamic from 'next/dynamic';
 import { DealTable } from '../../features/deals/ui/deal-table';
 import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
 import { DealBulkBar } from '../../features/deals/ui/deal-bulk-bar';
@@ -58,6 +59,14 @@ import { DealExportModal } from '../../features/deals/ui/deal-export-modal';
 import { DealImportModal } from '../../features/deals/ui/deal-import-modal';
 import { DealOneCModal } from '../../features/deals/ui/deal-onec-modal';
 import styles from '../../features/deals/ui/deals.module.css';
+
+const KanbanBoard = dynamic(
+  () => import('../../features/deals/ui/kanban-board').then((module) => module.KanbanBoard),
+  {
+    ssr: false,
+    loading: () => <SectionLoader label="Загрузка канбана" />,
+  },
+);
 
 type SortKey = 'id' | 'title' | 'amount' | 'dueDate';
 
@@ -130,6 +139,7 @@ export function DealsPage() {
   const [pendingDelete, setPendingDelete] = useState<{ ids: number[]; title: string } | null>(null);
 
   const page = usePageState(50);
+  const resetPage = page.reset;
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
   const meQuery = useMeQuery(true);
   const roles = meQuery.data?.roles ?? [];
@@ -139,7 +149,7 @@ export function DealsPage() {
   const typesQuery = useDealTypesQuery();
   const tagsQuery = useDealTagsQuery();
   const currencyCodesQuery = useCurrencyCodesQuery();
-  const pipelines = pipelinesQuery.data ?? [];
+  const pipelines = useMemo(() => pipelinesQuery.data ?? [], [pipelinesQuery.data]);
   const types = typesQuery.data ?? [];
   const tags = tagsQuery.data ?? [];
   const currencyCodes = currencyCodesQuery.data;
@@ -158,7 +168,7 @@ export function DealsPage() {
     const urlPipeline = Number(params.get('pipeline'));
     if (urlView === 'table' || urlView === 'kanban') setView(urlView);
     if (Number.isInteger(urlPipeline) && urlPipeline > 0) setStorePipelineId(urlPipeline);
-  }, []);
+  }, [setStorePipelineId, setView]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -166,15 +176,15 @@ export function DealsPage() {
   }, [searchInput]);
 
   useEffect(() => {
-    page.reset();
-  }, [search]);
+    resetPage();
+  }, [search, resetPage]);
 
   // Persist the resolved pipeline when the stored one no longer exists.
   useEffect(() => {
     if (pipelineId !== null && pipelineId !== storedPipelineId && pipelines.length > 0) {
       setStorePipelineId(pipelineId);
     }
-  }, [pipelineId, pipelines.length]);
+  }, [pipelineId, pipelines.length, setStorePipelineId, storedPipelineId]);
 
   const updateUrl = useCallback(
     (nextView: DealsView, nextPipelineId: number | null) => {
@@ -245,6 +255,12 @@ export function DealsPage() {
     const items = tableQuery.data?.items ?? [];
     return [...items].sort(compareDeals(sortKey, sortDirection));
   }, [tableQuery.data?.items, sortKey, sortDirection]);
+
+  const legalEntityNames = useLegalEntityNameMap(
+    sortedDeals
+      .map((deal) => deal.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
 
   const allVisibleSelected =
     sortedDeals.length > 0 && sortedDeals.every((deal) => selected.has(deal.id));
@@ -482,6 +498,7 @@ export function DealsPage() {
             <DealTable
               deals={sortedDeals}
               selected={selected}
+              legalEntityNames={legalEntityNames}
               currencyCodes={currencyCodes}
               onToggle={toggleSelected}
               onOpen={navigateToDeal}

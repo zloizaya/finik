@@ -77,7 +77,7 @@ class TaxServiceSimpleTest extends Unit
             public function findByInn(string $inn): ?\App\Module\LegalEntity\Domain\Entity\LegalEntity { return null; }
             public function findAll(?int $departmentId = null): array { return []; }
             public function findByIds(array $ids): array { return []; }
-            public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(); }
+            public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?string $search = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(); }
             public function save(\App\Module\LegalEntity\Domain\Entity\LegalEntity $legalEntity): void {}
             public function delete(\App\Module\LegalEntity\Domain\Entity\LegalEntity $legalEntity): void {}
         };

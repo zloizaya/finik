@@ -45,6 +45,7 @@ import {
   CounterpartyFormModal,
 } from '../../features/counterparties/ui';
 import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import { navigateToCounterparty } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
@@ -152,14 +153,20 @@ export function CounterpartiesPage() {
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
   const canManage = useAuthStore((s) => s.grants.settings === true);
   const paging = usePageState(25);
+  const resetPaging = paging.reset;
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
 
   useEffect(() => {
-    paging.reset();
-  }, [search, role, paging.reset]);
+    resetPaging();
+  }, [search, role, resetPaging]);
 
   const counterpartiesQuery = useCounterpartiesQuery({ search, role, legalEntityId, ...paging.params });
   const items = counterpartiesQuery.data?.items ?? [];
+  const legalEntityNames = useLegalEntityNameMap(
+    items
+      .map((item) => item.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
   const showSynced = items.some((item) => item.syncedAt !== null);
   const showLegalEntity = items.some((item) => item.legalEntityId !== null);
 
@@ -254,7 +261,14 @@ export function CounterpartiesPage() {
         id: 'legalEntityId',
         name: 'Юрлицо',
         template: (counterparty) => (
-          <LegalEntityName legalEntityId={counterparty.legalEntityId} />
+          <LegalEntityName
+            legalEntityId={counterparty.legalEntityId}
+            name={
+              counterparty.legalEntityId === null
+                ? null
+                : legalEntityNames.get(counterparty.legalEntityId)
+            }
+          />
         ),
       });
     }
@@ -286,7 +300,7 @@ export function CounterpartiesPage() {
     });
 
     return result;
-  }, [showLegalEntity, showSynced, isVisible]);
+  }, [showLegalEntity, showSynced, isVisible, legalEntityNames]);
 
   const hasFilters = search !== '' || role !== null;
 

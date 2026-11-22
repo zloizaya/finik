@@ -104,9 +104,27 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
         return $this->legalEntityRepository->findById($id);
     }
 
-    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null): PaginatedResult
+    public function findByIds(array $ids, ?array $allowedIds = null): array
     {
-        return $this->legalEntityRepository->findPage($params, $status, $allowedIds);
+        if ($allowedIds === []) {
+            return [];
+        }
+
+        $legalEntities = $this->legalEntityRepository->findByIds($ids);
+
+        if ($allowedIds === null) {
+            return $legalEntities;
+        }
+
+        return array_values(array_filter(
+            $legalEntities,
+            static fn (LegalEntity $legalEntity): bool => in_array($legalEntity->getId(), $allowedIds, true),
+        ));
+    }
+
+    public function findPage(PaginationParams $params, ?string $status = null, ?array $allowedIds = null, ?string $search = null): PaginatedResult
+    {
+        return $this->legalEntityRepository->findPage($params, $status, $allowedIds, $search);
     }
 
     public function update(int $id, array $changes): LegalEntity

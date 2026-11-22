@@ -48,12 +48,11 @@ import { triggerBlobDownload } from '../../shared/lib/download';
 import { toApiDate, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { navigateToTask } from '../../app/router';
 import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
-import { LegalEntityField } from '../../features/legal-entity/ui/legal-entity-field';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
-  type Task,
   type TaskPriority,
   type TaskStatus,
 } from '../../entities/task';
@@ -132,6 +131,12 @@ export function TasksPage() {
       return (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') * sign;
     });
   }, [allTasks, sortKey, sortDirection]);
+
+  const legalEntityNames = useLegalEntityNameMap(
+    allTasks
+      .map((task) => task.legalEntityId)
+      .filter((id): id is number => id !== null),
+  );
 
   const visibleColumns = COLUMNS.filter(
     (status) =>
@@ -328,6 +333,7 @@ export function TasksPage() {
               <TaskTable
                 tasks={sortedTasks}
                 assigneeNames={assigneeNames}
+                legalEntityNames={legalEntityNames}
                 sortKey={sortKey}
                 sortDirection={sortDirection}
                 onSort={handleSort}
@@ -357,13 +363,6 @@ export function TasksPage() {
     </div>
   );
 }
-
-const CREATE_PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
-  low: 'normal',
-  normal: 'info',
-  high: 'warning',
-  urgent: 'danger',
-};
 
 const CREATE_PRIORITY_DOT: Record<TaskPriority, string> = {
   low: 'var(--g-color-base-generic-medium)',

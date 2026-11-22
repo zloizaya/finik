@@ -80,7 +80,7 @@ import { useReportDepartmentStore } from '../../features/reports/model/report-de
 import { DepartmentSelect } from '../../features/departments/ui/department-select';
 import { navigateToArAp, navigateToCounterparty } from '../../app/router';
 import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
-import { useAllProjectsQuery } from '../../features/projects/api/projects-api';
+import { ProjectSelect } from '../../features/projects/ui/project-select';
 import styles from './reports-page.module.css';
 
 type ReportTab =
@@ -1012,18 +1012,6 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const reportDepartmentId = useReportDepartmentStore((state) => state.departmentId);
   const setReportDepartmentId = useReportDepartmentStore((state) => state.setDepartmentId);
 
-  const projectsQuery = useAllProjectsQuery();
-  const projectOptions = useMemo(
-    () => [
-      { value: '', content: 'Все проекты' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
-
   const rangeValid = isRangeValid(range.from, range.to);
 
   const rangePickerValue = useMemo<{ start: DateTime; end: DateTime } | null>(() => {
@@ -1078,13 +1066,11 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     <FilterBar>
       <div className={styles.filterField} data-qa="report-project-select">
         <span className={styles.filterLabel}>Проект</span>
-        <Select
-          value={[projectId === null ? '' : String(projectId)]}
-          options={projectOptions}
-          onUpdate={(value) => {
-            const raw = value[0] ?? '';
-            setProjectId(raw === '' ? null : Number(raw));
-          }}
+        <ProjectSelect
+          value={projectId}
+          onChange={setProjectId}
+          emptyLabel="Все проекты"
+          width="auto"
         />
       </div>
       <div className={styles.filterField} data-qa="report-department-select">

@@ -25,7 +25,7 @@ import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks } from '../../../shared/lib/money';
 import { MoneyInput } from '../../../shared/ui';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useRolesQuery } from '../../rbac/api/rbac-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
@@ -116,21 +116,9 @@ export function ApprovalRouteFormModal({
   );
   const [stepsError, setStepsError] = useState<string | null>(null);
 
-  const projectsQuery = useAllProjectsQuery();
   const categoriesQuery = useCategoriesQuery('expense');
   const rolesQuery = useRolesQuery();
   const usersQuery = useUsersQuery();
-
-  const projectOptions = useMemo(
-    () => [
-      { value: '', content: 'Любой проект' },
-      ...(projectsQuery.data ?? []).map((project) => ({
-        value: String(project.id),
-        content: project.name,
-      })),
-    ],
-    [projectsQuery.data],
-  );
 
   const categoryOptions = useMemo(
     () => [
@@ -272,13 +260,11 @@ export function ApprovalRouteFormModal({
             />
           </div>
           <div className={styles.grid}>
-            <Select
+            <ProjectSelect
               label="Проект"
-              width="max"
-              value={projectId === '' ? [] : [projectId]}
-              options={projectOptions}
-              loading={projectsQuery.isLoading}
-              onUpdate={(value) => setProjectId(value[0] ?? '')}
+              emptyLabel="Любой проект"
+              value={projectId === '' ? null : Number(projectId)}
+              onChange={(value) => setProjectId(value === null ? '' : String(value))}
               qa="approval-route-project-select"
             />
             <Select

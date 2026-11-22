@@ -35,7 +35,6 @@ import {
   DataPagination,
   EmptyState,
   ErrorState,
-  FilterBar,
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
@@ -114,7 +113,6 @@ function RowActions({
 /** Transactions page: filters (wallet/type/period/search), CRUD, transfers, category change. */
 export function TransactionsPage() {
   const walletsQuery = useWalletsQuery();
-  const projectNames = useProjectNameMap();
   const deleteMutation = useDeleteTransactionMutation();
 
   // Filters: walletId/type/from/to go to the API, search is client-side only.
@@ -126,6 +124,7 @@ export function TransactionsPage() {
   });
   const [search, setSearch] = useState('');
   const paging = usePageState();
+  const resetPaging = paging.reset;
 
   const [creating, setCreating] = useState<null | 'income' | 'expense'>(null);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -142,10 +141,15 @@ export function TransactionsPage() {
 
   // Любой фильтр возвращает на первую страницу, иначе выдача может оказаться пустой.
   useEffect(() => {
-    paging.reset();
-  }, [walletId, kind, period.from, period.to, paging.reset]);
+    resetPaging();
+  }, [walletId, kind, period.from, period.to, resetPaging]);
 
   const transactionsQuery = useTransactionsQuery({ ...apiFilters, ...paging.params });
+  const projectNames = useProjectNameMap(
+    (transactionsQuery.data?.items ?? [])
+      .map((transaction) => transaction.projectId)
+      .filter((id): id is number => id !== null),
+  );
 
   const walletOptions = useMemo(
     () => [
@@ -425,6 +429,7 @@ export function TransactionsPage() {
         <div className={styles.walletField}>
           <Select
             label="Кошелёк"
+            aria-label="Кошелёк"
             width="max"
             value={[walletId === null ? 'all' : String(walletId)]}
             options={walletOptions}
@@ -439,6 +444,7 @@ export function TransactionsPage() {
         <div className={styles.typeField}>
           <Select
             label="Тип"
+            aria-label="Тип операции"
             width="max"
             value={[kind]}
             options={[

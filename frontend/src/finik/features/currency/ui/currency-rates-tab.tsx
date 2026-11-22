@@ -46,10 +46,6 @@ const SOURCE_LABEL: Record<string, string> = {
   manual: 'вручную',
 };
 
-function normalizeCode(value: string): string {
-  return value.trim().toUpperCase();
-}
-
 function isValidCode(value: string | null): boolean {
   return value === null || /^[A-Z]{3}$/.test(value);
 }

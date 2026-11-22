@@ -18,36 +18,35 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Select } from '@gravity-ui/uikit';
-import { useAllLegalEntitiesQuery } from '../api/legal-entity-api';
+import { useLegalEntityQuery } from '../api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../model/legal-entity-scope-store';
+import { LegalEntitySelect } from './legal-entity-select';
 
 /**
  * Глобальный фильтр «одно окно»: выбранное юрлицо передаётся в отчёты и
  * списки всех разделов (см. useLegalEntityScopeStore). Показывается в
  * навигационной панели всем, у кого есть право на просмотр юрлиц.
+ *
+ * В persist лежит только {id, name}; если названия нет или оно устарело,
+ * карточка догружается существующим GET /legal-entities/{id}.
  */
 export function LegalEntityScopeSelect() {
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
-  const setLegalEntityId = useLegalEntityScopeStore((s) => s.setLegalEntityId);
-  const entitiesQuery = useAllLegalEntitiesQuery();
-
-  const options = [
-    { value: 'all', content: 'Все юрлица' },
-    ...(entitiesQuery.data ?? []).map((entity) => ({
-      value: String(entity.id),
-      content: entity.name,
-    })),
-  ];
+  const legalEntityName = useLegalEntityScopeStore((s) => s.legalEntityName);
+  const selectLegalEntity = useLegalEntityScopeStore((s) => s.selectLegalEntity);
+  const detailQuery = useLegalEntityQuery(legalEntityId);
 
   return (
-    <Select
+    <LegalEntitySelect
       size="s"
-      value={legalEntityId === null ? ['all'] : [String(legalEntityId)]}
-      options={options}
-      onUpdate={(value) => {
-        const next = value[0] ?? 'all';
-        setLegalEntityId(next === 'all' ? null : Number(next));
+      width="auto"
+      ariaLabel="Юридическое лицо"
+      value={legalEntityId}
+      selectedName={detailQuery.data?.name ?? legalEntityName}
+      emptyLabel="Все юрлица"
+      filterPlaceholder="Поиск юрлица по названию или ИНН"
+      onChange={(id, name) => {
+        selectLegalEntity(id === null ? null : { id, name: name ?? `Юрлицо #${id}` });
       }}
       qa="legal-entity-scope-select"
     />

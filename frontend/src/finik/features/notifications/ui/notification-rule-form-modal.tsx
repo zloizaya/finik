@@ -207,6 +207,7 @@ export function NotificationRuleFormModal({
     }
   }, [open, isEdit, rule, form]);
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const event = form.watch('event');
   const channel = form.watch('channel');
   const thresholdMeta = EVENT_THRESHOLD[event];

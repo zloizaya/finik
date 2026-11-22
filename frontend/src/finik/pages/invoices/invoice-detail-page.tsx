@@ -28,7 +28,6 @@ import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
   INVOICE_STATUS_THEMES,
-  type Invoice,
   type InvoicePayment,
 } from '../../entities/invoice';
 import {

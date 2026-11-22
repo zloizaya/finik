@@ -59,11 +59,11 @@ const schema = z.object({
 
 type LegalEntityFormValues = z.infer<typeof schema>;
 
-const FIELD_KEYS = ['name', 'inn', 'kpp', 'ogrn', 'taxRate', 'region'] as const;
+type LegalEntityFieldKey = 'name' | 'inn' | 'kpp' | 'ogrn' | 'taxRate' | 'region';
 
 function fieldProps(
   form: ReturnType<typeof useForm<LegalEntityFormValues>>,
-  field: (typeof FIELD_KEYS)[number],
+  field: LegalEntityFieldKey,
 ) {
   return {
     value: form.watch(field) ?? '',
@@ -179,7 +179,7 @@ export function LegalEntityFormModal({
               <Select
                 label="Режим налогообложения"
                 width="max"
-                value={[form.watch('taxRegime')]}
+                value={[form.watch('taxRegime')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
                 onUpdate={(value) =>
                   form.setValue('taxRegime', (value[0] ?? 'osno') as TaxRegime, { shouldValidate: true })
                 }

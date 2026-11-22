@@ -31,7 +31,7 @@ import { ApiError } from '../../../shared/api/http-client';
 import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
-import { useAllProjectsQuery } from '../../projects/api/projects-api';
+import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import {
@@ -73,9 +73,19 @@ type ContractFormValues = z.infer<typeof schema>;
 
 /** Cast helpers keep the watch-based controlled inputs typed for TextInput's string API. */
 
-const FIELD_KEYS = ['number', 'counterpartyId', 'projectId', 'signedAt', 'validFrom', 'validTo', 'amount', 'currency', 'subject', 'description'] as const;
+type ContractFieldKey =
+  | 'number'
+  | 'counterpartyId'
+  | 'projectId'
+  | 'signedAt'
+  | 'validFrom'
+  | 'validTo'
+  | 'amount'
+  | 'currency'
+  | 'subject'
+  | 'description';
 
-function fieldProps(form: ReturnType<typeof useForm<ContractFormValues>>, field: (typeof FIELD_KEYS)[number]) {
+function fieldProps(form: ReturnType<typeof useForm<ContractFormValues>>, field: ContractFieldKey) {
   return {
     value: form.watch(field) as string | undefined,
     onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
@@ -140,8 +150,6 @@ export function ContractFormModal({
 
   const counterpartiesQuery = useCounterpartiesQuery();
   const counterparties = counterpartiesQuery.data?.items ?? [];
-  const projectsQuery = useAllProjectsQuery(open);
-  const projects = projectsQuery.data ?? [];
 
   const amountKopecks = (value: string): Kopecks | null => parseRublesInput(value);
 
@@ -180,6 +188,7 @@ export function ContractFormModal({
     }
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const signedAtValue = form.watch('signedAt') ? dateTime({ input: form.watch('signedAt'), format: 'YYYY-MM-DD' }) : null;
   const validFromValue = form.watch('validFrom') ? dateTime({ input: form.watch('validFrom'), format: 'YYYY-MM-DD' }) : null;
   const validToValue = form.watch('validTo') ? dateTime({ input: form.watch('validTo'), format: 'YYYY-MM-DD' }) : null;
@@ -216,23 +225,19 @@ export function ContractFormModal({
               </Select>
             </div>
             <div className={styles.selectWrap}>
-              <Select
+              <ProjectSelect
                 label="Проект"
-                width="max"
-                value={form.watch('projectId') ? [form.watch('projectId')] : []}
+                value={form.watch('projectId') ? Number(form.watch('projectId')) : null}
+                onChange={(value) =>
+                  form.setValue('projectId', value === null ? '' : String(value), {
+                    shouldValidate: true,
+                  })
+                }
                 placeholder="Без проекта"
-                filterable
-                filterPlaceholder="Поиск по названию"
-                loading={projectsQuery.isLoading}
-                onUpdate={(value) => form.setValue('projectId', value[0] ?? '', { shouldValidate: true })}
+                emptyLabel="Без проекта"
+                enabled={open}
                 qa="contract-project-select"
-              >
-                {projects.map((project) => (
-                  <Select.Option key={project.id} value={String(project.id)}>
-                    {project.name}
-                  </Select.Option>
-                ))}
-              </Select>
+              />
             </div>
             <div className={styles.selectWrap}>
               <DepartmentSelect

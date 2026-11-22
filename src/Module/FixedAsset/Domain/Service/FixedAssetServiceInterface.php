@@ -60,7 +60,11 @@ interface FixedAssetServiceInterface
         ?int $walletId,
         ?int $categoryId,
         ?int $legalEntityId = null,
-            ?int $departmentId = null,
+        ?int $departmentId = null,
+        ?string $model = null,
+        ?string $serialNumber = null,
+        ?string $color = null,
+        ?int $assignedEmployeeId = null,
 ): FixedAsset;
 
     /**
