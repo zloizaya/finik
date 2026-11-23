@@ -410,36 +410,32 @@ export function navigateToArAp(kind: 'receivable' | 'payable'): void {
  */
 export function currentTaskId(): number | null {
   if (typeof window === 'undefined') return null;
-  return taskIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+  return taskIdFromPath(hashPath(window.location.hash));
 }
 
 export function currentWalletId(): number | null {
   if (typeof window === 'undefined') return null;
-  return walletIdFromPath(window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, ''));
+  return walletIdFromPath(hashPath(window.location.hash));
 }
 
 export function currentTransactionId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return transactionIdFromPath(raw);
+  return transactionIdFromPath(hashPath(window.location.hash));
 }
 
 export function currentContactId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return contactIdFromPath(raw);
+  return contactIdFromPath(hashPath(window.location.hash));
 }
 
 export function currentDocumentId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return documentIdFromPath(raw);
+  return documentIdFromPath(hashPath(window.location.hash));
 }
 
 export function currentCounterpartyId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return counterpartyIdFromPath(raw);
+  return counterpartyIdFromPath(hashPath(window.location.hash));
 }
 
 /**
@@ -448,8 +444,7 @@ export function currentCounterpartyId(): number | null {
  */
 export function currentContractId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return contractIdFromPath(raw);
+  return contractIdFromPath(hashPath(window.location.hash));
 }
 
 /**
@@ -473,8 +468,7 @@ export function currentDealId(): number | null {
  */
 export function currentProjectId(): number | null {
   if (typeof window === 'undefined') return null;
-  const raw = window.location.hash.replace(/^#\/?/, '').replace(/\/+$/, '');
-  return projectIdFromPath(raw);
+  return projectIdFromPath(hashPath(window.location.hash));
 }
 
 /** Reads the id of the currently open fixed asset detail page (`#/fixed-assets/{id}`). */
