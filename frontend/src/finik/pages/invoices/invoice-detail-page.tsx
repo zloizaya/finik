@@ -233,23 +233,32 @@ export function InvoiceDetailPage() {
   } else if (!invoice) {
     body = <SectionLoader />;
   } else {
+    const counterpartyId = invoice.counterpartyId;
     body = (
       <div className={styles.details}>
         <ContentCard className={styles.fieldsCard} ariaLabel="Реквизиты счёта">
           <div className={styles.fieldsGrid}>
             <Field label="Номер" value={invoice.number} />
-            <Field
-              label="Контрагент"
-              value={
-                <button
-                  type="button"
-                  className={styles.link}
-                  onClick={() => navigateToCounterparty(invoice.counterpartyId)}
-                >
-                  {invoice.counterpartyName ?? `#${invoice.counterpartyId}`}
-                </button>
-              }
-            />
+            {counterpartyId !== null ? (
+              <Field
+                label="Контрагент"
+                value={
+                  <button
+                    type="button"
+                    className={styles.link}
+                    onClick={() => navigateToCounterparty(counterpartyId)}
+                  >
+                    {invoice.counterpartyName ?? `#${counterpartyId}`}
+                  </button>
+                }
+              />
+            ) : null}
+            {invoice.contactId !== null ? (
+              <Field
+                label="Контакт"
+                value={invoice.contactName ?? `#${invoice.contactId}`}
+              />
+            ) : null}
             <Field
               label="Договор"
               value={

@@ -299,6 +299,7 @@ export function DealHistoryTab({
             </div>
             {filtersActive ? (
               <Button
+                className={styles.resetButton}
                 view="flat"
                 size="m"
                 onClick={resetFilters}

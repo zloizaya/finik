@@ -109,8 +109,16 @@ interface InvoiceRepositoryInterface
         ?int $departmentId = null,
     ): PaginatedResult;
 
-    /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
+    /**
+     * Проверка уникальности номера в рамках получателя (исключая $exceptId).
+     * При наличии контрагента номер уникален в его рамках, иначе — в рамках контакта.
+     */
+    public function existsNumber(
+        ?int $counterpartyId,
+        string $number,
+        ?int $exceptId = null,
+        ?int $contactId = null,
+    ): bool;
 
     public function save(Invoice $invoice): void;
 

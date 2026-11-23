@@ -26,8 +26,11 @@ export type InvoiceStatus = 'draft' | 'sent' | 'partially_paid' | 'paid' | 'over
 export interface Invoice {
   id: number;
   number: string;
-  counterpartyId: number;
+  counterpartyId: number | null;
   counterpartyName: string | null;
+  /** Контактное лицо контрагента; при наличии обоих контрагент остаётся основным. */
+  contactId: number | null;
+  contactName: string | null;
   contractId: number | null;
   kind: InvoiceKind;
   status: InvoiceStatus;
@@ -58,7 +61,8 @@ export interface InvoiceListFilters {
 
 export interface CreateInvoicePayload {
   number: string;
-  counterpartyId: number;
+  counterpartyId?: number | null;
+  contactId?: number | null;
   contractId?: number | null;
   kind: InvoiceKind;
   issuedAt: string;
@@ -72,7 +76,7 @@ export interface CreateInvoicePayload {
   dealId?: number | null;
 }
 
-export type UpdateInvoicePayload = Partial<Omit<CreateInvoicePayload, 'counterpartyId'>>;
+export type UpdateInvoicePayload = Partial<CreateInvoicePayload>;
 
 export interface RegisterPaymentPayload {
   amount: Kopecks;
@@ -102,8 +106,10 @@ export interface InvoicePayment {
 export function invoiceFromApi(raw: {
   id: number;
   number: string;
-  counterpartyId: number;
+  counterpartyId: number | null;
   counterpartyName: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
   contractId: number | null;
   kind: InvoiceKind;
   status: InvoiceStatus;
@@ -124,6 +130,8 @@ export function invoiceFromApi(raw: {
     number: raw.number,
     counterpartyId: raw.counterpartyId,
     counterpartyName: raw.counterpartyName,
+    contactId: raw.contactId ?? null,
+    contactName: raw.contactName ?? null,
     contractId: raw.contractId,
     kind: raw.kind,
     status: raw.status,

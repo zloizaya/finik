@@ -445,7 +445,7 @@ final class FakeInvoiceRepository implements \App\Module\Invoice\Domain\Reposito
     public function findByDealId(int $dealId): array { return []; }
     public function findAll(?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?int $departmentId = null, ?int $dealId = null): array { return []; }
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?string $kind = null, ?string $status = null, ?int $counterpartyId = null, ?int $contractId = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, bool $includeDeleted = false, ?array $legalEntityFilter = null, ?array $allowedProjectIds = null, ?int $departmentId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool { return false; }
+    public function existsNumber(?int $counterpartyId, string $number, ?int $exceptId = null, ?int $contactId = null): bool { return false; }
     public function save(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
     public function delete(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}
     public function restore(\App\Module\Invoice\Domain\Entity\Invoice $invoice): void {}

@@ -176,6 +176,7 @@ export function InvoicesPage() {
           (invoice) =>
             invoice.number.toLowerCase().includes(query) ||
             (invoice.counterpartyName ?? '').toLowerCase().includes(query) ||
+            (invoice.contactName ?? '').toLowerCase().includes(query) ||
             (invoice.description ?? '').toLowerCase().includes(query),
         )
       : all;
@@ -184,7 +185,23 @@ export function InvoicesPage() {
 
   const columns: TableColumnConfig<Invoice>[] = [
     { id: 'number', name: 'Номер', template: (invoice) => <span className={styles.number}>{invoice.number}</span> },
-    { id: 'counterparty', name: 'Контрагент', template: (invoice) => invoice.counterpartyName ?? '—' },
+    {
+      id: 'counterparty',
+      name: 'Контрагент',
+      template: (invoice) => {
+        const primary = invoice.counterpartyName ?? invoice.contactName ?? '—';
+        const secondary =
+          invoice.counterpartyName !== null && invoice.contactName !== null
+            ? invoice.contactName
+            : null;
+        return (
+          <span className={styles.cellStack}>
+            <span>{primary}</span>
+            {secondary !== null ? <span className={styles.cellMeta}>{secondary}</span> : null}
+          </span>
+        );
+      },
+    },
     {
       id: 'project',
       name: 'Проект',

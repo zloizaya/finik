@@ -29,9 +29,10 @@ import {
 } from '../../../entities/contract';
 
 /** GET /contracts?counterpartyId=&status=&expiringDays=&page=&perPage= */
-export function useContractsQuery(filters: ContractListFilters) {
+export function useContractsQuery(filters: ContractListFilters, enabled = true) {
   return useQuery({
     queryKey: qk.contracts(filters),
+    enabled,
     queryFn: async () => {
       const raw = await apiRequest<PaginatedResponse<Parameters<typeof contractFromApi>[0]>>(
         '/contracts',

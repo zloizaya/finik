@@ -18,21 +18,23 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Select, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Button, Dialog, Select, TextArea, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { ApiError } from '../../../shared/api/http-client';
 import { MoneyInput } from '../../../shared/ui';
+import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
 import { parseRublesInput } from '../../../shared/lib/money';
 import { toApiDate, UI_DATE_FORMAT, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
@@ -40,6 +42,7 @@ import {
   useCreateInvoiceMutation,
   useUpdateInvoiceMutation,
 } from '../api/invoices-api';
+import type { Contact } from '../../../entities/contact';
 import type { Counterparty } from '../../../entities/counterparty';
 import type { Contract } from '../../../entities/contract';
 import type { Invoice, InvoiceKind } from '../../../entities/invoice';
@@ -55,7 +58,8 @@ const CURRENCY_OPTIONS = ['RUB', 'USD', 'EUR'];
 const schema = z
   .object({
     number: z.string().trim().min(1, 'Введите номер счёта').max(64, 'Не больше 64 символов'),
-    counterpartyId: z.string().min(1, 'Выберите контрагента'),
+    counterpartyId: z.string(),
+    contactId: z.string().optional(),
     projectId: z.string(),
     departmentId: z.string(),
     contractId: z.string().optional(),
@@ -73,7 +77,11 @@ const schema = z
       }, { message: 'Сумма должна быть больше нуля' }),
     currency: z.string().min(1, 'Выберите валюту'),
     description: z.string().trim().max(1000, 'Не больше 1000 символов').optional(),
-  });
+  })
+  .refine(
+    (values) => values.counterpartyId !== '' || (values.contactId ?? '') !== '',
+    { message: 'Выберите контрагента или контакт', path: ['counterpartyId'] },
+  );
 
 type InvoiceFormValues = z.infer<typeof schema>;
 
@@ -89,7 +97,8 @@ function fieldProps(form: ReturnType<typeof useForm<InvoiceFormValues>>, field: 
 function fromInvoice(invoice: Invoice): InvoiceFormValues {
   return {
     number: invoice.number,
-    counterpartyId: String(invoice.counterpartyId),
+    counterpartyId: invoice.counterpartyId === null ? '' : String(invoice.counterpartyId),
+    contactId: invoice.contactId === null ? '' : String(invoice.contactId),
     projectId: invoice.projectId === null ? '' : String(invoice.projectId),
     departmentId: invoice.departmentId ? String(invoice.departmentId) : '',
     contractId: invoice.contractId === null ? '' : String(invoice.contractId),
@@ -105,6 +114,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
 const EMPTY_VALUES: InvoiceFormValues = {
   number: '',
   counterpartyId: '',
+  contactId: '',
   projectId: '',
   departmentId: '',
   contractId: '',
@@ -131,33 +141,64 @@ export function InvoiceFormModal({
   const isEdit = invoice !== null;
   const createMutation = useCreateInvoiceMutation();
   const updateMutation = useUpdateInvoiceMutation();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const autoSelectedFor = useRef<number | null>(null);
 
   const form = useForm<InvoiceFormValues>({
     resolver: standardSchemaResolver(schema),
     defaultValues: EMPTY_VALUES,
+    mode: 'onChange',
   });
 
   useEffect(() => {
     if (open) {
       form.reset(invoice ? fromInvoice(invoice) : EMPTY_VALUES);
+      autoSelectedFor.current = null;
     }
   }, [open, invoice, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterpartiesQuery = useCounterpartiesQuery({}, open);
   const counterparties = counterpartiesQuery.data?.items ?? [];
 
   // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selectedCounterparty = form.watch('counterpartyId');
   const selectedCounterpartyId = selectedCounterparty ? Number(selectedCounterparty) : null;
-  const contractsQuery = useContractsQuery({ counterpartyId: selectedCounterpartyId, status: null, expiringDays: null });
+
+  const contactsQuery = useContactsQuery(
+    { counterpartyId: selectedCounterpartyId, perPage: 200 },
+    open,
+  );
+  const contacts = useMemo(() => contactsQuery.data?.items ?? [], [contactsQuery.data]);
+
+  const contractsQuery = useContractsQuery(
+    { counterpartyId: selectedCounterpartyId, status: null, expiringDays: null },
+    open && selectedCounterpartyId !== null,
+  );
   const contracts = contractsQuery.data?.items ?? [];
+
+  // Если у выбранного контрагента ровно один контакт — подставляем его,
+  // но не возвращаем после того, как пользователь очистил поле вручную.
+  useEffect(() => {
+    if (!open || selectedCounterpartyId === null || !contactsQuery.isSuccess) return;
+    if (autoSelectedFor.current === selectedCounterpartyId) return;
+
+    autoSelectedFor.current = selectedCounterpartyId;
+    if (form.getValues('contactId')) return;
+    if (contacts.length !== 1) return;
+
+    form.setValue('contactId', String(contacts[0].id), {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+  }, [open, selectedCounterpartyId, contactsQuery.isSuccess, contacts, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const amount = parseRublesInput(values.amount);
     if (amount === null) return;
     const payload = {
       number: values.number,
-      counterpartyId: Number(values.counterpartyId),
+      counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId),
+      contactId: values.contactId ? Number(values.contactId) : null,
       projectId: values.projectId === '' ? null : Number(values.projectId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
@@ -199,148 +240,279 @@ export function InvoiceFormModal({
     }
   };
 
+  const closeWithoutSaving = () => {
+    form.reset(EMPTY_VALUES);
+    setConfirmOpen(false);
+    onClose();
+  };
+
+  const requestClose = () => {
+    if (form.formState.isSubmitting) return;
+    if (form.formState.isDirty) {
+      setConfirmOpen(true);
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <Dialog open={open} onClose={onClose} qa="invoice-form-dialog" size="l">
-      <Dialog.Header caption={isEdit ? 'Изменить счёт' : 'Новый счёт'} />
-      <Dialog.Body>
-        <form onSubmit={submit} noValidate aria-label="Форма счёта">
-          <div className={styles.grid}>
-            <TextInput label="Номер счёта" placeholder="С-2026-001" {...fieldProps(form, 'number')} qa="invoice-number-input" />
-            <div className={styles.selectWrap}>
+    <>
+      <Dialog open={open} onClose={requestClose} qa="invoice-form-dialog" size="l">
+        <Dialog.Header caption={isEdit ? 'Изменить счёт' : 'Новый счёт'} />
+        <Dialog.Body>
+          <form onSubmit={submit} noValidate aria-label="Форма счёта">
+            <div className={styles.grid}>
+              <TextInput label="Номер счёта" placeholder="С-2026-001" {...fieldProps(form, 'number')} qa="invoice-number-input" />
+              <div className={styles.selectWrap}>
+                <Select
+                  label="Направление"
+                  width="max"
+                  value={[form.watch('kind')]}
+                  onUpdate={(value) => {
+                    const next = value[0];
+                    if (next === 'receivable' || next === 'payable') {
+                      form.setValue('kind', next, { shouldValidate: true });
+                    }
+                  }}
+                  qa="invoice-kind-select"
+                >
+                  {KIND_OPTIONS.map((kind) => (
+                    <Select.Option key={kind.value} value={kind.value}>
+                      {kind.label}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            <div className={styles.twoColumns}>
+              <div className={styles.field}>
+                <Select
+                  label="Контрагент"
+                  width="max"
+                  placeholder="Выберите контрагента"
+                  value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
+                  filterable
+                  filterPlaceholder="Поиск по названию"
+                  loading={counterpartiesQuery.isLoading}
+                  errorMessage={counterpartiesQuery.isError ? 'Не удалось загрузить контрагентов' : undefined}
+                  validationState={counterpartiesQuery.isError ? 'invalid' : undefined}
+                  onUpdate={(value) => {
+                    const nextCounterparty = value[0] ?? '';
+                    const nextCounterpartyId = nextCounterparty === '' ? null : Number(nextCounterparty);
+                    const currentContactId = form.getValues('contactId');
+
+                    form.setValue('counterpartyId', nextCounterparty, { shouldValidate: true });
+                    form.setValue('contractId', '', { shouldValidate: true });
+
+                    if (nextCounterpartyId !== null && currentContactId) {
+                      const currentContact = contacts.find(
+                        (contact) => String(contact.id) === currentContactId,
+                      );
+                      if (currentContact && currentContact.counterpartyId !== nextCounterpartyId) {
+                        form.setValue('contactId', '', { shouldValidate: true });
+                      }
+                    }
+
+                    autoSelectedFor.current = null;
+                  }}
+                  qa="invoice-counterparty-select"
+                >
+                  {counterparties.map((counterparty: Counterparty) => (
+                    <Select.Option key={counterparty.id} value={String(counterparty.id)}>
+                      {counterparty.name}
+                    </Select.Option>
+                  ))}
+                </Select>
+                {counterpartiesQuery.isError ? (
+                  <div className={styles.fieldHint}>
+                    <span className={styles.fieldError}>Не удалось загрузить контрагентов.</span>{' '}
+                    <Button view="flat" size="s" onClick={() => void counterpartiesQuery.refetch()}>
+                      Повторить
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className={styles.field}>
+                <Select
+                  label="Контакт"
+                  width="max"
+                  placeholder="Выберите контакт"
+                  value={form.watch('contactId') ? [form.watch('contactId') as string] : []}
+                  filterable
+                  filterPlaceholder="Поиск по ФИО"
+                  loading={contactsQuery.isLoading}
+                  errorMessage={contactsQuery.isError ? 'Не удалось загрузить контакты' : undefined}
+                  validationState={contactsQuery.isError ? 'invalid' : undefined}
+                  aria-describedby={contactsQuery.isError || (!contactsQuery.isLoading && contacts.length === 0) ? 'invoice-contact-hint' : undefined}
+                  onUpdate={(value) => {
+                    const next = value[0] ?? '';
+                    form.setValue('contactId', next === 'none' ? '' : next, { shouldValidate: true });
+                  }}
+                  qa="invoice-contact-select"
+                >
+                  {[
+                    <Select.Option key="none" value="none">
+                      Не выбран
+                    </Select.Option>,
+                    ...contacts.map((contact: Contact) => (
+                      <Select.Option
+                        key={contact.id}
+                        value={String(contact.id)}
+                        text={contact.fullName}
+                      >
+                        <span className={styles.contactOption}>
+                          <span>{contact.fullName}</span>
+                          {contact.position ? (
+                            <span className={styles.contactOptionMeta}>{contact.position}</span>
+                          ) : null}
+                        </span>
+                      </Select.Option>
+                    )),
+                  ]}
+                </Select>
+                {contactsQuery.isError ? (
+                  <div className={styles.fieldHint} id="invoice-contact-hint">
+                    <span className={styles.fieldError}>Не удалось загрузить контакты.</span>{' '}
+                    <Button view="flat" size="s" onClick={() => void contactsQuery.refetch()}>
+                      Повторить
+                    </Button>
+                  </div>
+                ) : null}
+                {!contactsQuery.isLoading && !contactsQuery.isError && contacts.length === 0 ? (
+                  <span className={styles.fieldHint} id="invoice-contact-hint">
+                    Контакты не найдены
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            <div className={styles.spacing}>
+              <ProjectSelect
+                label="Проект (необязательно)"
+                placeholder="Без проекта"
+                emptyLabel="Без проекта"
+                value={form.watch('projectId') ? Number(form.watch('projectId')) : null}
+                onChange={(value) =>
+                  form.setValue('projectId', value === null ? '' : String(value), {
+                    shouldValidate: true,
+                  })
+                }
+                enabled={open}
+                qa="invoice-project-select"
+              />
+            </div>
+            <div className={styles.spacing}>
+              <DepartmentSelect
+                value={form.watch('departmentId')}
+                onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
+                qa="invoice-department-select"
+              />
+            </div>
+
+            <div className={styles.spacing}>
               <Select
-                label="Направление"
+                label="Договор (необязательно)"
                 width="max"
-                value={[form.watch('kind')]}
-                onUpdate={(value) => {
-                  const next = value[0];
-                  if (next === 'receivable' || next === 'payable') {
-                    form.setValue('kind', next, { shouldValidate: true });
-                  }
-                }}
-                qa="invoice-kind-select"
+                placeholder={selectedCounterpartyId === null ? 'Сначала выберите контрагента' : 'Выберите договор'}
+                value={form.watch('contractId') ? [form.watch('contractId') as string] : []}
+                disabled={selectedCounterpartyId === null}
+                loading={contractsQuery.isLoading}
+                errorMessage={contractsQuery.isError ? 'Не удалось загрузить договоры' : undefined}
+                validationState={contractsQuery.isError ? 'invalid' : undefined}
+                aria-describedby={contractsQuery.isError || (selectedCounterpartyId !== null && !contractsQuery.isLoading && contracts.length === 0) ? 'invoice-contract-hint' : undefined}
+                onUpdate={(value) => form.setValue('contractId', value[0] ?? '', { shouldValidate: true })}
+                qa="invoice-contract-select"
               >
-                {KIND_OPTIONS.map((kind) => (
-                  <Select.Option key={kind.value} value={kind.value}>
-                    {kind.label}
+                {contracts.map((contract: Contract) => (
+                  <Select.Option key={contract.id} value={String(contract.id)}>
+                    {contract.number} · {contract.subject}
                   </Select.Option>
                 ))}
               </Select>
+              {contractsQuery.isError ? (
+                <div className={styles.fieldHint} id="invoice-contract-hint">
+                  <span className={styles.fieldError}>Не удалось загрузить договоры.</span>{' '}
+                  <Button view="flat" size="s" onClick={() => void contractsQuery.refetch()}>
+                    Повторить
+                  </Button>
+                </div>
+              ) : null}
+              {selectedCounterpartyId !== null && !contractsQuery.isLoading && !contractsQuery.isError && contracts.length === 0 ? (
+                <span className={styles.fieldHint} id="invoice-contract-hint">
+                  Договоры не найдены
+                </span>
+              ) : null}
             </div>
-          </div>
-          <div className={styles.spacing}>
-            <Select
-              label="Контрагент"
-              width="max"
-              value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
-              filterable
-              filterPlaceholder="Поиск по названию"
-              loading={counterpartiesQuery.isLoading}
-              onUpdate={(value) => {
-                form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true });
-                form.setValue('contractId', '', { shouldValidate: true });
-              }}
-              qa="invoice-counterparty-select"
-            >
-              {counterparties.map((counterparty: Counterparty) => (
-                <Select.Option key={counterparty.id} value={String(counterparty.id)}>
-                  {counterparty.name}
-                </Select.Option>
-              ))}
-            </Select>
-          </div>
-          <div className={styles.spacing}>
-            <ProjectSelect
-              label="Проект (необязательно)"
-              placeholder="Без проекта"
-              emptyLabel="Без проекта"
-              value={form.watch('projectId') ? Number(form.watch('projectId')) : null}
-              onChange={(value) =>
-                form.setValue('projectId', value === null ? '' : String(value), {
-                  shouldValidate: true,
-                })
-              }
-              enabled={open}
-              qa="invoice-project-select"
-            />
-          </div>
-          <div className={styles.spacing}>
-            <DepartmentSelect
-              value={form.watch('departmentId')}
-              onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
-              qa="invoice-department-select"
-            />
-          </div>
-          <div className={styles.spacing}>
-            <Select
-              label="Договор (необязательно)"
-              width="max"
-              placeholder={selectedCounterparty ? 'Выберите договор' : 'Сначала выберите контрагента'}
-              value={form.watch('contractId') ? [form.watch('contractId') as string] : []}
-              disabled={!selectedCounterparty}
-              loading={contractsQuery.isLoading}
-              onUpdate={(value) => form.setValue('contractId', value[0] ?? '', { shouldValidate: true })}
-              qa="invoice-contract-select"
-            >
-              {contracts.map((contract: Contract) => (
-                <Select.Option key={contract.id} value={String(contract.id)}>
-                  {contract.number} · {contract.subject}
-                </Select.Option>
-              ))}
-            </Select>
-          </div>
-          <div className={styles.row}>
-            <div className={styles.field}>
-              <span className={styles.label}>Дата счёта</span>
-              <DatePicker
-                value={issuedAtValue}
-                onUpdate={handleDateUpdate('issuedAt')}
-                format={UI_DATE_FORMAT}
-              />
+
+            <div className={styles.row}>
+              <div className={styles.field}>
+                <span className={styles.label}>Дата счёта</span>
+                <DatePicker
+                  value={issuedAtValue}
+                  onUpdate={handleDateUpdate('issuedAt')}
+                  format={UI_DATE_FORMAT}
+                />
+              </div>
+              <div className={styles.field}>
+                <span className={styles.label}>Срок оплаты</span>
+                <DatePicker
+                  value={dueAtValue}
+                  onUpdate={handleDateUpdate('dueAt')}
+                  format={UI_DATE_FORMAT}
+                  hasClear
+                />
+              </div>
             </div>
-            <div className={styles.field}>
-              <span className={styles.label}>Срок оплаты</span>
-              <DatePicker
-                value={dueAtValue}
-                onUpdate={handleDateUpdate('dueAt')}
-                format={UI_DATE_FORMAT}
-                hasClear
-              />
+            <div className={styles.row}>
+              <div className={styles.field}>
+                <MoneyInput label="Сумма, ₽" {...fieldProps(form, 'amount')} qa="invoice-amount-input" />
+              </div>
+              <div className={styles.field}>
+                <Select
+                  label="Валюта"
+                  width="max"
+                  value={[form.watch('currency') || 'RUB']}
+                  onUpdate={(value) => form.setValue('currency', value[0] ?? 'RUB', { shouldValidate: true })}
+                  qa="invoice-currency-select"
+                >
+                  {CURRENCY_OPTIONS.map((currency) => (
+                    <Select.Option key={currency} value={currency}>
+                      {currency}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
             </div>
-          </div>
-          <div className={styles.row}>
-            <div className={styles.field}>
-              <MoneyInput label="Сумма, ₽" {...fieldProps(form, 'amount')} qa="invoice-amount-input" />
+            <div className={styles.spacing}>
+              <span className={styles.label}>Описание</span>
+              <TextArea rows={3} {...fieldProps(form, 'description')} qa="invoice-description-input" />
             </div>
-            <div className={styles.field}>
-              <Select
-                label="Валюта"
-                width="max"
-                value={[form.watch('currency') || 'RUB']}
-                onUpdate={(value) => form.setValue('currency', value[0] ?? 'RUB', { shouldValidate: true })}
-                qa="invoice-currency-select"
-              >
-                {CURRENCY_OPTIONS.map((currency) => (
-                  <Select.Option key={currency} value={currency}>
-                    {currency}
-                  </Select.Option>
-                ))}
-              </Select>
-            </div>
-          </div>
-          <div className={styles.spacing}>
-            <span className={styles.label}>Описание</span>
-            <TextArea rows={3} {...fieldProps(form, 'description')} qa="invoice-description-input" />
-          </div>
-        </form>
-      </Dialog.Body>
-      <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
-        loading={form.formState.isSubmitting}
-        textButtonCancel="Отмена"
-        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
-        propsButtonApply={{ view: 'action' }}
+          </form>
+        </Dialog.Body>
+        <Dialog.Footer
+          onClickButtonCancel={closeWithoutSaving}
+          onClickButtonApply={() => void submit()}
+          loading={form.formState.isSubmitting}
+          textButtonCancel="Отмена"
+          textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
+          propsButtonCancel={{ disabled: form.formState.isSubmitting }}
+          propsButtonApply={{
+            view: 'action',
+            disabled: form.formState.isSubmitting || !form.formState.isValid,
+          }}
+        />
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Не сохранять изменения?"
+        message="Введённые данные счёта будут потеряны."
+        confirmLabel="Не сохранять"
+        onConfirm={closeWithoutSaving}
+        onClose={() => setConfirmOpen(false)}
       />
-    </Dialog>
+    </>
   );
 }

@@ -24,6 +24,8 @@ namespace App\Module\Invoice\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -68,6 +70,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private ProjectRepositoryInterface $projectRepository,
         private LegalEntityRepositoryInterface $legalEntityRepository,
         private DatabaseInterface $database,
+        private ContactRepositoryInterface $contacts,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -144,7 +147,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         string $kind,
         DateTimeImmutable $issuedAt,
         int $amount,
@@ -156,6 +159,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $legalEntityId = null,
         ?int $departmentId = null,
         ?int $dealId = null,
+        ?int $contactId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
@@ -163,7 +167,26 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             throw new \InvalidArgumentException('Invoice deal id must be positive.');
         }
 
-        if ($this->invoices->existsNumber($counterpartyId, $number)) {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Invoice requires counterparty or contact.');
+        }
+
+        if ($contactId !== null) {
+            $contact = $this->contacts->findById($contactId);
+            if ($contact === null) {
+                throw ContactNotFoundException::forId($contactId);
+            }
+            if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                throw new \InvalidArgumentException('Contact does not belong to counterparty.');
+            }
+        }
+
+        // Договор существует только в контексте контрагента.
+        if ($counterpartyId === null) {
+            $contractId = null;
+        }
+
+        if ($this->invoices->existsNumber($counterpartyId, $number, null, $contactId)) {
             throw InvoiceNumberAlreadyExistsException::forNumber($number);
         }
 
@@ -175,7 +198,9 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             throw LegalEntityNotFoundException::forId($legalEntityId);
         }
         // Юрлицо наследуется от контрагента, если не задано явно.
-        $legalEntityId ??= $this->counterparties->findById($counterpartyId)?->getLegalEntityId();
+        if ($counterpartyId !== null) {
+            $legalEntityId ??= $this->counterparties->findById($counterpartyId)?->getLegalEntityId();
+        }
 
         $this->assertDepartment($departmentId);
 
@@ -192,6 +217,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $projectId,
             $legalEntityId,
             $dealId,
+            $contactId,
         );
         $invoice->changeDepartment($departmentId);
 
@@ -289,6 +315,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $amount = $invoice->getAmount();
         $currency = $invoice->getCurrency();
         $counterpartyId = $invoice->getCounterpartyId();
+        $contactId = $invoice->getContactId();
         $contractId = $invoice->getContractId();
         $description = $invoice->getDescription();
 
@@ -306,13 +333,39 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         if (array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== '') {
             $currency = (string) $fields['currency'];
         }
-        if (array_key_exists('counterpartyId', $fields) && $fields['counterpartyId'] !== null && $fields['counterpartyId'] !== '') {
-            $counterpartyId = (int) $fields['counterpartyId'];
+        if (array_key_exists('counterpartyId', $fields)) {
+            $counterpartyId = $fields['counterpartyId'] === null || $fields['counterpartyId'] === ''
+                ? null
+                : (int) $fields['counterpartyId'];
+        }
+        if (array_key_exists('contactId', $fields)) {
+            $contactId = $fields['contactId'] === null || $fields['contactId'] === ''
+                ? null
+                : (int) $fields['contactId'];
         }
         if (array_key_exists('contractId', $fields) && ($fields['contractId'] === null || $fields['contractId'] === '')) {
             $contractId = null;
         } elseif (array_key_exists('contractId', $fields)) {
             $contractId = (int) $fields['contractId'];
+        }
+
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Invoice requires counterparty or contact.');
+        }
+
+        if ($contactId !== null) {
+            $contact = $this->contacts->findById($contactId);
+            if ($contact === null) {
+                throw ContactNotFoundException::forId($contactId);
+            }
+            if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                throw new \InvalidArgumentException('Contact does not belong to counterparty.');
+            }
+        }
+
+        // Договор существует только в контексте контрагента.
+        if ($counterpartyId === null) {
+            $contractId = null;
         }
         if (array_key_exists('description', $fields)) {
             $description = $fields['description'] !== null && $fields['description'] !== ''
@@ -353,11 +406,20 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $invoice->changeDealId($dealId);
         }
 
-        $invoice->changeDetails($issuedAt, $dueAt, $amount, $currency, $counterpartyId, $contractId, $description);
+        $invoice->changeDetails(
+            $issuedAt,
+            $dueAt,
+            $amount,
+            $currency,
+            $counterpartyId,
+            $contractId,
+            $description,
+            $contactId,
+        );
 
         if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
             $number = (string) $fields['number'];
-            if ($this->invoices->existsNumber($counterpartyId, $number, $id)) {
+            if ($this->invoices->existsNumber($counterpartyId, $number, $id, $contactId)) {
                 throw InvoiceNumberAlreadyExistsException::forNumber($number);
             }
             $invoice->changeNumber($number);
@@ -577,6 +639,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             // Событие только при фактическом переходе в overdue: статус OVERDUE
             // тоже попадает в выборку, повторно уведомлять о нём не нужно.
             if ($status !== InvoiceStatus::OVERDUE->value) {
+                $counterpartyId = $invoice->getCounterpartyId();
                 $this->eventDispatcher->dispatch(new BusinessEvent(
                     'invoice.overdue',
                     [
@@ -588,9 +651,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                         'outstanding' => $invoice->getOutstanding(),
                         'amount' => $invoice->getAmount(),
                         'currency' => $invoice->getCurrency(),
-                        'counterpartyId' => $invoice->getCounterpartyId(),
-                        'counterpartyName' => $this->counterparties
-                            ->findById($invoice->getCounterpartyId())?->getName(),
+                        'counterpartyId' => $counterpartyId,
+                        'counterpartyName' => $counterpartyId === null
+                            ? null
+                            : $this->counterparties->findById($counterpartyId)?->getName(),
                     ],
                     'invoice:' . (string) $invoice->getId(),
                 ));

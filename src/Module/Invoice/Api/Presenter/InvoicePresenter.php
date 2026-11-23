@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Invoice\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
@@ -34,6 +35,7 @@ final readonly class InvoicePresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?ContactRepositoryInterface $contactRepository = null,
         private ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -44,13 +46,22 @@ final readonly class InvoicePresenter implements PresenterInterface
             return [];
         }
 
-        $counterparty = $this->counterpartyRepository->findById($value->getCounterpartyId());
+        $counterpartyId = $value->getCounterpartyId();
+        $counterparty = $counterpartyId === null
+            ? null
+            : $this->counterpartyRepository->findById($counterpartyId);
+        $contactId = $value->getContactId();
+        $contact = $contactId === null
+            ? null
+            : $this->contactRepository?->findById($contactId);
 
         return [
             'id' => $value->getId(),
             'number' => $value->getNumber(),
-            'counterpartyId' => $value->getCounterpartyId(),
+            'counterpartyId' => $counterpartyId,
             'counterpartyName' => $counterparty?->getName(),
+            'contactId' => $contactId,
+            'contactName' => $contact?->getFullName(),
             'contractId' => $value->getContractId(),
             'dealId' => $value->getDealId(),
             'projectId' => $value->getProjectId(),
