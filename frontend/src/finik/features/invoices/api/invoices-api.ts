@@ -28,7 +28,9 @@ import {
   type InvoiceListFilters,
   type InvoicePayment,
   type RegisterPaymentPayload,
+  type SendInvoiceLinkPayload,
 } from '../../../entities/invoice';
+import type { PaymentSystem } from '../../../entities/payment-system';
 
 /** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue=&page=&perPage= */
 export function useInvoicesQuery(filters: InvoiceListFilters) {
@@ -54,6 +56,15 @@ export function useInvoicesQuery(filters: InvoiceListFilters) {
       return { ...raw, items: raw.items.map(invoiceFromApi) };
     },
     placeholderData: (previous) => previous,
+  });
+}
+
+/** GET /invoices/payment-systems — подключённые системы приёма оплаты. */
+export function usePaymentSystemsQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.invoicePaymentSystems,
+    queryFn: () => apiRequest<PaymentSystem[]>('/invoices/payment-systems'),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -122,11 +133,22 @@ export function useDeleteInvoiceMutation() {
   });
 }
 
-/** POST /invoices/{id}/send */
+/**
+ * POST /invoices/{id}/send — выставить счёт. Для отправки ссылки получателю
+ * передаются `recipient`/`channel`; старые вызовы с числом id сохранены.
+ */
 export function useSendInvoiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => apiRequest<Invoice>(`/invoices/${id}/send`, { method: 'POST' }),
+    mutationFn: (input: number | SendInvoiceLinkPayload) => {
+      const id = typeof input === 'number' ? input : input.id;
+      const body =
+        typeof input === 'number'
+          ? undefined
+          : { recipient: input.recipient, channel: input.channel };
+
+      return apiRequest<Invoice>(`/invoices/${id}/send`, { method: 'POST', body });
+    },
     onSuccess: (invoice) => {
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });

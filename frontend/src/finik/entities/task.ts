@@ -21,6 +21,12 @@ export interface Task {
   counterpartyId: number | null;
   documentId: number | null;
   legalEntityId: number | null;
+  /** Полиморфная привязка к CRM-сущности (возвращается API, опционально). */
+  entityType?: string | null;
+  entityId?: number | null;
+  /** Аддитивные поля API: имя исполнителя без admin-only `/users`. */
+  assigneeName?: string | null;
+  authorName?: string | null;
   boardPosition: number;
   createdAt: string;
   updatedAt: string | null;
@@ -32,6 +38,40 @@ export interface TaskBoard {
   total: number;
 }
 
+/** Сортировка таблицы задач проекта (бэкенд: GET /tasks?sort=&direction=). */
+export type ProjectTaskSortKey = 'dueDate' | 'priority' | 'createdAt';
+export type TaskSortDirection = 'asc' | 'desc';
+
+/** Фильтр срока в карточке проекта. */
+export type TaskDueFilter = 'overdue' | 'today' | 'week';
+
+/**
+ * Приводит задачу из API к доменному виду. Маппер аддитивный: поля
+ * исполнителя/автора появились позже и могут отсутствовать в старом ответе.
+ */
+export function taskFromApi(raw: Task): Task {
+  return {
+    ...raw,
+    dueDate: raw.dueDate === null ? null : raw.dueDate.slice(0, 10),
+    assigneeName: raw.assigneeName ?? null,
+    authorName: raw.authorName ?? null,
+    entityType: raw.entityType ?? null,
+    entityId: raw.entityId ?? null,
+  };
+}
+
+export const TASK_SORT_LABELS: Record<ProjectTaskSortKey, string> = {
+  dueDate: 'По сроку',
+  priority: 'По приоритету',
+  createdAt: 'По дате создания',
+};
+
+export const TASK_DUE_LABELS: Record<TaskDueFilter, string> = {
+  overdue: 'Просроченные',
+  today: 'На сегодня',
+  week: 'На этой неделе',
+};
+
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   todo: 'К выполнению',
   in_progress: 'В работе',
@@ -40,9 +80,19 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   cancelled: 'Отменено',
 };
 
+export const TASK_STATUSES: TaskStatus[] = [
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+  'cancelled',
+];
+
 export const TASK_PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: 'Низкий',
   normal: 'Обычный',
   high: 'Высокий',
   urgent: 'Срочный',
 };
+
+export const TASK_PRIORITIES: TaskPriority[] = ['low', 'normal', 'high', 'urgent'];

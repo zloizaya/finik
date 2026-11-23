@@ -52,6 +52,7 @@ use App\Module\Deal\Api\Controller\DealController;
 use App\Module\Deal\Api\Controller\DealDocumentController;
 use App\Module\Deal\Api\Controller\DealExportController;
 use App\Module\Deal\Api\Controller\DealFeedController;
+use App\Module\Deal\Api\Controller\DealHistoryController;
 use App\Module\Deal\Api\Controller\DealImportController;
 use App\Module\Deal\Api\Controller\DealKanbanController;
 use App\Module\Deal\Api\Controller\DealPipelineController;
@@ -1037,6 +1038,9 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'create'])
         ->name('invoice/create'),
+    Route::get('/invoices/payment-systems')
+        ->action([InvoiceController::class, 'paymentSystems'])
+        ->name('invoice/payment-systems'),
     Route::get('/invoices/{id}')
         ->action([InvoiceController::class, 'view'])
         ->name('invoice/view'),
@@ -1749,6 +1753,9 @@ return [
     Route::get('/deals/{id}/postings')
         ->action([DealAccountingController::class, 'index'])
         ->name('deal-accounting/index'),
+    Route::get('/deals/{id}/history')
+        ->action([DealHistoryController::class, 'index'])
+        ->name('deal/history'),
     Route::get('/deals/{id}')
         ->action([DealController::class, 'view'])
         ->name('deal/view'),

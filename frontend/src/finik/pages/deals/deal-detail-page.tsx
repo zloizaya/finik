@@ -65,6 +65,7 @@ import { useMeQuery } from '../../features/auth/api/auth-api';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   currentDealId,
+  hashSearchParams,
   navigateToCounterparty,
   navigateToDeals,
   navigateToDocument,
@@ -83,10 +84,13 @@ import {
   useUpdateDealMutation,
 } from '../../features/deals/api/deals-api';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
+import { useContactQuery } from '../../features/contacts/api/contacts-api';
 import { formatDealAmount } from '../../features/deals/ui/deal-money';
 import { DealProgressSteps } from '../../features/deals/ui/deal-progress-steps';
 import { DealDocumentModal } from '../../features/deals/ui/deal-document-modal';
 import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
+import { DealHistoryTab } from '../../features/deals/ui/deal-history-tab';
+import { DealPaymentDialog } from '../../features/deals/ui/deal-payment-dialog';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import styles from '../../features/deals/ui/deal-detail.module.css';
@@ -97,6 +101,37 @@ function formatIsoDateTime(value: string): string {
   const date = value.slice(0, 10);
   const time = value.length > 11 ? value.slice(11, 16) : '';
   return time ? `${formatDateRu(date)} ${time}` : formatDateRu(date);
+}
+
+const DEAL_TAB_IDS = ['tasks', 'comments', 'documents', 'invoices', 'postings', 'history'] as const;
+type DealTabId = (typeof DEAL_TAB_IDS)[number];
+
+function isDealTabId(value: string): value is DealTabId {
+  return (DEAL_TAB_IDS as readonly string[]).includes(value);
+}
+
+/** Активная вкладка из `#/deals/1?tab=history`; по умолчанию — задачи. */
+function dealTabFromHash(): DealTabId {
+  if (typeof window === 'undefined') return 'tasks';
+  const raw = hashSearchParams(window.location.hash).get('tab');
+
+  return raw !== null && isDealTabId(raw) ? raw : 'tasks';
+}
+
+/** Пишет `tab` в hash-query, сохраняя остальные параметры (фильтры истории). */
+function writeDealTabToHash(tab: DealTabId): void {
+  if (typeof window === 'undefined') return;
+
+  const hash = window.location.hash;
+  const [path, query = ''] = hash.replace(/^#/, '').split('?');
+  const params = new URLSearchParams(query);
+  params.set('tab', tab);
+  const search = params.toString();
+  const nextHash = `#${path}?${search}`;
+
+  if (nextHash !== hash) {
+    window.history.replaceState(null, '', nextHash);
+  }
 }
 
 const TASK_TYPE_OPTIONS = [
@@ -230,10 +265,15 @@ function asDocument(raw: Record<string, unknown>): FeedDocument {
 
 /** Деталка сделки: заголовок, стадии, сайдбар, лента и вкладки. */
 export function DealDetailPage() {
+  const [activeTab, setActiveTab] = useState<DealTabId>(dealTabFromHash);
+
   // re-render on every hash change so the id follows the address bar
   const [, setTick] = useState(0);
   useEffect(() => {
-    const onChange = () => setTick((value) => value + 1);
+    const onChange = () => {
+      setTick((value) => value + 1);
+      setActiveTab(dealTabFromHash());
+    };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
@@ -255,7 +295,6 @@ export function DealDetailPage() {
   const commentMutation = useCreateDealCommentMutation();
   const docxMutation = useDownloadDealDocxMutation();
 
-  const [activeTab, setActiveTab] = useState('tasks');
   const [formOpen, setFormOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
@@ -266,17 +305,22 @@ export function DealDetailPage() {
   const [documentOpen, setDocumentOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null);
+  const [dealPaymentOpen, setDealPaymentOpen] = useState(false);
+  const [dealPaymentInvoice, setDealPaymentInvoice] = useState<Invoice | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const deal = dealQuery.data;
+  const contactId = deal?.contactId ?? null;
+  const contactQuery = useContactQuery(contactId);
   const feed = feedQuery.data;
 
   const invalidateFeed = () => {
     if (id === null) return;
     void queryClient.invalidateQueries({ queryKey: ['deal', id] });
     void queryClient.invalidateQueries({ queryKey: ['deal', id, 'feed'] });
+    void queryClient.invalidateQueries({ queryKey: ['deal', id, 'history'] });
     void queryClient.invalidateQueries({ queryKey: ['deals', 'task-counts'] });
   };
 
@@ -478,12 +522,9 @@ export function DealDetailPage() {
   };
 
   const openPayment = () => {
-    const target = invoices.find((invoice) => invoice.outstanding > 0) ?? invoices[0];
-    if (!target) {
-      notifyError('У сделки нет счетов', 'Создайте счёт, чтобы принять оплату');
-      return;
-    }
-    setPaymentInvoice(target);
+    const target = invoices.find((invoice) => invoice.outstanding > 0) ?? null;
+    setDealPaymentInvoice(target);
+    setDealPaymentOpen(true);
   };
 
   const copyLink = async () => {
@@ -534,6 +575,7 @@ export function DealDetailPage() {
     { id: 'documents', title: <>Документы {tabCount(feed?.counts.documents ?? 0)}</> },
     { id: 'invoices', title: <>Счета {tabCount(feed?.counts.invoices ?? 0)}</> },
     { id: 'postings', title: <>Проводки {tabCount(feed?.counts.postings ?? 0)}</> },
+    { id: 'history', title: 'История' },
   ];
 
   const invoiceColumns: TableColumnConfig<Invoice>[] = [
@@ -659,7 +701,17 @@ export function DealDetailPage() {
   ];
 
   let tabContent: React.ReactNode;
-  if (feedQuery.isLoading) {
+  if (activeTab === 'history') {
+    tabContent = (
+      <DealHistoryTab
+        deal={deal}
+        pipelines={pipelinesQuery.data ?? []}
+        types={typesQuery.data ?? []}
+        tags={tagsQuery.data ?? []}
+        currencyCodes={currencyCodesQuery.data}
+      />
+    );
+  } else if (feedQuery.isLoading) {
     tabContent = <SectionLoader />;
   } else if (feedQuery.isError) {
     tabContent = <ErrorState message={errorToMessage(feedQuery.error)} onRetry={() => void feedQuery.refetch()} />;
@@ -1032,7 +1084,12 @@ export function DealDetailPage() {
                 size="l"
                 activeTab={activeTab}
                 items={tabItems}
-                onSelectTab={(tabId) => setActiveTab(tabId)}
+                onSelectTab={(tabId) => {
+                  if (!isDealTabId(tabId)) return;
+                  setActiveTab(tabId);
+                  writeDealTabToHash(tabId);
+                }}
+                aria-label="Вкладки сделки"
                 qa="deal-tabs"
               />
             </div>
@@ -1090,16 +1147,34 @@ export function DealDetailPage() {
                 value={deal.dueDate ? formatDateRu(deal.dueDate) : '—'}
               />
               <Field label="Воронка" value={deal.pipeline?.name ?? '—'} />
-              <Field
-                label="Контрагент"
-                value={
-                  deal.counterparty ? (
-                    <Link href={`#/counterparties/${deal.counterparty.id}`}>{deal.counterparty.name}</Link>
-                  ) : (
-                    '—'
-                  )
-                }
-              />
+              {deal.counterparty ? (
+                <Field
+                  label="Контрагент"
+                  value={
+                    <Link href={`#/counterparties/${deal.counterparty.id}`}>
+                      {deal.counterparty.name}
+                    </Link>
+                  }
+                />
+              ) : null}
+              {contactId !== null ? (
+                <Field
+                  label="Контакт"
+                  value={
+                    <Link href={`#/contacts/${contactId}`} className={styles.contactStack}>
+                      <span>
+                        {contactQuery.data?.fullName ??
+                          (contactQuery.isLoading ? 'Загрузка…' : `Контакт #${contactId}`)}
+                      </span>
+                      {contactQuery.data?.position ? (
+                        <span className={styles.sidebarValueCaption}>
+                          {contactQuery.data.position}
+                        </span>
+                      ) : null}
+                    </Link>
+                  }
+                />
+              ) : null}
               <Field
                 label="Договор"
                 value={
@@ -1196,6 +1271,20 @@ export function DealDetailPage() {
           setInvoiceOpen(false);
           invalidateFeed();
         }}
+      />
+
+      <DealPaymentDialog
+        key={`${dealPaymentOpen ? 'open' : 'closed'}-${dealPaymentInvoice?.id ?? 0}`}
+        open={dealPaymentOpen}
+        invoice={dealPaymentInvoice}
+        contact={contactQuery.data ?? null}
+        counterparty={
+          deal.counterparty
+            ? { name: deal.counterparty.name, email: deal.counterparty.email }
+            : null
+        }
+        onClose={() => setDealPaymentOpen(false)}
+        onChanged={invalidateFeed}
       />
 
       <InvoicePaymentModal

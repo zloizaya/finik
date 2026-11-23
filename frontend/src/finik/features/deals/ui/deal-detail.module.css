@@ -368,6 +368,13 @@
   line-height: var(--g-text-caption-2-line-height);
 }
 
+.contactStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
 .fieldIcon {
   display: inline-flex;
   color: var(--g-color-text-secondary);

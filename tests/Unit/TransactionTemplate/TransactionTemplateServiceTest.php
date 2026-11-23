@@ -370,6 +370,7 @@ final class FakeRbacService implements RbacServiceInterface
     public function getRoles(): array { return []; }
     public function getRole(string $name): array|null { return null; }
     public function getPermissionNames(): array { return []; }
+    public function getPermissionsByUser(string $userId): array { return []; }
     public function createRole(
         string $name,
         string $description,

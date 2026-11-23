@@ -43,6 +43,11 @@ export interface MeResponse {
   phone: string | null;
   /** Assigned RBAC roles (e.g. ['admin']). Used to gate write actions in the UI. */
   roles: string[];
+  /**
+   * Permission names from the RBAC storage (route names + service permissions,
+   * e.g. `task/view-all`). Additive: older backends may omit the field.
+   */
+  permissions?: string[];
 }
 
 /** PATCH /auth/me — profile fields optional; empty string clears the value. Email cannot be cleared. */

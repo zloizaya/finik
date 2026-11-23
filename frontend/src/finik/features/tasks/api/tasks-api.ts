@@ -5,8 +5,75 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
-import type { Task, TaskBoard, TaskPriority, TaskStatus } from '../../../entities/task';
+import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import {
+  taskFromApi,
+  type ProjectTaskSortKey,
+  type Task,
+  type TaskBoard,
+  type TaskDueFilter,
+  type TaskPriority,
+  type TaskSortDirection,
+  type TaskStatus,
+} from '../../../entities/task';
+
+/** Все списки задач, которые должны обновиться после мутации. */
+function invalidateTaskLists(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+  void queryClient.invalidateQueries({ queryKey: ['project-tasks'] });
+  void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+}
+
+/**
+ * Задачи проекта с серверной фильтрацией, сортировкой и пагинацией.
+ * `mine=1` сужает выборку до задач, где пользователь исполнитель или автор.
+ */
+export interface ProjectTaskFilters {
+  projectId: number;
+  status?: TaskStatus | null;
+  priority?: TaskPriority | null;
+  assigneeId?: number | null;
+  due?: TaskDueFilter | null;
+  q?: string;
+  scope?: 'mine' | 'all';
+  sort?: ProjectTaskSortKey;
+  direction?: TaskSortDirection;
+}
+
+export function useProjectTasksQuery(
+  filters: ProjectTaskFilters,
+  paging: { page: number; perPage: number },
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['project-tasks', filters, paging],
+    enabled: enabled && filters.projectId > 0,
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Task>>('/tasks', {
+        params: withPagination(
+          {
+            projectId: filters.projectId,
+            status: filters.status,
+            priority: filters.priority,
+            assigneeId: filters.assigneeId,
+            due: filters.due,
+            q: filters.q,
+            mine: filters.scope === 'mine' ? 1 : undefined,
+            sort: filters.sort,
+            direction: filters.direction,
+          },
+          paging.page,
+          paging.perPage,
+        ),
+      });
+
+      return { ...raw, items: raw.items.map(taskFromApi) };
+    },
+    placeholderData: (previous) => previous,
+  });
+}
 
 export function useTaskBoardQuery(filters: { q?: string; priority?: string; legalEntityId?: number | null } = {}) {
   return useQuery({
@@ -55,9 +122,20 @@ export function useTaskQuery(id: number | null) {
 export function useCreateTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { title: string; description?: string | null; priority?: string; due_date?: string | null; legal_entity_id?: number | null }) =>
+    mutationFn: (payload: {
+      title: string;
+      description?: string | null;
+      priority?: string;
+      due_date?: string | null;
+      legal_entity_id?: number | null;
+      project_id?: number | null;
+      assignee_id?: number | null;
+    }) =>
       apiRequest<Task>('/tasks', { method: 'POST', body: payload }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['task-board'] }),
+    onSuccess: (task) => {
+      queryClient.setQueryData(['task', task.id], task);
+      invalidateTaskLists(queryClient);
+    },
   });
 }
 
@@ -117,7 +195,7 @@ export function useUpdateTaskMutation() {
       apiRequest<Task>(`/tasks/${id}`, { method: 'PATCH', body: payload }),
     onSuccess: (task) => {
       queryClient.setQueryData(['task', task.id], task);
-      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      invalidateTaskLists(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
     },
   });
@@ -130,7 +208,7 @@ export function useReopenTaskMutation() {
     mutationFn: (id: number) => apiRequest<Task>(`/tasks/${id}/reopen`, { method: 'POST', body: {} }),
     onSuccess: (task) => {
       queryClient.setQueryData(['task', task.id], task);
-      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      invalidateTaskLists(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
     },
   });
@@ -143,7 +221,7 @@ export function useMoveTaskMutation() {
       apiRequest<Task>(`/tasks/${id}/move`, { method: 'POST', body: { status, boardPosition } }),
     onSuccess: (task) => {
       queryClient.setQueryData(['task', task.id], task);
-      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      invalidateTaskLists(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
     },
   });
@@ -155,7 +233,7 @@ export function useCompleteTaskMutation() {
     mutationFn: (id: number) => apiRequest<Task>(`/tasks/${id}/complete`, { method: 'POST', body: {} }),
     onSuccess: (task) => {
       queryClient.setQueryData(['task', task.id], task);
-      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      invalidateTaskLists(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['audit', 'history', 'task', String(task.id)] });
     },
   });
@@ -165,6 +243,6 @@ export function useDeleteTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => apiRequest<{ deleted: boolean }>(`/tasks/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['task-board'] }),
+    onSuccess: () => invalidateTaskLists(queryClient),
   });
 }

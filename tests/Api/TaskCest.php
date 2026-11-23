@@ -6,6 +6,7 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
 
 final readonly class TaskCest
 {
@@ -90,6 +91,45 @@ final readonly class TaskCest
         }
     }
 
+    /**
+     * Без `task/view-all` список проекта не отдаёт чужие задачи,
+     * а пагинированный ответ сохраняет серверные фильтры и сортировку.
+     */
+    public function projectVisibilityIsServerSide(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/projects', ['name' => 'Проект видимости задач']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $projectId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $adminTaskId = $this->create($I, 'Задача администратора', $projectId);
+        $accountantToken = $this->loginAs($I, 'accountant@finik.local', 'acc123');
+        $I->amBearerAuthenticated($accountantToken);
+        $accountantTaskId = $this->create($I, 'Задача бухгалтера', $projectId);
+
+        $I->sendGET("/tasks?projectId={$projectId}&page=1&perPage=20&sort=priority&direction=desc");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $ids = $I->grabDataFromResponseByJsonPath('$.data.items[*].id');
+        Assert::assertContains($accountantTaskId, array_map('intval', $ids));
+        Assert::assertNotContains($adminTaskId, array_map('intval', $ids));
+
+        $I->sendGET("/tasks/{$adminTaskId}");
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendGET("/tasks?projectId={$projectId}&page=1&perPage=20&mine=1");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $ids = array_map('intval', $I->grabDataFromResponseByJsonPath('$.data.items[*].id'));
+        Assert::assertContains($adminTaskId, $ids);
+        Assert::assertNotContains($accountantTaskId, $ids);
+
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $permissions = $I->grabDataFromResponseByJsonPath('$.data.permissions')[0] ?? [];
+        Assert::assertContains('task/view-all', $permissions);
+    }
+
     public function unauthorizedIsRejected(ApiTester $I): void
     {
         $I->deleteHeader('Authorization');
@@ -97,10 +137,14 @@ final readonly class TaskCest
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
     }
 
-    private function create(ApiTester $I, string $title): int
+    private function create(ApiTester $I, string $title, ?int $projectId = null): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
-        $I->sendPOST('/tasks', ['title' => $title, 'priority' => 'normal']);
+        $payload = ['title' => $title, 'priority' => 'normal'];
+        if ($projectId !== null) {
+            $payload['project_id'] = $projectId;
+        }
+        $I->sendPOST('/tasks', $payload);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];

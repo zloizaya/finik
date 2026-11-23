@@ -73,3 +73,9 @@ body {
 .g-card .gt-styled-table__header-cell:last-child {
   padding-inline-end: 12px;
 }
+
+/* Gravity action buttons use brand-contrast (dark) text by default; keep it light. */
+.g-button.g-button_view_action {
+  --_--text-color: var(--g-color-text-light-primary);
+  --_--text-color-hover: var(--g-color-text-light-primary);
+}

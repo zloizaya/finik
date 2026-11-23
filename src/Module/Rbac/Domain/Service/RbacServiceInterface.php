@@ -65,11 +65,19 @@ interface RbacServiceInterface
     public function getRole(string $name): array|null;
 
     /**
-     * Все права из хранилища.
+     * Все права из хранилища, включая служебные права без маршрута
+     * (например, `task/view-all`).
      *
      * @return list<string>
      */
     public function getPermissionNames(): array;
+
+    /**
+     * Права, назначенные пользователю (с учётом иерархии ролей).
+     *
+     * @return list<string>
+     */
+    public function getPermissionsByUser(string $userId): array;
 
     /**
      * Создать роль и назначить ей права и объектные ограничения.

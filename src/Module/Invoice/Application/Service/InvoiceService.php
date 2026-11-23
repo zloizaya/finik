@@ -198,6 +198,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->invoices->save($invoice);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $invoice->getId(), AuditAction::Create);
+        $this->auditDeal($invoice, 'deal.invoice_created');
 
         $this->publishCreated($invoice);
 
@@ -389,6 +390,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             null,
             ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
         );
+        $this->auditDeal($invoice, 'deal.invoice_sent');
 
         return $invoice;
     }
@@ -415,6 +417,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             null,
             ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
         );
+        $this->auditDeal($invoice, 'deal.invoice_cancelled');
 
         return $invoice;
     }
@@ -491,6 +494,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     'status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()],
                 ],
             );
+            $this->auditDeal($invoice, 'deal.payment_registered', [
+                'paymentId' => $payment->getId(),
+                'paidAmount' => $amount,
+            ]);
 
             return $payment;
         });
@@ -662,6 +669,33 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             AuditAction::Update,
             null,
             $changes,
+        );
+    }
+
+    /**
+     * Событие счёта в истории сделки: создание, выставление, отмена, оплата.
+     *
+     * @param array<string, mixed> $extra
+     */
+    private function auditDeal(Invoice $invoice, string $event, array $extra = []): void
+    {
+        $dealId = $invoice->getDealId();
+        if ($dealId === null) {
+            return;
+        }
+
+        $this->auditService->log(
+            'deal',
+            (string) $dealId,
+            AuditAction::Update,
+            null,
+            [
+                'event' => $event,
+                'invoiceId' => $invoice->getId(),
+                'invoiceNumber' => $invoice->getNumber(),
+                'amount' => $invoice->getAmount(),
+                'currency' => $invoice->getCurrency(),
+            ] + $extra,
         );
     }
     private function assertDepartment(?int $departmentId): void

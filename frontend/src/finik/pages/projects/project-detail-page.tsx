@@ -78,12 +78,18 @@ import {
   useRemoveProjectMemberMutation,
 } from '../../features/projects/api/projects-api';
 import { ProjectFormModal } from '../../features/projects/ui/project-form-modal';
+import { ProjectTasksTab } from '../../features/projects/ui/project-tasks-tab';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
 import { BudgetFormModal } from '../../features/budgets/ui/budget-form-modal';
 import { PaymentRequestFormModal } from '../../features/payment-requests/ui/payment-request-form-modal';
 import { usePaymentRequestsQuery } from '../../features/payment-requests/api/payment-request-api';
 import { TrafficLightBadge } from '../../features/payment-requests/ui/traffic-light-badge';
-import { currentProjectId, navigate, navigateToCounterparty } from '../../app/router';
+import {
+  currentProjectId,
+  hashSearchParams,
+  navigate,
+  navigateToCounterparty,
+} from '../../app/router';
 import styles from './project-detail-page.module.css';
 
 const TRANSACTION_TYPE_LABELS: Record<string, string> = {
@@ -124,11 +130,44 @@ function userLabel(user: { firstName: string | null; lastName: string | null; mi
   return name === '' ? user.email : name;
 }
 
-/** Карточка проекта: реквизиты и вкладки план-факт / операции / бюджеты / команда. */
+const PROJECT_TAB_IDS = ['plan', 'tasks', 'transactions', 'budgets', 'requests', 'team'] as const;
+type ProjectTabId = (typeof PROJECT_TAB_IDS)[number];
+
+function isProjectTabId(value: string): value is ProjectTabId {
+  return (PROJECT_TAB_IDS as readonly string[]).includes(value);
+}
+
+/** Активная вкладка из `#/projects/1?tab=tasks`; по умолчанию — план-факт. */
+function projectTabFromHash(): ProjectTabId {
+  if (typeof window === 'undefined') return 'plan';
+  const raw = hashSearchParams(window.location.hash).get('tab');
+
+  return raw !== null && isProjectTabId(raw) ? raw : 'plan';
+}
+
+/** Пишет `tab` в hash-query, сохраняя фильтры задач и другие параметры. */
+function writeProjectTabToHash(tab: ProjectTabId): void {
+  if (typeof window === 'undefined') return;
+  const hash = window.location.hash;
+  const [path, query = ''] = hash.replace(/^#/, '').split('?');
+  const params = new URLSearchParams(query);
+  params.set('tab', tab);
+  const nextHash = `#${path}?${params.toString()}`;
+
+  if (nextHash !== hash) {
+    window.history.replaceState(null, '', nextHash);
+  }
+}
+
+/** Карточка проекта: реквизиты и вкладки план-факт / задачи / операции / бюджеты / команда. */
 export function ProjectDetailPage() {
+  const [activeTab, setActiveTab] = useState<ProjectTabId>(projectTabFromHash);
   const [, setTick] = useState(0);
   useEffect(() => {
-    const onChange = () => setTick((value) => value + 1);
+    const onChange = () => {
+      setTick((value) => value + 1);
+      setActiveTab(projectTabFromHash());
+    };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
@@ -155,7 +194,6 @@ export function ProjectDetailPage() {
   const [to, setTo] = useState(range.to);
   const planQuery = useProjectPlanVsFactQuery(id, from, to);
 
-  const [activeTab, setActiveTab] = useState('plan');
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [newMemberId, setNewMemberId] = useState('');
@@ -178,11 +216,18 @@ export function ProjectDetailPage() {
 
   const tabItems: TabsItemProps[] = [
     { id: 'plan', title: 'План-факт' },
+    { id: 'tasks', title: 'Задачи' },
     { id: 'transactions', title: 'Операции' },
     { id: 'budgets', title: 'Бюджеты' },
     { id: 'requests', title: 'Заявки' },
     { id: 'team', title: 'Команда' },
   ];
+
+  const selectTab = (tabId: string) => {
+    if (!isProjectTabId(tabId)) return;
+    setActiveTab(tabId);
+    writeProjectTabToHash(tabId);
+  };
 
   const planCategoryColumns: TableColumnConfig<ProjectPlanCategoryRow>[] = [
     { id: 'category', name: 'Категория', template: (row) => row.categoryName },
@@ -364,7 +409,7 @@ export function ProjectDetailPage() {
           size="m"
           activeTab={activeTab}
           items={tabItems}
-          onSelectTab={(tabId) => setActiveTab(tabId)}
+          onSelectTab={(tabId) => selectTab(tabId)}
           className={styles.tabs}
           qa="project-tabs"
         />
@@ -471,6 +516,12 @@ export function ProjectDetailPage() {
                   )}
                 </>
               )}
+            </div>
+          ) : null}
+
+          {activeTab === 'tasks' ? (
+            <div className={styles.tabBody}>
+              <ProjectTasksTab projectId={id} projectName={project?.name} />
             </div>
           ) : null}
 
@@ -703,7 +754,7 @@ export function ProjectDetailPage() {
                   { text: 'Добавить операцию', action: () => setTransactionOpen(true) },
                   { text: 'Добавить бюджет', action: () => setBudgetOpen(true) },
                   { text: 'Добавить заявку', action: () => setRequestOpen(true) },
-                  { text: 'Добавить участника', action: () => setActiveTab('team') },
+                  { text: 'Добавить участника', action: () => selectTab('team') },
                 ]}
                 renderSwitcher={(props) => (
                   <Button {...props} view="action" qa="project-add-button">

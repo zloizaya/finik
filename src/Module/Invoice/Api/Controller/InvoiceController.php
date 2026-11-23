@@ -25,11 +25,17 @@ namespace App\Module\Invoice\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Bank\Application\Service\BankProviderRegistry;
+use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
+use App\Module\Audit\Domain\Enum\AuditAction;
+use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePaymentPresenter;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
+use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
+use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Exception\InvoiceAlreadyPaidException;
 use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
@@ -49,6 +55,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
@@ -59,7 +66,10 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use function is_array;
+use function is_string;
 use function strlen;
+use function substr;
+use function trim;
 
 final readonly class InvoiceController
 {
@@ -70,6 +80,10 @@ final readonly class InvoiceController
         private InvoiceServiceInterface $service,
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private ContractServiceInterface $contractService,
+        private BankConnectionServiceInterface $bankConnections,
+        private BankProviderRegistry $bankProviders,
+        private InvoicePaymentLinkNotifier $paymentLinkNotifier,
+        private AuditServiceInterface $audit,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
@@ -84,6 +98,16 @@ final readonly class InvoiceController
     private function allowedProjectIds(ServerRequestInterface $request): ?array
     {
         $allowed = $request->getAttribute('allowedProjectIds');
+
+        return is_array($allowed) ? array_values(array_map(intval(...), $allowed)) : null;
+    }
+
+    /**
+     * @return list<int>|null null = без ограничения
+     */
+    private function allowedWalletIds(ServerRequestInterface $request): ?array
+    {
+        $allowed = $request->getAttribute('allowedWalletIds');
 
         return is_array($allowed) ? array_values(array_map(intval(...), $allowed)) : null;
     }
@@ -438,20 +462,47 @@ final readonly class InvoiceController
     #[OA\Post(
         path: '/invoices/{id}/send',
         summary: 'Выставить счёт',
+        description: 'Переводит счёт в статус `sent`. Если передан `recipient`, ставит в очередь email со ссылкой на счёт.',
         tags: ['Invoice'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
         ],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(property: 'recipient', type: 'string', format: 'email', nullable: true),
+                    new OA\Property(property: 'channel', type: 'string', enum: ['email'], nullable: true),
+                ],
+                type: 'object',
+            ),
+        ),
         responses: [
             new OA\Response(response: 200, description: 'Счёт выставлен'),
             new OA\Response(response: 404, description: 'Счёт не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Счёт отменён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации получателя', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function send(#[RouteArgument] int $id): ResponseInterface
+    public function send(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
     {
         if ($this->service->findById($id) === null) {
             return $this->responseFactory->notFound('Invoice not found.');
+        }
+
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+        $rawRecipient = $data['recipient'] ?? null;
+        $recipient = is_string($rawRecipient) ? trim($rawRecipient) : '';
+        if ($recipient !== '') {
+            $check = $this->validator->validate($data, [
+                'recipient' => [new Required(), new StringValue(), new Email(), new Length(max: 255)],
+                'channel' => [new In(['email'], skipOnEmpty: true)],
+            ]);
+            if (!$check->isValid()) {
+                return $this->responseFactory->failValidation($check);
+            }
         }
 
         try {
@@ -460,7 +511,92 @@ final readonly class InvoiceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
+        if ($recipient !== '') {
+            $this->paymentLinkNotifier->send($invoice, $recipient);
+            $this->auditPaymentLinkSent($invoice, $recipient, 'email');
+        }
+
         return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+    }
+
+    /**
+     * Платёжная ссылка — событие и счёта, и сделки: в ленте сделки она
+     * должна читаться как «Отправил платёжную ссылку», а не как смена статуса.
+     */
+    private function auditPaymentLinkSent(Invoice $invoice, string $recipient, string $channel): void
+    {
+        $changes = [
+            'event' => 'invoice.payment_link_sent',
+            'recipient' => $recipient,
+            'channel' => $channel,
+            'invoiceNumber' => $invoice->getNumber(),
+        ];
+
+        $this->audit->log('invoice', (string) $invoice->getId(), AuditAction::Update, null, $changes);
+
+        $dealId = $invoice->getDealId();
+        if ($dealId === null) {
+            return;
+        }
+
+        $this->audit->log(
+            'deal',
+            (string) $dealId,
+            AuditAction::Update,
+            null,
+            ['event' => 'deal.payment_link_sent'] + $changes,
+        );
+    }
+
+    #[OA\Get(
+        path: '/invoices/payment-systems',
+        summary: 'Подключённые платёжные системы для приёма оплаты',
+        description: 'Банковские подключения с привязанным кошельком и поддерживаемыми способами оплаты/доставки ссылки.',
+        tags: ['Invoice'],
+        responses: [
+            new OA\Response(response: 200, description: 'Список платёжных систем'),
+        ],
+    )]
+    public function paymentSystems(ServerRequestInterface $request): ResponseInterface
+    {
+        $allowedWalletIds = $this->allowedWalletIds($request);
+        $systems = [];
+
+        foreach ($this->bankConnections->findAll() as $connection) {
+            $providerCode = $connection->getProviderCode();
+            $providerName = $this->bankProviders->has($providerCode)
+                ? $this->bankProviders->get($providerCode)->getDisplayName()
+                : $providerCode;
+            $wallet = $connection->getWallet();
+            $walletId = (int) $wallet->getId();
+            if ($allowedWalletIds !== null && !in_array($walletId, $allowedWalletIds, true)) {
+                continue;
+            }
+
+            $systems[] = [
+                'id' => (int) $connection->getId(),
+                'name' => $connection->getDisplayName() ?? $providerName,
+                'providerCode' => $providerCode,
+                'providerName' => $providerName,
+                'walletId' => $walletId,
+                'walletName' => $wallet->getName(),
+                'accountLast4' => substr($connection->getExternalAccountNumber(), -4),
+                'isActive' => $connection->isActive(),
+                'capabilities' => self::paymentCapabilities($providerCode),
+            ];
+        }
+
+        return $this->responseFactory->success($systems);
+    }
+
+    /** @return list<string> */
+    private static function paymentCapabilities(string $providerCode): array
+    {
+        return match ($providerCode) {
+            'sber' => ['qr', 'payment_link', 'messenger', 'email'],
+            'modulbank' => ['payment_link', 'messenger', 'email'],
+            default => ['payment_link', 'messenger', 'email'],
+        };
     }
 
     #[OA\Post(
@@ -514,6 +650,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'walletId', type: 'integer'),
                     new OA\Property(property: 'date', type: 'string', format: 'date'),
                     new OA\Property(property: 'transactionId', type: 'integer', nullable: true, description: 'Связать существующую транзакцию вместо создания новой'),
+                    new OA\Property(property: 'method', type: 'string', enum: ['manual'], nullable: true, description: 'Способ проведения: ручная регистрация поступления'),
                 ],
                 type: 'object',
             ),
@@ -537,6 +674,7 @@ final readonly class InvoiceController
                 'walletId' => [new Required(), new Integer(min: 1)],
                 'date' => [new Required(), new Date(format: 'php:Y-m-d')],
                 'transactionId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'method' => [new In(['manual'], skipOnEmpty: true)],
             ]);
             if (!$check->isValid()) {
                 return $this->responseFactory->failValidation($check);

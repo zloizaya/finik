@@ -145,6 +145,7 @@ export const qk = {
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
+  invoicePaymentSystems: ['invoice-payment-systems'] as const,
 
   projectsRoot: ['projects'] as const,
   projects: (filters: { search?: string; status?: string | null; page?: number; perPage?: number }) =>
@@ -259,6 +260,7 @@ export const qk = {
   dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
   dealFeed: (id: number) => ['deal', id, 'feed'] as const,
   dealPostings: (id: number) => ['deal', id, 'postings'] as const,
+  dealHistory: (id: number) => ['deal', id, 'history'] as const,
   dealAutomationPreview: (pipelineId: number | null, days: number | null, asOf: string | null) =>
     ['deals', 'automation-preview', pipelineId ?? 0, days, asOf ?? ''] as const,
   dealPipelines: ['deal-pipelines'] as const,

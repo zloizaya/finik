@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Module\Task\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Rbac\Domain\Service\RbacServiceInterface;
+use App\Module\Task\Api\Presenter\TaskPresenter;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
@@ -13,6 +16,8 @@ use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskBoardServiceInterface;
 use App\Module\Task\Domain\Service\TaskControlServiceInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
+use App\Shared\Api\Pagination\PaginationParams;
+use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -20,17 +25,24 @@ use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 
 use function array_key_exists;
+use function array_map;
+use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
 
 final readonly class TaskController
 {
+    /** Служебное право: видеть все задачи проекта, а не только свои. */
+    private const VIEW_ALL_PERMISSION = 'task/view-all';
+
     public function __construct(
         private TaskServiceInterface $service,
         private TaskBoardServiceInterface $boardService,
         private TaskControlServiceInterface $controlService,
         private TaskRepositoryInterface $tasks,
+        private RbacServiceInterface $rbacService,
+        private UserRepositoryInterface $users,
         private ResponseFactory $responseFactory,
     ) {
     }
@@ -38,7 +50,10 @@ final readonly class TaskController
     #[OA\Get(path: '/tasks', summary: 'Список задач', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
     public function index(ServerRequestInterface $request): ResponseInterface
     {
+        /** @var array<string, mixed> $query */
         $query = $request->getQueryParams();
+        $actorId = $this->actorId($request);
+        $viewAll = $this->canViewAll($actorId);
         $filters = [];
         foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'dueFrom', 'dueTo', 'q'] as $key) {
             if (array_key_exists($key, $query) && $query[$key] !== '') {
@@ -48,11 +63,36 @@ final readonly class TaskController
         if (($query['overdue'] ?? null) === '1' || ($query['overdue'] ?? null) === true) {
             $filters['overdue'] = true;
         }
+        $this->applyDueFilter($filters, $query);
         if (($query['includeDeleted'] ?? null) === '1' || ($query['includeDeleted'] ?? null) === true) {
             $filters['includeDeleted'] = true;
         }
+        $this->applyVisibility($filters, $query, $actorId, $viewAll);
 
-        return $this->responseFactory->success(array_map(self::present(...), $this->tasks->findAll($filters, ($filters['includeDeleted'] ?? false) === true)));
+        $presenter = new TaskPresenter($this->users);
+        if (array_key_exists('page', $query) || array_key_exists('perPage', $query)) {
+            $sort = is_string($query['sort'] ?? null) ? $query['sort'] : 'dueDate';
+            if (!in_array($sort, ['dueDate', 'priority', 'createdAt'], true)) {
+                $sort = 'dueDate';
+            }
+            $direction = ($query['direction'] ?? null) === 'desc' ? 'desc' : 'asc';
+
+            return $this->responseFactory->paginated(
+                $this->tasks->findPage(
+                    $filters,
+                    PaginationParams::fromQuery($query),
+                    $sort,
+                    $direction,
+                    ($filters['includeDeleted'] ?? false) === true,
+                ),
+                $presenter,
+            );
+        }
+
+        return $this->responseFactory->success(array_map(
+            $presenter->present(...),
+            $this->tasks->findAll($filters, ($filters['includeDeleted'] ?? false) === true),
+        ));
     }
 
     #[OA\Post(path: '/tasks', summary: 'Создать задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
@@ -61,7 +101,9 @@ final readonly class TaskController
         $data = $request->getParsedBody();
         if (!is_array($data)) return $this->responseFactory->fail('body: Invalid JSON body.');
         try {
-            return $this->responseFactory->success(self::present($this->service->create($data)))->withStatus(Status::CREATED);
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->create($data, $this->actorId($request))),
+            )->withStatus(Status::CREATED);
         } catch (TaskValidationException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (TaskNotFoundException $e) {
@@ -74,8 +116,11 @@ final readonly class TaskController
     {
         /** @var array<string, mixed> $query */
         $query = $request->getQueryParams();
+        $actorId = $this->actorId($request);
+        $filters = $query;
+        $this->applyVisibility($filters, $query, $actorId, $this->canViewAll($actorId));
 
-        return $this->responseFactory->success($this->boardService->board($query));
+        return $this->responseFactory->success($this->boardService->board($filters));
     }
 
     #[OA\Get(path: '/tasks/controls/overdue', summary: 'Просроченные задачи', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
@@ -84,13 +129,17 @@ final readonly class TaskController
         $query = $request->getQueryParams();
         $asOf = isset($query['asOf']) && is_string($query['asOf']) ? $query['asOf'] : null;
 
-        return $this->responseFactory->success($this->controlService->overdueReport($asOf));
+        return $this->responseFactory->success(
+            $this->controlService->overdueReport($asOf, $this->controlVisibilityUserId($request)),
+        );
     }
 
     #[OA\Get(path: '/tasks/controls/stale', summary: 'Задачи без движения', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function stale(): ResponseInterface
+    public function stale(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->responseFactory->success($this->controlService->staleTasksReport());
+        return $this->responseFactory->success(
+            $this->controlService->staleTasksReport(7, $this->controlVisibilityUserId($request)),
+        );
     }
 
     #[OA\Get(path: '/tasks/controls/due-soon', summary: 'Задачи со скорым сроком', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
@@ -99,14 +148,25 @@ final readonly class TaskController
         $query = $request->getQueryParams();
         $asOf = isset($query['asOf']) && is_string($query['asOf']) ? $query['asOf'] : null;
 
-        return $this->responseFactory->success($this->controlService->dueSoon((int) ($query['days'] ?? 3), $asOf));
+        return $this->responseFactory->success(
+            $this->controlService->dueSoon(
+                (int) ($query['days'] ?? 3),
+                $asOf,
+                $this->controlVisibilityUserId($request),
+            ),
+        );
     }
 
     #[OA\Get(path: '/tasks/{id}', summary: 'Задача по id', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function view(#[RouteArgument] int $id): ResponseInterface
+    public function view(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         try {
-            return $this->responseFactory->success(self::present($this->service->findById($id)));
+            $task = $this->service->findById($id);
+            if (!$this->canViewTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(new TaskPresenter($this->users)->present($task));
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         }
@@ -118,7 +178,14 @@ final readonly class TaskController
         $data = $request->getParsedBody();
         if (!is_array($data) || $data === []) return $this->responseFactory->fail('body: Empty or invalid JSON body.');
         try {
-            return $this->responseFactory->success(self::present($this->service->update($id, $data)));
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->update($id, $data, $this->actorId($request))),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (TaskValidationException $e) {
@@ -127,10 +194,15 @@ final readonly class TaskController
     }
 
     #[OA\Delete(path: '/tasks/{id}', summary: 'Удалить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function delete(#[RouteArgument] int $id): ResponseInterface
+    public function delete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         try {
-            $this->service->delete($id);
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+            $this->service->delete($id, $this->actorId($request));
+
             return $this->responseFactory->success(['deleted' => true]);
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -138,10 +210,17 @@ final readonly class TaskController
     }
 
     #[OA\Post(path: '/tasks/{id}/restore', summary: 'Восстановить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function restore(#[RouteArgument] int $id): ResponseInterface
+    public function restore(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         try {
-            return $this->responseFactory->success(self::present($this->service->restore($id)));
+            $task = $this->tasks->findWithDeleted($id) ?? throw TaskNotFoundException::forId($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->restore($id, $this->actorId($request))),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         }
@@ -156,8 +235,17 @@ final readonly class TaskController
         $status = $data['status'] ?? null;
         if (!is_string($status)) return $this->responseFactory->fail('status: Status is required.');
         try {
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
             $boardPosition = isset($data['boardPosition']) ? (int) $data['boardPosition'] : null;
-            return $this->responseFactory->success(self::present($this->service->move($id, $status, $boardPosition)));
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present(
+                    $this->service->move($id, $status, $boardPosition, $this->actorId($request)),
+                ),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (TaskValidationException $e) {
@@ -166,10 +254,17 @@ final readonly class TaskController
     }
 
     #[OA\Post(path: '/tasks/{id}/complete', summary: 'Завершить задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function complete(#[RouteArgument] int $id): ResponseInterface
+    public function complete(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         try {
-            return $this->responseFactory->success(self::present($this->service->complete($id)));
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->complete($id, $this->actorId($request))),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (TaskConflictException $e) {
@@ -178,10 +273,17 @@ final readonly class TaskController
     }
 
     #[OA\Post(path: '/tasks/{id}/reopen', summary: 'Переоткрыть задачу', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
-    public function reopen(#[RouteArgument] int $id): ResponseInterface
+    public function reopen(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         try {
-            return $this->responseFactory->success(self::present($this->service->reopen($id)));
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->reopen($id, $this->actorId($request))),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (TaskConflictException $e) {
@@ -195,7 +297,14 @@ final readonly class TaskController
         $data = $request->getParsedBody();
         $assigneeId = is_array($data) && isset($data['assignee_id']) && $data['assignee_id'] !== '' ? (int) $data['assignee_id'] : null;
         try {
-            return $this->responseFactory->success(self::present($this->service->assign($id, $assigneeId)));
+            $task = $this->service->findById($id);
+            if (!$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+
+            return $this->responseFactory->success(
+                new TaskPresenter($this->users)->present($this->service->assign($id, $assigneeId, $this->actorId($request))),
+            );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         }
@@ -214,36 +323,137 @@ final readonly class TaskController
             return $this->responseFactory->fail('ids and status are required.');
         }
         $ids = array_values(array_filter($idsInput, static fn (mixed $id): bool => is_int($id) && $id > 0));
+        foreach ($ids as $id) {
+            $task = $this->tasks->findById($id);
+            if ($task !== null && !$this->canManageTask($task, $request)) {
+                return $this->forbidden();
+            }
+        }
         try {
-            return $this->responseFactory->success($this->service->bulkStatus($ids, $status));
+            return $this->responseFactory->success($this->service->bulkStatus($ids, $status, $this->actorId($request)));
         } catch (TaskValidationException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
     }
 
-    /** @return array<string, mixed> */
-    private static function present(Task $task): array
+    /** Числовой id текущего пользователя (задачи хранят bigint-ссылки). */
+    private function actorId(ServerRequestInterface $request): ?int
     {
-        return [
-            'id' => $task->getId(),
-            'title' => $task->getTitle(),
-            'description' => $task->getDescription(),
-            'status' => $task->getStatus()->value,
-            'priority' => $task->getPriority()->value,
-            'dueDate' => $task->getDueDate()?->format('Y-m-d'),
-            'completedAt' => $task->getCompletedAt()?->format(DATE_ATOM),
-            'assigneeId' => $task->getAssigneeId(),
-            'authorId' => $task->getAuthorId(),
-            'projectId' => $task->getProjectId(),
-            'counterpartyId' => $task->getCounterpartyId(),
-            'documentId' => $task->getDocumentId(),
-            'legalEntityId' => $task->getLegalEntityId(),
-            'entityType' => $task->getEntityType(),
-            'entityId' => $task->getEntityId(),
-            'boardPosition' => $task->getBoardPosition(),
-            'createdAt' => $task->getCreatedAt()->format(DATE_ATOM),
-            'updatedAt' => $task->getUpdatedAt()?->format(DATE_ATOM),
-            'deletedAt' => $task->getDeletedAt()?->format(DATE_ATOM),
-        ];
+        $userId = $request->getAttribute('userId');
+
+        return is_string($userId) && $userId !== '' && ctype_digit($userId) ? (int) $userId : null;
+    }
+
+    private function canViewAll(?int $actorId): bool
+    {
+        if ($actorId === null) {
+            return false;
+        }
+        $userId = (string) $actorId;
+
+        return $this->rbacService->userHasPermission($userId, self::VIEW_ALL_PERMISSION)
+            || $this->rbacService->userHasAnyRole($userId, ['admin', 'manager']);
+    }
+
+    private function canViewTask(Task $task, ServerRequestInterface $request): bool
+    {
+        $actorId = $this->actorId($request);
+        if ($actorId === null) {
+            return false;
+        }
+        if ($this->canViewAll($actorId)) {
+            return true;
+        }
+
+        return $task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId;
+    }
+
+    /**
+     * Менять задачу могут её автор/исполнитель, admin и manager.
+     * Право `task/view-all` даёт обзор всех задач, но не право редактировать чужие.
+     */
+    private function canManageTask(Task $task, ServerRequestInterface $request): bool
+    {
+        $actorId = $this->actorId($request);
+        if ($actorId === null) {
+            return false;
+        }
+        if ($this->isAdminOrManager($actorId)) {
+            return true;
+        }
+
+        return $task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId;
+    }
+
+    private function isAdminOrManager(int $actorId): bool
+    {
+        return $this->rbacService->userHasAnyRole((string) $actorId, ['admin', 'manager']);
+    }
+
+    private function controlVisibilityUserId(ServerRequestInterface $request): ?int
+    {
+        $actorId = $this->actorId($request);
+
+        return $this->canViewAll($actorId) ? null : ($actorId ?? 0);
+    }
+
+    /**
+     * Серверная видимость задач: без `task/view-all` пользователь получает
+     * только задачи, где он исполнитель или автор. `mine=1` сужает выборку
+     * до своих задач даже для ролей с полным обзором.
+     *
+     * @param array<string, mixed> $filters
+     * @param array<string, mixed> $query
+     */
+    private function applyVisibility(array &$filters, array $query, ?int $actorId, bool $viewAll): void
+    {
+        if ($actorId === null) {
+            $filters['visibleToUserId'] = 0;
+
+            return;
+        }
+        if (!$viewAll) {
+            $filters['visibleToUserId'] = $actorId;
+
+            return;
+        }
+        if (($query['mine'] ?? null) === '1' || ($query['mine'] ?? null) === true) {
+            $filters['mineUserId'] = $actorId;
+        }
+    }
+
+    /**
+     * Человекочитаемый фильтр срока: `overdue|today|week`.
+     *
+     * @param array<string, mixed> $filters
+     * @param array<string, mixed> $query
+     */
+    private function applyDueFilter(array &$filters, array $query): void
+    {
+        $due = $query['due'] ?? null;
+        if (!is_string($due)) {
+            return;
+        }
+        $today = new DateTimeImmutable('today');
+        if ($due === 'overdue') {
+            $filters['overdue'] = true;
+
+            return;
+        }
+        if ($due === 'today') {
+            $filters['dueFrom'] = $today->format('Y-m-d');
+            $filters['dueTo'] = $today->format('Y-m-d');
+
+            return;
+        }
+        if ($due === 'week') {
+            $filters['dueFrom'] = $today->format('Y-m-d');
+            $filters['dueTo'] = $today->modify('sunday')->format('Y-m-d');
+        }
+    }
+
+    private function forbidden(): ResponseInterface
+    {
+        return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
     }
 }

@@ -95,6 +95,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         );
         $this->documents->save($document);
         $this->audit(AuditAction::Create, $document, $actorId);
+        $this->auditDealSource($document, $actorId);
 
         return $document;
     }
@@ -395,6 +396,37 @@ final readonly class DocumentService implements DocumentServiceInterface
             $action,
             $actorId,
             $event === null ? [] : ['event' => $event],
+        );
+    }
+
+    /**
+     * Дублирует факт появления документа в историю сделки-источника.
+     *
+     * Сам документ уже пишет запись в аудит `document`; для ленты сделки
+     * нужен её собственный маркер (`deal.document_attached`), иначе история
+     * карточки не покажет прикреплённые и сгенерированные файлы.
+     */
+    private function auditDealSource(Document $document, ?int $actorId): void
+    {
+        $sourceId = $document->getSourceEntityId();
+        if ($document->getSourceEntityType() !== 'deal' || $sourceId === null) {
+            return;
+        }
+
+        $extra = $document->getExtra();
+
+        $this->audit->log(
+            'deal',
+            (string) $sourceId,
+            AuditAction::Update,
+            $actorId,
+            [
+                'event' => 'deal.document_attached',
+                'documentId' => $document->getId(),
+                'documentTitle' => $document->getTitle() ?? $document->getNumber(),
+                'documentKind' => $document->getKind()->value,
+                'documentSource' => isset($extra['template_id']) ? 'generate' : 'upload',
+            ],
         );
     }
 }
