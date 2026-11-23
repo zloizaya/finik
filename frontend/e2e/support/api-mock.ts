@@ -426,9 +426,29 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/invoices') {
       return ok(route, LIST(invoices));
     }
+    if (method === 'GET' && pathname === '/invoices/payment-systems') {
+      return ok(route, [
+        {
+          id: 1,
+          name: 'Демо-подключение банка',
+          providerCode: 'modulbank',
+          providerName: 'Модульбанк',
+          walletId: 1,
+          walletName: 'Основной счёт',
+          accountLast4: '0001',
+          isActive: true,
+          capabilities: ['payment_link', 'messenger', 'email'],
+        },
+      ]);
+    }
     const invoiceById = pathname.match(/^\/invoices\/(\d+)$/);
     if (method === 'GET' && invoiceById) {
       const invoice = invoices.find((item) => String(item.id) === invoiceById[1]);
+      return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+    }
+    const invoiceSend = pathname.match(/^\/invoices\/(\d+)\/send$/);
+    if (method === 'POST' && invoiceSend) {
+      const invoice = invoices.find((item) => String(item.id) === invoiceSend[1]);
       return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
     }
 
@@ -555,6 +575,85 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/deals/automation/preview') {
       return ok(route, { items: [], total: 0 });
     }
+    if (method === 'GET' && pathname === '/deals/1/history') {
+      return ok(route, [
+        {
+          id: 5,
+          entityType: 'deal',
+          entityId: '1',
+          action: 'update',
+          userId: '1',
+          userName: 'Абрамов Алексей Викторович',
+          userRoles: ['admin'],
+          changes: {
+            event: 'deal.payment_link_sent',
+            invoiceId: 1,
+            invoiceNumber: 'СЧ-2026-0001',
+            recipient: 'client@example.com',
+            channel: 'email',
+          },
+          labels: {},
+          createdAt: '2026-11-23 12:40:00',
+        },
+        {
+          id: 4,
+          entityType: 'deal',
+          entityId: '1',
+          action: 'update',
+          userId: '1',
+          userName: 'Абрамов Алексей Викторович',
+          userRoles: ['admin'],
+          changes: {
+            event: 'deal.stage_changed',
+            reason: 'manual',
+            stageId: { old: 1, new: 2 },
+            status: { old: 'open', new: 'open' },
+          },
+          labels: { stageId: { old: 'Новая', new: 'Переговоры' } },
+          createdAt: '2026-11-23 12:35:00',
+        },
+        {
+          id: 3,
+          entityType: 'deal',
+          entityId: '1',
+          action: 'update',
+          userId: null,
+          userName: null,
+          userRoles: [],
+          changes: { event: 'deal.document_attached', documentId: 1, documentTitle: 'КП по внедрению CRM.docx', documentKind: 'other', documentSource: 'generate' },
+          labels: {},
+          createdAt: '2026-11-22 17:10:00',
+        },
+        {
+          id: 2,
+          entityType: 'deal',
+          entityId: '1',
+          action: 'update',
+          userId: '2',
+          userName: 'Борисов Борис Борисович',
+          userRoles: ['manager'],
+          changes: {
+            amount: { old: 100000, new: 150000 },
+            currency: { old: 'RUB', new: 'RUB' },
+            tags: { old: [1], new: [1] },
+          },
+          labels: { tags: { old: ['VIP'], new: ['VIP'] } },
+          createdAt: '2026-11-21 09:15:00',
+        },
+        {
+          id: 1,
+          entityType: 'deal',
+          entityId: '1',
+          action: 'create',
+          userId: '2',
+          userName: 'Борисов Борис Борисович',
+          userRoles: ['manager'],
+          changes: {},
+          labels: {},
+          createdAt: '2026-11-20 08:00:00',
+        },
+      ]);
+    }
     if (method === 'GET' && pathname === '/deals/1/feed') {
       return ok(route, { tasks: [], documents: [], invoices: [], comments: [], postings: [], counts: { tasks: 0, documents: 0, invoices: 0, comments: 0, postings: 0 } });
     }
@@ -610,6 +709,16 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { columns: { todo: [], in_progress: [], review: [], done: [], cancelled: [] }, total: 0 });
     }
     if (method === 'GET' && pathname === '/tasks') {
+      const page = Number(url.searchParams.get('page') ?? '0');
+      if (page > 0) {
+        return ok(route, {
+          items: [],
+          total: 0,
+          page,
+          perPage: Number(url.searchParams.get('perPage') ?? '20'),
+          pages: 0,
+        });
+      }
       return ok(route, []);
     }
     if (method === 'GET' && pathname === '/tasks/controls/overdue') {

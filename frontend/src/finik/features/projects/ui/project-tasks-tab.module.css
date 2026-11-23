@@ -1,0 +1,276 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.tabHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tabHeader > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.search {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.foundCount {
+  color: var(--g-color-text-secondary);
+  font-family: var(--g-font-family-monospace);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.filtersSpacer {
+  flex: 1 1 40px;
+}
+
+.tableShell {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.tableShell :global(.g-table__row) {
+  cursor: pointer;
+}
+
+.tableShell :global(.g-table__row:hover) {
+  background: var(--g-color-base-simple-hover);
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sortButton,
+.sortButtonActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--g-border-radius-xs);
+}
+
+.sortButton:hover,
+.sortButtonActive:hover {
+  color: var(--g-color-base-brand);
+}
+
+.sortButton:focus-visible,
+.sortButtonActive:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.sortButtonActive {
+  color: var(--g-color-text-primary);
+}
+
+.titleCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  max-width: 560px;
+}
+
+.titleText,
+.description,
+.descriptionMuted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleText {
+  color: var(--g-color-text-primary);
+  font-weight: 500;
+}
+
+.description,
+.descriptionMuted {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.descriptionMuted {
+  color: var(--g-color-text-hint);
+}
+
+.date,
+.dateOverdue {
+  font-family: var(--g-font-family-monospace);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.date {
+  color: var(--g-color-text-secondary);
+}
+
+.dateOverdue {
+  color: var(--g-color-text-danger);
+}
+
+.readOnly {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--g-color-text-hint);
+  cursor: help;
+  border-radius: var(--g-border-radius-xs);
+}
+
+.readOnly:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.skeleton {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.skeletonRow {
+  display: grid;
+  grid-template-columns: minmax(240px, 2fr) 100px 100px 150px 110px 72px;
+  gap: 16px;
+  align-items: center;
+  min-width: 720px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.skeletonRow:last-child {
+  border-bottom: 0;
+}
+
+.skeletonTitle,
+.skeletonBadge,
+.skeletonPerson,
+.skeletonDate,
+.skeletonAction {
+  height: 14px;
+  border-radius: var(--g-border-radius-xs);
+}
+
+.skeletonTitle {
+  width: 92%;
+}
+
+.skeletonBadge {
+  width: 84px;
+}
+
+.skeletonPerson {
+  width: 136px;
+}
+
+.skeletonDate {
+  width: 96px;
+}
+
+.skeletonAction {
+  width: 24px;
+  justify-self: end;
+}
+
+.createForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.formField {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+}
+
+@media (max-width: 767px) {
+  .toolbar {
+    align-items: stretch;
+  }
+
+  .search {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .foundCount {
+    align-self: center;
+  }
+
+  .filters {
+    align-items: stretch;
+  }
+
+  .filters > :global(.g-select) {
+    flex: 1 1 160px;
+  }
+
+  .filtersSpacer {
+    display: none;
+  }
+
+  .footer {
+    justify-content: flex-start;
+  }
+}

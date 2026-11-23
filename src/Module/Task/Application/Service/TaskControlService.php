@@ -16,11 +16,13 @@ final readonly class TaskControlService implements TaskControlServiceInterface
     {
     }
 
-    public function overdueReport(?string $asOf = null): array
+    public function overdueReport(?string $asOf = null, ?int $visibleToUserId = null): array
     {
         $date = $asOf ?? (new DateTimeImmutable('today'))->format('Y-m-d');
+        $filters = ['overdue' => true];
+        $this->applyVisibility($filters, $visibleToUserId);
         $items = array_filter(
-            $this->tasks->findAll(['overdue' => true]),
+            $this->tasks->findAll($filters),
             static function (Task $task) use ($date): bool {
                 $due = $task->getDueDate();
                 return $due !== null && $due->format('Y-m-d') < $date;
@@ -30,10 +32,12 @@ final readonly class TaskControlService implements TaskControlServiceInterface
         return ['items' => array_map(self::present(...), array_values($items)), 'total' => count($items)];
     }
 
-    public function staleTasksReport(int $days = 7): array
+    public function staleTasksReport(int $days = 7, ?int $visibleToUserId = null): array
     {
         $threshold = new DateTimeImmutable('-' . max(1, $days) . ' days');
-        $items = array_filter($this->tasks->findAll(), static function (Task $task) use ($threshold): bool {
+        $filters = [];
+        $this->applyVisibility($filters, $visibleToUserId);
+        $items = array_filter($this->tasks->findAll($filters), static function (Task $task) use ($threshold): bool {
             if (in_array($task->getStatus(), [TaskStatus::Done, TaskStatus::Cancelled], true)) return false;
             return ($task->getUpdatedAt() ?? $task->getCreatedAt()) < $threshold;
         });
@@ -41,15 +45,27 @@ final readonly class TaskControlService implements TaskControlServiceInterface
         return ['items' => array_map(self::present(...), array_values($items)), 'total' => count($items)];
     }
 
-    public function dueSoon(int $days = 3, ?string $asOf = null): array
+    public function dueSoon(int $days = 3, ?string $asOf = null, ?int $visibleToUserId = null): array
     {
         $from = $asOf ?? (new DateTimeImmutable('today'))->format('Y-m-d');
         $to = (new DateTimeImmutable($from))->modify('+' . max(1, $days) . ' days')->format('Y-m-d');
-        $items = array_filter($this->tasks->findAll(['dueFrom' => $from, 'dueTo' => $to]), static function (Task $task): bool {
+        $filters = ['dueFrom' => $from, 'dueTo' => $to];
+        $this->applyVisibility($filters, $visibleToUserId);
+        $items = array_filter($this->tasks->findAll($filters), static function (Task $task): bool {
             return !in_array($task->getStatus(), [TaskStatus::Done, TaskStatus::Cancelled], true);
         });
 
         return ['items' => array_map(self::present(...), array_values($items)), 'total' => count($items)];
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     */
+    private function applyVisibility(array &$filters, ?int $visibleToUserId): void
+    {
+        if ($visibleToUserId !== null) {
+            $filters['visibleToUserId'] = $visibleToUserId;
+        }
     }
 
     /** @return array{id: ?int, title: string, status: string, priority: string, dueDate: ?string, assigneeId: ?int} */

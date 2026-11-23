@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Module\Task\Domain\Repository;
 
 use App\Module\Task\Domain\Entity\Task;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 
 interface TaskRepositoryInterface
 {
@@ -27,6 +29,24 @@ interface TaskRepositoryInterface
     public function countOpenByEntity(string $entityType, array $entityIds): array;
     /** @param array<string, mixed> $filters @return list<Task> */
     public function findAll(array $filters = [], bool $includeDeleted = false): array;
+
+    /**
+     * Постраничная выборка с серверной фильтрацией и сортировкой.
+     *
+     * Сортировка выполняется после выборки, чтобы семантический порядок
+     * приоритетов (`urgent` → `low`) не зависел от алфавитного порядка строк.
+     *
+     * @param array<string, mixed> $filters
+     *
+     * @return PaginatedResult<Task>
+     */
+    public function findPage(
+        array $filters,
+        PaginationParams $params,
+        string $sort = 'dueDate',
+        string $direction = 'asc',
+        bool $includeDeleted = false,
+    ): PaginatedResult;
     public function maxBoardPosition(string $status): int;
     /** @return list<Task> */
     public function findByStatusForUpdate(string $status): array;

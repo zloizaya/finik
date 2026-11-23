@@ -249,6 +249,7 @@ use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyMergeLogR
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
 use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Import\Application\Service\ImportParserRegistry;
@@ -510,6 +511,14 @@ return [
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,
+    InvoicePaymentLinkNotifier::class => static function (ContainerInterface $container): InvoicePaymentLinkNotifier {
+        $baseUrl = getenv('APP_PUBLIC_BASE_URL');
+
+        return new InvoicePaymentLinkNotifier(
+            $container->get(NotificationServiceInterface::class),
+            $baseUrl === false || trim($baseUrl) === '' ? 'http://localhost:8080' : $baseUrl,
+        );
+    },
     ScheduledPaymentRepositoryInterface::class => CycleScheduledPaymentRepository::class,
     ScheduledPaymentServiceInterface::class => ScheduledPaymentService::class,
     CategorizationRuleRepositoryInterface::class => CycleCategorizationRuleRepository::class,

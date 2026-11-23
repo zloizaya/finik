@@ -166,9 +166,9 @@ final readonly class FixedAssetController
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
-            'model' => [new StringValue(), new Length(max: 255, skipOnEmpty: true)],
-            'serialNumber' => [new StringValue(), new Length(max: 255, skipOnEmpty: true)],
-            'color' => [new StringValue(), new Length(max: 64, skipOnEmpty: true)],
+            'model' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'serialNumber' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'color' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
             'assignedEmployeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
@@ -313,7 +313,10 @@ final readonly class FixedAssetController
         }
         foreach (['model' => 255, 'serialNumber' => 255, 'color' => 64] as $field => $maxLength) {
             if (array_key_exists($field, $data)) {
-                $rules[$field] = [new StringValue(), new Length(max: $maxLength, skipOnEmpty: true)];
+                $rules[$field] = [
+                    new StringValue(skipOnEmpty: true),
+                    new Length(max: $maxLength, skipOnEmpty: true),
+                ];
             }
         }
 

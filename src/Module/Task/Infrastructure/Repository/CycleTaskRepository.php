@@ -5,15 +5,24 @@ declare(strict_types=1);
 namespace App\Module\Task\Infrastructure\Repository;
 
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Enum\TaskPriority;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\Database\DatabaseInterface;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use Cycle\ORM\Select\QueryBuilder;
 
+use function array_slice;
+use function ceil;
+use function count;
 use function implode;
 use function iterator_to_array;
+use function max;
+use function min;
+use function usort;
 
 final class CycleTaskRepository extends AbstractCycleRepository implements TaskRepositoryInterface
 {
@@ -113,6 +122,15 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
                 $query->where('legalEntityId', $legalEntityId)->orWhere('legalEntityId', null);
             });
         }
+        foreach (['visibleToUserId', 'mineUserId'] as $visibilityFilter) {
+            if (!isset($filters[$visibilityFilter]) || $filters[$visibilityFilter] === '') {
+                continue;
+            }
+            $userId = (int) $filters[$visibilityFilter];
+            $select = $select->where(static function (QueryBuilder $query) use ($userId): void {
+                $query->where('assigneeId', $userId)->orWhere('authorId', $userId);
+            });
+        }
         if (isset($filters['dueFrom'])) {
             $select = $select->where('dueDate', '>=', $filters['dueFrom']);
         }
@@ -133,6 +151,62 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         $items = iterator_to_array($select->orderBy('status', 'ASC')->orderBy('boardPosition', 'ASC')->orderBy('id', 'ASC')->fetchAll(), false);
 
         return $items;
+    }
+
+    public function findPage(
+        array $filters,
+        PaginationParams $params,
+        string $sort = 'dueDate',
+        string $direction = 'asc',
+        bool $includeDeleted = false,
+    ): PaginatedResult {
+        /** @var list<Task> $items */
+        $items = $this->findAll($filters, $includeDeleted);
+
+        /** @var array<string, int> $priorityRank */
+        $priorityRank = [
+            TaskPriority::Low->value => 1,
+            TaskPriority::Normal->value => 2,
+            TaskPriority::High->value => 3,
+            TaskPriority::Urgent->value => 4,
+        ];
+
+        usort($items, static function (Task $left, Task $right) use ($sort, $direction, $priorityRank): int {
+            if ($sort === 'dueDate') {
+                $leftDue = $left->getDueDate();
+                $rightDue = $right->getDueDate();
+                // Задачи без срока всегда в конце — независимо от направления.
+                if ($leftDue === null || $rightDue === null) {
+                    if ($leftDue === null && $rightDue === null) {
+                        return ($left->getId() ?? 0) <=> ($right->getId() ?? 0);
+                    }
+
+                    return $leftDue === null ? 1 : -1;
+                }
+                $cmp = $leftDue->format('Y-m-d') <=> $rightDue->format('Y-m-d');
+            } elseif ($sort === 'priority') {
+                $cmp = ($priorityRank[$left->getPriority()->value] ?? 0)
+                    <=> ($priorityRank[$right->getPriority()->value] ?? 0);
+            } else {
+                $cmp = $left->getCreatedAt() <=> $right->getCreatedAt();
+            }
+
+            if ($cmp === 0) {
+                return ($left->getId() ?? 0) <=> ($right->getId() ?? 0);
+            }
+
+            return $direction === 'desc' ? -$cmp : $cmp;
+        });
+
+        $total = count($items);
+        $lastPage = max(1, (int) ceil($total / $params->perPage));
+        $page = min($params->page, $lastPage);
+        $offset = ($page - 1) * $params->perPage;
+
+        /** @var list<Task> $slice */
+        $slice = array_slice($items, $offset, $params->perPage);
+
+        return new PaginatedResult($slice, $total, $page, $params->perPage);
     }
 
     public function maxBoardPosition(string $status): int

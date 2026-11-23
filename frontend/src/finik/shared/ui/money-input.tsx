@@ -17,10 +17,12 @@ export interface MoneyInputProps extends Omit<TextInputProps, 'value' | 'onUpdat
   formatThousands?: boolean;
   /** Выравнивание суммы: для финансовых полей — по правому краю. */
   align?: 'start' | 'end';
+  /** Код валюты для символа в конце поля (по умолчанию RUB). */
+  currency?: string;
 }
 
 function formatRublesDisplay(value: string): string {
-  const normalized = value.replace(/\s/g, '');
+  const normalized = value.replace(/\s/g, '').replace('.', ',');
 
   if (normalized === '') {
     return '';
@@ -32,11 +34,24 @@ function formatRublesDisplay(value: string): string {
   return fractionPart === undefined ? grouped : `${grouped},${fractionPart}`;
 }
 
+function currencySymbol(currency: string): string {
+  try {
+    return (
+      new Intl.NumberFormat('ru-RU', { style: 'currency', currency })
+        .formatToParts(0)
+        .find((part) => part.type === 'currency')?.value ?? currency
+    );
+  } catch {
+    return currency;
+  }
+}
+
 export function MoneyInput({
   value,
   onUpdate,
   formatThousands = false,
   align = 'start',
+  currency = 'RUB',
   ...rest
 }: MoneyInputProps) {
   const displayValue = formatThousands ? formatRublesDisplay(value) : value;
@@ -52,7 +67,7 @@ export function MoneyInput({
       onUpdate={handleUpdate}
       autoComplete="off"
       placeholder={rest.placeholder ?? '0,00'}
-      endContent={<span aria-hidden>₽</span>}
+      endContent={<span aria-hidden>{currencySymbol(currency)}</span>}
       controlProps={{
         ...rest.controlProps,
         inputMode: 'decimal',

@@ -157,6 +157,7 @@ final class RbacService implements RbacServiceInterface
                 'deal/view',
                 'deal/kanban',
                 'deal/feed',
+                'deal/history',
                 'deal/export',
                 // Контакты: бухгалтерия читает карточки и ленту,
                 // но не создаёт и не редактирует их (CRM — зона менеджера).
@@ -240,6 +241,9 @@ final class RbacService implements RbacServiceInterface
                 // Проекты: доступ к объекту ограничивается членством
                 // в команде через ProjectAccessServiceInterface::memberProjectIds().
                 'project/index',
+                // Задачи проекта: менеджер видит все задачи проекта,
+                // а не только назначенные на него.
+                'task/view-all',
                 // Группа компаний: менеджер видит юрлица,
                 // но не создаёт и не редактирует их.
                 'legal-entity/index',
@@ -265,6 +269,17 @@ final class RbacService implements RbacServiceInterface
     /** Роль, которая всегда имеет полный доступ (объектные ограничения не применяются). */
     private const ALWAYS_FULL_ACCESS_ROLE = 'admin';
 
+    /**
+     * Служебные права, у которых нет отдельного маршрута.
+     *
+     * `task/view-all` — читать все задачи проекта, а не только свои
+     * (admin/manager получают его при синхронизации; кастомным ролям
+     * доступно в форме редактирования прав).
+     *
+     * @var list<string>
+     */
+    private const EXTRA_PERMISSIONS = ['task/view-all'];
+
     public function __construct(
         private readonly ManagerInterface $manager,
         private readonly RouteCollectionInterface $routeCollection,
@@ -286,6 +301,13 @@ final class RbacService implements RbacServiceInterface
             if ($name === '') {
                 continue;
             }
+            if ($this->manager->getPermission($name) === null) {
+                $this->manager->addPermission(new Permission($name));
+                ++$changed;
+            }
+        }
+
+        foreach (self::EXTRA_PERMISSIONS as $name) {
             if ($this->manager->getPermission($name) === null) {
                 $this->manager->addPermission(new Permission($name));
                 ++$changed;
@@ -437,6 +459,29 @@ final class RbacService implements RbacServiceInterface
             $name = $route->getData('name');
             $names[] = $name;
         }
+        foreach (self::EXTRA_PERMISSIONS as $name) {
+            $names[] = $name;
+        }
+        sort($names);
+
+        return array_values(array_unique($names));
+    }
+
+    public function getPermissionsByUser(string $userId): array
+    {
+        $permissions = $this->manager->getPermissionsByUserId($userId);
+        $names = array_map(
+            static fn(Permission $permission): string => $permission->getName(),
+            $permissions,
+        );
+
+        // Служебные права не привязаны к маршрутам и могут ещё не попасть
+        // в назначения роли до `admin:sync`; для admin/manager отдаём их сразу,
+        // чтобы UI не зависел от порядка деплоя.
+        $roles = $this->getRolesByUser($userId);
+        if (in_array(self::ALWAYS_FULL_ACCESS_ROLE, $roles, true) || in_array('manager', $roles, true)) {
+            $names = array_merge($names, self::EXTRA_PERMISSIONS);
+        }
         sort($names);
 
         return array_values(array_unique($names));
@@ -499,6 +544,12 @@ final class RbacService implements RbacServiceInterface
 
     public function userHasPermission(string $userId, string $permissionName): bool
     {
+        // Администратор всегда имеет полный доступ, даже если новое разрешение
+        // ещё не успело попасть в назначения роли после добавления route.
+        if (in_array(self::ALWAYS_FULL_ACCESS_ROLE, $this->getRolesByUser($userId), true)) {
+            return true;
+        }
+
         return $this->manager->userHasPermission($userId, $permissionName);
     }
 
@@ -610,6 +661,17 @@ final class RbacService implements RbacServiceInterface
             }
         }
 
+        foreach (self::EXTRA_PERMISSIONS as $permissionName) {
+            $granted = $routePrefixes === [] || in_array($permissionName, $exactRoutes, true);
+            if (!$granted) {
+                continue;
+            }
+            if (!$this->manager->hasChild($roleName, $permissionName)) {
+                $this->manager->addChild($roleName, $permissionName);
+                ++$changed;
+            }
+        }
+
         return $changed;
     }
 
@@ -651,7 +713,10 @@ final class RbacService implements RbacServiceInterface
         foreach ($permissions as $permissionName) {
             $permissionName = (string) $permissionName;
             if ($this->manager->getPermission($permissionName) === null) {
-                continue;
+                // Новый route мог появиться после последнего `admin:sync`.
+                // Создаём permission при сохранении роли, иначе checkbox
+                // «сохранится» только в UI, а child не добавится.
+                $this->manager->addPermission(new Permission($permissionName));
             }
             $this->manager->addChild($roleName, $permissionName);
         }

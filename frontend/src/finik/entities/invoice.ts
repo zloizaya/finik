@@ -78,6 +78,15 @@ export interface RegisterPaymentPayload {
   amount: Kopecks;
   walletId: number;
   date: string;
+  /** Способ проведения: ручная регистрация поступления (без эквайринга). */
+  method?: 'manual';
+}
+
+/** Получатель ссылки на оплату (POST /invoices/{id}/send). */
+export interface SendInvoiceLinkPayload {
+  id: number;
+  recipient: string;
+  channel: 'email' | 'messenger';
 }
 
 /** Платёж по счёту (POST /invoices/{id}/payments). */

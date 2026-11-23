@@ -203,6 +203,12 @@ final readonly class AuthController
                                     description: 'Назначенные роли',
                                     items: new OA\Items(type: 'string'),
                                 ),
+                                new OA\Property(
+                                    property: 'permissions',
+                                    type: 'array',
+                                    description: 'Права пользователя, включая служебное task/view-all (аддитивное поле)',
+                                    items: new OA\Items(type: 'string'),
+                                ),
                             ],
                             type: 'object',
                         ),
@@ -340,6 +346,10 @@ final readonly class AuthController
             'middleName' => $user->getMiddleName(),
             'phone' => $user->getPhone(),
             'roles' => $this->rbacService->getRolesByUser($userId),
+            // Имена прав (совпадают с именами маршрутов; служебное
+            // `task/view-all` не имеет маршрута). Аддитивное поле:
+            // старые клиенты продолжают работать без него.
+            'permissions' => $this->rbacService->getPermissionsByUser($userId),
         ];
     }
 

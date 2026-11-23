@@ -310,7 +310,13 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
 
   return (
     <>
-      <Dialog open={open} onClose={requestClose} qa="fixed-asset-form-dialog" size="l">
+      <Dialog
+      open={open}
+      onClose={requestClose}
+      qa="fixed-asset-form-dialog"
+      size="l"
+      className={styles.dialog}
+    >
         <Dialog.Header
           caption={
             isEdit && asset ? `${asset.name} · ${asset.inventoryNumber}` : 'Новое основное средство'
@@ -330,12 +336,14 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
                       qa="asset-name-input"
                     />
                   </div>
-                  <TextInput
-                    label="Инвентарный номер *"
-                    placeholder="ОС-000001"
-                    {...textProps('inventoryNumber')}
-                    qa="asset-inventory-number-input"
-                  />
+                  <div className={styles.field}>
+                    <TextInput
+                      label="Инвентарный номер *"
+                      placeholder="ОС-000001"
+                      {...textProps('inventoryNumber')}
+                      qa="asset-inventory-number-input"
+                    />
+                  </div>
                   <div className={styles.field}>
                     <span className={styles.label}>
                       Дата постановки на учёт<span className={styles.required}> *</span>
@@ -427,27 +435,33 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
                       }
                     />
                   ) : null}
-                  <TextInput
-                    label="Модель"
-                    placeholder="XPS 15"
-                    note={OPTIONAL_NOTE}
-                    {...textProps('model')}
-                    qa="asset-model-input"
-                  />
-                  <TextInput
-                    label="Серийный номер"
-                    placeholder="SN-000000"
-                    note={OPTIONAL_NOTE}
-                    {...textProps('serialNumber')}
-                    qa="asset-serial-number-input"
-                  />
-                  <TextInput
-                    label="Цвет"
-                    placeholder="Серебристый"
-                    note={OPTIONAL_NOTE}
-                    {...textProps('color')}
-                    qa="asset-color-input"
-                  />
+                  <div className={styles.field}>
+                    <TextInput
+                      label="Модель"
+                      placeholder="XPS 15"
+                      note={OPTIONAL_NOTE}
+                      {...textProps('model')}
+                      qa="asset-model-input"
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <TextInput
+                      label="Серийный номер"
+                      placeholder="SN-000000"
+                      note={OPTIONAL_NOTE}
+                      {...textProps('serialNumber')}
+                      qa="asset-serial-number-input"
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <TextInput
+                      label="Цвет"
+                      placeholder="Серебристый"
+                      note={OPTIONAL_NOTE}
+                      {...textProps('color')}
+                      qa="asset-color-input"
+                    />
+                  </div>
                 </div>
               </section>
             </div>

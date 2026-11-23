@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDownload, apiRequest, apiUpload } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
 import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import { auditLogFromApi } from '../../../entities/audit';
 import type { DealExportFilters } from '../../../entities/deal';
 import {
   dealAutomationPreviewFromApi,
@@ -69,6 +70,7 @@ function invalidateDeals(client: ReturnType<typeof useQueryClient>, id?: number)
     void client.invalidateQueries({ queryKey: qk.deal(id) });
     void client.invalidateQueries({ queryKey: qk.dealFeed(id) });
     void client.invalidateQueries({ queryKey: qk.dealPostings(id) });
+    void client.invalidateQueries({ queryKey: qk.dealHistory(id) });
   }
 }
 
@@ -124,6 +126,24 @@ export function useDealFeedQuery(id: number | null) {
     queryKey: qk.dealFeed(id ?? 0),
     queryFn: async () =>
       dealFeedFromApi(await apiRequest<Record<string, unknown>>(`/deals/${id}/feed`)),
+    enabled: id !== null,
+  });
+}
+
+/**
+ * GET /deals/{id}/history — аудит-события сделки, новые сверху.
+ *
+ * Эндпоинт отдаёт тот же набор полей, что `/audit`, плюс `userName`,
+ * `userRoles` и `labels`; парсим его общим `auditLogFromApi`, чтобы не
+ * дублировать контракт аудита.
+ */
+export function useDealHistoryQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.dealHistory(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof auditLogFromApi>[0][]>(`/deals/${id}/history`);
+      return raw.map(auditLogFromApi);
+    },
     enabled: id !== null,
   });
 }

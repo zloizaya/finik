@@ -24,6 +24,14 @@ export interface AuditChange {
   new: unknown;
 }
 
+/** Human-readable labels for reference ids in a diff. */
+export interface AuditLabels {
+  [field: string]: {
+    old?: string | string[] | null;
+    new?: string | string[] | null;
+  };
+}
+
 /** Запись журнала аудита (GET /audit, GET /audit/{id}). */
 export interface AuditLog {
   id: number;
@@ -34,6 +42,12 @@ export interface AuditLog {
   changes: Record<string, unknown>;
   /** 'Y-m-d H:i:s' (как отдаёт бэкенд). */
   createdAt: string;
+  /** Расширение `/deals/{id}/history`: ФИО автора без запроса `/users`. */
+  userName?: string | null;
+  /** Расширение `/deals/{id}/history`: роли автора на момент чтения. */
+  userRoles?: string[];
+  /** Расширение `/deals/{id}/history`: подписи справочных id в `changes`. */
+  labels?: AuditLabels;
 }
 
 export interface AuditFilters {
@@ -71,6 +85,9 @@ export function auditLogFromApi(raw: {
   userId: string | null;
   changes: Record<string, unknown>;
   createdAt: string;
+  userName?: string | null;
+  userRoles?: string[];
+  labels?: AuditLabels;
 }): AuditLog {
   return {
     id: raw.id,
@@ -80,5 +97,8 @@ export function auditLogFromApi(raw: {
     userId: raw.userId,
     changes: raw.changes ?? {},
     createdAt: raw.createdAt,
+    userName: raw.userName ?? null,
+    userRoles: raw.userRoles ?? [],
+    labels: raw.labels ?? {},
   };
 }

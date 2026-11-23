@@ -1,41 +1,79 @@
+/* Форма основного средства: строгая двухколоночная сетка и единый ритм. */
+
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--g-spacing-4);
+  min-width: 0;
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: var(--g-spacing-3);
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.section + .section {
+  margin-top: var(--g-spacing-5);
+  padding-top: var(--g-spacing-5);
+  border-top: 1px solid var(--g-color-line-generic);
 }
 
 .sectionTitle {
   margin: 0;
   color: var(--g-color-text-primary);
   font-size: var(--g-text-header-3-font-size);
-  font-weight: 600;
+  font-weight: var(--g-text-header-3-font-weight);
   line-height: var(--g-text-header-3-line-height);
 }
 
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--g-spacing-3) var(--g-spacing-4);
+  column-gap: var(--g-spacing-4);
+  row-gap: var(--g-spacing-5);
+  align-items: start;
+  min-width: 0;
 }
 
-.field {
+.field,
+.fieldWide {
   display: flex;
   flex-direction: column;
   gap: var(--g-spacing-1);
   min-width: 0;
 }
 
+.field {
+  /* Резервируем строку под «необязательно»/ошибку, чтобы соседние строки не прыгали. */
+  min-height: calc(var(--g-spacing-10) + var(--g-spacing-10));
+}
+
 .fieldWide {
   grid-column: 1 / -1;
 }
 
+.fieldWide > :global(.g-text-input),
+.field > :global(.g-text-input),
+.field > :global(.g-select),
+.field > :global(.g-date-picker),
+.field > :global(.g-button) {
+  width: 100%;
+  min-width: 0;
+}
+
+.field :global(.g-text-input__control),
+.field :global(.g-select-control__button),
+.field :global(.g-date-picker__control) {
+  min-height: var(--g-spacing-8);
+  box-sizing: border-box;
+}
+
 .label {
+  display: flex;
+  align-items: baseline;
+  gap: var(--g-spacing-1);
+  min-width: 0;
   color: var(--g-color-text-primary);
   font-size: var(--g-text-body-1-font-size);
   font-weight: 500;
@@ -44,42 +82,52 @@
 
 .required {
   color: var(--g-color-text-danger);
-  margin-inline-start: 2px;
 }
 
-.optional {
+.optional,
+.hint,
+.error {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--g-color-text-secondary);
   font-size: var(--g-text-caption-1-font-size);
   line-height: var(--g-text-caption-1-line-height);
-}
-
-.hint {
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-  line-height: var(--g-text-caption-1-line-height);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .error {
   color: var(--g-color-text-danger);
-  font-size: var(--g-text-caption-1-font-size);
-  line-height: var(--g-text-caption-1-line-height);
+}
+
+.field .optional,
+.field .hint,
+.field .error {
+  min-height: var(--g-text-caption-1-line-height);
 }
 
 .suffix {
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-body-1-font-size);
+  white-space: nowrap;
 }
 
 .dateControl {
   width: 100%;
 }
 
+.checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
 .employeeOption {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--g-spacing-1);
+  padding-block: var(--g-spacing-1);
   min-width: 0;
-  padding-block: 4px;
 }
 
 .employeeName {
@@ -101,12 +149,17 @@
 .employeeEmpty {
   padding: var(--g-spacing-2) var(--g-spacing-3);
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-body-1-font-size);
+  font-size: var(--g-text-caption-1-font-size);
+}
+
+.dialog {
+  width: min(760px, calc(100vw - 2 * var(--g-spacing-4)));
+  max-width: 760px;
 }
 
 @media (max-width: 720px) {
   .fields {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .fieldWide {
