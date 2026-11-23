@@ -28,11 +28,12 @@ function contactSearchParams(filters: ContactListFilters): string {
   return params.toString();
 }
 
-export function useContactsQuery(filters: ContactListFilters = {}) {
+export function useContactsQuery(filters: ContactListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: ['contacts', filters],
     queryFn: () => apiRequest<PaginatedResponse<Contact>>(`/contacts?${contactSearchParams(filters)}`),
     placeholderData: (previous) => previous,
+    enabled,
   });
 }
 

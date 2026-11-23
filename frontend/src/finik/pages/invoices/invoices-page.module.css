@@ -91,6 +91,19 @@
   margin-inline-start: auto;
 }
 
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.cellMeta {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
 .number {
   font-weight: 500;
   white-space: nowrap;

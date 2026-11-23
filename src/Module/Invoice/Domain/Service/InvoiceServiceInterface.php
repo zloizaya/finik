@@ -81,7 +81,7 @@ interface InvoiceServiceInterface
 
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         string $kind,
         DateTimeImmutable $issuedAt,
         int $amount,
@@ -93,6 +93,7 @@ interface InvoiceServiceInterface
         ?int $legalEntityId = null,
         ?int $departmentId = null,
         ?int $dealId = null,
+        ?int $contactId = null,
     ): Invoice;
 
     /**

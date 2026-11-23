@@ -65,8 +65,12 @@ class Invoice
     private string $kind;
 
     /** Справочный id контрагента (сквозной reference, без Cycle-relation). */
-    #[Column(type: 'bigInteger')]
-    private int $counterpartyId;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $counterpartyId = null;
+
+    /** Контактное лицо контрагента (опционально). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $contactId = null;
 
     /** Справочный id договора (опционально). */
     #[Column(type: 'bigInteger', nullable: true)]
@@ -102,7 +106,7 @@ class Invoice
 
     public function __construct(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         InvoiceKind $kind,
         DateTimeImmutable $issuedAt,
         int $amount,
@@ -113,13 +117,19 @@ class Invoice
         ?int $projectId = null,
         ?int $legalEntityId = null,
         ?int $dealId = null,
+        ?int $contactId = null,
     ) {
         if ($dealId !== null && $dealId < 1) {
             throw new \InvalidArgumentException('Invoice deal id must be positive.');
         }
 
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Invoice requires counterparty or contact.');
+        }
+
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
         $this->kind = $kind->value;
         $this->issuedAt = $issuedAt;
         $this->amount = $amount;
@@ -178,9 +188,14 @@ class Invoice
         return $this->kind;
     }
 
-    public function getCounterpartyId(): int
+    public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function getContactId(): ?int
+    {
+        return $this->contactId;
     }
 
     public function getContractId(): ?int
@@ -198,9 +213,14 @@ class Invoice
         $this->projectId = $projectId;
     }
 
-    public function changeCounterparty(int $counterpartyId): void
+    public function changeCounterparty(?int $counterpartyId): void
     {
         $this->counterpartyId = $counterpartyId;
+    }
+
+    public function changeContact(?int $contactId): void
+    {
+        $this->contactId = $contactId;
     }
 
     public function getLegalEntityId(): ?int
@@ -262,15 +282,21 @@ class Invoice
         ?DateTimeImmutable $dueAt,
         int $amount,
         string $currency,
-        int $counterpartyId,
+        ?int $counterpartyId,
         ?int $contractId,
         ?string $description,
+        ?int $contactId = null,
     ): void {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Invoice requires counterparty or contact.');
+        }
+
         $this->issuedAt = $issuedAt;
         $this->dueAt = $dueAt;
         $this->amount = $amount;
         $this->currency = $currency;
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
         $this->contractId = $contractId;
         $this->description = $description;
     }

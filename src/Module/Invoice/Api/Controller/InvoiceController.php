@@ -31,6 +31,8 @@ use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePaymentPresenter;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
@@ -79,6 +81,7 @@ final readonly class InvoiceController
     public function __construct(
         private InvoiceServiceInterface $service,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ContactRepositoryInterface $contactRepository,
         private ContractServiceInterface $contractService,
         private BankConnectionServiceInterface $bankConnections,
         private BankProviderRegistry $bankProviders,
@@ -90,6 +93,11 @@ final readonly class InvoiceController
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
+    }
+
+    private function presenter(): InvoicePresenter
+    {
+        return new InvoicePresenter($this->counterpartyRepository, $this->contactRepository);
     }
 
     /**
@@ -193,7 +201,7 @@ final readonly class InvoiceController
 
         return $this->responseFactory->paginated(
             $invoices,
-            new InvoicePresenter($this->counterpartyRepository),
+            $this->presenter(),
         );
     }
 
@@ -211,10 +219,11 @@ final readonly class InvoiceController
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
-                required: ['number', 'counterpartyId', 'kind', 'issuedAt', 'amount'],
+                required: ['number', 'kind', 'issuedAt', 'amount'],
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64),
-                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', nullable: true),
                     new OA\Property(property: 'contractId', type: 'integer', nullable: true),
                     new OA\Property(property: 'kind', type: 'string', enum: ['receivable', 'payable']),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
@@ -245,7 +254,8 @@ final readonly class InvoiceController
 
             $check = $this->validator->validate($data, [
                 'number' => [new Required(), new StringValue(), new Length(max: 64)],
-                'counterpartyId' => [new Required(), new Integer(min: 1)],
+                'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'kind' => [new Required(), new In(self::KIND_LIST)],
                 'issuedAt' => [new Required(), new Date(format: 'php:Y-m-d')],
@@ -263,13 +273,39 @@ final readonly class InvoiceController
                 return $this->responseFactory->failValidation($check);
             }
 
-            $counterpartyId = (int) $data['counterpartyId'];
-            if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+            $counterpartyId = isset($data['counterpartyId']) && $data['counterpartyId'] !== ''
+                ? (int) $data['counterpartyId']
+                : null;
+            $contactId = isset($data['contactId']) && $data['contactId'] !== ''
+                ? (int) $data['contactId']
+                : null;
+
+            if ($counterpartyId === null && $contactId === null) {
+                return $this->responseFactory->fail(
+                    'Выберите контрагента или контакт',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+
+            if ($counterpartyId !== null && $this->counterpartyRepository->findById($counterpartyId) === null) {
                 return $this->responseFactory->notFound('Counterparty not found.');
             }
 
+            if ($contactId !== null) {
+                $contact = $this->contactRepository->findById($contactId);
+                if ($contact === null) {
+                    return $this->responseFactory->notFound('Contact not found.');
+                }
+                if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                    return $this->responseFactory->fail(
+                        'Контакт не принадлежит выбранному контрагенту.',
+                        httpCode: Status::UNPROCESSABLE_ENTITY,
+                    );
+                }
+            }
+
             $contractId = null;
-            if (isset($data['contractId']) && $data['contractId'] !== '') {
+            if ($counterpartyId !== null && isset($data['contractId']) && $data['contractId'] !== '') {
                 $contractId = (int) $data['contractId'];
                 if ($this->contractService->findById($contractId) === null) {
                     return $this->responseFactory->notFound('Contract not found.');
@@ -297,14 +333,15 @@ final readonly class InvoiceController
                 isset($data['dealId']) && $data['dealId'] !== ''
                     ? (int) $data['dealId']
                     : (isset($data['deal_id']) && $data['deal_id'] !== '' ? (int) $data['deal_id'] : null),
+                $contactId,
             );
 
             return $this->responseFactory
-                ->success($invoice, new InvoicePresenter($this->counterpartyRepository))
+                ->success($invoice, $this->presenter())
                 ->withStatus(Status::CREATED);
 } catch (InvoiceNumberAlreadyExistsException $e) {
              return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-         } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
+         } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
              return $this->responseFactory->notFound($e->getMessage());
          }
      }
@@ -333,7 +370,7 @@ final readonly class InvoiceController
             return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
-        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($invoice, $this->presenter());
     }
 
     #[OA\Patch(
@@ -348,7 +385,8 @@ final readonly class InvoiceController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64),
-                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', nullable: true),
                     new OA\Property(property: 'contractId', type: 'integer', nullable: true),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
@@ -399,6 +437,9 @@ final readonly class InvoiceController
             if (array_key_exists('counterpartyId', $data)) {
                 $rules['counterpartyId'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
+            if (array_key_exists('contactId', $data)) {
+                $rules['contactId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
             if (array_key_exists('contractId', $data)) {
                 $rules['contractId'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
@@ -440,17 +481,51 @@ final readonly class InvoiceController
                 $data['dealId'] = $data['deal_id'];
             }
 
-            if (array_key_exists('counterpartyId', $data)) {
-                $counterpartyId = (int) $data['counterpartyId'];
-                if ($this->counterpartyRepository->findById($counterpartyId) === null) {
-                    return $this->responseFactory->notFound('Counterparty not found.');
+            $effectiveCounterpartyId = array_key_exists('counterpartyId', $data)
+                ? ($data['counterpartyId'] === null || $data['counterpartyId'] === ''
+                    ? null
+                    : (int) $data['counterpartyId'])
+                : $existing->getCounterpartyId();
+            $effectiveContactId = array_key_exists('contactId', $data)
+                ? ($data['contactId'] === null || $data['contactId'] === ''
+                    ? null
+                    : (int) $data['contactId'])
+                : $existing->getContactId();
+
+            if ($effectiveCounterpartyId === null && $effectiveContactId === null) {
+                return $this->responseFactory->fail(
+                    'Выберите контрагента или контакт',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+
+            if (
+                $effectiveCounterpartyId !== null
+                && $this->counterpartyRepository->findById($effectiveCounterpartyId) === null
+            ) {
+                return $this->responseFactory->notFound('Counterparty not found.');
+            }
+
+            if ($effectiveContactId !== null) {
+                $contact = $this->contactRepository->findById($effectiveContactId);
+                if ($contact === null) {
+                    return $this->responseFactory->notFound('Contact not found.');
+                }
+                if (
+                    $effectiveCounterpartyId !== null
+                    && $contact->getCounterpartyId() !== $effectiveCounterpartyId
+                ) {
+                    return $this->responseFactory->fail(
+                        'Контакт не принадлежит выбранному контрагенту.',
+                        httpCode: Status::UNPROCESSABLE_ENTITY,
+                    );
                 }
             }
 
             $updated = $this->service->update($id, $data);
 
-            return $this->responseFactory->success($updated, new InvoicePresenter($this->counterpartyRepository));
-        } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
+            return $this->responseFactory->success($updated, $this->presenter());
+        } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (InvoiceCannotBeCancelledException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
@@ -516,7 +591,7 @@ final readonly class InvoiceController
             $this->auditPaymentLinkSent($invoice, $recipient, 'email');
         }
 
-        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($invoice, $this->presenter());
     }
 
     /**
@@ -624,7 +699,7 @@ final readonly class InvoiceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($invoice, new InvoicePresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($invoice, $this->presenter());
     }
 
     #[OA\Parameter(
@@ -769,7 +844,10 @@ final readonly class InvoiceController
             return $this->responseFactory->notFound('Invoice not found.');
         }
 
-        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+        $counterpartyId = $invoice->getCounterpartyId();
+        $counterparty = $counterpartyId === null
+            ? null
+            : $this->counterpartyRepository->findById($counterpartyId);
 
         try {
             $contents = $this->pdfGenerator->invoice(
@@ -804,7 +882,10 @@ final readonly class InvoiceController
             return $this->responseFactory->notFound('Invoice not found.');
         }
 
-        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+        $counterpartyId = $invoice->getCounterpartyId();
+        $counterparty = $counterpartyId === null
+            ? null
+            : $this->counterpartyRepository->findById($counterpartyId);
 
         try {
             $contents = $this->pdfGenerator->act(

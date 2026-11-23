@@ -49,3 +49,43 @@
 .spacing {
   margin-top: var(--g-spacing-4);
 }
+
+.twoColumns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-4);
+  margin-top: var(--g-spacing-4);
+  align-items: start;
+}
+
+.contactOption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.contactOptionMeta {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.fieldHint {
+  margin-top: var(--g-spacing-1);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.fieldError {
+  margin-top: var(--g-spacing-1);
+  color: var(--g-color-text-danger);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.retry {
+  margin-top: var(--g-spacing-1);
+  align-self: flex-start;
+}

@@ -433,8 +433,12 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         return PaginatedResult::empty($params->page, $params->perPage);
     }
 
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool
-    {
+    public function existsNumber(
+        ?int $counterpartyId,
+        string $number,
+        ?int $exceptId = null,
+        ?int $contactId = null,
+    ): bool {
         return false;
     }
 

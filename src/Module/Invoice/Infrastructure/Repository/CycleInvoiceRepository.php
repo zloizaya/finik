@@ -270,12 +270,24 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         return $select;
     }
 
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool
-    {
+    public function existsNumber(
+        ?int $counterpartyId,
+        string $number,
+        ?int $exceptId = null,
+        ?int $contactId = null,
+    ): bool {
         $select = $this->repository()->select()
             ->where('deleted_at', null)
-            ->andWhere('counterparty_id', $counterpartyId)
             ->andWhere('number', $number);
+
+        if ($counterpartyId !== null) {
+            $select->andWhere('counterparty_id', $counterpartyId);
+        } else {
+            $select->andWhere('counterparty_id', null);
+            if ($contactId !== null) {
+                $select->andWhere('contact_id', $contactId);
+            }
+        }
 
         if ($exceptId !== null) {
             $select->andWhere('id', '!=', $exceptId);

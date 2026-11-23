@@ -31,6 +31,8 @@ const INVOICE = {
   number: 'С-2026-005',
   counterpartyId: 1,
   counterpartyName: 'ООО Ромашка',
+  contactId: null,
+  contactName: null,
   contractId: null,
   kind: 'receivable',
   status: 'sent',
