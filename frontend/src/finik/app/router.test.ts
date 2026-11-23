@@ -4,8 +4,18 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { describe, expect, it } from 'vitest';
-import { dealIdFromPath, dealsHash, hashPath, hashSearchParams } from './router';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  currentProjectId,
+  dealIdFromPath,
+  dealsHash,
+  hashPath,
+  hashSearchParams,
+} from './router';
+
+afterEach(() => {
+  window.history.replaceState(null, '', '#/');
+});
 
 describe('deal routing helpers', () => {
   it('parses deal ids from the path', () => {
@@ -31,5 +41,12 @@ describe('deal routing helpers', () => {
   it('builds the deals hash with the view and pipeline', () => {
     expect(dealsHash()).toBe('#/deals');
     expect(dealsHash({ view: 'kanban', pipelineId: 3 })).toBe('#/deals?view=kanban&pipeline=3');
+  });
+});
+
+describe('project routing helpers', () => {
+  it('reads the project id when the hash contains a tab query', () => {
+    window.history.replaceState(null, '', '#/projects/2?tab=tasks');
+    expect(currentProjectId()).toBe(2);
   });
 });
