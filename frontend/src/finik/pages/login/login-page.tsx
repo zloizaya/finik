@@ -119,8 +119,6 @@ export function LoginPage() {
             Войти
           </Button>
         </form>
-
-        <p className={styles.loginHint}>Демо-доступы: admin@finik.local / secret123</p>
       </Card>
     </main>
   );

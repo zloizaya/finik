@@ -34,5 +34,6 @@ docker/prod/override.env
 frontend/worklog.md
 AGENTS.md
 kl_to_1c.txt
+plan.md
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/

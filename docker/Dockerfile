@@ -1,7 +1,6 @@
 FROM composer/composer:2-bin AS composer
 
-# Закреплено по digest (воспроизводимость патчей, REPORT #15). Обновлять
-# осознанно: docker buildx imagetools inspect dunglas/frankenphp:1-php8.4.
+# Обновлять осознанно: docker buildx imagetools inspect dunglas/frankenphp:1-php8.4.
 FROM dunglas/frankenphp:1-php8.4@sha256:7027c395e4a3b9f0624fd2091989eeaa1a5b7f7bd74677992df31a07a6655312 AS base
 
 RUN apt update && apt -y install \
