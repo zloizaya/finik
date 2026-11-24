@@ -2134,11 +2134,17 @@ REST API `https://api.modulbank.ru/v1`, Bearer-токен из личного к
 Поля подключения: `token` (обязательный, секрет) и `sandbox` (булево — включает заголовок
 `sandbox: on`). Проверка подключения выполняет живой `POST /account-info` (и заодно резолвит
 id счёта по расчётному счёту из `externalAccountNumber`); выписка — `POST /operation-history/{id}`
-с пагинацией `records`/`skip` (50 записей на страницу, до 200 страниц). Справочник контрагентов
-у API Модульбанка отсутствует — `POST /bank/correspondents/sync` для него возвращает нули.
+с пагинацией `records`/`skip` (50 записей на страницу, до 200 страниц). Отдельного справочника
+контрагентов у API нет: `POST /bank/correspondents/sync` собирает уникальных контрагентов из
+истории операций за последние 365 дней по всем счетам (`contragentName`/`contragentInn`),
+дедупликация — по ИНН или названию.
 
-Не реализовано (вне рамок): `operation-upload`/`operation-sign`, QR Pay (СБП), номинальные
-счета, веб-хуки, OAuth-поток.
+Передача платежа — `POST /operation-upload` в JSON-формате (поля `PayformDataContract`,
+`parameters.targetStatus = "InSigning"` — сразу на подписание). Ответ содержит `Id` платежа
+(сохраняется как `externalId`) и `Error`; подпись ставится в интернет-банке.
+
+Не реализовано (вне рамок): загрузка в формате 1C (`operation-upload/1c`), `operation-upload/sign`,
+QR Pay (СБП), номинальные счета, веб-хуки, OAuth-поток.
 
 **Песочница:** заголовок `sandbox: on`, токен `sandboxtoken`. Работают только фильтры
 `records`/`skip` — **даты игнорируются** (возвращаются все операции), а `id` операций

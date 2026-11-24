@@ -39,9 +39,10 @@ use function sprintf;
 /**
  * Канал `bank_api`: передаёт платёж через банковский API (`BankProviderInterface::submitPayment`).
  *
- * Для Модульбанка — реальный приём (`/operation-upload/1c`, поручение лежит
- * как черновик до подписи в интернет-банке → `pending_signature`); для Сбера
- * провайдер бросает `BankNotSupportedException` → ошибка канала.
+ * Для Модульбанка — реальный приём (`/operation-upload` в JSON-формате,
+ * поручение передаётся в очередь на подписание в интернет-банке →
+ * `pending_signature`); для Сбера провайдер бросает
+ * `BankNotSupportedException` → ошибка канала.
  *
  * `PaymentOrder::$bankConnectionId` — обязательное поле для этого канала:
  * по нему резолвится подключение (провайдер + учётные данные + расчётный

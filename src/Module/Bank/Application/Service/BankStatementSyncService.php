@@ -196,7 +196,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         $mapped = $this->mappingService->mapOperation($operation);
         $amount = abs($operation->getAmount());
         $walletId = (int) $connection->getWallet()->getId();
-        $description = $this->mappingService->sanitize($operation->getPaymentPurpose());
+        $description = $this->mappingService->sanitize($operation->getPaymentPurpose(), 255);
 
         $this->database->transaction(
             function () use ($connection, $operation, $mapped, $amount, $walletId, $description): void {

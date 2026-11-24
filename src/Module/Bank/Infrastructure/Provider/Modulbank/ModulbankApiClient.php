@@ -195,6 +195,29 @@ final class ModulbankApiClient
     }
 
     /**
+     * Загрузка платежа в JSON-формате: POST /operation-upload.
+     *
+     * @param array<string, mixed> $payment поля PayformDataContract
+     * @param string|null $targetStatus статус документа (`InSigning` —
+     *                                   сразу на подписание, как в
+     *                                   официальном примере Модульбанка)
+     * @return array<mixed>
+     */
+    public function operationUploadJson(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        array $payment,
+        ?string $targetStatus = null,
+    ): array {
+        $body = ['payment' => $payment];
+        if ($targetStatus !== null) {
+            $body['parameters'] = ['targetStatus' => $targetStatus];
+        }
+
+        return $this->post($credentials, $accessToken, '/operation-upload', $body);
+    }
+
+    /**
      * POST-запрос с авторизацией и разбором ошибок.
      *
      * @param array<string, mixed> $body

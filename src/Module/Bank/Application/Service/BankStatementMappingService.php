@@ -29,6 +29,8 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 
+use function mb_substr;
+use function preg_match;
 use function preg_replace;
 use function str_replace;
 use function trim;
@@ -70,7 +72,8 @@ final readonly class BankStatementMappingService
             ? $operation->getRecipientInn()
             : $operation->getPayerInn();
 
-        $name = $this->sanitize($name);
+        $name = $this->sanitize($name, 500);
+        $inn = $this->normalizeInn($inn);
 
         $counterpartyId = $this->resolveOrCreateCounterparty($inn, $name);
 
@@ -80,7 +83,7 @@ final readonly class BankStatementMappingService
     /**
      * Очищает произвольный текст от переводов строк и схлопывает множественные пробелы.
      */
-    public function sanitize(?string $value): ?string
+    public function sanitize(?string $value, ?int $maxLength = null): ?string
     {
         if ($value === null) {
             return null;
@@ -90,7 +93,28 @@ final readonly class BankStatementMappingService
         $value = preg_replace('/\s+/u', ' ', $value);
         $value = trim($value ?? '');
 
+        if ($maxLength !== null && $maxLength > 0) {
+            $value = mb_substr($value, 0, $maxLength);
+        }
+
         return $value === '' ? null : $value;
+    }
+
+    /**
+     * Пустой или некорректный ИНН не должен нарушать CHECK-ограничение БД.
+     */
+    private function normalizeInn(?string $inn): ?string
+    {
+        if ($inn === null) {
+            return null;
+        }
+
+        $inn = trim($inn);
+        if ($inn === '') {
+            return null;
+        }
+
+        return preg_match('/^[0-9]{10}([0-9]{2})?$/', $inn) === 1 ? $inn : null;
     }
 
     private function resolveOrCreateCounterparty(?string $inn, ?string $name): ?int

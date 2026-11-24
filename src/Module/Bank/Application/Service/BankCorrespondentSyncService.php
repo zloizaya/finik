@@ -214,7 +214,14 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
         }
 
         if ($dto->getInn() !== null && $dto->getAccountNumber() !== null) {
-            return $this->counterpartyRepository->findByCompositeKey($dto->getInn(), $dto->getAccountNumber());
+            $byComposite = $this->counterpartyRepository->findByCompositeKey($dto->getInn(), $dto->getAccountNumber());
+            if ($byComposite !== null) {
+                return $byComposite;
+            }
+        }
+
+        if ($dto->getInn() !== null && trim($dto->getInn()) !== '') {
+            return $this->counterpartyRepository->findByInn(trim($dto->getInn()));
         }
 
         return null;
