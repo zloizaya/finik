@@ -59,7 +59,17 @@ export interface RbacSyncResult {
   created: number;
 }
 
+/** Метаданные модуля для группировки прав. */
+export interface RbacModuleMetadata {
+  key: string;
+  title: string;
+  group: string;
+  core: boolean;
+}
+
 /** Result of GET /rbac/permissions. */
 export interface RbacPermissions {
   permissions: string[];
+  modules?: RbacModuleMetadata[];
+  permissionModules?: Record<string, string>;
 }

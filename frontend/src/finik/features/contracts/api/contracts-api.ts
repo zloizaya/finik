@@ -67,14 +67,14 @@ export function useContractQuery(id: number | null) {
 }
 
 /** GET /contracts/{id}/invoices */
-export function useContractInvoicesQuery(id: number | null) {
+export function useContractInvoicesQuery(id: number | null, enabled = true) {
   return useQuery({
     queryKey: qk.contractInvoices(id ?? 0),
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof invoiceFromApi>[0][]>(`/contracts/${id}/invoices`);
       return raw.map(invoiceFromApi);
     },
-    enabled: id !== null,
+    enabled: id !== null && enabled,
   });
 }
 

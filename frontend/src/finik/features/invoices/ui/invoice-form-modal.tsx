@@ -38,6 +38,7 @@ import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   useCreateInvoiceMutation,
   useUpdateInvoiceMutation,
@@ -157,7 +158,9 @@ export function InvoiceFormModal({
     }
   }, [open, invoice, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery({}, open);
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const counterparties = counterpartiesQuery.data?.items ?? [];
 
   // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
@@ -165,21 +168,21 @@ export function InvoiceFormModal({
   const selectedCounterpartyId = selectedCounterparty ? Number(selectedCounterparty) : null;
 
   const contactsQuery = useContactsQuery(
-    { counterpartyId: selectedCounterpartyId, perPage: 200 },
-    open,
+    { counterpartyId: counterpartyEnabled ? selectedCounterpartyId : null, perPage: 200 },
+    open && contactEnabled,
   );
   const contacts = useMemo(() => contactsQuery.data?.items ?? [], [contactsQuery.data]);
 
   const contractsQuery = useContractsQuery(
     { counterpartyId: selectedCounterpartyId, status: null, expiringDays: null },
-    open && selectedCounterpartyId !== null,
+    open && counterpartyEnabled && selectedCounterpartyId !== null,
   );
   const contracts = contractsQuery.data?.items ?? [];
 
   // Если у выбранного контрагента ровно один контакт — подставляем его,
   // но не возвращаем после того, как пользователь очистил поле вручную.
   useEffect(() => {
-    if (!open || selectedCounterpartyId === null || !contactsQuery.isSuccess) return;
+    if (!open || !counterpartyEnabled || !contactEnabled || selectedCounterpartyId === null || !contactsQuery.isSuccess) return;
     if (autoSelectedFor.current === selectedCounterpartyId) return;
 
     autoSelectedFor.current = selectedCounterpartyId;
@@ -190,15 +193,17 @@ export function InvoiceFormModal({
       shouldValidate: true,
       shouldDirty: true,
     });
-  }, [open, selectedCounterpartyId, contactsQuery.isSuccess, contacts, form]);
+  }, [open, counterpartyEnabled, contactEnabled, selectedCounterpartyId, contactsQuery.isSuccess, contacts, form]);
 
   const submit = form.handleSubmit(async (values) => {
     const amount = parseRublesInput(values.amount);
     if (amount === null) return;
     const payload = {
       number: values.number,
-      counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId),
-      contactId: values.contactId ? Number(values.contactId) : null,
+      ...(counterpartyEnabled
+        ? { counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId) }
+        : {}),
+      ...(contactEnabled ? { contactId: values.contactId ? Number(values.contactId) : null } : {}),
       projectId: values.projectId === '' ? null : Number(values.projectId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
@@ -286,6 +291,7 @@ export function InvoiceFormModal({
             </div>
 
             <div className={styles.twoColumns}>
+              {counterpartyEnabled ? (
               <div className={styles.field}>
                 <Select
                   label="Контрагент"
@@ -333,7 +339,9 @@ export function InvoiceFormModal({
                   </div>
                 ) : null}
               </div>
+              ) : null}
 
+              {contactEnabled ? (
               <div className={styles.field}>
                 <Select
                   label="Контакт"
@@ -386,6 +394,7 @@ export function InvoiceFormModal({
                   </span>
                 ) : null}
               </div>
+              ) : null}
             </div>
 
             <div className={styles.spacing}>

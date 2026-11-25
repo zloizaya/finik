@@ -43,6 +43,7 @@ import { formatKopecks } from '../../../shared/lib/money';
 import { usePageState } from '../../../shared/lib/use-pagination';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   useCrmEventsQuery,
   useCrmProvidersQuery,
@@ -381,6 +382,7 @@ function SecretDialog({
 }
 
 function CrmEventsJournal() {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const page = usePageState();
   const [filters, setFilters] = useState<CrmEventFilters>({ provider: null, eventType: null, status: null });
   const eventsQuery = useCrmEventsQuery(filters, page.params);
@@ -422,9 +424,10 @@ function CrmEventsJournal() {
     },
     {
       id: 'counterparty',
-      name: 'Контрагент / сделка',
+      name: counterpartyEnabled ? 'Контрагент / сделка' : 'Сделка',
       width: '26%',
-      template: (event) => event.counterpartyName ?? event.dealName ?? '—',
+      template: (event) =>
+        (counterpartyEnabled ? event.counterpartyName : null) ?? event.dealName ?? '—',
     },
   ];
 

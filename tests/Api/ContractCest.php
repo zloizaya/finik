@@ -71,6 +71,85 @@ final readonly class ContractCest
         $I->assertGreaterThan(0, $id);
     }
 
+    public function createContactOnlyContract(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $contactId = $this->createContact($I, 'Контакт Договор-' . $suffix);
+
+        $I->sendPOST('/contracts', [
+            'number' => 'ДОГ-К-' . $suffix,
+            'contactId' => $contactId,
+            'signedAt' => '2026-01-10',
+            'validFrom' => '2026-01-10',
+            'subject' => 'Поставка',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'number' => 'ДОГ-К-' . $suffix,
+                'counterpartyId' => null,
+                'contactId' => $contactId,
+                'contactName' => 'Контакт Договор-' . $suffix,
+            ],
+        ]);
+    }
+
+    public function moduleRulesChooseRecipient(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент Модули-' . $suffix);
+        $contactId = $this->createContact($I, 'Контакт Модули-' . $suffix);
+
+        try {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->sendPOST('/contracts', [
+                'number' => 'ДОГ-МК-' . $suffix,
+                'contactId' => $contactId,
+                'signedAt' => '2026-01-10',
+                'validFrom' => '2026-01-10',
+                'subject' => 'Поставка',
+            ]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+
+            $I->sendPOST('/contracts', [
+                'number' => 'ДОГ-МКК-' . $suffix,
+                'counterpartyId' => $counterpartyId,
+                'signedAt' => '2026-01-10',
+                'validFrom' => '2026-01-10',
+                'subject' => 'Поставка',
+            ]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+            $I->sendPATCH('/modules/contact', ['enabled' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->sendPOST('/contracts', [
+                'number' => 'ДОГ-МБ-' . $suffix,
+                'contactId' => $contactId,
+                'signedAt' => '2026-01-10',
+                'validFrom' => '2026-01-10',
+                'subject' => 'Поставка',
+            ]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        } finally {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => true]);
+            $I->sendPATCH('/modules/contact', ['enabled' => true]);
+        }
+    }
+
+    public function createContractWithoutRecipientFails(ApiTester $I): void
+    {
+        $I->sendPOST('/contracts', [
+            'number' => 'ДОГ-Б-' . bin2hex(random_bytes(4)),
+            'signedAt' => '2026-01-10',
+            'validFrom' => '2026-01-10',
+            'subject' => 'Поставка',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
     public function createContractRequiresCounterparty(ApiTester $I): void
     {
         $I->sendPOST('/contracts', [
@@ -328,6 +407,15 @@ final readonly class ContractCest
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', ['name' => $name]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+    }
+
+    private function createContact(ApiTester $I, string $name): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/contacts', ['fullName' => $name]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);

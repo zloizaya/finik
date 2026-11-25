@@ -34,6 +34,8 @@ use App\Module\Contract\Domain\Exception\ContractNotFoundException;
 use App\Module\Contract\Domain\Exception\ContractNumberAlreadyExistsException;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
@@ -59,6 +61,7 @@ final class ContractService implements ContractServiceInterface
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly ContactRepositoryInterface $contactRepository,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
@@ -107,7 +110,7 @@ final class ContractService implements ContractServiceInterface
 
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         DateTimeImmutable $signedAt,
         DateTimeImmutable $validFrom,
         ?DateTimeImmutable $validTo,
@@ -118,12 +121,14 @@ final class ContractService implements ContractServiceInterface
         ?int $projectId = null,
         ?int $legalEntityId = null,
         ?int $departmentId = null,
+        ?int $contactId = null,
     ): Contract {
+        $this->assertRecipient($counterpartyId, $contactId);
         $this->assertValidPeriod($validFrom, $validTo);
         if ($amount !== null && $amount <= 0) {
             throw new \InvalidArgumentException('Contract amount must be positive.');
         }
-        if ($this->contractRepository->existsNumber($counterpartyId, $number)) {
+        if ($this->contractRepository->existsNumber($counterpartyId, $contactId, $number)) {
             throw ContractNumberAlreadyExistsException::forNumber($number);
         }
 
@@ -135,7 +140,9 @@ final class ContractService implements ContractServiceInterface
             throw LegalEntityNotFoundException::forId($legalEntityId);
         }
         // Юрлицо наследуется от контрагента, если не задано явно.
-        $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
+        if ($counterpartyId !== null) {
+            $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
+        }
 
         $this->assertDepartment($departmentId);
 
@@ -151,6 +158,7 @@ final class ContractService implements ContractServiceInterface
             description: $this->nullableOrNull($description),
             projectId: $projectId,
             legalEntityId: $legalEntityId,
+            contactId: $contactId,
         );
         $contract->changeDepartment($departmentId);
         $this->contractRepository->save($contract);
@@ -171,10 +179,27 @@ final class ContractService implements ContractServiceInterface
             $contract->changeDepartment($departmentId);
         }
 
+        $counterpartyId = $contract->getCounterpartyId();
+        $contactId = $contract->getContactId();
+        if (array_key_exists('counterpartyId', $fields)) {
+            $counterpartyId = $fields['counterpartyId'] === null || $fields['counterpartyId'] === ''
+                ? null
+                : (int) $fields['counterpartyId'];
+        }
+        if (array_key_exists('contactId', $fields)) {
+            $contactId = $fields['contactId'] === null || $fields['contactId'] === ''
+                ? null
+                : (int) $fields['contactId'];
+        }
+
+        if (array_key_exists('counterpartyId', $fields) || array_key_exists('contactId', $fields)) {
+            $this->assertRecipient($counterpartyId, $contactId);
+            $contract->changeRecipient($counterpartyId, $contactId);
+        }
 
         if (array_key_exists('number', $fields)) {
             $number = trim((string) $fields['number']);
-            if ($this->contractRepository->existsNumber($contract->getCounterpartyId(), $number, $id)) {
+            if ($this->contractRepository->existsNumber($counterpartyId, $contactId, $number, $id)) {
                 throw ContractNumberAlreadyExistsException::forNumber($number);
             }
             $contract->changeNumber($number);
@@ -336,6 +361,23 @@ final class ContractService implements ContractServiceInterface
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
+    private function assertRecipient(?int $counterpartyId, ?int $contactId): void
+    {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Contract requires a counterparty or a contact.');
+        }
+
+        if ($contactId !== null) {
+            $contact = $this->contactRepository->findById($contactId);
+            if ($contact === null) {
+                throw ContactNotFoundException::forId($contactId);
+            }
+            if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                throw new \InvalidArgumentException('Contact does not belong to counterparty.');
+            }
+        }
+    }
+
     private function assertValidPeriod(DateTimeImmutable $validFrom, ?DateTimeImmutable $validTo): void
     {
         if ($validTo !== null && $validFrom >= $validTo) {
@@ -383,6 +425,8 @@ final class ContractService implements ContractServiceInterface
     {
         return [
             'number' => $contract->getNumber(),
+            'counterpartyId' => $contract->getCounterpartyId(),
+            'contactId' => $contract->getContactId(),
             'validFrom' => $contract->getValidFrom()->format('Y-m-d'),
             'validTo' => $contract->getValidTo()?->format('Y-m-d'),
             'amount' => $contract->getAmount(),

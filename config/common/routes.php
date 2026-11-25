@@ -108,6 +108,8 @@ use App\Module\PaymentExecution\Api\Controller\BankWebhookController;
 use App\Module\PaymentExecution\Api\Controller\PaymentExecutionController;
 use App\Module\PaymentRequest\Api\Controller\PaymentRequestController;
 use App\Module\PaymentRequest\Api\Controller\WebhookController;
+use App\Module\Module\Api\Controller\ModuleController;
+use App\Module\Settings\Api\Controller\SecurityController;
 use App\Module\Settings\Api\Controller\SettingsController;
 use App\Module\Transaction\Api\Controller\TransactionController;
 use App\Module\Vat\Api\Controller\VatInvoiceController;
@@ -645,6 +647,13 @@ return [
         ->action([ExportController::class, 'export'])
         ->name('export/export'),
 
+    Route::get('/modules')
+        ->action([ModuleController::class, 'index'])
+        ->name('module/index'),
+    Route::patch('/modules/{key}')
+        ->action([ModuleController::class, 'update'])
+        ->name('module/update'),
+
     Route::get('/settings')
         ->action([SettingsController::class, 'index'])
         ->name('setting/index'),
@@ -660,6 +669,9 @@ return [
     Route::patch('/settings/dadata.api_key')
         ->action([DaDataSettingsController::class, 'updateApiKey'])
         ->name('dadata/api-key-update'),
+    Route::post('/settings/security/purge')
+        ->action([SecurityController::class, 'purge'])
+        ->name('setting/security-purge'),
     Route::get('/settings/{key}')
         ->action([SettingsController::class, 'view'])
         ->name('setting/view'),

@@ -10,7 +10,7 @@ use App\Module\Tax\Application\Service\TaxServiceInterface;
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
 use App\Module\Tax\Domain\Repository\TaxObligationRepositoryInterface;
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
@@ -36,6 +36,7 @@ final class TaxCalendarGeneratorTest extends Unit
             $this->createMock(TaxProfileRepositoryInterface::class),
             $this->createMock(TaxServiceInterface::class),
             $this->createMock(TransactionRepositoryInterface::class),
+            $this->createMock(\App\Module\Wallet\Domain\Repository\WalletRepositoryInterface::class),
             $this->createMock(AuditServiceInterface::class),
             $this->createMock(EventDispatcherInterface::class),
         );

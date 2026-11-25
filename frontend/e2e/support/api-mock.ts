@@ -127,10 +127,14 @@ export interface ApiMockOptions {
   invoices?: MockInvoice[];
   transactions?: MockTransaction[];
   products?: MockProduct[];
+  counterparties?: Array<{ id: number; name: string }>;
+  contacts?: Array<{ id: number; fullName: string; counterpartyId?: number | null }>;
   /** Курс конвертации pair (USD->RUB на выбранную дату). */
   conversionRate?: number | null;
   /** Куда записываются URL запросов — удобно для ассертов в тестах. */
   requestLog?: string[];
+  /** Состояние модулей, возвращаемое в GET /auth/me. */
+  modules?: Record<string, boolean>;
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -253,6 +257,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     invoices = [],
     transactions = [],
     products = [],
+    counterparties = [],
+    contacts = [],
     conversionRate = null,
   } = options;
   await page.route('**/finik-api/**', async (route) => {
@@ -280,6 +286,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         middleName: '',
         phone: null,
         roles: [role],
+        modules: options.modules ?? {},
       });
     }
 
@@ -300,6 +307,16 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/categories') {
       const type = url.searchParams.get('type');
       const filtered = type ? categories.filter((category) => category.type === type) : categories;
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'GET' && pathname === '/counterparties') {
+      return ok(route, LIST(counterparties));
+    }
+    if (method === 'GET' && pathname === '/contacts') {
+      const counterpartyId = url.searchParams.get('counterpartyId');
+      const filtered = counterpartyId
+        ? contacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
+        : contacts;
       return ok(route, LIST(filtered));
     }
     if (method === 'GET' && pathname === '/transactions') {

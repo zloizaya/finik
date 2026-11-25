@@ -22,7 +22,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Label, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
 import { DatePicker, RangeDatePicker } from '@gravity-ui/date-components';
@@ -80,17 +79,15 @@ import { useReportDepartmentStore } from '../../features/reports/model/report-de
 import { DepartmentSelect } from '../../features/departments/ui/department-select';
 import { navigateToArAp, navigateToCounterparty } from '../../app/router';
 import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { ProjectSelect } from '../../features/projects/ui/project-select';
+import {
+  isReportTab,
+  visibleReportTabs,
+  type ReportTab,
+} from '../../features/reports/model/report-registry';
+import { useAuthStore } from '../../features/auth/model/auth-store';
 import styles from './reports-page.module.css';
-
-type ReportTab =
-  | 'pnl'
-  | 'cash'
-  | 'balance'
-  | 'trial-balance'
-  | 'receivables'
-  | 'payables'
-  | 'customers';
 
 /** Опции переключателя метода учёта (этап N6). */
 const METHOD_OPTIONS: { value: ReportMethod; content: string }[] = [
@@ -103,16 +100,6 @@ interface PeriodRange {
   to: string;
 }
 
-const TAB_ITEMS: TabsItemProps[] = [
-  { id: 'pnl', title: 'Прибыли и убытки' },
-  { id: 'cash', title: 'Движение денег' },
-  { id: 'balance', title: 'Баланс' },
-  { id: 'trial-balance', title: 'ОСВ' },
-  { id: 'receivables', title: 'Дебиторка' },
-  { id: 'payables', title: 'Кредиторка' },
-  { id: 'customers', title: 'Клиенты' },
-];
-
 const AR_AP_KIND_LABELS: Record<ArApKind, string> = {
   receivable: 'Дебиторка',
   payable: 'Кредиторка',
@@ -122,18 +109,6 @@ const AR_AP_KIND_TITLES: Record<ArApKind, string> = {
   receivable: 'Нам должны',
   payable: 'Мы должны',
 };
-
-function isReportTab(value: string): value is ReportTab {
-  return (
-    value === 'pnl' ||
-    value === 'cash' ||
-    value === 'balance' ||
-    value === 'trial-balance' ||
-    value === 'receivables' ||
-    value === 'payables' ||
-    value === 'customers'
-  );
-}
 
 /**
  * Local API-date parser: shared/lib/date.ts still calls dateTime(value, format)
@@ -1001,6 +976,9 @@ function CustomersSection({ from, to, projectId }: PeriodRange & { projectId: nu
 
 /** Reports page: P&L and cash flow for a shared period, balance sheet as of a date. */
 export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
+  const projectEnabled = useModuleEnabled('project');
+  const vatEnabled = useModuleEnabled('vat');
+  const modules = useAuthStore((state) => state.modules);
   const [activeTab, setActiveTab] = useState<ReportTab>(initialTab ?? 'pnl');
   // P&L and cash flow share one period; the default is the current calendar month.
   const [range, setRange] = useState<PeriodRange>(() => currentMonthRange());
@@ -1013,6 +991,11 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const setReportDepartmentId = useReportDepartmentStore((state) => state.setDepartmentId);
 
   const rangeValid = isRangeValid(range.from, range.to);
+
+  const visibleTabItems = useMemo(() => visibleReportTabs(modules), [modules]);
+  const visibleActiveTab = visibleTabItems.some((item) => item.id === activeTab)
+    ? activeTab
+    : 'pnl';
 
   const rangePickerValue = useMemo<{ start: DateTime; end: DateTime } | null>(() => {
     const start = fromApiDate(range.from);
@@ -1062,7 +1045,7 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     </FilterBar>
   );
 
-  const projectFilter = (
+  const projectFilter = projectEnabled ? (
     <FilterBar>
       <div className={styles.filterField} data-qa="report-project-select">
         <span className={styles.filterLabel}>Проект</span>
@@ -1093,7 +1076,7 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
         />
       </div>
     </FilterBar>
-  );
+  ) : null;
 
   const asOfFilter = (
     <FilterBar>
@@ -1112,16 +1095,18 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
         title="Отчёты"
         subtitle="Прибыли и убытки, движение денег и баланс — управленческая отчётность"
         actions={
-          <Button view="outlined" onClick={() => setVatRetroOpen(true)} qa="report-vat-retro-open">
-            Ретро-НДС
-          </Button>
+          vatEnabled ? (
+            <Button view="outlined" onClick={() => setVatRetroOpen(true)} qa="report-vat-retro-open">
+              Ретро-НДС
+            </Button>
+          ) : undefined
         }
       />
 
       <Tabs
         size="m"
-        activeTab={activeTab}
-        items={TAB_ITEMS}
+        activeTab={visibleActiveTab}
+        items={visibleTabItems}
         onSelectTab={handleSelectTab}
         className={styles.tabs}
         qa="reports-tabs"
@@ -1129,54 +1114,56 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
 
       {projectFilter}
 
-      {activeTab === 'pnl' ? (
+      {visibleActiveTab === 'pnl' ? (
         <div className={styles.tabContent}>
           {periodFilter}
           <PnlSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'cash' ? (
+      {visibleActiveTab === 'cash' ? (
         <div className={styles.tabContent}>
           {periodFilter}
           <CashFlowSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'balance' ? (
+      {visibleActiveTab === 'balance' ? (
         <div className={styles.tabContent}>
           {asOfFilter}
           <BalanceSection asOf={asOf} projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'trial-balance' ? (
+      {visibleActiveTab === 'trial-balance' ? (
         <div className={styles.tabContent}>
           {periodFilter}
           <TrialBalanceSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'receivables' ? (
+      {visibleActiveTab === 'receivables' ? (
         <div className={styles.tabContent}>
           <ArApSection kind="receivable" projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'payables' ? (
+      {visibleActiveTab === 'payables' ? (
         <div className={styles.tabContent}>
           <ArApSection kind="payable" projectId={projectId} />
         </div>
       ) : null}
 
-      {activeTab === 'customers' ? (
+      {visibleActiveTab === 'customers' ? (
         <div className={styles.tabContent}>
           {periodFilter}
           <CustomersSection from={range.from} to={range.to} projectId={projectId} />
         </div>
       ) : null}
 
-      <VatRetroModal open={vatRetroOpen} onClose={() => setVatRetroOpen(false)} />
+      {vatEnabled ? (
+        <VatRetroModal open={vatRetroOpen} onClose={() => setVatRetroOpen(false)} />
+      ) : null}
     </div>
   );
 }

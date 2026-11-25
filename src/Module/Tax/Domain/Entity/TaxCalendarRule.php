@@ -6,7 +6,7 @@ namespace App\Module\Tax\Domain\Entity;
 
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 

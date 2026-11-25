@@ -22,10 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Budget\Domain\Entity;
 
-use App\Module\Category\Domain\Entity\Category;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Relation\RefersTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
@@ -64,8 +62,8 @@ class Budget
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
 
-    #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
-    private ?Category $category = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $categoryId = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -81,7 +79,7 @@ class Budget
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
         int $thresholdPercent = 80,
-        ?Category $category = null,
+        ?int $categoryId = null,
         ?int $projectId = null,
     ) {
         if ($periodStart >= $periodEnd) {
@@ -92,7 +90,7 @@ class Budget
         $this->periodStart = $periodStart;
         $this->periodEnd = $periodEnd;
         $this->thresholdPercent = $thresholdPercent;
-        $this->category = $category;
+        $this->categoryId = $categoryId;
         $this->projectId = $projectId;
         $this->createdAt = new DateTimeImmutable();
     }
@@ -137,9 +135,9 @@ class Budget
         $this->thresholdPercent = $thresholdPercent;
     }
 
-    public function changeCategory(?Category $category): void
+    public function changeCategory(?int $categoryId): void
     {
-        $this->category = $category;
+        $this->categoryId = $categoryId;
     }
 
     public function getPeriodStart(): DateTimeImmutable
@@ -157,9 +155,9 @@ class Budget
         return $this->thresholdPercent;
     }
 
-    public function getCategory(): ?Category
+    public function getCategoryId(): ?int
     {
-        return $this->category;
+        return $this->categoryId;
     }
 
     public function getProjectId(): ?int

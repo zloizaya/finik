@@ -56,7 +56,7 @@ interface VatInvoiceServiceInterface
      */
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         string $kind,
         DateTimeImmutable $issuedAt,
         int $netAmount,
@@ -65,6 +65,7 @@ interface VatInvoiceServiceInterface
         ?int $invoiceId = null,
         ?int $givenVatAmount = null,
         ?int $givenGrossAmount = null,
+        ?int $contactId = null,
     ): VatInvoice;
 
     /**

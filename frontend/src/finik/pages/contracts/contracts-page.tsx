@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button } from '@gravity-ui/uikit';
+import { Alert, Button } from '@gravity-ui/uikit';
 import { Plus } from '@gravity-ui/icons';
 import { ConfirmDialog, ContentCard, DataPagination, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
@@ -29,6 +29,7 @@ import {
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import styles from './contracts-page.module.css';
 
 export function ContractsPage() {
@@ -39,6 +40,9 @@ export function ContractsPage() {
   const [deleting, setDeleting] = useState<Contract | null>(null);
   const [activating, setActivating] = useState<Contract | null>(null);
   const [terminating, setTerminating] = useState<Contract | null>(null);
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
+  const canEditRecipient = counterpartyEnabled || contactEnabled;
   const paging = usePageState();
   const resetPaging = paging.reset;
 
@@ -136,6 +140,7 @@ export function ContractsPage() {
           contracts={visibleContracts}
           projectNames={projectNames}
           legalEntityNames={legalEntityNames}
+          canEdit={canEditRecipient}
           onOpen={(contract) => navigateToContract(contract.id)}
           onEdit={(contract) => setEditing(contract)}
           onDelete={(contract) => setDeleting(contract)}
@@ -158,14 +163,25 @@ export function ContractsPage() {
         title="Договоры"
         subtitle="Договоры с контрагентами: сроки действия, суммы и статусы"
         actions={
-          <Button view="action" onClick={() => setCreateOpen(true)} qa="contract-create-button">
-            <Button.Icon>
-              <Plus width={16} height={16} aria-hidden />
-            </Button.Icon>
-            Новый договор
-          </Button>
+          canEditRecipient ? (
+            <Button view="action" onClick={() => setCreateOpen(true)} qa="contract-create-button">
+              <Button.Icon>
+                <Plus width={16} height={16} aria-hidden />
+              </Button.Icon>
+              Новый договор
+            </Button>
+          ) : undefined
         }
       />
+
+      {!canEditRecipient ? (
+        <Alert
+          theme="info"
+          title="Модули «Контрагенты» и «Контакты» отключены"
+          message="Создание и редактирование договоров недоступно, пока выключены оба модуля. Существующие договоры можно просматривать."
+          qa="contracts-recipient-disabled"
+        />
+      ) : null}
 
       <ContractsToolbar
         search={search}

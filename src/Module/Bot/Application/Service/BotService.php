@@ -30,7 +30,6 @@ use App\Module\Bot\Domain\Exception\BotUserNotLinkedException;
 use App\Module\Bot\Domain\Repository\BotLinkCodeRepositoryInterface;
 use App\Module\Bot\Domain\Repository\BotProcessedUpdateRepositoryInterface;
 use App\Module\Bot\Domain\Repository\BotUserLinkRepositoryInterface;
-use App\Module\Bot\Domain\Service\BotOperationExecutorInterface;
 use App\Module\Bot\Domain\Service\BotServiceInterface;
 use App\Module\Bot\Domain\Service\BotSettingsServiceInterface;
 use App\Module\Bot\Domain\ValueObject\ParsedCommand;

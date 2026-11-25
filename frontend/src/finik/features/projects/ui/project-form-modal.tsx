@@ -32,6 +32,7 @@ import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import {
@@ -134,6 +135,7 @@ export function ProjectFormModal({
   project: Project | null;
   onClose: () => void;
 }) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const isEdit = project !== null;
   const createMutation = useCreateProjectMutation();
   const updateMutation = useUpdateProjectMutation();
@@ -150,7 +152,7 @@ export function ProjectFormModal({
     }
   }, [open, project, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery({}, open);
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const usersQuery = useUsersQuery(open && canPickUsers);
   const counterparties = counterpartiesQuery.data?.items ?? [];
   const users = usersQuery.data ?? [];
@@ -255,25 +257,27 @@ export function ProjectFormModal({
             </div>
           </div>
           <div className={styles.grid}>
-            <div className={styles.selectWrap}>
-              <Select
-                label="Заказчик"
-                width="max"
-                value={form.watch('customerId') ? [form.watch('customerId') as string] : []}
-                filterable
-                filterPlaceholder="Поиск по названию"
-                loading={counterpartiesQuery.isLoading}
-                hasClear
-                onUpdate={(value) => form.setValue('customerId', value[0] ?? '', { shouldValidate: true })}
-                qa="project-customer-select"
-              >
-                {counterparties.map((counterparty) => (
-                  <Select.Option key={counterparty.id} value={String(counterparty.id)}>
-                    {counterparty.name}
-                  </Select.Option>
-                ))}
-              </Select>
-            </div>
+            {counterpartyEnabled ? (
+              <div className={styles.selectWrap}>
+                <Select
+                  label="Заказчик"
+                  width="max"
+                  value={form.watch('customerId') ? [form.watch('customerId') as string] : []}
+                  filterable
+                  filterPlaceholder="Поиск по названию"
+                  loading={counterpartiesQuery.isLoading}
+                  hasClear
+                  onUpdate={(value) => form.setValue('customerId', value[0] ?? '', { shouldValidate: true })}
+                  qa="project-customer-select"
+                >
+                  {counterparties.map((counterparty) => (
+                    <Select.Option key={counterparty.id} value={String(counterparty.id)}>
+                      {counterparty.name}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
             {canPickUsers ? (
               <div className={styles.selectWrap}>
                 <Select

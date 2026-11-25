@@ -50,6 +50,11 @@ use App\Module\Import\Console\ImportPurgeCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
+use App\Module\Module\Console\ModuleDisableCommand;
+use App\Module\Module\Console\ModuleDoctorCommand;
+use App\Module\Module\Console\ModuleEnableCommand;
+use App\Module\Module\Console\ModuleListCommand;
+use App\Module\Module\Console\ModuleSyncCommand;
 use App\Module\Notification\Console\NotificationProcessCommand;
 use App\Module\Notification\Console\NotificationScanCommand;
 use App\Module\Tax\Console\TaxCalendarGenerateCommand;
@@ -59,13 +64,20 @@ use App\Module\Recurring\Console\RecurringListCommand;
 use App\Module\Recurring\Console\RecurringRunCommand;
 use App\Module\Report\Console\AnomalyScanCommand;
 use App\Module\Report\Console\ForecastScanCommand;
+use App\Module\Settings\Console\DatabasePurgeCommand;
 use App\Module\Vat\Console\VatRetroAnalyzeCommand;
 
 return [
     'hello' => Console\HelloCommand::class,
     'db:seed' => Console\SeedCommand::class,
     'db:seed-perf' => Console\SeedPerfCommand::class,
+    'db:purge' => DatabasePurgeCommand::class,
     'admin:sync' => Console\AdminSyncCommand::class,
+    'module:list' => ModuleListCommand::class,
+    'module:enable' => ModuleEnableCommand::class,
+    'module:disable' => ModuleDisableCommand::class,
+    'module:sync' => ModuleSyncCommand::class,
+    'module:doctor' => ModuleDoctorCommand::class,
     'user:create' => Console\UserCreateCommand::class,
     'user:seed' => Console\UserSeedCommand::class,
     'bank:credentials:generate-key' => BankCredentialsGenerateKeyCommand::class,

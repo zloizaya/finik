@@ -27,7 +27,7 @@ use App\Module\Categorization\Domain\Exception\CategorizationInvalidAmountRangeE
 use App\Module\Categorization\Domain\Exception\CategorizationInvalidConditionException;
 use App\Module\Categorization\Domain\Exception\CategorizationRuleNotFoundException;
 use App\Module\Categorization\Domain\Repository\CategorizationRuleRepositoryInterface;
-use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Application\Service\CategorizationServiceInterface;
 use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
 use App\Module\Categorization\Domain\ValueObject\CategorizationContext;
 use App\Module\Categorization\Domain\ValueObject\CategorizationMatch;
@@ -117,10 +117,12 @@ final readonly class CategorizationService implements CategorizationServiceInter
         $this->assertProjectExists($projectId);
         $this->assertAmountRange($minAmount, $maxAmount);
 
+        $this->findCategory($categoryId);
+
         $rule = new CategorizationRule(
             $priority,
             $condition,
-            $this->findCategory($categoryId),
+            $categoryId,
             $counterpartyId,
             $isActive,
         );
@@ -150,7 +152,9 @@ final readonly class CategorizationService implements CategorizationServiceInter
             $rule->changeCondition($condition);
         }
         if (array_key_exists('categoryId', $changes) && $changes['categoryId'] !== null) {
-            $rule->changeCategory($this->findCategory((int) $changes['categoryId']));
+            $categoryId = (int) $changes['categoryId'];
+            $this->findCategory($categoryId);
+            $rule->changeCategory($categoryId);
         }
         if (array_key_exists('counterpartyId', $changes)) {
             $counterpartyId = self::nullableInt($changes['counterpartyId']);
@@ -224,14 +228,19 @@ final readonly class CategorizationService implements CategorizationServiceInter
                 continue;
             }
 
-            $category = $rule->getCategory();
+            $categoryId = $rule->getCategoryId();
+            $category = $this->categoryRepository->findById($categoryId);
+            if ($category === null) {
+                continue;
+            }
+
             if ($type !== null && $category->getType() !== $type) {
                 continue;
             }
 
             $ruleId = $rule->getId() ?? throw new LogicException('Categorization rule has no id.');
 
-            return new CategorizationMatch($ruleId, $rule->getPriority(), $category);
+            return new CategorizationMatch($ruleId, $rule->getPriority(), $categoryId);
         }
 
         return null;
@@ -239,7 +248,7 @@ final readonly class CategorizationService implements CategorizationServiceInter
 
     public function apply(Transaction $transaction): bool
     {
-        if ($transaction->getCategory() !== null) {
+        if ($transaction->getCategoryId() !== null) {
             return false;
         }
 
@@ -259,7 +268,7 @@ final readonly class CategorizationService implements CategorizationServiceInter
             return false;
         }
 
-        $transaction->changeCategory($match->getCategory());
+        $transaction->changeCategory($match->getCategoryId());
         $this->transactionRepository->save($transaction);
 
         return true;

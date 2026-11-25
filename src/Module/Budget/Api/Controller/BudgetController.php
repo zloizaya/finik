@@ -31,6 +31,7 @@ use App\Module\Budget\Domain\Exception\BudgetInvalidLimitException;
 use App\Module\Budget\Domain\Exception\BudgetNotFoundException;
 use App\Module\Budget\Domain\Service\BudgetServiceInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -59,6 +60,7 @@ final readonly class BudgetController
         private BudgetServiceInterface $budgetService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
+        private CategoryRepositoryInterface $categoryRepository,
     ) {
     }
 
@@ -104,7 +106,7 @@ final readonly class BudgetController
             isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
-        return $this->responseFactory->paginated($page, new BudgetPresenter());
+        return $this->responseFactory->paginated($page, new BudgetPresenter(categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Get(
@@ -129,7 +131,7 @@ final readonly class BudgetController
             return $this->responseFactory->notFound('Budget not found.');
         }
 
-        return $this->responseFactory->success($budget, new BudgetPresenter());
+        return $this->responseFactory->success($budget, new BudgetPresenter(categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Post(
@@ -206,7 +208,7 @@ final readonly class BudgetController
         }
 
         return $this->responseFactory
-            ->success($budget, new BudgetPresenter())
+            ->success($budget, new BudgetPresenter(categoryRepository: $this->categoryRepository))
             ->withStatus(Status::CREATED);
     }
 

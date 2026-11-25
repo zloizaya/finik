@@ -57,8 +57,12 @@ class VatInvoice
     private string $status = 'draft';
 
     /** Справочный id контрагента (сквозной reference, без Cycle-relation). */
-    #[Column(type: 'bigInteger')]
-    private int $counterpartyId;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $counterpartyId = null;
+
+    /** Справочный id контактного лица (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $contactId = null;
 
     /** Справочный id договора (опционально). */
     #[Column(type: 'bigInteger', nullable: true)]
@@ -97,18 +101,24 @@ class VatInvoice
         string $number,
         DateTimeImmutable $issuedAt,
         VatInvoiceKind $kind,
-        int $counterpartyId,
+        ?int $counterpartyId,
         int $netAmount,
         int $vatAmount,
         int $grossAmount,
         int $vatRate,
         ?int $contractId = null,
         ?int $invoiceId = null,
+        ?int $contactId = null,
     ) {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('VAT invoice requires a counterparty or a contact.');
+        }
+
         $this->number = $number;
         $this->issuedAt = $issuedAt;
         $this->kind = $kind->value;
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
         $this->netAmount = $netAmount;
         $this->vatAmount = $vatAmount;
         $this->grossAmount = $grossAmount;
@@ -143,14 +153,24 @@ class VatInvoice
         return $this->status;
     }
 
-    public function getCounterpartyId(): int
+    public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
     }
 
-    public function changeCounterparty(int $counterpartyId): void
+    public function getContactId(): ?int
     {
+        return $this->contactId;
+    }
+
+    public function changeRecipient(?int $counterpartyId, ?int $contactId): void
+    {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('VAT invoice requires a counterparty or a contact.');
+        }
+
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
     }
 
     public function getContractId(): ?int
@@ -227,17 +247,23 @@ class VatInvoice
     public function changeDetails(
         DateTimeImmutable $issuedAt,
         VatInvoiceKind $kind,
-        int $counterpartyId,
+        ?int $counterpartyId,
         ?int $contractId,
         ?int $invoiceId,
         int $netAmount,
         int $vatAmount,
         int $grossAmount,
         int $vatRate,
+        ?int $contactId = null,
     ): void {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('VAT invoice requires a counterparty or a contact.');
+        }
+
         $this->issuedAt = $issuedAt;
         $this->kind = $kind->value;
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
         $this->contractId = $contractId;
         $this->invoiceId = $invoiceId;
         $this->netAmount = $netAmount;

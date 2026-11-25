@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\LegalEntity\Domain\Entity;
 
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;

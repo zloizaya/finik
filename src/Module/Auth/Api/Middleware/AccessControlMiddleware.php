@@ -75,6 +75,7 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
     private const AUTHENTICATED_ROUTES = [
         'auth/me',
         'auth/me/update',
+        'module/index',
         'auth/token/revoke',
         'notification/index',
         'notification/view',

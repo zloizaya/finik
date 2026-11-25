@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Vat\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 
@@ -33,6 +34,7 @@ final readonly class VatInvoicePresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?ContactRepositoryInterface $contactRepository = null,
     ) {
     }
 
@@ -42,7 +44,10 @@ final readonly class VatInvoicePresenter implements PresenterInterface
             return [];
         }
 
-        $counterparty = $this->counterpartyRepository->findById($value->getCounterpartyId());
+        $counterpartyId = $value->getCounterpartyId();
+        $contactId = $value->getContactId();
+        $counterparty = $counterpartyId === null ? null : $this->counterpartyRepository->findById($counterpartyId);
+        $contact = $contactId === null ? null : $this->contactRepository?->findById($contactId);
 
         return [
             'id' => $value->getId(),
@@ -50,8 +55,10 @@ final readonly class VatInvoicePresenter implements PresenterInterface
             'kind' => $value->getKind(),
             'status' => $value->getStatus(),
             'issuedAt' => $value->getIssuedAt()->format('Y-m-d'),
-            'counterpartyId' => $value->getCounterpartyId(),
+            'counterpartyId' => $counterpartyId,
             'counterpartyName' => $counterparty?->getName(),
+            'contactId' => $contactId,
+            'contactName' => $contact?->getFullName(),
             'contractId' => $value->getContractId(),
             'invoiceId' => $value->getInvoiceId(),
             'netAmount' => $value->getNetAmount(),

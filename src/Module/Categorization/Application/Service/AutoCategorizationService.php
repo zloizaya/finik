@@ -115,11 +115,10 @@ final readonly class AutoCategorizationService implements AutoCategorizationServ
             }
 
             $changed = false;
-            $bestCategory = $bestCategoryId !== null ? $this->categoryRepository->findById($bestCategoryId) : null;
-            if ($bestCategory !== null) {
-                $current = $tx->getCategory();
-                if ($current === null || $current->getId() !== $bestCategory->getId()) {
-                    $tx->changeCategory($bestCategory);
+            if ($bestCategoryId !== null) {
+                $currentCategoryId = $tx->getCategoryId();
+                if ($currentCategoryId !== $bestCategoryId) {
+                    $tx->changeCategory($bestCategoryId);
                     $changed = true;
                 }
             }
@@ -192,7 +191,6 @@ final readonly class AutoCategorizationService implements AutoCategorizationServ
      */
     private function buildContext(Transaction $tx): array
     {
-        $wallet = $tx->getWallet();
         $counterpartyId = $tx->getCounterpartyId();
         $legalEntityId = $tx->getLegalEntityId();
         $inn = null;
@@ -203,7 +201,7 @@ final readonly class AutoCategorizationService implements AutoCategorizationServ
             }
         }
 
-        $walletId = $wallet->getId();
+        $walletId = $tx->getWalletId();
 
         return [
             'amount' => $tx->getAmount(),
@@ -274,7 +272,11 @@ final readonly class AutoCategorizationService implements AutoCategorizationServ
     {
         // Категория правила обязана совпадать по типу с типом операции,
         // иначе расход попал бы в категорию доходов (и наоборот).
-        if ($ctx['type'] !== null && $rule->getCategory()->getType() !== $ctx['type']) {
+        $category = $this->categoryRepository->findById($rule->getCategoryId());
+        if ($category === null) {
+            return [false, [], 0.0];
+        }
+        if ($ctx['type'] !== null && $category->getType() !== $ctx['type']) {
             return [false, [], 0.0];
         }
 

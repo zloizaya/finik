@@ -263,7 +263,7 @@ final class TransactionService implements TransactionServiceInterface
             Transaction::TYPE_TRANSFER,
             $money->negate()->toKopecks(),
             $date,
-            $fromWallet,
+            $fromWalletId,
             null,
             $description,
             null,
@@ -272,7 +272,7 @@ final class TransactionService implements TransactionServiceInterface
             $toAmount,
             $isMultiCurrency ? $toCurrency : null,
             $rate,
-            null,
+            $fromWallet->getLegalEntityId(),
             $origin->sourceType,
             $origin->createdByUserId,
             $origin->bankConnectionId,
@@ -291,7 +291,7 @@ final class TransactionService implements TransactionServiceInterface
             Transaction::TYPE_TRANSFER,
             $incomingAmount,
             $date,
-            $toWallet,
+            $toWalletId,
             null,
             $description,
             null,
@@ -300,7 +300,7 @@ final class TransactionService implements TransactionServiceInterface
             $money->negate()->toKopecks(),
             $isMultiCurrency ? $fromCurrency : null,
             $rate,
-            null,
+            $toWallet->getLegalEntityId(),
             $origin->sourceType,
             $origin->createdByUserId,
             $origin->bankConnectionId,
@@ -341,7 +341,7 @@ final class TransactionService implements TransactionServiceInterface
         $before = $this->snapshot($transaction);
 
         if ($amount !== null) {
-            $money = Money::fromKopecks($amount, $transaction->getWallet()->getCurrency());
+            $money = Money::fromKopecks($amount, $this->getWallet($transaction->getWalletId())->getCurrency());
             $this->assertPositiveAmount($money);
             $transaction->setAmount($money->toKopecks());
         }
@@ -370,7 +370,7 @@ final class TransactionService implements TransactionServiceInterface
             $this->applyAnalytics(
                 $transaction,
                 $transaction->getType(),
-                $transaction->getCategory(),
+                $transaction->getCategoryId(),
                 $analytics,
             );
         }
@@ -391,12 +391,12 @@ final class TransactionService implements TransactionServiceInterface
 
         $this->assertNotTransfer($transaction);
 
-        $category = $categoryId === null
-            ? null
-            : $this->getCategoryOfType($transaction->getType(), $categoryId);
+        if ($categoryId !== null) {
+            $this->getCategoryOfType($transaction->getType(), $categoryId);
+        }
 
         $before = $this->snapshot($transaction);
-        $transaction->changeCategory($category);
+        $transaction->changeCategory($categoryId);
         $this->transactionRepository->save($transaction);
         $this->auditUpdateWithDiff($transaction, $before);
     }
@@ -521,8 +521,8 @@ final class TransactionService implements TransactionServiceInterface
             $type,
             $money->toKopecks(),
             $date,
-            $wallet,
-            $category,
+            $walletId,
+            $categoryId,
             $description,
             $vatRate,
             $counterpartyId,
@@ -530,14 +530,14 @@ final class TransactionService implements TransactionServiceInterface
             null,
             null,
             null,
-            null,
+            $wallet->getLegalEntityId(),
             $origin->sourceType,
             $origin->createdByUserId,
             $origin->bankConnectionId,
         );
         $transaction->changeDepartment($departmentId);
         if ($analytics !== null) {
-            $this->applyAnalytics($transaction, $type, $category, $analytics);
+            $this->applyAnalytics($transaction, $type, $categoryId, $analytics);
         }
         $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);
@@ -580,7 +580,7 @@ final class TransactionService implements TransactionServiceInterface
     private function applyAnalytics(
         Transaction $transaction,
         string $type,
-        ?Category $category,
+        ?int $categoryId,
         TransactionAnalytics $analytics,
     ): void {
         $articleId = $analytics->articleId;
@@ -593,7 +593,7 @@ final class TransactionService implements TransactionServiceInterface
                 throw TransactionAnalyticsInvalidException::forField('articleId');
             }
             $articleCategoryId = $article->getCategoryId();
-            if ($articleCategoryId !== null && $articleCategoryId !== $category?->getId()) {
+            if ($articleCategoryId !== null && $articleCategoryId !== $categoryId) {
                 throw TransactionAnalyticsInvalidException::categoryMismatch();
             }
         }
@@ -637,8 +637,8 @@ final class TransactionService implements TransactionServiceInterface
             'type' => $transaction->getType(),
             'amount' => $transaction->getAmount(),
             'date' => $transaction->getDate()->format('Y-m-d'),
-            'walletId' => $transaction->getWallet()->getId(),
-            'categoryId' => $transaction->getCategory()?->getId(),
+            'walletId' => $transaction->getWalletId(),
+            'categoryId' => $transaction->getCategoryId(),
             'description' => $transaction->getDescription(),
             'vatRate' => $transaction->getVatRate(),
             'vatIncluded' => $transaction->isVatIncluded(),

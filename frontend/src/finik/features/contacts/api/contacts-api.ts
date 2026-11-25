@@ -158,11 +158,11 @@ export function useDeleteContactCommentMutation(id: number) {
 }
 
 /** Задачи, привязанные к контакту (`entityType=contact`). */
-export function useContactTasksQuery(id: number | null) {
+export function useContactTasksQuery(id: number | null, enabled = true) {
   return useQuery({
     queryKey: ['contact-tasks', id ?? 0],
     queryFn: () => apiRequest<Task[]>('/tasks', { params: { entityType: 'contact', entityId: id ?? undefined } }),
-    enabled: id !== null,
+    enabled: id !== null && enabled,
   });
 }
 

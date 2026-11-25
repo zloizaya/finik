@@ -19,7 +19,7 @@ use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
-use App\Module\Deal\Domain\Service\DealDocumentServiceInterface;
+use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\ValueObject\DealDocumentValues;
 use App\Module\Deal\Domain\ValueObject\RenderedDealDocument;
 use App\Module\DocumentFlow\Domain\Entity\Document;
@@ -28,7 +28,6 @@ use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateServiceInterface;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnknownPlaceholderException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
-use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Domain\Money\MoneyFormatter;
@@ -93,7 +92,7 @@ final class DealDocumentService implements DealDocumentServiceInterface
 
         $template = $this->templates->getTemplate($templateId);
 
-        if ($template->getMimeType() !== OfficeTemplateRenderer::MIME_DOCX) {
+        if ($template->getMimeType() !== DocumentTemplateServiceInterface::DOCX_MIME_TYPE) {
             throw DealValidationException::documentTemplateMustBeDocx($templateId);
         }
 

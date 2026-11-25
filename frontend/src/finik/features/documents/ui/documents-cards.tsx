@@ -10,6 +10,7 @@ import { Card, Text } from '@gravity-ui/uikit';
 import type { Document } from '../../../entities/document';
 import { formatDateRu } from '../../../shared/lib/date';
 import { navigateToDocument } from '../../../app/router';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   Dash,
   DocumentAmount,
@@ -22,6 +23,7 @@ import styles from './documents.module.css';
 
 /** Карточный вид реестра для узких экранов. */
 export function DocumentsCards({ documents }: { documents: Document[] }) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   return (
     <div className={styles.cards}>
       {documents.map((item) => (
@@ -58,12 +60,14 @@ export function DocumentsCards({ documents }: { documents: Document[] }) {
               </Text>
               {item.issuedAt === '' ? <Dash /> : <span>{formatDateRu(item.issuedAt)}</span>}
             </div>
-            <div className={styles.cardRow}>
-              <Text variant="caption-2" color="secondary">
-                Контрагент
-              </Text>
-              {item.counterpartyName ?? <Dash />}
-            </div>
+            {counterpartyEnabled ? (
+              <div className={styles.cardRow}>
+                <Text variant="caption-2" color="secondary">
+                  Контрагент
+                </Text>
+                {item.counterpartyName ?? <Dash />}
+              </div>
+            ) : null}
             <div className={styles.cardRow}>
               <Text variant="caption-2" color="secondary">
                 Сумма

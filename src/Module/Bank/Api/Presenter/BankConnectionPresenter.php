@@ -27,6 +27,7 @@ use App\Module\Bank\Application\Service\BankCredentialService;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Domain\Entity\BankConnection;
 use App\Module\Bank\Domain\Enum\BankProviderCode;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -42,6 +43,7 @@ final readonly class BankConnectionPresenter implements PresenterInterface
         private BankProviderRegistry $providerRegistry,
         private BankCredentialService $credentialService,
         private LoggerInterface $logger,
+        private WalletRepositoryInterface $walletRepository,
     ) {
     }
 
@@ -60,8 +62,8 @@ final readonly class BankConnectionPresenter implements PresenterInterface
             'id' => $value->getId(),
             'providerCode' => $providerCode,
             'providerDisplayName' => $providerDisplayName,
-            'walletId' => $value->getWallet()->getId(),
-            'walletName' => $value->getWallet()->getName(),
+            'walletId' => $value->getWalletId(),
+            'walletName' => $this->walletRepository->findById($value->getWalletId())?->getName(),
             'externalAccountNumber' => $value->getExternalAccountNumber(),
             'displayName' => $value->getDisplayName(),
             'isActive' => $value->isActive(),

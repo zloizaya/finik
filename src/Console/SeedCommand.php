@@ -70,7 +70,7 @@ use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
@@ -494,7 +494,7 @@ final class SeedCommand extends Command
                 continue;
             }
 
-            if ($this->contractRepository->existsNumber($counterpartyId, $item['number'])) {
+            if ($this->contractRepository->existsNumber($counterpartyId, null, $item['number'])) {
                 continue;
             }
 
@@ -794,7 +794,7 @@ final class SeedCommand extends Command
         $created = 0;
 
         foreach ($this->transactionRepository->findAll() as $transaction) {
-            $currency = $transaction->getWallet()->getCurrency();
+            $currency = ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? "RUB");
             if (!isset($rates[$currency])) {
                 continue;
             }
@@ -985,7 +985,7 @@ final class SeedCommand extends Command
             foreach ($existing as $budget) {
                 if (
                     $budget->getPeriodStart()->format('Y-m') === $firstOfMonth->format('Y-m')
-                    && $budget->getCategory()?->getId() === $categoryId
+                    && $budget->getCategoryId() === $categoryId
                 ) {
                     $duplicate = true;
                     break;

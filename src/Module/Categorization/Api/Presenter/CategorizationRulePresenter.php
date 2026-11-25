@@ -24,19 +24,25 @@ namespace App\Module\Categorization\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Categorization\Domain\Entity\CategorizationRule;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 
 /**
  * @implements PresenterInterface<CategorizationRule>
  */
 final readonly class CategorizationRulePresenter implements PresenterInterface
 {
+    public function __construct(
+        private ?CategoryRepositoryInterface $categoryRepository = null,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof CategorizationRule) {
             return [];
         }
 
-        $category = $value->getCategory();
+        $category = $this->categoryRepository?->findById($value->getCategoryId());
 
         return [
             'id' => $value->getId(),
@@ -45,9 +51,9 @@ final readonly class CategorizationRulePresenter implements PresenterInterface
             'description' => $value->getDescription(),
             'condition' => $value->rawCondition(),
             'conditions' => $value->getConditions(),
-            'categoryId' => $category->getId(),
-            'categoryName' => $category->getName(),
-            'categoryType' => $category->getType(),
+            'categoryId' => $value->getCategoryId(),
+            'categoryName' => $category?->getName(),
+            'categoryType' => $category?->getType(),
             'counterpartyId' => $value->getCounterpartyId(),
             'walletId' => $value->getWalletId(),
             'legalEntityId' => $value->getLegalEntityId(),

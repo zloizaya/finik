@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\OneC;
 
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
@@ -89,23 +90,26 @@ final class OneCExportCdataTest extends TestCase
         $invoiceRepository = $this->createMock(InvoiceRepositoryInterface::class);
         $invoiceRepository->method('findAll')->willReturn([]);
 
-        $service = new OneCExportService($transactionRepository, $invoiceRepository, $counterpartyRepository);
+        $categoryRepository = $this->createMock(CategoryRepositoryInterface::class);
+
+        $service = new OneCExportService(
+            $transactionRepository,
+            $invoiceRepository,
+            $counterpartyRepository,
+            $categoryRepository,
+            $this->createMock(\App\Module\Wallet\Domain\Repository\WalletRepositoryInterface::class),
+        );
 
         return $service->export('2026-01-01', '2026-01-31');
     }
 
     private function createTransaction(?string $description, ?int $counterpartyId): Transaction
     {
-        $wallet = new Wallet(name: 'Основной счёт', currency: 'RUB');
-        $reflection = new \ReflectionProperty(Wallet::class, 'id');
-        $reflection->setAccessible(true);
-        $reflection->setValue($wallet, 1);
-
         $transaction = new Transaction(
             type: Transaction::TYPE_INCOME,
             amount: 100000,
             date: new DateTimeImmutable('2026-01-15'),
-            wallet: $wallet,
+            walletId: 1,
             description: $description,
             counterpartyId: $counterpartyId,
         );

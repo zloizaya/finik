@@ -18,6 +18,7 @@
 
 import { ApiError, apiRequest } from '../api/http-client';
 import { useAuthStore, type SectionKey } from '@/finik/features/auth/model/auth-store';
+import { isModuleEnabled, type ModuleKey } from '@/finik/entities/module';
 
 /**
  * RBAC-aware UI.
@@ -305,13 +306,57 @@ async function probeSection(section: SectionDefinition): Promise<boolean> {
 }
 
 /** Runs probes for every section in parallel and stores the grants. */
+const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
+  wallets: 'wallet',
+  categories: 'category',
+  articles: 'article',
+  departments: 'department',
+  transactions: 'transaction',
+  'transaction-templates': 'transaction-template',
+  budgets: 'budget',
+  funds: 'fund',
+  projects: 'project',
+  recurring: 'recurring',
+  notifications: 'notification',
+  'notification-rules': 'notification',
+  'payment-calendar': 'payment-schedule',
+  reports: 'report',
+  'owner-dashboard': 'owner-dashboard',
+  imports: 'import',
+  export: 'export',
+  audit: 'audit',
+  rbac: 'rbac',
+  users: 'user',
+  counterparties: 'counterparty',
+  documents: 'document',
+  tax: 'tax',
+  tasks: 'task',
+  contracts: 'contract',
+  invoices: 'invoice',
+  deals: 'deal',
+  contacts: 'contact',
+  accounting: 'accounting',
+  'fixed-assets': 'fixed-asset',
+  employees: 'payroll',
+  payroll: 'payroll',
+  products: 'inventory',
+  warehouses: 'inventory',
+  stock: 'inventory',
+  'payment-requests': 'payment-request',
+  'approval-routes': 'approval',
+};
+
 export async function probeAllSections(): Promise<void> {
-  const store = useAuthStore.getState();
+  const modules = useAuthStore.getState().modules;
   await Promise.all(
     Object.values(SECTIONS).map(async (section) => {
+      const moduleKey = SECTION_MODULE[section.key];
+      if (moduleKey !== undefined && !isModuleEnabled(modules, moduleKey)) {
+        useAuthStore.getState().setGrant(section.key, false);
+        return;
+      }
       const allowed = await probeSection(section);
       useAuthStore.getState().setGrant(section.key, allowed);
     }),
   );
-  void store;
 }

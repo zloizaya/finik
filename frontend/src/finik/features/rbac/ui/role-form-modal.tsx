@@ -18,12 +18,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
 import { Checkbox, Dialog, Text, TextInput } from '@gravity-ui/uikit';
-import type { Role } from '../../../entities/rbac';
+import type { RbacModuleMetadata, Role } from '../../../entities/rbac';
 import type { CreateRolePayload, UpdateRolePayload } from '../../../entities/rbac';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useBudgetsQuery } from '../../budgets/api/budget-api';
@@ -54,13 +54,26 @@ export interface RoleFormModalProps {
   role?: Role | null;
   /** All permissions available in the system (used as the checkbox list). */
   permissions: string[];
+  /** Module metadata for grouping permissions. */
+  modules?: RbacModuleMetadata[];
+  /** Route permission -> module key map. */
+  permissionModules?: Record<string, string>;
   onClose: () => void;
   /** Create: POST /rbac/roles; Edit: PATCH /rbac/roles/{name}. */
   onSubmit: (payload: CreateRolePayload | UpdateRolePayload) => Promise<void>;
 }
 
 /** Create/edit role dialog: name (create), description, permission checklist and wallet/budget scopes. */
-export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit }: RoleFormModalProps) {
+export function RoleFormModal({
+  open,
+  mode,
+  role,
+  permissions,
+  modules,
+  permissionModules,
+  onClose,
+  onSubmit,
+}: RoleFormModalProps) {
   const isCreate = mode === 'create';
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const budgetsQuery = useBudgetsQuery();
@@ -83,6 +96,31 @@ export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit
   const selectedPermissions = watch('permissions');
   const selectedWalletIds = watch('walletIds');
   const selectedBudgetIds = watch('budgetIds');
+
+  const permissionGroups = useMemo(() => {
+    const moduleTitles = new Map((modules ?? []).map((module) => [module.key, module.title]));
+    const moduleOrder = new Map((modules ?? []).map((module, index) => [module.key, index]));
+    const groups = new Map<string, string[]>();
+
+    for (const permission of permissions) {
+      const moduleKey = permissionModules?.[permission] ?? '__other';
+      const items = groups.get(moduleKey) ?? [];
+      items.push(permission);
+      groups.set(moduleKey, items);
+    }
+
+    return [...groups.entries()]
+      .map(([key, items]) => ({
+        key,
+        title: moduleTitles.get(key) ?? (key === '__other' ? 'Прочее' : key),
+        items,
+      }))
+      .sort((left, right) => {
+        const leftOrder = moduleOrder.get(left.key) ?? Number.MAX_SAFE_INTEGER;
+        const rightOrder = moduleOrder.get(right.key) ?? Number.MAX_SAFE_INTEGER;
+        return leftOrder - rightOrder || left.title.localeCompare(right.title, 'ru');
+      });
+  }, [modules, permissionModules, permissions]);
 
   useEffect(() => {
     if (!open) return;
@@ -169,15 +207,27 @@ export function RoleFormModal({ open, mode, role, permissions, onClose, onSubmit
               ) : (
                 <>
                   <Text color="secondary">Выбрано: {selectedPermissions.length} из {permissions.length}</Text>
-                  <div className={styles.permissionGrid}>
-                    {permissions.map((permission) => (
-                      <Checkbox
-                        key={permission}
-                        checked={selectedPermissions.includes(permission)}
-                        onUpdate={() => togglePermission(permission)}
-                        content={permission}
-                        qa={`role-permission-${permission}`}
-                      />
+                  <div className={styles.permissionGroups}>
+                    {permissionGroups.map((group) => (
+                      <section key={group.key} className={styles.permissionGroup}>
+                        <div className={styles.permissionGroupHeader}>
+                          <Text variant="subheader-3">{group.title}</Text>
+                          <Text variant="caption-1" color="secondary">
+                            {group.items.length}
+                          </Text>
+                        </div>
+                        <div className={styles.permissionGrid}>
+                          {group.items.map((permission) => (
+                            <Checkbox
+                              key={permission}
+                              checked={selectedPermissions.includes(permission)}
+                              onUpdate={() => togglePermission(permission)}
+                              content={permission}
+                              qa={`role-permission-${permission}`}
+                            />
+                          ))}
+                        </div>
+                      </section>
                     ))}
                   </div>
                 </>

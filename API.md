@@ -407,6 +407,53 @@ Query-параметры (опциональны, применяются вме�
 
 ---
 
+## 1a. Modules — реестр модулей
+
+### GET `/modules` — список модулей
+
+Доступно любому аутентифицированному пользователю.
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "key": "counterparty",
+      "title": "Контрагенты",
+      "description": "Справочник контрагентов и контактов",
+      "group": "Продажи",
+      "enabled": true,
+      "core": false,
+      "softDeps": [],
+      "hardDeps": []
+    }
+  ]
+}
+```
+
+### PATCH `/modules/{key}` — включить/отключить модуль
+
+Требуется право `module/update` (роль admin). Тело:
+
+```json
+{ "enabled": false }
+```
+
+Ошибки: `404 module_not_found`, `409 core_module`, `409 module_in_use`
+(включён модуль из `hardDeps`), `422` — невалидное тело. Выключенный модуль
+возвращает `404` с `code: module_disabled` на своих маршрутах; данные
+сохраняются и восстанавливаются при повторном включении.
+
+### Карта модулей в `/auth/me`
+
+Ответ `GET /auth/me` дополнен полем `modules`:
+
+```json
+{ "modules": { "counterparty": true, "bank": true, "vat": false } }
+```
+
+Отсутствие поля или ключа означает «включён» — старые клиенты совместимы.
+
 ## 2. Wallet — кошельки
 
 Доступ по умолчанию: роль **admin** и **manager**.
@@ -1746,6 +1793,44 @@ admin. Секреты никогда не возвращаются: только
 
 **Ответ `200`:** настройка с дефолтным значением. **Ошибки:** `404`.
 
+### POST `/settings/security/purge` — полная очистка базы данных
+
+Доступ: только admin. Удаляет все бизнес-данные, всех пользователей, кроме
+первого администратора, и все RBAC-назначения, кроме назначения этого
+администратора. Сохраняются таблица `migration` и определения ролей/прав
+(`yii_rbac_item`, `yii_rbac_item_child`). Операция выполняется в одной
+транзакции и необратима.
+
+**Тело запроса:**
+```json
+{
+  "confirmation": "УДАЛИТЬ ВСЕ ДАННЫЕ"
+}
+```
+
+Без точной фразы (пробелы по краям допускаются) — `422`. Если администратор
+не найден — `409`, в этом случае ничего не удаляется.
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "admin": {
+      "id": 1,
+      "email": "admin@finik.local",
+      "name": "Алексей Абрамов"
+    },
+    "deletedRows": 1924,
+    "deletedUsers": 2,
+    "clearedTables": 80
+  }
+}
+```
+
+После успешной очистки все API-токены удалены, поэтому текущая сессия
+завершается и требуется повторный вход.
+
 ### GET `/settings/dadata` — настройки DaData
 
 Доступ: admin. **Ответ `200`:** `{ configured, enabled, apiKeyConfigured,
@@ -1889,10 +1974,19 @@ disabled."}`.
 {
   "status": "success",
   "data": {
-    "permissions": ["app/index", "auth/me", "..."]
+    "permissions": ["app/index", "auth/me", "wallet/index", "..."],
+    "modules": [
+      { "key": "wallet", "title": "Кошельки", "group": "Финансы", "core": true }
+    ],
+    "permissionModules": {
+      "wallet/index": "wallet"
+    }
   }
 }
 ```
+
+`permissionModules` — additive-соответствие «право → модуль» для группировки
+прав в форме роли. Права без привязки к модулю в ответе отсутствуют.
 
 ### POST `/rbac/sync` — синхронизировать права из маршрутов
 
@@ -2344,8 +2438,9 @@ mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / ка�
 **Ответ `200`:**
 
 ```
-{ id, number, counterpartyId, counterpartyName, signedAt, validFrom, validTo,
-  amount, currency, subject, status, description, projectId, createdAt, updatedAt }
+{ id, number, counterpartyId, counterpartyName, contactId, contactName,
+  signedAt, validFrom, validTo, amount, currency, subject, status, description,
+  projectId, createdAt, updatedAt }
 ```
 
 ### GET `/contracts/{id}` — договор по id
@@ -2355,16 +2450,18 @@ mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / ка�
 ### POST `/contracts` — создать договор
 
 Поля:
-- `number` (string ≤64, **required**), `counterpartyId` (integer, required), `signedAt` (date `Y-m-d`, required), `subject` (text, required),
+- `number` (string ≤64, **required**), `signedAt` (date `Y-m-d`, required), `subject` (text, required),
+- `counterpartyId` (integer, nullable) или `contactId` (integer, nullable) — **хотя бы один получатель обязателен**,
 - `validFrom` (date), `validTo` (date, nullable), `amount` (integer в копейках, nullable; `> 0`), `currency` (string 3, default `RUB`), `description` (string, nullable).
 
-Валидация: `validFrom < validTo` (иначе `422`); дубль номера в рамках контрагента → `409` `ContractNumberAlreadyExistsException`.
+Валидация: `validFrom < validTo` (иначе `422`); дубль номера в рамках получателя → `409` `ContractNumberAlreadyExistsException`.
+Если выключен модуль `counterparty`, обязателен `contactId`; если выключен `contact` — обязателен `counterpartyId`; если выключены оба — создание возвращает `422`.
 
 **Ответ `201`:** `{ id, ... }`.
 
 ### PATCH `/contracts/{id}` — обновить договор
 
-Все поля опциональны. `validTo` очищается пустой строкой. **Ошибки:** `404`, `422`.
+Все поля опциональны. `validTo` очищается пустой строкой. Можно сменить получателя через `counterpartyId`/`contactId`; при этом действуют те же правила модулей, что и при создании. **Ошибки:** `404`, `422`.
 
 ### DELETE `/contracts/{id}` — удалить договор
 
@@ -2421,7 +2518,9 @@ mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / ка�
 
 ### POST `/invoices` — создать счёт
 
-Поля: `number` (≤64, required, дубль → 409), `kind` (`receivable`/`payable`, required), `counterpartyId` (required), `issuedAt` (date, required), `dueAt` (date, required), `amount` (integer > 0, **required**), `currency` (default `RUB`), `contractId` (nullable), `description` (nullable).
+Поля: `number` (≤64, required, дубль → 409), `kind` (`receivable`/`payable`, required), `counterpartyId` (nullable) или `contactId` (nullable) — **хотя бы один получатель обязателен**, `issuedAt` (date, required), `dueAt` (date, required), `amount` (integer > 0, **required**), `currency` (default `RUB`), `contractId` (nullable), `description` (nullable).
+
+Если выключен модуль `counterparty`, обязателен `contactId`; если выключен `contact` — обязателен `counterpartyId`; если выключены оба — создание возвращает `422`.
 
 **Ответ `201`.**
 
@@ -2944,6 +3043,7 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
   "kind": "sale",
   "issuedAt": "2026-09-20",
   "counterpartyId": 12,
+  "contactId": null,
   "contractId": 3,
   "invoiceId": 8,
   "netAmount": 10000,
@@ -2955,7 +3055,8 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 |------|-----|--------------|----------|
 | `number` | string 1–64 | да | Номер счёта |
 | `kind` | `sale` \| `purchase` | да | Продажа / покупка |
-| `counterpartyId` | integer > 0 | да | Контрагент |
+| `counterpartyId` | integer > 0 \| null | да* | Контрагент |
+| `contactId` | integer > 0 \| null | да* | Контактное лицо; *хотя бы один из `counterpartyId`/`contactId` |
 | `issuedAt` | date | нет | Дата выставления (по умолчанию сегодня) |
 | `netAmount` | integer ≥ 0 | да | Сумма без НДС |
 | `vatRate` | integer 0–100 | да | Ставка НДС |
@@ -2967,7 +3068,11 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 Новый счёт всегда создаётся в статусе `draft`. **Ответ `201`:** объект
 счёта-фактуры.
 
-**Ошибки:** `404` — контрагент/договор/счёт не найден; `409` — номер уже
+Если выключен модуль `counterparty`, обязателен `contactId`; если выключен
+`contact` — обязателен `counterpartyId`; если выключены оба — создание
+возвращает `422`.
+
+**Ошибки:** `404` — контрагент/контакт/договор/счёт не найден; `409` — номер уже
 занят; `422` — валидация или несогласованные суммы.
 
 ### PATCH `/vat-invoices/{id}` — обновить счёт-фактуру
@@ -2975,7 +3080,9 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 Допустимо только для статусов `draft` и `issued` (для `paid`/`cancelled` — `409`).
 Статус через `PATCH` не меняется. Присланные `vatAmount`/`grossAmount`
 пересчитываются, если не совпадают с `netAmount`/`vatRate` (и наоборот).
-Поля `contractId`/`invoiceId` принимают `null` для снятия связи.
+Поля `contractId`/`invoiceId` принимают `null` для снятия связи. Получателя
+можно сменить через `counterpartyId`/`contactId` с теми же правилами модулей,
+что и при создании.
 
 **Ответ `200`:** обновлённый счёт-фактура. **Ошибки:** `404`; `409` — статус
 или занятый номер; `422` — валидация/несогласованные суммы.

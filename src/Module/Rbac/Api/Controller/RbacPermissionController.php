@@ -24,6 +24,7 @@ namespace App\Module\Rbac\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
+use App\Shared\Module\ModuleRegistryInterface;
 use Psr\Http\Message\ResponseInterface;
 
 use OpenApi\Attributes as OA;
@@ -33,6 +34,7 @@ final readonly class RbacPermissionController
     public function __construct(
         private readonly RbacServiceInterface $rbacService,
         private readonly ResponseFactory $responseFactory,
+        private readonly ModuleRegistryInterface $moduleRegistry,
     ) {
     }
 
@@ -48,8 +50,29 @@ final readonly class RbacPermissionController
     )]
     public function index(): ResponseInterface
     {
+        $modules = [];
+        foreach ($this->moduleRegistry->all() as $key => $definition) {
+            $modules[] = [
+                'key' => $key,
+                'title' => $definition->title,
+                'group' => $definition->group,
+                'core' => $definition->core,
+            ];
+        }
+
+        $permissions = $this->rbacService->getPermissionNames();
+        $permissionModules = [];
+        foreach ($permissions as $permission) {
+            $moduleKey = $this->moduleRegistry->keyForRoute($permission);
+            if ($moduleKey !== null) {
+                $permissionModules[$permission] = $moduleKey;
+            }
+        }
+
         return $this->responseFactory->success([
-            'permissions' => $this->rbacService->getPermissionNames(),
+            'permissions' => $permissions,
+            'modules' => $modules,
+            'permissionModules' => $permissionModules,
         ]);
     }
 

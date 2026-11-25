@@ -53,6 +53,7 @@ import {
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
@@ -129,6 +130,7 @@ function RowActions({
 
 /** Список счетов (GET /invoices). */
 export function InvoicesPage() {
+  const projectEnabled = useModuleEnabled('project');
   const [kind, setKind] = useState<InvoiceKind | null>(null);
   const [status, setStatus] = useState<InvoiceStatus | null>(null);
   const [search, setSearch] = useState('');
@@ -160,6 +162,7 @@ export function InvoicesPage() {
     (invoicesQuery.data?.items ?? [])
       .map((invoice) => invoice.projectId)
       .filter((id): id is number => id !== null),
+    projectEnabled,
   );
   const legalEntityNames = useLegalEntityNameMap(
     (invoicesQuery.data?.items ?? [])
@@ -183,6 +186,16 @@ export function InvoicesPage() {
     return [...filtered].sort((a, b) => (a.issuedAt === b.issuedAt ? b.id - a.id : a.issuedAt < b.issuedAt ? 1 : -1));
   }, [invoicesQuery.data, search]);
 
+  const projectColumn: TableColumnConfig<Invoice> = {
+    id: 'project',
+    name: 'Проект',
+    className: styles.hideMedium,
+    template: (invoice) =>
+      invoice.projectId !== null
+        ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
+        : '—',
+  };
+
   const columns: TableColumnConfig<Invoice>[] = [
     { id: 'number', name: 'Номер', template: (invoice) => <span className={styles.number}>{invoice.number}</span> },
     {
@@ -202,15 +215,7 @@ export function InvoicesPage() {
         );
       },
     },
-    {
-      id: 'project',
-      name: 'Проект',
-      className: styles.hideMedium,
-      template: (invoice) =>
-        invoice.projectId !== null
-          ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
-          : '—',
-    },
+    ...(projectEnabled ? [projectColumn] : []),
     {
       id: 'kind',
       name: 'Направление',

@@ -24,6 +24,8 @@ namespace App\Module\Vat\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Module\Vat\Domain\Enum\VatInvoiceKind;
 use App\Module\Vat\Domain\Exception\VatInvoiceInvalidAmountsException;
@@ -49,6 +51,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
 
     public function __construct(
         private VatInvoiceRepositoryInterface $vatInvoices,
+        private ContactRepositoryInterface $contactRepository,
         private VatServiceInterface $vatService,
         private AuditServiceInterface $auditService,
         private EventDispatcherInterface $eventDispatcher,
@@ -79,7 +82,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
 
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         string $kind,
         DateTimeImmutable $issuedAt,
         int $netAmount,
@@ -88,7 +91,10 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         ?int $invoiceId = null,
         ?int $givenVatAmount = null,
         ?int $givenGrossAmount = null,
+        ?int $contactId = null,
     ): VatInvoice {
+        $this->assertRecipient($counterpartyId, $contactId);
+
         $kindEnum = VatInvoiceKind::from($kind);
         $breakdown = $this->breakdown($netAmount, $vatRate, $givenVatAmount, $givenGrossAmount);
 
@@ -107,6 +113,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
             $vatRate,
             $contractId,
             $invoiceId,
+            $contactId,
         );
 
         $this->vatInvoices->save($invoice);
@@ -129,6 +136,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         $issuedAt = $invoice->getIssuedAt();
         $kind = VatInvoiceKind::from($invoice->getKind());
         $counterpartyId = $invoice->getCounterpartyId();
+        $contactId = $invoice->getContactId();
         $contractId = $invoice->getContractId();
         $invoiceId = $invoice->getInvoiceId();
         $netAmount = $invoice->getNetAmount();
@@ -140,8 +148,19 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         if (array_key_exists('kind', $fields) && $fields['kind'] !== null && $fields['kind'] !== '') {
             $kind = VatInvoiceKind::from((string) $fields['kind']);
         }
-        if (array_key_exists('counterpartyId', $fields) && $fields['counterpartyId'] !== null && $fields['counterpartyId'] !== '') {
-            $counterpartyId = (int) $fields['counterpartyId'];
+        if (array_key_exists('counterpartyId', $fields)) {
+            $counterpartyId = $fields['counterpartyId'] === null || $fields['counterpartyId'] === ''
+                ? null
+                : (int) $fields['counterpartyId'];
+        }
+        if (array_key_exists('contactId', $fields)) {
+            $contactId = $fields['contactId'] === null || $fields['contactId'] === ''
+                ? null
+                : (int) $fields['contactId'];
+        }
+        if (array_key_exists('counterpartyId', $fields) || array_key_exists('contactId', $fields)) {
+            $this->assertRecipient($counterpartyId, $contactId);
+            $invoice->changeRecipient($counterpartyId, $contactId);
         }
         if (array_key_exists('contractId', $fields)) {
             $contractId = $fields['contractId'] === null || $fields['contractId'] === ''
@@ -181,6 +200,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
             $breakdown->getVat(),
             $breakdown->getGross(),
             $vatRate,
+            $contactId,
         );
 
         if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
@@ -267,6 +287,23 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
     }
 
+    private function assertRecipient(?int $counterpartyId, ?int $contactId): void
+    {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('VAT invoice requires a counterparty or a contact.');
+        }
+
+        if ($contactId !== null) {
+            $contact = $this->contactRepository->findById($contactId);
+            if ($contact === null) {
+                throw ContactNotFoundException::forId($contactId);
+            }
+            if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                throw new \InvalidArgumentException('Contact does not belong to counterparty.');
+            }
+        }
+    }
+
     private function getInvoice(int $id): VatInvoice
     {
         $invoice = $this->vatInvoices->findById($id);
@@ -327,6 +364,7 @@ final readonly class VatInvoiceService implements VatInvoiceServiceInterface
             'issuedAt' => $invoice->getIssuedAt()->format('Y-m-d'),
             'kind' => $invoice->getKind(),
             'counterpartyId' => $invoice->getCounterpartyId(),
+            'contactId' => $invoice->getContactId(),
             'contractId' => $invoice->getContractId(),
             'invoiceId' => $invoice->getInvoiceId(),
             'netAmount' => $invoice->getNetAmount(),

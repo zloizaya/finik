@@ -181,3 +181,11 @@
 | `down()` после `migrate:generate` | `$this->table('x')->drop()->delete()` → `Call to a member function delete() on null`; правильно `->drop()` |
 | `dropForeignKey()`/`dropIndex()` | Принимают **массив колонок**, не имя ограничения: `->dropForeignKey(['merged_into_id'])->dropIndex(['status'])` |
 | Проверка rollback | `make yii CLI_ARGS='migrate:down --no-interaction'` N раз, затем `migrate:up --no-interaction` и `cycle:schema` |
+
+## E2E модулей
+| Грабля | Решение |
+|---|---|
+| Пустой список счетов | Таблицы нет — EmptyState; ждать `invoice-create-button`, а не `invoices-table` |
+| Контакт без имени в Gravity Select | `Contact` использует `fullName`, а не `name`; мок контакта должен содержать `fullName` |
+| Отключение модуля в E2E | Передавать `modules` в `ApiMockOptions`; мок `/auth/me` должен вернуть эту карту |
+| `make test-e2e -- modules.spec.ts` | Запускает весь набор Playwright, не только указанный файл; это ожидаемо |

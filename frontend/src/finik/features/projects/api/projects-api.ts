@@ -140,7 +140,7 @@ export function useProjectMembersQuery(id: number | null) {
 }
 
 /** GET /budgets?projectId= — бюджеты проекта (вкладка карточки). */
-export function useProjectBudgetsQuery(id: number | null) {
+export function useProjectBudgetsQuery(id: number | null, enabled = true) {
   return useQuery({
     queryKey: qk.projectBudgets(id ?? 0),
     queryFn: async () => {
@@ -150,7 +150,7 @@ export function useProjectBudgetsQuery(id: number | null) {
       );
       return raw.items.map(budgetFromApi);
     },
-    enabled: id !== null,
+    enabled: id !== null && enabled,
   });
 }
 

@@ -306,7 +306,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         $this->incomeCalls++;
         $this->calls[] = ['amount' => $amount, 'categoryId' => $categoryId, 'templateAmount' => $amount];
 
-        return new Transaction('income', $amount, $date, new Wallet('W', 'RUB'), null, $description, null, $counterpartyId, $projectId);
+        return new Transaction('income', $amount, $date, 1, null, $description, null, $counterpartyId, $projectId);
     }
 
     public function createExpense(
@@ -323,7 +323,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
     ): Transaction {
-        return new Transaction('expense', $amount, $date, new Wallet('W', 'RUB'), null, $description, null, $counterpartyId, $projectId);
+        return new Transaction('expense', $amount, $date, 1, null, $description, null, $counterpartyId, $projectId);
     }
 
     public function transfer(
@@ -340,8 +340,8 @@ final class FakeTransactionService implements TransactionServiceInterface
         $this->transferArguments = ['fromWalletId' => $fromWalletId, 'toWalletId' => $toWalletId];
 
         return [
-            new Transaction('expense', $amount, $date, new Wallet('A', 'RUB'), null, $description),
-            new Transaction('income', $amount, $date, new Wallet('B', 'RUB'), null, $description),
+            new Transaction('expense', $amount, $date, 1, null, $description),
+            new Transaction('income', $amount, $date, 2, null, $description),
         ];
     }
 

@@ -90,6 +90,7 @@ import {
   navigate,
   navigateToCounterparty,
 } from '../../app/router';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import styles from './project-detail-page.module.css';
 
 const TRANSACTION_TYPE_LABELS: Record<string, string> = {
@@ -161,6 +162,10 @@ function writeProjectTabToHash(tab: ProjectTabId): void {
 
 /** Карточка проекта: реквизиты и вкладки план-факт / задачи / операции / бюджеты / команда. */
 export function ProjectDetailPage() {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const taskEnabled = useModuleEnabled('task');
+  const budgetEnabled = useModuleEnabled('budget');
+  const paymentRequestEnabled = useModuleEnabled('payment-request');
   const [activeTab, setActiveTab] = useState<ProjectTabId>(projectTabFromHash);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -177,13 +182,16 @@ export function ProjectDetailPage() {
 
   const projectQuery = useProjectQuery(id);
   const membersQuery = useProjectMembersQuery(id);
-  const budgetsQuery = useProjectBudgetsQuery(id);
+  const budgetsQuery = useProjectBudgetsQuery(id, budgetEnabled);
   const transactionsQuery = useTransactionsQuery(
     { ...EMPTY_TRANSACTION_FILTERS, projectId: id },
     id !== null,
   );
   const usersQuery = useUsersQuery(grantUsers);
-  const requestsQuery = usePaymentRequestsQuery({ projectId: id, page: 1, perPage: 50 });
+  const requestsQuery = usePaymentRequestsQuery(
+    { projectId: id, page: 1, perPage: 50 },
+    paymentRequestEnabled,
+  );
 
   const deleteMutation = useDeleteProjectMutation();
   const addMemberMutation = useAddProjectMemberMutation();
@@ -216,12 +224,15 @@ export function ProjectDetailPage() {
 
   const tabItems: TabsItemProps[] = [
     { id: 'plan', title: 'План-факт' },
-    { id: 'tasks', title: 'Задачи' },
+    ...(taskEnabled ? [{ id: 'tasks', title: 'Задачи' }] : []),
     { id: 'transactions', title: 'Операции' },
-    { id: 'budgets', title: 'Бюджеты' },
-    { id: 'requests', title: 'Заявки' },
+    ...(budgetEnabled ? [{ id: 'budgets', title: 'Бюджеты' }] : []),
+    ...(paymentRequestEnabled ? [{ id: 'requests', title: 'Заявки' }] : []),
     { id: 'team', title: 'Команда' },
   ];
+  const currentTab: ProjectTabId = tabItems.some((item) => item.id === activeTab)
+    ? activeTab
+    : 'plan';
 
   const selectTab = (tabId: string) => {
     if (!isProjectTabId(tabId)) return;
@@ -407,7 +418,7 @@ export function ProjectDetailPage() {
       <div className={styles.details}>
         <Tabs
           size="m"
-          activeTab={activeTab}
+          activeTab={currentTab}
           items={tabItems}
           onSelectTab={(tabId) => selectTab(tabId)}
           className={styles.tabs}
@@ -415,7 +426,7 @@ export function ProjectDetailPage() {
         />
 
         <ContentCard className={styles.tableCard} ariaLabel="Данные проекта">
-          {activeTab === 'plan' ? (
+          {currentTab === 'plan' ? (
             <div className={styles.tabBody}>
               <div className={styles.range}>
                 <div className={styles.rangeField}>
@@ -519,13 +530,13 @@ export function ProjectDetailPage() {
             </div>
           ) : null}
 
-          {activeTab === 'tasks' ? (
+          {currentTab === 'tasks' ? (
             <div className={styles.tabBody}>
               <ProjectTasksTab projectId={id} projectName={project?.name} />
             </div>
           ) : null}
 
-          {activeTab === 'transactions' ? (
+          {currentTab === 'transactions' ? (
             <div className={styles.tabBody}>
               <div className={styles.tabHeader}>
                 <Text variant="subheader-2">Операции</Text>
@@ -561,7 +572,7 @@ export function ProjectDetailPage() {
             </div>
           ) : null}
 
-          {activeTab === 'budgets' ? (
+          {currentTab === 'budgets' ? (
             <div className={styles.tabBody}>
               <div className={styles.tabHeader}>
                 <Text variant="subheader-2">Бюджеты</Text>
@@ -597,7 +608,7 @@ export function ProjectDetailPage() {
             </div>
           ) : null}
 
-          {activeTab === 'requests' ? (
+          {currentTab === 'requests' ? (
             <div className={styles.tabBody}>
               <div className={styles.tabHeader}>
                 <Text variant="subheader-2">Заявки на оплату</Text>
@@ -638,7 +649,7 @@ export function ProjectDetailPage() {
             </div>
           ) : null}
 
-          {activeTab === 'team' ? (
+          {currentTab === 'team' ? (
             <div className={styles.tabBody}>
               <div className={styles.tabHeader}>
                 <Text variant="subheader-2">Команда проекта</Text>
@@ -786,7 +797,7 @@ export function ProjectDetailPage() {
 
       {project ? (
         <div className={styles.metaStrip}>
-          {project.customerId !== null ? (
+          {counterpartyEnabled && project.customerId !== null ? (
             <MetaItem icon={Person} label="Заказчик">
               <button
                 type="button"

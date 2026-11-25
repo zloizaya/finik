@@ -40,6 +40,22 @@ final readonly class VatInvoiceCest
 
     public function _after(ApiTester $I): void
     {
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->sendGET('/vat-invoices?perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        /** @var array{data?: array{items?: list<array{id?: int}>}} $payload */
+        $payload = json_decode($I->grabResponse(), true);
+        $ids = [];
+        foreach ($payload['data']['items'] ?? [] as $item) {
+            if (isset($item['id'])) {
+                $ids[] = (int) $item['id'];
+            }
+        }
+        if ($ids !== []) {
+            $this->deleteInvoices($I, $ids);
+        }
+
         exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
     }
 
@@ -72,6 +88,73 @@ final readonly class VatInvoiceCest
                 'invoiceId' => null,
             ],
         ]);
+    }
+
+    public function createContactOnlyVatInvoice(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $contactId = $this->createContact($I, 'Контакт НДС-' . $suffix);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/vat-invoices', [
+            'number' => 'СФ-К-' . $suffix,
+            'contactId' => $contactId,
+            'kind' => 'sale',
+            'issuedAt' => '2026-09-05',
+            'netAmount' => 10000,
+            'vatRate' => 22,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'number' => 'СФ-К-' . $suffix,
+                'counterpartyId' => null,
+                'contactId' => $contactId,
+                'contactName' => 'Контакт НДС-' . $suffix,
+            ],
+        ]);
+
+        $invoiceId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+        $this->deleteInvoices($I, [$invoiceId]);
+    }
+
+    public function createContactOnlyVatInvoiceWithCounterpartyModuleDisabled(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $contactId = $this->createContact($I, 'Контакт НДС-М-' . $suffix);
+
+        try {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->haveHttpHeader('Content-Type', 'application/json');
+            $I->sendPOST('/vat-invoices', [
+                'number' => 'СФ-М-' . $suffix,
+                'contactId' => $contactId,
+                'kind' => 'sale',
+                'issuedAt' => '2026-09-05',
+                'netAmount' => 10000,
+                'vatRate' => 22,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+            $invoiceId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+            $this->deleteInvoices($I, [$invoiceId]);
+        } finally {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => true]);
+        }
+    }
+
+    public function createVatInvoiceWithoutRecipientFails(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/vat-invoices', [
+            'number' => 'СФ-Б-' . bin2hex(random_bytes(4)),
+            'kind' => 'sale',
+            'issuedAt' => '2026-09-05',
+            'netAmount' => 10000,
+            'vatRate' => 22,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
     public function createWithConsistentAmountsSucceeds(ApiTester $I): void
@@ -660,6 +743,15 @@ final readonly class VatInvoiceCest
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', ['name' => $name]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createContact(ApiTester $I, string $name): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/contacts', ['fullName' => $name]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];

@@ -283,7 +283,7 @@ final class PayrollService implements PayrollServiceInterface
                 throw new InvalidArgumentException('Failed to create payroll transaction.');
             }
 
-            $payment->markPaid($date, $wallet, $transaction);
+            $payment->markPaid($date, $walletId, $transactionId);
             $this->paymentRepository->save($payment);
 
             $this->auditService->log(

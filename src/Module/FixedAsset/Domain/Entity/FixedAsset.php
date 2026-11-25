@@ -22,13 +22,10 @@ declare(strict_types=1);
 
 namespace App\Module\FixedAsset\Domain\Entity;
 
-use App\Module\Category\Domain\Entity\Category;
 use App\Module\FixedAsset\Domain\Enum\DepreciationMethod;
 use App\Module\FixedAsset\Domain\Enum\FixedAssetStatus;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Relation\RefersTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
@@ -103,11 +100,11 @@ class FixedAsset
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $assignedEmployeeId = null;
 
-    #[RefersTo(target: Wallet::class, nullable: true, innerKey: 'wallet_id', fkAction: 'SET NULL')]
-    private ?Wallet $wallet = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $walletId = null;
 
-    #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
-    private ?Category $category = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $categoryId = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -126,8 +123,8 @@ class FixedAsset
         int $residualValue,
         int $usefulLifeMonths,
         DepreciationMethod $depreciationMethod = DepreciationMethod::LINEAR,
-        ?Wallet $wallet = null,
-        ?Category $category = null,
+        ?int $walletId = null,
+        ?int $categoryId = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
     ) {
@@ -141,8 +138,8 @@ class FixedAsset
         $this->usefulLifeMonths = $usefulLifeMonths;
         $this->depreciationMethod = $depreciationMethod->value;
         $this->status = FixedAssetStatus::ACTIVE->value;
-        $this->wallet = $wallet;
-        $this->category = $category;
+        $this->walletId = $walletId;
+        $this->categoryId = $categoryId;
         $this->projectId = $projectId;
         $this->legalEntityId = $legalEntityId;
         $this->createdAt = new DateTimeImmutable();
@@ -255,14 +252,14 @@ class FixedAsset
         return $this->disposedAt;
     }
 
-    public function getWallet(): ?Wallet
+    public function getWalletId(): ?int
     {
-        return $this->wallet;
+        return $this->walletId;
     }
 
-    public function getCategory(): ?Category
+    public function getCategoryId(): ?int
     {
-        return $this->category;
+        return $this->categoryId;
     }
 
     public function getProjectId(): ?int
@@ -318,8 +315,8 @@ class FixedAsset
         int $residualValue,
         int $usefulLifeMonths,
         DepreciationMethod $depreciationMethod,
-        ?Wallet $wallet,
-        ?Category $category,
+        ?int $walletId,
+        ?int $categoryId,
     ): void {
         if ($this->isDisposed()) {
             throw new InvalidArgumentException('Disposed asset cannot be modified.');
@@ -337,8 +334,8 @@ class FixedAsset
         $this->residualValue = $residualValue;
         $this->usefulLifeMonths = $usefulLifeMonths;
         $this->depreciationMethod = $depreciationMethod->value;
-        $this->wallet = $wallet;
-        $this->category = $category;
+        $this->walletId = $walletId;
+        $this->categoryId = $categoryId;
     }
 
     public function accrueDepreciation(int $amount): void

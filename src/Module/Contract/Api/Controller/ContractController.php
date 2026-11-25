@@ -25,6 +25,8 @@ namespace App\Module\Contract\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Contract\Api\Presenter\ContractPresenter;
 use App\Module\Contract\Domain\Enum\ContractStatus;
@@ -39,9 +41,10 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Module\ModuleStateInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -65,6 +68,8 @@ final readonly class ContractController
     public function __construct(
         private ContractServiceInterface $service,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ContactRepositoryInterface $contactRepository,
+        private ModuleStateInterface $moduleState,
         private InvoiceServiceInterface $invoiceService,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
@@ -93,6 +98,37 @@ final readonly class ContractController
         }
 
         return in_array($projectContractId, $allowedProjectIds, true);
+    }
+
+    /**
+     * Проверяет получателя с учётом включённых модулей «Контрагенты» и «Контакты».
+     */
+    private function recipientError(?int $counterpartyId, ?int $contactId): ?string
+    {
+        $counterpartyEnabled = $this->moduleState->isEnabled('counterparty');
+        $contactEnabled = $this->moduleState->isEnabled('contact');
+
+        if (!$counterpartyEnabled && !$contactEnabled) {
+            return 'Both counterparty and contact modules are disabled.';
+        }
+        if (!$counterpartyEnabled) {
+            if ($counterpartyId !== null) {
+                return 'Counterparty module is disabled.';
+            }
+
+            return $contactId === null ? 'Contract requires a contact when counterparty module is disabled.' : null;
+        }
+        if (!$contactEnabled) {
+            if ($contactId !== null) {
+                return 'Contact module is disabled.';
+            }
+
+            return $counterpartyId === null ? 'Contract requires a counterparty when contact module is disabled.' : null;
+        }
+
+        return $counterpartyId === null && $contactId === null
+            ? 'Contract requires a counterparty or a contact.'
+            : null;
     }
 
     #[OA\Get(
@@ -143,7 +179,7 @@ final readonly class ContractController
 
         return $this->responseFactory->paginated(
             $page,
-            new ContractPresenter($this->counterpartyRepository),
+            new ContractPresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -154,10 +190,11 @@ final readonly class ContractController
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
-                required: ['number', 'counterpartyId', 'signedAt', 'validFrom', 'subject'],
+                required: ['number', 'signedAt', 'validFrom', 'subject'],
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64),
-                    new OA\Property(property: 'counterpartyId', type: 'integer'),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', nullable: true),
                     new OA\Property(property: 'signedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'validFrom', type: 'string', format: 'date'),
                     new OA\Property(property: 'validTo', type: 'string', format: 'date', nullable: true),
@@ -187,7 +224,8 @@ final readonly class ContractController
 
         $check = $this->validator->validate($data, [
             'number' => [new Required(), new StringValue(), new Length(max: 64)],
-            'counterpartyId' => [new Required(), new Integer(min: 1)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'signedAt' => [new Required(), new Date(format: 'php:Y-m-d')],
             'validFrom' => [new Required(), new Date(format: 'php:Y-m-d')],
             'validTo' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
@@ -203,8 +241,19 @@ final readonly class ContractController
             return $this->responseFactory->failValidation($check);
         }
 
-        $counterpartyId = (int) $data['counterpartyId'];
-        if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+        $counterpartyId = isset($data['counterpartyId']) && $data['counterpartyId'] !== ''
+            ? (int) $data['counterpartyId']
+            : null;
+        $contactId = isset($data['contactId']) && $data['contactId'] !== ''
+            ? (int) $data['contactId']
+            : null;
+
+        $recipientError = $this->recipientError($counterpartyId, $contactId);
+        if ($recipientError !== null) {
+            return $this->responseFactory->fail($recipientError, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        if ($counterpartyId !== null && $this->counterpartyRepository->findById($counterpartyId) === null) {
             return $this->responseFactory->notFound('Counterparty not found.');
         }
 
@@ -223,17 +272,20 @@ final readonly class ContractController
             isset($data['projectId']) ? (int) $data['projectId'] : null,
             isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
             isset($data['departmentId']) ? (int) $data['departmentId'] : null,
+            $contactId,
         );
 
         return $this->responseFactory
-            ->success($contract, new ContractPresenter($this->counterpartyRepository))
+            ->success($contract, new ContractPresenter($this->counterpartyRepository, $this->contactRepository))
             ->withStatus(Status::CREATED);
     } catch (ContractInvalidPeriodException $e) {
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
     } catch (ContractNumberAlreadyExistsException $e) {
         return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-    } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
+    } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
         return $this->responseFactory->notFound($e->getMessage());
+    } catch (\InvalidArgumentException $e) {
+        return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
     }
     }
 
@@ -261,7 +313,7 @@ final readonly class ContractController
             return $this->responseFactory->fail('Forbidden.', httpCode: Status::FORBIDDEN);
         }
 
-        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository, $this->contactRepository));
     }
 
     #[OA\Patch(
@@ -276,6 +328,8 @@ final readonly class ContractController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', nullable: true),
                     new OA\Property(property: 'signedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'validFrom', type: 'string', format: 'date'),
                     new OA\Property(property: 'validTo', type: 'string', format: 'date', nullable: true),
@@ -323,6 +377,12 @@ final readonly class ContractController
         if (array_key_exists('number', $data)) {
             $rules['number'] = [new Required(), new StringValue(), new Length(max: 64)];
         }
+        if (array_key_exists('counterpartyId', $data)) {
+            $rules['counterpartyId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+        if (array_key_exists('contactId', $data)) {
+            $rules['contactId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
         foreach (['signedAt', 'validFrom', 'validTo'] as $dateField) {
             if (array_key_exists($dateField, $data)) {
                 $rules[$dateField] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
@@ -353,15 +413,42 @@ final readonly class ContractController
             return $this->responseFactory->failValidation($result);
         }
 
+        $effectiveCounterpartyId = array_key_exists('counterpartyId', $data)
+            ? ($data['counterpartyId'] === null || $data['counterpartyId'] === '' ? null : (int) $data['counterpartyId'])
+            : $contract->getCounterpartyId();
+        $effectiveContactId = array_key_exists('contactId', $data)
+            ? ($data['contactId'] === null || $data['contactId'] === '' ? null : (int) $data['contactId'])
+            : $contract->getContactId();
+
+        $recipientChanged = array_key_exists('counterpartyId', $data) || array_key_exists('contactId', $data);
+        if ($recipientChanged) {
+            $recipientError = $this->recipientError($effectiveCounterpartyId, $effectiveContactId);
+            if ($recipientError !== null) {
+                return $this->responseFactory->fail($recipientError, httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        } elseif ($effectiveCounterpartyId === null && $effectiveContactId === null) {
+            return $this->responseFactory->fail(
+                'Contract requires a counterparty or a contact.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        if ($effectiveCounterpartyId !== null
+            && $this->counterpartyRepository->findById($effectiveCounterpartyId) === null) {
+            return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
         $updated = $this->service->update($id, $data);
 
-        return $this->responseFactory->success($updated, new ContractPresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($updated, new ContractPresenter($this->counterpartyRepository, $this->contactRepository));
         } catch (ContractInvalidPeriodException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (ContractNumberAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        } catch (ProjectNotFoundException|LegalEntityNotFoundException $e) {
+        } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
     }
 
@@ -390,7 +477,7 @@ final readonly class ContractController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository, $this->contactRepository));
     }
 
     #[OA\Post(
@@ -418,7 +505,7 @@ final readonly class ContractController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository));
+        return $this->responseFactory->success($contract, new ContractPresenter($this->counterpartyRepository, $this->contactRepository));
     }
 
     #[OA\Get(
@@ -465,12 +552,15 @@ final readonly class ContractController
             return $this->responseFactory->notFound('Contract not found.');
         }
 
-        $counterparty = $this->counterpartyRepository->findById($contract->getCounterpartyId());
+        $counterpartyId = $contract->getCounterpartyId();
+        $contactId = $contract->getContactId();
+        $counterparty = $counterpartyId === null ? null : $this->counterpartyRepository->findById($counterpartyId);
+        $contact = $contactId === null ? null : $this->contactRepository->findById($contactId);
 
         try {
             $contents = $this->pdfGenerator->contract(
                 $contract,
-                $counterparty?->getName(),
+                $counterparty?->getName() ?? $contact?->getFullName(),
                 PdfTemplateRequest::templateId($request),
             );
         } catch (DocumentTemplateResolutionException $exception) {

@@ -123,7 +123,7 @@ use App\Module\Tax\Domain\Entity\TaxObligation;
 use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxObligationStatus;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\TransactionTemplate\Domain\Entity\TransactionTemplate;
 use App\Module\Vat\Domain\Entity\VatInvoice;
@@ -695,8 +695,8 @@ final class DemoDataSeeder
                 6_000_000,
                 36,
                 DepreciationMethod::LINEAR,
-                $wallet,
-                $category,
+                $wallet->getId(),
+                $category->getId(),
                 $project?->getId(),
                 $legalEntityId,
             ),
@@ -729,8 +729,8 @@ final class DemoDataSeeder
                 20_000_000,
                 60,
                 DepreciationMethod::LINEAR,
-                $wallet,
-                $category,
+                $wallet->getId(),
+                $category->getId(),
                 $project?->getId(),
                 $legalEntityId,
             ),
@@ -1064,7 +1064,7 @@ final class DemoDataSeeder
                         CategorizationOperator::CONTAINS,
                         'демо: аренда',
                     ),
-                    $rent,
+                    (int) ($rent->getId() ?? 0),
                 ),
             );
         }
@@ -1081,7 +1081,7 @@ final class DemoDataSeeder
                         CategorizationOperator::CONTAINS,
                         'демо: интернет',
                     ),
-                    $connection,
+                    (int) ($connection->getId() ?? 0),
                 ),
             );
         }
@@ -1486,7 +1486,7 @@ final class DemoDataSeeder
             ],
             static fn(): BankConnection => new BankConnection(
                 BankProviderCode::MODULBANK->value,
-                $wallet,
+                (int) $wallet->getId(),
                 '40702810100000000001',
                 'Демо-подключение банка',
                 true,

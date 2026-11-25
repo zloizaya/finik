@@ -22,6 +22,7 @@ import { Button, Dialog, Label, Select, Text } from '@gravity-ui/uikit';
 import { useState, type ReactNode } from 'react';
 import { formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu } from '../../../shared/lib/date';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { TRAFFIC_LIGHT_LABELS } from './traffic-light-badge';
 import { notifySuccess, notifyError } from '../../../shared/lib/toasts';
 import type {
@@ -285,12 +286,18 @@ export function PaymentRequestDetailModal({
   detail: PaymentRequestDetail | null;
   onClose: () => void;
 }) {
+  const projectEnabled = useModuleEnabled('project');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const budgetEnabled = useModuleEnabled('budget');
+  const paymentExecutionEnabled = useModuleEnabled('payment-execution');
   if (detail === null) return null;
 
   const relationFields = [
-    { label: 'Проект', value: detail.projectName },
-    { label: 'Бюджет', value: detail.budgetId === null ? null : `#${detail.budgetId}` },
-    { label: 'Контрагент', value: detail.counterpartyName },
+    ...(projectEnabled ? [{ label: 'Проект', value: detail.projectName }] : []),
+    ...(budgetEnabled
+      ? [{ label: 'Бюджет', value: detail.budgetId === null ? null : `#${detail.budgetId}` }]
+      : []),
+    ...(counterpartyEnabled ? [{ label: 'Контрагент', value: detail.counterpartyName }] : []),
     { label: 'Кошелёк', value: detail.walletName },
     { label: 'Категория', value: detail.categoryName },
   ].filter((field) => hasValue(field.value));
@@ -384,7 +391,7 @@ export function PaymentRequestDetailModal({
             </Section>
           ) : null}
 
-          {detail.status === 'approved' || detail.status === 'paid' ? (
+          {(detail.status === 'approved' || detail.status === 'paid') && paymentExecutionEnabled ? (
             <BankSubmissionSection requestId={detail.id} />
           ) : null}
 

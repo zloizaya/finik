@@ -137,8 +137,8 @@ final class FixedAssetService implements FixedAssetServiceInterface
             residualValue: $residualValue,
             usefulLifeMonths: $usefulLifeMonths,
             depreciationMethod: $this->method($depreciationMethod),
-            wallet: $wallet,
-            category: $category,
+            walletId: $walletId,
+            categoryId: $categoryId,
             legalEntityId: $legalEntityId,
         );
         $asset->changeDepartment($departmentId);
@@ -200,7 +200,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
             }
         }
 
-        $walletId = $asset->getWallet()?->getId();
+        $walletId = $asset->getWalletId();
         if (array_key_exists('walletId', $fields)) {
             $walletId = $fields['walletId'] === null ? null : (int) $fields['walletId'];
         }
@@ -209,7 +209,7 @@ final class FixedAssetService implements FixedAssetServiceInterface
             throw new InvalidArgumentException("Wallet with id {$walletId} not found.");
         }
 
-        $categoryId = $asset->getCategory()?->getId();
+        $categoryId = $asset->getCategoryId();
         if (array_key_exists('categoryId', $fields)) {
             $categoryId = $fields['categoryId'] === null ? null : (int) $fields['categoryId'];
         }
@@ -241,8 +241,8 @@ final class FixedAssetService implements FixedAssetServiceInterface
             depreciationMethod: array_key_exists('depreciationMethod', $fields)
                 ? $this->method((string) $fields['depreciationMethod'])
                 : $this->method($asset->getDepreciationMethod()),
-            wallet: $wallet,
-            category: $category,
+            walletId: $walletId,
+            categoryId: $categoryId,
         );
 
         $this->assetRepository->save($asset);

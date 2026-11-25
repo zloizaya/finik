@@ -7,7 +7,7 @@ namespace App\Module\Deal\Api\Controller;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Presenter\DealFeedPresenter;
-use App\Module\Deal\Domain\Service\DealActivityServiceInterface;
+use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;

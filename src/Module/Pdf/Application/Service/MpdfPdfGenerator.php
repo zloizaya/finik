@@ -31,7 +31,7 @@ use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedExc
 use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use Mpdf\Mpdf;
 use Throwable;

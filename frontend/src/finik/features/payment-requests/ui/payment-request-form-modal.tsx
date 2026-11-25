@@ -33,6 +33,7 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { MoneyInput } from '../../../shared/ui';
 import { ProjectSelect } from '../../projects/ui/project-select';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useBudgetsQuery } from '../../budgets/api/budget-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
@@ -112,6 +113,8 @@ export function PaymentRequestFormModal({
   initialProjectId?: number | null;
   onClose: () => void;
 }) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const budgetEnabled = useModuleEnabled('budget');
   const isEdit = request !== null;
   const createMutation = useCreatePaymentRequestMutation();
   const updateMutation = useUpdatePaymentRequestMutation();
@@ -135,8 +138,8 @@ export function PaymentRequestFormModal({
   const projectId = form.watch('projectId');
   const amountValue = form.watch('amount');
 
-  const budgetsQuery = useBudgetsQuery();
-  const counterpartiesQuery = useCounterpartiesQuery({}, open);
+  const budgetsQuery = useBudgetsQuery(undefined, open && budgetEnabled);
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery('expense');
 
@@ -309,37 +312,41 @@ export function PaymentRequestFormModal({
               </div>
             </div>
             <div className={styles.grid}>
-              <div className={styles.field}>
-                <Select
-                  label="Бюджет"
-                  width="max"
-                  value={form.watch('budgetId') === '' ? [] : [form.watch('budgetId')]}
-                  options={budgetOptions}
-                  loading={budgetsQuery.isLoading}
-                  onUpdate={(value) =>
-                    form.setValue('budgetId', value[0] ?? '', { shouldValidate: true })
-                  }
-                  qa="payment-request-budget-select"
-                />
-              </div>
-              <div className={styles.field}>
-                <Select
-                  label="Контрагент"
-                  width="max"
-                  value={
-                    form.watch('counterpartyId') === ''
-                      ? []
-                      : [form.watch('counterpartyId')]
-                  }
-                  options={counterpartyOptions}
-                  loading={counterpartiesQuery.isLoading}
-                  onUpdate={(value) =>
-                    form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })
-                  }
-                  filterable
-                  qa="payment-request-counterparty-select"
-                />
-              </div>
+              {budgetEnabled ? (
+                <div className={styles.field}>
+                  <Select
+                    label="Бюджет"
+                    width="max"
+                    value={form.watch('budgetId') === '' ? [] : [form.watch('budgetId')]}
+                    options={budgetOptions}
+                    loading={budgetsQuery.isLoading}
+                    onUpdate={(value) =>
+                      form.setValue('budgetId', value[0] ?? '', { shouldValidate: true })
+                    }
+                    qa="payment-request-budget-select"
+                  />
+                </div>
+              ) : null}
+              {counterpartyEnabled ? (
+                <div className={styles.field}>
+                  <Select
+                    label="Контрагент"
+                    width="max"
+                    value={
+                      form.watch('counterpartyId') === ''
+                        ? []
+                        : [form.watch('counterpartyId')]
+                    }
+                    options={counterpartyOptions}
+                    loading={counterpartiesQuery.isLoading}
+                    onUpdate={(value) =>
+                      form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })
+                    }
+                    filterable
+                    qa="payment-request-counterparty-select"
+                  />
+                </div>
+              ) : null}
             </div>
             <div className={styles.grid}>
               <div className={styles.field}>
@@ -381,20 +388,22 @@ export function PaymentRequestFormModal({
                 rows={3}
               />
             </div>
-            <div className={styles.previewCard} data-qa="payment-request-traffic-preview">
-              <div className={styles.previewTitle}>Бюджетный светофор</div>
-              {previewBudgetId === null ? (
-                <span className={styles.previewHint}>
-                  Выберите бюджет, чтобы увидеть резерв.
-                </span>
-              ) : preview === null ? (
-                <span className={styles.previewHint}>
-                  {previewQuery.isFetching ? 'Расчёт…' : 'Укажите сумму и дату.'}
-                </span>
-              ) : (
-                <TrafficLightBadge trafficLight={preview} />
-              )}
-            </div>
+            {budgetEnabled ? (
+              <div className={styles.previewCard} data-qa="payment-request-traffic-preview">
+                <div className={styles.previewTitle}>Бюджетный светофор</div>
+                {previewBudgetId === null ? (
+                  <span className={styles.previewHint}>
+                    Выберите бюджет, чтобы увидеть резерв.
+                  </span>
+                ) : preview === null ? (
+                  <span className={styles.previewHint}>
+                    {previewQuery.isFetching ? 'Расчёт…' : 'Укажите сумму и дату.'}
+                  </span>
+                ) : (
+                  <TrafficLightBadge trafficLight={preview} />
+                )}
+              </div>
+            ) : null}
           </div>
         </form>
       </Dialog.Body>

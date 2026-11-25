@@ -44,6 +44,7 @@ import {
   Wallet,
 } from '@gravity-ui/icons';
 import type { SectionKey } from '../features/auth/model/auth-store';
+import { isModuleEnabled, type ModuleKey, type ModuleMap } from '../entities/module';
 import type { RouteName } from './router';
 
 export type NavIcon = FunctionComponent<SVGProps<SVGSVGElement>>;
@@ -247,11 +248,56 @@ export function navGroupForRoute(route: RouteName): string | undefined {
   return NAV_ITEMS.find((item) => isNavItemCurrent(item, route))?.groupId;
 }
 
+const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
+  wallets: 'wallet',
+  categories: 'category',
+  articles: 'article',
+  departments: 'department',
+  transactions: 'transaction',
+  'transaction-templates': 'transaction-template',
+  budgets: 'budget',
+  funds: 'fund',
+  projects: 'project',
+  recurring: 'recurring',
+  notifications: 'notification',
+  'notification-rules': 'notification',
+  'payment-calendar': 'payment-schedule',
+  reports: 'report',
+  'owner-dashboard': 'owner-dashboard',
+  imports: 'import',
+  export: 'export',
+  audit: 'audit',
+  rbac: 'rbac',
+  users: 'user',
+  counterparties: 'counterparty',
+  documents: 'document',
+  tax: 'tax',
+  tasks: 'task',
+  contracts: 'contract',
+  invoices: 'invoice',
+  deals: 'deal',
+  contacts: 'contact',
+  accounting: 'accounting',
+  'fixed-assets': 'fixed-asset',
+  employees: 'payroll',
+  payroll: 'payroll',
+  products: 'inventory',
+  warehouses: 'inventory',
+  stock: 'inventory',
+  'payment-requests': 'payment-request',
+  'approval-routes': 'approval',
+};
+
 /** Sections the current user may open; `dashboard` needs no grant. */
-export function visibleNavItems(grants: Record<SectionKey, boolean | undefined>): NavDefinition[] {
-  return NAV_ITEMS.filter(
-    (item) => item.section === 'dashboard' || grants[item.section] === true,
-  );
+export function visibleNavItems(
+  grants: Record<SectionKey, boolean | undefined>,
+  modules: ModuleMap = {},
+): NavDefinition[] {
+  return NAV_ITEMS.filter((item) => {
+    if (item.section !== 'dashboard' && grants[item.section] !== true) return false;
+    const moduleKey = SECTION_MODULE[item.section];
+    return moduleKey === undefined || isModuleEnabled(modules, moduleKey);
+  });
 }
 
 /** Groups that keep at least one item visible for the current user. */

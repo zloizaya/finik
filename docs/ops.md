@@ -44,8 +44,9 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 | Модуль | Команды |
 |---|---|
 | Auth | `admin:sync`, `user:create`, `user:seed`, `login-attempts:purge` |
-| Settings | — |
+| Settings | `db:purge --force` (полная очистка БД, сохраняет первого администратора) |
 | RBAC | `admin:sync`, `rbac:sync` |
+| Modules | `module:list`, `module:enable <key>`, `module:disable <key>`, `module:sync` (также входит в `admin:sync`), `module:doctor [--strict]` |
 | Migrations | `migrate:up/down/create/list/generate` |
 | Сиды | `db:seed`, `db:seed-perf --count=N --days=M [--clear]` |
 | Wallet | — |
@@ -66,6 +67,11 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 | Bot | `bot:webhook:setup|delete|secret {provider}`, `bot:updates:purge [--days=30]` |
 | CRM | `crm:webhook:generate <provider> [secret] [--show] [--clear]`, `crm:event:replay <id>` |
 | PaymentExecution | `payment:status:poll` |
+
+> `db:purge --force` — необратимая полная очистка БД: удаляет все бизнес-данные
+> и пользователей, кроме первого администратора, сохраняя миграции и RBAC.
+> Перед запуском сделайте backup. В production использовать только при
+> необходимости полного сброса.
 
 ## Миграции
 - **Схема БД управляется только миграциями.** SyncTables убран из

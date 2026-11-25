@@ -62,3 +62,22 @@ export function useResetSettingMutation() {
     },
   });
 }
+
+/** Результат полной очистки базы данных. */
+export interface DatabasePurgeResult {
+  admin: { id: number; email: string; name: string | null };
+  deletedRows: number;
+  deletedUsers: number;
+  clearedTables: number;
+}
+
+/** POST /settings/security/purge — удалить все данные, кроме первого администратора. */
+export function usePurgeDatabaseMutation() {
+  return useMutation({
+    mutationFn: (confirmation: string) =>
+      apiRequest<DatabasePurgeResult>('/settings/security/purge', {
+        method: 'POST',
+        body: { confirmation },
+      }),
+  });
+}

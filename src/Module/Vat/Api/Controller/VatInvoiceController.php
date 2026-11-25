@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Vat\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Contact\Domain\Exception\ContactNotFoundException;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
@@ -35,8 +37,9 @@ use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Module\ModuleStateInterface;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -64,6 +67,8 @@ final readonly class VatInvoiceController
     public function __construct(
         private VatInvoiceServiceInterface $service,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ContactRepositoryInterface $contactRepository,
+        private ModuleStateInterface $moduleState,
         private ContractServiceInterface $contractService,
         private InvoiceServiceInterface $invoiceService,
         private ValidatorInterface $validator,
@@ -72,6 +77,37 @@ final readonly class VatInvoiceController
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
     ) {
+    }
+
+    /**
+     * Проверяет получателя с учётом включённых модулей «Контрагенты» и «Контакты».
+     */
+    private function recipientError(?int $counterpartyId, ?int $contactId): ?string
+    {
+        $counterpartyEnabled = $this->moduleState->isEnabled('counterparty');
+        $contactEnabled = $this->moduleState->isEnabled('contact');
+
+        if (!$counterpartyEnabled && !$contactEnabled) {
+            return 'Both counterparty and contact modules are disabled.';
+        }
+        if (!$counterpartyEnabled) {
+            if ($counterpartyId !== null) {
+                return 'Counterparty module is disabled.';
+            }
+
+            return $contactId === null ? 'VAT invoice requires a contact when counterparty module is disabled.' : null;
+        }
+        if (!$contactEnabled) {
+            if ($contactId !== null) {
+                return 'Contact module is disabled.';
+            }
+
+            return $counterpartyId === null ? 'VAT invoice requires a counterparty when contact module is disabled.' : null;
+        }
+
+        return $counterpartyId === null && $contactId === null
+            ? 'VAT invoice requires a counterparty or a contact.'
+            : null;
     }
 
     #[OA\Get(
@@ -129,7 +165,7 @@ final readonly class VatInvoiceController
 
         return $this->responseFactory->paginated(
             $invoices,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -140,10 +176,11 @@ final readonly class VatInvoiceController
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
-                required: ['number', 'counterpartyId', 'kind', 'netAmount', 'vatRate'],
+                required: ['number', 'kind', 'netAmount', 'vatRate'],
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64),
-                    new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1),
+                    new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1, nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', minimum: 1, nullable: true),
                     new OA\Property(property: 'kind', type: 'string', enum: ['sale', 'purchase']),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date', description: 'Дата выставления, по умолчанию сегодня'),
                     new OA\Property(property: 'netAmount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0, description: 'Сумма без НДС, копейки'),
@@ -171,7 +208,8 @@ final readonly class VatInvoiceController
 
         $check = $this->validator->validate($data, [
             'number' => [new Required(), new StringValue(), new Length(min: 1, max: 64)],
-            'counterpartyId' => [new Required(), new Integer(min: 1)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'kind' => [new Required(), new In(self::KIND_LIST)],
             'issuedAt' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'netAmount' => [new Required(), new Integer(min: 0)],
@@ -185,9 +223,33 @@ final readonly class VatInvoiceController
             return $this->responseFactory->failValidation($check);
         }
 
-        $counterpartyId = (int) $data['counterpartyId'];
-        if ($this->counterpartyRepository->findById($counterpartyId) === null) {
+        $counterpartyId = isset($data['counterpartyId']) && $data['counterpartyId'] !== ''
+            ? (int) $data['counterpartyId']
+            : null;
+        $contactId = isset($data['contactId']) && $data['contactId'] !== ''
+            ? (int) $data['contactId']
+            : null;
+
+        $recipientError = $this->recipientError($counterpartyId, $contactId);
+        if ($recipientError !== null) {
+            return $this->responseFactory->fail($recipientError, httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        if ($counterpartyId !== null && $this->counterpartyRepository->findById($counterpartyId) === null) {
             return $this->responseFactory->notFound('Counterparty not found.');
+        }
+
+        if ($contactId !== null) {
+            $contact = $this->contactRepository->findById($contactId);
+            if ($contact === null) {
+                return $this->responseFactory->notFound('Contact not found.');
+            }
+            if ($counterpartyId !== null && $contact->getCounterpartyId() !== $counterpartyId) {
+                return $this->responseFactory->fail(
+                    'Contact does not belong to counterparty.',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
         }
 
         $contractId = $this->optionalId($data, 'contractId');
@@ -216,15 +278,20 @@ final readonly class VatInvoiceController
                 $invoiceId,
                 isset($data['vatAmount']) ? (int) $data['vatAmount'] : null,
                 isset($data['grossAmount']) ? (int) $data['grossAmount'] : null,
+                $contactId,
             );
         } catch (VatInvoiceNumberAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (VatInvoiceInvalidAmountsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (ContactNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         return $this->responseFactory
-            ->success($invoice, new VatInvoicePresenter($this->counterpartyRepository))
+            ->success($invoice, new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository))
             ->withStatus(Status::CREATED);
     }
 
@@ -250,7 +317,7 @@ final readonly class VatInvoiceController
 
         return $this->responseFactory->success(
             $invoice,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -267,6 +334,7 @@ final readonly class VatInvoiceController
                 properties: [
                     new OA\Property(property: 'number', type: 'string', maxLength: 64, nullable: true),
                     new OA\Property(property: 'counterpartyId', type: 'integer', minimum: 1, nullable: true),
+                    new OA\Property(property: 'contactId', type: 'integer', minimum: 1, nullable: true),
                     new OA\Property(property: 'kind', type: 'string', enum: ['sale', 'purchase'], nullable: true),
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date', nullable: true),
                     new OA\Property(property: 'netAmount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0, nullable: true),
@@ -295,6 +363,7 @@ final readonly class VatInvoiceController
         $check = $this->validator->validate($data, [
             'number' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 64, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'kind' => [new In(self::KIND_LIST, skipOnEmpty: true)],
             'issuedAt' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'netAmount' => [new Integer(min: 0, skipOnEmpty: true)],
@@ -308,7 +377,25 @@ final readonly class VatInvoiceController
             return $this->responseFactory->failValidation($check);
         }
 
-        $counterpartyId = $this->optionalId($data, 'counterpartyId');
+        $existing = $this->service->findById($id);
+        if ($existing === null) {
+            return $this->responseFactory->notFound('Vat invoice not found.');
+        }
+
+        $counterpartyId = array_key_exists('counterpartyId', $data)
+            ? $this->optionalId($data, 'counterpartyId')
+            : $existing->getCounterpartyId();
+        $contactId = array_key_exists('contactId', $data)
+            ? $this->optionalId($data, 'contactId')
+            : $existing->getContactId();
+
+        if (array_key_exists('counterpartyId', $data) || array_key_exists('contactId', $data)) {
+            $recipientError = $this->recipientError($counterpartyId, $contactId);
+            if ($recipientError !== null) {
+                return $this->responseFactory->fail($recipientError, httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+
         if ($counterpartyId !== null && $this->counterpartyRepository->findById($counterpartyId) === null) {
             return $this->responseFactory->notFound('Counterparty not found.');
         }
@@ -333,11 +420,15 @@ final readonly class VatInvoiceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (VatInvoiceInvalidAmountsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (ContactNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         return $this->responseFactory->success(
             $invoice,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -366,7 +457,7 @@ final readonly class VatInvoiceController
 
         return $this->responseFactory->success(
             $invoice,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -395,7 +486,7 @@ final readonly class VatInvoiceController
 
         return $this->responseFactory->success(
             $invoice,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -424,7 +515,7 @@ final readonly class VatInvoiceController
 
         return $this->responseFactory->success(
             $invoice,
-            new VatInvoicePresenter($this->counterpartyRepository),
+            new VatInvoicePresenter($this->counterpartyRepository, $this->contactRepository),
         );
     }
 
@@ -471,12 +562,15 @@ final readonly class VatInvoiceController
             return $this->responseFactory->notFound('Vat invoice not found.');
         }
 
-        $counterparty = $this->counterpartyRepository->findById($invoice->getCounterpartyId());
+        $counterpartyId = $invoice->getCounterpartyId();
+        $contactId = $invoice->getContactId();
+        $counterparty = $counterpartyId === null ? null : $this->counterpartyRepository->findById($counterpartyId);
+        $contact = $contactId === null ? null : $this->contactRepository->findById($contactId);
 
         try {
             $contents = $this->pdfGenerator->vatInvoice(
                 $invoice,
-                $counterparty?->getName(),
+                $counterparty?->getName() ?? $contact?->getFullName(),
                 PdfTemplateRequest::templateId($request),
             );
         } catch (DocumentTemplateResolutionException $exception) {

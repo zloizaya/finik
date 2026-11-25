@@ -41,6 +41,7 @@ import {
   useTerminateContractMutation,
 } from '../../features/contracts/api/contracts-api';
 import { ContractFormModal } from '../../features/contracts/ui/contract-form-modal';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { ApiError } from '../../shared/api/http-client';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
@@ -86,13 +87,16 @@ export function ContractDetailPage() {
 
   const id = currentContractId();
 
+  const invoiceEnabled = useModuleEnabled('invoice');
   const contractQuery = useContractQuery(id);
-  const invoicesQuery = useContractInvoicesQuery(id);
+  const invoicesQuery = useContractInvoicesQuery(id, invoiceEnabled);
   const deleteMutation = useDeleteContractMutation();
   const activateMutation = useActivateContractMutation();
   const terminateMutation = useTerminateContractMutation();
 
   const [editing, setEditing] = useState(false);
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
   const [deleting, setDeleting] = useState(false);
   const [activating, setActivating] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -101,12 +105,17 @@ export function ContractDetailPage() {
 
   const contract = contractQuery.data;
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
+  const canEditContract = contract
+    ? (contract.counterpartyId !== null && counterpartyEnabled) ||
+      (contract.contactId !== null && contactEnabled)
+    : false;
 
   const tabItems: TabsItemProps[] = [
-    { id: 'invoices', title: 'Счета' },
+    ...(invoiceEnabled ? [{ id: 'invoices' as const, title: 'Счета' }] : []),
     { id: 'attachments', title: 'Вложения' },
     ...(canViewHistory ? [{ id: 'history' as const, title: 'История' }] : []),
   ];
+  const currentTab = tabItems.some((item) => item.id === activeTab) ? activeTab : 'attachments';
 
   const invoiceColumns: TableColumnConfig<Invoice>[] = [
     {
@@ -248,18 +257,27 @@ export function ContractDetailPage() {
         <ContentCard className={styles.fieldsCard} ariaLabel="Реквизиты договора">
           <div className={styles.fieldsGrid}>
             <Field label="Номер" value={contract.number} />
-            <Field
-              label="Контрагент"
-              value={
-                <button
-                  type="button"
-                  className={styles.link}
-                  onClick={() => navigateToCounterparty(contract.counterpartyId)}
-                >
-                  {contract.counterpartyName ?? `#${contract.counterpartyId}`}
-                </button>
-              }
-            />
+            {contract.counterpartyId !== null ? (
+              <Field
+                label="Контрагент"
+                value={
+                  counterpartyEnabled ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => navigateToCounterparty(contract.counterpartyId as number)}
+                    >
+                      {contract.counterpartyName ?? `#${contract.counterpartyId}`}
+                    </button>
+                  ) : (
+                    contract.counterpartyName ?? `#${contract.counterpartyId}`
+                  )
+                }
+              />
+            ) : null}
+            {contract.contactId !== null ? (
+              <Field label="Контактное лицо" value={contract.contactName ?? `#${contract.contactId}`} />
+            ) : null}
             <Field label="Предмет" value={contract.subject} />
             <Field label="Статус" value={<Label size="m" theme={CONTRACT_STATUS_THEMES[contract.status]}>{CONTRACT_STATUS_LABELS[contract.status]}</Label>} />
             <Field label="Подписан" value={formatDateRu(contract.signedAt)} />
@@ -282,7 +300,7 @@ export function ContractDetailPage() {
 
         <Tabs
           size="m"
-          activeTab={activeTab}
+          activeTab={currentTab}
           items={tabItems}
           onSelectTab={(tabId) => setActiveTab(tabId)}
           className={styles.tabs}
@@ -292,15 +310,15 @@ export function ContractDetailPage() {
         <ContentCard
           className={styles.tableCard}
           ariaLabel={(() => {
-            const title = tabItems.find((item) => item.id === activeTab)?.title;
+            const title = tabItems.find((item) => item.id === currentTab)?.title;
             return typeof title === 'string' ? title : 'Данные';
           })()}
         >
-          {activeTab === 'history' && id !== null ? (
+          {currentTab === 'history' && id !== null ? (
             <AuditHistoryTab entityType="contract" entityId={String(id)} />
           ) : null}
-          {activeTab === 'attachments' ? <RoleAwareAttachmentsPanel entityType="contract" entityId={id} /> : null}
-          {activeTab === 'invoices' ? invoicesContent : null}
+          {currentTab === 'attachments' ? <RoleAwareAttachmentsPanel entityType="contract" entityId={id} /> : null}
+          {currentTab === 'invoices' ? invoicesContent : null}
         </ContentCard>
       </div>
     );
@@ -332,10 +350,12 @@ export function ContractDetailPage() {
             <FileArrowDown width={16} height={16} aria-hidden />
             PDF
           </Button>
-          <Button view="outlined" onClick={() => setEditing(true)} qa="contract-edit-button">
-            <Pencil width={16} height={16} aria-hidden />
-            Изменить
-          </Button>
+          {canEditContract ? (
+            <Button view="outlined" onClick={() => setEditing(true)} qa="contract-edit-button">
+              <Pencil width={16} height={16} aria-hidden />
+              Изменить
+            </Button>
+          ) : null}
           <Button view="outlined-danger" onClick={() => setDeleting(true)} qa="contract-delete-button">
             <TrashBin width={16} height={16} aria-hidden />
             Удалить

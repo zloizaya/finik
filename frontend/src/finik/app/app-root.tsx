@@ -28,6 +28,8 @@ import { UNAUTHORIZED_EVENT, FORBIDDEN_EVENT, ApiError } from '../shared/api/htt
 import { probeAllSections } from '../shared/lib/rbac';
 import { SectionLoader } from '../shared/ui';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
+import { isModuleEnabled, type ModuleKey } from '../entities/module';
+import { ModuleDisabledPage } from '../features/modules/ui/module-gate';
 import { authApi } from '../features/auth/api/auth-api';
 import { navigate, replaceRoute, useHashRoute, type RouteName } from './router';
 import { AppShell } from './app-shell';
@@ -116,6 +118,59 @@ const OwnerDashboardPage = dynamic(
     ),
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
 );
+
+const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
+  wallets: 'wallet',
+  wallet: 'wallet',
+  categories: 'category',
+  articles: 'article',
+  departments: 'department',
+  transactions: 'transaction',
+  transaction: 'transaction',
+  'transaction-templates': 'transaction-template',
+  budgets: 'budget',
+  funds: 'fund',
+  projects: 'project',
+  project: 'project',
+  recurring: 'recurring',
+  notifications: 'notification',
+  'notification-rules': 'notification',
+  'payment-calendar': 'payment-schedule',
+  reports: 'report',
+  receivables: 'report',
+  payables: 'report',
+  'owner-dashboard': 'owner-dashboard',
+  imports: 'import',
+  export: 'export',
+  audit: 'audit',
+  rbac: 'rbac',
+  users: 'user',
+  counterparties: 'counterparty',
+  counterparty: 'counterparty',
+  documents: 'document',
+  document: 'document',
+  tax: 'tax',
+  tasks: 'task',
+  task: 'task',
+  contracts: 'contract',
+  contract: 'contract',
+  invoices: 'invoice',
+  invoice: 'invoice',
+  deals: 'deal',
+  deal: 'deal',
+  contacts: 'contact',
+  contact: 'contact',
+  accounting: 'accounting',
+  'fixed-assets': 'fixed-asset',
+  'fixed-asset': 'fixed-asset',
+  employees: 'payroll',
+  payroll: 'payroll',
+  products: 'inventory',
+  warehouses: 'inventory',
+  stock: 'inventory',
+  'payment-requests': 'payment-request',
+  'approval-routes': 'approval',
+};
 
 const ROUTE_SECTION: Record<
   Exclude<RouteName, 'forbidden' | 'not-found' | 'login' | 'profile'>,
@@ -236,6 +291,22 @@ const ROUTE_PAGE: Record<
 };
 
 /** Route guard: hides sections without a grant, redirects direct visits to 403. */
+function ModuleRoute({
+  module,
+  section,
+  children,
+}: {
+  module?: ModuleKey;
+  section: SectionKey;
+  children: ReactNode;
+}) {
+  const modules = useAuthStore((s) => s.modules);
+  if (module && !isModuleEnabled(modules, module)) {
+    return <ModuleDisabledPage module={module} />;
+  }
+  return <RequirePermission section={section}>{children}</RequirePermission>;
+}
+
 function RequirePermission({ section, children }: { section: SectionKey; children: ReactNode }) {
   const grant = useAuthStore((s) => s.grants[section]);
 
@@ -285,6 +356,7 @@ export function FinikApp() {
         const me = await authApi.me();
         if (cancelled) return;
         useAuthStore.getState().setSession(me.userId);
+        useAuthStore.getState().setModules(me.modules ?? {});
         await probeAllSections();
       } catch (error) {
         // 401 already triggers global logout; other errors (backend down, 5xx)
@@ -339,7 +411,11 @@ export function FinikApp() {
       break;
     default: {
       const section = ROUTE_SECTION[route];
-      page = <RequirePermission section={section}>{ROUTE_PAGE[route]()}</RequirePermission>;
+      page = (
+        <ModuleRoute module={ROUTE_MODULE[route]} section={section}>
+          {ROUTE_PAGE[route]()}
+        </ModuleRoute>
+      );
     }
   }
 

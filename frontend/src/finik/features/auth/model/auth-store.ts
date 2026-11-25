@@ -17,6 +17,7 @@
  */
 
 import { create } from 'zustand';
+import type { ModuleMap } from '../../../entities/module';
 
 /**
  * localStorage key with the session flag (the API token itself
@@ -82,11 +83,14 @@ interface AuthState {
   sessionActive: boolean;
   userId: string | null;
   grants: Grants;
+  /** Runtime module state from /auth/me; a missing key means enabled. */
+  modules: ModuleMap;
   /** true right after session restore starts, until /auth/me confirms it. */
   checking: boolean;
   setChecking: (checking: boolean) => void;
   setSession: (userId: string | null) => void;
   setGrant: (section: SectionKey, allowed: boolean) => void;
+  setModules: (modules: ModuleMap) => void;
   clear: () => void;
 }
 
@@ -162,17 +166,25 @@ export const useAuthStore = create<AuthState>((set) => ({
   sessionActive: readSessionFlag(),
   userId: null,
   grants: { ...emptyGrants },
+  modules: {},
   checking: readSessionFlag(),
   setChecking: (checking) => set({ checking }),
   setSession: (userId) => {
     persistSessionFlag(true);
-    set({ sessionActive: true, userId, grants: { ...emptyGrants } });
+    set({ sessionActive: true, userId, grants: { ...emptyGrants }, modules: {} });
   },
   setGrant: (section, allowed) =>
     set((state) => ({ grants: { ...state.grants, [section]: allowed } })),
+  setModules: (modules) => set({ modules }),
   clear: () => {
     persistSessionFlag(false);
-    set({ sessionActive: false, userId: null, grants: { ...emptyGrants }, checking: false });
+    set({
+      sessionActive: false,
+      userId: null,
+      grants: { ...emptyGrants },
+      modules: {},
+      checking: false,
+    });
   },
 }));
 

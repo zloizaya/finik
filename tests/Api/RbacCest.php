@@ -323,6 +323,8 @@ final readonly class RbacCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['status' => 'success']);
         $I->seeResponseContainsJson(['data' => ['permissions' => ['wallet/index']]]);
+        $I->seeResponseContainsJson(['data' => ['permissionModules' => ['wallet/index' => 'wallet']]]);
+        $I->seeResponseContainsJson(['data' => ['modules' => [['key' => 'wallet']]]]);
     }
 
     public function syncIsIdempotent(ApiTester $I): void

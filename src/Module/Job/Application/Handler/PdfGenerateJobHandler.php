@@ -29,7 +29,7 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Job\Domain\Enum\JobType;
 use App\Module\Job\Domain\Service\JobHandlerInterface;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
 use GuzzleHttp\Psr7\UploadedFile;
 use GuzzleHttp\Psr7\Utils;

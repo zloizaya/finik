@@ -24,6 +24,7 @@ namespace App\Module\Contract\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 
@@ -34,6 +35,7 @@ final readonly class ContractPresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private ?ContactRepositoryInterface $contactRepository = null,
         private ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -44,13 +46,18 @@ final readonly class ContractPresenter implements PresenterInterface
             return [];
         }
 
-        $counterparty = $this->counterpartyRepository->findById($value->getCounterpartyId());
+        $counterpartyId = $value->getCounterpartyId();
+        $contactId = $value->getContactId();
+        $counterparty = $counterpartyId === null ? null : $this->counterpartyRepository->findById($counterpartyId);
+        $contact = $contactId === null ? null : $this->contactRepository?->findById($contactId);
 
         return [
             'id' => $value->getId(),
             'number' => $value->getNumber(),
-            'counterpartyId' => $value->getCounterpartyId(),
+            'counterpartyId' => $counterpartyId,
             'counterpartyName' => $counterparty?->getName(),
+            'contactId' => $contactId,
+            'contactName' => $contact?->getFullName(),
             'signedAt' => $value->getSignedAt()->format('Y-m-d'),
             'validFrom' => $value->getValidFrom()->format('Y-m-d'),
             'validTo' => $value->getValidTo()?->format('Y-m-d'),

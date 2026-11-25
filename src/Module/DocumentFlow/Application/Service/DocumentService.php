@@ -17,6 +17,7 @@ use App\Module\DocumentFlow\Domain\Service\DocumentAttachmentGuardInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\DocumentEvent;
 use DateTimeImmutable;
@@ -53,6 +54,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         private EventDispatcherInterface $events,
         private InvoiceRepositoryInterface $invoices,
         private TransactionRepositoryInterface $transactions,
+        private WalletRepositoryInterface $walletRepository,
     ) {
     }
 
@@ -272,7 +274,7 @@ final readonly class DocumentService implements DocumentServiceInterface
                 'issued_at' => $transaction->getDate()->format('Y-m-d'),
                 'counterparty_id' => $transaction->getCounterpartyId(),
                 'amount' => $transaction->getAmount(),
-                'currency' => $transaction->getWallet()->getCurrency(),
+                'currency' => ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? "RUB"),
                 'title' => $transaction->getDescription() ?? 'Документ по операции',
             ];
         } else {

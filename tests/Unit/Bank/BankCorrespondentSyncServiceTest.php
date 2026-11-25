@@ -35,7 +35,6 @@ use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankProviderInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use Codeception\Test\Unit;
 use Psr\Log\LoggerInterface;
 
@@ -142,7 +141,7 @@ final class BankCorrespondentSyncServiceTest extends Unit
     {
         return new BankConnection(
             'modulbank',
-            new Wallet('Основной счёт', 'RUB'),
+            1,
             '40702810570010391067',
         );
     }

@@ -22,11 +22,13 @@ declare(strict_types=1);
 
 namespace App\Module\Job\OneC\Application\Service;
 
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Job\OneC\Domain\Exception\OneCInvalidDocumentException;
 use App\Module\Job\OneC\Domain\Service\OneCExportServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
 /**
@@ -44,6 +46,8 @@ final readonly class OneCExportService implements OneCExportServiceInterface
         private TransactionRepositoryInterface $transactionRepository,
         private InvoiceRepositoryInterface $invoiceRepository,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private CategoryRepositoryInterface $categoryRepository,
+        private WalletRepositoryInterface $walletRepository,
     ) {
     }
 
@@ -121,7 +125,7 @@ final readonly class OneCExportService implements OneCExportServiceInterface
                 $this->text($document, 'Тип', $transaction->getType() === 'income' ? 'Приход' : 'Расход'),
             );
             $node->appendChild($this->text($document, 'Сумма', (string) $transaction->getAmount()));
-            $node->appendChild($this->text($document, 'Валюта', $transaction->getWallet()->getCurrency()));
+            $node->appendChild($this->text($document, 'Валюта', ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? "RUB")));
             $node->appendChild($this->text($document, 'Назначение', $transaction->getDescription() ?? ''));
 
             $vatRate = $transaction->getVatRate();
@@ -134,7 +138,8 @@ final readonly class OneCExportService implements OneCExportServiceInterface
                 $node->appendChild($this->text($document, 'Контрагент', $counterparty));
             }
 
-            $category = $transaction->getCategory();
+            $categoryId = $transaction->getCategoryId();
+            $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
             if ($category !== null) {
                 $node->appendChild($this->text($document, 'СтатьяДвижения', $category->getName()));
             }

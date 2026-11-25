@@ -216,6 +216,8 @@ export const qk = {
   inventoryValuation: (warehouseId: number | null, asOf: string | null) =>
     ['inventory-valuation', warehouseId ?? 0, asOf ?? ''] as const,
 
+  modules: ['modules'] as const,
+
   settings: ['settings'] as const,
   setting: (key: string) => ['setting', key] as const,
 

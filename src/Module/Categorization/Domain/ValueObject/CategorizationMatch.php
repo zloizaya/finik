@@ -22,8 +22,6 @@ declare(strict_types=1);
 
 namespace App\Module\Categorization\Domain\ValueObject;
 
-use App\Module\Category\Domain\Entity\Category;
-
 /**
  * Совпавшее правило категоризации и назначенная им категория.
  */
@@ -32,7 +30,7 @@ final readonly class CategorizationMatch
     public function __construct(
         private int $ruleId,
         private int $rulePriority,
-        private Category $category,
+        private int $categoryId,
     ) {
     }
 
@@ -46,15 +44,8 @@ final readonly class CategorizationMatch
         return $this->rulePriority;
     }
 
-    public function getCategory(): Category
-    {
-        return $this->category;
-    }
-
     public function getCategoryId(): int
     {
-        $categoryId = $this->category->getId();
-
-        return $categoryId ?? throw new \LogicException('Categorization rule category has no id.');
+        return $this->categoryId;
     }
 }

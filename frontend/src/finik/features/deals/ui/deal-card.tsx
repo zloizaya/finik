@@ -13,6 +13,7 @@ import { CSS } from '@dnd-kit/utilities';
 import type { Deal } from '../../../entities/deal';
 import type { CurrencyCode } from '../../../entities/currency';
 import { formatDateRu } from '../../../shared/lib/date';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { formatDealAmount } from './deal-money';
 import styles from './deals.module.css';
 
@@ -38,6 +39,7 @@ export interface DealCardProps {
 
 /** Карточка kanban: чекбокс выделения, сумма по валюте, бейдж задач. */
 export function DealCard({ deal, selected, taskCount, currencyCodes, onToggle, onOpen, readOnly = false }: DealCardProps) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: deal.id,
     disabled: readOnly,
@@ -81,7 +83,7 @@ export function DealCard({ deal, selected, taskCount, currencyCodes, onToggle, o
       </div>
 
       <div className={styles.cardMeta}>
-        <span>{deal.counterparty?.name ?? 'Без контрагента'}</span>
+        {counterpartyEnabled ? <span>{deal.counterparty?.name ?? 'Без контрагента'}</span> : null}
         <span className={styles.cardAmount}>{formatDealAmount(deal.amount, deal.currency, currencyCodes)}</span>
       </div>
 

@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
@@ -31,6 +31,10 @@ import {
   useSettingsQuery,
 } from '../../features/settings/api/settings-api';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
+import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
+import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { isModuleEnabled, type ModuleKey } from '../../entities/module';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
@@ -93,10 +97,21 @@ function RowActions({
   );
 }
 
-export type SettingsTab = 'system' | 'bank' | 'bots' | 'crm' | 'onec' | 'dadata' | 'currency' | 'templates';
+export type SettingsTab =
+  | 'system'
+  | 'modules'
+  | 'bank'
+  | 'bots'
+  | 'crm'
+  | 'onec'
+  | 'dadata'
+  | 'currency'
+  | 'templates'
+  | 'security';
 
 const SETTINGS_TABS: SettingsTab[] = [
   'system',
+  'modules',
   'bank',
   'bots',
   'crm',
@@ -104,7 +119,17 @@ const SETTINGS_TABS: SettingsTab[] = [
   'dadata',
   'currency',
   'templates',
+  'security',
 ];
+
+const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
+  bank: 'bank',
+  bots: 'bot',
+  crm: 'crm',
+  onec: 'onec',
+  dadata: 'dadata',
+  templates: 'document-template',
+};
 
 function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
   if (typeof window === 'undefined') return fallback;
@@ -118,12 +143,24 @@ function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
   const [activeTab, setActiveTab] = useState(() => settingsTabFromHash(initialTab));
+  const modules = useAuthStore((s) => s.modules);
+
+  const visibleTabs = useMemo(
+    () =>
+      SETTINGS_TABS.filter((tab) => {
+        const moduleKey = TAB_MODULE[tab];
+        return moduleKey === undefined || isModuleEnabled(modules, moduleKey);
+      }),
+    [modules],
+  );
 
   useEffect(() => {
     const onHashChange = () => setActiveTab(settingsTabFromHash(initialTab));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [initialTab]);
+
+  const currentTab = visibleTabs.includes(activeTab) ? activeTab : 'system';
 
   return (
     <div className={styles.page}>
@@ -134,30 +171,36 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
 
       <Tabs
         size="m"
-        activeTab={activeTab}
+        activeTab={currentTab}
         items={[
           { id: 'system', title: 'Системные' },
-          { id: 'bank', title: 'Банки' },
-          { id: 'bots', title: 'Мессенджеры' },
-          { id: 'crm', title: 'CRM' },
-          { id: 'onec', title: '1С' },
-          { id: 'dadata', title: 'DaData' },
+          { id: 'modules', title: 'Модули' },
+          ...(visibleTabs.includes('bank') ? [{ id: 'bank', title: 'Банки' }] : []),
+          ...(visibleTabs.includes('bots') ? [{ id: 'bots', title: 'Мессенджеры' }] : []),
+          ...(visibleTabs.includes('crm') ? [{ id: 'crm', title: 'CRM' }] : []),
+          ...(visibleTabs.includes('onec') ? [{ id: 'onec', title: '1С' }] : []),
+          ...(visibleTabs.includes('dadata') ? [{ id: 'dadata', title: 'DaData' }] : []),
           { id: 'currency', title: 'Валюты' },
-          { id: 'templates', title: 'Шаблоны документов' },
+          ...(visibleTabs.includes('templates')
+            ? [{ id: 'templates', title: 'Шаблоны документов' }]
+            : []),
+          { id: 'security', title: 'Безопасность' },
         ]}
         onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
         className={styles.tabs}
         qa="settings-tabs"
       />
 
-      {activeTab === 'bank' && <BankConnectionsTab />}
-      {activeTab === 'bots' && <BotSettingsTab />}
-      {activeTab === 'crm' && <CrmSettingsTab />}
-      {activeTab === 'onec' && <OnecSettingsTab />}
-      {activeTab === 'dadata' && <DaDataSettingsTab />}
-      {activeTab === 'currency' && <CurrencyRatesTab />}
-      {activeTab === 'templates' && <DocumentTemplatesTab />}
-      {activeTab === 'system' && <SystemSettingsTab />}
+      {currentTab === 'modules' && <ModulesSettingsTab />}
+      {currentTab === 'bank' && <BankConnectionsTab />}
+      {currentTab === 'bots' && <BotSettingsTab />}
+      {currentTab === 'crm' && <CrmSettingsTab />}
+      {currentTab === 'onec' && <OnecSettingsTab />}
+      {currentTab === 'dadata' && <DaDataSettingsTab />}
+      {currentTab === 'currency' && <CurrencyRatesTab />}
+      {currentTab === 'templates' && <DocumentTemplatesTab />}
+      {currentTab === 'security' && <SecuritySettingsTab />}
+      {currentTab === 'system' && <SystemSettingsTab />}
     </div>
   );
 }

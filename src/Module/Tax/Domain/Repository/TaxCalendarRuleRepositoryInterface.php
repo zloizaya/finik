@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Module\Tax\Domain\Repository;
 
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 
 interface TaxCalendarRuleRepositoryInterface
 {

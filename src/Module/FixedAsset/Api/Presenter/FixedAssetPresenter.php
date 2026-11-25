@@ -23,8 +23,10 @@ declare(strict_types=1);
 namespace App\Module\FixedAsset\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\FixedAsset\Domain\Entity\FixedAsset;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 
 /**
  * @implements PresenterInterface<FixedAsset>
@@ -33,6 +35,8 @@ final readonly class FixedAssetPresenter implements PresenterInterface
 {
     public function __construct(
         private ?DepartmentRepositoryInterface $departmentRepository = null,
+        private ?WalletRepositoryInterface $walletRepository = null,
+        private ?CategoryRepositoryInterface $categoryRepository = null,
     ) {
     }
 
@@ -55,10 +59,10 @@ final readonly class FixedAssetPresenter implements PresenterInterface
             'accumulatedDepreciation' => $value->getAccumulatedDepreciation(),
             'bookValue' => $value->getBookValue(),
             'disposedAt' => $value->getDisposedAt()?->format('Y-m-d'),
-            'walletId' => $value->getWallet()?->getId(),
-            'walletName' => $value->getWallet()?->getName(),
-            'categoryId' => $value->getCategory()?->getId(),
-            'categoryName' => $value->getCategory()?->getName(),
+            'walletId' => ($walletId = $value->getWalletId()) === null ? null : $walletId,
+            'walletName' => $walletId === null ? null : $this->walletRepository?->findById($walletId)?->getName(),
+            'categoryId' => ($categoryId = $value->getCategoryId()) === null ? null : $categoryId,
+            'categoryName' => $categoryId === null ? null : $this->categoryRepository?->findById($categoryId)?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),

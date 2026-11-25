@@ -47,6 +47,7 @@ import {
   useTransactionsQuery,
 } from '../../features/transactions/api/transaction-api';
 import { useWalletsQuery } from '../../features/wallets/api/wallet-api';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
 import { TransactionCategoryModal } from '../../features/transactions/ui/transaction-category-modal';
@@ -112,6 +113,8 @@ function RowActions({
 
 /** Transactions page: filters (wallet/type/period/search), CRUD, transfers, category change. */
 export function TransactionsPage() {
+  const projectEnabled = useModuleEnabled('project');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const walletsQuery = useWalletsQuery();
   const deleteMutation = useDeleteTransactionMutation();
 
@@ -149,6 +152,7 @@ export function TransactionsPage() {
     (transactionsQuery.data?.items ?? [])
       .map((transaction) => transaction.projectId)
       .filter((id): id is number => id !== null),
+    projectEnabled,
   );
 
   const walletOptions = useMemo(
@@ -182,14 +186,14 @@ export function TransactionsPage() {
       ? all.filter(
           (transaction) =>
             (transaction.description ?? '').toLowerCase().includes(query) ||
-            (transaction.counterpartyName ?? '').toLowerCase().includes(query),
+            (counterpartyEnabled && (transaction.counterpartyName ?? '').toLowerCase().includes(query)),
         )
       : all;
     return [...filtered].sort((a, b) => {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return b.id - a.id;
     });
-  }, [transactionsQuery.data, search]);
+  }, [transactionsQuery.data, search, counterpartyEnabled]);
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -251,12 +255,14 @@ export function TransactionsPage() {
           <span className={styles.noCategory}>Без категории</span>
         ),
     },
-    {
-      id: 'counterparty',
-      name: 'Контрагент',
-      template: (transaction) =>
-        transaction.counterpartyName ?? <span className={styles.muted}>—</span>,
-    },
+    ...(counterpartyEnabled
+      ? [{
+          id: 'counterparty',
+          name: 'Контрагент',
+          template: (transaction: Transaction) =>
+            transaction.counterpartyName ?? <span className={styles.muted}>—</span>,
+        }]
+      : []),
     {
       id: 'project',
       name: 'Проект',
@@ -328,9 +334,15 @@ export function TransactionsPage() {
   ];
 
   const secondaryColumnIds = new Set(['project', 'article', 'product', 'employee', 'department', 'vat', 'transferGroup']);
-  const columns = allColumns.filter(
-    (column) => showAllColumns || !secondaryColumnIds.has(column.id ?? ''),
-  );
+  const columns = allColumns.filter((column) => {
+    if (!projectEnabled && column.id === 'project') {
+      return false;
+    }
+    if (!counterpartyEnabled && column.id === 'counterparty') {
+      return false;
+    }
+    return showAllColumns || !secondaryColumnIds.has(column.id ?? '');
+  });
 
   const hasActiveFilters =
     walletId !== null || kind !== 'all' || period.from !== null || search.trim() !== '';

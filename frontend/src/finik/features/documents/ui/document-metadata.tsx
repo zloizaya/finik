@@ -12,6 +12,7 @@ import type { Document, DocumentCompleteness } from '../../../entities/document'
 import { formatDateRu } from '../../../shared/lib/date';
 import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { DocumentKindLabel, DocumentStatusLabel } from './document-display';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './document-detail.module.css';
 
 function MetaItem({ label, children }: { label: string; children: ReactNode }) {
@@ -46,6 +47,7 @@ interface DocumentMetadataProps {
 }
 
 export function DocumentMetadata({ document, completeness }: DocumentMetadataProps) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   return (
     <div className={styles.metaGrid}>
       <MetaItem label="Вид">
@@ -55,13 +57,15 @@ export function DocumentMetadata({ document, completeness }: DocumentMetadataPro
         <DocumentStatusLabel status={document.status} label={document.statusLabel} />
       </MetaItem>
       <MetaItem label="Дата">{formatDateRu(document.issuedAt)}</MetaItem>
-      <MetaItem label="Контрагент">
-        {document.counterpartyName ? (
-          document.counterpartyName
-        ) : (
-          <EmptyValue>Не указан</EmptyValue>
-        )}
-      </MetaItem>
+      {counterpartyEnabled ? (
+        <MetaItem label="Контрагент">
+          {document.counterpartyName ? (
+            document.counterpartyName
+          ) : (
+            <EmptyValue>Не указан</EmptyValue>
+          )}
+        </MetaItem>
+      ) : null}
       <MetaItem label="Сумма">
         {document.amount === null ? (
           <EmptyValue>Не указана</EmptyValue>

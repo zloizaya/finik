@@ -24,14 +24,9 @@ namespace App\Module\Categorization\Domain\Entity;
 
 use App\Module\Categorization\Domain\Enum\CategorizationField;
 use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
-use App\Module\Category\Domain\Entity\Category;
-use App\Module\LegalEntity\Domain\Entity\LegalEntity;
-use App\Module\Project\Domain\Entity\Project;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Shared\Domain\Json\JsonCodec;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Relation\RefersTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
@@ -67,9 +62,6 @@ class CategorizationRule
     #[Column(type: 'integer')]
     private int $categoryId;
 
-    #[RefersTo(target: Category::class, innerKey: 'category_id', fkAction: 'CASCADE')]
-    private Category $category;
-
     /** Необязательное ограничение правила одним контрагентом. */
     #[Column(type: 'integer', nullable: true)]
     private ?int $counterpartyId = null;
@@ -89,20 +81,11 @@ class CategorizationRule
     #[Column(type: 'integer', nullable: true)]
     private ?int $walletId = null;
 
-    #[RefersTo(target: Wallet::class, innerKey: 'wallet_id', nullable: true, fkAction: 'SET NULL')]
-    private ?Wallet $wallet = null;
-
     #[Column(type: 'integer', nullable: true)]
     private ?int $legalEntityId = null;
 
-    #[RefersTo(target: LegalEntity::class, innerKey: 'legal_entity_id', nullable: true, fkAction: 'SET NULL')]
-    private ?LegalEntity $legalEntity = null;
-
     #[Column(type: 'integer', nullable: true)]
     private ?int $projectId = null;
-
-    #[RefersTo(target: Project::class, innerKey: 'project_id', nullable: true, fkAction: 'SET NULL')]
-    private ?Project $project = null;
 
     #[Column(type: 'string', length: 10, nullable: true)]
     private ?string $transactionType = null;
@@ -122,14 +105,13 @@ class CategorizationRule
     public function __construct(
         int $priority,
         CategorizationCondition $condition,
-        Category $category,
+        int $categoryId,
         ?int $counterpartyId = null,
         bool $isActive = true,
     ) {
         $this->priority = $priority;
         $this->condition = $condition->toJson();
-        $this->category = $category;
-        $this->categoryId = $category->getId() ?? 0;
+        $this->categoryId = $categoryId;
         $this->counterpartyId = $counterpartyId;
         $this->isActive = $isActive;
         $this->createdAt = new DateTimeImmutable();
@@ -173,12 +155,7 @@ class CategorizationRule
         return $this->description;
     }
 
-    public function getCategory(): Category
-    {
-        return $this->category;
-    }
-
-    public function getCategoryId(): ?int
+    public function getCategoryId(): int
     {
         return $this->categoryId;
     }
@@ -243,12 +220,9 @@ class CategorizationRule
         $this->condition = $condition->toJson();
     }
 
-    public function changeCategory(Category $category): void
+    public function changeCategory(int $categoryId): void
     {
-        $this->category = $category;
-        // Держим скалярный ключ в синхроне с relation: при persist Cycle
-        // пишет именно его (см. dual-mapping categoryId/category_id).
-        $this->categoryId = $category->getId() ?? 0;
+        $this->categoryId = $categoryId;
     }
 
     public function changeCounterparty(?int $counterpartyId): void
