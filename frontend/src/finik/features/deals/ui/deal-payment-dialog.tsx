@@ -6,15 +6,16 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Label, Loader, Radio, Text, Tooltip } from '@gravity-ui/uikit';
-import { CreditCard, Receipt } from '@gravity-ui/icons';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, Dialog, Label, Loader, Radio, Select, Text, Tooltip } from '@gravity-ui/uikit';
+import { CreditCard } from '@gravity-ui/icons';
 import { formatKopecks, minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';
 import { errorToMessage } from '../../../shared/lib/form';
 import { today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ConfirmDialog, EmptyState, MoneyInput } from '../../../shared/ui';
+import { ConfirmDialog, MoneyInput } from '../../../shared/ui';
 import type { Contact } from '../../../entities/contact';
+import type { Deal } from '../../../entities/deal';
 import type { Invoice } from '../../../entities/invoice';
 import {
   hasPaymentLink,
@@ -22,17 +23,21 @@ import {
   type PaymentSystem,
 } from '../../../entities/payment-system';
 import {
+  useCreateInvoiceMutation,
   usePaymentSystemsQuery,
   useRegisterPaymentMutation,
   useSendInvoiceMutation,
 } from '../../invoices/api/invoices-api';
+import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import styles from './deal-payment-dialog.module.css';
 
 type PendingAction = 'pay' | 'link';
+type PaymentMethod = 'manual' | number;
 
 interface DealPaymentDialogProps {
   open: boolean;
   invoice: Invoice | null;
+  deal: Deal | null;
   contact: Contact | null;
   counterparty: { name: string; email: string | null } | null;
   onClose: () => void;
@@ -55,43 +60,95 @@ function resolveRecipient(
 }
 
 /**
- * Диалог приёма оплаты по счёту сделки: сумма, подключённая платёжная система,
- * ручное проведение платежа и отправка ссылки получателю.
+ * Диалог приёма оплаты по сделке: сумма, метод оплаты, ручное проведение
+ * и отправка ссылки получателю. Счёт не обязателен — при необходимости он
+ * создаётся автоматически и привязывается к сделке.
  */
 export function DealPaymentDialog({
   open,
   invoice,
+  deal,
   contact,
   counterparty,
   onClose,
   onChanged,
 }: DealPaymentDialogProps) {
-  const systemsQuery = usePaymentSystemsQuery({ enabled: open && invoice !== null });
+  const systemsQuery = usePaymentSystemsQuery({ enabled: open });
+  const walletsQuery = useWalletsQuery({ page: 1, perPage: 200 }, { enabled: open });
   const registerMutation = useRegisterPaymentMutation();
   const sendMutation = useSendInvoiceMutation();
+  const createInvoiceMutation = useCreateInvoiceMutation();
   const formRef = useRef<HTMLFormElement | null>(null);
+  const createdInvoiceRef = useRef<Invoice | null>(null);
+  const prefilledDealIdRef = useRef<number | null>(null);
+  const amountTouchedRef = useRef(false);
 
   const systems = useMemo(() => systemsQuery.data ?? [], [systemsQuery.data]);
+  const linkSystems = useMemo(
+    () => systems.filter((system) => system.isActive && hasPaymentLink(system)),
+    [systems],
+  );
+  const wallets = useMemo(
+    () => (walletsQuery.data?.items ?? []).filter((wallet) => wallet.isActive),
+    [walletsQuery.data],
+  );
   const recipient = useMemo(() => resolveRecipient(contact, counterparty), [contact, counterparty]);
+  const currency = deal?.currency ?? invoice?.currency ?? 'RUB';
 
-  const defaultAmount = invoice ? minorUnitsToInput(invoice.outstanding, 2) : '';
+  const defaultAmount = useMemo(() => {
+    if (deal) return minorUnitsToInput(deal.amount, 2);
+    if (invoice) return minorUnitsToInput(invoice.outstanding, 2);
+    return '';
+  }, [deal, invoice]);
+
+  const defaultWallet = useMemo(
+    () => wallets.find((wallet) => wallet.currency === currency) ?? wallets[0] ?? null,
+    [wallets, currency],
+  );
 
   const [amount, setAmount] = useState(defaultAmount);
-  const [selectedSystemId, setSelectedSystemId] = useState<number | null>(null);
+  const [preferredMethod, setMethod] = useState<PaymentMethod>('manual');
+  const [walletId, setWalletId] = useState<number | null>(null);
   const [amountTouched, setAmountTouched] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const defaultSystem = useMemo(() => {
-    const active = systems.filter((system) => system.isActive);
+  // Не перетираем сумму, которую пользователь уже начал менять.
+  useEffect(() => {
+    if (!open) return;
+    const nextDealId = deal?.id ?? null;
+    if (prefilledDealIdRef.current === nextDealId) return;
+    prefilledDealIdRef.current = nextDealId;
+    if (amountTouchedRef.current) return;
+    setAmount(defaultAmount);
+    setAmountTouched(false);
+  }, [open, deal?.id, defaultAmount]);
 
-    return active.find(hasPaymentLink) ?? active[0] ?? null;
-  }, [systems]);
+  // Если выбранный способ оплаты пропал из доступных, возвращаемся к ручному.
+  const method: PaymentMethod =
+    typeof preferredMethod === 'number' &&
+    !linkSystems.some((system) => system.id === preferredMethod)
+      ? 'manual'
+      : preferredMethod;
+
+  // Кошелёк по умолчанию выбираем без состояния: это производное значение,
+  // поэтому список кошельков может догрузиться позже без каскадного рендера.
+  const effectiveManualWalletId =
+    walletId !== null && wallets.some((wallet) => wallet.id === walletId)
+      ? walletId
+      : defaultWallet?.id ?? null;
 
   const selectedSystem =
-    selectedSystemId === null
-      ? defaultSystem
-      : systems.find((system) => system.id === selectedSystemId) ?? null;
+    typeof method === 'number'
+      ? linkSystems.find((system) => system.id === method) ?? null
+      : null;
+  const manualWallet =
+    method === 'manual' && effectiveManualWalletId !== null
+      ? wallets.find((wallet) => wallet.id === effectiveManualWalletId) ?? null
+      : null;
+  const effectiveWalletId =
+    method === 'manual' ? manualWallet?.id ?? null : selectedSystem?.walletId ?? null;
 
   const amountKopecks = parseRublesInput(amount);
   const amountError =
@@ -100,43 +157,70 @@ export function DealPaymentDialog({
       : invoice !== null && amountKopecks > invoice.outstanding
         ? 'Сумма превышает остаток по счёту'
         : null;
-  const showAmountError = amountTouched && amountError !== null;
+  const showAmountError = (amountTouched || amount !== defaultAmount) && amountError !== null;
 
-  const systemError =
-    systems.length > 0 && selectedSystem === null ? 'Выберите платёжную систему' : null;
-  const recipientError =
-    systems.length > 0 && recipient.email === null ? 'Не найден email получателя' : null;
+  const walletError =
+    method !== 'manual'
+      ? null
+      : walletsQuery.isError
+        ? 'Не удалось загрузить кошельки'
+        : walletsQuery.isLoading
+          ? null
+          : wallets.length === 0
+            ? 'Нет активных кошельков'
+            : manualWallet === null
+              ? 'Выберите кошелёк'
+              : null;
 
-  const selectedSupportsLink = selectedSystem !== null && hasPaymentLink(selectedSystem);
+  const canCreateInvoice =
+    invoice !== null ||
+    (deal !== null && (deal.counterpartyId !== null || deal.contactId !== null));
+
   const isPending = pendingAction !== null;
-  const amountValid =
-    amountKopecks !== null &&
-    amountKopecks > 0 &&
-    invoice !== null &&
-    amountKopecks <= invoice.outstanding;
-  const canPay = !isPending && amountValid && selectedSystem !== null && selectedSystem.isActive;
+  const amountValid = amountError === null;
+  const canPay =
+    !isPending &&
+    amountValid &&
+    canCreateInvoice &&
+    effectiveWalletId !== null &&
+    (method === 'manual' || selectedSystem !== null);
   const canSendLink =
     !isPending &&
     amountValid &&
-    invoice !== null &&
+    canCreateInvoice &&
     selectedSystem !== null &&
-    selectedSystem.isActive &&
-    selectedSupportsLink &&
     recipient.email !== null;
 
-  const amountDirty = invoice === null ? false : amountKopecks !== invoice.outstanding;
-  const systemDirty = selectedSystemId !== null && selectedSystemId !== defaultSystem?.id;
-  const isDirty = amountDirty || systemDirty;
+  const defaultAmountKopecks = parseRublesInput(defaultAmount);
+  const amountDirty = amountKopecks !== defaultAmountKopecks;
+  const methodDirty = method !== 'manual';
+  const walletDirty =
+    method === 'manual' &&
+    defaultWallet !== null &&
+    effectiveManualWalletId !== null &&
+    effectiveManualWalletId !== defaultWallet.id;
+  const isDirty = amountDirty || methodDirty || walletDirty;
+
+  const payDisabledReason = (() => {
+    if (isPending) return 'Дождитесь завершения операции';
+    if (amountError !== null) return amountError;
+    if (!canCreateInvoice) return 'У сделки не указан контрагент или контакт';
+    if (method === 'manual') {
+      if (walletsQuery.isLoading) return 'Загрузка кошельков…';
+      if (walletsQuery.isError) return 'Не удалось загрузить кошельки';
+      if (wallets.length === 0) return 'Нет активных кошельков';
+      if (manualWallet === null) return 'Выберите кошелёк';
+      return null;
+    }
+    if (selectedSystem === null) return 'Выберите метод оплаты';
+    return null;
+  })();
 
   const linkDisabledReason = (() => {
-    if (invoice === null) return 'Нет счёта к оплате';
-    if (systemsQuery.isLoading) return 'Загрузка платёжных систем…';
-    if (systemsQuery.isError) return 'Не удалось загрузить платёжные системы';
+    if (isPending) return 'Дождитесь завершения операции';
     if (amountError !== null) return amountError;
-    if (systems.length === 0) return 'Нет подключённых платёжных систем';
-    if (selectedSystem === null) return 'Выберите платёжную систему';
-    if (!selectedSystem.isActive) return 'Подключение отключено в настройках';
-    if (!selectedSupportsLink) return 'Система не поддерживает платёжные ссылки';
+    if (!canCreateInvoice) return 'У сделки не указан контрагент или контакт';
+    if (selectedSystem === null) return 'Выберите способ оплаты со ссылкой или QR';
     if (recipient.email === null) return 'Не найден email получателя';
     return null;
   })();
@@ -155,33 +239,78 @@ export function DealPaymentDialog({
     closeWithoutSaving();
   };
 
+  const resetForm = () => {
+    setAmount(defaultAmount);
+    setMethod('manual');
+    setWalletId(null);
+    setAmountTouched(false);
+    amountTouchedRef.current = false;
+    setActionError(null);
+    createdInvoiceRef.current = null;
+    prefilledDealIdRef.current = deal?.id ?? null;
+  };
+
   const handleCancel = () => {
     if (isPending) return;
-    setAmount(defaultAmount);
-    setSelectedSystemId(null);
-    setAmountTouched(false);
+    resetForm();
     closeWithoutSaving();
   };
 
-  const handlePay = async () => {
-    if (amountError !== null) setAmountTouched(true);
-    if (!invoice || !selectedSystem || amountKopecks === null || !canPay) return;
+  /** Счёт для оплаты: существующий или автоматически созданный по сделке. */
+  const ensureInvoice = async (): Promise<Invoice> => {
+    if (invoice) return invoice;
+    if (createdInvoiceRef.current) return createdInvoiceRef.current;
+    if (!deal) throw new Error('Сделка не загружена');
+    if (amountKopecks === null || amountKopecks <= 0) {
+      throw new Error('Укажите сумму больше нуля');
+    }
 
+    const created = await createInvoiceMutation.mutateAsync({
+      number: `СД-${deal.id}-${Date.now().toString(36).toUpperCase()}`,
+      counterpartyId: deal.counterpartyId,
+      contactId: deal.contactId,
+      contractId: deal.contractId,
+      projectId: deal.projectId,
+      kind: 'receivable',
+      issuedAt: today(),
+      dueAt: null,
+      amount: amountKopecks,
+      currency: deal.currency || 'RUB',
+      description: `Оплата по сделке «${deal.title}»`.slice(0, 1000),
+      dealId: deal.id,
+    });
+    createdInvoiceRef.current = created;
+    onChanged();
+    return created;
+  };
+
+  const handlePay = async () => {
+    if (amountError !== null) {
+      amountTouchedRef.current = true;
+      setAmountTouched(true);
+    }
+    if (!canPay || amountKopecks === null || effectiveWalletId === null) return;
+
+    setActionError(null);
     setPendingAction('pay');
     try {
+      const target = await ensureInvoice();
       await registerMutation.mutateAsync({
-        id: invoice.id,
+        id: target.id,
         payload: {
           amount: amountKopecks,
-          walletId: selectedSystem.walletId,
+          walletId: effectiveWalletId,
           date: today(),
+          // Прямого эквайринга в API пока нет: выбранный провайдер даёт кошелёк,
+          // а платёж регистрируется существующим ручным методом.
           method: 'manual',
         },
       });
-      notifySuccess('Оплата принята', formatKopecks(amountKopecks, invoice.currency));
+      notifySuccess('Оплата принята', formatKopecks(amountKopecks, currency));
       onChanged();
       closeWithoutSaving();
     } catch (error) {
+      setActionError('Не удалось провести оплату. Повторите попытку');
       notifyError('Не удалось провести оплату. Повторите попытку', errorToMessage(error));
     } finally {
       setPendingAction(null);
@@ -189,25 +318,35 @@ export function DealPaymentDialog({
   };
 
   const handleSendLink = async () => {
-    if (!invoice || !selectedSystem || recipient.email === null || !canSendLink) return;
+    if (amountError !== null) {
+      amountTouchedRef.current = true;
+      setAmountTouched(true);
+    }
+    const email = recipient.email;
+    if (!canSendLink || email === null || amountKopecks === null) return;
 
-    // У контакта/контрагента пока нет отдельного канала-мессенджера,
-    // поэтому ссылка уходит на подтверждённый email получателя.
+    setActionError(null);
     setPendingAction('link');
     try {
+      const target = await ensureInvoice();
       await sendMutation.mutateAsync({
-        id: invoice.id,
-        recipient: recipient.email,
+        id: target.id,
+        recipient: email,
         channel: 'email',
       });
-      notifySuccess('Ссылка отправлена на email', recipient.email);
+      notifySuccess('Ссылка отправлена на email', email);
       onChanged();
     } catch (error) {
+      setActionError('Не удалось отправить ссылку. Повторите попытку');
       notifyError('Не удалось отправить ссылку. Повторите попытку', errorToMessage(error));
     } finally {
       setPendingAction(null);
     }
   };
+
+  const invoiceSummary = invoice
+    ? `Оплата будет привязана к сделке и счёту №${invoice.number}.`
+    : 'Оплата будет привязана к сделке. Счёт создастся автоматически, если его ещё нет.';
 
   return (
     <>
@@ -220,38 +359,45 @@ export function DealPaymentDialog({
       >
         <Dialog.Header caption="Принять оплату" />
         <Dialog.Body>
-          {invoice ? (
-            <div className={styles.summary}>
+          <div className={styles.summary}>
+            {deal ? (
               <Text variant="body-2" color="secondary">
-                Счёт №{invoice.number}
+                Сделка «{deal.title}»
               </Text>
+            ) : null}
+            {deal ? (
               <Text variant="body-2" color="secondary">
-                Остаток к оплате:{' '}
+                Сумма сделки:{' '}
+                <span className={styles.summaryAmount}>
+                  {formatKopecks(deal.amount, deal.currency)}
+                </span>
+              </Text>
+            ) : invoice ? (
+              <Text variant="body-2" color="secondary">
+                Счёт №{invoice.number} · остаток{' '}
                 <span className={styles.summaryAmount}>
                   {formatKopecks(invoice.outstanding, invoice.currency)}
                 </span>
               </Text>
-            </div>
-          ) : null}
+            ) : (
+              <Text variant="body-2" color="secondary">
+                Укажите сумму оплаты
+              </Text>
+            )}
+            <Text variant="caption-2" color="secondary">
+              {invoiceSummary}
+            </Text>
+          </div>
 
-          {invoice === null ? (
-            <div className={styles.emptyState}>
-              <EmptyState
-                icon={<Receipt width={40} height={40} aria-hidden />}
-                title="Нет счёта к оплате"
-                description="Создайте счёт во вкладке «Счета» и повторите попытку."
-              />
-            </div>
-          ) : (
-            <form
-              ref={formRef}
-              className={styles.form}
+          <form
+            ref={formRef}
+            className={styles.form}
             onSubmit={(event) => {
               event.preventDefault();
               void handlePay();
             }}
             noValidate
-            aria-label="Принять оплату по счёту"
+            aria-label="Принять оплату по сделке"
           >
             <div className={styles.amountField}>
               <label className={styles.label} htmlFor="deal-payment-amount">
@@ -262,60 +408,100 @@ export function DealPaymentDialog({
                 aria-label="Сумма к оплате"
                 value={amount}
                 onUpdate={(value) => {
+                  amountTouchedRef.current = true;
                   setAmountTouched(true);
+                  setActionError(null);
                   setAmount(value);
                 }}
-                onBlur={() => setAmountTouched(true)}
+                onBlur={() => {
+                  amountTouchedRef.current = true;
+                  setAmountTouched(true);
+                }}
                 formatThousands
                 align="end"
-                currency={invoice?.currency ?? 'RUB'}
+                currency={currency}
                 autoFocus
+                disabled={isPending}
                 validationState={showAmountError ? 'invalid' : undefined}
                 errorMessage={showAmountError ? amountError ?? undefined : undefined}
                 qa="deal-payment-amount"
               />
             </div>
 
-            <fieldset className={styles.systemsFieldset}>
-              <legend className={styles.label}>Платёжная система</legend>
+            <fieldset className={styles.methodsFieldset}>
+              <legend className={styles.label}>Метод оплаты</legend>
 
-              {systemsQuery.isLoading ? (
-                <div className={styles.systemsLoading}>
-                  <Loader size="s" />
-                  <Text variant="body-2" color="secondary">
-                    Загрузка платёжных систем…
-                  </Text>
-                </div>
-              ) : systemsQuery.isError ? (
-                <div className={styles.inlineError} role="alert">
-                  Не удалось загрузить платёжные системы
-                </div>
-              ) : systems.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <EmptyState
-                    icon={<CreditCard width={40} height={40} aria-hidden />}
-                    title="Нет подключённых платёжных систем"
-                    description="Добавьте банковское подключение, чтобы принимать оплату по счёту."
-                    action={
-                      <Button view="outlined" href="#/settings?tab=bank" qa="deal-payment-settings-link">
-                        Настроить
-                      </Button>
+              <div
+                className={styles.systemsList}
+                role="radiogroup"
+                aria-label="Метод оплаты"
+              >
+                <div
+                  className={[
+                    styles.systemCard,
+                    method === 'manual' ? styles.systemCardSelected : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  <Radio
+                    name="deal-payment-method"
+                    value="manual"
+                    checked={method === 'manual'}
+                    onUpdate={() => {
+                      setMethod('manual');
+                      setActionError(null);
+                    }}
+                    disabled={isPending}
+                    size="l"
+                    className={styles.systemRadio}
+                    qa="deal-payment-method-manual"
+                    content={
+                      <span className={styles.systemContent}>
+                        <span className={styles.systemIcon} aria-hidden>
+                          <CreditCard width={20} height={20} />
+                        </span>
+                        <span className={styles.systemInfo}>
+                          <span className={styles.systemName}>Вручную</span>
+                          <span className={styles.systemMeta}>
+                            Зарегистрировать уже полученный платёж
+                          </span>
+                        </span>
+                      </span>
                     }
                   />
                 </div>
-              ) : (
-                <div
-                  className={[styles.systemsList, systemError ? styles.systemsListInvalid : '']
-                    .filter(Boolean)
-                    .join(' ')}
-                  role="radiogroup"
-                  aria-label="Платёжная система"
-                  aria-invalid={systemError !== null}
-                  aria-describedby={systemError ? 'deal-payment-system-error' : undefined}
-                >
-                  {systems.map((system: PaymentSystem) => {
-                    const checked = selectedSystem?.id === system.id;
-                    const disabled = !system.isActive;
+
+                {systemsQuery.isLoading ? (
+                  <div className={styles.systemsLoading}>
+                    <Loader size="s" />
+                    <Text variant="body-2" color="secondary">
+                      Загрузка платёжных систем…
+                    </Text>
+                  </div>
+                ) : systemsQuery.isError ? (
+                  <div className={styles.inlineError} role="alert">
+                    Не удалось загрузить платёжные системы. Оплату можно провести вручную.
+                  </div>
+                ) : linkSystems.length === 0 ? (
+                  <div className={styles.methodsEmpty}>
+                    <Text variant="body-2" color="secondary">
+                      Нет подключённых платёжных систем, которые умеют формировать ссылку или QR.
+                    </Text>
+                    <Text variant="caption-2" color="secondary">
+                      Можно провести оплату вручную или добавить подключение в настройках.
+                    </Text>
+                    <Button
+                      view="outlined"
+                      href="#/settings?tab=bank"
+                      qa="deal-payment-settings-link"
+                    >
+                      Настроить
+                    </Button>
+                  </div>
+                ) : (
+                  linkSystems.map((system: PaymentSystem) => {
+                    const checked = method === system.id;
 
                     return (
                       <div
@@ -323,16 +509,19 @@ export function DealPaymentDialog({
                         className={[
                           styles.systemCard,
                           checked ? styles.systemCardSelected : '',
-                          disabled ? styles.systemCardDisabled : '',
                         ]
                           .filter(Boolean)
                           .join(' ')}
                       >
                         <Radio
+                          name="deal-payment-method"
                           value={String(system.id)}
                           checked={checked}
-                          onUpdate={() => setSelectedSystemId(system.id)}
-                          disabled={disabled}
+                          onUpdate={() => {
+                            setMethod(system.id);
+                            setActionError(null);
+                          }}
+                          disabled={isPending}
                           size="l"
                           className={styles.systemRadio}
                           qa={`deal-payment-system-${system.id}`}
@@ -354,34 +543,64 @@ export function DealPaymentDialog({
                                     </Label>
                                   ))}
                                 </span>
-                                {disabled ? (
-                                  <span className={styles.systemUnavailable}>
-                                    Подключение отключено в настройках
-                                  </span>
-                                ) : null}
                               </span>
                             </span>
                           }
                         />
                       </div>
                     );
-                  })}
-                </div>
-              )}
+                  })
+                )}
+              </div>
 
-              {systemError ? (
-                <div className={styles.inlineError} id="deal-payment-system-error" role="alert">
-                  {systemError}
+              {method === 'manual' ? (
+                <div className={styles.walletField}>
+                  <Select
+                    label="Кошелёк"
+                    width="max"
+                    placeholder="Выберите кошелёк"
+                    value={
+                      effectiveManualWalletId === null
+                        ? []
+                        : [String(effectiveManualWalletId)]
+                    }
+                    loading={walletsQuery.isLoading}
+                    disabled={isPending}
+                    errorMessage={walletError ?? undefined}
+                    validationState={walletError ? 'invalid' : undefined}
+                    onUpdate={(value) => {
+                      const next = value[0];
+                      setWalletId(next ? Number(next) : null);
+                      setActionError(null);
+                    }}
+                    qa="deal-payment-wallet-select"
+                  >
+                    {wallets.map((wallet) => (
+                      <Select.Option key={wallet.id} value={String(wallet.id)}>
+                        {wallet.name} · {wallet.currency}
+                      </Select.Option>
+                    ))}
+                  </Select>
                 </div>
               ) : null}
-              {recipientError ? (
+
+              {recipient.email === null ? (
                 <div className={styles.inlineError} role="alert">
-                  {recipientError}
+                  Не найден email получателя
+                </div>
+              ) : (
+                <Text variant="caption-2" color="secondary">
+                  Ссылка на оплату уйдёт получателю: {recipient.name ?? '—'} · {recipient.email}
+                </Text>
+              )}
+
+              {actionError ? (
+                <div className={styles.inlineError} role="alert">
+                  {actionError}
                 </div>
               ) : null}
             </fieldset>
-            </form>
-          )}
+          </form>
         </Dialog.Body>
         <Dialog.Footer className={styles.footer}>
           <div className={styles.footerActions}>
@@ -408,16 +627,20 @@ export function DealPaymentDialog({
                 </Button>
               </span>
             </Tooltip>
-            <Button
-              view="action"
-              size="l"
-              onClick={() => formRef.current?.requestSubmit()}
-              loading={pendingAction === 'pay'}
-              disabled={!canPay}
-              qa="deal-payment-submit"
-            >
-              Оплатить
-            </Button>
+            <Tooltip content={payDisabledReason ?? ''} disabled={payDisabledReason === null}>
+              <span className={styles.tooltipAnchor}>
+                <Button
+                  view="action"
+                  size="l"
+                  onClick={() => formRef.current?.requestSubmit()}
+                  loading={pendingAction === 'pay'}
+                  disabled={!canPay}
+                  qa="deal-payment-submit"
+                >
+                  Оплатить
+                </Button>
+              </span>
+            </Tooltip>
           </div>
         </Dialog.Footer>
       </Dialog>

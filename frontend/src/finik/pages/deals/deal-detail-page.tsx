@@ -325,6 +325,28 @@ export function DealDetailPage() {
   const contactQuery = useContactQuery(contactEnabled ? contactId : null);
   const feed = feedQuery.data;
 
+  const invoiceDealPrefill = useMemo(() => {
+    if (deal) {
+      return {
+        counterpartyId: deal.counterpartyId,
+        contactId: deal.contactId,
+        projectId: deal.projectId,
+        contractId: deal.contractId,
+        loading: dealQuery.isLoading,
+      };
+    }
+    if (dealQuery.isLoading) {
+      return {
+        counterpartyId: null,
+        contactId: null,
+        projectId: null,
+        contractId: null,
+        loading: true,
+      };
+    }
+    return null;
+  }, [deal, dealQuery.isLoading]);
+
   const invalidateFeed = () => {
     if (id === null) return;
     void queryClient.invalidateQueries({ queryKey: ['deal', id] });
@@ -1145,7 +1167,7 @@ export function DealDetailPage() {
               </span>
             </div>
 
-            {canManage ? (
+            {canManage && invoiceEnabled ? (
               <Button view="action" size="l" width="max" onClick={openPayment} qa="deal-accept-payment">
                 Принять оплату
               </Button>
@@ -1285,6 +1307,7 @@ export function DealDetailPage() {
         open={invoiceOpen}
         invoice={null}
         dealId={deal.id}
+        dealPrefill={invoiceDealPrefill}
         onClose={() => {
           setInvoiceOpen(false);
           invalidateFeed();
@@ -1295,6 +1318,7 @@ export function DealDetailPage() {
         key={`${dealPaymentOpen ? 'open' : 'closed'}-${dealPaymentInvoice?.id ?? 0}`}
         open={dealPaymentOpen}
         invoice={dealPaymentInvoice}
+        deal={deal}
         contact={contactQuery.data ?? null}
         counterparty={
           deal.counterparty
