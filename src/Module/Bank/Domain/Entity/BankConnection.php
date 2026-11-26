@@ -22,10 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Bank\Domain\Entity;
 
-use App\Module\Wallet\Domain\Entity\Wallet;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Relation\BelongsTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
@@ -48,8 +46,8 @@ class BankConnection
     #[Column(type: 'string(32)')]
     private string $providerCode;
 
-    #[BelongsTo(target: Wallet::class, nullable: false, innerKey: 'wallet_id')]
-    private Wallet $wallet;
+    #[Column(type: 'bigInteger')]
+    private int $walletId;
 
     /** Номер банковского счёта (например, 20 цифр для СберБизнес). */
     #[Column(type: 'string(32)')]
@@ -73,14 +71,14 @@ class BankConnection
 
     public function __construct(
         string $providerCode,
-        Wallet $wallet,
+        int $walletId,
         string $externalAccountNumber,
         ?string $displayName = null,
         bool $isActive = true,
         ?string $credentialsEncrypted = null,
     ) {
         $this->providerCode = $providerCode;
-        $this->wallet = $wallet;
+        $this->walletId = $walletId;
         $this->externalAccountNumber = $externalAccountNumber;
         $this->displayName = $displayName;
         $this->isActive = $isActive;
@@ -97,9 +95,9 @@ class BankConnection
         return $this->providerCode;
     }
 
-    public function getWallet(): Wallet
+    public function getWalletId(): int
     {
-        return $this->wallet;
+        return $this->walletId;
     }
 
     public function getExternalAccountNumber(): string
@@ -145,6 +143,11 @@ class BankConnection
     public function changeAccountNumber(string $externalAccountNumber): void
     {
         $this->externalAccountNumber = $externalAccountNumber;
+    }
+
+    public function changeWalletId(int $walletId): void
+    {
+        $this->walletId = $walletId;
     }
 
     public function activate(): void

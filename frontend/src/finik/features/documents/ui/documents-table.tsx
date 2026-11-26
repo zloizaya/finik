@@ -11,6 +11,7 @@ import type { TableColumnConfig } from '@gravity-ui/uikit';
 import type { Document } from '../../../entities/document';
 import { formatDateRu } from '../../../shared/lib/date';
 import { navigateToDocument } from '../../../app/router';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   Dash,
   DocumentAmount,
@@ -63,10 +64,14 @@ const columns: TableColumnConfig<Document>[] = [
 
 /** Таблица реестра документов. */
 export function DocumentsTable({ documents }: { documents: Document[] }) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const visibleColumns = counterpartyEnabled
+    ? columns
+    : columns.filter((column) => column.id !== 'counterparty');
   return (
     <div className={styles.tableWrap}>
       <Table
-        columns={columns}
+        columns={visibleColumns}
         data={documents}
         getRowId={(item) => String(item.id)}
         onRowClick={(item) => navigateToDocument(item.id)}

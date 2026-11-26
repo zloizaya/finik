@@ -45,6 +45,7 @@ import {
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './recurring-form-modal.module.css';
 
 const FREQUENCIES: Array<{ value: RecurrenceFrequency; content: string }> = [
@@ -138,6 +139,7 @@ export function RecurringFormModal({
   rule: RecurringRule | null;
   onClose: () => void;
 }) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const isEdit = mode === 'edit';
   const createMutation = useCreateRecurringRuleMutation();
   const updateMutation = useUpdateRecurringRuleMutation();
@@ -175,7 +177,7 @@ export function RecurringFormModal({
     [categories, type],
   );
 
-  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
 
   const counterpartyOptions = useMemo(
     () => [
@@ -437,22 +439,24 @@ export function RecurringFormModal({
               </div>
             </div>
             <div className={styles.grid}>
-              <div className={styles.field}>
-                <Select
-                  label="Контрагент"
-                  width="max"
-                  value={
-                    form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]
-                  }
-                  options={counterpartyOptions}
-                  loading={counterpartiesQuery.isLoading}
-                  onUpdate={(value) =>
-                    form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })
-                  }
-                  filterable
-                  qa="recurring-counterparty-input"
-                />
-              </div>
+              {counterpartyEnabled ? (
+                <div className={styles.field}>
+                  <Select
+                    label="Контрагент"
+                    width="max"
+                    value={
+                      form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]
+                    }
+                    options={counterpartyOptions}
+                    loading={counterpartiesQuery.isLoading}
+                    onUpdate={(value) =>
+                      form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })
+                    }
+                    filterable
+                    qa="recurring-counterparty-input"
+                  />
+                </div>
+              ) : null}
               <div className={styles.field}>
                 <TextInput
                   label="Ставка НДС, %"

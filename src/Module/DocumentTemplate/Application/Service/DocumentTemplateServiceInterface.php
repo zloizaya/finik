@@ -49,6 +49,9 @@ interface DocumentTemplateServiceInterface
     /** Максимальный размер файла шаблона — 10 МБ (как и у вложений). */
     public const MAX_FILE_SIZE = 10_485_760;
 
+    /** MIME-тип DOCX-шаблона. */
+    public const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
     /**
      * @return PaginatedResult<DocumentTemplate>
      */

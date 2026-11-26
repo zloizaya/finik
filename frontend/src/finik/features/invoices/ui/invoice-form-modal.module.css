@@ -89,3 +89,11 @@
   margin-top: var(--g-spacing-1);
   align-self: flex-start;
 }
+
+.prefillHint {
+  display: flex;
+  gap: var(--g-spacing-2);
+  align-items: center;
+  margin-bottom: var(--g-spacing-4);
+  color: var(--g-color-text-secondary);
+}

@@ -22,11 +22,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Bank;
 
+use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankNotSupportedException;
 use App\Module\Bank\Domain\Exception\ModulbankAccountNotFoundException;
 use App\Module\Bank\Domain\Exception\ModulbankInvalidCredentialsException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
 use App\Module\Bank\Domain\Service\BankCredentials;
+use App\Module\Bank\Domain\Service\BankPaymentOrder;
 use App\Module\Bank\Domain\Service\BankSettingField;
 use App\Module\Bank\Infrastructure\Provider\Modulbank\ModulbankBankProvider;
 use Codeception\Test\Unit;
@@ -40,14 +42,17 @@ use RuntimeException;
 
 use function array_shift;
 use function iterator_to_array;
+use function json_decode;
 use function json_encode;
 
+use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Провайдер Модульбанк: аутентификация живым account-info (прогрев кэша
- * счетов), выписка дня с резолвом accountId и фильтром статусов, заглушки
- * (корреспонденты пусты, инкремент не поддерживается).
+ * счетов), выписка дня с резолвом accountId и фильтром статусов,
+ * контрагенты из истории операций, передача платежа JSON `/operation-upload`;
+ * инкремент не поддерживается.
  *
  * Запросы провайдера идут через `AbstractBankProvider::request()` с паузой
  * rate limiting (200 мс на запрос) — их в тесте немного (~1 с).
@@ -204,9 +209,16 @@ final class ModulbankBankProviderTest extends Unit
         );
     }
 
-    public function testFetchCorrespondentsReturnsEmptyWithoutHttpCall(): void
+    public function testFetchCorrespondentsDerivedFromOperationHistory(): void
     {
-        $client = $this->client([]);
+        $client = $this->client([
+            $this->accountInfoResponse(),
+            (string) json_encode([
+                ['contragentName' => 'ООО Ромашка', 'contragentInn' => '7736207543'],
+                ['contragentName' => 'ООО Ромашка', 'contragentInn' => '7736207543'],
+                ['contragentName' => 'ИП Иванов', 'contragentInn' => ''],
+            ], JSON_UNESCAPED_UNICODE),
+        ]);
         $provider = $this->provider($client);
 
         $correspondents = iterator_to_array(
@@ -214,8 +226,65 @@ final class ModulbankBankProviderTest extends Unit
             false,
         );
 
-        $this->assertSame([], $correspondents);
-        $this->assertCount(0, $client->requests);
+        $this->assertCount(2, $correspondents);
+        $this->assertSame('ООО Ромашка', $correspondents[0]->getName());
+        $this->assertSame('7736207543', $correspondents[0]->getInn());
+        $this->assertStringStartsWith(
+            'modulbank:contragent:',
+            (string) $correspondents[0]->getExternalId(),
+        );
+        $this->assertSame('ИП Иванов', $correspondents[1]->getName());
+        $this->assertNull($correspondents[1]->getInn());
+        $this->assertCount(2, $client->requests);
+    }
+
+    public function testSubmitPaymentUsesJsonOperationUpload(): void
+    {
+        $client = $this->client([
+            '{"Id":"273213a6-738d-4b06-bdc8-10896bc5c25e"}',
+        ]);
+        $provider = $this->provider($client);
+
+        $result = $provider->submitPayment(
+            $this->credentials(),
+            new BankAccessToken('secret-token'),
+            new BankPaymentOrder(
+                number: '42',
+                date: new DateTimeImmutable('2026-11-24'),
+                amountKopecks: 12345,
+                payerAccount: '40802810070000000001',
+                payerName: 'ООО Плательщик',
+                payerInn: '7700000001',
+                payerKpp: '770001001',
+                payerBankName: 'Банк плательщика',
+                payerBik: '044525225',
+                payerCorrAccount: '30101810400000000225',
+                recipientAccount: '40702810000000000002',
+                recipientName: 'ООО Ромашка',
+                recipientInn: '7736207543',
+                recipientKpp: '773601001',
+                recipientBankName: 'Банк получателя',
+                recipientBik: '044525092',
+                recipientCorrAccount: '30101810645250000092',
+                purpose: 'Оплата поставщику Без НДС',
+            ),
+        );
+
+        $this->assertSame(BankPaymentStatus::PENDING_SIGNATURE, $result->status);
+        $this->assertSame('273213a6-738d-4b06-bdc8-10896bc5c25e', $result->externalId);
+        $this->assertCount(1, $client->requests);
+
+        $request = $client->requests[0];
+        $this->assertSame('/v1/operation-upload', $request->getUri()->getPath());
+
+        $body = json_decode((string) $request->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('InSigning', $body['parameters']['targetStatus']);
+        $this->assertSame(42, $body['payment']['Number']);
+        $this->assertSame('24.11.2026', $body['payment']['Date']);
+        $this->assertSame(123.45, $body['payment']['Sum']);
+        $this->assertSame('ООО Ромашка', $body['payment']['RecipientName']);
+        $this->assertSame('7736207543', $body['payment']['RecipientINN']);
+        $this->assertSame('0', $body['payment']['TypeIndicator']);
     }
 
     public function testFetchIncrementThrowsNotSupported(): void

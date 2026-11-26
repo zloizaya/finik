@@ -428,7 +428,7 @@ final readonly class PaymentRequestService implements PaymentRequestServiceInter
     private function computeLight(Budget $budget, int $requestedAmount, DateTimeImmutable $asOf, int $excludeId): BudgetTrafficLight
     {
         $spent = $this->transactions->sumExpensesTotal(
-            categoryId: $budget->getCategory()?->getId(),
+            categoryId: $budget->getCategoryId(),
             from: $budget->getPeriodStart(),
             to: $budget->getPeriodEnd(),
             projectId: $budget->getProjectId(),

@@ -26,6 +26,7 @@ import { formatDateTimeRu } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   useAddContactCommentMutation,
   useContactFeedQuery,
@@ -62,8 +63,11 @@ function userFullName(user: User | undefined, userId: number | null): string {
 
 /** Лента контакта: связанные задачи, счётчики и комментарии. */
 export function ContactFeed({ contactId }: { contactId: number }) {
+  const taskEnabled = useModuleEnabled('task');
+  const dealEnabled = useModuleEnabled('deal');
+  const documentEnabled = useModuleEnabled('document');
   const feed = useContactFeedQuery(contactId);
-  const tasks = useContactTasksQuery(contactId);
+  const tasks = useContactTasksQuery(contactId, taskEnabled);
   const me = useMeQuery(true);
   const canReadUsers = useAuthStore((state) => state.grants.users === true);
   const users = useUsersQuery(canReadUsers);
@@ -144,41 +148,48 @@ export function ContactFeed({ contactId }: { contactId: number }) {
   return (
     <div className={styles.feed} data-qa="contact-feed">
       <div className={styles.kpiGrid}>
-        <div
-          className={`${styles.kpiCard} ${taskCount > 0 ? styles.kpiCardTasks : styles.kpiCardMuted}`}
-        >
-          <span className={styles.kpiLabel}>Задачи</span>
-          <span
-            className={`${styles.kpiValue} ${taskCount > 0 ? styles.kpiValuePositive : styles.kpiValueMuted}`}
-            data-qa="contact-feed-tasks"
+        {taskEnabled ? (
+          <div
+            className={`${styles.kpiCard} ${taskCount > 0 ? styles.kpiCardTasks : styles.kpiCardMuted}`}
           >
-            {taskCount}
-          </span>
-        </div>
-        <div
-          className={`${styles.kpiCard} ${dealCount > 0 ? styles.kpiCardDeals : styles.kpiCardMuted}`}
-        >
-          <span className={styles.kpiLabel}>Сделки</span>
-          <span
-            className={`${styles.kpiValue} ${dealCount > 0 ? styles.kpiValueInfo : styles.kpiValueMuted}`}
-            data-qa="contact-feed-deals"
+            <span className={styles.kpiLabel}>Задачи</span>
+            <span
+              className={`${styles.kpiValue} ${taskCount > 0 ? styles.kpiValuePositive : styles.kpiValueMuted}`}
+              data-qa="contact-feed-tasks"
+            >
+              {taskCount}
+            </span>
+          </div>
+        ) : null}
+        {dealEnabled ? (
+          <div
+            className={`${styles.kpiCard} ${dealCount > 0 ? styles.kpiCardDeals : styles.kpiCardMuted}`}
           >
-            {dealCount}
-          </span>
-        </div>
-        <div
-          className={`${styles.kpiCard} ${documentCount > 0 ? styles.kpiCardDocuments : styles.kpiCardMuted}`}
-        >
-          <span className={styles.kpiLabel}>Документы</span>
-          <span
-            className={`${styles.kpiValue} ${documentCount > 0 ? styles.kpiValueUtility : styles.kpiValueMuted}`}
-            data-qa="contact-feed-documents"
+            <span className={styles.kpiLabel}>Сделки</span>
+            <span
+              className={`${styles.kpiValue} ${dealCount > 0 ? styles.kpiValueInfo : styles.kpiValueMuted}`}
+              data-qa="contact-feed-deals"
+            >
+              {dealCount}
+            </span>
+          </div>
+        ) : null}
+        {documentEnabled ? (
+          <div
+            className={`${styles.kpiCard} ${documentCount > 0 ? styles.kpiCardDocuments : styles.kpiCardMuted}`}
           >
-            {documentCount}
-          </span>
-        </div>
+            <span className={styles.kpiLabel}>Документы</span>
+            <span
+              className={`${styles.kpiValue} ${documentCount > 0 ? styles.kpiValueUtility : styles.kpiValueMuted}`}
+              data-qa="contact-feed-documents"
+            >
+              {documentCount}
+            </span>
+          </div>
+        ) : null}
       </div>
 
+      {taskEnabled ? (
       <Card view="outlined" className={styles.feedCard}>
         <div className={styles.feedCardBody}>
           <h2 className={styles.cardTitle}>Задачи контакта</h2>
@@ -242,6 +253,7 @@ export function ContactFeed({ contactId }: { contactId: number }) {
           </ul>
         )}
       </Card>
+      ) : null}
 
       <Card view="outlined" className={styles.feedCard}>
         <div className={styles.feedCardBody}>

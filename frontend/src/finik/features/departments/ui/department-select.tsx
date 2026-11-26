@@ -14,12 +14,14 @@ export function DepartmentSelect({
   label = 'Подразделение',
   placeholder = 'Без подразделения',
   qa = 'department-select',
+  disabled = false,
 }: {
   value: string;
   onUpdate: (value: string) => void;
   label?: string;
   placeholder?: string;
   qa?: string;
+  disabled?: boolean;
 }) {
   const query = useDepartmentsQuery({ isActive: true });
   const options = useMemo(
@@ -41,6 +43,7 @@ export function DepartmentSelect({
       options={options}
       loading={query.isLoading}
       filterable
+      disabled={disabled}
       onUpdate={(next) => onUpdate(next[0] ?? '')}
       width="max"
       qa={qa}

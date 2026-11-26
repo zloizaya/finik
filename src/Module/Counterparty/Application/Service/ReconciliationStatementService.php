@@ -31,6 +31,7 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\ReconciliationStatementServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use DateTimeImmutable;
 
 use function abs;
@@ -53,6 +54,7 @@ final readonly class ReconciliationStatementService implements ReconciliationSta
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private TransactionRepositoryInterface $transactionRepository,
+        private WalletRepositoryInterface $walletRepository,
         private AuditServiceInterface $auditService,
     ) {
     }
@@ -91,7 +93,7 @@ final readonly class ReconciliationStatementService implements ReconciliationSta
             }
 
             $signed = $this->signedAmount($transaction);
-            $currency = $transaction->getWallet()->getCurrency();
+            $currency = ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? "RUB");
             $currencies[$currency] = true;
 
             if ($transaction->getDate() < $fromDate) {

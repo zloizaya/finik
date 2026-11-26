@@ -80,9 +80,9 @@ final class BudgetService implements BudgetServiceInterface
             throw BudgetInvalidLimitException::create($limit);
         }
 
-        $category = $categoryId === null
-            ? null
-            : $this->getCategory($categoryId);
+        if ($categoryId !== null) {
+            $this->getCategory($categoryId);
+        }
 
         if ($projectId !== null && $this->projectRepository->findById($projectId) === null) {
             throw ProjectNotFoundException::forId($projectId);
@@ -95,7 +95,7 @@ final class BudgetService implements BudgetServiceInterface
             $periodStart,
             $periodEnd,
             $thresholdPercent,
-            $category,
+            $categoryId,
             $projectId,
         );
         $budget->changeDepartment($departmentId);
@@ -160,7 +160,11 @@ final class BudgetService implements BudgetServiceInterface
         }
 
         if ($replaceCategory) {
-            $budget->changeCategory($categoryId === null ? null : $this->getCategory($categoryId));
+            if ($categoryId !== null) {
+                $this->getCategory($categoryId);
+            }
+
+            $budget->changeCategory($categoryId);
         }
 
         if ($replaceProject) {
@@ -198,8 +202,10 @@ final class BudgetService implements BudgetServiceInterface
     {
         $budget = $this->getBudget($id);
 
+        $categoryId = $budget->getCategoryId();
+
         $spent = $this->transactionRepository->sumExpensesTotal(
-            $budget->getCategory()?->getId(),
+            $categoryId,
             $budget->getPeriodStart(),
             $budget->getPeriodEnd(),
         );
@@ -216,12 +222,16 @@ final class BudgetService implements BudgetServiceInterface
         // Событие публикуется из read-path (`GET /budgets/{id}/usage`), поэтому
         // повторы гасит троттлинг в NotificationService (ключ по id бюджета).
         if ($usage->isThresholdExceeded()) {
+            $category = $categoryId === null
+                ? null
+                : $this->categoryRepository->findById($categoryId);
+
             $this->eventDispatcher->dispatch(new BusinessEvent(
                 'budget.threshold',
                 [
                     'budgetId' => $budget->getId(),
-                    'budgetName' => $budget->getCategory()?->getName(),
-                    'categoryId' => $budget->getCategory()?->getId(),
+                    'budgetName' => $category?->getName(),
+                    'categoryId' => $categoryId,
                     'percent' => $usage->percent,
                     'thresholdPercent' => $usage->getThresholdPercent(),
                     'limit' => $usage->getLimit(),
@@ -333,7 +343,7 @@ final class BudgetService implements BudgetServiceInterface
             throw new \InvalidArgumentException('From must be less than or equal to to');
         }
 
-        $categoryId = $budget->getCategory()?->getId();
+        $categoryId = $budget->getCategoryId();
         $planAmount = $budget->getPlanAmount();
 
         $rows = [];
@@ -434,7 +444,7 @@ final class BudgetService implements BudgetServiceInterface
             'periodStart' => $budget->getPeriodStart()->format('Y-m-d'),
             'periodEnd' => $budget->getPeriodEnd()->format('Y-m-d'),
             'thresholdPercent' => $budget->getThresholdPercent(),
-            'categoryId' => $budget->getCategory()?->getId(),
+            'categoryId' => $budget->getCategoryId(),
             'planAmount' => $budget->getPlanAmount(),
         ];
     }

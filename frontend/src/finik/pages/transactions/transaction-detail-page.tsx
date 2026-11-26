@@ -41,6 +41,7 @@ import { formatSignedKopecks } from '../../shared/lib/money';
 import { currentTransactionId, navigate } from '../../app/router';
 import { useTransactionQuery } from '../../features/transactions/api/transaction-api';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import type { TransactionType } from '../../entities/transaction';
 import styles from './transaction-detail-page.module.css';
@@ -84,9 +85,12 @@ function DetailField({ label, value, muted = false }: DetailItem) {
 
 export function TransactionDetailPage() {
   const id = currentTransactionId();
+  const projectEnabled = useModuleEnabled('project');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const query = useTransactionQuery(id);
   const projectNames = useProjectNameMap(
     query.data?.projectId ? [query.data.projectId] : [],
+    projectEnabled,
   );
   const [editing, setEditing] = useState(false);
 
@@ -129,7 +133,7 @@ export function TransactionDetailPage() {
     ...(transaction.articleName !== null
       ? [{ label: 'Статья', value: transaction.articleName }]
       : []),
-    ...(projectName !== null
+    ...(projectEnabled && projectName !== null
       ? [{ label: 'Проект', value: projectName }]
       : []),
     ...(transaction.departmentName !== null
@@ -204,21 +208,23 @@ export function TransactionDetailPage() {
             <Text variant="caption-2" color="secondary" aria-hidden>
               ↓
             </Text>
-            <Flex alignItems="center" gap="1" className={styles.party}>
-              <Icon
-                data={transaction.counterpartyName !== null ? Briefcase : Person}
-                size={16}
-                className={styles.partyIcon}
-                aria-hidden
-              />
-              <Text
-                variant="body-2"
-                color={transaction.counterpartyName !== null ? undefined : 'secondary'}
-                className={transaction.counterpartyName !== null ? styles.partyName : styles.partyMuted}
-              >
-                {transaction.counterpartyName ?? 'Наличный расчёт'}
-              </Text>
-            </Flex>
+            {counterpartyEnabled ? (
+              <Flex alignItems="center" gap="1" className={styles.party}>
+                <Icon
+                  data={transaction.counterpartyName !== null ? Briefcase : Person}
+                  size={16}
+                  className={styles.partyIcon}
+                  aria-hidden
+                />
+                <Text
+                  variant="body-2"
+                  color={transaction.counterpartyName !== null ? undefined : 'secondary'}
+                  className={transaction.counterpartyName !== null ? styles.partyName : styles.partyMuted}
+                >
+                  {transaction.counterpartyName ?? 'Наличный расчёт'}
+                </Text>
+              </Flex>
+            ) : null}
           </Flex>
         </Flex>
       </Card>

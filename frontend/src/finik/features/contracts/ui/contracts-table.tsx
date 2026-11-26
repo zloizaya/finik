@@ -11,6 +11,7 @@ import type { Contract } from '../../../entities/contract';
 import { isInteractiveRowClick } from '../../../shared/lib/table';
 import { formatDateRu } from '../../../shared/lib/date';
 import { LegalEntityName } from '../../../shared/ui';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   ContractAmount,
   ContractExpiry,
@@ -21,6 +22,7 @@ import styles from './contracts.module.css';
 
 interface RowActionsProps {
   contract: Contract;
+  canEdit: boolean;
   onEdit: (contract: Contract) => void;
   onDelete: (contract: Contract) => void;
   onActivate: (contract: Contract) => void;
@@ -30,6 +32,7 @@ interface RowActionsProps {
 
 function RowActions({
   contract,
+  canEdit,
   onEdit,
   onDelete,
   onActivate,
@@ -44,20 +47,24 @@ function RowActions({
   if (contract.status === 'active') {
     items.push({ text: 'Расторгнуть', action: () => onTerminate(contract) });
   }
-  items.push(
-    {
-      text: 'Скачать PDF',
-      iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
-      action: () => onDownloadPdf(contract),
-    },
-    { text: 'Изменить', iconStart: <Pencil width={16} height={16} aria-hidden />, action: () => onEdit(contract) },
-    {
-      text: 'Удалить',
-      iconStart: <TrashBin width={16} height={16} aria-hidden />,
-      theme: 'danger',
-      action: () => onDelete(contract),
-    },
-  );
+  items.push({
+    text: 'Скачать PDF',
+    iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
+    action: () => onDownloadPdf(contract),
+  });
+  if (canEdit) {
+    items.push({
+      text: 'Изменить',
+      iconStart: <Pencil width={16} height={16} aria-hidden />,
+      action: () => onEdit(contract),
+    });
+  }
+  items.push({
+    text: 'Удалить',
+    iconStart: <TrashBin width={16} height={16} aria-hidden />,
+    theme: 'danger',
+    action: () => onDelete(contract),
+  });
 
   return (
     <DropdownMenu
@@ -78,6 +85,7 @@ interface ContractsTableProps {
   contracts: Contract[];
   projectNames: Map<number, string>;
   legalEntityNames: Map<number, string>;
+  canEdit?: boolean;
   onEdit: (contract: Contract) => void;
   onDelete: (contract: Contract) => void;
   onActivate: (contract: Contract) => void;
@@ -90,6 +98,7 @@ export function ContractsTable({
   contracts,
   projectNames,
   legalEntityNames,
+  canEdit = true,
   onEdit,
   onDelete,
   onActivate,
@@ -97,6 +106,18 @@ export function ContractsTable({
   onDownloadPdf,
   onOpen,
 }: ContractsTableProps) {
+  const projectEnabled = useModuleEnabled('project');
+  const projectColumn: TableColumnConfig<Contract> = {
+    id: 'project',
+    name: 'Проект',
+    className: styles.hideMedium,
+    template: (contract) => {
+      if (contract.projectId === null) return <MutedDash />;
+      const name = projectNames.get(contract.projectId);
+      return name ?? <Text color="secondary">#{contract.projectId}</Text>;
+    },
+  };
+
   const columns: TableColumnConfig<Contract>[] = [
     {
       id: 'number',
@@ -104,21 +125,12 @@ export function ContractsTable({
       template: (contract) => <span className={styles.number}>{contract.number}</span>,
     },
     {
-      id: 'counterparty',
-      name: 'Контрагент',
+      id: 'recipient',
+      name: 'Получатель',
       template: (contract) =>
-        contract.counterpartyName ? contract.counterpartyName : <MutedDash />,
+        contract.counterpartyName ?? contract.contactName ?? <MutedDash />,
     },
-    {
-      id: 'project',
-      name: 'Проект',
-      className: styles.hideMedium,
-      template: (contract) => {
-        if (contract.projectId === null) return <MutedDash />;
-        const name = projectNames.get(contract.projectId);
-        return name ?? <Text color="secondary">#{contract.projectId}</Text>;
-      },
-    },
+    ...(projectEnabled ? [projectColumn] : []),
     {
       id: 'subject',
       name: 'Предмет',
@@ -171,6 +183,7 @@ export function ContractsTable({
       template: (contract) => (
         <RowActions
           contract={contract}
+          canEdit={canEdit}
           onEdit={onEdit}
           onDelete={onDelete}
           onActivate={onActivate}

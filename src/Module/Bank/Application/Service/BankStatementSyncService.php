@@ -37,7 +37,7 @@ use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankOperationDto;
 use App\Module\Bank\Domain\Service\BankStatementSyncResult;
 use App\Module\Bank\Domain\Service\BankStatementSyncServiceInterface;
-use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Application\Service\CategorizationServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
@@ -195,8 +195,8 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
     {
         $mapped = $this->mappingService->mapOperation($operation);
         $amount = abs($operation->getAmount());
-        $walletId = (int) $connection->getWallet()->getId();
-        $description = $this->mappingService->sanitize($operation->getPaymentPurpose());
+        $walletId = $connection->getWalletId();
+        $description = $this->mappingService->sanitize($operation->getPaymentPurpose(), 255);
 
         $this->database->transaction(
             function () use ($connection, $operation, $mapped, $amount, $walletId, $description): void {

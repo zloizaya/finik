@@ -48,11 +48,17 @@ export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, en
 }
 
 /** GET /counterparties/{id} */
-export function useCounterpartyQuery(id: number | null) {
+export function useCounterpartyQuery(
+  id: number | null,
+  options: { enabled?: boolean; silentForbidden?: boolean } = {},
+) {
   return useQuery({
     queryKey: qk.counterparty(id ?? 0),
-    queryFn: () => apiRequest<Counterparty>(`/counterparties/${id}`),
-    enabled: id !== null,
+    queryFn: () =>
+      apiRequest<Counterparty>(`/counterparties/${id}`, {
+        silentForbidden: options.silentForbidden,
+      }),
+    enabled: id !== null && (options.enabled ?? true),
   });
 }
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Module\Tax\Domain\Entity;
 
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\Annotated\Annotation\Table\Index;

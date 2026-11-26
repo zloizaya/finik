@@ -8,7 +8,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Presenter\DealCommentPresenter;
 use App\Module\Deal\Api\Request\DealInput;
-use App\Module\Deal\Domain\Service\DealActivityServiceInterface;
+use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;

@@ -62,6 +62,7 @@ import {
   type TaskStatus,
 } from '../../entities/task';
 import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
@@ -152,12 +153,16 @@ function SidebarField({ label, children }: { label: string; children: ReactNode 
 
 export function TaskDetailPage() {
   const id = currentTaskId();
+  const projectEnabled = useModuleEnabled('project');
   const queryClient = useQueryClient();
   const query = useTaskQuery(id);
   const meQuery = useMeQuery(true);
   const canListUsers = meQuery.data?.roles.includes('admin') === true;
   const usersQuery = useUsersQuery(canListUsers);
-  const projectNames = useProjectNameMap(query.data?.projectId ? [query.data.projectId] : []);
+  const projectNames = useProjectNameMap(
+    query.data?.projectId ? [query.data.projectId] : [],
+    projectEnabled,
+  );
   const update = useUpdateTaskMutation();
   const move = useMoveTaskMutation();
   const complete = useCompleteTaskMutation();
@@ -635,22 +640,25 @@ export function TaskDetailPage() {
               )}
             </SidebarField>
 
-            <SidebarField label="Проект">
-              <ProjectSelect
-                value={task.projectId ?? null}
-                onChange={(value) => {
-                  update.mutate(
-                    { id: task.id, payload: { project_id: value } },
-                    {
-                      onSuccess: () => notifySuccess('Проект обновлён'),
-                      onError: (error) => notifyError('Не удалось обновить проект', error.message),
-                    },
-                  );
-                }}
-                placeholder="Без проекта"
-                qa="task-project-select"
-              />
-            </SidebarField>
+            {projectEnabled ? (
+              <SidebarField label="Проект">
+                <ProjectSelect
+                  value={task.projectId ?? null}
+                  onChange={(value) => {
+                    update.mutate(
+                      { id: task.id, payload: { project_id: value } },
+                      {
+                        onSuccess: () => notifySuccess('Проект обновлён'),
+                        onError: (error) =>
+                          notifyError('Не удалось обновить проект', error.message),
+                      },
+                    );
+                  }}
+                  placeholder="Без проекта"
+                  qa="task-project-select"
+                />
+              </SidebarField>
+            ) : null}
 
             <Text variant="caption-2" color="secondary" className={styles.groupTitle}>
               Дополнительно

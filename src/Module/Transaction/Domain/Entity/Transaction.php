@@ -22,12 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Domain\Entity;
 
-use App\Module\Category\Domain\Entity\Category;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
-use Cycle\Annotated\Annotation\Relation\BelongsTo;
-use Cycle\Annotated\Annotation\Relation\RefersTo;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use App\Module\Transaction\Domain\ValueObject\TransactionAnalytics;
@@ -88,11 +84,11 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $vatAmount = null;
 
-    #[BelongsTo(target: Wallet::class, nullable: false, innerKey: 'wallet_id')]
-    private Wallet $wallet;
+    #[Column(type: 'bigInteger')]
+    private int $walletId;
 
-    #[RefersTo(target: Category::class, nullable: true, innerKey: 'category_id', fkAction: 'SET NULL')]
-    private ?Category $category = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $categoryId = null;
 
     /** Связывает две записи перевода между кошельками (двойная запись). */
     #[Column(type: 'bigInteger', nullable: true)]
@@ -154,8 +150,8 @@ class Transaction
         string $type,
         int $amount,
         DateTimeImmutable $date,
-        Wallet $wallet,
-        ?Category $category = null,
+        int $walletId,
+        ?int $categoryId = null,
         ?string $description = null,
         ?int $vatRate = null,
         ?int $counterpartyId = null,
@@ -171,8 +167,8 @@ class Transaction
         $this->type = $type;
         $this->amount = $amount;
         $this->date = $date;
-        $this->wallet = $wallet;
-        $this->category = $category;
+        $this->walletId = $walletId;
+        $this->categoryId = $categoryId;
         $this->description = $description;
         $this->vatRate = $vatRate;
         $this->counterpartyId = $counterpartyId;
@@ -180,7 +176,7 @@ class Transaction
         $this->toAmount = $toAmount;
         $this->toCurrency = $toCurrency;
         $this->rate = $rate;
-        $this->legalEntityId = $legalEntityId ?? $wallet->getLegalEntityId();
+        $this->legalEntityId = $legalEntityId;
         $this->sourceType = $sourceType;
         $this->createdByUserId = $createdByUserId;
         $this->bankConnectionId = $bankConnectionId;
@@ -262,9 +258,9 @@ class Transaction
         return $this->vatIncluded ? $this->amount : $this->amount + $this->vatAmount;
     }
 
-    public function getWallet(): Wallet
+    public function getWalletId(): int
     {
-        return $this->wallet;
+        return $this->walletId;
     }
 
     public function getArticleId(): ?int
@@ -290,9 +286,9 @@ class Transaction
         $this->employeeId = $analytics?->employeeId;
     }
 
-    public function getCategory(): ?Category
+    public function getCategoryId(): ?int
     {
-        return $this->category;
+        return $this->categoryId;
     }
 
     public function getCounterpartyId(): ?int
@@ -325,9 +321,9 @@ class Transaction
         $this->legalEntityId = $legalEntityId;
     }
 
-    public function changeCategory(?Category $category): void
+    public function changeCategory(?int $categoryId): void
     {
-        $this->category = $category;
+        $this->categoryId = $categoryId;
     }
 
     public function setAmount(int $amount): void

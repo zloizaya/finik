@@ -24,8 +24,6 @@ namespace App\Module\Payroll\Domain\Entity;
 
 use App\Module\Payroll\Domain\Enum\PayrollPaymentStatus;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
-use App\Module\Transaction\Domain\Entity\Transaction;
-use App\Module\Wallet\Domain\Entity\Wallet;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\Annotated\Annotation\Relation\RefersTo;
@@ -78,11 +76,11 @@ class PayrollPayment
     #[Column(type: 'date', nullable: true)]
     private ?DateTimeImmutable $paidAt = null;
 
-    #[RefersTo(target: Wallet::class, nullable: true, innerKey: 'wallet_id', fkAction: 'SET NULL')]
-    private ?Wallet $wallet = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $walletId = null;
 
-    #[RefersTo(target: Transaction::class, nullable: true, innerKey: 'transaction_id', fkAction: 'SET NULL')]
-    private ?Transaction $transaction = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $transactionId = null;
 
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
@@ -173,14 +171,14 @@ class PayrollPayment
         return $this->paidAt;
     }
 
-    public function getWallet(): ?Wallet
+    public function getWalletId(): ?int
     {
-        return $this->wallet;
+        return $this->walletId;
     }
 
-    public function getTransaction(): ?Transaction
+    public function getTransactionId(): ?int
     {
-        return $this->transaction;
+        return $this->transactionId;
     }
 
     public function getCreatedAt(): DateTimeImmutable
@@ -219,7 +217,7 @@ class PayrollPayment
         $this->applyAmount($amount);
     }
 
-    public function markPaid(DateTimeImmutable $paidAt, Wallet $wallet, Transaction $transaction): void
+    public function markPaid(DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
     {
         if ($this->isPaid()) {
             throw new InvalidArgumentException('Payroll payment is already paid.');
@@ -230,8 +228,8 @@ class PayrollPayment
         }
 
         $this->paidAt = $paidAt;
-        $this->wallet = $wallet;
-        $this->transaction = $transaction;
+        $this->walletId = $walletId;
+        $this->transactionId = $transactionId;
         $this->status = PayrollPaymentStatus::PAID->value;
     }
 

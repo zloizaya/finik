@@ -28,6 +28,7 @@ use App\Module\Auth\Domain\Exception\UserNotFoundException;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 use App\Module\Budget\Domain\Repository\BudgetRepositoryInterface;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Project\Domain\Entity\Project;
@@ -63,6 +64,7 @@ final class ProjectService implements ProjectServiceInterface, ProjectAccessServ
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
         private readonly UserRepositoryInterface $userRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly CategoryRepositoryInterface $categoryRepository,
     ) {
     }
 
@@ -334,12 +336,15 @@ final class ProjectService implements ProjectServiceInterface, ProjectAccessServ
         /** @var list<array{id: int, date: string, amount: int, categoryId: int|null, categoryName: string|null, description: string|null}> $expenses */
         $expenses = [];
         foreach ($this->transactionRepository->findExpensesByProject($projectId, $from, $to) as $transaction) {
+            $categoryId = $transaction->getCategoryId();
+            $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
+
             $expenses[] = [
                 'id' => (int) $transaction->getId(),
                 'date' => $transaction->getDate()->format('Y-m-d'),
                 'amount' => $transaction->getAmount(),
-                'categoryId' => $transaction->getCategory()?->getId(),
-                'categoryName' => $transaction->getCategory()?->getName(),
+                'categoryId' => $categoryId,
+                'categoryName' => $category?->getName(),
                 'description' => $transaction->getDescription(),
             ];
         }
@@ -372,12 +377,15 @@ final class ProjectService implements ProjectServiceInterface, ProjectAccessServ
      */
     private function budgetRow(Budget $budget): array
     {
+        $categoryId = $budget->getCategoryId();
+        $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
+
         return [
             'limit' => $budget->getLimit(),
             'periodStart' => $budget->getPeriodStart(),
             'periodEnd' => $budget->getPeriodEnd(),
-            'categoryId' => $budget->getCategory()?->getId(),
-            'categoryName' => $budget->getCategory()?->getName(),
+            'categoryId' => $categoryId,
+            'categoryName' => $category?->getName(),
         ];
     }
 

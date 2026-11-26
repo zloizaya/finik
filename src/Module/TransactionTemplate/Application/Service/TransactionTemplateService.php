@@ -15,7 +15,6 @@ use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateNameAlrea
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateNotFoundException;
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateValidationException;
 use App\Module\TransactionTemplate\Domain\Repository\TransactionTemplateRepositoryInterface;
-use App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;

@@ -42,7 +42,7 @@
   line-height: var(--g-text-caption-1-line-height);
 }
 
-.systemsFieldset {
+.methodsFieldset {
   display: flex;
   flex-direction: column;
   gap: var(--g-spacing-2);
@@ -50,6 +50,24 @@
   padding: 0;
   margin: 0;
   border: 0;
+}
+
+.walletField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin-top: var(--g-spacing-2);
+}
+
+.methodsEmpty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  align-items: flex-start;
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px dashed var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
 }
 
 .systemsList {

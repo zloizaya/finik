@@ -127,6 +127,7 @@
 | Plain `<div>` не принимает `qa` | `data-qa="…"` |
 | `Table.onRowClick` + `DropdownMenu` | `isInteractiveRowClick(event)` из `shared/lib/table.ts` |
 | `useForm defaultValues` в постоянных модалках | `useEffect(() => form.reset(fromEntity(entity)), [open, entity])` |
+| Префилл счёта из сделки | Проверять контрагента через `useCounterpartyQuery(id, { silentForbidden: true })`, применять один раз и не перетирать изменённые поля |
 | Иконки `@gravity-ui/icons` | Проверять `<Name>.d.ts`, `User` нет — `Person`, `Repeat` нет — `ClockArrowRotateLeft` |
 | CSP ломает Next 16 | Через `src/proxy.ts` (Next 16), не `next.config.ts` |
 | `dynamic = 'force-dynamic'` в layout | Обязателен — статический пререндер делает инлайн-скрипты на сборке без nonce |
@@ -140,6 +141,7 @@
 | `role="button"` в строке | Входит в `isInteractiveRowClick` — клик не всплывает к строке |
 | Тест-файлы Vitest | `css: { postcss: {} }` + `test.server.deps.inline: [/@gravity-ui/]` |
 | jsdom под Bun в контейнере | Падает — гонять Vitest под Node (`frontend-test` на `node:22-slim`) |
+| `bun run build` на хосте при запущенном `frontend` | Пересобирает bind-mount `.next` под работающим standalone-сервером → 500 на static и вечная «Загрузка приложения…»; перезапустить `docker compose restart frontend` |
 | Gravity `Select` в Playwright | `option.click()` ловит «element was detached» — `click({ force: true })` + retry |
 | Статический CSP + `localhost` в host-Chrome | Не гидрируется — использовать Playwright-контейнер |
 | `TableColumnConfig.template` | Не `render` |
@@ -181,3 +183,11 @@
 | `down()` после `migrate:generate` | `$this->table('x')->drop()->delete()` → `Call to a member function delete() on null`; правильно `->drop()` |
 | `dropForeignKey()`/`dropIndex()` | Принимают **массив колонок**, не имя ограничения: `->dropForeignKey(['merged_into_id'])->dropIndex(['status'])` |
 | Проверка rollback | `make yii CLI_ARGS='migrate:down --no-interaction'` N раз, затем `migrate:up --no-interaction` и `cycle:schema` |
+
+## E2E модулей
+| Грабля | Решение |
+|---|---|
+| Пустой список счетов | Таблицы нет — EmptyState; ждать `invoice-create-button`, а не `invoices-table` |
+| Контакт без имени в Gravity Select | `Contact` использует `fullName`, а не `name`; мок контакта должен содержать `fullName` |
+| Отключение модуля в E2E | Передавать `modules` в `ApiMockOptions`; мок `/auth/me` должен вернуть эту карту |
+| `make test-e2e -- modules.spec.ts` | Запускает весь набор Playwright, не только указанный файл; это ожидаемо |

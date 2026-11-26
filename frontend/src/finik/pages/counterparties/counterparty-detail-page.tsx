@@ -73,6 +73,7 @@ import {
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
 import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
@@ -215,21 +216,31 @@ export function CounterpartyDetailPage() {
 
   const counterpartyQuery = useCounterpartyQuery(id);
   const transactionsQuery = useCounterpartyTransactionsQuery(id);
+  const contactEnabled = useModuleEnabled('contact');
+  const contractEnabled = useModuleEnabled('contract');
+  const invoiceEnabled = useModuleEnabled('invoice');
+  const crmEnabled = useModuleEnabled('crm');
   const contractsPaging = usePageState();
   const invoicesPaging = usePageState();
-  const contractsQuery = useContractsQuery({
-    counterpartyId: id,
-    status: null,
-    expiringDays: null,
-    ...contractsPaging.params,
-  });
-  const invoicesQuery = useInvoicesQuery({
-    kind: null,
-    status: null,
-    counterpartyId: id,
-    contractId: null,
-    ...invoicesPaging.params,
-  });
+  const contractsQuery = useContractsQuery(
+    {
+      counterpartyId: id,
+      status: null,
+      expiringDays: null,
+      ...contractsPaging.params,
+    },
+    contractEnabled,
+  );
+  const invoicesQuery = useInvoicesQuery(
+    {
+      kind: null,
+      status: null,
+      counterpartyId: id,
+      contractId: null,
+      ...invoicesPaging.params,
+    },
+    { enabled: invoiceEnabled },
+  );
 
   const [activeTab, setActiveTab] = useState<TabId>('transactions');
   const [editOpen, setEditOpen] = useState(false);
@@ -265,7 +276,15 @@ export function CounterpartyDetailPage() {
       onError: (error) => notifyError('Не удалось обогатить контрагента', error.message),
     });
   };
-  const visibleTabs = canViewHistory ? [...TAB_ITEMS, HISTORY_TAB_ITEM] : TAB_ITEMS;
+  const tabItems = TAB_ITEMS.filter((item) => {
+    if (item.id === 'contacts') return contactEnabled;
+    if (item.id === 'contracts') return contractEnabled;
+    if (item.id === 'invoices' || item.id === 'debt') return invoiceEnabled;
+    if (item.id === 'crm') return crmEnabled;
+    return true;
+  });
+  const visibleTabs = canViewHistory ? [...tabItems, HISTORY_TAB_ITEM] : tabItems;
+  const currentTab = visibleTabs.some((item) => item.id === activeTab) ? activeTab : 'transactions';
 
   const counterparty = counterpartyQuery.data;
 
@@ -394,13 +413,13 @@ export function CounterpartyDetailPage() {
   }
 
   let tabsContent: React.ReactNode;
-  if (activeTab === 'debt') {
+  if (currentTab === 'debt') {
     tabsContent = id !== null ? (
       <DebtView counterpartyId={id} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
-  } else if (activeTab === 'transactions') {
+  } else if (currentTab === 'transactions') {
     let content: React.ReactNode;
     if (transactionsQuery.isLoading) {
       content = <SectionLoader />;
@@ -431,7 +450,7 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Операции', 'counterparty-transactions', content);
-  } else if (activeTab === 'contacts') {
+  } else if (currentTab === 'contacts') {
     tabsContent = tabCard(
       'Контакты',
       'counterparty-contacts',
@@ -441,7 +460,7 @@ export function CounterpartyDetailPage() {
         <EmptyState title="Нет данных" description="Некорректный контрагент" />
       ),
     );
-  } else if (activeTab === 'contracts') {
+  } else if (currentTab === 'contracts') {
     let content: React.ReactNode;
     if (contractsQuery.isLoading) {
       content = <SectionLoader />;
@@ -472,7 +491,7 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Договоры', 'counterparty-contracts', content);
-  } else if (activeTab === 'invoices') {
+  } else if (currentTab === 'invoices') {
     let content: React.ReactNode;
     if (invoicesQuery.isLoading) {
       content = <SectionLoader />;
@@ -503,25 +522,25 @@ export function CounterpartyDetailPage() {
       );
     }
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
-  } else if (activeTab === 'crm') {
+  } else if (currentTab === 'crm') {
     tabsContent = id !== null ? (
       <CounterpartyCrmEventsTab counterpartyId={id} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
-  } else if (activeTab === 'attachments') {
+  } else if (currentTab === 'attachments') {
     tabsContent = tabCard(
       'Вложения',
       'counterparty-attachments',
       <RoleAwareAttachmentsPanel entityType="counterparty" entityId={id} />,
     );
-  } else if (activeTab === 'profitability') {
+  } else if (currentTab === 'profitability') {
     tabsContent = id !== null ? (
       <CounterpartyProfitability counterpartyId={id} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
-  } else if (activeTab === 'history' && id !== null) {
+  } else if (currentTab === 'history' && id !== null) {
     tabsContent = tabCard(
       'История',
       'counterparty-history',
@@ -556,7 +575,7 @@ export function CounterpartyDetailPage() {
 
         <Tabs
           size="m"
-          activeTab={activeTab}
+          activeTab={currentTab}
           items={visibleTabs}
           onSelectTab={(tabId) => {
             if (!isTabId(tabId)) return;

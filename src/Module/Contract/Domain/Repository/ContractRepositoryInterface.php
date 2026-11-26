@@ -75,8 +75,13 @@ interface ContractRepositoryInterface
         ?int $departmentId = null,
     ): PaginatedResult;
 
-    /** Проверка уникальности номера в рамках контрагента (исключая $exceptId). */
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool;
+    /** Проверка уникальности номера в рамках получателя (исключая $exceptId). */
+    public function existsNumber(
+        ?int $counterpartyId,
+        ?int $contactId,
+        string $number,
+        ?int $exceptId = null,
+    ): bool;
 
     public function save(Contract $contract): void;
 

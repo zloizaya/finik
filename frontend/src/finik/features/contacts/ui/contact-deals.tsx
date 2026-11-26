@@ -15,6 +15,7 @@ import { formatKopecks } from '../../../shared/lib/money';
 import { navigateToDeal, navigateToDeals } from '../../../app/router';
 import { SectionLoader } from '../../../shared/ui';
 import { useDealsQuery } from '../../deals/api/deals-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './contacts.module.css';
 
 function dealDate(dueDate: string | null, createdAt: string): string {
@@ -23,12 +24,15 @@ function dealDate(dueDate: string | null, createdAt: string): string {
 
 /** Карточка «Сделки»: сделки, в которых участвует контакт. */
 export function ContactDeals({ contactId }: { contactId: number }) {
-  const dealsQuery = useDealsQuery({ page: 1, perPage: 200 });
+  const dealEnabled = useModuleEnabled('deal');
+  const dealsQuery = useDealsQuery({ page: 1, perPage: 200 }, { enabled: dealEnabled });
 
   const deals = useMemo(
     () => (dealsQuery.data?.items ?? []).filter((deal) => deal.contactId === contactId),
     [dealsQuery.data, contactId],
   );
+
+  if (!dealEnabled) return null;
 
   return (
     <Card view="outlined" className={styles.card} qa="contact-deals">

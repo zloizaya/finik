@@ -33,7 +33,7 @@ import {
 import type { PaymentSystem } from '../../../entities/payment-system';
 
 /** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue=&page=&perPage= */
-export function useInvoicesQuery(filters: InvoiceListFilters) {
+export function useInvoicesQuery(filters: InvoiceListFilters, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: qk.invoices(filters),
     queryFn: async () => {
@@ -56,6 +56,7 @@ export function useInvoicesQuery(filters: InvoiceListFilters) {
       return { ...raw, items: raw.items.map(invoiceFromApi) };
     },
     placeholderData: (previous) => previous,
+    enabled: options.enabled ?? true,
   });
 }
 

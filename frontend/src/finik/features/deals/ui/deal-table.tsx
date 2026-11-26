@@ -23,6 +23,7 @@ import {
   type ColumnOption,
 } from '../../../shared/ui';
 import { isInteractiveRowClick } from '../../../shared/lib/table';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { formatDealAmount } from './deal-money';
 import styles from './deals.module.css';
 
@@ -69,6 +70,10 @@ export function DealTable({
   onDelete,
   canManage = true,
 }: DealTableProps) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const columnOptions = counterpartyEnabled
+    ? DEAL_COLUMN_OPTIONS
+    : DEAL_COLUMN_OPTIONS.filter((option) => option.key !== 'counterparty');
   const {
     visibleColumns,
     setVisibleColumns,
@@ -128,7 +133,7 @@ export function DealTable({
       ),
   });
 
-  if (isVisible('counterparty')) {
+  if (counterpartyEnabled && isVisible('counterparty')) {
     columns.push({
       id: 'counterparty',
       name: 'Контрагент',
@@ -235,7 +240,7 @@ export function DealTable({
     <div className={styles.tableShell}>
       <div className={styles.tableToolbar}>
         <ColumnsSettingsPopover
-          columns={DEAL_COLUMN_OPTIONS}
+          columns={columnOptions}
           visibleColumns={visibleColumns}
           onChange={setVisibleColumns}
           onReset={resetColumns}

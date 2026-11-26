@@ -39,6 +39,7 @@ import {
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useGenerateDocumentMutation } from '../../features/documents/api/documents-api';
 import { ApiError } from '../../shared/api/http-client';
 import { formatDateRu } from '../../shared/lib/date';
@@ -85,6 +86,9 @@ export function InvoiceDetailPage() {
   }, []);
 
   const id = currentInvoiceId();
+  const documentEnabled = useModuleEnabled('document');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contractEnabled = useModuleEnabled('contract');
 
   const invoiceQuery = useInvoiceQuery(id);
   const paymentsQuery = useInvoicePaymentsQuery(id);
@@ -243,13 +247,17 @@ export function InvoiceDetailPage() {
               <Field
                 label="Контрагент"
                 value={
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => navigateToCounterparty(counterpartyId)}
-                  >
-                    {invoice.counterpartyName ?? `#${counterpartyId}`}
-                  </button>
+                  counterpartyEnabled ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => navigateToCounterparty(counterpartyId)}
+                    >
+                      {invoice.counterpartyName ?? `#${counterpartyId}`}
+                    </button>
+                  ) : (
+                    invoice.counterpartyName ?? `#${counterpartyId}`
+                  )
                 }
               />
             ) : null}
@@ -263,13 +271,17 @@ export function InvoiceDetailPage() {
               label="Договор"
               value={
                 invoice.contractId !== null ? (
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => navigateToContract(invoice.contractId as number)}
-                  >
-                    № {invoice.contractId}
-                  </button>
+                  contractEnabled ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => navigateToContract(invoice.contractId as number)}
+                    >
+                      № {invoice.contractId}
+                    </button>
+                  ) : (
+                    `№ ${invoice.contractId}`
+                  )
                 ) : (
                   <Text color="secondary">—</Text>
                 )
@@ -345,15 +357,17 @@ export function InvoiceDetailPage() {
               Отменить
             </Button>
           ) : null}
-          <Button
-            view="outlined"
-            loading={generateDocument.isPending}
-            onClick={handleGenerateDocument}
-            qa="invoice-generate-document"
-          >
-            <FileArrowDown width={16} height={16} aria-hidden />
-            Сгенерировать УПД
-          </Button>
+          {documentEnabled ? (
+            <Button
+              view="outlined"
+              loading={generateDocument.isPending}
+              onClick={handleGenerateDocument}
+              qa="invoice-generate-document"
+            >
+              <FileArrowDown width={16} height={16} aria-hidden />
+              Сгенерировать УПД
+            </Button>
+          ) : null}
           <Button
             view="outlined"
             loading={pdfMutation.isPending}

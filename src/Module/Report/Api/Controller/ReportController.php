@@ -33,7 +33,7 @@ use App\Module\Report\Domain\Service\ReportServiceInterface;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;

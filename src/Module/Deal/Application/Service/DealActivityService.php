@@ -11,7 +11,7 @@ use App\Module\Deal\Domain\Entity\DealComment;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
-use App\Module\Deal\Domain\Service\DealActivityServiceInterface;
+use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;

@@ -26,6 +26,7 @@ use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\FixedAsset\Api\Presenter\DepreciationEntryPresenter;
 use App\Module\FixedAsset\Api\Presenter\FixedAssetPresenter;
@@ -37,6 +38,7 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\FixedAsset\Domain\Repository\DepreciationEntryRepositoryInterface;
 use App\Module\FixedAsset\Domain\Service\DepreciationCalculator;
 use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use InvalidArgumentException;
@@ -67,6 +69,8 @@ final readonly class FixedAssetController
         private DepreciationEntryRepositoryInterface $entryRepository,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private WalletRepositoryInterface $walletRepository,
+        private CategoryRepositoryInterface $categoryRepository,
     ) {
     }
 
@@ -112,7 +116,7 @@ final readonly class FixedAssetController
             isset($query['departmentId']) ? (int) $query['departmentId'] : null,
         );
 
-        return $this->responseFactory->paginated($page, new FixedAssetPresenter());
+        return $this->responseFactory->paginated($page, new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Post(
@@ -205,7 +209,7 @@ final readonly class FixedAssetController
         }
 
         return $this->responseFactory
-            ->success($asset, new FixedAssetPresenter())
+            ->success($asset, new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository))
             ->withStatus(Status::CREATED);
     }
 
@@ -229,7 +233,7 @@ final readonly class FixedAssetController
             return $this->responseFactory->notFound('Fixed asset not found.');
         }
 
-        return $this->responseFactory->success($asset, new FixedAssetPresenter());
+        return $this->responseFactory->success($asset, new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Patch(
@@ -338,7 +342,7 @@ final readonly class FixedAssetController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($updated, new FixedAssetPresenter());
+        return $this->responseFactory->success($updated, new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Post(
@@ -390,7 +394,7 @@ final readonly class FixedAssetController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($asset, new FixedAssetPresenter());
+        return $this->responseFactory->success($asset, new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository));
     }
 
     #[OA\Get(
@@ -438,7 +442,7 @@ final readonly class FixedAssetController
         $entryPresenter = new CollectionPresenter(new DepreciationEntryPresenter());
 
         return $this->responseFactory->success([
-            'asset' => (new FixedAssetPresenter())->present($asset),
+            'asset' => (new FixedAssetPresenter(walletRepository: $this->walletRepository, categoryRepository: $this->categoryRepository))->present($asset),
             'entries' => $entryPresenter->present($entries),
             'totalAccrued' => $total,
             'schedule' => $schedule,

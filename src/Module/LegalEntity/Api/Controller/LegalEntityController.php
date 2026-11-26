@@ -35,7 +35,7 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityAlreadyExistsException;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
 use App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;

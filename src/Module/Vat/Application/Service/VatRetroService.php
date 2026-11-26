@@ -22,11 +22,13 @@ declare(strict_types=1);
 
 namespace App\Module\Vat\Application\Service;
 
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Transaction\Domain\ValueObject\VatRetroCandidateRow;
 use App\Module\Vat\Domain\Service\VatRetroServiceInterface;
@@ -48,6 +50,8 @@ final readonly class VatRetroService implements VatRetroServiceInterface
         private TransactionRepositoryInterface $transactionRepository,
         private TransactionServiceInterface $transactionService,
         private CounterpartyRepositoryInterface $counterpartyRepository,
+        private CategoryRepositoryInterface $categoryRepository,
+        private WalletRepositoryInterface $walletRepository,
         private SettingsServiceInterface $settingsService,
         private VatRetroAnalyzer $analyzer,
     ) {
@@ -195,14 +199,15 @@ final readonly class VatRetroService implements VatRetroServiceInterface
         }
 
         $counterparty = $counterpartyId !== null ? ($counterparties[$counterpartyId] ?? null) : null;
-        $category = $transaction->getCategory();
+        $categoryId = $transaction->getCategoryId();
+        $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
 
         return new VatRetroCandidateRow(
             id: (int) $transaction->getId(),
             type: $transaction->getType(),
             date: $transaction->getDate()->format('Y-m-d'),
             amount: $transaction->getAmount(),
-            currency: $transaction->getWallet()->getCurrency(),
+            currency: ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? "RUB"),
             description: $transaction->getDescription(),
             currentRate: $transaction->getVatRate(),
             currentIncluded: $transaction->isVatIncluded(),

@@ -12,7 +12,7 @@ use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxObligationStatus;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Tax\Domain\Exception\TaxObligationConflictException;
 use App\Module\Tax\Domain\Exception\TaxObligationNotFoundException;
 use App\Module\Tax\Domain\Exception\TaxObligationValidationException;
@@ -21,6 +21,7 @@ use App\Module\Tax\Domain\Repository\TaxObligationRepositoryInterface;
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
 use App\Module\Tax\Domain\Service\TaxCalendarServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Event\BusinessEvent;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
@@ -38,6 +39,7 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
         private TaxProfileRepositoryInterface $profiles,
         private TaxServiceInterface $taxService,
         private TransactionRepositoryInterface $transactions,
+        private WalletRepositoryInterface $walletRepository,
         private AuditServiceInterface $audit,
         private EventDispatcherInterface $events,
     ) {
@@ -166,7 +168,7 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
             throw TaxObligationConflictException::alreadyPaid($id);
         }
         $transaction = $transactionId === null ? null : $this->transactions->findById($transactionId);
-        if ($transactionId === null || $transaction === null || $transaction->getType() !== 'expense' || $transaction->getWallet()->getCurrency() !== 'RUB') {
+        if ($transactionId === null || $transaction === null || $transaction->getType() !== 'expense' || ($this->walletRepository->findById($transaction->getWalletId())?->getCurrency() ?? '') !== 'RUB') {
             throw TaxObligationValidationException::invalidTransaction();
         }
         $obligation->markPaid($transactionId, $paidAt === null ? new DateTimeImmutable('today') : $this->date($paidAt, 'paid_at'));

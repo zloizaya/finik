@@ -14,6 +14,7 @@ import {
   ASYNC_SELECT_MIN_SEARCH,
   ASYNC_SELECT_PAGE_SIZE,
 } from '../../../shared/ui/async-entity-select';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useProjectNameMap, useProjectsQuery } from '../api/projects-api';
 
 export interface ProjectSelectProps {
@@ -55,16 +56,22 @@ export function ProjectSelect({
   enabled = true,
   id,
 }: ProjectSelectProps) {
+  const projectEnabled = useModuleEnabled('project');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const term = debouncedSearch.trim();
   const effectiveSearch = term.length >= ASYNC_SELECT_MIN_SEARCH ? term : undefined;
+  const selectEnabled = enabled && projectEnabled;
 
   const projectsQuery = useProjectsQuery(
     { search: effectiveSearch, page: 1, perPage: ASYNC_SELECT_PAGE_SIZE },
-    { enabled },
+    { enabled: selectEnabled },
   );
-  const selectedNames = useProjectNameMap(value === null ? [] : [value], enabled);
+  const selectedNames = useProjectNameMap(value === null ? [] : [value], selectEnabled);
+
+  if (!projectEnabled) {
+    return null;
+  }
 
   const items = (projectsQuery.data?.items ?? []).map((project) => ({
     id: project.id,

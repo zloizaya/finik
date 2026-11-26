@@ -31,6 +31,8 @@ import { ApiError } from '../../../shared/api/http-client';
 import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import { useContactsQuery } from '../../contacts/api/contacts-api';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
@@ -47,7 +49,8 @@ const CURRENCY_OPTIONS = ['RUB', 'USD', 'EUR'];
 const schema = z
   .object({
     number: z.string().trim().min(1, 'Введите номер договора').max(64, 'Не больше 64 символов'),
-    counterpartyId: z.string().min(1, 'Выберите контрагента'),
+    counterpartyId: z.string(),
+    contactId: z.string().optional(),
     projectId: z.string(),
     departmentId: z.string(),
     signedAt: z.string().min(1, 'Укажите дату подписания'),
@@ -64,6 +67,10 @@ const schema = z
     subject: z.string().trim().min(1, 'Введите предмет договора').max(500, 'Не больше 500 символов'),
     description: z.string().trim().max(1000, 'Не больше 1000 символов').optional(),
   })
+  .refine((values) => values.counterpartyId !== '' || (values.contactId ?? '') !== '', {
+    message: 'Выберите контрагента или контакт',
+    path: ['counterpartyId'],
+  })
   .refine((values) => values.validTo === '' || values.validTo === undefined || values.validTo >= values.validFrom, {
     message: 'Дата окончания раньше даты начала',
     path: ['validTo'],
@@ -76,6 +83,7 @@ type ContractFormValues = z.infer<typeof schema>;
 type ContractFieldKey =
   | 'number'
   | 'counterpartyId'
+  | 'contactId'
   | 'projectId'
   | 'signedAt'
   | 'validFrom'
@@ -97,7 +105,8 @@ function fieldProps(form: ReturnType<typeof useForm<ContractFormValues>>, field:
 function fromContract(contract: Contract): ContractFormValues {
   return {
     number: contract.number,
-    counterpartyId: String(contract.counterpartyId),
+    counterpartyId: contract.counterpartyId === null ? '' : String(contract.counterpartyId),
+    contactId: contract.contactId === null ? '' : String(contract.contactId),
     projectId: contract.projectId === null ? '' : String(contract.projectId),
     departmentId: contract.departmentId ? String(contract.departmentId) : '',
     signedAt: contract.signedAt,
@@ -113,6 +122,7 @@ function fromContract(contract: Contract): ContractFormValues {
 const EMPTY_VALUES: ContractFormValues = {
   number: '',
   counterpartyId: '',
+  contactId: '',
   projectId: '',
   departmentId: '',
   signedAt: '',
@@ -148,15 +158,33 @@ export function ContractFormModal({
     }
   }, [open, contract, form]);
 
-  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const counterparties = counterpartiesQuery.data?.items ?? [];
+  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
+  const selectedCounterpartyId = form.watch('counterpartyId');
+  const contactsQuery = useContactsQuery(
+    {
+      counterpartyId:
+        counterpartyEnabled && selectedCounterpartyId !== '' ? Number(selectedCounterpartyId) : null,
+      perPage: 200,
+    },
+    open && contactEnabled,
+  );
+  const contacts = contactsQuery.data?.items ?? [];
 
   const amountKopecks = (value: string): Kopecks | null => parseRublesInput(value);
 
   const submit = form.handleSubmit(async (values) => {
     const payload = {
       number: values.number,
-      counterpartyId: Number(values.counterpartyId),
+      ...(counterpartyEnabled && values.counterpartyId !== ''
+        ? { counterpartyId: Number(values.counterpartyId) }
+        : {}),
+      ...(contactEnabled && (values.contactId ?? '') !== ''
+        ? { contactId: Number(values.contactId) }
+        : {}),
       signedAt: values.signedAt,
       validFrom: values.validFrom,
       validTo: values.validTo === '' ? null : values.validTo,
@@ -188,7 +216,6 @@ export function ContractFormModal({
     }
   });
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const signedAtValue = form.watch('signedAt') ? dateTime({ input: form.watch('signedAt'), format: 'YYYY-MM-DD' }) : null;
   const validFromValue = form.watch('validFrom') ? dateTime({ input: form.watch('validFrom'), format: 'YYYY-MM-DD' }) : null;
   const validToValue = form.watch('validTo') ? dateTime({ input: form.watch('validTo'), format: 'YYYY-MM-DD' }) : null;
@@ -206,24 +233,49 @@ export function ContractFormModal({
         <form onSubmit={submit} noValidate aria-label="Форма договора">
           <div className={styles.grid}>
             <TextInput label="Номер договора" placeholder="Д-2026-001" {...fieldProps(form, 'number')} qa="contract-number-input" />
-            <div className={styles.selectWrap}>
-              <Select
-                label="Контрагент"
-                width="max"
-                value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
-                filterable
-                filterPlaceholder="Поиск по названию"
-                loading={counterpartiesQuery.isLoading}
-                onUpdate={(value) => form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true })}
-                qa="contract-counterparty-select"
-              >
-                {counterparties.map((counterparty: Counterparty) => (
-                  <Select.Option key={counterparty.id} value={String(counterparty.id)}>
-                    {counterparty.name}
-                  </Select.Option>
-                ))}
-              </Select>
-            </div>
+            {counterpartyEnabled ? (
+              <div className={styles.selectWrap}>
+                <Select
+                  label="Контрагент"
+                  width="max"
+                  value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
+                  filterable
+                  filterPlaceholder="Поиск по названию"
+                  loading={counterpartiesQuery.isLoading}
+                  onUpdate={(value) => {
+                    form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true });
+                    form.setValue('contactId', '', { shouldValidate: true });
+                  }}
+                  qa="contract-counterparty-select"
+                >
+                  {counterparties.map((counterparty: Counterparty) => (
+                    <Select.Option key={counterparty.id} value={String(counterparty.id)}>
+                      {counterparty.name}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
+            {contactEnabled ? (
+              <div className={styles.selectWrap}>
+                <Select
+                  label="Контактное лицо"
+                  width="max"
+                  value={form.watch('contactId') ? [form.watch('contactId') as string] : []}
+                  filterable
+                  filterPlaceholder="Поиск по имени"
+                  loading={contactsQuery.isLoading}
+                  onUpdate={(value) => form.setValue('contactId', value[0] ?? '', { shouldValidate: true })}
+                  qa="contract-contact-select"
+                >
+                  {contacts.map((contact) => (
+                    <Select.Option key={contact.id} value={String(contact.id)}>
+                      {contact.fullName}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
             <div className={styles.selectWrap}>
               <ProjectSelect
                 label="Проект"

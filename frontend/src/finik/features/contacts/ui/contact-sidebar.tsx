@@ -14,6 +14,7 @@ import { formatDateRu, formatDateTimeRu } from '../../../shared/lib/date';
 import { navigateToCounterparty } from '../../../app/router';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './contacts.module.css';
 
 const EMPTY = (
@@ -62,6 +63,7 @@ function InfoItem({
 /** Боковая карточка контакта: связь с контрагентом, реквизиты, юрлицо и теги. */
 export function ContactSidebar({ contact }: { contact: Contact }) {
   const counterpartyId = contact.counterpartyId;
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const phone = formatPhone(contact.phone);
 
   const canReadUsers = useAuthStore((state) => state.grants.users === true);
@@ -87,15 +89,19 @@ export function ContactSidebar({ contact }: { contact: Contact }) {
           icon={<Icon data={OfficeBadge} size={14} />}
           value={
             counterpartyId !== null && contact.counterpartyName ? (
-              <button
-                type="button"
-                className={styles.sidebarLink}
-                onClick={() => navigateToCounterparty(counterpartyId)}
-                data-qa="contact-sidebar-counterparty"
-              >
-                {contact.counterpartyName}
-                <ArrowRight width={14} height={14} aria-hidden />
-              </button>
+              counterpartyEnabled ? (
+                <button
+                  type="button"
+                  className={styles.sidebarLink}
+                  onClick={() => navigateToCounterparty(counterpartyId)}
+                  data-qa="contact-sidebar-counterparty"
+                >
+                  {contact.counterpartyName}
+                  <ArrowRight width={14} height={14} aria-hidden />
+                </button>
+              ) : (
+                contact.counterpartyName
+              )
             ) : (
               <Text color="secondary">Самостоятельный клиент</Text>
             )

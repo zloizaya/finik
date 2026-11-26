@@ -61,6 +61,7 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
   const isMobile = useMediaQuery(MEDIA_MOBILE);
 
   const grants = useAuthStore((s) => s.grants);
+  const modules = useAuthStore((s) => s.modules);
   const collapsedGroups = useNavGroupsStore((s) => s.collapsed);
   const toggleGroup = useNavGroupsStore((s) => s.toggle);
 
@@ -99,7 +100,7 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileNavOpen]);
 
-  const navItems = useMemo(() => visibleNavItems(grants), [grants]);
+  const navItems = useMemo(() => visibleNavItems(grants, modules), [grants, modules]);
 
   // Groups without a single visible item are dropped (RBAC), so an accountant
   // sees no «Склад» header at all.

@@ -353,8 +353,8 @@ final class PaymentExecutionService implements PaymentExecutionServiceInterface
             if (!$connection->isActive()) {
                 continue;
             }
-            $connWallet = $connection->getWallet();
-            if ($connWallet->getLegalEntityId() === $legalEntityId) {
+            $connWallet = $this->wallets->findById($connection->getWalletId());
+            if ($connWallet?->getLegalEntityId() === $legalEntityId) {
                 return $connection;
             }
         }

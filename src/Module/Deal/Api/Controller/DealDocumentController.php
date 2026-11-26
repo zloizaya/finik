@@ -7,7 +7,7 @@ namespace App\Module\Deal\Api\Controller;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Request\DealInput;
-use App\Module\Deal\Domain\Service\DealDocumentServiceInterface;
+use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\DocumentFlow\Api\Presenter\DocumentPresenter;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use OpenApi\Attributes as OA;

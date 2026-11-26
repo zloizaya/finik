@@ -14,7 +14,7 @@ use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateInvalidTr
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateNameAlreadyExistsException;
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateNotFoundException;
 use App\Module\TransactionTemplate\Domain\Exception\TransactionTemplateValidationException;
-use App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface;
+use App\Module\TransactionTemplate\Application\Service\TransactionTemplateServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;

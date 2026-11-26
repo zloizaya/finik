@@ -64,6 +64,8 @@ return [
         ],
     ],
 
+    'modules' => require __DIR__ . '/modules.php',
+
     'application' => require __DIR__ . '/application.php',
 
     'yiisoft/aliases' => [

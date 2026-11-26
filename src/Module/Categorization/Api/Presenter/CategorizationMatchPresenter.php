@@ -24,6 +24,7 @@ namespace App\Module\Categorization\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Categorization\Domain\ValueObject\CategorizationMatch;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 
 /**
  * Результат dry-run `POST /categorization-rules/test`: какое правило
@@ -33,21 +34,26 @@ use App\Module\Categorization\Domain\ValueObject\CategorizationMatch;
  */
 final readonly class CategorizationMatchPresenter implements PresenterInterface
 {
+    public function __construct(
+        private ?CategoryRepositoryInterface $categoryRepository = null,
+    ) {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof CategorizationMatch) {
             return [];
         }
 
-        $category = $value->getCategory();
+        $category = $this->categoryRepository?->findById($value->getCategoryId());
 
         return [
             'matched' => true,
             'ruleId' => $value->getRuleId(),
             'rulePriority' => $value->getRulePriority(),
-            'categoryId' => $category->getId(),
-            'categoryName' => $category->getName(),
-            'categoryType' => $category->getType(),
+            'categoryId' => $value->getCategoryId(),
+            'categoryName' => $category?->getName(),
+            'categoryType' => $category?->getType(),
         ];
     }
 

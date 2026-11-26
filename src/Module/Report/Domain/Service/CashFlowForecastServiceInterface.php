@@ -23,7 +23,6 @@ declare(strict_types=1);
 namespace App\Module\Report\Domain\Service;
 
 use App\Module\Report\Domain\ValueObject\ForecastResult;
-use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use DateTimeImmutable;
 
 /**
@@ -39,7 +38,6 @@ interface CashFlowForecastServiceInterface
      * @param list<int>|null   $legalEntityFilter Допустимые юрлица (null — все)
      * @param string|null      $baseCurrency Базовая валюта пересчёта (null — настройка currency.default)
      *
-     * @throws WalletNotFoundException    Кошелёк не найден
      * @throws \InvalidArgumentException Невалидный период/горизонт
      */
     public function forecast(

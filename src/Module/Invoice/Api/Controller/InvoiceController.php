@@ -47,9 +47,10 @@ use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Module\ModuleStateInterface;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -82,6 +83,7 @@ final readonly class InvoiceController
         private InvoiceServiceInterface $service,
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private ContactRepositoryInterface $contactRepository,
+        private ModuleStateInterface $moduleState,
         private ContractServiceInterface $contractService,
         private BankConnectionServiceInterface $bankConnections,
         private BankProviderRegistry $bankProviders,
@@ -92,6 +94,7 @@ final readonly class InvoiceController
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
+        private \App\Module\Wallet\Domain\Repository\WalletRepositoryInterface $walletRepository,
     ) {
     }
 
@@ -131,6 +134,37 @@ final readonly class InvoiceController
         }
 
         return in_array($invoiceProjectId, $allowedProjectIds, true);
+    }
+
+    /**
+     * Проверяет получателя с учётом включённых модулей «Контрагенты» и «Контакты».
+     */
+    private function recipientError(?int $counterpartyId, ?int $contactId): ?string
+    {
+        $counterpartyEnabled = $this->moduleState->isEnabled('counterparty');
+        $contactEnabled = $this->moduleState->isEnabled('contact');
+
+        if (!$counterpartyEnabled && !$contactEnabled) {
+            return 'Both counterparty and contact modules are disabled.';
+        }
+        if (!$counterpartyEnabled) {
+            if ($counterpartyId !== null) {
+                return 'Counterparty module is disabled.';
+            }
+
+            return $contactId === null ? 'Invoice requires a contact when counterparty module is disabled.' : null;
+        }
+        if (!$contactEnabled) {
+            if ($contactId !== null) {
+                return 'Contact module is disabled.';
+            }
+
+            return $counterpartyId === null ? 'Invoice requires a counterparty when contact module is disabled.' : null;
+        }
+
+        return $counterpartyId === null && $contactId === null
+            ? 'Invoice requires a counterparty or a contact.'
+            : null;
     }
 
     #[OA\Get(
@@ -280,9 +314,10 @@ final readonly class InvoiceController
                 ? (int) $data['contactId']
                 : null;
 
-            if ($counterpartyId === null && $contactId === null) {
+            $recipientError = $this->recipientError($counterpartyId, $contactId);
+            if ($recipientError !== null) {
                 return $this->responseFactory->fail(
-                    'Выберите контрагента или контакт',
+                    $recipientError,
                     httpCode: Status::UNPROCESSABLE_ENTITY,
                 );
             }
@@ -492,7 +527,16 @@ final readonly class InvoiceController
                     : (int) $data['contactId'])
                 : $existing->getContactId();
 
-            if ($effectiveCounterpartyId === null && $effectiveContactId === null) {
+            $recipientChanged = array_key_exists('counterpartyId', $data) || array_key_exists('contactId', $data);
+            if ($recipientChanged) {
+                $recipientError = $this->recipientError($effectiveCounterpartyId, $effectiveContactId);
+                if ($recipientError !== null) {
+                    return $this->responseFactory->fail(
+                        $recipientError,
+                        httpCode: Status::UNPROCESSABLE_ENTITY,
+                    );
+                }
+            } elseif ($effectiveCounterpartyId === null && $effectiveContactId === null) {
                 return $this->responseFactory->fail(
                     'Выберите контрагента или контакт',
                     httpCode: Status::UNPROCESSABLE_ENTITY,
@@ -642,8 +686,7 @@ final readonly class InvoiceController
             $providerName = $this->bankProviders->has($providerCode)
                 ? $this->bankProviders->get($providerCode)->getDisplayName()
                 : $providerCode;
-            $wallet = $connection->getWallet();
-            $walletId = (int) $wallet->getId();
+            $walletId = $connection->getWalletId();
             if ($allowedWalletIds !== null && !in_array($walletId, $allowedWalletIds, true)) {
                 continue;
             }
@@ -654,7 +697,7 @@ final readonly class InvoiceController
                 'providerCode' => $providerCode,
                 'providerName' => $providerName,
                 'walletId' => $walletId,
-                'walletName' => $wallet->getName(),
+                'walletName' => $this->walletRepository->findById($walletId)?->getName(),
                 'accountLast4' => substr($connection->getExternalAccountNumber(), -4),
                 'isActive' => $connection->isActive(),
                 'capabilities' => self::paymentCapabilities($providerCode),

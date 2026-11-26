@@ -23,7 +23,6 @@ declare(strict_types=1);
 namespace App\Module\Inventory\Domain\Entity;
 
 use App\Module\Inventory\Domain\Enum\StockMovementType;
-use App\Module\Transaction\Domain\Entity\Transaction;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\Annotated\Annotation\Relation\RefersTo;
@@ -63,8 +62,8 @@ class StockMovement
     private DateTimeImmutable $date;
 
     /** Операция, которой оформлено движение (например, оплата поставщику). */
-    #[RefersTo(target: Transaction::class, nullable: true, innerKey: 'transaction_id', fkAction: 'SET NULL')]
-    private ?Transaction $transaction = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $transactionId = null;
 
     /** Справочный id проекта (сквозной reference, без Cycle-relation). */
     #[Column(type: 'bigInteger', nullable: true)]
@@ -80,7 +79,7 @@ class StockMovement
         int $quantity,
         DateTimeImmutable $date,
         ?int $unitCost = null,
-        ?Transaction $transaction = null,
+        ?int $transactionId = null,
         ?int $projectId = null,
     ) {
         $this->product = $product;
@@ -90,7 +89,7 @@ class StockMovement
         $this->createdAt = new DateTimeImmutable();
         $this->changeQuantity($quantity);
         $this->changeUnitCost($unitCost);
-        $this->transaction = $transaction;
+        $this->transactionId = $transactionId;
         $this->projectId = $projectId;
     }
 
@@ -152,9 +151,9 @@ class StockMovement
         return $this->date;
     }
 
-    public function getTransaction(): ?Transaction
+    public function getTransactionId(): ?int
     {
-        return $this->transaction;
+        return $this->transactionId;
     }
 
     public function getProjectId(): ?int
@@ -201,9 +200,9 @@ class StockMovement
         $this->date = $date;
     }
 
-    public function changeTransaction(?Transaction $transaction): void
+    public function changeTransaction(?int $transactionId): void
     {
-        $this->transaction = $transaction;
+        $this->transactionId = $transactionId;
     }
 
     public function changeWarehouse(Warehouse $warehouse): void

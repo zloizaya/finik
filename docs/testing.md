@@ -186,6 +186,11 @@ not implemented» роняет **весь** Unit-сьют.
   (`mcr.microsoft.com/playwright:v1.62.0-noble`, `ipc: host`, `shm_size: 1gb`),
   ждёт готовности `http://frontend:3000`. Весь `/finik-api/*` мокается
   ролезависимо (`e2e/support/api-mock.ts`), бэкенд не нужен.
+- **Модули в E2E** — `e2e/modules.spec.ts`. Состояние модулей задаётся через
+  `installApiMock({ modules: { counterparty: false, contact: true } })`:
+  мок `/auth/me` возвращает карту `modules`, приложение скрывает навигацию
+  и поля. Пустой список счетов рисует EmptyState без таблицы, поэтому форма
+  открывается по `invoice-create-button`, а не по `invoices-table`.
 
 ## Нагрузочный сидер
 ```bash

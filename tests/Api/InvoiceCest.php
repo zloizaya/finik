@@ -95,6 +95,51 @@ final readonly class InvoiceCest
         $this->cleanupInvoice($I, $invoiceId, $walletId);
     }
 
+    public function moduleRulesChooseRecipient(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент Счёт-М-' . $suffix);
+        $contactId = $this->createContact($I, 'Контакт Счёт-М-' . $suffix);
+
+        try {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->sendPOST('/invoices', [
+                'number' => 'СЧ-МК-' . $suffix,
+                'contactId' => $contactId,
+                'kind' => 'receivable',
+                'issuedAt' => '2026-01-10',
+                'amount' => 1000,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+
+            $I->sendPOST('/invoices', [
+                'number' => 'СЧ-МКК-' . $suffix,
+                'counterpartyId' => $counterpartyId,
+                'kind' => 'receivable',
+                'issuedAt' => '2026-01-10',
+                'amount' => 1000,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+            $I->sendPATCH('/modules/contact', ['enabled' => false]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->sendPOST('/invoices', [
+                'number' => 'СЧ-МБ-' . $suffix,
+                'contactId' => $contactId,
+                'kind' => 'receivable',
+                'issuedAt' => '2026-01-10',
+                'amount' => 1000,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        } finally {
+            $I->sendPATCH('/modules/counterparty', ['enabled' => true]);
+            $I->sendPATCH('/modules/contact', ['enabled' => true]);
+        }
+    }
+
     public function createInvoiceRequiresCounterpartyFails(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -820,6 +865,15 @@ final readonly class InvoiceCest
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties', ['name' => $name]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+    }
+
+    private function createContact(ApiTester $I, string $name): int
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/contacts', ['fullName' => $name]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];

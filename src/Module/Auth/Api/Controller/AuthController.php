@@ -31,6 +31,7 @@ use App\Module\Auth\Domain\Exception\TokenNotFoundException;
 use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
 use App\Module\Auth\Domain\Service\AuthServiceInterface;
+use App\Shared\Module\ModuleStateInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -56,6 +57,7 @@ final readonly class AuthController
         private RbacServiceInterface $rbacService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
+        private ModuleStateInterface $moduleState,
     ) {
     }
 
@@ -350,6 +352,8 @@ final readonly class AuthController
             // `task/view-all` не имеет маршрута). Аддитивное поле:
             // старые клиенты продолжают работать без него.
             'permissions' => $this->rbacService->getPermissionsByUser($userId),
+            // Аддитивное поле: клиенты без поддержки модулей считают все включёнными.
+            'modules' => $this->moduleState->getEnabled(),
         ];
     }
 

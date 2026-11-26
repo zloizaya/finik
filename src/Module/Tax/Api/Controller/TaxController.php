@@ -10,7 +10,7 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Tax\Application\Service\TaxServiceInterface;
 use App\Module\Tax\Domain\Entity\TaxProfile;
-use App\Module\Tax\Domain\Enum\TaxRegime;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;

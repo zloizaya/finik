@@ -21,7 +21,7 @@ use App\Module\Deal\Domain\ValueObject\DealImportResult;
 use App\Module\Import\Domain\Exception\ImportUnsupportedFileException;
 use App\Module\Import\Domain\ValueObject\ParsedDocument;
 use App\Module\Import\Domain\ValueObject\ParsedRow;
-use App\Module\Import\Infrastructure\Parser\CsvParser;
+use App\Module\Import\Domain\Service\ImportParserInterface;
 use DateTimeImmutable;
 use Throwable;
 
@@ -65,7 +65,7 @@ final readonly class DealImportService implements DealImportServiceInterface
     ];
 
     public function __construct(
-        private CsvParser $csvParser,
+        private ImportParserInterface $csvParser,
         private DealServiceInterface $dealService,
         private DealPipelineRepositoryInterface $pipelines,
         private DealStageRepositoryInterface $stages,

@@ -41,8 +41,10 @@ export const CONTRACT_STATUS_THEMES: Record<
 export interface Contract {
   id: number;
   number: string;
-  counterpartyId: number;
+  counterpartyId: number | null;
   counterpartyName: string | null;
+  contactId: number | null;
+  contactName: string | null;
   signedAt: string;
   validFrom: string;
   validTo: string | null;
@@ -69,7 +71,8 @@ export interface ContractListFilters {
 
 export interface CreateContractPayload {
   number: string;
-  counterpartyId: number;
+  counterpartyId?: number | null;
+  contactId?: number | null;
   signedAt: string;
   validFrom: string;
   validTo?: string | null;
@@ -81,13 +84,15 @@ export interface CreateContractPayload {
   departmentId?: number | null;
 }
 
-export type UpdateContractPayload = Partial<Omit<CreateContractPayload, 'counterpartyId'>>;
+export type UpdateContractPayload = Partial<CreateContractPayload>;
 
 export function contractFromApi(raw: {
   id: number;
   number: string;
-  counterpartyId: number;
+  counterpartyId: number | null;
   counterpartyName: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
   signedAt: string;
   validFrom: string;
   validTo: string | null;
@@ -106,6 +111,8 @@ export function contractFromApi(raw: {
     number: raw.number,
     counterpartyId: raw.counterpartyId,
     counterpartyName: raw.counterpartyName,
+    contactId: raw.contactId ?? null,
+    contactName: raw.contactName ?? null,
     signedAt: raw.signedAt,
     validFrom: raw.validFrom,
     validTo: raw.validTo,

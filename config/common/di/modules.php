@@ -85,7 +85,7 @@ use App\Module\Categorization\Application\Service\AutoCategorizationService;
 use App\Module\Categorization\Application\Service\CategorizationService;
 use App\Module\Categorization\Domain\Repository\CategorizationRuleRepositoryInterface;
 use App\Module\Categorization\Domain\Service\AutoCategorizationServiceInterface;
-use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Application\Service\CategorizationServiceInterface;
 use App\Module\Categorization\Infrastructure\Repository\CycleCategorizationRuleRepository;
 use App\Module\Category\Application\Service\CategoryService;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
@@ -120,11 +120,11 @@ use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
-use App\Module\Deal\Domain\Service\DealActivityServiceInterface;
+use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
 use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
-use App\Module\Deal\Domain\Service\DealDocumentServiceInterface;
+use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use App\Module\Deal\Domain\Service\DealImportServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
@@ -149,6 +149,12 @@ use App\Module\FixedAsset\Domain\Service\DepreciationCalculator;
 use App\Module\FixedAsset\Domain\Service\FixedAssetServiceInterface;
 use App\Module\FixedAsset\Infrastructure\Repository\CycleDepreciationEntryRepository;
 use App\Module\FixedAsset\Infrastructure\Repository\CycleFixedAssetRepository;
+use App\Module\Module\Application\Service\ModuleRegistry;
+use App\Module\Module\Application\Service\ModuleService;
+use App\Module\Module\Domain\Repository\ModuleStateRepositoryInterface;
+use App\Module\Module\Infrastructure\Repository\CycleModuleStateRepository;
+use App\Shared\Module\ModuleRegistryInterface;
+use App\Shared\Module\ModuleStateInterface;
 use App\Module\Notification\Application\Channel\EmailChannel;
 use App\Module\Notification\Application\Channel\InAppChannel;
 use App\Module\Notification\Application\Channel\TelegramChannel;
@@ -171,7 +177,7 @@ use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepos
 use App\Module\Pdf\Application\Service\MpdfPdfGenerator;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\DocumentFlow\Application\Service\DocumentControlService;
 use App\Module\DocumentFlow\Application\Service\DocumentRegistryService;
 use App\Module\DocumentFlow\Application\Service\DocumentService;
@@ -256,6 +262,7 @@ use App\Module\Import\Application\Service\ImportParserRegistry;
 use App\Module\Import\Application\Service\ImportService;
 use App\Module\Import\Domain\Repository\ImportRowFingerprintRepositoryInterface;
 use App\Module\Import\Domain\Repository\ImportSessionRepositoryInterface;
+use App\Module\Import\Domain\Service\ImportParserInterface;
 use App\Module\Import\Domain\Service\ImportServiceInterface;
 use App\Module\Import\Domain\Service\ImportStorageInterface;
 use App\Module\Import\Infrastructure\Parser\BankStatementXlsxParser;
@@ -312,7 +319,7 @@ use App\Module\Bot\Application\Service\BotSettingsService;
 use App\Module\Bot\Domain\Repository\BotLinkCodeRepositoryInterface;
 use App\Module\Bot\Domain\Repository\BotProcessedUpdateRepositoryInterface;
 use App\Module\Bot\Domain\Repository\BotUserLinkRepositoryInterface;
-use App\Module\Bot\Domain\Service\BotOperationExecutorInterface;
+use App\Module\Bot\Application\Service\BotOperationExecutorInterface;
 use App\Module\Bot\Domain\Service\BotServiceInterface;
 use App\Module\Bot\Domain\Service\BotSettingsServiceInterface;
 use App\Module\Bot\Infrastructure\Provider\MaxBotProvider;
@@ -349,8 +356,10 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
+use App\Module\Settings\Application\Service\DatabasePurgeService;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
+use App\Module\Settings\Domain\Service\DatabasePurgeServiceInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Settings\Infrastructure\Repository\CycleSettingRepository;
 use App\Module\Transaction\Application\Service\TransactionService;
@@ -463,8 +472,14 @@ return [
     OwnerDashboardCalculator::class => OwnerDashboardCalculator::class,
     AssistantServiceInterface::class => AssistantService::class,
     ExportServiceInterface::class => ExportService::class,
+    ModuleRegistryInterface::class => static function (ContainerInterface $container) use ($params): ModuleRegistryInterface {
+        return new ModuleRegistry($params['modules'] ?? []);
+    },
+    ModuleStateRepositoryInterface::class => CycleModuleStateRepository::class,
+    ModuleStateInterface::class => ModuleService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
     SettingsServiceInterface::class => SettingsService::class,
+    DatabasePurgeServiceInterface::class => DatabasePurgeService::class,
     RbacServiceInterface::class => RbacService::class,
     RoleObjectScopeRepositoryInterface::class => CycleRoleObjectScopeRepository::class,
     UserRepositoryInterface::class => CycleUserRepository::class,
@@ -627,6 +642,7 @@ return [
     ImportSessionRepositoryInterface::class => CycleImportSessionRepository::class,
     ImportRowFingerprintRepositoryInterface::class => CycleImportRowFingerprintRepository::class,
     ImportServiceInterface::class => ImportService::class,
+    ImportParserInterface::class => CsvParser::class,
     CsvParser::class => static fn(): CsvParser => new CsvParser(),
     ImportStorageInterface::class => static function (): ImportStorageInterface {
         $path = getenv('IMPORT_STORAGE_PATH');
@@ -837,7 +853,7 @@ return [
     FundServiceInterface::class => FundService::class,
     FundBalanceCalculator::class => FundBalanceCalculator::class,
     App\Module\TransactionTemplate\Domain\Repository\TransactionTemplateRepositoryInterface::class => App\Module\TransactionTemplate\Infrastructure\Repository\CycleTransactionTemplateRepository::class,
-    App\Module\TransactionTemplate\Domain\Service\TransactionTemplateServiceInterface::class => App\Module\TransactionTemplate\Application\Service\TransactionTemplateService::class,
+    App\Module\TransactionTemplate\Application\Service\TransactionTemplateServiceInterface::class => App\Module\TransactionTemplate\Application\Service\TransactionTemplateService::class,
 
     // Tax
     App\Module\Tax\Domain\Repository\TaxProfileRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxProfileRepository::class,

@@ -48,6 +48,8 @@ export interface MeResponse {
    * e.g. `task/view-all`). Additive: older backends may omit the field.
    */
   permissions?: string[];
+  /** Runtime module states. Additive: absent means all modules are enabled. */
+  modules?: Record<string, boolean>;
 }
 
 /** PATCH /auth/me — profile fields optional; empty string clears the value. Email cannot be cleared. */

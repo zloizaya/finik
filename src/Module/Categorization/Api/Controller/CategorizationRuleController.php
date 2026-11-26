@@ -28,10 +28,11 @@ use App\Module\Categorization\Api\Presenter\CategorizationRulePresenter;
 use App\Module\Categorization\Domain\Exception\CategorizationInvalidAmountRangeException;
 use App\Module\Categorization\Domain\Exception\CategorizationInvalidConditionException;
 use App\Module\Categorization\Domain\Exception\CategorizationRuleNotFoundException;
-use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Application\Service\CategorizationServiceInterface;
 use App\Module\Categorization\Domain\ValueObject\CategorizationCondition;
 use App\Module\Categorization\Domain\ValueObject\CategorizationContext;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
@@ -93,6 +94,7 @@ final readonly class CategorizationRuleController
         private CategorizationServiceInterface $service,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
+        private CategoryRepositoryInterface $categoryRepository,
     ) {
     }
 
@@ -138,7 +140,7 @@ final readonly class CategorizationRuleController
             PaginationParams::fromQuery($query),
         );
 
-        return $this->responseFactory->paginated($page, new CategorizationRulePresenter());
+        return $this->responseFactory->paginated($page, new CategorizationRulePresenter($this->categoryRepository));
     }
 
     #[OA\Get(
@@ -160,7 +162,7 @@ final readonly class CategorizationRuleController
             return $this->responseFactory->notFound('Categorization rule not found.');
         }
 
-        return $this->responseFactory->success($rule, new CategorizationRulePresenter());
+        return $this->responseFactory->success($rule, new CategorizationRulePresenter($this->categoryRepository));
     }
 
     #[OA\Post(
@@ -275,7 +277,7 @@ final readonly class CategorizationRuleController
             return $this->responseFactory->notFound($e->getMessage());
         }
 
-        return $this->responseFactory->success($rule, new CategorizationRulePresenter())
+        return $this->responseFactory->success($rule, new CategorizationRulePresenter($this->categoryRepository))
             ->withStatus(Status::CREATED);
     }
 
@@ -414,7 +416,7 @@ final readonly class CategorizationRuleController
             return $this->responseFactory->notFound($e->getMessage());
         }
 
-        return $this->responseFactory->success($rule, new CategorizationRulePresenter());
+        return $this->responseFactory->success($rule, new CategorizationRulePresenter($this->categoryRepository));
     }
 
     #[OA\Delete(
@@ -491,7 +493,7 @@ final readonly class CategorizationRuleController
             ),
         );
 
-        $presenter = new CategorizationMatchPresenter();
+        $presenter = new CategorizationMatchPresenter($this->categoryRepository);
 
         if ($match === null) {
             return $this->responseFactory->success($presenter->presentMiss());

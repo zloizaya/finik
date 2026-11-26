@@ -63,7 +63,7 @@ interface ContractServiceInterface
 
     public function create(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         DateTimeImmutable $signedAt,
         DateTimeImmutable $validFrom,
         ?DateTimeImmutable $validTo,
@@ -73,8 +73,9 @@ interface ContractServiceInterface
         ?string $description,
         ?int $projectId = null,
         ?int $legalEntityId = null,
-            ?int $departmentId = null,
-): Contract;
+        ?int $departmentId = null,
+        ?int $contactId = null,
+    ): Contract;
 
     public function update(int $id, array $fields): Contract;
 

@@ -62,6 +62,7 @@ import { triggerBlobDownload } from '../../shared/lib/download';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
 import { useMeQuery } from '../../features/auth/api/auth-api';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import {
   currentDealId,
@@ -279,6 +280,14 @@ export function DealDetailPage() {
   }, []);
 
   const id = currentDealId();
+  const projectEnabled = useModuleEnabled('project');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
+  const taskEnabled = useModuleEnabled('task');
+  const documentEnabled = useModuleEnabled('document');
+  const invoiceEnabled = useModuleEnabled('invoice');
+  const accountingEnabled = useModuleEnabled('accounting');
+  const contractEnabled = useModuleEnabled('contract');
   const queryClient = useQueryClient();
   const dealQuery = useDealQuery(id);
   const feedQuery = useDealFeedQuery(id);
@@ -313,8 +322,30 @@ export function DealDetailPage() {
 
   const deal = dealQuery.data;
   const contactId = deal?.contactId ?? null;
-  const contactQuery = useContactQuery(contactId);
+  const contactQuery = useContactQuery(contactEnabled ? contactId : null);
   const feed = feedQuery.data;
+
+  const invoiceDealPrefill = useMemo(() => {
+    if (deal) {
+      return {
+        counterpartyId: deal.counterpartyId,
+        contactId: deal.contactId,
+        projectId: deal.projectId,
+        contractId: deal.contractId,
+        loading: dealQuery.isLoading,
+      };
+    }
+    if (dealQuery.isLoading) {
+      return {
+        counterpartyId: null,
+        contactId: null,
+        projectId: null,
+        contractId: null,
+        loading: true,
+      };
+    }
+    return null;
+  }, [deal, dealQuery.isLoading]);
 
   const invalidateFeed = () => {
     if (id === null) return;
@@ -570,13 +601,16 @@ export function DealDetailPage() {
   );
 
   const tabItems: TabsItemProps[] = [
-    { id: 'tasks', title: <>Задачи {tabCount(feed?.counts.tasks ?? 0)}</> },
+    ...(taskEnabled ? [{ id: 'tasks', title: <>Задачи {tabCount(feed?.counts.tasks ?? 0)}</> }] : []),
     { id: 'comments', title: <>Комментарии {tabCount(feed?.counts.comments ?? 0)}</> },
-    { id: 'documents', title: <>Документы {tabCount(feed?.counts.documents ?? 0)}</> },
-    { id: 'invoices', title: <>Счета {tabCount(feed?.counts.invoices ?? 0)}</> },
-    { id: 'postings', title: <>Проводки {tabCount(feed?.counts.postings ?? 0)}</> },
+    ...(documentEnabled ? [{ id: 'documents', title: <>Документы {tabCount(feed?.counts.documents ?? 0)}</> }] : []),
+    ...(invoiceEnabled ? [{ id: 'invoices', title: <>Счета {tabCount(feed?.counts.invoices ?? 0)}</> }] : []),
+    ...(accountingEnabled ? [{ id: 'postings', title: <>Проводки {tabCount(feed?.counts.postings ?? 0)}</> }] : []),
     { id: 'history', title: 'История' },
   ];
+  const currentTab: DealTabId = tabItems.some((item) => item.id === activeTab)
+    ? activeTab
+    : 'comments';
 
   const invoiceColumns: TableColumnConfig<Invoice>[] = [
     { id: 'number', name: 'Номер', template: (invoice) => invoice.number },
@@ -701,7 +735,7 @@ export function DealDetailPage() {
   ];
 
   let tabContent: React.ReactNode;
-  if (activeTab === 'history') {
+  if (currentTab === 'history') {
     tabContent = (
       <DealHistoryTab
         deal={deal}
@@ -717,7 +751,7 @@ export function DealDetailPage() {
     tabContent = <ErrorState message={errorToMessage(feedQuery.error)} onRetry={() => void feedQuery.refetch()} />;
   } else if (!feed) {
     tabContent = <DealEmptyState icon={<FileText width={32} height={32} />} title="Лента пуста" />;
-  } else if (activeTab === 'tasks') {
+  } else if (currentTab === 'tasks') {
     tabContent = (
       <>
         {canManage ? (
@@ -843,7 +877,7 @@ export function DealDetailPage() {
         )}
       </>
     );
-  } else if (activeTab === 'comments') {
+  } else if (currentTab === 'comments') {
     tabContent = (
       <>
         {feed.comments.length === 0 ? (
@@ -904,7 +938,7 @@ export function DealDetailPage() {
         ) : null}
       </>
     );
-  } else if (activeTab === 'documents') {
+  } else if (currentTab === 'documents') {
     tabContent = (
       <>
         {canManage ? (
@@ -954,7 +988,7 @@ export function DealDetailPage() {
         )}
       </>
     );
-  } else if (activeTab === 'invoices') {
+  } else if (currentTab === 'invoices') {
     tabContent = (
       <>
         {canManage ? (
@@ -1082,7 +1116,7 @@ export function DealDetailPage() {
             <div className={styles.tabsBar}>
               <Tabs
                 size="l"
-                activeTab={activeTab}
+                activeTab={currentTab}
                 items={tabItems}
                 onSelectTab={(tabId) => {
                   if (!isDealTabId(tabId)) return;
@@ -1112,20 +1146,20 @@ export function DealDetailPage() {
                   size="s"
                   items={[
                   { text: 'Копировать ссылку', action: () => void copyLink() },
-                  ...(deal.counterparty
+                  ...(counterpartyEnabled && deal.counterparty
                     ? [
                         {
                           text: 'Открыть контрагента',
                           action: () => {
-                        if (deal.counterparty) navigateToCounterparty(deal.counterparty.id);
-                      },
+                            if (deal.counterparty) navigateToCounterparty(deal.counterparty.id);
+                          },
                         },
                       ]
                     : []),
-                  ...(deal.counterparty?.email
+                  ...(counterpartyEnabled && deal.counterparty?.email
                     ? [{ text: 'Написать', href: `mailto:${deal.counterparty.email}` }]
                     : []),
-                  ...(deal.counterparty?.phone
+                  ...(counterpartyEnabled && deal.counterparty?.phone
                     ? [{ text: 'Позвонить', href: `tel:${deal.counterparty.phone}` }]
                     : []),
                   ]}
@@ -1133,7 +1167,7 @@ export function DealDetailPage() {
               </span>
             </div>
 
-            {canManage ? (
+            {canManage && invoiceEnabled ? (
               <Button view="action" size="l" width="max" onClick={openPayment} qa="deal-accept-payment">
                 Принять оплату
               </Button>
@@ -1147,7 +1181,7 @@ export function DealDetailPage() {
                 value={deal.dueDate ? formatDateRu(deal.dueDate) : '—'}
               />
               <Field label="Воронка" value={deal.pipeline?.name ?? '—'} />
-              {deal.counterparty ? (
+              {counterpartyEnabled && deal.counterparty ? (
                 <Field
                   label="Контрагент"
                   value={
@@ -1157,7 +1191,7 @@ export function DealDetailPage() {
                   }
                 />
               ) : null}
-              {contactId !== null ? (
+              {contactEnabled && contactId !== null ? (
                 <Field
                   label="Контакт"
                   value={
@@ -1179,22 +1213,28 @@ export function DealDetailPage() {
                 label="Договор"
                 value={
                   deal.contract ? (
-                    <Link href={`#/contracts/${deal.contract.id}`}>№ {deal.contract.number}</Link>
+                    contractEnabled ? (
+                      <Link href={`#/contracts/${deal.contract.id}`}>№ {deal.contract.number}</Link>
+                    ) : (
+                      `№ ${deal.contract.number}`
+                    )
                   ) : (
                     '—'
                   )
                 }
               />
-              <Field
-                label="Проект"
-                value={
-                  deal.project ? (
-                    <Link href={`#/projects/${deal.project.id}`}>{deal.project.name}</Link>
-                  ) : (
-                    <span className={styles.muted}>Не указан</span>
-                  )
-                }
-              />
+              {projectEnabled ? (
+                <Field
+                  label="Проект"
+                  value={
+                    deal.project ? (
+                      <Link href={`#/projects/${deal.project.id}`}>{deal.project.name}</Link>
+                    ) : (
+                      <span className={styles.muted}>Не указан</span>
+                    )
+                  }
+                />
+              ) : null}
               <Field
                 label="Ответственный"
                 value={
@@ -1267,6 +1307,7 @@ export function DealDetailPage() {
         open={invoiceOpen}
         invoice={null}
         dealId={deal.id}
+        dealPrefill={invoiceDealPrefill}
         onClose={() => {
           setInvoiceOpen(false);
           invalidateFeed();
@@ -1277,6 +1318,7 @@ export function DealDetailPage() {
         key={`${dealPaymentOpen ? 'open' : 'closed'}-${dealPaymentInvoice?.id ?? 0}`}
         open={dealPaymentOpen}
         invoice={dealPaymentInvoice}
+        deal={deal}
         contact={contactQuery.data ?? null}
         counterparty={
           deal.counterparty

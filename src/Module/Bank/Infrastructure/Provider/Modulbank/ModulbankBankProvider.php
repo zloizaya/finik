@@ -27,13 +27,12 @@ use App\Module\Bank\Domain\Exception\BankNotSupportedException;
 use App\Module\Bank\Domain\Exception\ModulbankInvalidCredentialsException;
 use App\Module\Bank\Domain\Exception\ModulbankUploadRejectedException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
+use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankPaymentOrder;
 use App\Module\Bank\Domain\Service\BankPaymentSubmissionResult;
 use App\Module\Bank\Domain\Service\BankSettingField;
 use App\Module\Bank\Infrastructure\Provider\AbstractBankProvider;
-use App\Module\Job\OneC\Domain\Dto\OneCPaymentOrder;
-use App\Module\Job\OneC\Infrastructure\File\OneCClientBankExchangeFormatter;
 use DateTimeImmutable;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
@@ -41,11 +40,17 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Log\LoggerInterface;
 
+use function ctype_digit;
 use function is_array;
 use function is_scalar;
+use function is_string;
+use function json_encode;
+use function mb_strtolower;
 use function microtime;
 use function sha1;
 use function trim;
+
+use const JSON_UNESCAPED_UNICODE;
 
 /**
  * Провайдер Модульбанк (API v1, `https://api.modulbank.ru/v1`).
@@ -75,7 +80,6 @@ final class ModulbankBankProvider extends AbstractBankProvider
         ClientInterface $httpClient,
         RequestFactoryInterface $requestFactory,
         LoggerInterface $logger,
-        private readonly OneCClientBankExchangeFormatter $formatter = new OneCClientBankExchangeFormatter(),
     ) {
         parent::__construct($httpClient, $requestFactory, $logger);
 
@@ -194,45 +198,122 @@ final class ModulbankBankProvider extends AbstractBankProvider
     }
 
     /**
-     * Отдельного справочника контрагентов у API нет: контрагенты приходят
-     * вместе с операциями (`contragentName`/`contragentInn`) и создаются
-     * `BankStatementMappingService` при маппинге.
+     * Отдельного справочника контрагентов у API нет. Собираем уникальных
+     * контрагентов из истории операций по всем счетам за последний год.
      *
-     * @return iterable<\App\Module\Bank\Domain\Service\BankCorrespondentDto>
+     * ИНН/название приходят в полях `contragentName` и `contragentInn`.
+     * `externalId` стабилен, поэтому повторная синхронизация обновляет
+     * существующих контрагентов, а не создаёт дубликаты.
+     *
+     * @return iterable<BankCorrespondentDto>
      */
     public function fetchCorrespondents(
         BankCredentials $credentials,
         BankAccessToken $accessToken,
     ): iterable {
-        return [];
+        $till = new DateTimeImmutable();
+        $from = new DateTimeImmutable('-365 days');
+        $seen = [];
+
+        foreach ($this->companies($credentials, $accessToken) as $company) {
+            $accounts = $company['bankAccounts'] ?? null;
+            if (!is_array($accounts)) {
+                continue;
+            }
+
+            foreach ($accounts as $account) {
+                if (!is_array($account)) {
+                    continue;
+                }
+
+                $accountId = $account['id'] ?? null;
+                if (!is_scalar($accountId) || (string) $accountId === '') {
+                    continue;
+                }
+
+                $rows = $this->api->operationHistory(
+                    $credentials,
+                    $accessToken,
+                    (string) $accountId,
+                    $from,
+                    $till,
+                );
+
+                foreach ($rows as $row) {
+                    $name = $row['contragentName'] ?? null;
+                    $inn = $row['contragentInn'] ?? null;
+                    $name = is_scalar($name) ? trim((string) $name) : '';
+                    $inn = is_scalar($inn) ? trim((string) $inn) : '';
+
+                    if ($name === '') {
+                        continue;
+                    }
+
+                    $key = $inn !== '' ? 'inn:' . $inn : 'name:' . mb_strtolower($name);
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+
+                    $rawPayload = json_encode(
+                        ['name' => $name, 'inn' => $inn],
+                        JSON_UNESCAPED_UNICODE,
+                    );
+
+                    yield new BankCorrespondentDto(
+                        externalId: 'modulbank:contragent:' . sha1($key),
+                        name: $name,
+                        inn: $inn !== '' ? $inn : null,
+                        rawPayload: is_string($rawPayload) ? $rawPayload : null,
+                    );
+                }
+            }
+        }
     }
 
     /**
-     * Передача платежа: POST /operation-upload/1c с документом «Клиент-Банк».
+     * Передача платежа: POST /operation-upload в JSON-формате.
      *
-     * Модульбанк принимает поручения как черновики (`Draft`) — подписание
-     * УКЭП (`/operation-upload/sign`) в проекте не реализуется, подпись
-     * ставится в интернет-банке. Поэтому результат — `PENDING_SIGNATURE`.
+     * `parameters.targetStatus = InSigning` переводит документ в очередь на
+     * подписание (официальный пример Модульбанка). Подпись УКЭП ставится
+     * в интернет-банке, поэтому результат — `PENDING_SIGNATURE`.
      *
-     * Корреляции с платежом у банка нет: `operation-upload/1c` отвечает
-     * только счётчиком загруженных документов, поэтому `externalId = null`
-     * и статус обновляется webhook'ом либо вручную.
+     * JSON-ответ содержит `Id` платежа и `Error`; `Id` сохраняется как
+     * `externalId` для корреляции.
      *
-     * @throws ModulbankUploadRejectedException банк вернул ошибки по документам
+     * @throws ModulbankUploadRejectedException банк вернул ошибку
      */
     public function submitPayment(
         BankCredentials $credentials,
         BankAccessToken $accessToken,
         BankPaymentOrder $order,
     ): BankPaymentSubmissionResult {
-        $document = $this->formatter->format(
-            [$this->toOneCOrder($order)],
-            sender: $order->payerName,
-            receiver: $this->getDisplayName(),
-            createdAt: $order->date,
-        );
+        $payment = [
+            'Number' => ctype_digit($order->number) ? (int) $order->number : $order->number,
+            'Date' => $order->date->format('d.m.Y'),
+            'Sum' => $order->amountKopecks / 100,
+            'PayerAccount' => $order->payerAccount,
+            'RecipientName' => $order->recipientName,
+            'RecipientAccount' => $order->recipientAccount,
+            'RecipientBankBik' => $order->recipientBik,
+            'RecipientBankCorrAccount' => $order->recipientCorrAccount,
+            'PaymentPurpose' => $order->purpose,
+            'TypeIndicator' => '0',
+        ];
 
-        $response = $this->api->operationUpload1c($credentials, $accessToken, $document);
+        foreach (
+            [
+                'RecipientINN' => $order->recipientInn,
+                'RecipientKPP' => $order->recipientKpp,
+                'PayerInn' => $order->payerInn,
+            ] as $field => $value
+        ) {
+            if ($value !== '') {
+                $payment[$field] = $value;
+            }
+        }
+
+        $response = $this->api->operationUploadJson($credentials, $accessToken, $payment, 'InSigning');
 
         $errors = $this->uploadErrors($response);
         if ($errors !== []) {
@@ -242,9 +323,12 @@ final class ModulbankBankProvider extends AbstractBankProvider
         /** @var array<string, mixed> $payload */
         $payload = $response;
 
+        $externalId = $response['Id'] ?? null;
+
         return new BankPaymentSubmissionResult(
             status: BankPaymentStatus::PENDING_SIGNATURE,
-            message: 'Платёж загружен в Модульбанк как черновик, подпишите его в интернет-банке.',
+            externalId: is_string($externalId) && $externalId !== '' ? $externalId : null,
+            message: 'Платёж передан в Модульбанк на подписание.',
             payload: $payload,
         );
     }
@@ -277,12 +361,21 @@ final class ModulbankBankProvider extends AbstractBankProvider
      */
     private function uploadErrors(array $response): array
     {
-        $raw = $response['Errors'] ?? $response['errors'] ?? null;
-        if (!is_array($raw)) {
-            return [];
+        $errors = [];
+
+        // JSON-импорт (/operation-upload) возвращает одиночную строку Error.
+        $error = $response['Error'] ?? null;
+        if (is_scalar($error)) {
+            $message = trim((string) $error);
+            if ($message !== '') {
+                $errors[] = $message;
+            }
         }
 
-        $errors = [];
+        $raw = $response['Errors'] ?? $response['errors'] ?? null;
+        if (!is_array($raw)) {
+            return $errors;
+        }
         foreach ($raw as $row) {
             if (!is_array($row)) {
                 if (is_scalar($row)) {
@@ -300,35 +393,6 @@ final class ModulbankBankProvider extends AbstractBankProvider
         }
 
         return $errors;
-    }
-
-    /**
-     * Мост банковского DTO в DTO формата «Клиент-Банк».
-     */
-    private function toOneCOrder(BankPaymentOrder $order): OneCPaymentOrder
-    {
-        return new OneCPaymentOrder(
-            number: $order->number,
-            date: $order->date,
-            amountKopecks: $order->amountKopecks,
-            payerAccount: $order->payerAccount,
-            payerName: $order->payerName,
-            payerInn: $order->payerInn,
-            payerKpp: $order->payerKpp,
-            payerBankName: $order->payerBankName,
-            payerBik: $order->payerBik,
-            payerCorrAccount: $order->payerCorrAccount,
-            recipientAccount: $order->recipientAccount,
-            recipientName: $order->recipientName,
-            recipientInn: $order->recipientInn,
-            recipientKpp: $order->recipientKpp,
-            recipientBankName: $order->recipientBankName,
-            recipientBik: $order->recipientBik,
-            recipientCorrAccount: $order->recipientCorrAccount,
-            purpose: $order->purpose,
-            priority: $order->priority,
-            vatRate: $order->vatRate,
-        );
     }
 
     /**

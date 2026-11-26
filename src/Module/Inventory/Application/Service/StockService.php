@@ -230,6 +230,10 @@ final class StockService implements StockServiceInterface
                 }
             }
 
+            if ($transactionId !== null) {
+                $this->findTransaction($transactionId);
+            }
+
             $movement = new StockMovement(
                 product: $product,
                 warehouse: $warehouse,
@@ -237,7 +241,7 @@ final class StockService implements StockServiceInterface
                 quantity: $quantity,
                 date: $date,
                 unitCost: $unitCost,
-                transaction: $transactionId === null ? null : $this->findTransaction($transactionId),
+                transactionId: $transactionId,
             );
 
             $this->movementRepository->save($movement);
@@ -314,10 +318,12 @@ final class StockService implements StockServiceInterface
             }
 
             if (array_key_exists('transactionId', $fields)) {
-                $transactionId = $fields['transactionId'];
-                $movement->changeTransaction(
-                    $transactionId === null ? null : $this->findTransaction((int) $transactionId),
-                );
+                $transactionId = $fields['transactionId'] === null ? null : (int) $fields['transactionId'];
+                if ($transactionId !== null) {
+                    $this->findTransaction($transactionId);
+                }
+
+                $movement->changeTransaction($transactionId);
             }
 
             $this->movementRepository->save($movement);

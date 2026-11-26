@@ -41,8 +41,12 @@ class Contract
     private string $number;
 
     /** Справочный id контрагента (сквозной reference, без Cycle-relation). */
-    #[Column(type: 'bigInteger')]
-    private int $counterpartyId;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $counterpartyId = null;
+
+    /** Справочный id контактного лица (сквозной reference, без Cycle-relation). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $contactId = null;
 
     #[Column(type: 'date')]
     private DateTimeImmutable $signedAt;
@@ -92,7 +96,7 @@ class Contract
 
     public function __construct(
         string $number,
-        int $counterpartyId,
+        ?int $counterpartyId,
         DateTimeImmutable $signedAt,
         DateTimeImmutable $validFrom,
         ?DateTimeImmutable $validTo = null,
@@ -102,9 +106,15 @@ class Contract
         ?string $description = null,
         ?int $projectId = null,
         ?int $legalEntityId = null,
+        ?int $contactId = null,
     ) {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Contract requires a counterparty or a contact.');
+        }
+
         $this->number = $number;
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
         $this->signedAt = $signedAt;
         $this->validFrom = $validFrom;
         $this->validTo = $validTo;
@@ -137,9 +147,14 @@ class Contract
         return $this->number;
     }
 
-    public function getCounterpartyId(): int
+    public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function getContactId(): ?int
+    {
+        return $this->contactId;
     }
 
     public function getSignedAt(): DateTimeImmutable
@@ -192,9 +207,14 @@ class Contract
         $this->projectId = $projectId;
     }
 
-    public function changeCounterparty(int $counterpartyId): void
+    public function changeRecipient(?int $counterpartyId, ?int $contactId): void
     {
+        if ($counterpartyId === null && $contactId === null) {
+            throw new \InvalidArgumentException('Contract requires a counterparty or a contact.');
+        }
+
         $this->counterpartyId = $counterpartyId;
+        $this->contactId = $contactId;
     }
 
     public function getLegalEntityId(): ?int

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Console;
 
+use App\Module\Module\Application\Service\ModuleService;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -36,6 +37,7 @@ final class AdminSyncCommand extends Command
 {
     public function __construct(
         private readonly RbacServiceInterface $rbacService,
+        private readonly ModuleService $moduleService,
     ) {
         parent::__construct();
     }
@@ -43,8 +45,10 @@ final class AdminSyncCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $changed = $this->rbacService->sync();
+        $modulesCreated = $this->moduleService->sync();
 
         $output->writeln(\sprintf('RBAC sync: %d items created/updated', $changed));
+        $output->writeln(\sprintf('Module sync: %d rows created', $modulesCreated));
 
         return Command::SUCCESS;
     }

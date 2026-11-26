@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Budget\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Budget\Domain\Entity\Budget;
 
@@ -33,6 +34,7 @@ final readonly class BudgetPresenter implements PresenterInterface
 {
     public function __construct(
         private ?DepartmentRepositoryInterface $departmentRepository = null,
+        private ?CategoryRepositoryInterface $categoryRepository = null,
     ) {
     }
 
@@ -42,7 +44,10 @@ final readonly class BudgetPresenter implements PresenterInterface
             return [];
         }
 
-        $category = $value->getCategory();
+        $categoryId = $value->getCategoryId();
+        $category = $categoryId === null
+            ? null
+            : $this->categoryRepository?->findById($categoryId);
 
         return [
             'id' => $value->getId(),
@@ -51,7 +56,7 @@ final readonly class BudgetPresenter implements PresenterInterface
             'periodEnd' => $value->getPeriodEnd()->format('Y-m-d'),
             'thresholdPercent' => $value->getThresholdPercent(),
             'planAmount' => $value->getPlanAmount(),
-            'categoryId' => $category?->getId(),
+            'categoryId' => $categoryId,
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),
             'projectId' => $value->getProjectId(),

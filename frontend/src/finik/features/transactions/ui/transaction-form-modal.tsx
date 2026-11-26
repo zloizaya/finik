@@ -57,6 +57,7 @@ import { MoneyWithBase } from '../../currency/ui/money-with-base';
 import { useCategoriesQuery } from '../../categories/api/category-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useAllArticlesQuery } from '../../articles/api/articles-api';
 import { filterArticlesForCategory } from '../../../entities/article';
 import { useAllProductsQuery } from '../../inventory/api/inventory-api';
@@ -139,6 +140,7 @@ export function TransactionFormModal({
   initialWalletId = null,
   onClose,
 }: TransactionFormModalProps) {
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const isEdit = mode === 'edit' && transaction !== null && transaction !== undefined;
   const [type, setType] = useState<'income' | 'expense'>(initialType);
 
@@ -152,7 +154,7 @@ export function TransactionFormModal({
 
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const categoriesQuery = useCategoriesQuery(type);
-  const counterpartiesQuery = useCounterpartiesQuery();
+  const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const articlesQuery = useAllArticlesQuery(type, open);
   const productsQuery = useAllProductsQuery({}, open);
   const employeesQuery = useAllEmployeesQuery(open);
@@ -540,18 +542,20 @@ export function TransactionFormModal({
 
             {advancedOpen ? (
               <div className={styles.advanced}>
-                <Select
-                  label="Контрагент"
-                  placeholder="Без контрагента"
-                  value={form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]}
-                  options={counterpartyOptions}
-                  loading={counterpartiesQuery.isLoading}
-                  filterable
-                  disabled={isEdit}
-                  onUpdate={(value) => form.setValue('counterpartyId', value[0] ?? '')}
-                  width="max"
-                  qa="transaction-counterparty-select"
-                />
+                {counterpartyEnabled ? (
+                  <Select
+                    label="Контрагент"
+                    placeholder="Без контрагента"
+                    value={form.watch('counterpartyId') === '' ? [] : [form.watch('counterpartyId')]}
+                    options={counterpartyOptions}
+                    loading={counterpartiesQuery.isLoading}
+                    filterable
+                    disabled={isEdit}
+                    onUpdate={(value) => form.setValue('counterpartyId', value[0] ?? '')}
+                    width="max"
+                    qa="transaction-counterparty-select"
+                  />
+                ) : null}
 
                 <ProjectSelect
                   label="Проект"

@@ -27,9 +27,9 @@ use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 /**
  * Результат передачи платежа в банк.
  *
- * `externalId` — идентификатор платежа у банка (для Модульбанка возвратится
- * `null`: `operation-upload/1c` отвечает только счётчиком загруженных
- * поручений, корреляция — по webhook'у или вручную).
+ * `externalId` — идентификатор платежа у банка. Для Модульбанка это `Id`
+ * из JSON-ответа `/operation-upload`; статус подписи приходит webhook'ом
+ * или выставляется вручную.
  */
 final readonly class BankPaymentSubmissionResult
 {

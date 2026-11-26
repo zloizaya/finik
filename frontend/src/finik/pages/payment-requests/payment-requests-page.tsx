@@ -57,6 +57,7 @@ import {
 } from '../../shared/ui';
 import { usePageState } from '../../shared/lib/use-pagination';
 import { isInteractiveRowClick } from '../../shared/lib/table';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
   useDeletePaymentRequestMutation,
@@ -160,6 +161,8 @@ function RowActions({
 
 /** Заявки на оплату с «бюджетными светофорами» и согласованием. */
 export function PaymentRequestsPage() {
+  const projectEnabled = useModuleEnabled('project');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const [status, setStatus] = useState<PaymentRequestStatus | null>(null);
   const [projectFilter, setProjectFilter] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -188,6 +191,12 @@ export function PaymentRequestsPage() {
   const detailQuery = usePaymentRequestQuery(viewing !== null ? viewing.id : null);
 
   const visible = requestsQuery.data?.items ?? [];
+
+  const projectColumn: TableColumnConfig<PaymentRequest> = {
+    id: 'project',
+    name: 'Проект',
+    template: (request) => request.projectName ?? '—',
+  };
 
   const columns: TableColumnConfig<PaymentRequest>[] = [
     {
@@ -219,17 +228,15 @@ export function PaymentRequestsPage() {
       ),
     },
     { id: 'dueDate', name: 'Дата платежа', template: (request) => formatDateRu(request.dueDate) },
-    {
-      id: 'project',
-      name: 'Проект',
-      template: (request) => request.projectName ?? '—',
-    },
+    ...(projectEnabled ? [projectColumn] : []),
     { id: 'wallet', name: 'Кошелёк', template: (request) => request.walletName ?? '—' },
-    {
-      id: 'counterparty',
-      name: 'Контрагент',
-      template: (request) => request.counterpartyName ?? '—',
-    },
+    ...(counterpartyEnabled
+      ? [{
+          id: 'counterparty',
+          name: 'Контрагент',
+          template: (request: PaymentRequest) => request.counterpartyName ?? '—',
+        }]
+      : []),
     { id: 'category', name: 'Категория', template: (request) => request.categoryName ?? '—' },
     {
       id: 'trafficLight',
@@ -382,15 +389,17 @@ export function PaymentRequestsPage() {
             qa="payment-request-status-filter"
           />
         </div>
-        <div className={styles.statusField}>
-          <ProjectSelect
-            label="Проект"
-            emptyLabel="Все проекты"
-            value={projectFilter}
-            onChange={setProjectFilter}
-            qa="payment-request-project-filter"
-          />
-        </div>
+        {projectEnabled ? (
+          <div className={styles.statusField}>
+            <ProjectSelect
+              label="Проект"
+              emptyLabel="Все проекты"
+              value={projectFilter}
+              onChange={setProjectFilter}
+              qa="payment-request-project-filter"
+            />
+          </div>
+        ) : null}
       </FilterBar>
 
       <ContentCard className={styles.tableCard} ariaLabel="Список заявок на оплату">

@@ -46,7 +46,7 @@ import {
 type PaymentRequestApi = Parameters<typeof paymentRequestFromApi>[0];
 
 /** GET /payment-requests?status=&projectId=&page=&perPage= */
-export function usePaymentRequestsQuery(filters: PaymentRequestFilters) {
+export function usePaymentRequestsQuery(filters: PaymentRequestFilters, enabled = true) {
   return useQuery({
     queryKey: qk.paymentRequests(filters),
     queryFn: async () => {
@@ -62,6 +62,7 @@ export function usePaymentRequestsQuery(filters: PaymentRequestFilters) {
       });
       return { ...raw, items: raw.items.map(paymentRequestFromApi) };
     },
+    enabled,
     placeholderData: (previous) => previous,
   });
 }

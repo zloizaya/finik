@@ -45,7 +45,7 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionException;
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
-use App\Module\Pdf\Domain\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;

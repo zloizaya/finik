@@ -24,12 +24,17 @@ namespace App\Module\Payroll\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 
 /**
  * @implements PresenterInterface<PayrollPayment>
  */
 final readonly class PayrollPaymentPresenter implements PresenterInterface
 {
+    public function __construct(private WalletRepositoryInterface $walletRepository)
+    {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof PayrollPayment) {
@@ -37,7 +42,8 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
         }
 
         $employee = $value->getEmployee();
-        $wallet = $value->getWallet();
+        $walletId = $value->getWalletId();
+        $wallet = $walletId !== null ? $this->walletRepository->findById($walletId) : null;
 
         return [
             'id' => $value->getId(),
@@ -52,9 +58,9 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
             'currency' => $value->getCurrency(),
             'status' => $value->getStatus(),
             'paidAt' => $value->getPaidAt()?->format('Y-m-d'),
-            'walletId' => $wallet?->getId(),
+            'walletId' => $walletId,
             'walletName' => $wallet?->getName(),
-            'transactionId' => $value->getTransaction()?->getId(),
+            'transactionId' => $value->getTransactionId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

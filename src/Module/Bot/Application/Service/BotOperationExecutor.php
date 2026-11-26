@@ -25,10 +25,9 @@ namespace App\Module\Bot\Application\Service;
 use App\Module\Bot\Domain\Exception\BotCategoryNotFoundException;
 use App\Module\Bot\Domain\Exception\BotProjectNotFoundException;
 use App\Module\Bot\Domain\Exception\BotWalletNotFoundException;
-use App\Module\Bot\Domain\Service\BotOperationExecutorInterface;
 use App\Module\Bot\Domain\Service\BotSettingsServiceInterface;
 use App\Module\Bot\Domain\ValueObject\ParsedCommand;
-use App\Module\Categorization\Domain\Service\CategorizationServiceInterface;
+use App\Module\Categorization\Application\Service\CategorizationServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Project\Domain\Entity\Project;
@@ -113,16 +112,17 @@ final readonly class BotOperationExecutor implements BotOperationExecutorInterfa
 
     public function describeTransaction(Transaction $transaction): string
     {
-        $wallet = $transaction->getWallet();
-        $amount = $this->format($transaction->getAmount(), $wallet->getCurrency());
+        $wallet = $this->walletRepository->findById($transaction->getWalletId());
+        $amount = $this->format($transaction->getAmount(), $wallet?->getCurrency() ?? "RUB");
 
         $sign = $transaction->getType() === Transaction::TYPE_INCOME ? '+' : '−';
 
         $parts = [];
         $parts[] = $transaction->getDescription() ?? ($transaction->getType() === Transaction::TYPE_INCOME ? 'Доход' : 'Расход');
 
-        $category = $transaction->getCategory();
-        $details = $sign . $amount . ', кошелёк «' . $wallet->getName() . '»';
+        $categoryId = $transaction->getCategoryId();
+        $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
+        $details = $sign . $amount . ', кошелёк «' . ($wallet?->getName() ?? 'неизвестный') . '»';
         $details .= $category === null ? ', без категории' : ', категория «' . $category->getName() . '»';
         $parts[] = $details;
 
@@ -193,10 +193,11 @@ final readonly class BotOperationExecutor implements BotOperationExecutorInterfa
 
         $lines = [];
         foreach ($transactions as $transaction) {
-            $wallet = $transaction->getWallet();
-            $amount = $this->format($transaction->getAmount(), $wallet->getCurrency());
+            $wallet = $this->walletRepository->findById($transaction->getWalletId());
+            $amount = $this->format($transaction->getAmount(), $wallet?->getCurrency() ?? 'RUB');
             $sign = $transaction->getType() === Transaction::TYPE_INCOME ? '+' : '−';
-            $category = $transaction->getCategory();
+            $categoryId = $transaction->getCategoryId();
+            $category = $categoryId === null ? null : $this->categoryRepository->findById($categoryId);
             $lines[] = sprintf(
                 '%s %s%s — %s',
                 $transaction->getDate()->format('d.m.Y'),

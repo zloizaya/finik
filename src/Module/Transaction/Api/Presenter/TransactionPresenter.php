@@ -26,6 +26,7 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Bank\Domain\Enum\BankProviderCode;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
+use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -33,6 +34,7 @@ use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\ValueObject\TransactionOrigin;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 
 /**
  * @implements PresenterInterface<Transaction>
@@ -47,6 +49,8 @@ final readonly class TransactionPresenter implements PresenterInterface
         private ?DepartmentRepositoryInterface $departmentRepository = null,
         private ?UserRepositoryInterface $userRepository = null,
         private ?BankConnectionRepositoryInterface $bankConnectionRepository = null,
+        private ?CategoryRepositoryInterface $categoryRepository = null,
+        private ?WalletRepositoryInterface $walletRepository = null,
     ) {
     }
 
@@ -56,7 +60,10 @@ final readonly class TransactionPresenter implements PresenterInterface
             return [];
         }
 
-        $category = $value->getCategory();
+        $categoryId = $value->getCategoryId();
+        $category = $categoryId === null
+            ? null
+            : $this->categoryRepository?->findById($categoryId);
         $counterpartyId = $value->getCounterpartyId();
         $counterparty = $counterpartyId === null
             ? null
@@ -89,9 +96,9 @@ final readonly class TransactionPresenter implements PresenterInterface
             'type' => $value->getType(),
             'amount' => $value->getAmount(),
             'date' => $value->getDate()->format('Y-m-d'),
-            'walletId' => $value->getWallet()->getId(),
-            'walletName' => $value->getWallet()->getName(),
-            'categoryId' => $category?->getId(),
+            'walletId' => $walletId = $value->getWalletId(),
+            'walletName' => $this->walletRepository?->findById($walletId)?->getName(),
+            'categoryId' => $categoryId,
             'categoryName' => $category?->getName(),
             'categoryType' => $category?->getType(),
             'description' => $value->getDescription(),
@@ -116,7 +123,7 @@ final readonly class TransactionPresenter implements PresenterInterface
             'createdByUserId' => $value->getCreatedByUserId(),
             'createdByName' => $createdByName,
             'bankConnectionId' => $value->getBankConnectionId(),
-            'currency' => $value->getWallet()->getCurrency(),
+            'currency' => $this->walletRepository?->findById($value->getWalletId())?->getCurrency(),
             'toAmount' => $value->getToAmount(),
             'toCurrency' => $value->getToCurrency(),
             'rate' => $value->getRate(),

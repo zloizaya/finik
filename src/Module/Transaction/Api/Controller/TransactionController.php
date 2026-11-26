@@ -134,7 +134,7 @@ final readonly class TransactionController
 
         return $this->ensureWalletAllowed(
             $this->allowedWalletIds($request),
-            (int) $transaction->getWallet()->getId(),
+            $transaction->getWalletId(),
         );
     }
 
@@ -251,7 +251,7 @@ final readonly class TransactionController
 
 $forbidden = $this->ensureWalletAllowed(
             $this->allowedWalletIds($request),
-            (int) $transaction->getWallet()->getId(),
+            $transaction->getWalletId(),
         );
         if ($forbidden !== null) {
             return $forbidden;
@@ -719,7 +719,7 @@ $forbidden = $this->ensureWalletAllowed(
         if ($transaction !== null) {
             $forbidden = $this->ensureWalletAllowed(
                 $this->allowedWalletIds($request),
-                (int) $transaction->getWallet()->getId(),
+                $transaction->getWalletId(),
             );
             if ($forbidden !== null) {
                 return $forbidden;

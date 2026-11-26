@@ -409,6 +409,8 @@ export function RbacPage() {
         mode={roleModalMode}
         role={roleModalMode === 'edit' ? editingRole : null}
         permissions={permissions}
+        modules={permissionsQuery.data?.modules}
+        permissionModules={permissionsQuery.data?.permissionModules}
         onClose={() => setRoleModalOpen(false)}
         onSubmit={handleRoleSubmit}
       />

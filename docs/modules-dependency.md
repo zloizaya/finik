@@ -1,0 +1,56 @@
+# Матрица модулей и зависимостей
+
+Источник истины — `config/common/modules.php`. Ниже — снимок Phase 1.
+
+## Ядро (отключить нельзя)
+
+`auth`, `rbac`, `settings`, `module`, `audit`, `notification`, `job`, `health`, `idempotency`, `pdf`, `attachment`, `document-template`, `legal-entity`, `currency`, `wallet`, `transaction`, `user`.
+
+## Опциональные модули
+
+| Модуль | Backend | Префиксы маршрутов | Soft deps | Hard deps |
+|---|---|---|---|---|
+| counterparty | Counterparty | counterparty | — | — |
+| contact | Contact | contact, contact-comment | counterparty | — |
+| deal | Deal | deal, deal-comment, deal-document, deal-pipeline, deal-stage, deal-tag, deal-type | counterparty | — |
+| contract | Contract | contract | counterparty, contact | — |
+| crm | Crm | crm | counterparty | — |
+| project | Project | project | counterparty | — |
+| task | Task | task | project | — |
+| document | Document | document | counterparty | — |
+| invoice | Invoice | invoice | counterparty, contact | — |
+| payment-request | PaymentRequest | payment-request | counterparty, wallet | — |
+| payment-schedule | PaymentSchedule | scheduled-payment, payment-calendar | wallet | — |
+| payment-execution | PaymentExecution | payment-submission, payment-export | wallet, bank | payment-request |
+| approval | Approval | approval, approval-route, external-approval | — | — |
+| bank | Bank | bank | wallet, counterparty | — |
+| recurring | Recurring | recurring-rule | transaction | — |
+| accounting | Accounting | accounting-*, deal-accounting | — | — |
+| tax | Tax | tax, calendar-rule | — | — |
+| vat | Vat | vat, vat-invoice | invoice, counterparty, contact | invoice |
+| fixed-asset | FixedAsset | fixed-asset | — | — |
+| payroll | Payroll | payroll, employee | wallet | — |
+| inventory | Inventory | stock, warehouse, product | — | — |
+| budget | Budget | budget | — | — |
+| fund | Fund | fund | — | — |
+| category | Category | category | — | — |
+| article | Article | article | — | — |
+| transaction-template | TransactionTemplate | transaction-template | transaction | — |
+| department | Department | department | — | — |
+| report | Report | report | — | — |
+| import | Import | import | — | — |
+| export | Export | export | — | — |
+| bot | Bot | bot | notification | — |
+| dadata | DaData | dadata | counterparty | — |
+| onec | Onec | onec | counterparty, invoice | — |
+| categorization | Categorization | categorization, categorization-rule | transaction, category | — |
+| assistant | Assistant | assistant | report | — |
+| owner-dashboard | Report | — | report | — |
+| customer-analytics | Report | — | report, counterparty | — |
+
+## Правила
+
+- Включённый модуль не даёт отключить модуль из своих `hardDeps` (`409 module_in_use`).
+- `softDeps` не блокируют переключение и нужны для навигации/подсказок.
+- Backend-модули без собственных маршрутов (`owner-dashboard`, `customer-analytics`, `idempotency`, `pdf`) управляются через сервисы и наследуют ядро/отчёты.
+- После изменения реестра выполнить `make yii CLI_ARGS='admin:sync'` (RBAC + `module:sync`).

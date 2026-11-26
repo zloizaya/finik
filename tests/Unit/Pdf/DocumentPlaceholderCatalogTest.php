@@ -337,8 +337,12 @@ final class CatalogFakeContractRepository implements ContractRepositoryInterface
         return PaginatedResult::empty($params->page, $params->perPage);
     }
 
-    public function existsNumber(int $counterpartyId, string $number, ?int $exceptId = null): bool
-    {
+    public function existsNumber(
+        ?int $counterpartyId,
+        ?int $contactId,
+        string $number,
+        ?int $exceptId = null,
+    ): bool {
         return false;
     }
 

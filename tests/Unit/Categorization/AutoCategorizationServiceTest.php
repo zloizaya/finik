@@ -122,7 +122,7 @@ final class AutoCategorizationServiceTest extends Unit
         $rule = new CategorizationRule(
             5,
             new CategorizationCondition(CategorizationField::DESCRIPTION, CategorizationOperator::REGEX, '^Оплата\\s+сч[её]та'),
-            $category,
+            (int) ($category->getId() ?? 0),
         );
         $this->rules->register($rule);
         $tx = $this->transaction(102, 150000, 'Оплата счёта №45');
@@ -141,7 +141,7 @@ final class AutoCategorizationServiceTest extends Unit
         $rule = new CategorizationRule(
             5,
             new CategorizationCondition(CategorizationField::COUNTERPARTY_INN, CategorizationOperator::EQUALS, $inn),
-            $category,
+            (int) ($category->getId() ?? 0),
         );
         $this->rules->register($rule);
         $tx = $this->transaction(103, 20000, 'Поставка материалов', counterpartyId: $counterparty->getId());
@@ -322,8 +322,7 @@ final class AutoCategorizationServiceTest extends Unit
         $this->assertSame(1, $result->getApplied());
         $this->assertSame(0, $result->getSkipped());
         $this->assertSame([], $result->getErrors());
-        $this->assertNotNull($tx->getCategory());
-        $this->assertSame($category->getId(), $tx->getCategory()->getId());
+        $this->assertSame($category->getId(), $tx->getCategoryId());
         $this->assertSame(1, $this->em->persistCount);
         $this->assertSame(1, $this->em->runCount);
     }
@@ -341,7 +340,7 @@ final class AutoCategorizationServiceTest extends Unit
         $this->assertSame(1, $second->getApplied());
         $this->assertSame(0, $second->getSkipped());
         $this->assertSame(1, $this->em->persistCount);
-        $this->assertSame($category->getId(), $tx->getCategory()?->getId());
+        $this->assertSame($category->getId(), $tx->getCategoryId());
     }
 
     public function testApplySkipsUnmatchedAndReportsMissingTransaction(): void
@@ -358,7 +357,7 @@ final class AutoCategorizationServiceTest extends Unit
             [['transactionId' => 99999999, 'message' => 'Transaction not found']],
             $result->getErrors(),
         );
-        $this->assertNull($unmatched->getCategory());
+        $this->assertNull($unmatched->getCategoryId());
         $this->assertSame(0, $this->em->persistCount);
     }
 
@@ -367,12 +366,12 @@ final class AutoCategorizationServiceTest extends Unit
         $oldCategory = $this->category(29, 'expense');
         $ruleCategory = $this->category(30, 'expense');
         $this->legacyRule(5, $ruleCategory, 'аренд');
-        $tx = $this->transaction(120, 50000, 'Оплата аренды офиса', category: $oldCategory);
+        $tx = $this->transaction(120, 50000, 'Оплата аренды офиса', categoryId: (int) $oldCategory->getId());
 
         $result = $this->service->apply([$tx->getId()]);
 
         $this->assertSame(1, $result->getApplied());
-        $this->assertSame($ruleCategory->getId(), $tx->getCategory()?->getId());
+        $this->assertSame($ruleCategory->getId(), $tx->getCategoryId());
         $this->assertSame(1, $this->em->persistCount);
     }
 
@@ -411,7 +410,7 @@ final class AutoCategorizationServiceTest extends Unit
         int $amount,
         string $description,
         Wallet $wallet = new Wallet('Кошелёк по умолчанию', 'RUB'),
-        ?Category $category = null,
+        ?int $categoryId = null,
         string $type = Transaction::TYPE_EXPENSE,
         ?int $counterpartyId = null,
         ?int $projectId = null,
@@ -420,8 +419,8 @@ final class AutoCategorizationServiceTest extends Unit
             $type,
             $amount,
             new DateTimeImmutable('2026-01-15'),
-            $wallet,
-            $category,
+            (int) ($wallet->getId() ?? 1),
+            $categoryId,
             $description,
             null,
             $counterpartyId,
@@ -438,7 +437,7 @@ final class AutoCategorizationServiceTest extends Unit
         $rule = new CategorizationRule(
             $priority,
             new CategorizationCondition(CategorizationField::DESCRIPTION, CategorizationOperator::CONTAINS, $value),
-            $category,
+            (int) ($category->getId() ?? 0),
             null,
             $isActive,
         );
@@ -458,7 +457,7 @@ final class AutoCategorizationServiceTest extends Unit
         $rule = new CategorizationRule(
             $priority,
             new CategorizationCondition(CategorizationField::DESCRIPTION, CategorizationOperator::CONTAINS, 'нет-такого-текста'),
-            $category,
+            (int) ($category->getId() ?? 0),
         );
         $rule->changeConditions($conditions);
         $this->rules->register($rule);

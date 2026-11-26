@@ -90,7 +90,7 @@ final class BankConnectionService implements BankConnectionServiceInterface
 
         $connection = new BankConnection(
             $providerCode,
-            $wallet,
+            $walletId,
             $accountNumber,
             $this->nullable($displayName),
             $isActive,
@@ -118,6 +118,7 @@ final class BankConnectionService implements BankConnectionServiceInterface
             if ($wallet === null) {
                 throw WalletNotFoundException::forId($walletId);
             }
+            $connection->changeWalletId($walletId);
         }
 
         $newAccount = $externalAccountNumber !== null && trim($externalAccountNumber) !== ''

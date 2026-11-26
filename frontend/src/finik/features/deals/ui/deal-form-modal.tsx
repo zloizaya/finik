@@ -25,6 +25,7 @@ import { defaultCurrencyCode } from '../../currency/api/currencies-api';
 import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
@@ -120,6 +121,8 @@ export function DealFormModal({
   const formRef = useRef<HTMLFormElement>(null);
   const canPickUsers = useAuthStore((s) => s.grants.users === true);
   const globalLegalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const contactEnabled = useModuleEnabled('contact');
   const [legalEntityId, setLegalEntityId] = useState<number | null>(deal?.legalEntityId ?? globalLegalEntityId);
 
   const defaultPipeline = useMemo(
@@ -144,8 +147,8 @@ export function DealFormModal({
   const symbol = currencyCodes?.find((code) => code.code === currency)?.symbol ?? currency;
 
   const counterpartyId = form.watch('counterpartyId');
-  const counterpartyQuery = useCounterpartiesQuery({ perPage: 200 }, open);
-  const contactsQuery = useContactsQuery({ perPage: 200 });
+  const counterpartyQuery = useCounterpartiesQuery({ perPage: 200 }, open && counterpartyEnabled);
+  const contactsQuery = useContactsQuery({ perPage: 200 }, open && contactEnabled);
   const contractsQuery = useContractsQuery({
     counterpartyId: counterpartyId === '' ? null : Number(counterpartyId),
     status: null,
@@ -315,42 +318,46 @@ export function DealFormModal({
               />
             </div>
 
-            <Select
-              label="Контрагент"
-              width="max"
-              filterable
-              value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
-              onUpdate={(values) => {
-                form.setValue('counterpartyId', values[0] ?? '');
-                form.setValue('contractId', '');
-              }}
-              loading={counterpartyQuery.isLoading}
-              placeholder="Не выбран"
-              qa="deal-counterparty-select"
-            >
-              {(counterpartyQuery.data?.items ?? []).map((item) => (
-                <Select.Option key={item.id} value={String(item.id)}>
-                  {item.name}
-                </Select.Option>
-              ))}
-            </Select>
+            {counterpartyEnabled ? (
+              <Select
+                label="Контрагент"
+                width="max"
+                filterable
+                value={form.watch('counterpartyId') ? [form.watch('counterpartyId')] : []}
+                onUpdate={(values) => {
+                  form.setValue('counterpartyId', values[0] ?? '');
+                  form.setValue('contractId', '');
+                }}
+                loading={counterpartyQuery.isLoading}
+                placeholder="Не выбран"
+                qa="deal-counterparty-select"
+              >
+                {(counterpartyQuery.data?.items ?? []).map((item) => (
+                  <Select.Option key={item.id} value={String(item.id)}>
+                    {item.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            ) : null}
 
-            <Select
-              label="Контакт"
-              width="max"
-              filterable
-              value={form.watch('contactId') ? [form.watch('contactId')] : []}
-              onUpdate={(values) => form.setValue('contactId', values[0] ?? '')}
-              loading={contactsQuery.isLoading}
-              placeholder="Не выбран"
-              qa="deal-contact-select"
-            >
-              {(contactsQuery.data?.items ?? []).map((item) => (
-                <Select.Option key={item.id} value={String(item.id)}>
-                  {item.fullName}
-                </Select.Option>
-              ))}
-            </Select>
+            {contactEnabled ? (
+              <Select
+                label="Контакт"
+                width="max"
+                filterable
+                value={form.watch('contactId') ? [form.watch('contactId')] : []}
+                onUpdate={(values) => form.setValue('contactId', values[0] ?? '')}
+                loading={contactsQuery.isLoading}
+                placeholder="Не выбран"
+                qa="deal-contact-select"
+              >
+                {(contactsQuery.data?.items ?? []).map((item) => (
+                  <Select.Option key={item.id} value={String(item.id)}>
+                    {item.fullName}
+                  </Select.Option>
+                ))}
+              </Select>
+            ) : null}
 
             <Select
               label="Ответственный"
