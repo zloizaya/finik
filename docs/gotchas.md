@@ -128,6 +128,7 @@
 | `Table.onRowClick` + `DropdownMenu` | `isInteractiveRowClick(event)` из `shared/lib/table.ts` |
 | `useForm defaultValues` в постоянных модалках | `useEffect(() => form.reset(fromEntity(entity)), [open, entity])` |
 | Префилл счёта из сделки | Проверять контрагента через `useCounterpartyQuery(id, { silentForbidden: true })`, применять один раз и не перетирать изменённые поля |
+| Автосчёт по сделке и контакт | `contactId` передавать только если контакт принадлежит контрагенту; иначе бэкенд вернёт 422, хотя оплата не должна зависеть от контакта |
 | Иконки `@gravity-ui/icons` | Проверять `<Name>.d.ts`, `User` нет — `Person`, `Repeat` нет — `ClockArrowRotateLeft` |
 | CSP ломает Next 16 | Через `src/proxy.ts` (Next 16), не `next.config.ts` |
 | `dynamic = 'force-dynamic'` в layout | Обязателен — статический пререндер делает инлайн-скрипты на сборке без nonce |
@@ -142,6 +143,8 @@
 | Тест-файлы Vitest | `css: { postcss: {} }` + `test.server.deps.inline: [/@gravity-ui/]` |
 | jsdom под Bun в контейнере | Падает — гонять Vitest под Node (`frontend-test` на `node:22-slim`) |
 | `bun run build` на хосте при запущенном `frontend` | Пересобирает bind-mount `.next` под работающим standalone-сервером → 500 на static и вечная «Загрузка приложения…»; перезапустить `docker compose restart frontend` |
+| Итоги оплаты сделки | `paid` — только `invoice_payments.status='completed'`, пересчёт в валюту сделки на `paidAt`; `deals.amount` не мутировать |
+| `make yii migrate:up --no-interaction` | Make съедает флаг; использовать `make yii CLI_ARGS="migrate:up --no-interaction"` |
 | Gravity `Select` в Playwright | `option.click()` ловит «element was detached» — `click({ force: true })` + retry |
 | Статический CSP + `localhost` в host-Chrome | Не гидрируется — использовать Playwright-контейнер |
 | `TableColumnConfig.template` | Не `render` |

@@ -41,6 +41,9 @@ final readonly class InvoicePaymentPresenter implements PresenterInterface
             'invoiceId' => $value->getInvoiceId(),
             'transactionId' => $value->getTransactionId(),
             'amount' => $value->getAmount(),
+            'source' => $value->getSource(),
+            'method' => $value->getMethod(),
+            'status' => $value->getStatus(),
             'paidAt' => $value->getPaidAt()->format('Y-m-d'),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
         ];

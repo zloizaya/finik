@@ -34,6 +34,14 @@ interface InvoicePaymentRepositoryInterface
     public function findByInvoice(int $invoiceId): array;
 
     /**
+     * Платежи по набору счетов (для ленты сделки).
+     *
+     * @param list<int> $invoiceIds
+     * @return list<InvoicePayment>
+     */
+    public function findByInvoiceIds(array $invoiceIds): array;
+
+    /**
      * Платежи, созданные операцией (нужно при удалении операции).
      *
      * @return list<InvoicePayment>

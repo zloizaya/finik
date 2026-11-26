@@ -182,6 +182,8 @@ export function useRegisterPaymentMutation() {
       void queryClient.invalidateQueries({ queryKey: qk.invoicePayments(payment.invoiceId) });
       void queryClient.invalidateQueries({ queryKey: ['transactions'] });
       void queryClient.invalidateQueries({ queryKey: ['wallets'] });
+      // Платёж мог быть по счёту сделки — обновляем ленту/итоги сделки.
+      void queryClient.invalidateQueries({ queryKey: ['deal'] });
     },
   });
 }

@@ -108,6 +108,7 @@ use App\Module\Deal\Application\Service\DealCurrencyConverter;
 use App\Module\Deal\Application\Service\DealDocumentService;
 use App\Module\Deal\Application\Service\DealExportService;
 use App\Module\Deal\Application\Service\DealImportService;
+use App\Module\Deal\Application\Service\DealPaymentService;
 use App\Module\Deal\Application\Service\DealPipelineService;
 use App\Module\Deal\Application\Service\DealService;
 use App\Module\Deal\Application\Service\DealStageService;
@@ -127,6 +128,7 @@ use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
 use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use App\Module\Deal\Domain\Service\DealImportServiceInterface;
+use App\Module\Deal\Domain\Service\DealPaymentServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Deal\Domain\Service\DealStageServiceInterface;
@@ -673,6 +675,7 @@ return [
     DealTagLinkRepositoryInterface::class => CycleDealTagLinkRepository::class,
     DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
     DealServiceInterface::class => DealService::class,
+    DealPaymentServiceInterface::class => DealPaymentService::class,
     DealPipelineServiceInterface::class => DealPipelineService::class,
     DealStageServiceInterface::class => DealStageService::class,
     DealTypeServiceInterface::class => DealTypeService::class,

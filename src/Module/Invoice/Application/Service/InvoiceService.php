@@ -490,10 +490,12 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         DateTimeImmutable $date,
         int $walletId,
         ?int $transactionId = null,
+        ?string $method = null,
+        ?string $source = null,
     ): InvoicePayment {
         // FOR UPDATE внутри транзакции: два параллельных платежа по одному счёту
         // не превысят outstanding — второй увидит уже обновлённую строку.
-        $payment = $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId): InvoicePayment {
+        $payment = $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId, $method, $source): InvoicePayment {
             $invoice = $this->invoices->findByIdForUpdate($invoiceId);
             if ($invoice === null) {
                 throw InvoiceNotFoundException::forId($invoiceId);
@@ -538,7 +540,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                 throw new \RuntimeException('Failed to create payment transaction.');
             }
 
-            $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date);
+            $payment = new InvoicePayment($invoiceId, $transactionId, $amount, $date, $source, $method);
             $this->payments->save($payment);
 
             $paidBefore = $invoice->getPaidAmount();

@@ -49,12 +49,17 @@ import {
   dealDocumentTemplateId,
   type DealFeed,
   type DealFeedTask,
-  type DealPosting,
   type DealStage,
 } from '../../entities/deal';
+import {
+  DEAL_PAYMENT_SOURCE_LABELS,
+  DEAL_PAYMENT_STATUS_LABELS,
+  DEAL_PAYMENT_STATUS_THEMES,
+  dealPaymentMethodLabel,
+  type DealPayment,
+} from '../../entities/deal-payment';
 import { invoiceFromApi, INVOICE_STATUS_LABELS, type Invoice } from '../../entities/invoice';
 import { DOCUMENT_KIND_LABELS, DOCUMENT_STATUS_LABELS, type Document } from '../../entities/document';
-import { ACCOUNTING_EVENT_TYPE_LABELS, ENTRY_STATUS_LABELS, ENTRY_STATUS_THEMES, type EntryStatus } from '../../entities/accounting';
 import { apiRequest, apiUpload } from '../../shared/api/http-client';
 import { errorToMessage } from '../../shared/lib/form';
 import { formatDateRu, toApiDate, today, UI_DATE_FORMAT } from '../../shared/lib/date';
@@ -76,6 +81,7 @@ import {
 import {
   useCreateDealCommentMutation,
   useDealFeedQuery,
+  useDealPaymentsQuery,
   useDealPipelinesQuery,
   useDealQuery,
   useDealTagsQuery,
@@ -92,6 +98,7 @@ import { DealDocumentModal } from '../../features/deals/ui/deal-document-modal';
 import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
 import { DealHistoryTab } from '../../features/deals/ui/deal-history-tab';
 import { DealPaymentDialog } from '../../features/deals/ui/deal-payment-dialog';
+import { DealPaymentSummary } from '../../features/deals/ui/deal-payment-summary';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import styles from '../../features/deals/ui/deal-detail.module.css';
@@ -104,7 +111,7 @@ function formatIsoDateTime(value: string): string {
   return time ? `${formatDateRu(date)} ${time}` : formatDateRu(date);
 }
 
-const DEAL_TAB_IDS = ['tasks', 'comments', 'documents', 'invoices', 'postings', 'history'] as const;
+const DEAL_TAB_IDS = ['tasks', 'comments', 'documents', 'invoices', 'payments', 'history'] as const;
 type DealTabId = (typeof DEAL_TAB_IDS)[number];
 
 function isDealTabId(value: string): value is DealTabId {
@@ -115,8 +122,10 @@ function isDealTabId(value: string): value is DealTabId {
 function dealTabFromHash(): DealTabId {
   if (typeof window === 'undefined') return 'tasks';
   const raw = hashSearchParams(window.location.hash).get('tab');
+  // Совместимость со старыми ссылками: вкладка «Проводки» стала «Платежами».
+  const normalized = raw === 'postings' ? 'payments' : raw;
 
-  return raw !== null && isDealTabId(raw) ? raw : 'tasks';
+  return normalized !== null && isDealTabId(normalized) ? normalized : 'tasks';
 }
 
 /** Пишет `tab` в hash-query, сохраняя остальные параметры (фильтры истории). */
@@ -286,11 +295,11 @@ export function DealDetailPage() {
   const taskEnabled = useModuleEnabled('task');
   const documentEnabled = useModuleEnabled('document');
   const invoiceEnabled = useModuleEnabled('invoice');
-  const accountingEnabled = useModuleEnabled('accounting');
   const contractEnabled = useModuleEnabled('contract');
   const queryClient = useQueryClient();
   const dealQuery = useDealQuery(id);
   const feedQuery = useDealFeedQuery(id);
+  const dealPaymentsQuery = useDealPaymentsQuery(id, { enabled: invoiceEnabled });
   const currencyCodesQuery = useCurrencyCodesQuery();
   const pipelinesQuery = useDealPipelinesQuery();
   const typesQuery = useDealTypesQuery();
@@ -324,6 +333,8 @@ export function DealDetailPage() {
   const contactId = deal?.contactId ?? null;
   const contactQuery = useContactQuery(contactEnabled ? contactId : null);
   const feed = feedQuery.data;
+  const payments = dealPaymentsQuery.data?.items ?? [];
+  const paymentSummary = dealPaymentsQuery.data?.summary ?? null;
 
   const invoiceDealPrefill = useMemo(() => {
     if (deal) {
@@ -605,7 +616,9 @@ export function DealDetailPage() {
     { id: 'comments', title: <>Комментарии {tabCount(feed?.counts.comments ?? 0)}</> },
     ...(documentEnabled ? [{ id: 'documents', title: <>Документы {tabCount(feed?.counts.documents ?? 0)}</> }] : []),
     ...(invoiceEnabled ? [{ id: 'invoices', title: <>Счета {tabCount(feed?.counts.invoices ?? 0)}</> }] : []),
-    ...(accountingEnabled ? [{ id: 'postings', title: <>Проводки {tabCount(feed?.counts.postings ?? 0)}</> }] : []),
+    ...(invoiceEnabled
+      ? [{ id: 'payments', title: <>Платежи {tabCount(paymentSummary?.paymentsCount ?? 0)}</> }]
+      : []),
     { id: 'history', title: 'История' },
   ];
   const currentTab: DealTabId = tabItems.some((item) => item.id === activeTab)
@@ -707,30 +720,54 @@ export function DealDetailPage() {
     },
   ];
 
-  const postingColumns: TableColumnConfig<DealPosting>[] = [
-    { id: 'entryDate', name: 'Дата', template: (posting) => formatDateRu(posting.entryDate) },
+  const paymentColumns: TableColumnConfig<DealPayment>[] = [
     {
-      id: 'description',
-      name: 'Проводка',
-      template: (posting) => (
+      id: 'paidAt',
+      name: 'Дата',
+      template: (payment) => (payment.paidAt ? formatDateRu(payment.paidAt) : '—'),
+    },
+    {
+      id: 'amount',
+      name: 'Сумма',
+      align: 'end',
+      template: (payment) =>
+        formatDealAmount(payment.amount, payment.currency, currencyCodesQuery.data),
+    },
+    {
+      id: 'type',
+      name: 'Тип',
+      template: (payment) => (
         <div>
-          <div>{posting.description ?? (ACCOUNTING_EVENT_TYPE_LABELS[posting.eventType] ?? posting.eventType)}</div>
-          <div className={styles.muted}>
-            {posting.lines
-              .map((line) => `${line.accountCode ?? line.accountId}: Дт ${line.debit / 100} / Кт ${line.credit / 100}`)
-              .join(' · ')}
-          </div>
+          <div>{DEAL_PAYMENT_SOURCE_LABELS[payment.source] ?? payment.source}</div>
+          <div className={styles.muted}>{dealPaymentMethodLabel(payment.method)}</div>
         </div>
       ),
     },
     {
       id: 'status',
       name: 'Статус',
-      template: (posting) => (
-        <Label size="xs" theme={ENTRY_STATUS_THEMES[posting.status as EntryStatus] ?? 'normal'}>
-          {ENTRY_STATUS_LABELS[posting.status as EntryStatus] ?? posting.status}
+      template: (payment) => (
+        <Label size="xs" theme={DEAL_PAYMENT_STATUS_THEMES[payment.status] ?? 'normal'}>
+          {DEAL_PAYMENT_STATUS_LABELS[payment.status] ?? payment.status}
         </Label>
       ),
+    },
+    {
+      id: 'author',
+      name: 'Кто выполнил',
+      template: (payment) => payment.createdByName ?? '—',
+    },
+    {
+      id: 'invoice',
+      name: 'Счёт',
+      template: (payment) =>
+        payment.invoiceId > 0 ? (
+          <Link href={`#/invoices/${payment.invoiceId}`}>
+            {payment.invoiceNumber ? `№${payment.invoiceNumber}` : `#${payment.invoiceId}`}
+          </Link>
+        ) : (
+          '—'
+        ),
     },
   ];
 
@@ -1019,23 +1056,51 @@ export function DealDetailPage() {
         )}
       </>
     );
+  } else if (currentTab === 'payments') {
+    tabContent = dealPaymentsQuery.isLoading ? (
+      <SectionLoader />
+    ) : dealPaymentsQuery.isError ? (
+      <ErrorState
+        message={errorToMessage(dealPaymentsQuery.error)}
+        onRetry={() => void dealPaymentsQuery.refetch()}
+      />
+    ) : (
+      <>
+        <div className={styles.paymentSummaryWrap}>
+          <DealPaymentSummary
+            summary={paymentSummary}
+            currencyCodes={currencyCodesQuery.data}
+            fallbackTotal={deal.amount}
+            fallbackCurrency={deal.currency}
+            loading={dealPaymentsQuery.isLoading}
+            qa="deal-payments-summary"
+          />
+        </div>
+        {payments.length === 0 ? (
+          <DealEmptyState
+            icon={<Receipt width={32} height={32} />}
+            title="Платежей нет"
+            description="Платежи появятся после оплаты счёта или сделки"
+          />
+        ) : (
+          <Table
+            width="max"
+            data={payments}
+            columns={paymentColumns}
+            getRowId={(payment) => String(payment.id)}
+            qa="deal-payments-table"
+          />
+        )}
+      </>
+    );
   } else {
-    tabContent =
-      feed.postings.length === 0 ? (
-        <DealEmptyState
-          icon={<FileText width={32} height={32} />}
-          title="Проводок нет"
-          description="Проводки появляются после оплаты счетов или выигрыша сделки"
-        />
-      ) : (
-        <Table
-          width="max"
-          data={feed.postings}
-          columns={postingColumns}
-          getRowId={(posting) => String(posting.id)}
-          qa="deal-postings-table"
-        />
-      );
+    tabContent = (
+      <DealEmptyState
+        icon={<FileText width={32} height={32} />}
+        title="Раздел недоступен"
+        description="Включите соответствующий модуль в настройках"
+      />
+    );
   }
 
   return (
@@ -1135,10 +1200,24 @@ export function DealDetailPage() {
           <Card view="outlined" type="container" className={styles.sidebar}>
             <div className={styles.sidebarTop}>
               <div className={styles.amountBlock}>
-                <span className={styles.sidebarLabel}>Сумма сделки</span>
-                <div className={styles.sidebarAmount}>
-                  {formatDealAmount(deal.amount, deal.currency, currencyCodesQuery.data)}
-                </div>
+                {invoiceEnabled ? (
+                  <DealPaymentSummary
+                    summary={paymentSummary}
+                    currencyCodes={currencyCodesQuery.data}
+                    fallbackTotal={deal.amount}
+                    fallbackCurrency={deal.currency}
+                    loading={dealPaymentsQuery.isLoading}
+                    compact
+                    qa="deal-payments-summary-sidebar"
+                  />
+                ) : (
+                  <>
+                    <span className={styles.sidebarLabel}>Сумма сделки</span>
+                    <div className={styles.sidebarAmount}>
+                      {formatDealAmount(deal.amount, deal.currency, currencyCodesQuery.data)}
+                    </div>
+                  </>
+                )}
               </div>
               <span data-qa="deal-more-actions">
                 <DropdownMenu

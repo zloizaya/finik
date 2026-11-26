@@ -38,6 +38,7 @@ use App\Module\Invoice\Api\Presenter\InvoicePaymentPresenter;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
 use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Enum\InvoicePaymentSource;
 use App\Module\Invoice\Domain\Exception\InvoiceAlreadyPaidException;
 use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
@@ -769,6 +770,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'date', type: 'string', format: 'date'),
                     new OA\Property(property: 'transactionId', type: 'integer', nullable: true, description: 'Связать существующую транзакцию вместо создания новой'),
                     new OA\Property(property: 'method', type: 'string', enum: ['manual'], nullable: true, description: 'Способ проведения: ручная регистрация поступления'),
+                    new OA\Property(property: 'source', type: 'string', enum: ['invoice', 'deal', 'bank'], nullable: true, description: 'Источник платежа: счёт, сделка или банк'),
                 ],
                 type: 'object',
             ),
@@ -793,6 +795,7 @@ final readonly class InvoiceController
                 'date' => [new Required(), new Date(format: 'php:Y-m-d')],
                 'transactionId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'method' => [new In(['manual'], skipOnEmpty: true)],
+                'source' => [new In(InvoicePaymentSource::values(), skipOnEmpty: true)],
             ]);
             if (!$check->isValid()) {
                 return $this->responseFactory->failValidation($check);
@@ -806,6 +809,8 @@ final readonly class InvoiceController
                 isset($data['transactionId'])
                     ? (int) $data['transactionId']
                     : null,
+                isset($data['method']) ? (string) $data['method'] : null,
+                isset($data['source']) ? (string) $data['source'] : null,
             );
 
             return $this->responseFactory

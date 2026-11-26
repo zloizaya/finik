@@ -84,6 +84,8 @@ export interface RegisterPaymentPayload {
   date: string;
   /** Способ проведения: ручная регистрация поступления (без эквайринга). */
   method?: 'manual';
+  /** Источник платежа: счёт, сделка или банк. По умолчанию — счёт. */
+  source?: 'invoice' | 'deal' | 'bank';
 }
 
 /** Получатель ссылки на оплату (POST /invoices/{id}/send). */

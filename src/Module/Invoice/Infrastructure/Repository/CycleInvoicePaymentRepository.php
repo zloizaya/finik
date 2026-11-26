@@ -47,6 +47,25 @@ final class CycleInvoicePaymentRepository extends AbstractCycleRepository implem
         return $payments;
     }
 
+    public function findByInvoiceIds(array $invoiceIds): array
+    {
+        if ($invoiceIds === []) {
+            return [];
+        }
+
+        /** @var list<InvoicePayment> $payments */
+        $payments = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('invoice_id', 'IN', $invoiceIds)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $payments;
+    }
+
     public function findByTransaction(int $transactionId): array
     {
         /** @var list<InvoicePayment> $payments */

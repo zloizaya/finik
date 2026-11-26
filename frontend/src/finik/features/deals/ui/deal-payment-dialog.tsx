@@ -29,6 +29,7 @@ import {
   useSendInvoiceMutation,
 } from '../../invoices/api/invoices-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
+import { autoInvoiceContactId } from './deal-payment-invoice';
 import styles from './deal-payment-dialog.module.css';
 
 type PendingAction = 'pay' | 'link';
@@ -268,7 +269,9 @@ export function DealPaymentDialog({
     const created = await createInvoiceMutation.mutateAsync({
       number: `СД-${deal.id}-${Date.now().toString(36).toUpperCase()}`,
       counterpartyId: deal.counterpartyId,
-      contactId: deal.contactId,
+      // Контакт не должен блокировать оплату: передаём его только если он
+      // действительно относится к контрагенту сделки (или контрагента нет).
+      contactId: autoInvoiceContactId(deal, contact),
       contractId: deal.contractId,
       projectId: deal.projectId,
       kind: 'receivable',
@@ -304,6 +307,7 @@ export function DealPaymentDialog({
           // Прямого эквайринга в API пока нет: выбранный провайдер даёт кошелёк,
           // а платёж регистрируется существующим ручным методом.
           method: 'manual',
+          source: 'deal',
         },
       });
       notifySuccess('Оплата принята', formatKopecks(amountKopecks, currency));
