@@ -167,6 +167,7 @@ final class RbacService implements RbacServiceInterface
                 'contact-comment/index',
                 'counterparty/contacts',
                 'deal-accounting/index',
+                'deal/payments',
                 'deal-document/docx',
                 'deal-pipeline/index',
                 'deal-type/index',

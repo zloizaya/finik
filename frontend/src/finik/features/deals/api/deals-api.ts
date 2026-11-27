@@ -9,6 +9,7 @@ import { apiDownload, apiRequest, apiUpload } from '../../../shared/api/http-cli
 import { qk } from '../../../shared/api/query-keys';
 import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { auditLogFromApi } from '../../../entities/audit';
+import { dealPaymentsFromApi } from '../../../entities/deal-payment';
 import type { DealExportFilters } from '../../../entities/deal';
 import {
   dealAutomationPreviewFromApi,
@@ -70,6 +71,7 @@ function invalidateDeals(client: ReturnType<typeof useQueryClient>, id?: number)
     void client.invalidateQueries({ queryKey: qk.deal(id) });
     void client.invalidateQueries({ queryKey: qk.dealFeed(id) });
     void client.invalidateQueries({ queryKey: qk.dealPostings(id) });
+    void client.invalidateQueries({ queryKey: qk.dealPayments(id) });
     void client.invalidateQueries({ queryKey: qk.dealHistory(id) });
   }
 }
@@ -157,6 +159,18 @@ export function useDealPostingsQuery(id: number | null) {
       return asArray<Record<string, unknown>>(raw).map((posting) => dealPostingFromApi(posting));
     },
     enabled: id !== null,
+  });
+}
+
+/** GET /deals/{id}/payments — платежи по счетам сделки и итоги оплаты. */
+export function useDealPaymentsQuery(id: number | null, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.dealPayments(id ?? 0),
+    queryFn: async () =>
+      dealPaymentsFromApi(
+        await apiRequest<Record<string, unknown>>(`/deals/${id}/payments`),
+      ),
+    enabled: id !== null && (options.enabled ?? true),
   });
 }
 

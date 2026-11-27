@@ -75,6 +75,26 @@ final class CycleTransactionRepository extends AbstractCycleRepository implement
         return $transaction instanceof Transaction ? $transaction : null;
     }
 
+    public function findByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        /** @var list<Transaction> $transactions */
+        $transactions = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('id', 'IN', $ids)
+                ->andWhere('deleted_at', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $transactions;
+    }
+
     public function findAll(bool $includeDeleted = false): array
     {
         $select = $this->repository()->select();

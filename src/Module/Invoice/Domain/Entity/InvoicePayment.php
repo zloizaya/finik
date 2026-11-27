@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Invoice\Domain\Entity;
 
+use App\Module\Invoice\Domain\Enum\InvoicePaymentSource;
+use App\Module\Invoice\Domain\Enum\InvoicePaymentStatus;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
@@ -50,6 +52,18 @@ class InvoicePayment
     #[Column(type: 'date')]
     private DateTimeImmutable $paidAt;
 
+    /** Источник: invoice / deal / bank. */
+    #[Column(type: 'string')]
+    private string $source;
+
+    /** Способ проведения: manual или код провайдера. */
+    #[Column(type: 'string')]
+    private string $method;
+
+    /** Статус: completed / reversed / failed. */
+    #[Column(type: 'string')]
+    private string $status;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -61,11 +75,21 @@ class InvoicePayment
         int $transactionId,
         int $amount,
         DateTimeImmutable $paidAt,
+        ?string $source = null,
+        ?string $method = null,
+        ?string $status = null,
     ) {
         $this->invoiceId = $invoiceId;
         $this->transactionId = $transactionId;
         $this->amount = $amount;
         $this->paidAt = $paidAt;
+        $this->source = InvoicePaymentSource::from(
+            $source ?? InvoicePaymentSource::Invoice->value,
+        )->value;
+        $this->method = $method !== null && $method !== '' ? $method : 'manual';
+        $this->status = InvoicePaymentStatus::from(
+            $status ?? InvoicePaymentStatus::Completed->value,
+        )->value;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -92,6 +116,21 @@ class InvoicePayment
     public function getPaidAt(): DateTimeImmutable
     {
         return $this->paidAt;
+    }
+
+    public function getSource(): string
+    {
+        return $this->source;
+    }
+
+    public function getMethod(): string
+    {
+        return $this->method;
+    }
+
+    public function getStatus(): string
+    {
+        return $this->status;
     }
 
     public function getCreatedAt(): DateTimeImmutable

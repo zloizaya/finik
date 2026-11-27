@@ -2538,7 +2538,12 @@ mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / ка�
 { "amount": 50000, "date": "2026-09-23", "walletId": 1 }
 ```
 
-Создаёт Transaction (income для `receivable`, expense для `payable`) и связку `invoice_payments`. Пересчитывает `paidAmount` и статус (`partially_paid` / `paid`).
+Необязательные поля: `method` — способ проведения (`manual`), `source` — источник платежа
+(`invoice` по умолчанию, `deal` для приёма оплаты по сделке, `bank` для банковского импорта).
+
+Создаёт Transaction (income для `receivable`, expense для `payable`) и связку `invoice_payments`.
+Пересчитывает `paidAmount` и статус (`partially_paid` / `paid`). В ответе и списке платежей
+возвращаются `source`, `method`, `status` (`completed` / `reversed` / `failed`).
 
 Удаление оплатившей операции (`DELETE /transactions/{id}`) отвязывает платёж: сумма возвращается
 в остаток, статус счёта пересчитывается (`paid` → `partially_paid`/`sent`), после чего счёт можно
@@ -2549,11 +2554,62 @@ Invoice (`config/common/events/invoice.php`) — прямой зависимос
 
 ### GET `/invoices/{id}/payments` — список платежей
 
-**Ответ `200`:** `{ id, transactionId, amount, paidAt }[]`.
+**Ответ `200`:** `{ id, invoiceId, transactionId, amount, source, method, status, paidAt, createdAt }[]`.
 
 ### GET `/invoices/{id}/outstanding` — остаток к оплате
 
 **Ответ `200`:** `{ outstanding: <int> }` (остаток в копейках).
+
+### GET `/deals/{id}/payments` — платежи по сделке и итоги оплаты
+
+Доступ: admin, manager, accountant (роут `deal/payments`).
+
+Возвращает все платежи по счетам, привязанным к сделке, включая ручные оплаты,
+созданные из диалога «Принять оплату». Сортировка — по дате и id по убыванию.
+
+**Ответ `200`:**
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "paidAt": "2026-11-26",
+        "amount": 400000,
+        "currency": "RUB",
+        "source": "deal",
+        "method": "manual",
+        "status": "completed",
+        "invoiceId": 5,
+        "invoiceNumber": "СД-2-MWXHYAZE",
+        "transactionId": 873,
+        "createdByName": "Абрамов Алексей Викторович",
+        "createdByType": "user"
+      }
+    ],
+    "summary": {
+      "currency": "RUB",
+      "total": 1000000,
+      "paid": 400000,
+      "remaining": 600000,
+      "overpaid": 0,
+      "progressPercent": 40,
+      "paymentsCount": 1,
+      "missingRates": []
+    }
+  }
+}
+```
+
+- `total` — неизменённая сумма сделки (`deals.amount`), `paid` — сумма завершённых
+  (`status = completed`) платежей в валюте сделки. Иностранные валюты пересчитываются
+  по курсу на `paidAt`.
+- `remaining = max(0, total - paid)`, `overpaid = max(0, paid - total)`.
+- Если курс пересчёта недоступен, `paid`, `remaining` и `progressPercent` возвращаются
+  `null`, а `missingRates` содержит коды валют. Суммы в `items` остаются в валюте счёта.
+- `source`: `invoice` — оплата из карточки счёта, `deal` — из сделки, `bank` — банковский импорт.
+- `404` — сделка не найдена.
 
 ---
 

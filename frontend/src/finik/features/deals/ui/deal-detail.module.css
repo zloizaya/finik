@@ -270,6 +270,10 @@
   padding: 16px;
 }
 
+.paymentSummaryWrap {
+  margin-bottom: 12px;
+}
+
 .tabCount {
   margin-left: 4px;
   font-variant-numeric: tabular-nums;

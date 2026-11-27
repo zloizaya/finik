@@ -262,6 +262,7 @@ export const qk = {
   dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
   dealFeed: (id: number) => ['deal', id, 'feed'] as const,
   dealPostings: (id: number) => ['deal', id, 'postings'] as const,
+  dealPayments: (id: number) => ['deal', id, 'payments'] as const,
   dealHistory: (id: number) => ['deal', id, 'history'] as const,
   dealAutomationPreview: (pipelineId: number | null, days: number | null, asOf: string | null) =>
     ['deals', 'automation-preview', pipelineId ?? 0, days, asOf ?? ''] as const,

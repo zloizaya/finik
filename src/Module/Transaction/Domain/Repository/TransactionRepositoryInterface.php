@@ -32,6 +32,12 @@ interface TransactionRepositoryInterface
     public function findById(int $id): ?Transaction;
 
     /**
+     * @param list<int> $ids
+     * @return list<Transaction>
+     */
+    public function findByIds(array $ids): array;
+
+    /**
      * @param bool $includeDeleted при true — с удалёнными (soft delete)
      * @return list<Transaction>
      */

@@ -674,6 +674,21 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/deals/1/feed') {
       return ok(route, { tasks: [], documents: [], invoices: [], comments: [], postings: [], counts: { tasks: 0, documents: 0, invoices: 0, comments: 0, postings: 0 } });
     }
+    if (method === 'GET' && pathname === '/deals/1/payments') {
+      return ok(route, {
+        items: [],
+        summary: {
+          currency: 'RUB',
+          total: 150000,
+          paid: 0,
+          remaining: 150000,
+          overpaid: 0,
+          progressPercent: 0,
+          paymentsCount: 0,
+          missingRates: [],
+        },
+      });
+    }
     if (method === 'GET' && pathname === '/deals/1') {
       return ok(route, {
         id: 1,

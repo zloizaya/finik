@@ -115,6 +115,8 @@ interface InvoiceServiceInterface
         DateTimeImmutable $date,
         int $walletId,
         ?int $transactionId = null,
+        ?string $method = null,
+        ?string $source = null,
     ): InvoicePayment;
 
     /**

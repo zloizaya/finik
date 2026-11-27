@@ -55,6 +55,7 @@ use App\Module\Deal\Api\Controller\DealFeedController;
 use App\Module\Deal\Api\Controller\DealHistoryController;
 use App\Module\Deal\Api\Controller\DealImportController;
 use App\Module\Deal\Api\Controller\DealKanbanController;
+use App\Module\Deal\Api\Controller\DealPaymentController;
 use App\Module\Deal\Api\Controller\DealPipelineController;
 use App\Module\Deal\Api\Controller\DealStageController;
 use App\Module\Deal\Api\Controller\DealTagController;
@@ -1765,6 +1766,9 @@ return [
     Route::get('/deals/{id}/postings')
         ->action([DealAccountingController::class, 'index'])
         ->name('deal-accounting/index'),
+    Route::get('/deals/{id}/payments')
+        ->action([DealPaymentController::class, 'index'])
+        ->name('deal/payments'),
     Route::get('/deals/{id}/history')
         ->action([DealHistoryController::class, 'index'])
         ->name('deal/history'),
