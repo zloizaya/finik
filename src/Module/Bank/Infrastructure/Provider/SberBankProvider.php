@@ -25,8 +25,8 @@ namespace App\Module\Bank\Infrastructure\Provider;
 use App\Module\Bank\Domain\Enum\BankPaymentStatus;
 use App\Module\Bank\Domain\Exception\BankAccessDeniedException;
 use App\Module\Bank\Domain\Exception\BankAuthenticationException;
-use App\Module\Bank\Domain\Exception\BankNotSupportedException;
 use App\Module\Bank\Domain\Exception\BankOperationMappingException;
+use App\Module\Bank\Domain\Exception\SberApiException;
 use App\Module\Bank\Domain\Service\BankAccessToken;
 use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCredentials;
@@ -34,8 +34,8 @@ use App\Module\Bank\Domain\Service\BankOperationDto;
 use App\Module\Bank\Domain\Service\BankPaymentOrder;
 use App\Module\Bank\Domain\Service\BankPaymentSubmissionResult;
 use App\Module\Bank\Domain\Service\BankSettingField;
+use App\Module\Bank\Infrastructure\Provider\Sber\SberPaymentMapper;
 use App\Shared\Infrastructure\Http\CurlHttpClient;
-use App\Shared\Infrastructure\Http\Exception\HttpNetworkException;
 use DateTimeImmutable;
 use InvalidArgumentException;
 use Psr\Http\Client\ClientInterface;
@@ -54,6 +54,7 @@ use function json_decode;
 use function json_encode;
 use function json_last_error_msg;
 use function preg_match;
+use function rawurlencode;
 use function sprintf;
 use function trim;
 
@@ -61,13 +62,23 @@ use const JSON_UNESCAPED_SLASHES;
 use const JSON_UNESCAPED_UNICODE;
 
 /**
- * Провайдер СберБизнес: корпоративные выписки + справочник контрагентов.
+ * Провайдер СберБизнес: корпоративные выписки, справочник контрагентов
+ * и передача рублёвых платёжных поручений (РПП) на подпись в интернет-банке.
  *
  * Учётные данные и mTLS-сертификаты берутся из подключения (BankCredentials),
  * а не из окружения, поэтому один и тот же провайдер обслуживает все подключения.
  *
  * Единицы суммы: SberAPI возвращает суммы в копейках (целые числа).
  * Дробные значения трактуются как рубли и конвертируются в копейки.
+ *
+ * Для платежей используется `POST /fintech/api/v1/payments` без
+ * `digestSignatures`: банк создаёт черновик `CREATED`, подпись ставится
+ * пользователем в СберБизнес. Статус опрашивается через
+ * `GET /fintech/api/v1/payments/{externalId}/state`.
+ *
+ * OAuth: refresh-запрос Сбера не документирует scope, поэтому согласия
+ * `GET_STATEMENT_ACCOUNT` (выписки) и `PAY_DOC_RU` (платежи) должны быть
+ * запрошены при получении refresh_token в ссылке авторизации СберБизнес ID.
  */
 final class SberBankProvider extends AbstractBankProvider
 {
@@ -76,6 +87,8 @@ final class SberBankProvider extends AbstractBankProvider
     private const ENDPOINT_STATEMENT = '/fintech/api/v2/statement/transactions';
     private const ENDPOINT_INCREMENT = '/fintech/api/v2/statement/increment';
     private const ENDPOINT_CORRESPONDENTS = '/fintech/api/v1/correspondents/rur';
+    private const ENDPOINT_PAYMENT_CREATE = '/fintech/api/v1/payments';
+    private const ENDPOINT_PAYMENT_STATE = '/fintech/api/v1/payments/%s/state';
 
     private const DEFAULT_BASE_URL = 'https://fintech.sberbank.ru:9443';
     private const DEFAULT_OAUTH_URL = 'https://api.sberbank.ru:8443/prod/tokens/v2/oauth';
@@ -195,7 +208,7 @@ final class SberBankProvider extends AbstractBankProvider
                 ],
             );
 
-            $data = $this->decode($this->request($request, $client), $request);
+            $data = $this->decode($this->request($request, $client));
 
             $rawOperations = $data['operations'] ?? null;
             if (is_array($rawOperations)) {
@@ -243,7 +256,7 @@ final class SberBankProvider extends AbstractBankProvider
             $params,
         );
 
-        $data = $this->decode($this->request($request, $client), $request);
+        $data = $this->decode($this->request($request, $client));
 
         $rawOperations = $data['operations'] ?? null;
         if (is_array($rawOperations)) {
@@ -268,7 +281,7 @@ final class SberBankProvider extends AbstractBankProvider
             $accessToken->getValue(),
         );
 
-        $data = $this->decode($this->request($request, $client), $request);
+        $data = $this->decode($this->request($request, $client));
 
         $rawList = $data['data'] ?? $data['correspondents'] ?? $data;
         if (!is_array($rawList)) {
@@ -303,35 +316,170 @@ final class SberBankProvider extends AbstractBankProvider
     }
 
     /**
-     * Приём платежей в СберБизнес API не подключён: передача «на исполнение»
-     * доступна через канал выгрузки файлом (`file_1c`) или webhook.
+     * Передача РПП в СберБизнес: POST /fintech/api/v1/payments.
+     *
+     * Без `digestSignatures` банк создаёт черновик (`CREATED`) — подпись
+     * ставится пользователем в интернет-банке. `externalId` генерируется
+     * на нашей стороне (UUID v4) и сохраняется для последующего опроса.
      */
     public function submitPayment(
         BankCredentials $credentials,
         BankAccessToken $accessToken,
         BankPaymentOrder $order,
     ): BankPaymentSubmissionResult {
-        throw BankNotSupportedException::create(
-            'СберБизнес: передача платежей через API не поддерживается, используйте канал «Файл 1С».',
+        $externalId = SberPaymentMapper::generateExternalId();
+        $payload = SberPaymentMapper::buildPaymentRequest($order, $externalId);
+
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($encoded === false) {
+            $this->logger->error('Cannot encode Sber payment request', [
+                'externalId' => $externalId,
+                'error' => json_last_error_msg(),
+            ]);
+
+            throw SberApiException::forMalformedResponse();
+        }
+
+        $data = $this->sendAuthorizedRequest(
+            $credentials,
+            $accessToken,
+            fn(string $token): RequestInterface => $this->createPaymentRequest(
+                $credentials,
+                'POST',
+                self::ENDPOINT_PAYMENT_CREATE,
+                $token,
+                $encoded,
+            ),
+        );
+
+        $status = SberPaymentMapper::statusFromPayload($data);
+        if ($status === null) {
+            // 2xx без bankStatus: платёж уже принят, повторять POST опасно.
+            $this->logger->warning('Sber payment response has no bankStatus', [
+                'externalId' => $externalId,
+            ]);
+            $status = BankPaymentStatus::SENT;
+        }
+
+        $responseExternalId = $this->str($data, 'externalId');
+        $bankComment = $this->str($data, 'bankComment');
+
+        return new BankPaymentSubmissionResult(
+            status: $status,
+            externalId: $responseExternalId !== null && $responseExternalId !== ''
+                ? $responseExternalId
+                : $externalId,
+            message: $bankComment ?? $this->paymentMessage($status),
+            payload: $data,
         );
     }
 
     /**
-     * Опрос статуса платежа недоступен (см. `submitPayment`).
+     * Статус РПП: GET /fintech/api/v1/payments/{externalId}/state.
+     *
+     * У Сбера статус есть всегда; пустой ответ считается некорректным,
+     * а не «статус неизвестен».
      */
     public function paymentStatus(
         BankCredentials $credentials,
         BankAccessToken $accessToken,
         string $externalId,
-    ): ?BankPaymentStatus {
-        throw BankNotSupportedException::create(
-            'СберБизнес: опрос статуса платежа не поддерживается.',
+    ): BankPaymentStatus {
+        $externalId = trim($externalId);
+        if ($externalId === '') {
+            throw new InvalidArgumentException('Sber payment externalId must not be empty.');
+        }
+
+        $data = $this->sendAuthorizedRequest(
+            $credentials,
+            $accessToken,
+            fn(string $token): RequestInterface => $this->createApiRequest(
+                $credentials,
+                'GET',
+                sprintf(self::ENDPOINT_PAYMENT_STATE, rawurlencode($externalId)),
+                $token,
+            ),
         );
+
+        $status = SberPaymentMapper::statusFromPayload($data);
+        if ($status === null) {
+            $this->logger->error('Sber payment state response has no status', [
+                'externalId' => $externalId,
+                'keys' => array_keys($data),
+            ]);
+
+            throw SberApiException::forMalformedResponse();
+        }
+
+        return $status;
     }
 
     public function supportsPaymentStatusPoll(): bool
     {
-        return false;
+        return true;
+    }
+
+    /**
+     * Запрос с Bearer-токеном. На 401 один раз обновляет токен по
+     * refresh_token из подключения и повторяет запрос; без refresh_token
+     * пробрасывает `BankAuthenticationException`.
+     *
+     * @param \Closure(string): RequestInterface $createRequest
+     *
+     * @return array<string, mixed>
+     */
+    private function sendAuthorizedRequest(
+        BankCredentials $credentials,
+        BankAccessToken $accessToken,
+        \Closure $createRequest,
+    ): array {
+        $client = $this->clientFor($credentials);
+        $request = $createRequest($accessToken->getValue());
+        $response = $this->request($request, $client);
+
+        if ($response->getStatusCode() !== 401) {
+            return $this->decode($response);
+        }
+
+        $refreshToken = $credentials->get('refresh_token');
+        if ($refreshToken === null || trim($refreshToken) === '') {
+            throw BankAuthenticationException::forExpiredToken();
+        }
+
+        $this->logger->warning('Sber access token rejected, refreshing once.', [
+            'path' => $request->getUri()->getPath(),
+        ]);
+
+        $refreshedToken = $this->refreshAccessToken($credentials, $refreshToken);
+        $retry = $createRequest($refreshedToken);
+
+        return $this->decode($this->request($retry, $client));
+    }
+
+    private function createPaymentRequest(
+        BankCredentials $credentials,
+        string $method,
+        string $path,
+        string $accessToken,
+        string $body,
+    ): RequestInterface {
+        $request = $this->createApiRequest($credentials, $method, $path, $accessToken)
+            ->withHeader('Content-Type', 'application/json');
+        $request->getBody()->write($body);
+
+        return $request;
+    }
+
+    private function paymentMessage(BankPaymentStatus $status): string
+    {
+        return match ($status) {
+            BankPaymentStatus::PENDING_SIGNATURE => 'Платёж передан в СберБизнес на подписание.',
+            BankPaymentStatus::EXECUTED => 'Платёж исполнен СберБизнесом.',
+            BankPaymentStatus::REJECTED => 'СберБизнес отклонил платёж.',
+            BankPaymentStatus::FAILED => 'СберБизнес не смог обработать платёж.',
+            BankPaymentStatus::SIGNED => 'Платёж подписан и передан в СберБизнес.',
+            BankPaymentStatus::SENT => 'Платёж передан в СберБизнес.',
+        };
     }
 
     private function refreshAccessToken(BankCredentials $credentials, string $refreshToken): string
@@ -348,6 +496,11 @@ final class SberBankProvider extends AbstractBankProvider
             'client_secret' => $credentials->get('client_secret') ?? '',
             'grant_type' => 'refresh_token',
             'refresh_token' => $refreshToken,
+            // Sber OAuth refresh (v2/oauth/token) не документирует scope:
+            // refresh_token наследует согласие, выданное при авторизации.
+            // Согласия GET_STATEMENT_ACCOUNT и PAY_DOC_RU должны быть
+            // запрошены в ссылке авторизации при получении refresh_token.
+            // Параметр оставлен для обратной совместимости с текущими токенами.
             'scope' => 'openid',
         ]);
         $request->getBody()->write($body);
@@ -375,7 +528,7 @@ final class SberBankProvider extends AbstractBankProvider
     /**
      * @return array<string, mixed>
      */
-    private function decode(ResponseInterface $response, RequestInterface $request): array
+    private function decode(ResponseInterface $response): array
     {
         $statusCode = $response->getStatusCode();
 
@@ -388,11 +541,7 @@ final class SberBankProvider extends AbstractBankProvider
         }
 
         if ($statusCode < 200 || $statusCode >= 300) {
-            throw new HttpNetworkException(
-                $request,
-                sprintf('Sber API returned HTTP %d.', $statusCode),
-                $statusCode,
-            );
+            throw SberApiException::forStatus($statusCode, $this->extractErrorMessage($response));
         }
 
         $decoded = json_decode((string) $response->getBody(), true);
@@ -408,6 +557,23 @@ final class SberBankProvider extends AbstractBankProvider
         }
 
         return $result;
+    }
+
+    private function extractErrorMessage(ResponseInterface $response): ?string
+    {
+        $decoded = json_decode((string) $response->getBody(), true);
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        foreach (['message', 'error_description', 'error', 'cause'] as $key) {
+            $value = $decoded[$key] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return null;
     }
 
     /**

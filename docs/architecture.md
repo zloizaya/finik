@@ -61,6 +61,7 @@ src/Module/<Имя>/
 |---|---|
 | Auth | Логин, токены/cookie, пользователи, профиль |
 | Rbac | Роли и права, объектные ограничения |
+| Module | Реестр модулей, runtime-состояния, доступ к маршрутам |
 | Wallet | Кошельки, баланс из операций (SQL-агрегат) |
 | Category | Иерархические категории |
 | Transaction | Доходы/расходы/переводы (в т.ч. мультивалютные) |
@@ -112,7 +113,15 @@ src/Module/<Имя>/
 - `BankProviderRegistry`: `sber` (реальный), `modulbank` (реальный),
   `stub` (только APP_ENV=test).
 - Контракт `BankProviderInterface`: `getCode/getDisplayName/getSettingFields/
-  authenticate/fetchStatement/fetchIncrement/fetchCorrespondents`.
+  authenticate/fetchStatement/fetchIncrement/fetchCorrespondents/
+  submitPayment/paymentStatus/supportsPaymentStatusPoll`.
+- СберБизнес принимает РПП через `POST /fintech/api/v1/payments` **без**
+  `digestSignatures` (черновик `CREATED`, подпись — в интернет-банке) и
+  отдаёт статус через `GET .../payments/{externalId}/state`; `externalId` —
+  UUID v4, генерируется провайдером. Суммы уходят строкой рублей (из копеек,
+  без float). OAuth refresh Сбера не документирует scope: согласия
+  `GET_STATEMENT_ACCOUNT` и `PAY_DOC_RU` запрашиваются при получении
+  `refresh_token` в ссылке авторизации.
 - Учётные данные шифруются sodium secretbox, master key —
   `BANK_CREDENTIALS_MASTER_KEY` (общий `App\Shared\Security\SecretBox`).
 - Дедупликация операций — **только** по unique `(bank_connection_id,
@@ -298,3 +307,10 @@ SQL-агрегатов (`Cycle DBAL QueryBuilder` / `$database->query()` с
   `NotificationEventListener` на `budget.threshold`/`invoice.overdue`/
   `scheduled.due`/`contract.expiring`/`balance.low`/`balance.forecast_risk`/
   `anomaly.detected`.
+- Слушатели и фоновые задачи учитывают состояние модуля. Атрибут
+  `#[RequiresModule('...')]` проверяется при диспетчеризации
+  (`ModuleAwareListenerCollectionFactory`), поэтому слушатель выключенного
+  модуля не вызывается. `JobHandlerRegistry::isEnabled()` не даёт выполнить
+  job выключенного модуля: job завершается со статусом `done` и результатом
+  `{"skipped":true,"reason":"module_disabled"}`. Слушатель очистки ORM
+  (`config/common/events/cycle.php`) не привязан к модулю и выполняется всегда.

@@ -48,6 +48,7 @@ use function sprintf;
  * через обычное вложение (`GET /attachments/{id}`), в отличие от синхронных
  * PDF-эндпоинтов модулей, которые отдают документ только в ответе.
  */
+#[\App\Shared\Module\RequiresModule('pdf')]
 final readonly class PdfGenerateJobHandler implements JobHandlerInterface
 {
     private const KINDS = ['invoice', 'act', 'contract', 'vat-invoice'];

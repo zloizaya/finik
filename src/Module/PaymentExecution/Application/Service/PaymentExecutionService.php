@@ -57,9 +57,10 @@ use function trim;
 /**
  * Передача согласованных заявок на оплату «на исполнение» в банк (этап P3).
  *
- * Каналы: `file_1c` (файл «Клиент-Банк»), `bank_api` (Модульбанк через
- * `BankProviderInterface::submitPayment`), `webhook` (статус придёт из банка).
- * Канал по умолчанию — из настройки `payment.execution.default_channel`.
+ * Каналы: `file_1c` (файл «Клиент-Банк»), `bank_api` (Модульбанк или
+ * СберБизнес через `BankProviderInterface::submitPayment`), `webhook`
+ * (статус придёт из банка). Канал по умолчанию — из настройки
+ * `payment.execution.default_channel`.
  */
 final class PaymentExecutionService implements PaymentExecutionServiceInterface
 {

@@ -29,6 +29,7 @@ use App\Shared\Event\BusinessEvent;
  * Слушатель бизнес-событий (PSR-14). Подключён на `BusinessEvent` в
  * `config/common/events/notification.php` для web и console.
  */
+#[\App\Shared\Module\RequiresModule('notification')]
 final class NotificationEventListener
 {
     public function __construct(

@@ -41,8 +41,8 @@ use function sprintf;
  *
  * Для Модульбанка — реальный приём (`/operation-upload` в JSON-формате,
  * поручение передаётся в очередь на подписание в интернет-банке →
- * `pending_signature`); для Сбера провайдер бросает
- * `BankNotSupportedException` → ошибка канала.
+ * `pending_signature`); для СберБизнеса — `POST /fintech/api/v1/payments`
+ * без подписи (черновик `CREATED` → `pending_signature`).
  *
  * `PaymentOrder::$bankConnectionId` — обязательное поле для этого канала:
  * по нему резолвится подключение (провайдер + учётные данные + расчётный

@@ -21,6 +21,7 @@ use function mb_substr;
  * не должно ломать ответ API. Ошибка попадает в audit и лог, а сама оплата
  * остаётся в силе.
  */
+#[\App\Shared\Module\RequiresModule('deal')]
 final class DealPaymentListener
 {
     public function __construct(

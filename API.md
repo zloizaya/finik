@@ -6437,7 +6437,7 @@ Bearer — секрет в URL/заголовке). `bot/link-code`/`bot/link` �
 | Код | Поведение |
 |---|---|
 | `file_1c` | Создаёт файл «Клиент-Банк» (`1CClientBankExchange`), сохраняет в `payment_exports`, статус сразу `pending_signature`, внешнего id нет |
-| `bank_api` | Передаёт через подключение банка (`bankConnectionId` в теле); валидация учётных данных провайдера |
+| `bank_api` | Передаёт через подключение банка (`bankConnectionId` в теле): Модульбанк — JSON `/operation-upload`, СберБизнес — РПП без подписи (черновик на подпись в интернет-банке); валидация учётных данных провайдера |
 | `webhook` | HTTP-callback банку; внешний id — `FINIK-{number}` заявки, статус `pending_signature`, статус приходит обратным webhook'ом |
 
 Канал по умолчанию — настройка `payment.execution.default_channel`

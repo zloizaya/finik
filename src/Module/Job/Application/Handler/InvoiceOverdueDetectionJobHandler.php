@@ -35,6 +35,7 @@ use DateTimeZone;
  * Payload: `{asOf: 'Y-m-d'}` (необязательно — сегодня, UTC). Возвращает
  * количество счетов, переведённых в статус overdue.
  */
+#[\App\Shared\Module\RequiresModule('invoice')]
 final readonly class InvoiceOverdueDetectionJobHandler implements JobHandlerInterface
 {
     public function __construct(

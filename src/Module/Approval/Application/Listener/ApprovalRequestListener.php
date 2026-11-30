@@ -40,6 +40,7 @@ use App\Shared\Event\TransactionEvent;
  * является экономическим событием. Решение по заявке принимает роль, указанная
  * в правиле (`ApprovalRule::getRole()`).
  */
+#[\App\Shared\Module\RequiresModule('approval')]
 final class ApprovalRequestListener
 {
     /** Типы сущностей, для которых правила согласования применяются. */
