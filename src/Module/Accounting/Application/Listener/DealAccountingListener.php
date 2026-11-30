@@ -22,6 +22,7 @@ use function mb_substr;
  * Если правило неактивно — `postForEvent()` вернёт `null`, никаких записей
  * не создаётся.
  */
+#[\App\Shared\Module\RequiresModule('accounting')]
 final class DealAccountingListener
 {
     private const HANDLED_EVENTS = [

@@ -88,11 +88,15 @@ export const authApi = {
  * ignored here — the browser cannot read the cookie. */
 export function useLoginMutation() {
   const setSession = useAuthStore((s) => s.setSession);
+  const setModules = useAuthStore((s) => s.setModules);
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
       await authApi.login(payload);
       const me = await authApi.me();
       setSession(me.userId);
+      // `setSession` сбрасывает карту модулей. Применяем её до RBAC-проб,
+      // иначе probeAllSections успевает запросить API выключенного модуля.
+      setModules(me.modules ?? {});
       await probeAllSections();
       return me;
     },

@@ -36,6 +36,7 @@ use InvalidArgumentException;
  * Payload: `{date: 'Y-m-d'}` (необязательно — сегодня, UTC). Идемпотентно:
  * повторный импорт за ту же дату обновляет существующие строки.
  */
+#[\App\Shared\Module\RequiresModule('currency')]
 final readonly class CurrencyImportCbrJobHandler implements JobHandlerInterface
 {
     public function __construct(

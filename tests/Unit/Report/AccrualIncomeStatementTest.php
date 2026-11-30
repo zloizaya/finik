@@ -369,6 +369,7 @@ final class FakeTransactionRepository implements \App\Module\Transaction\Domain\
     /** Последний переданный флаг unlinkedOnly (null — метод не вызывался). */
     public ?bool $lastUnlinkedOnly = null;
     public function findById(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
+    public function findByIds(array $ids): array { return []; }
     public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $walletId = null, ?string $type = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?int $projectId = null, bool $includeDeleted = false, ?array $allowedWalletIds = null, ?array $legalEntityFilter = null, ?int $departmentId = null, ?int $amountFrom = null, ?int $amountTo = null, ?int $categoryId = null, ?int $counterpartyId = null, ?int $employeeId = null): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findWithDeleted(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }

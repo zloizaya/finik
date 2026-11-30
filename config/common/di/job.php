@@ -28,6 +28,7 @@ use App\Module\Job\Application\Handler\NotificationProcessJobHandler;
 use App\Module\Job\Application\Handler\PdfGenerateJobHandler;
 use App\Module\Job\Application\Handler\RecurringRunJobHandler;
 use App\Module\Job\Application\Service\JobService;
+use App\Shared\Module\ModuleStateInterface;
 use App\Module\Job\Domain\Repository\JobRepositoryInterface;
 use App\Module\Job\Domain\Service\JobHandlerInterface;
 use App\Module\Job\Domain\Service\JobServiceInterface;
@@ -54,6 +55,6 @@ return [
             $container->get(InvoiceOverdueDetectionJobHandler::class),
         ];
 
-        return new JobHandlerRegistry($handlers);
+        return new JobHandlerRegistry($handlers, $container->get(ModuleStateInterface::class));
     },
 ];

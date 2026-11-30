@@ -140,6 +140,13 @@ final readonly class JobService implements JobServiceInterface
      */
     private function execute(Job $job): Job
     {
+        if (!$this->handlerRegistry->isEnabled($job->getType())) {
+            $job->complete(['skipped' => true, 'reason' => 'module_disabled'], new DateTimeImmutable());
+            $this->jobRepository->save($job);
+
+            return $job;
+        }
+
         try {
             $result = $this->handlerRegistry->get($job->getType())->handle($job->getPayload());
             $job->complete($result, new DateTimeImmutable());

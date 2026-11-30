@@ -18,6 +18,7 @@ class TaxServiceSimpleTest extends Unit
         $validator = new Validator();
         $tx = new class implements \App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface {
             public function findById(int $id): ?\App\Module\Transaction\Domain\Entity\Transaction { return null; }
+            public function findByIds(array $ids): array { return []; }
             public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array { return []; }
             public function save(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}
             public function delete(\App\Module\Transaction\Domain\Entity\Transaction $tx): void {}

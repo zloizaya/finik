@@ -61,6 +61,7 @@ src/Module/<Имя>/
 |---|---|
 | Auth | Логин, токены/cookie, пользователи, профиль |
 | Rbac | Роли и права, объектные ограничения |
+| Module | Реестр модулей, runtime-состояния, доступ к маршрутам |
 | Wallet | Кошельки, баланс из операций (SQL-агрегат) |
 | Category | Иерархические категории |
 | Transaction | Доходы/расходы/переводы (в т.ч. мультивалютные) |
@@ -298,3 +299,10 @@ SQL-агрегатов (`Cycle DBAL QueryBuilder` / `$database->query()` с
   `NotificationEventListener` на `budget.threshold`/`invoice.overdue`/
   `scheduled.due`/`contract.expiring`/`balance.low`/`balance.forecast_risk`/
   `anomaly.detected`.
+- Слушатели и фоновые задачи учитывают состояние модуля. Атрибут
+  `#[RequiresModule('...')]` проверяется при диспетчеризации
+  (`ModuleAwareListenerCollectionFactory`), поэтому слушатель выключенного
+  модуля не вызывается. `JobHandlerRegistry::isEnabled()` не даёт выполнить
+  job выключенного модуля: job завершается со статусом `done` и результатом
+  `{"skipped":true,"reason":"module_disabled"}`. Слушатель очистки ORM
+  (`config/common/events/cycle.php`) не привязан к модулю и выполняется всегда.

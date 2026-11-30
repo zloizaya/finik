@@ -35,6 +35,7 @@ use App\Shared\Event\TransactionEvent;
  * чтобы не возникло цикла сервисов: Invoice и так создаёт операции оплаты
  * через контракт модуля Transaction.
  */
+#[\App\Shared\Module\RequiresModule('invoice')]
 final class InvoicePaymentListener
 {
     public function __construct(

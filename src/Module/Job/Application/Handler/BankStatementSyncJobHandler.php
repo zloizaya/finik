@@ -35,6 +35,7 @@ use InvalidArgumentException;
  * Payload: `{connectionId: int, from: 'Y-m-d', to: 'Y-m-d'}`. Тот же контракт,
  * что у `POST /bank/statements/sync` (async-режим) и `bank:statement:sync`.
  */
+#[\App\Shared\Module\RequiresModule('bank')]
 final readonly class BankStatementSyncJobHandler implements JobHandlerInterface
 {
     public function __construct(

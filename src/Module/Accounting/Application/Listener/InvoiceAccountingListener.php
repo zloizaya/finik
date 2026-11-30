@@ -28,6 +28,7 @@ use Throwable;
  * не должен ломать ответ API (ошибка попадает в лог; закрытый период
  * сохраняется как `failed`-проводка).
  */
+#[\App\Shared\Module\RequiresModule('accounting')]
 final class InvoiceAccountingListener
 {
     public function __construct(

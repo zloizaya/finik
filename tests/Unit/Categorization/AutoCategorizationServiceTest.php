@@ -567,6 +567,18 @@ final class FakeTransactionRepository implements TransactionRepositoryInterface
         return $this->transactions[$id] ?? null;
     }
 
+    public function findByIds(array $ids): array
+    {
+        $result = [];
+        foreach ($ids as $id) {
+            if (isset($this->transactions[$id])) {
+                $result[] = $this->transactions[$id];
+            }
+        }
+
+        return $result;
+    }
+
     public function findAll(bool $includeDeleted = false, ?int $departmentId = null): array
     {
         return array_values($this->transactions);

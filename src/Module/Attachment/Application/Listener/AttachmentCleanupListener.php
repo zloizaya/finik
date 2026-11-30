@@ -39,6 +39,7 @@ use App\Shared\Event\VatInvoiceEvent;
  * была бы DI-цикла Invoice/CycleAttachments→TargetResolver→репозитории
  * всех модулей). Удаление не рекурсивное — только прямой владелец.
  */
+#[\App\Shared\Module\RequiresModule('attachment')]
 final class AttachmentCleanupListener
 {
     /** @var array<string, array{type: string, key: string}> */

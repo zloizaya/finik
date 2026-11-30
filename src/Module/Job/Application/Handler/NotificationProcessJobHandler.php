@@ -32,6 +32,7 @@ use App\Module\Notification\Domain\Service\NotificationProcessorInterface;
  * Payload: `{limit: int}` (необязательно, по умолчанию 100 — как у
  * `notification:process`). Идемпотентно: обрабатываются только записи pending.
  */
+#[\App\Shared\Module\RequiresModule('notification')]
 final readonly class NotificationProcessJobHandler implements JobHandlerInterface
 {
     private const DEFAULT_LIMIT = 100;

@@ -34,6 +34,7 @@ use DateTimeZone;
  * Payload: `{asOf: 'Y-m-d'}` (необязательно — сегодня, UTC). Идемпотентно:
  * повторный запуск не создаёт дубли.
  */
+#[\App\Shared\Module\RequiresModule('recurring')]
 final readonly class RecurringRunJobHandler implements JobHandlerInterface
 {
     public function __construct(

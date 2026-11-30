@@ -29,8 +29,8 @@ import { probeAllSections } from '../shared/lib/rbac';
 import { SectionLoader } from '../shared/ui';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { isModuleEnabled, type ModuleKey } from '../entities/module';
-import { ModuleDisabledPage } from '../features/modules/ui/module-gate';
 import { authApi } from '../features/auth/api/auth-api';
+import { visibleNavItems } from './nav-config';
 import { navigate, replaceRoute, useHashRoute, type RouteName } from './router';
 import { AppShell } from './app-shell';
 import { LoginPage } from '../pages/login/login-page';
@@ -301,8 +301,16 @@ function ModuleRoute({
   children: ReactNode;
 }) {
   const modules = useAuthStore((s) => s.modules);
-  if (module && !isModuleEnabled(modules, module)) {
-    return <ModuleDisabledPage module={module} />;
+  const grants = useAuthStore((s) => s.grants);
+  const disabled = Boolean(module && !isModuleEnabled(modules, module));
+  const fallbackRoute = visibleNavItems(grants, modules)[0]?.route ?? 'dashboard';
+
+  useEffect(() => {
+    if (disabled) replaceRoute(fallbackRoute);
+  }, [disabled, fallbackRoute]);
+
+  if (disabled) {
+    return <SectionLoader label="Модуль отключён. Перенаправление…" />;
   }
   return <RequirePermission section={section}>{children}</RequirePermission>;
 }
