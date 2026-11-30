@@ -40,6 +40,7 @@ import {
   Persons,
   Receipt,
   Route,
+  ShoppingCart,
   Vault,
   Wallet,
 } from '@gravity-ui/icons';
@@ -169,6 +170,20 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'warehouse',
   },
   {
+    route: 'purchase-requests',
+    section: 'purchase-requests',
+    title: 'Заявки на закупку',
+    icon: ListCheck,
+    groupId: 'warehouse',
+  },
+  {
+    route: 'procurement',
+    section: 'procurement',
+    title: 'Закупки',
+    icon: ShoppingCart,
+    groupId: 'warehouse',
+  },
+  {
     route: 'fixed-assets',
     section: 'fixed-assets',
     title: 'Основные средства',
@@ -239,6 +254,8 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'deals') return route === 'deal';
   if (item.route === 'projects') return route === 'project';
   if (item.route === 'fixed-assets') return route === 'fixed-asset';
+  if (item.route === 'purchase-requests') return route === 'purchase-request';
+  if (item.route === 'procurement') return route === 'procurement-batch';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
 }
@@ -284,6 +301,8 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
+  'purchase-requests': 'inventory',
+  procurement: 'inventory',
   'payment-requests': 'payment-request',
   'approval-routes': 'approval',
 };

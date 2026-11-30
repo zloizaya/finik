@@ -24,6 +24,7 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
 
 use function bin2hex;
 use function random_bytes;
@@ -67,6 +68,33 @@ final readonly class RbacCest
                 'permissions' => ['report/income-statement'],
             ],
         ]);
+    }
+
+    public function buyerRoleHasProcurementActionsWithoutApproval(ApiTester $I): void
+    {
+        $I->sendGET('/rbac/roles/buyer');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'name' => 'buyer',
+                'permissions' => [
+                    'purchase-request/index',
+                    'purchase-request/view',
+                    'purchase-batch/index',
+                    'purchase-batch/view',
+                    'purchase-batch/create',
+                    'purchase-batch/pdf',
+                    'purchase-batch/email',
+                    'purchase-batch/mark-sent',
+                    'counterparty/index',
+                ],
+            ],
+        ]);
+
+        $permissions = $I->grabDataFromResponseByJsonPath('$.data.permissions')[0];
+        Assert::assertIsArray($permissions);
+        Assert::assertNotContains('purchase-request/approve', $permissions);
+        Assert::assertNotContains('purchase-request/reject', $permissions);
     }
 
     public function viewUnknownRoleReturnsNotFound(ApiTester $I): void

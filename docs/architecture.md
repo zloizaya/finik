@@ -85,7 +85,7 @@ src/Module/<Имя>/
 | Approval | Пороговое согласование |
 | FixedAsset | ОС и амортизация |
 | Payroll | Сотрудники и ФОТ |
-| Inventory | Товары, склады, движения |
+| Inventory | Товары, склады, движения, заявки на закупку и партии закупок |
 | Project | Проекты и команды |
 | LegalEntity | Юрлица и группа компаний |
 | Import | Импорт CSV/XLSX/банковских выписок |
@@ -250,13 +250,18 @@ src/Module/<Имя>/
 
 ### Pdf
 - mPDF (чистый PHP, UTF-8/кириллица, без внешних процессов). Встроенных
-  HTML-бланков и `resources/templates/pdf/` больше нет.
+  HTML-бланков счетов/договоров и `resources/templates/pdf/` больше нет.
+- Исключение — системный бланк партии закупки
+  (`Inventory\Infrastructure\Pdf\PurchaseBatchPdfRenderer`): для партии нет
+  типа `DocumentTemplate`, а печать должна работать без загрузки DOCX/XLSX.
+  HTML собирается в инфраструктуре Inventory и рендерится тем же mPDF.
 - `MpdfPdfGenerator` инжектит `DocumentTemplateServiceInterface` +
   `TemplateStorageInterface` + `TemplateRendererInterface` + `PlaceholderValuesBuilder`.
   Каждый метод сначала вызывает `resolveTemplate(documentType, templateId)`,
   затем рендерит HTML из шаблона и конвертирует его в PDF.
-- Все PDF-эндпоинты принимают необязательный `?templateId=`; ошибки разрешения
-  шаблона контроллеры преобразуют в `422` через `PdfTemplateErrorResponder`.
+- PDF-эндпоинты документов принимают необязательный `?templateId=`; ошибки
+  разрешения шаблона контроллеры преобразуют в `422` через
+  `PdfTemplateErrorResponder`. PDF партии закупки шаблон не принимает.
 - Кириллица в PDF — шрифт `dejavusans` mPDF.
 
 ### Attachment
@@ -287,6 +292,39 @@ src/Module/<Имя>/
   (дефолт 3).
 - Типы задач: `bank:statement:sync`, `recurring:run`, `notification:process`,
   `pdf:generate`, `currency:import-cbr`, `invoice:overdue-detection`.
+
+### Inventory (закупки)
+- Заявка на закупку (`purchase_requests`) — потребность без склада, даты и
+  поставщика. Позиции хранят снапшоты товара/единицы/цены/НДС; удаление
+  товара обнуляет `product_id`, но не стирает историю.
+- Согласование — упорядоченные шаги `purchase_request_approvals.step`.
+  Политика: один шаг; два шага, если сумма выше
+  `purchase.approval_threshold` (дефолт 1 000 000 ₽). Согласующий
+  определяется правом `purchase-request/approve`; self-approval запрещён,
+  заявка становится `approved` только после последнего шага, отклонение
+  текущего шага отменяет оставшиеся. Старые строки читаются как шаг 1.
+- Черновик (`new` без принятых решений) автор или admin может изменить
+  (`PATCH`) или удалить (`DELETE`); изменение позиций пересчитывает итог и
+  пересоздаёт шаги согласования.
+- Партия (`purchase_batches`) собирается из согласованных позиций; частичное
+  включение учитывается в `procured_quantity` с CHECK
+  `procured_quantity <= quantity`. Создание партии, позиций, связей с
+  заявками и смена статусов — одна транзакция с `FOR UPDATE` по позициям и
+  заявкам.
+- Склад и поставщик опциональны; при единственном складе в БД склад
+  подставляется автоматически.
+- PDF партии — системный HTML-бланк через mPDF (без `DocumentTemplate`):
+  номер, даты, закупщик, склад, поставщик (опционально), исходные заявки,
+  позиции и итог. `GET /purchase-batches/{id}/pdf` переводит `draft` в
+  `pdf_generated` под `FOR UPDATE`; повторная печать статус не меняет.
+- Отправка: ручная отметка `POST /purchase-batches/{id}/mark-sent` фиксирует
+  `sent_at`/`sent` из `draft|pdf_generated` и пишет аудит
+  (`purchase_batch`, действие `purchase-batch.mark-sent`). Явная отправка
+  `POST /purchase-batches/{id}/email` формирует PDF и отправляет вложение
+  через Symfony Mailer (`MAILER_DSN`), пишет аудит `purchase-batch.email`, но
+  не меняет статус на `sent`. При `null://null` письмо принимается локально,
+  реальная доставка не выполняется. Автоматической отправки при генерации PDF
+  нет; повторная ручная отметка — `409`.
 
 ## Агрегация в SQL (исключение из «raw SQL запрещён»)
 Отчёты не гидратируют ORM-сущности — репозитории возвращают готовые VO из

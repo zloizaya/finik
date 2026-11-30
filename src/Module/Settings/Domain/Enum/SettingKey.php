@@ -37,6 +37,7 @@ enum SettingKey: string
     case CrmAutoLoseOverdueDays = 'crm.auto_lose_overdue_days';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
+    case PurchaseApprovalThreshold = 'purchase.approval_threshold';
     case DividendSafeRatio = 'dividend.safe_ratio';
     case PaymentExecutionDefaultChannel = 'payment.execution.default_channel';
     case OneCWebhookUrl = '1c.webhook_url';
@@ -45,6 +46,13 @@ enum SettingKey: string
     public const DEFAULT_CURRENCY = 'RUB';
     public const DEFAULT_EXPORT_FORMAT = 'csv';
     public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
+
+    /**
+     * Порог суммы заявки на закупку (копейки), выше которого согласование
+     * становится двухшаговым. Дефолт — 1 000 000 ₽: типовые заявки
+     * сохраняют прежнее одношаговое поведение.
+     */
+    public const DEFAULT_PURCHASE_APPROVAL_THRESHOLD = 100_000_000;
 
     /** Через сколько дней после срока оплаты счёт считается просроченным для авто-провала. */
     public const DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS = 7;
@@ -96,6 +104,7 @@ enum SettingKey: string
             self::CrmAutoLoseOverdueDays => 'Дней просрочки для авто-провала сделки',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
+            self::PurchaseApprovalThreshold => 'Порог двухшагового согласования закупки',
             self::DividendSafeRatio => 'Безопасная доля дивидендов',
             self::PaymentExecutionDefaultChannel => 'Канал передачи платежей по умолчанию',
             self::OneCWebhookUrl => 'URL вебхука 1С',
@@ -106,6 +115,7 @@ enum SettingKey: string
     {
         return match ($this) {
             self::VatRate, self::BudgetWarningThreshold, self::CrmAutoLoseOverdueDays => self::TYPE_INT,
+            self::PurchaseApprovalThreshold => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
             self::DefaultCurrency, self::CrmDefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
         };
@@ -129,6 +139,7 @@ enum SettingKey: string
             self::CrmAutoLoseOverdueDays => self::DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
+            self::PurchaseApprovalThreshold => self::DEFAULT_PURCHASE_APPROVAL_THRESHOLD,
             self::DividendSafeRatio => self::DEFAULT_DIVIDEND_SAFE_RATIO,
             self::PaymentExecutionDefaultChannel => self::DEFAULT_PAYMENT_EXECUTION_CHANNEL,
             self::OneCWebhookUrl => self::DEFAULT_ONEC_WEBHOOK_URL,

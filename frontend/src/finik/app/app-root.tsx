@@ -81,6 +81,10 @@ import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
 import { ProductsPage } from '../pages/inventory/products-page';
 import { WarehousesPage } from '../pages/inventory/warehouses-page';
 import { StockPage } from '../pages/inventory/stock-page';
+import { PurchaseRequestsPage } from '../pages/purchase-requests/purchase-requests-page';
+import { PurchaseRequestDetailPage } from '../pages/purchase-requests/purchase-request-detail-page';
+import { ProcurementPage } from '../pages/procurement/procurement-page';
+import { PurchaseBatchDetailPage } from '../pages/procurement/purchase-batch-detail-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
 import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
@@ -168,6 +172,10 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
+  'purchase-requests': 'inventory',
+  'purchase-request': 'inventory',
+  procurement: 'inventory',
+  'procurement-batch': 'inventory',
   'payment-requests': 'payment-request',
   'approval-routes': 'approval',
 };
@@ -226,6 +234,10 @@ const ROUTE_SECTION: Record<
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'purchase-requests': 'purchase-requests',
+  'purchase-request': 'purchase-requests',
+  procurement: 'procurement',
+  'procurement-batch': 'procurement',
   'payment-requests': 'payment-requests',
   'approval-routes': 'approval-routes',
   'legal-entities': 'legal-entities',
@@ -285,6 +297,10 @@ const ROUTE_PAGE: Record<
   products: () => <ProductsPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
+  'purchase-requests': () => <PurchaseRequestsPage />,
+  'purchase-request': () => <PurchaseRequestDetailPage />,
+  procurement: () => <ProcurementPage />,
+  'procurement-batch': () => <PurchaseBatchDetailPage />,
   'payment-requests': () => <PaymentRequestsPage key="payment-requests" />,
   'approval-routes': () => <ApprovalRoutesPage key="approval-routes" />,
   'legal-entities': () => <LegalEntitiesPage key="legal-entities" />,
@@ -363,7 +379,7 @@ export function FinikApp() {
       try {
         const me = await authApi.me();
         if (cancelled) return;
-        useAuthStore.getState().setSession(me.userId);
+        useAuthStore.getState().setSession(me.userId, me.roles, me.permissions ?? []);
         useAuthStore.getState().setModules(me.modules ?? {});
         await probeAllSections();
       } catch (error) {

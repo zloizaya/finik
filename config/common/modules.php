@@ -172,7 +172,7 @@ return (static function (): array {
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],
         ]),
-        'inventory' => $module('inventory', 'Склад', 'Товары, склады и остатки.', 'Склад', false, ['stock', 'warehouse', 'product'], [
+        'inventory' => $module('inventory', 'Склад', 'Товары, склады, остатки и закупки.', 'Склад', false, ['stock', 'warehouse', 'product', 'purchase-request', 'purchase-batch'], [
             'backendModules' => ['Inventory'],
             'frontendFeatures' => ['inventory'],
         ]),

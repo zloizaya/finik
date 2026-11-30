@@ -4,15 +4,29 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { useAuthStore } from '../../features/auth/model/auth-store';
+
 /**
  * Реестр прав, которые использует SPA.
  *
  * Имена совпадают с permissions из `GET /auth/me` и с RBAC-правами на бэкенде.
  * `task/view-all` — служебное право без отдельного маршрута: оно позволяет
  * видеть все задачи проекта, а не только назначенные на пользователя/созданные им.
+ * Права закупок — это имена API-маршрутов; серверный 403 остаётся источником
+ * истины, UI лишь прячет недоступные действия.
  */
 export const PERMISSIONS = {
   taskViewAll: 'task/view-all',
+  purchaseRequestCreate: 'purchase-request/create',
+  purchaseRequestUpdate: 'purchase-request/update',
+  purchaseRequestDelete: 'purchase-request/delete',
+  purchaseRequestApprove: 'purchase-request/approve',
+  purchaseRequestReject: 'purchase-request/reject',
+  purchaseRequestCancel: 'purchase-request/cancel',
+  purchaseBatchCreate: 'purchase-batch/create',
+  purchaseBatchPdf: 'purchase-batch/pdf',
+  purchaseBatchEmail: 'purchase-batch/email',
+  purchaseBatchMarkSent: 'purchase-batch/mark-sent',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -39,6 +53,14 @@ export function hasPermission(
 ): boolean {
   if (hasRole(subject, 'admin')) return true;
   return subject?.permissions?.includes(permission) === true;
+}
+
+/** Reactive-проверка права для кнопок и обработчиков. */
+export function usePermission(permission: PermissionName): boolean {
+  const roles = useAuthStore((state) => state.roles);
+  const permissions = useAuthStore((state) => state.permissions);
+
+  return hasPermission({ roles, permissions }, permission);
 }
 
 /**

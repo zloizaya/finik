@@ -120,6 +120,55 @@ export interface MockProject {
   code: string | null;
 }
 
+export interface MockPurchaseRequestItem {
+  id: number;
+  productId: number | null;
+  productSku?: string | null;
+  productName?: string | null;
+  quantity: number;
+  unit: string;
+  estimatedUnitPrice: number;
+  vatRate?: number | null;
+  note?: string | null;
+  procuredQuantity?: number;
+}
+
+export interface MockPurchaseRequest {
+  id: number;
+  number: string;
+  status: 'new' | 'approved' | 'rejected' | 'in_procurement' | 'closed' | 'cancelled';
+  priority?: 'low' | 'normal' | 'high' | 'urgent';
+  requestedByUserId?: number;
+  requestedByName?: string | null;
+  justification?: string | null;
+  currency?: string;
+  totalAmount?: number;
+  createdAt?: string;
+  items?: MockPurchaseRequestItem[];
+}
+
+export interface MockPurchaseBatch {
+  id: number;
+  number: string;
+  kind?: 'purchase' | 'rfq';
+  status?: 'draft' | 'pdf_generated' | 'sent' | 'closed' | 'cancelled';
+  warehouseId?: number | null;
+  warehouseName?: string | null;
+  desiredDate?: string | null;
+  supplierId?: number | null;
+  supplierName?: string | null;
+  supplierEmail?: string | null;
+  buyerId?: number | null;
+  buyerName?: string | null;
+  totalAmount?: number;
+  currency?: string;
+  notes?: string | null;
+  pdfGeneratedAt?: string | null;
+  sentAt?: string | null;
+  createdAt?: string;
+  items?: MockPurchaseRequestItem[];
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
@@ -127,6 +176,8 @@ export interface ApiMockOptions {
   invoices?: MockInvoice[];
   transactions?: MockTransaction[];
   products?: MockProduct[];
+  purchaseRequests?: MockPurchaseRequest[];
+  purchaseBatches?: MockPurchaseBatch[];
   counterparties?: Array<{ id: number; name: string }>;
   contacts?: Array<{ id: number; fullName: string; counterpartyId?: number | null }>;
   /** Курс конвертации pair (USD->RUB на выбранную дату). */
@@ -189,6 +240,30 @@ function isDenied(pathname: string, role: DemoRole): boolean {
   return DENIED_PREFIXES[role].some((prefix) => pathname.startsWith(prefix));
 }
 
+/**
+ * Права действий из `/auth/me` (подмножество RBAC-маршрутов, важное для UI).
+ * admin не нуждается в списке: `hasPermission` даёт ему полный доступ.
+ */
+const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
+  admin: [],
+  manager: [
+    'purchase-request/create',
+    'purchase-request/update',
+    'purchase-request/delete',
+    'purchase-request/approve',
+    'purchase-request/reject',
+    'purchase-request/cancel',
+    'purchase-batch/create',
+    'purchase-batch/pdf',
+    'purchase-batch/email',
+    'purchase-batch/mark-sent',
+  ],
+  accountant: [
+    'purchase-request/approve',
+    'purchase-request/reject',
+  ],
+};
+
 function json(route: Route, status: number, body: unknown): Promise<void> {
   return route.fulfill({
     status,
@@ -202,6 +277,192 @@ function ok(route: Route, data: unknown): Promise<void> {
 }
 
 const LIST = (items: unknown[] = []) => ({ items, total: items.length, page: 1, perPage: 50, pages: 1 });
+
+/** Числовые id демо-пользователей для фильтра `mine` и очереди согласования. */
+const ROLE_USER_ID: Record<DemoRole, number> = {
+  admin: 1,
+  manager: 2,
+  accountant: 3,
+};
+
+const REQUEST_STATUS_LABELS: Record<MockPurchaseRequest['status'], string> = {
+  new: 'Новая',
+  approved: 'Согласована',
+  rejected: 'Отклонена',
+  in_procurement: 'В закупке',
+  closed: 'Закрыта',
+  cancelled: 'Отменена',
+};
+
+const PRIORITY_LABELS: Record<NonNullable<MockPurchaseRequest['priority']>, string> = {
+  low: 'Низкий',
+  normal: 'Обычный',
+  high: 'Высокий',
+  urgent: 'Срочный',
+};
+
+const BATCH_STATUS_LABELS: Record<NonNullable<MockPurchaseBatch['status']>, string> = {
+  draft: 'Черновик',
+  pdf_generated: 'PDF сформирован',
+  sent: 'Отправлена',
+  closed: 'Закрыта',
+  cancelled: 'Отменена',
+};
+
+const BATCH_KIND_LABELS: Record<NonNullable<MockPurchaseBatch['kind']>, string> = {
+  purchase: 'Закупка',
+  rfq: 'Запрос предложений',
+};
+
+function presentMockRequestItem(
+  item: MockPurchaseRequestItem,
+  products: MockProduct[],
+): Record<string, unknown> {
+  const product = item.productId === null
+    ? undefined
+    : products.find((candidate) => candidate.id === item.productId);
+  const procuredQuantity = item.procuredQuantity ?? 0;
+  const totalAmount = item.quantity * item.estimatedUnitPrice;
+
+  return {
+    id: item.id,
+    purchaseRequestId: 0,
+    productId: item.productId,
+    productSku: item.productSku ?? product?.sku ?? null,
+    productName: item.productName ?? product?.name ?? null,
+    quantity: item.quantity,
+    unit: item.unit ?? product?.unit ?? 'шт',
+    estimatedUnitPrice: item.estimatedUnitPrice,
+    vatRate: item.vatRate ?? null,
+    totalAmount,
+    note: item.note ?? null,
+    procuredQuantity,
+    remainingQuantity: Math.max(0, item.quantity - procuredQuantity),
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+  };
+}
+
+function presentMockRequest(
+  request: MockPurchaseRequest,
+  products: MockProduct[],
+): Record<string, unknown> {
+  const priority = request.priority ?? 'normal';
+  const items: Array<Record<string, unknown>> = (request.items ?? []).map((item) => {
+    const presented = presentMockRequestItem(item, products);
+    return { ...presented, purchaseRequestId: request.id };
+  });
+  const totalAmount = request.totalAmount
+    ?? items.reduce((sum, item) => sum + Number(item['totalAmount']), 0);
+  const approvalStatus =
+    request.status === 'new'
+      ? 'pending'
+      : request.status === 'rejected'
+        ? 'rejected'
+        : request.status === 'cancelled'
+          ? 'cancelled'
+          : 'approved';
+
+  return {
+    id: request.id,
+    number: request.number,
+    status: request.status,
+    statusLabel: REQUEST_STATUS_LABELS[request.status],
+    priority,
+    priorityLabel: PRIORITY_LABELS[priority],
+    requestedByUserId: request.requestedByUserId ?? ROLE_USER_ID.manager,
+    requestedByName: request.requestedByName ?? 'Борисов Борис',
+    departmentId: null,
+    departmentName: null,
+    projectId: null,
+    projectName: null,
+    justification: request.justification ?? null,
+    totalAmount,
+    currency: request.currency ?? 'RUB',
+    decidedByUserId: request.status === 'new' ? null : ROLE_USER_ID.admin,
+    decidedByName: request.status === 'new' ? null : 'Абрамов Алексей',
+    decidedAt: request.status === 'new' ? null : '2026-01-02T00:00:00+00:00',
+    createdAt: request.createdAt ?? '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+    items,
+    approvals: [
+      {
+        id: request.id * 10,
+        purchaseRequestId: request.id,
+        step: 1,
+        status: approvalStatus,
+        statusLabel:
+          approvalStatus === 'pending'
+            ? 'Ожидает решения'
+            : approvalStatus === 'rejected'
+              ? 'Отклонено'
+              : approvalStatus === 'cancelled'
+                ? 'Отменено'
+                : 'Согласовано',
+        decidedByUserId: approvalStatus === 'pending' ? null : ROLE_USER_ID.admin,
+        decidedByName: approvalStatus === 'pending' ? null : 'Абрамов Алексей',
+        comment: null,
+        decidedAt: approvalStatus === 'pending' ? null : '2026-01-02T00:00:00+00:00',
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: null,
+      },
+    ],
+    currentApprovalStep: request.status === 'new' ? 1 : null,
+    approvalStepsTotal: 1,
+  };
+}
+
+function presentMockBatch(
+  batch: MockPurchaseBatch,
+  products: MockProduct[],
+): Record<string, unknown> {
+  const kind = batch.kind ?? 'purchase';
+  const status = batch.status ?? 'draft';
+  const items = (batch.items ?? []).map((item) => {
+    const presented = presentMockRequestItem(item, products);
+    return {
+      ...presented,
+      id: item.id + 1000,
+      purchaseBatchId: batch.id,
+      purchaseRequestItemId: item.id,
+      productId: item.productId,
+      productSku: presented['productSku'],
+      productName: presented['productName'],
+      estimatedUnitPrice: item.estimatedUnitPrice,
+      vatRate: item.vatRate ?? null,
+      totalAmount: item.quantity * item.estimatedUnitPrice,
+      note: item.note ?? null,
+    };
+  });
+  const totalAmount = batch.totalAmount
+    ?? items.reduce((sum, item) => sum + Number(item['totalAmount']), 0);
+
+  return {
+    id: batch.id,
+    number: batch.number,
+    kind,
+    kindLabel: BATCH_KIND_LABELS[kind],
+    status,
+    statusLabel: BATCH_STATUS_LABELS[status],
+    warehouseId: batch.warehouseId ?? null,
+    warehouseName: batch.warehouseName ?? null,
+    desiredDate: batch.desiredDate ?? null,
+    supplierId: batch.supplierId ?? null,
+    supplierName: batch.supplierName ?? null,
+    supplierEmail: batch.supplierEmail ?? null,
+    buyerId: batch.buyerId ?? ROLE_USER_ID.manager,
+    buyerName: batch.buyerName ?? 'Борисов Борис',
+    totalAmount,
+    currency: batch.currency ?? 'RUB',
+    notes: batch.notes ?? null,
+    pdfGeneratedAt: batch.pdfGeneratedAt ?? null,
+    sentAt: batch.sentAt ?? null,
+    createdAt: batch.createdAt ?? '2026-01-03T00:00:00+00:00',
+    updatedAt: null,
+    items,
+    requests: [],
+  };
+}
 
 /** Правдоподобные ответы отчётов — дашборд читает агрегатные поля, а не items. */
 const REPORT_DATA: Record<string, unknown> = {
@@ -257,10 +518,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     invoices = [],
     transactions = [],
     products = [],
+    purchaseRequests = [],
+    purchaseBatches = [],
     counterparties = [],
     contacts = [],
     conversionRate = null,
   } = options;
+  const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
+  const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -279,13 +544,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/auth/me') {
       return ok(route, {
-        userId: `e2e-${role}`,
+        userId: String(ROLE_USER_ID[role]),
         email: DEMO_ACCOUNTS[role].email,
         firstName: role === 'admin' ? 'Абрамов' : role === 'manager' ? 'Борисов' : 'Волков',
         lastName: role === 'admin' ? 'Алексей' : role === 'manager' ? 'Борис' : 'Виктор',
         middleName: '',
         phone: null,
         roles: [role],
+        permissions: ROLE_PERMISSIONS[role],
         modules: options.modules ?? {},
       });
     }
@@ -348,6 +614,356 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/products') {
       return ok(route, LIST(products));
+    }
+    // Остатки — массив (не постраничный конверт), форма заявки обходит его циклом.
+    if (method === 'GET' && pathname === '/stock/balances') {
+      return ok(route, []);
+    }
+
+    // Заявки на закупку и партии закупок
+    if (method === 'GET' && pathname === '/purchase-requests') {
+      const status = url.searchParams.get('status');
+      const mine = url.searchParams.get('mine') === '1' || url.searchParams.get('mine') === 'true';
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockRequests.filter((request) => {
+        if (status && request['status'] !== status) return false;
+        if (mine && request['requestedByUserId'] !== ROLE_USER_ID[role]) return false;
+        if (search !== '') {
+          const number = String(request['number'] ?? '').toLowerCase();
+          const justification = String(request['justification'] ?? '').toLowerCase();
+          if (!number.includes(search) && !justification.includes(search)) return false;
+        }
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/purchase-requests') {
+      const body = request.postDataJSON() as {
+        priority?: string;
+        justification?: string | null;
+        items?: Array<{
+          productId: number;
+          quantity: number;
+          unit?: string | null;
+          estimatedUnitPrice: number;
+          vatRate?: number | null;
+          note?: string | null;
+        }>;
+      };
+      const id = Math.max(0, ...mockRequests.map((item) => Number(item['id']))) + 1;
+      const items = (body.items ?? []).map((row, index) => {
+        const product = products.find((candidate) => candidate.id === row.productId);
+        return {
+          id: id * 100 + index,
+          productId: row.productId,
+          productSku: product?.sku ?? null,
+          productName: product?.name ?? null,
+          quantity: row.quantity,
+          unit: row.unit ?? product?.unit ?? 'шт',
+          estimatedUnitPrice: row.estimatedUnitPrice,
+          vatRate: row.vatRate ?? null,
+          note: row.note ?? null,
+        } satisfies MockPurchaseRequestItem;
+      });
+      const created = presentMockRequest(
+        {
+          id,
+          number: `PRQ-20261130-${String(id).padStart(3, '0')}`,
+          status: 'new',
+          priority: (body.priority as MockPurchaseRequest['priority']) ?? 'normal',
+          requestedByUserId: ROLE_USER_ID[role],
+          requestedByName: DEMO_USERS.find((user) => user.email === DEMO_ACCOUNTS[role].email)
+            ?.firstName ?? null,
+          justification: body.justification ?? null,
+          items,
+        },
+        products,
+      );
+      mockRequests.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'GET' && pathname === '/purchase-requests/approval-queue') {
+      const queue = mockRequests.filter(
+        (request) =>
+          request['status'] === 'new'
+          && request['requestedByUserId'] !== ROLE_USER_ID[role],
+      );
+      return ok(route, LIST(queue));
+    }
+    const purchaseRequestById = pathname.match(/^\/purchase-requests\/(\d+)$/);
+    if (method === 'GET' && purchaseRequestById) {
+      const found = mockRequests.find((item) => item['id'] === Number(purchaseRequestById[1]));
+      return found
+        ? ok(route, found)
+        : json(route, 404, { status: 'failed', error_message: 'Purchase request not found.' });
+    }
+    if ((method === 'PATCH' || method === 'DELETE') && purchaseRequestById) {
+      const id = Number(purchaseRequestById[1]);
+      const index = mockRequests.findIndex((item) => item['id'] === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Purchase request not found.' });
+      }
+      if (method === 'DELETE') {
+        mockRequests.splice(index, 1);
+        return ok(route, null);
+      }
+
+      const body = request.postDataJSON() as {
+        priority?: string;
+        justification?: string | null;
+        projectId?: number | null;
+        departmentId?: number | null;
+        items?: Array<{
+          productId: number;
+          quantity: number;
+          unit?: string | null;
+          estimatedUnitPrice: number;
+          vatRate?: number | null;
+          note?: string | null;
+        }>;
+      };
+      const current = mockRequests[index];
+      const nextItems = body.items === undefined
+        ? (current['items'] as Array<Record<string, unknown>>)
+        : body.items.map((row, itemIndex) => {
+            const product = products.find((candidate) => candidate.id === row.productId);
+            return {
+              id: id * 100 + itemIndex,
+              purchaseRequestId: id,
+              productId: row.productId,
+              productSku: product?.sku ?? null,
+              productName: product?.name ?? null,
+              quantity: row.quantity,
+              unit: row.unit ?? product?.unit ?? 'шт',
+              estimatedUnitPrice: row.estimatedUnitPrice,
+              vatRate: row.vatRate ?? null,
+              totalAmount: row.quantity * row.estimatedUnitPrice,
+              note: row.note ?? null,
+              procuredQuantity: 0,
+              remainingQuantity: row.quantity,
+              createdAt: '2026-01-01T00:00:00+00:00',
+              updatedAt: null,
+            };
+          });
+      const totalAmount = nextItems.reduce(
+        (sum, item) => sum + Number(item['totalAmount'] ?? Number(item['quantity']) * Number(item['estimatedUnitPrice'])),
+        0,
+      );
+      const updated = {
+        ...current,
+        priority: body.priority ?? current['priority'],
+        priorityLabel: PRIORITY_LABELS[(body.priority as NonNullable<MockPurchaseRequest['priority']>) ?? (current['priority'] as NonNullable<MockPurchaseRequest['priority']>)],
+        justification: body.justification ?? null,
+        projectId: body.projectId ?? null,
+        departmentId: body.departmentId ?? null,
+        totalAmount,
+        items: nextItems,
+      };
+      mockRequests[index] = updated;
+      return ok(route, updated);
+    }
+    const purchaseRequestDecision = pathname.match(
+      /^\/purchase-requests\/(\d+)\/(approve|reject|cancel)$/,
+    );
+    if (method === 'POST' && purchaseRequestDecision) {
+      const id = Number(purchaseRequestDecision[1]);
+      const action = purchaseRequestDecision[2];
+      const index = mockRequests.findIndex((item) => item['id'] === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Purchase request not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as { comment?: string };
+      if (action === 'reject' && (body.comment ?? '').trim() === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Comment is required when rejecting a purchase request.',
+          error_data: { comment: ['Comment is required.'] },
+        });
+      }
+
+      const current = mockRequests[index];
+      const nextStatus = action === 'approve'
+        ? 'approved'
+        : action === 'reject'
+          ? 'rejected'
+          : 'cancelled';
+      const approvalStatus = action === 'approve'
+        ? 'approved'
+        : action === 'reject'
+          ? 'rejected'
+          : 'cancelled';
+      const approvals = (current['approvals'] as Array<Record<string, unknown>>).map((approval) => ({
+        ...approval,
+        status: approvalStatus,
+        statusLabel:
+          approvalStatus === 'approved'
+            ? 'Согласовано'
+            : approvalStatus === 'rejected'
+              ? 'Отклонено'
+              : 'Отменено',
+        decidedByUserId: ROLE_USER_ID[role],
+        decidedByName: 'Абрамов Алексей',
+        comment: body.comment ?? null,
+        decidedAt: '2026-01-02T00:00:00+00:00',
+      }));
+      const updated = {
+        ...current,
+        status: nextStatus,
+        statusLabel: REQUEST_STATUS_LABELS[nextStatus],
+        decidedByUserId: ROLE_USER_ID[role],
+        decidedByName: 'Абрамов Алексей',
+        decidedAt: '2026-01-02T00:00:00+00:00',
+        approvals,
+      };
+      mockRequests[index] = updated;
+      return ok(route, updated);
+    }
+
+    if (method === 'GET' && pathname === '/purchase-batches') {
+      const status = url.searchParams.get('status');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockBatches.filter((batch) => {
+        if (status && batch['status'] !== status) return false;
+        if (search !== '') {
+          const number = String(batch['number'] ?? '').toLowerCase();
+          const notes = String(batch['notes'] ?? '').toLowerCase();
+          if (!number.includes(search) && !notes.includes(search)) return false;
+        }
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/purchase-batches') {
+      const body = request.postDataJSON() as {
+        kind?: string;
+        warehouseId?: number | null;
+        desiredDate?: string | null;
+        supplierId?: number | null;
+        notes?: string | null;
+        items?: Array<{ purchaseRequestItemId: number; quantity: number }>;
+      };
+      const id = Math.max(0, ...mockBatches.map((item) => Number(item['id']))) + 1;
+      const batchItems: MockPurchaseRequestItem[] = [];
+      const requestIds = new Set<number>();
+
+      for (const row of body.items ?? []) {
+        for (const request of mockRequests) {
+          const requestItems = (request['items'] as Array<Record<string, unknown>>) ?? [];
+          const source = requestItems.find((item) => item['id'] === row.purchaseRequestItemId);
+          if (!source) continue;
+
+          requestIds.add(Number(request['id']));
+          batchItems.push({
+            id: Number(source['id']),
+            productId: source['productId'] as number | null,
+            productSku: source['productSku'] as string | null,
+            productName: source['productName'] as string | null,
+            quantity: row.quantity,
+            unit: String(source['unit'] ?? 'шт'),
+            estimatedUnitPrice: Number(source['estimatedUnitPrice']),
+            vatRate: source['vatRate'] as number | null,
+            note: source['note'] as string | null,
+          });
+        }
+      }
+
+      const supplier = body.supplierId
+        ? counterparties.find((item) => item.id === body.supplierId)
+        : undefined;
+
+      const created = presentMockBatch(
+        {
+          id,
+          number: `PB-20261130-${String(id).padStart(3, '0')}`,
+          kind: (body.kind as MockPurchaseBatch['kind']) ?? 'purchase',
+          warehouseId: body.warehouseId ?? null,
+          desiredDate: body.desiredDate ?? null,
+          supplierId: body.supplierId ?? null,
+          supplierName: supplier?.name ?? null,
+          notes: body.notes ?? null,
+          items: batchItems,
+        },
+        products,
+      );
+      created['requests'] = Array.from(requestIds).map((requestId, index) => {
+        const source = mockRequests.find((item) => item['id'] === requestId);
+        return {
+          id: id * 100 + index,
+          purchaseRequestId: requestId,
+          purchaseRequestNumber: source?.['number'] ?? null,
+          includedAt: '2026-01-03T00:00:00+00:00',
+        };
+      });
+      mockBatches.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const purchaseBatchPdf = pathname.match(/^\/purchase-batches\/(\d+)\/pdf$/);
+    if (method === 'GET' && purchaseBatchPdf) {
+      const found = mockBatches.find((item) => item['id'] === Number(purchaseBatchPdf[1]));
+      if (!found) {
+        return json(route, 404, { status: 'failed', error_message: 'Purchase batch not found.' });
+      }
+      if (found['status'] === 'draft') {
+        found['status'] = 'pdf_generated';
+        found['statusLabel'] = BATCH_STATUS_LABELS.pdf_generated;
+      }
+      found['pdfGeneratedAt'] = '2026-01-03T10:00:00+00:00';
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="purchase-batch-${String(found['number'])}.pdf"`,
+        },
+        body: '%PDF-1.4\n% Finik procurement PDF mock\n',
+      });
+    }
+
+    const purchaseBatchMarkSent = pathname.match(/^\/purchase-batches\/(\d+)\/mark-sent$/);
+    if (method === 'POST' && purchaseBatchMarkSent) {
+      const found = mockBatches.find((item) => item['id'] === Number(purchaseBatchMarkSent[1]));
+      if (!found) {
+        return json(route, 404, { status: 'failed', error_message: 'Purchase batch not found.' });
+      }
+      if (found['status'] !== 'draft' && found['status'] !== 'pdf_generated') {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Purchase request cannot transition to "sent".',
+        });
+      }
+      found['status'] = 'sent';
+      found['statusLabel'] = BATCH_STATUS_LABELS.sent;
+      found['sentAt'] = '2026-01-03T10:05:00+00:00';
+      return ok(route, found);
+    }
+
+    const purchaseBatchEmail = pathname.match(/^\/purchase-batches\/(\d+)\/email$/);
+    if (method === 'POST' && purchaseBatchEmail) {
+      const found = mockBatches.find((item) => item['id'] === Number(purchaseBatchEmail[1]));
+      if (!found) {
+        return json(route, 404, { status: 'failed', error_message: 'Purchase batch not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as { recipient?: string | null };
+      const recipient = String(body.recipient ?? found['supplierEmail'] ?? '').trim();
+      if (recipient === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Email recipient is required.',
+        });
+      }
+      if (found['status'] === 'draft') {
+        found['status'] = 'pdf_generated';
+        found['statusLabel'] = BATCH_STATUS_LABELS.pdf_generated;
+      }
+      found['pdfGeneratedAt'] = '2026-01-03T10:00:00+00:00';
+      return ok(route, { ...found, emailRecipient: recipient });
+    }
+
+    const purchaseBatchById = pathname.match(/^\/purchase-batches\/(\d+)$/);
+    if (method === 'GET' && purchaseBatchById) {
+      const found = mockBatches.find((item) => item['id'] === Number(purchaseBatchById[1]));
+      return found
+        ? ok(route, found)
+        : json(route, 404, { status: 'failed', error_message: 'Purchase batch not found.' });
     }
     if (method === 'GET' && pathname === '/projects') {
       const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();

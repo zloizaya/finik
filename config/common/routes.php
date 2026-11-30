@@ -76,6 +76,8 @@ use App\Module\Job\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
+use App\Module\Inventory\Api\Controller\PurchaseBatchController;
+use App\Module\Inventory\Api\Controller\PurchaseRequestController;
 use App\Module\Inventory\Api\Controller\StockController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
 use App\Module\Approval\Api\Controller\ApprovalController;
@@ -1406,6 +1408,59 @@ return [
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),
+
+    Route::get('/purchase-requests')
+        ->action([PurchaseRequestController::class, 'index'])
+        ->name('purchase-request/index'),
+    Route::post('/purchase-requests')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PurchaseRequestController::class, 'create'])
+        ->name('purchase-request/create'),
+    // Литеральный маршрут обязан быть до `/purchase-requests/{id}`.
+    Route::get('/purchase-requests/approval-queue')
+        ->action([PurchaseRequestController::class, 'approvalQueue'])
+        ->name('purchase-request/approval-queue'),
+    Route::get('/purchase-requests/{id}')
+        ->action([PurchaseRequestController::class, 'view'])
+        ->name('purchase-request/view'),
+    Route::patch('/purchase-requests/{id}')
+        ->action([PurchaseRequestController::class, 'update'])
+        ->name('purchase-request/update'),
+    Route::delete('/purchase-requests/{id}')
+        ->action([PurchaseRequestController::class, 'delete'])
+        ->name('purchase-request/delete'),
+    Route::post('/purchase-requests/{id}/approve')
+        ->action([PurchaseRequestController::class, 'approve'])
+        ->name('purchase-request/approve'),
+    Route::post('/purchase-requests/{id}/reject')
+        ->action([PurchaseRequestController::class, 'reject'])
+        ->name('purchase-request/reject'),
+    Route::post('/purchase-requests/{id}/cancel')
+        ->action([PurchaseRequestController::class, 'cancel'])
+        ->name('purchase-request/cancel'),
+
+    Route::get('/purchase-batches')
+        ->action([PurchaseBatchController::class, 'index'])
+        ->name('purchase-batch/index'),
+    Route::post('/purchase-batches')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PurchaseBatchController::class, 'create'])
+        ->name('purchase-batch/create'),
+    // Вложенные маршруты объявлены до карточки `/purchase-batches/{id}`.
+    Route::get('/purchase-batches/{id}/pdf')
+        ->action([PurchaseBatchController::class, 'pdf'])
+        ->name('purchase-batch/pdf'),
+    Route::post('/purchase-batches/{id}/email')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PurchaseBatchController::class, 'email'])
+        ->name('purchase-batch/email'),
+    Route::post('/purchase-batches/{id}/mark-sent')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PurchaseBatchController::class, 'markSent'])
+        ->name('purchase-batch/mark-sent'),
+    Route::get('/purchase-batches/{id}')
+        ->action([PurchaseBatchController::class, 'view'])
+        ->name('purchase-batch/view'),
 
     Route::get('/document-templates')
         ->action([DocumentTemplateController::class, 'index'])

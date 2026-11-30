@@ -1,0 +1,25 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.tableCard {
+  padding: var(--g-spacing-4);
+  overflow: hidden;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hint {
+  max-width: 760px;
+}

@@ -275,16 +275,36 @@ use App\Module\Import\Infrastructure\Repository\CycleImportRowFingerprintReposit
 use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
 use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
 use App\Module\Inventory\Application\Service\ProductService;
+use App\Module\Inventory\Application\Service\PurchaseBatchEmailSenderInterface;
+use App\Module\Inventory\Application\Service\PurchaseBatchPdfRendererInterface;
+use App\Module\Inventory\Application\Service\PurchaseBatchService;
+use App\Module\Inventory\Application\Service\PurchaseRequestService;
 use App\Module\Inventory\Application\Service\StockService;
 use App\Module\Inventory\Application\Service\WarehouseService;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseBatchItemRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseBatchRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseBatchRequestRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseRequestApprovalRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseRequestItemRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\PurchaseRequestRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use App\Module\Inventory\Domain\Service\InventoryValuationCalculator;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
+use App\Module\Inventory\Domain\Service\PurchaseBatchServiceInterface;
+use App\Module\Inventory\Domain\Service\PurchaseRequestServiceInterface;
 use App\Module\Inventory\Domain\Service\StockServiceInterface;
 use App\Module\Inventory\Domain\Service\WarehouseServiceInterface;
 use App\Module\Inventory\Infrastructure\Repository\CycleProductRepository;
+use App\Module\Inventory\Infrastructure\Pdf\PurchaseBatchPdfRenderer;
+use App\Module\Inventory\Infrastructure\Mail\PurchaseBatchEmailSender;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseBatchItemRepository;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseBatchRepository;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseBatchRequestRepository;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestApprovalRepository;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestItemRepository;
+use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
 use App\Module\Payroll\Application\Service\EmployeeService;
@@ -519,10 +539,29 @@ return [
     ProductRepositoryInterface::class => CycleProductRepository::class,
     WarehouseRepositoryInterface::class => CycleWarehouseRepository::class,
     StockMovementRepositoryInterface::class => CycleStockMovementRepository::class,
+    PurchaseRequestRepositoryInterface::class => CyclePurchaseRequestRepository::class,
+    PurchaseRequestItemRepositoryInterface::class => CyclePurchaseRequestItemRepository::class,
+    PurchaseRequestApprovalRepositoryInterface::class => CyclePurchaseRequestApprovalRepository::class,
+    PurchaseBatchRepositoryInterface::class => CyclePurchaseBatchRepository::class,
+    PurchaseBatchItemRepositoryInterface::class => CyclePurchaseBatchItemRepository::class,
+    PurchaseBatchRequestRepositoryInterface::class => CyclePurchaseBatchRequestRepository::class,
     ProductServiceInterface::class => ProductService::class,
     WarehouseServiceInterface::class => WarehouseService::class,
     InventoryValuationCalculator::class => InventoryValuationCalculator::class,
     StockServiceInterface::class => StockService::class,
+    PurchaseRequestServiceInterface::class => PurchaseRequestService::class,
+    PurchaseBatchPdfRendererInterface::class => PurchaseBatchPdfRenderer::class,
+    PurchaseBatchEmailSenderInterface::class => static function (ContainerInterface $container): PurchaseBatchEmailSenderInterface {
+        /** @var MailerInterface $mailer */
+        $mailer = $container->get(MailerInterface::class);
+        $from = getenv('MAILER_FROM_ADDRESS');
+
+        return new PurchaseBatchEmailSender(
+            $mailer,
+            $from === false || trim($from) === '' ? 'finik@localhost' : $from,
+        );
+    },
+    PurchaseBatchServiceInterface::class => PurchaseBatchService::class,
     EmployeeServiceInterface::class => EmployeeService::class,
     PayrollServiceInterface::class => PayrollService::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,

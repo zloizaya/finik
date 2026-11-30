@@ -11,6 +11,8 @@ import {
   dealsHash,
   hashPath,
   hashSearchParams,
+  procurementBatchIdFromPath,
+  purchaseRequestIdFromPath,
 } from './router';
 
 afterEach(() => {
@@ -48,5 +50,17 @@ describe('project routing helpers', () => {
   it('reads the project id when the hash contains a tab query', () => {
     window.history.replaceState(null, '', '#/projects/2?tab=tasks');
     expect(currentProjectId()).toBe(2);
+  });
+});
+
+describe('procurement routing helpers', () => {
+  it('parses purchase request and batch ids', () => {
+    expect(purchaseRequestIdFromPath('purchase-requests/12')).toBe(12);
+    expect(purchaseRequestIdFromPath('purchase-requests/0')).toBeNull();
+    expect(purchaseRequestIdFromPath('purchase-requests/approval-queue')).toBeNull();
+
+    expect(procurementBatchIdFromPath('procurement/batches/7')).toBe(7);
+    expect(procurementBatchIdFromPath('procurement/batches/abc')).toBeNull();
+    expect(procurementBatchIdFromPath('procurement')).toBeNull();
   });
 });
