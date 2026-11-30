@@ -58,8 +58,8 @@ enum SettingKey: string
 
     /**
      * Канал передачи платежей «на исполнение» по умолчанию (этап P3):
-     * `file_1c` (файл «Клиент-Банк»), `bank_api` (Модульбанк) или `webhook`.
-     * Дефолт — `file_1c`: работает без настройки банковского API.
+     * `file_1c` (файл «Клиент-Банк»), `bank_api` (Модульбанк, СберБизнес)
+     * или `webhook`. Дефолт — `file_1c`: работает без настройки банковского API.
      */
     public const DEFAULT_PAYMENT_EXECUTION_CHANNEL = 'file_1c';
 

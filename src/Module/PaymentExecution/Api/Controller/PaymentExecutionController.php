@@ -76,7 +76,7 @@ final readonly class PaymentExecutionController
     #[OA\Post(
         path: '/payment-requests/{id}/bank/submit',
         summary: 'Передать заявку в банк «на исполнение»',
-        description: 'Согласованная заявка (status=approved) передаётся в банк выбранным каналом: file_1c (файл «Клиент-Банк»), bank_api (API банка, например Модульбанк) или webhook. Повторная передача активного платежа — 409.',
+        description: 'Согласованная заявка (status=approved) передаётся в банк выбранным каналом: file_1c (файл «Клиент-Банк»), bank_api (API банка: Модульбанк или СберБизнес) или webhook. Повторная передача активного платежа — 409.',
         tags: ['PaymentExecution'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'), description: 'ID заявки на оплату'),

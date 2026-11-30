@@ -113,7 +113,15 @@ src/Module/<Имя>/
 - `BankProviderRegistry`: `sber` (реальный), `modulbank` (реальный),
   `stub` (только APP_ENV=test).
 - Контракт `BankProviderInterface`: `getCode/getDisplayName/getSettingFields/
-  authenticate/fetchStatement/fetchIncrement/fetchCorrespondents`.
+  authenticate/fetchStatement/fetchIncrement/fetchCorrespondents/
+  submitPayment/paymentStatus/supportsPaymentStatusPoll`.
+- СберБизнес принимает РПП через `POST /fintech/api/v1/payments` **без**
+  `digestSignatures` (черновик `CREATED`, подпись — в интернет-банке) и
+  отдаёт статус через `GET .../payments/{externalId}/state`; `externalId` —
+  UUID v4, генерируется провайдером. Суммы уходят строкой рублей (из копеек,
+  без float). OAuth refresh Сбера не документирует scope: согласия
+  `GET_STATEMENT_ACCOUNT` и `PAY_DOC_RU` запрашиваются при получении
+  `refresh_token` в ссылке авторизации.
 - Учётные данные шифруются sodium secretbox, master key —
   `BANK_CREDENTIALS_MASTER_KEY` (общий `App\Shared\Security\SecretBox`).
 - Дедупликация операций — **только** по unique `(bank_connection_id,

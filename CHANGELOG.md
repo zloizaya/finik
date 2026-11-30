@@ -6,6 +6,13 @@
 ## [Unreleased]
 
 ### Added
+- **СберБизнес: передача платежей и опрос статуса.** `SberBankProvider`
+  создаёт рублёвое платёжное поручение через `POST /fintech/api/v1/payments`
+  без `digestSignatures` (черновик `CREATED` на подпись в СберБизнесе) и
+  опрашивает `GET /fintech/api/v1/payments/{externalId}/state`. Канал
+  `bank_api` теперь работает и для Сбера; `externalId` — UUID v4, сумма
+  переводится из копеек в строку рублей без float. Для выписок и платежей
+  согласие OAuth должно включать `GET_STATEMENT_ACCOUNT` и `PAY_DOC_RU`.
 - **Module-aware слушатели и фоновые задачи.** Слушатели бизнес-событий и
   job-обработчики помечаются `#[RequiresModule('...')]`. Выключенный модуль
   больше не выполняет свои listener'ы, а job завершается как
