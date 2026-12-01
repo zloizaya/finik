@@ -358,6 +358,47 @@ use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
 use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
+use App\Module\CrmAutomation\Application\Action\ActionExecutor;
+use App\Module\CrmAutomation\Application\Action\ActionValidator;
+use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
+use App\Module\CrmAutomation\Application\Execution\CrmAutomationExecutionService;
+use App\Module\CrmAutomation\Application\Listener\CrmAutomationEventListener;
+use App\Module\CrmAutomation\Application\Service\CrmAutomationScheduler;
+use App\Module\CrmAutomation\Application\Service\CrmAutomationActionTypeRegistry;
+use App\Module\CrmAutomation\Application\Service\CrmAutomationActionTypeSyncService;
+use App\Module\CrmAutomation\Application\Service\CrmAutomationRuleService;
+use App\Module\CrmAutomation\Domain\Action\ActionExecutorInterface;
+use App\Module\CrmAutomation\Domain\Action\ActionValidatorInterface;
+use App\Module\CrmAutomation\Domain\Condition\ConditionEngineInterface;
+use App\Module\CrmAutomation\Domain\Execution\CrmAutomationExecutionServiceInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationIdempotencyRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationScheduleRunRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationEntityGatewayInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationOutboundClientInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationSchedulerInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationWebhookPresetProviderInterface;
+use App\Module\CrmAutomation\Domain\Service\OutboundUrlValidatorInterface;
+use App\Module\CrmAutomation\Infrastructure\Http\OutboundUrlValidator;
+use App\Module\CrmAutomation\Infrastructure\Http\SafeHttpClient;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationIdempotencyRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationScheduleRunRepository;
+use App\Module\CrmAutomation\Infrastructure\Service\CrmAutomationEntityGateway;
+use App\Module\CrmAutomation\Infrastructure\Service\SettingsWebhookPresetProvider;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationActionTypeRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationDraftRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationLogRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationRuleRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationRunOnceRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Repository\CrmAutomationWebhookDeliveryRepositoryInterface;
+use App\Module\CrmAutomation\Domain\Service\ActionTypeRegistryInterface;
+use App\Module\CrmAutomation\Domain\Service\ActionTypeSyncServiceInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationRuleServiceInterface;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationActionTypeRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationDraftRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationLogRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationRuleRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationRunOnceRepository;
+use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationWebhookDeliveryRepository;
 use App\Module\DaData\Application\Service\DaDataSettingsService;
 use App\Module\DaData\Domain\Service\DaDataClientInterface;
 use App\Module\DaData\Domain\Service\DaDataSettingsServiceInterface;
@@ -852,6 +893,29 @@ return [
 
         return new CrmProviderRegistry($amo, $bitrix);
     },
+    // Модуль CrmAutomation: правила автоматизации CRM, справочник действий,
+    // журнал срабатываний, run-once, черновики и webhook-доставки.
+    CrmAutomationRuleRepositoryInterface::class => CycleCrmAutomationRuleRepository::class,
+    CrmAutomationActionTypeRepositoryInterface::class => CycleCrmAutomationActionTypeRepository::class,
+    CrmAutomationLogRepositoryInterface::class => CycleCrmAutomationLogRepository::class,
+    CrmAutomationRunOnceRepositoryInterface::class => CycleCrmAutomationRunOnceRepository::class,
+    CrmAutomationDraftRepositoryInterface::class => CycleCrmAutomationDraftRepository::class,
+    CrmAutomationWebhookDeliveryRepositoryInterface::class => CycleCrmAutomationWebhookDeliveryRepository::class,
+    ActionTypeRegistryInterface::class => CrmAutomationActionTypeRegistry::class,
+    ActionTypeSyncServiceInterface::class => CrmAutomationActionTypeSyncService::class,
+    CrmAutomationRuleServiceInterface::class => CrmAutomationRuleService::class,
+    CrmAutomationEventListener::class => CrmAutomationEventListener::class,
+    CrmAutomationIdempotencyRepositoryInterface::class => CycleCrmAutomationIdempotencyRepository::class,
+    CrmAutomationScheduleRunRepositoryInterface::class => CycleCrmAutomationScheduleRunRepository::class,
+    ConditionEngineInterface::class => ConditionEngine::class,
+    ActionValidatorInterface::class => ActionValidator::class,
+    ActionExecutorInterface::class => ActionExecutor::class,
+    OutboundUrlValidatorInterface::class => OutboundUrlValidator::class,
+    CrmAutomationOutboundClientInterface::class => SafeHttpClient::class,
+    CrmAutomationWebhookPresetProviderInterface::class => SettingsWebhookPresetProvider::class,
+    CrmAutomationEntityGatewayInterface::class => CrmAutomationEntityGateway::class,
+    CrmAutomationExecutionServiceInterface::class => CrmAutomationExecutionService::class,
+    CrmAutomationSchedulerInterface::class => CrmAutomationScheduler::class,
     BankProviderRegistry::class => static function (ContainerInterface $container): BankProviderRegistry {
         $providers = [];
         if (Environment::isTest()) {

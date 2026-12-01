@@ -44,6 +44,8 @@ use App\Module\Wallet\Domain\Entity\Wallet;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Domain\Money\Money;
+use App\Shared\Event\AutomationEvent;
+use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
 use Cycle\Database\DatabaseInterface;
 use DateTimeImmutable;
@@ -134,6 +136,12 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         );
         $payment->changeDepartment($departmentId);
         $this->scheduledPayments->save($payment);
+        $this->publishAutomation(
+            'scheduled_payment.created',
+            $payment,
+            [],
+            $this->automationSnapshot($payment),
+        );
 
         return $payment;
     }
@@ -251,7 +259,9 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     {
         // FOR UPDATE внутри транзакции: два параллельных POST не превысят
         // outstanding — второй увидит уже обновлённую строку.
-        return $this->database->transaction(function () use ($scheduledId, $transactionId, $amount): ScheduledPayment {
+        $automationBefore = [];
+        $automationAfter = [];
+        $payment = $this->database->transaction(function () use ($scheduledId, $transactionId, $amount, &$automationBefore, &$automationAfter): ScheduledPayment {
             $payment = $this->scheduledPayments->findByIdForUpdate($scheduledId);
 
             if ($payment === null) {
@@ -289,11 +299,19 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
                 );
             }
 
+            $automationBefore = $this->automationSnapshot($payment);
             $payment->registerPayment($amount);
             $this->scheduledPayments->save($payment);
+            $automationAfter = $this->automationSnapshot($payment);
 
             return $payment;
         });
+
+        if (($automationAfter['status'] ?? null) === ScheduledPaymentStatus::PAID->value) {
+            $this->publishAutomation('scheduled_payment.paid', $payment, $automationBefore, $automationAfter);
+        }
+
+        return $payment;
     }
 
     public function delete(int $id): void
@@ -370,6 +388,7 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
                 continue;
             }
 
+            $automationBefore = $this->automationSnapshot($payment);
             $payment->markOverdue();
             $this->scheduledPayments->save($payment);
             $count++;
@@ -394,10 +413,72 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
                     ],
                     'payment:' . (string) $payment->getId(),
                 ));
+                $this->publishAutomation(
+                    'scheduled_payment.overdue',
+                    $payment,
+                    $automationBefore,
+                    $this->automationSnapshot($payment),
+                );
             }
         }
 
         return $count;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function automationSnapshot(ScheduledPayment $payment): array
+    {
+        return [
+            'id' => $payment->getId(),
+            'dueDate' => $payment->getDueDate()->format('Y-m-d'),
+            'amount' => $payment->getAmount(),
+            'paidAmount' => $payment->getPaidAmount(),
+            'outstanding' => $payment->getOutstanding(),
+            'currency' => $payment->getCurrency(),
+            'direction' => $payment->getDirection(),
+            'counterpartyId' => $payment->getCounterpartyId(),
+            'contractId' => $payment->getContractId(),
+            'invoiceId' => $payment->getInvoiceId(),
+            'walletId' => $payment->getWalletId(),
+            'categoryId' => $payment->getCategoryId(),
+            'description' => $payment->getDescription(),
+            'status' => $payment->getStatus(),
+            'projectId' => $payment->getProjectId(),
+            'departmentId' => $payment->getDepartmentId(),
+            'recurringRuleId' => $payment->getRecurringRuleId(),
+            'createdAt' => $payment->getCreatedAt()->format('Y-m-d H:i:s'),
+            'updatedAt' => $payment->getUpdatedAt()?->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function publishAutomation(
+        string $event,
+        ScheduledPayment $payment,
+        array $before,
+        array $after,
+    ): void {
+        $id = $payment->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(new AutomationEvent(
+            entity: 'scheduled_payment',
+            event: $event,
+            entityId: $id,
+            legalEntityId: null,
+            before: $before,
+            after: $after,
+            eventVersion: AutomationEvent::nextVersion(),
+            occurredAt: new DateTimeImmutable(),
+            causationChain: AutomationEventContext::chain(),
+        ));
     }
 
     private function getPayment(int $id): ScheduledPayment

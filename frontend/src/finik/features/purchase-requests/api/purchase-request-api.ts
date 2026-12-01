@@ -123,7 +123,7 @@ export function useCreatePurchaseRequestMutation() {
         method: 'POST',
         body: payload,
         // Роль с доступом к списку может не иметь права создавать заявки —
-        // показываем ошибку в диалоге вместо глобального редиректа на 403.
+        // показываем ошибку на странице формы вместо глобального редиректа на 403.
         silentForbidden: true,
       }),
     onSuccess: () => invalidatePurchaseRequests(queryClient),

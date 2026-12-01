@@ -39,9 +39,12 @@ import {
   usePurchaseRequestQuery,
 } from '../../features/purchase-requests/api/purchase-request-api';
 import { PurchaseRequestDecideDialog } from '../../features/purchase-requests/ui/purchase-request-decide-dialog';
-import { PurchaseRequestFormModal } from '../../features/purchase-requests/ui/purchase-request-form-modal';
 import { useAuthStore } from '../../features/auth/model/auth-store';
-import { currentPurchaseRequestId, navigate } from '../../app/router';
+import {
+  currentPurchaseRequestId,
+  navigate,
+  navigateToEditPurchaseRequest,
+} from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
@@ -90,7 +93,6 @@ export function PurchaseRequestDetailPage() {
   const [, setTick] = useState(0);
   const [decideOpen, setDecideOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   const canApprove = usePermission(PERMISSIONS.purchaseRequestApprove);
@@ -190,7 +192,7 @@ export function PurchaseRequestDetailPage() {
     {
       id: 'product',
       name: 'Товар',
-      width: '36%',
+      width: '28%',
       template: (item) => (
         <TwoLineCell
           primary={item.productName ?? 'Товар удалён'}
@@ -199,31 +201,37 @@ export function PurchaseRequestDetailPage() {
       ),
     },
     {
+      id: 'note',
+      name: 'Примечание',
+      width: '16%',
+      template: (item) => item.note ?? '—',
+    },
+    {
       id: 'quantity',
       name: 'Количество',
       align: 'end',
-      width: '12%',
+      width: '10%',
       template: (item) => <NumberCell value={String(item.quantity)} unit={item.unit} />,
     },
     {
       id: 'price',
       name: 'Оценка цены',
       align: 'end',
-      width: '16%',
+      width: '14%',
       template: (item) => <NumberCell value={formatKopecks(item.estimatedUnitPrice)} />,
     },
     {
       id: 'vat',
       name: 'НДС',
       align: 'end',
-      width: '10%',
+      width: '8%',
       template: (item) => vatLabel(item.vatRate),
     },
     {
       id: 'total',
       name: 'Сумма',
       align: 'end',
-      width: '14%',
+      width: '12%',
       template: (item) => <NumberCell value={formatKopecks(item.totalAmount, request.currency)} />,
     },
     {
@@ -255,7 +263,7 @@ export function PurchaseRequestDetailPage() {
             {canEdit ? (
               <Button
                 view="outlined"
-                onClick={() => setEditOpen(true)}
+                onClick={() => navigateToEditPurchaseRequest(request.id)}
                 qa="purchase-request-edit-button"
               >
                 <Button.Icon>
@@ -426,15 +434,6 @@ export function PurchaseRequestDetailPage() {
           canApprove={canApprove}
           canReject={canReject}
           onClose={() => setDecideOpen(false)}
-        />
-      ) : null}
-
-      {editOpen && canEdit ? (
-        <PurchaseRequestFormModal
-          open
-          request={request}
-          onClose={() => setEditOpen(false)}
-          onUpdated={() => setEditOpen(false)}
         />
       ) : null}
 

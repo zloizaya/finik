@@ -71,9 +71,13 @@ final class CycleJobRepository extends AbstractCycleRepository implements JobRep
         $this->orm->getHeap()->clean();
     }
 
-    public function enqueue(JobType $type, array $payload = [], int $maxAttempts = 3): Job
-    {
-        $job = new Job($type, $payload, $maxAttempts);
+    public function enqueue(
+        JobType $type,
+        array $payload = [],
+        int $maxAttempts = 3,
+        ?DateTimeImmutable $availableAt = null,
+    ): Job {
+        $job = new Job($type, $payload, $maxAttempts, $availableAt);
         $this->persist($job);
 
         return $job;

@@ -19,6 +19,7 @@
 import type { Page, Route } from '@playwright/test';
 import type { Invoice } from '../../src/finik/entities/invoice';
 import type { User } from '../../src/finik/entities/user';
+import type { AutomationAction, AutomationConditions } from '../../src/finik/entities/crm-automation';
 
 /** Демо-роли и учётные записи (совпадают с `user:seed` на бэкенде). */
 export type DemoRole = 'admin' | 'manager' | 'accountant';
@@ -112,6 +113,7 @@ export interface MockProduct {
   isActive: boolean;
   costPrice: number | null;
   salePrice: number | null;
+  vatRate?: number | null;
 }
 
 export interface MockProject {
@@ -169,6 +171,41 @@ export interface MockPurchaseBatch {
   items?: MockPurchaseRequestItem[];
 }
 
+export interface MockAutomationRule {
+  id: number;
+  name: string;
+  description?: string | null;
+  entity: string;
+  event: string;
+  conditions: AutomationConditions;
+  actions: AutomationAction[];
+  isActive?: boolean;
+  priority?: number;
+  stopOnMatch?: boolean;
+  runOnce?: boolean;
+  legalEntityId?: number | null;
+  createdByUserId?: number | null;
+  version?: number;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockAutomationLog {
+  id: number;
+  ruleId: number;
+  entity: string;
+  entityId: number;
+  event: string;
+  status: 'success' | 'partial' | 'failed' | 'skipped';
+  matchedConditions: boolean;
+  actionsResult: Array<Record<string, unknown>>;
+  causationChain?: number[];
+  triggeredByType?: 'user' | 'system' | 'schedule';
+  triggeredByUserId?: number | null;
+  jobId?: number | null;
+  createdAt?: string;
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
@@ -186,6 +223,10 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Правила автоматизации CRM (in-memory, мутируют POST/PATCH). */
+  automationRules?: MockAutomationRule[];
+  /** Журнал срабатываний автоматизации. */
+  automationLogs?: MockAutomationLog[];
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -234,9 +275,18 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
   ],
 };
 
-function isDenied(pathname: string, role: DemoRole): boolean {
+function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // `/currency/codes` — read-only справочник для селектов, доступен manager/accountant.
   if (pathname === '/currency/codes') return false;
+  if (pathname.startsWith('/crm/automation')) {
+    if (role === 'admin') return false;
+    if (role === 'accountant') return true;
+    // manager: чтение, dry-run, ручной запуск и собственный черновик.
+    if (method === 'GET') return false;
+    if (pathname.endsWith('/test') || pathname.endsWith('/run')) return false;
+    if (pathname === '/crm/automation/draft') return false;
+    return true;
+  }
   return DENIED_PREFIXES[role].some((prefix) => pathname.startsWith(prefix));
 }
 
@@ -247,6 +297,7 @@ function isDenied(pathname: string, role: DemoRole): boolean {
 const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   admin: [],
   manager: [
+    'product/create',
     'purchase-request/create',
     'purchase-request/update',
     'purchase-request/delete',
@@ -257,6 +308,8 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'purchase-batch/pdf',
     'purchase-batch/email',
     'purchase-batch/mark-sent',
+    'crm-automation/rule-test',
+    'crm-automation/rule-run',
   ],
   accountant: [
     'purchase-request/approve',
@@ -333,7 +386,7 @@ function presentMockRequestItem(
     quantity: item.quantity,
     unit: item.unit ?? product?.unit ?? 'шт',
     estimatedUnitPrice: item.estimatedUnitPrice,
-    vatRate: item.vatRate ?? null,
+    vatRate: item.vatRate ?? product?.vatRate ?? null,
     totalAmount,
     note: item.note ?? null,
     procuredQuantity,
@@ -504,6 +557,232 @@ const REPORT_DATA: Record<string, unknown> = {
   },
 };
 
+const AUTOMATION_FIELDS: Record<string, Record<string, Record<string, unknown>>> = {
+  deal: {
+    amount: { name: 'amount', label: 'Сумма (копейки)', type: 'money', operators: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'between', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: null },
+    title: { name: 'title', label: 'Название', type: 'string', operators: ['eq', 'neq', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'ends_with', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: null },
+    status: { name: 'status', label: 'Статус', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: ['open', 'won', 'lost'] },
+    stageId: { name: 'stageId', label: 'Этап', type: 'reference', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: null },
+    responsibleId: { name: 'responsibleId', label: 'Ответственный', type: 'reference', operators: ['eq', 'neq', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: true, enumValues: null },
+    dueDate: { name: 'dueDate', label: 'Срок', type: 'date', operators: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: true, enumValues: null },
+    'custom.priority': { name: 'custom.priority', label: 'Приоритет (custom)', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null'], nullable: true, enumValues: ['low', 'normal', 'high'] },
+  },
+  invoice: {
+    amount: { name: 'amount', label: 'Сумма (копейки)', type: 'money', operators: ['eq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: null },
+    status: { name: 'status', label: 'Статус', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'], nullable: false, enumValues: ['draft', 'sent', 'paid', 'overdue', 'cancelled'] },
+    overdue: { name: 'overdue', label: 'Просрочен', type: 'boolean', operators: ['eq', 'neq', 'is_null', 'is_not_null', 'changed_from', 'changed_to'], nullable: false, enumValues: null },
+  },
+  contract: {
+    amount: { name: 'amount', label: 'Сумма (копейки)', type: 'money', operators: ['eq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null', 'field_ref'], nullable: true, enumValues: null },
+    status: { name: 'status', label: 'Статус', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to'], nullable: false, enumValues: ['draft', 'active', 'expired', 'terminated'] },
+    daysLeft: { name: 'daysLeft', label: 'Дней до истечения', type: 'integer', operators: ['eq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null'], nullable: true, enumValues: null },
+  },
+  counterparty: {
+    name: { name: 'name', label: 'Название', type: 'string', operators: ['eq', 'neq', 'contains', 'is_null', 'is_not_null', 'changed_from', 'changed_to'], nullable: true, enumValues: null },
+    status: { name: 'status', label: 'Статус', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null'], nullable: false, enumValues: ['active', 'liquidating', 'liquidated', 'bankrupt'] },
+  },
+  scheduled_payment: {
+    amount: { name: 'amount', label: 'Сумма (копейки)', type: 'money', operators: ['eq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null', 'field_ref'], nullable: false, enumValues: null },
+    status: { name: 'status', label: 'Статус', type: 'enum', operators: ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to'], nullable: false, enumValues: ['planned', 'paid', 'overdue', 'cancelled'] },
+    dueDate: { name: 'dueDate', label: 'Дата платежа', type: 'date', operators: ['eq', 'gt', 'gte', 'lt', 'lte', 'between', 'is_null', 'is_not_null'], nullable: false, enumValues: null },
+  },
+};
+
+const AUTOMATION_ACTIONS = [
+  {
+    code: 'set_field',
+    label: 'Установить поле',
+    paramsSchema: { type: 'object', required: ['field', 'value'], properties: { field: { type: 'string' }, value: {} }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'create_task',
+    label: 'Создать задачу',
+    paramsSchema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1, maxLength: 255 }, description: { type: 'string' }, dueAt: { type: 'string' }, assigneeId: { type: ['integer', 'null'], minimum: 1 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'send_notification',
+    label: 'Отправить уведомление',
+    paramsSchema: { type: 'object', properties: { channel: { type: 'string', enum: ['in_app', 'email', 'telegram', 'webhook'] }, subject: { type: 'string', maxLength: 255 }, body: { type: 'string', maxLength: 10000 } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'delay',
+    label: 'Отложить выполнение',
+    paramsSchema: { type: 'object', properties: { minutes: { type: 'integer', minimum: 0 }, hours: { type: 'integer', minimum: 0 }, days: { type: 'integer', minimum: 0 } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'branch',
+    label: 'Условное ветвление',
+    paramsSchema: { type: 'object', required: ['if'], properties: { if: { type: ['array', 'object'] }, then: { type: 'array' }, else: { type: 'array' } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'run_rule',
+    label: 'Запустить другое правило',
+    paramsSchema: { type: 'object', required: ['ruleId'], properties: { ruleId: { type: 'integer', minimum: 1 } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'http_request',
+    label: 'HTTP-запрос',
+    paramsSchema: { type: 'object', required: ['url'], properties: { url: { type: 'string', minLength: 8 }, method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }, headers: { type: 'object', additionalProperties: { type: 'string' } }, bodyTemplate: { type: 'string' } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'custom_action',
+    label: 'Пользовательское действие',
+    paramsSchema: { type: 'object', properties: { note: { type: 'string' } }, additionalProperties: false },
+    isEnabled: true,
+  },
+  {
+    code: 'weird_action',
+    label: 'Действие с JSON-схемой',
+    paramsSchema: { oneOf: [{ type: 'object' }, { type: 'string' }] },
+    isEnabled: true,
+  },
+];
+
+const AUTOMATION_META = {
+  entities: [
+    { code: 'deal', label: 'Сделка', events: [
+      { code: 'deal.created', label: 'Сделка создана' },
+      { code: 'deal.stage_changed', label: 'Смена этапа сделки' },
+      { code: 'deal.closed_won', label: 'Сделка успешно закрыта' },
+      { code: 'deal.amount_changed', label: 'Изменение суммы сделки' },
+    ] },
+    { code: 'invoice', label: 'Счёт на оплату', events: [
+      { code: 'invoice.created', label: 'Счёт создан' },
+      { code: 'invoice.paid', label: 'Счёт оплачен' },
+      { code: 'invoice.overdue', label: 'Счёт просрочен' },
+    ] },
+    { code: 'contract', label: 'Договор', events: [
+      { code: 'contract.created', label: 'Договор создан' },
+      { code: 'contract.expiring', label: 'Договор истекает' },
+    ] },
+    { code: 'counterparty', label: 'Контрагент', events: [
+      { code: 'counterparty.created', label: 'Контрагент создан' },
+      { code: 'counterparty.updated', label: 'Контрагент обновлён' },
+    ] },
+    { code: 'scheduled_payment', label: 'Плановый платёж', events: [
+      { code: 'scheduled_payment.created', label: 'Плановый платёж создан' },
+      { code: 'scheduled_payment.overdue', label: 'Плановый платёж просрочен' },
+    ] },
+  ],
+  scheduleEvents: [
+    { code: 'schedule.daily', label: 'Ежедневно по расписанию' },
+    { code: 'schedule.weekly', label: 'Еженедельно по расписанию' },
+    { code: 'schedule.monthly', label: 'Ежемесячно по расписанию' },
+  ],
+  operators: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'ends_with', 'is_null', 'is_not_null', 'between', 'changed_from', 'changed_to', 'field_ref'],
+  operatorLabels: {
+    eq: 'равно', neq: 'не равно', gt: 'больше', gte: 'больше или равно', lt: 'меньше', lte: 'меньше или равно',
+    in: 'в списке', not_in: 'не в списке', contains: 'содержит', not_contains: 'не содержит',
+    starts_with: 'начинается с', ends_with: 'заканчивается на', is_null: 'пусто', is_not_null: 'не пусто',
+    between: 'между', changed_from: 'изменилось с', changed_to: 'изменилось на', field_ref: 'равно полю',
+  },
+  fieldTypes: ['string', 'text', 'integer', 'money', 'number', 'boolean', 'date', 'datetime', 'enum', 'reference'],
+  fields: AUTOMATION_FIELDS,
+  customFields: { deal: ['custom.priority'], invoice: [], contract: [], counterparty: [], scheduled_payment: [] },
+  supportsCustomFields: true,
+  actions: AUTOMATION_ACTIONS,
+};
+
+const AUTOMATION_TEMPLATES = [
+  {
+    code: 'deal-created-task',
+    title: 'Новая сделка → задача',
+    description: 'Создаёт задачу менеджеру при появлении сделки.',
+    entity: 'deal',
+    event: 'deal.created',
+    conditions: [],
+    actions: [{ type: 'create_task', params: { title: 'Взять сделку в работу' } }],
+  },
+  {
+    code: 'deal-large-amount-notification',
+    title: 'Крупная сделка → уведомление',
+    description: 'Уведомляет о сделке суммой больше 1 млн ₽.',
+    entity: 'deal',
+    event: 'deal.created',
+    conditions: [{ field: 'amount', operator: 'gt', value: 100_000_000 }],
+    actions: [{ type: 'send_notification', params: { channel: 'in_app', subject: 'Крупная сделка' } }],
+  },
+];
+
+function presentAutomationRule(rule: MockAutomationRule): Record<string, unknown> {
+  return {
+    id: rule.id,
+    name: rule.name,
+    description: rule.description ?? null,
+    entity: rule.entity,
+    event: rule.event,
+    conditions: rule.conditions,
+    actions: rule.actions,
+    isActive: rule.isActive ?? true,
+    priority: rule.priority ?? 100,
+    stopOnMatch: rule.stopOnMatch ?? false,
+    runOnce: rule.runOnce ?? false,
+    legalEntityId: rule.legalEntityId ?? null,
+    createdByUserId: rule.createdByUserId ?? ROLE_USER_ID.admin,
+    version: rule.version ?? 1,
+    targetFilter: null,
+    createdAt: rule.createdAt ?? '2026-11-30T10:00:00+00:00',
+    updatedAt: rule.updatedAt ?? null,
+    deletedAt: null,
+  };
+}
+
+function flattenAutomationActions(
+  actions: AutomationAction[],
+  path = 'actions',
+): Array<Record<string, unknown>> {
+  const result: Array<Record<string, unknown>> = [];
+  actions.forEach((action, index) => {
+    const actionPath = `${path}.${index}`;
+    result.push({
+      index,
+      type: action.type,
+      params: action.params,
+      path: actionPath,
+      valid: true,
+      errors: [],
+    });
+    if (action.type === 'branch') {
+      for (const key of ['then', 'else'] as const) {
+        const nested = action.params[key];
+        if (Array.isArray(nested)) {
+          result.push(
+            ...flattenAutomationActions(
+              nested as AutomationAction[],
+              `${actionPath}.params.${key}`,
+            ),
+          );
+        }
+      }
+    }
+  });
+  return result;
+}
+
+function automationActionResult(action: AutomationAction): Record<string, unknown> {
+  return {
+    type: action.type,
+    status: 'success',
+    error: null,
+    durationMs: action.type === 'delay' ? 0 : 12,
+    output: action.type === 'create_task' ? { taskId: 101 } : {},
+    ...(action.type === 'branch'
+      ? {
+          nested: Array.isArray(action.params.then)
+            ? (action.params.then as AutomationAction[]).map(automationActionResult)
+            : [],
+        }
+      : {}),
+  };
+}
+
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');
 
 /**
@@ -526,6 +805,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   } = options;
   const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
   const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
+  const mockAutomationRules: MockAutomationRule[] = (options.automationRules ?? []).map((rule) => ({
+    ...rule,
+    conditions: rule.conditions,
+    actions: rule.actions.map((action) => ({ ...action, params: { ...action.params } })),
+  }));
+  const mockAutomationLogs: MockAutomationLog[] = (options.automationLogs ?? []).map((log) => ({ ...log }));
+  let automationNextRuleId = Math.max(0, ...mockAutomationRules.map((rule) => rule.id)) + 1;
+  let automationNextLogId = Math.max(0, ...mockAutomationLogs.map((log) => log.id)) + 1;
+  let automationDraft: { id: number; payload: Record<string, unknown>; legalEntityId: number | null; updatedAt: string } | null = null;
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -557,7 +845,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
 
     // RBAC: роль без права на секцию → 403 (флоу probeSection и редиректы)
-    if (isDenied(pathname, role)) {
+    if (isDenied(pathname, role, method)) {
       return json(route, 403, { status: 'failed', error_message: 'Forbidden' });
     }
 
@@ -645,7 +933,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productId: number;
           quantity: number;
           unit?: string | null;
-          estimatedUnitPrice: number;
+          estimatedUnitPrice?: number;
           vatRate?: number | null;
           note?: string | null;
         }>;
@@ -660,8 +948,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productName: product?.name ?? null,
           quantity: row.quantity,
           unit: row.unit ?? product?.unit ?? 'шт',
-          estimatedUnitPrice: row.estimatedUnitPrice,
-          vatRate: row.vatRate ?? null,
+          // Форма заявки не присылает цену/НДС — сервер берёт их из товара.
+          estimatedUnitPrice: row.estimatedUnitPrice ?? product?.costPrice ?? 0,
+          vatRate: row.vatRate !== undefined ? row.vatRate : (product?.vatRate ?? null),
           note: row.note ?? null,
         } satisfies MockPurchaseRequestItem;
       });
@@ -717,7 +1006,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productId: number;
           quantity: number;
           unit?: string | null;
-          estimatedUnitPrice: number;
+          estimatedUnitPrice?: number;
           vatRate?: number | null;
           note?: string | null;
         }>;
@@ -727,6 +1016,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         ? (current['items'] as Array<Record<string, unknown>>)
         : body.items.map((row, itemIndex) => {
             const product = products.find((candidate) => candidate.id === row.productId);
+            const estimatedUnitPrice = row.estimatedUnitPrice ?? product?.costPrice ?? 0;
             return {
               id: id * 100 + itemIndex,
               purchaseRequestId: id,
@@ -735,9 +1025,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
               productName: product?.name ?? null,
               quantity: row.quantity,
               unit: row.unit ?? product?.unit ?? 'шт',
-              estimatedUnitPrice: row.estimatedUnitPrice,
-              vatRate: row.vatRate ?? null,
-              totalAmount: row.quantity * row.estimatedUnitPrice,
+              estimatedUnitPrice,
+              vatRate: row.vatRate !== undefined ? row.vatRate : (product?.vatRate ?? null),
+              totalAmount: row.quantity * estimatedUnitPrice,
               note: row.note ?? null,
               procuredQuantity: 0,
               remainingQuantity: row.quantity,
@@ -1388,6 +1678,300 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/tax/obligations') {
       return ok(route, LIST([]));
+    }
+
+    // CRM Automation: meta, action-types, templates
+    if (method === 'GET' && pathname === '/crm/automation/meta') {
+      return ok(route, AUTOMATION_META);
+    }
+    if (method === 'GET' && pathname === '/crm/automation/action-types') {
+      return ok(route, AUTOMATION_ACTIONS);
+    }
+    if (method === 'GET' && pathname === '/crm/automation/templates') {
+      return ok(route, AUTOMATION_TEMPLATES);
+    }
+
+    // CRM Automation: черновик конструктора
+    if (pathname === '/crm/automation/draft') {
+      if (method === 'GET') {
+        return ok(
+          route,
+          automationDraft ?? { id: null, payload: {}, legalEntityId: null, updatedAt: null },
+        );
+      }
+      if (method === 'PUT') {
+        const body = (request.postDataJSON() ?? {}) as {
+          payload?: Record<string, unknown>;
+          legalEntityId?: number | null;
+        };
+        if (!body.payload || typeof body.payload !== 'object') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Field "payload" must be a JSON object.',
+          });
+        }
+        automationDraft = {
+          id: 1,
+          payload: body.payload,
+          legalEntityId: body.legalEntityId ?? null,
+          updatedAt: '2026-11-30T12:00:00+00:00',
+        };
+        return ok(route, automationDraft);
+      }
+      if (method === 'DELETE') {
+        automationDraft = null;
+        return ok(route, { deleted: true });
+      }
+    }
+
+    // CRM Automation: журнал
+    if (method === 'GET' && pathname === '/crm/automation/logs') {
+      const ruleId = Number(url.searchParams.get('ruleId') ?? 0);
+      const entity = url.searchParams.get('entity');
+      const entityId = Number(url.searchParams.get('entityId') ?? 0);
+      const status = url.searchParams.get('status');
+      const filtered = mockAutomationLogs
+        .filter((log) => (ruleId > 0 ? log.ruleId === ruleId : true))
+        .filter((log) => (entity ? log.entity === entity : true))
+        .filter((log) => (entityId > 0 ? log.entityId === entityId : true))
+        .filter((log) => (status ? log.status === status : true))
+        .sort((a, b) => b.id - a.id);
+      const page = Number(url.searchParams.get('page') ?? '1') || 1;
+      const perPage = Number(url.searchParams.get('perPage') ?? '50') || 50;
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: filtered.slice(start, start + perPage),
+        total: filtered.length,
+        page,
+        perPage,
+        pages: Math.max(1, Math.ceil(filtered.length / perPage)),
+      });
+    }
+    const automationLogById = pathname.match(/^\/crm\/automation\/logs\/(\d+)$/);
+    if (method === 'GET' && automationLogById) {
+      const log = mockAutomationLogs.find((item) => item.id === Number(automationLogById[1]));
+      if (!log) return json(route, 404, { status: 'failed', error_message: 'Automation log not found.' });
+      const webhookActions = log.actionsResult.filter((action) => action['type'] === 'http_request');
+      return ok(route, {
+        ...log,
+        webhookDeliveries: webhookActions.map((action, index) => ({
+          id: log.id * 100 + index,
+          logId: log.id,
+          url: String((action['params'] as Record<string, unknown> | undefined)?.['url'] ?? 'https://example.com/hook'),
+          method: 'POST',
+          requestHeaders: { 'Content-Type': 'application/json', Authorization: '***' },
+          requestBody: '{"event":"deal.created"}',
+          responseStatus: 200,
+          responseBody: '{"ok":true}',
+          attempt: 1,
+          status: 'success',
+          error: null,
+          createdAt: log.createdAt ?? '2026-11-30T12:00:00+00:00',
+        })),
+      });
+    }
+
+    // CRM Automation: reorder (литеральный путь раньше /rules/{id})
+    if (method === 'POST' && pathname === '/crm/automation/rules/reorder') {
+      const body = (request.postDataJSON() ?? []) as Array<{ id: number; priority: number }>;
+      for (const item of body) {
+        const rule = mockAutomationRules.find((candidate) => candidate.id === Number(item.id));
+        if (rule) {
+          rule.priority = Number(item.priority);
+          rule.version = (rule.version ?? 1) + 1;
+        }
+      }
+      return ok(route, { reordered: body.length });
+    }
+
+    // CRM Automation: список и создание правил
+    if (pathname === '/crm/automation/rules' && method === 'GET') {
+      const entity = url.searchParams.get('entity');
+      const event = url.searchParams.get('event');
+      const active = url.searchParams.get('isActive');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockAutomationRules
+        .filter((rule) => (entity ? rule.entity === entity : true))
+        .filter((rule) => (event ? rule.event === event : true))
+        .filter((rule) => {
+          if (active === null || active === '') return true;
+          return String(rule.isActive ?? true) === (active === '1' || active === 'true' ? 'true' : 'false');
+        })
+        .filter((rule) => {
+          if (search === '') return true;
+          return rule.name.toLowerCase().includes(search)
+            || (rule.description ?? '').toLowerCase().includes(search);
+        })
+        .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100) || a.id - b.id);
+      const page = Number(url.searchParams.get('page') ?? '1') || 1;
+      const perPage = Number(url.searchParams.get('perPage') ?? '50') || 50;
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: filtered.slice(start, start + perPage).map(presentAutomationRule),
+        total: filtered.length,
+        page,
+        perPage,
+        pages: Math.max(1, Math.ceil(filtered.length / perPage)),
+      });
+    }
+    if (pathname === '/crm/automation/rules' && method === 'POST') {
+      const body = (request.postDataJSON() ?? {}) as Partial<MockAutomationRule>;
+      if (!body.name || !body.entity || !body.event) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: {
+            name: ['Name is required.'],
+            entity: ['Entity is required.'],
+            event: ['Event is required.'],
+          },
+        });
+      }
+      if (body.name === 'Серверная ошибка') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { 'conditions.0.field': ['Field "amount" is not allowed for entity "deal".'] },
+        });
+      }
+      if (mockAutomationRules.some((rule) => rule.name.toLowerCase() === String(body.name).toLowerCase())) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Automation rule with name "${body.name}" already exists.`,
+        });
+      }
+      const created: MockAutomationRule = {
+        id: automationNextRuleId++,
+        name: String(body.name),
+        description: body.description ?? null,
+        entity: String(body.entity),
+        event: String(body.event),
+        conditions: (body.conditions ?? []) as AutomationConditions,
+        actions: (body.actions ?? []) as AutomationAction[],
+        isActive: body.isActive ?? true,
+        priority: body.priority ?? 100,
+        stopOnMatch: body.stopOnMatch ?? false,
+        runOnce: body.runOnce ?? false,
+        legalEntityId: body.legalEntityId ?? null,
+        createdByUserId: ROLE_USER_ID[role],
+        version: 1,
+        createdAt: '2026-11-30T12:00:00+00:00',
+      };
+      mockAutomationRules.push(created);
+      return json(route, 201, { status: 'success', data: presentAutomationRule(created) });
+    }
+
+    // CRM Automation: действия над правилом
+    const automationRuleAction = pathname.match(
+      /^\/crm\/automation\/rules\/(\d+)\/(activate|deactivate|duplicate|test|run)$/,
+    );
+    if (method === 'POST' && automationRuleAction) {
+      const id = Number(automationRuleAction[1]);
+      const action = automationRuleAction[2];
+      const rule = mockAutomationRules.find((item) => item.id === id);
+      if (!rule) return json(route, 404, { status: 'failed', error_message: 'Automation rule not found.' });
+
+      if (action === 'activate' || action === 'deactivate') {
+        rule.isActive = action === 'activate';
+        rule.version = (rule.version ?? 1) + 1;
+        return ok(route, presentAutomationRule(rule));
+      }
+      if (action === 'duplicate') {
+        const copy: MockAutomationRule = {
+          ...rule,
+          id: automationNextRuleId++,
+          name: `${rule.name} (копия)`,
+          isActive: false,
+          version: 1,
+          createdAt: '2026-11-30T12:00:00+00:00',
+        };
+        mockAutomationRules.push(copy);
+        return json(route, 201, { status: 'success', data: presentAutomationRule(copy) });
+      }
+      if (action === 'test') {
+        const body = (request.postDataJSON() ?? {}) as { entityId?: number };
+        if (!body.entityId || Number(body.entityId) < 1) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Field "entityId" is required and must be positive.',
+            error_data: { entityId: ['Field "entityId" is required and must be positive.'] },
+          });
+        }
+        return ok(route, {
+          matched: true,
+          skippedReason: null,
+          matchedPaths: (Array.isArray(rule.conditions) ? rule.conditions : []).map((_, index) => `conditions.${index}`),
+          conditionsValid: true,
+          conditionsErrors: [],
+          plannedActions: flattenAutomationActions(rule.actions),
+        });
+      }
+      if (action === 'run') {
+        const body = (request.postDataJSON() ?? {}) as { entityId?: number };
+        if (!body.entityId || Number(body.entityId) < 1) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Field "entityId" is required and must be positive.',
+            error_data: { entityId: ['Field "entityId" is required and must be positive.'] },
+          });
+        }
+        const jobId = 9000 + automationNextLogId;
+        mockAutomationLogs.push({
+          id: automationNextLogId++,
+          ruleId: rule.id,
+          entity: rule.entity,
+          entityId: Number(body.entityId),
+          event: rule.event,
+          status: 'success',
+          matchedConditions: true,
+          actionsResult: rule.actions.map(automationActionResult),
+          causationChain: [rule.id],
+          triggeredByType: 'user',
+          triggeredByUserId: ROLE_USER_ID[role],
+          jobId,
+          createdAt: '2026-11-30T12:05:00+00:00',
+        });
+        return json(route, 202, {
+          status: 'success',
+          data: { jobId, status: 'queued', idempotencyKey: `e2e-${jobId}` },
+        });
+      }
+    }
+
+    const automationRuleById = pathname.match(/^\/crm\/automation\/rules\/(\d+)$/);
+    if (automationRuleById) {
+      const id = Number(automationRuleById[1]);
+      const index = mockAutomationRules.findIndex((item) => item.id === id);
+      if (index === -1) return json(route, 404, { status: 'failed', error_message: 'Automation rule not found.' });
+      if (method === 'GET') return ok(route, presentAutomationRule(mockAutomationRules[index]));
+      if (method === 'DELETE') {
+        mockAutomationRules.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockAutomationRule>;
+        const current = mockAutomationRules[index];
+        if (body.version !== undefined && Number(body.version) !== (current.version ?? 1)) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Rule version conflict: expected ${body.version}, actual ${current.version ?? 1}.`,
+          });
+        }
+        if (body.name && mockAutomationRules.some((item) => item.id !== id && item.name.toLowerCase() === String(body.name).toLowerCase())) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Automation rule with name "${body.name}" already exists.`,
+          });
+        }
+        mockAutomationRules[index] = {
+          ...current,
+          ...body,
+          id: current.id,
+          version: (current.version ?? 1) + 1,
+          updatedAt: '2026-11-30T12:10:00+00:00',
+        };
+        return ok(route, presentAutomationRule(mockAutomationRules[index]));
+      }
     }
 
     // Отчёты — объектная форма для дашборда

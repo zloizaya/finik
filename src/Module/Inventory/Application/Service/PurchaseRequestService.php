@@ -424,8 +424,9 @@ final readonly class PurchaseRequestService implements PurchaseRequestServiceInt
      *     productId: int,
      *     quantity: int,
      *     unit: ?string,
-     *     estimatedUnitPrice: int,
+     *     estimatedUnitPrice: ?int,
      *     vatRate: ?int,
+     *     vatRateProvided?: bool,
      *     note: ?string
      * }> $items
      * @return array{
@@ -447,14 +448,22 @@ final readonly class PurchaseRequestService implements PurchaseRequestServiceInt
 
         foreach ($items as $row) {
             $quantity = PurchaseRequestItem::assertQuantity($row['quantity']);
-            $estimatedUnitPrice = PurchaseRequestItem::assertPrice($row['estimatedUnitPrice']);
-            $vatRate = PurchaseRequestItem::assertVatRate($row['vatRate']);
             $note = $row['note'];
 
             $product = $this->products->findById($row['productId']);
             if ($product === null) {
                 throw ProductNotFoundException::forId($row['productId']);
             }
+
+            // Цена и НДС по умолчанию берутся из карточки товара: форма заявки
+            // их не запрашивает. Явно переданные значения (старые клиенты API)
+            // по-прежнему имеют приоритет.
+            $estimatedUnitPrice = $row['estimatedUnitPrice'] === null
+                ? PurchaseRequestItem::assertPrice($product->getCostPrice())
+                : PurchaseRequestItem::assertPrice($row['estimatedUnitPrice']);
+            $vatRate = ($row['vatRateProvided'] ?? false)
+                ? PurchaseRequestItem::assertVatRate($row['vatRate'])
+                : $product->getVatRate();
 
             $unit = $row['unit'];
             $unit = $unit === null ? $product->getUnit() : PurchaseRequestItem::assertUnit($unit);

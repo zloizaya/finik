@@ -272,6 +272,21 @@ final class RbacService implements RbacServiceInterface
                 'currency/index',
                 'currency/codes',
                 'onec/export-deals',
+                // Автоматизация CRM: менеджер смотрит правила, журнал и
+                // справочник действий, запускает dry-run/ручной запуск и
+                // ведёт свой черновик. Мутации правил — только admin.
+                'crm-automation/rule-index',
+                'crm-automation/rule-view',
+                'crm-automation/rule-test',
+                'crm-automation/rule-run',
+                'crm-automation/action-type-index',
+                'crm-automation/meta',
+                'crm-automation/template-index',
+                'crm-automation/log-index',
+                'crm-automation/log-view',
+                'crm-automation/draft-view',
+                'crm-automation/draft-save',
+                'crm-automation/draft-delete',
             ],
         ],
         'buyer' => [

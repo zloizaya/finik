@@ -83,6 +83,10 @@ import { WarehousesPage } from '../pages/inventory/warehouses-page';
 import { StockPage } from '../pages/inventory/stock-page';
 import { PurchaseRequestsPage } from '../pages/purchase-requests/purchase-requests-page';
 import { PurchaseRequestDetailPage } from '../pages/purchase-requests/purchase-request-detail-page';
+import {
+  PurchaseRequestCreatePage,
+  PurchaseRequestEditPage,
+} from '../pages/purchase-requests/purchase-request-form-page';
 import { ProcurementPage } from '../pages/procurement/procurement-page';
 import { PurchaseBatchDetailPage } from '../pages/procurement/purchase-batch-detail-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
@@ -121,6 +125,22 @@ const OwnerDashboardPage = dynamic(
       (module) => module.OwnerDashboardPage,
     ),
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
+);
+
+const CrmAutomationPage = dynamic(
+  () =>
+    import('../pages/crm-automation/crm-automation-page').then(
+      (module) => module.CrmAutomationPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка автоматизации" /> },
+);
+
+const CrmAutomationRuleEditorPage = dynamic(
+  () =>
+    import('../pages/crm-automation/crm-automation-rule-editor-page').then(
+      (module) => module.CrmAutomationRuleEditorPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
 );
 
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
@@ -162,6 +182,9 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   invoice: 'invoice',
   deals: 'deal',
   deal: 'deal',
+  'crm-automation': 'crm-automation',
+  'crm-automation-new': 'crm-automation',
+  'crm-automation-rule': 'crm-automation',
   contacts: 'contact',
   contact: 'contact',
   accounting: 'accounting',
@@ -174,6 +197,8 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   stock: 'inventory',
   'purchase-requests': 'inventory',
   'purchase-request': 'inventory',
+  'purchase-request-new': 'inventory',
+  'purchase-request-edit': 'inventory',
   procurement: 'inventory',
   'procurement-batch': 'inventory',
   'payment-requests': 'payment-request',
@@ -222,6 +247,9 @@ const ROUTE_SECTION: Record<
   invoice: 'invoices',
   deals: 'deals',
   deal: 'deals',
+  'crm-automation': 'crm-automation',
+  'crm-automation-new': 'crm-automation',
+  'crm-automation-rule': 'crm-automation',
   contacts: 'contacts',
   contact: 'contacts',
   accounting: 'accounting',
@@ -236,6 +264,8 @@ const ROUTE_SECTION: Record<
   stock: 'stock',
   'purchase-requests': 'purchase-requests',
   'purchase-request': 'purchase-requests',
+  'purchase-request-new': 'purchase-requests',
+  'purchase-request-edit': 'purchase-requests',
   procurement: 'procurement',
   'procurement-batch': 'procurement',
   'payment-requests': 'payment-requests',
@@ -285,6 +315,9 @@ const ROUTE_PAGE: Record<
   invoice: () => <InvoiceDetailPage />,
   deals: () => <DealsPage />,
   deal: () => <DealDetailPage />,
+  'crm-automation': () => <CrmAutomationPage />,
+  'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
+  'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,
@@ -299,6 +332,8 @@ const ROUTE_PAGE: Record<
   stock: () => <StockPage />,
   'purchase-requests': () => <PurchaseRequestsPage />,
   'purchase-request': () => <PurchaseRequestDetailPage />,
+  'purchase-request-new': () => <PurchaseRequestCreatePage />,
+  'purchase-request-edit': () => <PurchaseRequestEditPage />,
   procurement: () => <ProcurementPage />,
   'procurement-batch': () => <PurchaseBatchDetailPage />,
   'payment-requests': () => <PaymentRequestsPage key="payment-requests" />,

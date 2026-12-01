@@ -46,6 +46,9 @@ enum JobType: string
     /** Помечение просроченных счетов. */
     case InvoiceOverdueDetection = 'invoice:overdue-detection';
 
+    /** Исполнение правила автоматизации CRM (событие уже произошло). */
+    case CrmAutomationRun = 'crm:automation:run';
+
     /**
      * @return list<string>
      */

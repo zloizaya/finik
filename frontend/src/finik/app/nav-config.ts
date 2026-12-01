@@ -88,6 +88,13 @@ export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
   { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
   { route: 'deals', section: 'deals', title: 'Сделки', icon: Briefcase, groupId: 'work' },
+  {
+    route: 'crm-automation',
+    section: 'crm-automation',
+    title: 'Автоматизация',
+    icon: Layers,
+    groupId: 'work',
+  },
   { route: 'contacts', section: 'contacts', title: 'Контакты', icon: Person, groupId: 'work' },
   { route: 'projects', section: 'projects', title: 'Проекты', icon: Flag, groupId: 'work' },
   {
@@ -252,9 +259,18 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'contracts') return route === 'contract';
   if (item.route === 'invoices') return route === 'invoice';
   if (item.route === 'deals') return route === 'deal';
+  if (item.route === 'crm-automation') {
+    return route === 'crm-automation' || route === 'crm-automation-new' || route === 'crm-automation-rule';
+  }
   if (item.route === 'projects') return route === 'project';
   if (item.route === 'fixed-assets') return route === 'fixed-asset';
-  if (item.route === 'purchase-requests') return route === 'purchase-request';
+  if (item.route === 'purchase-requests') {
+    return (
+      route === 'purchase-request'
+      || route === 'purchase-request-new'
+      || route === 'purchase-request-edit'
+    );
+  }
   if (item.route === 'procurement') return route === 'procurement-batch';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
@@ -293,6 +309,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   contracts: 'contract',
   invoices: 'invoice',
   deals: 'deal',
+  'crm-automation': 'crm-automation',
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',

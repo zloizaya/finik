@@ -26,6 +26,8 @@ use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\AutomationEvent;
+use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\DealEvent;
 use Cycle\Database\DatabaseInterface;
@@ -33,10 +35,13 @@ use DateTimeImmutable;
 use Exception;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
+use function array_diff;
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_unique;
 use function array_values;
+use function in_array;
 use function implode;
 use function is_array;
 use function is_bool;
@@ -156,6 +161,8 @@ final class DealService implements DealServiceInterface
         } elseif ($status === DealStatus::Lost) {
             $this->dispatchDealEvent(DealEvent::LOST, $deal, 'manual');
         }
+
+        $this->publishAutomationChanges($deal, [], $this->snapshot($deal), $actorId, true);
 
         return $deal;
     }
@@ -304,6 +311,8 @@ final class DealService implements DealServiceInterface
             ]);
         }
 
+        $this->publishAutomationChanges($deal, $before, $this->snapshot($deal), $actorId);
+
         return $deal;
     }
 
@@ -344,6 +353,12 @@ final class DealService implements DealServiceInterface
             $this->auditStageChange($deal, $previousStageId, $reason, $actorId);
             $this->dispatchStageEvents($deal, $previousStageId, $previousStatus, $reason);
             $this->dispatchDealEvent(DealEvent::UPDATED, $deal, $reason);
+
+            $after = $this->snapshot($deal);
+            $before = $after;
+            $before['stageId'] = $previousStageId;
+            $before['status'] = $previousStatus->value;
+            $this->publishAutomationChanges($deal, $before, $after, $actorId);
         }
 
         return $deal;
@@ -385,6 +400,12 @@ final class DealService implements DealServiceInterface
             $this->auditStageChange($deal, $previousStageId, 'manual', $actorId);
             $this->dispatchStageEvents($deal, $previousStageId, $previousStatus, 'manual');
             $this->dispatchDealEvent(DealEvent::UPDATED, $deal, 'manual');
+
+            $after = $this->snapshot($deal);
+            $before = $after;
+            $before['stageId'] = $previousStageId;
+            $before['status'] = $previousStatus->value;
+            $this->publishAutomationChanges($deal, $before, $after, $actorId);
         }
 
         return $deal;
@@ -722,6 +743,84 @@ final class DealService implements DealServiceInterface
             $context,
             'deal:' . (string) $deal->getId() . ':' . $name . ':' . $changedAt,
         ));
+    }
+
+    /**
+     * Публикация доменных событий автоматизации (additive к BusinessEvent).
+     *
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function publishAutomationChanges(
+        Deal $deal,
+        array $before,
+        array $after,
+        ?int $actorId,
+        bool $created = false,
+    ): void {
+        $id = $deal->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $legalEntityId = isset($after['legalEntityId']) ? (int) $after['legalEntityId'] : null;
+        $publish = function (string $event) use ($id, $before, $after, $legalEntityId): void {
+            $this->eventDispatcher->dispatch(new AutomationEvent(
+                entity: 'deal',
+                event: $event,
+                entityId: $id,
+                legalEntityId: $legalEntityId,
+                before: $before,
+                after: $after,
+                eventVersion: AutomationEvent::nextVersion(),
+                occurredAt: new DateTimeImmutable(),
+                causationChain: AutomationEventContext::chain(),
+            ));
+        };
+
+        if ($created) {
+            $publish('deal.created');
+            if (($after['status'] ?? null) === DealStatus::Won->value) {
+                $publish('deal.closed_won');
+            } elseif (($after['status'] ?? null) === DealStatus::Lost->value) {
+                $publish('deal.closed_lost');
+            }
+
+            return;
+        }
+
+        $changed = array_keys(array_filter(
+            $after,
+            static fn(mixed $value, string $key): bool => ($before[$key] ?? null) !== $value,
+            ARRAY_FILTER_USE_BOTH,
+        ));
+
+        if (in_array('stageId', $changed, true)) {
+            $publish('deal.stage_changed');
+        }
+        if (in_array('amount', $changed, true)) {
+            $publish('deal.amount_changed');
+        }
+        if (in_array('responsibleId', $changed, true)) {
+            $publish('deal.responsible_changed');
+        }
+
+        $fieldChanges = array_values(array_diff($changed, [
+            'stageId', 'amount', 'responsibleId', 'status', 'closedAt', 'updatedAt',
+        ]));
+        if ($fieldChanges !== []) {
+            $publish('deal.field_changed');
+        }
+
+        $previousStatus = (string) ($before['status'] ?? '');
+        $currentStatus = (string) ($after['status'] ?? '');
+        if ($previousStatus !== $currentStatus) {
+            if ($currentStatus === DealStatus::Won->value) {
+                $publish('deal.closed_won');
+            } elseif ($currentStatus === DealStatus::Lost->value) {
+                $publish('deal.closed_lost');
+            }
+        }
     }
 
     private function dispatchStageEvents(

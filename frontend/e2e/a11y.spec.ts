@@ -124,6 +124,34 @@ test.describe('WCAG 2 A/AA smoke', () => {
     expect(blocking, violationSummary(blocking)).toEqual([]);
   });
 
+  test('automation builder has no blocking violations (critical / serious non-contrast)', async ({ page }) => {
+    await login(page, 'admin', {
+      automationRules: [
+        {
+          id: 1,
+          name: 'A11y правило',
+          entity: 'deal',
+          event: 'deal.created',
+          conditions: [{ field: 'amount', operator: 'gt', value: 100_000 }],
+          actions: [{ type: 'create_task', params: { title: 'Проверить' } }],
+        },
+      ],
+    });
+    await page.evaluate(() => {
+      window.location.hash = '#/crm/automation/rules/new';
+    });
+    await expect(page.locator('[data-qa="automation-name"]')).toBeVisible();
+    await page.waitForTimeout(800);
+
+    const result = await runAxe(page);
+    const blocking = blockingViolations(result);
+    const baseline = baselineColorContrastViolations(result);
+    if (baseline.length > 0) {
+      console.warn(`[a11y baseline] ${violationSummary(baseline)}`);
+    }
+    expect(blocking, violationSummary(blocking)).toEqual([]);
+  });
+
   test('transactions list has no blocking violations (critical / serious non-contrast)', async ({ page }) => {
     await login(page, 'admin');
     await page.evaluate(() => {

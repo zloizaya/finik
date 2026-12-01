@@ -150,10 +150,14 @@ export function buildQuery(params: Record<string, QueryValue>): string {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   params?: Record<string, QueryValue>;
   signal?: AbortSignal;
+  /** Additional request headers (Idempotency-Key, If-Match, …). */
+  headers?: Record<string, string>;
+  /** Keep the request alive after the page unloads (draft autosave on leave). */
+  keepalive?: boolean;
   /**
    * Do not dispatch the global 403 event. Used by RBAC probes where a 403
    * is an expected result, not a session problem.
@@ -166,9 +170,17 @@ interface RequestOptions {
  * Unwraps the envelope { status, data?, error_message?, error_data? } and throws ApiError on failure.
  */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, params, signal, silentForbidden = false } = options;
+  const {
+    method = 'GET',
+    body,
+    params,
+    signal,
+    headers: extraHeaders,
+    keepalive = false,
+    silentForbidden = false,
+  } = options;
 
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...extraHeaders };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;
@@ -178,6 +190,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal,
+      keepalive,
       credentials: 'same-origin',
     });
   } catch (error) {

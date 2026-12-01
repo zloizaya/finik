@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use App\Module\Job\Application\Handler\BankStatementSyncJobHandler;
+use App\Module\Job\Application\Handler\CrmAutomationRunJobHandler;
 use App\Module\Job\Application\Handler\CurrencyImportCbrJobHandler;
 use App\Module\Job\Application\Handler\InvoiceOverdueDetectionJobHandler;
 use App\Module\Job\Application\Handler\JobHandlerRegistry;
@@ -53,6 +54,7 @@ return [
             $container->get(PdfGenerateJobHandler::class),
             $container->get(CurrencyImportCbrJobHandler::class),
             $container->get(InvoiceOverdueDetectionJobHandler::class),
+            $container->get(CrmAutomationRunJobHandler::class),
         ];
 
         return new JobHandlerRegistry($handlers, $container->get(ModuleStateInterface::class));

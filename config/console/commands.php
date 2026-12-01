@@ -34,6 +34,10 @@ use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
 use App\Module\Crm\Console\CrmEventReplayCommand;
 use App\Module\Crm\Console\CrmWebhookGenerateCommand;
+use App\Module\CrmAutomation\Console\CrmAutomationPurgeCommand;
+use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
+use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
+use App\Module\CrmAutomation\Console\CrmAutomationSyncCommand;
 use App\Module\Deal\Console\DealAutomationScanCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
@@ -123,4 +127,10 @@ return [
     // Интеграция с CRM (P2)
     'crm:webhook:generate' => CrmWebhookGenerateCommand::class,
     'crm:event:replay' => CrmEventReplayCommand::class,
+    // Автоматизация CRM: синхронизация справочника действий из кода,
+    // периодические запуски и housekeeping черновиков/идемпотентности.
+    'crm-automation:sync' => CrmAutomationSyncCommand::class,
+    'crm-automation:schedule' => CrmAutomationScheduleCommand::class,
+    'crm-automation:purge' => CrmAutomationPurgeCommand::class,
+    'crm-automation:seed' => CrmAutomationSeedCommand::class,
 ];

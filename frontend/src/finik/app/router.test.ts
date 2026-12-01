@@ -12,7 +12,10 @@ import {
   hashPath,
   hashSearchParams,
   procurementBatchIdFromPath,
+  purchaseRequestEditIdFromPath,
   purchaseRequestIdFromPath,
+  automationRuleIdFromPath,
+  isAutomationRuleNewPath,
 } from './router';
 
 afterEach(() => {
@@ -53,11 +56,26 @@ describe('project routing helpers', () => {
   });
 });
 
+describe('CRM automation routing helpers', () => {
+  it('parses automation rule ids and the new-rule path', () => {
+    expect(automationRuleIdFromPath('crm/automation/rules/12')).toBe(12);
+    expect(automationRuleIdFromPath('crm/automation/rules/0')).toBeNull();
+    expect(automationRuleIdFromPath('crm/automation/rules/new')).toBeNull();
+    expect(isAutomationRuleNewPath('crm/automation/rules/new')).toBe(true);
+    expect(isAutomationRuleNewPath('crm/automation/rules/12')).toBe(false);
+  });
+});
+
 describe('procurement routing helpers', () => {
   it('parses purchase request and batch ids', () => {
     expect(purchaseRequestIdFromPath('purchase-requests/12')).toBe(12);
     expect(purchaseRequestIdFromPath('purchase-requests/0')).toBeNull();
     expect(purchaseRequestIdFromPath('purchase-requests/approval-queue')).toBeNull();
+
+    expect(purchaseRequestEditIdFromPath('purchase-requests/12/edit')).toBe(12);
+    expect(purchaseRequestEditIdFromPath('purchase-requests/0/edit')).toBeNull();
+    expect(purchaseRequestEditIdFromPath('purchase-requests/12')).toBeNull();
+    expect(purchaseRequestEditIdFromPath('purchase-requests/new')).toBeNull();
 
     expect(procurementBatchIdFromPath('procurement/batches/7')).toBe(7);
     expect(procurementBatchIdFromPath('procurement/batches/abc')).toBeNull();

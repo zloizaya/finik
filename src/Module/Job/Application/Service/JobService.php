@@ -53,9 +53,13 @@ final readonly class JobService implements JobServiceInterface
     ) {
     }
 
-    public function enqueue(JobType $type, array $payload = [], int $maxAttempts = 3): Job
-    {
-        return $this->jobRepository->enqueue($type, $payload, $maxAttempts);
+    public function enqueue(
+        JobType $type,
+        array $payload = [],
+        int $maxAttempts = 3,
+        ?DateTimeImmutable $availableAt = null,
+    ): Job {
+        return $this->jobRepository->enqueue($type, $payload, $maxAttempts, $availableAt);
     }
 
     public function get(int $id): Job
@@ -148,7 +152,9 @@ final readonly class JobService implements JobServiceInterface
         }
 
         try {
-            $result = $this->handlerRegistry->get($job->getType())->handle($job->getPayload());
+            $payload = $job->getPayload();
+            $payload['jobId'] = $job->getId();
+            $result = $this->handlerRegistry->get($job->getType())->handle($payload);
             $job->complete($result, new DateTimeImmutable());
         } catch (Throwable $exception) {
             $job->fail(

@@ -68,6 +68,9 @@ export type RouteName =
   | 'deal'
   | 'contacts'
   | 'contact'
+  | 'crm-automation'
+  | 'crm-automation-new'
+  | 'crm-automation-rule'
   | 'accounting'
   | 'fixed-assets'
   | 'fixed-asset'
@@ -78,6 +81,8 @@ export type RouteName =
   | 'stock'
   | 'purchase-requests'
   | 'purchase-request'
+  | 'purchase-request-new'
+  | 'purchase-request-edit'
   | 'procurement'
   | 'procurement-batch'
   | 'payment-requests'
@@ -126,6 +131,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   invoices: 'invoices',
   deals: 'deals',
   contacts: 'contacts',
+  'crm/automation': 'crm-automation',
+  'crm-automation': 'crm-automation',
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
@@ -134,6 +141,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   warehouses: 'warehouses',
   stock: 'stock',
   'purchase-requests': 'purchase-requests',
+  'purchase-requests/new': 'purchase-request-new',
   procurement: 'procurement',
   'payment-requests': 'payment-requests',
   'approval-routes': 'approval-routes',
@@ -253,6 +261,14 @@ export function purchaseRequestIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a purchase request edit page (`#/purchase-requests/123/edit`). */
+export function purchaseRequestEditIdFromPath(path: string): number | null {
+  const match = /^purchase-requests\/(\d+)\/edit$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** Parses the numeric id of a purchase batch (`#/procurement/batches/123`). */
 export function procurementBatchIdFromPath(path: string): number | null {
   const match = /^procurement\/batches\/(\d+)$/.exec(path);
@@ -261,8 +277,22 @@ export function procurementBatchIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of an automation rule (`#/crm/automation/rules/123`). */
+export function automationRuleIdFromPath(path: string): number | null {
+  const match = /^crm\/automation\/rules\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+export function isAutomationRuleNewPath(path: string): boolean {
+  return path === 'crm/automation/rules/new';
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hashPath(hash);
+  if (automationRuleIdFromPath(raw) !== null) return 'crm-automation-rule';
+  if (isAutomationRuleNewPath(raw)) return 'crm-automation-new';
   if (taskIdFromPath(raw) !== null) return 'task';
   if (walletIdFromPath(raw) !== null) return 'wallet';
   if (transactionIdFromPath(raw) !== null) return 'transaction';
@@ -274,6 +304,7 @@ function parseHash(hash: string): RouteName {
   if (dealIdFromPath(raw) !== null) return 'deal';
   if (projectIdFromPath(raw) !== null) return 'project';
   if (fixedAssetIdFromPath(raw) !== null) return 'fixed-asset';
+  if (purchaseRequestEditIdFromPath(raw) !== null) return 'purchase-request-edit';
   if (purchaseRequestIdFromPath(raw) !== null) return 'purchase-request';
   if (procurementBatchIdFromPath(raw) !== null) return 'procurement-batch';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
@@ -293,9 +324,18 @@ export function useHashRoute(): RouteName {
   return route;
 }
 
+const ROUTE_PATH: Partial<Record<RouteName, string>> = {
+  'crm-automation': 'crm/automation',
+  'crm-automation-new': 'crm/automation/rules/new',
+};
+
+function routePath(route: RouteName): string {
+  return ROUTE_PATH[route] ?? route;
+}
+
 export function navigate(route: RouteName): void {
   if (typeof window === 'undefined') return;
-  const nextHash = route === 'dashboard' ? '#/' : `#/${route}`;
+  const nextHash = route === 'dashboard' ? '#/' : `#/${routePath(route)}`;
   if (window.location.hash === nextHash) return;
   window.location.hash = nextHash;
 }
@@ -303,9 +343,46 @@ export function navigate(route: RouteName): void {
 /** Replaces current history entry without adding a new one. */
 export function replaceRoute(route: RouteName): void {
   if (typeof window === 'undefined') return;
-  const nextHash = route === 'dashboard' ? '#/' : `#/${route}`;
+  const nextHash = route === 'dashboard' ? '#/' : `#/${routePath(route)}`;
   window.history.replaceState(null, '', nextHash);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+/** Navigates to the CRM automation list (`#/crm/automation`). */
+export function navigateToCrmAutomation(): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = '#/crm/automation';
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the new automation rule builder, optionally with a template code. */
+export function navigateToNewAutomationRule(templateCode?: string): void {
+  if (typeof window === 'undefined') return;
+  const query = templateCode ? `?template=${encodeURIComponent(templateCode)}` : '';
+  const nextHash = `#/crm/automation/rules/new${query}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the automation rule builder (`#/crm/automation/rules/{id}`). */
+export function navigateToAutomationRule(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/crm/automation/rules/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Reads the id of the currently open automation rule. */
+export function currentAutomationRuleId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return automationRuleIdFromPath(hashPath(window.location.hash));
+}
+
+/** True when the current hash is the new automation rule route. */
+export function currentAutomationRuleIsNew(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isAutomationRuleNewPath(hashPath(window.location.hash));
 }
 
 /** Navigates to the detail page of a task (`#/tasks/{id}`). */
@@ -428,6 +505,22 @@ export function navigateToPurchaseRequest(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the create purchase request page (`#/purchase-requests/new`). */
+export function navigateToNewPurchaseRequest(): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = '#/purchase-requests/new';
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the purchase request edit page (`#/purchase-requests/{id}/edit`). */
+export function navigateToEditPurchaseRequest(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/purchase-requests/${id}/edit`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to a purchase batch detail page (`#/procurement/batches/{id}`). */
 export function navigateToProcurementBatch(id: number): void {
   if (typeof window === 'undefined') return;
@@ -521,6 +614,12 @@ export function currentFixedAssetId(): number | null {
 export function currentPurchaseRequestId(): number | null {
   if (typeof window === 'undefined') return null;
   return purchaseRequestIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads the id of the currently open purchase request edit page. */
+export function currentPurchaseRequestEditId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return purchaseRequestEditIdFromPath(hashPath(window.location.hash));
 }
 
 /** Reads the id of the currently open purchase batch (`#/procurement/batches/{id}`). */

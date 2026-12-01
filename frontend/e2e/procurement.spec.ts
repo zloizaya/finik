@@ -16,6 +16,7 @@ const PRODUCTS = [
     isActive: true,
     costPrice: 45_000,
     salePrice: 55_000,
+    vatRate: 22,
   },
 ];
 
@@ -182,6 +183,61 @@ test('менеджер отправляет PDF партии по email', async 
   await expect(page.getByText('PDF отправлен по email', { exact: true }).first()).toBeVisible();
 });
 
+test('менеджер создаёт заявку на отдельной странице', async ({ page }) => {
+  await login(page, 'manager', { products: PRODUCTS });
+
+  await page.goto('/#/purchase-requests');
+  await page.locator('[data-qa="purchase-request-create-button"]').click();
+
+  await expect(page).toHaveURL(/#\/purchase-requests\/new$/);
+  const formPage = page.locator('[data-qa="purchase-request-form-page"]');
+  await expect(formPage).toBeVisible();
+  // Форма разделена на три смысловые секции.
+  await expect(formPage.getByRole('heading', { name: 'Параметры заявки' })).toBeVisible();
+  await expect(formPage.getByRole('heading', { name: 'Позиции' })).toBeVisible();
+  await expect(formPage.getByRole('heading', { name: 'Обоснование' })).toBeVisible();
+  // Пустая форма не отправляется, пока не выбраны товар и количество.
+  await expect(formPage.locator('[data-qa="purchase-request-submit"]')).toBeDisabled();
+  // Цена и НДС больше не редактируются в форме.
+  await expect(formPage.locator('[data-qa="purchase-request-price-0"]')).toHaveCount(0);
+  await expect(formPage.locator('[data-qa="purchase-request-vat-0"]')).toHaveCount(0);
+
+  const productInput = formPage.locator('[data-qa="purchase-request-product-search-0"] input');
+  await productInput.fill('Бумага');
+  await formPage.getByRole('option', { name: /Бумага А4/ }).click();
+
+  // Единица и цена подставляются из карточки товара и доступны только для чтения.
+  await expect(formPage.locator('[data-qa="purchase-request-unit-0"] input')).toHaveValue('пачка');
+  await expect(formPage.locator('[data-qa="purchase-request-unit-0"] input')).toHaveAttribute(
+    'readonly',
+    '',
+  );
+  await expect(formPage.locator('[data-qa="purchase-request-line-price-0"] input')).toHaveValue(
+    /450,00/,
+  );
+
+  await formPage.locator('[data-qa="purchase-request-quantity-0"] input').fill('3');
+  await expect(formPage.locator('[data-qa="purchase-request-line-total-0"] input')).toHaveValue(
+    /1\s?350,00/,
+  );
+  await expect(formPage.locator('[data-qa="purchase-request-totals"]')).toContainText(
+    'Итого с НДС',
+  );
+  await formPage.locator('[data-qa="purchase-request-note-0"] textarea').fill('Срочная позиция');
+  await formPage
+    .locator('[data-qa="purchase-request-justification-input"] textarea')
+    .fill('Нужно для склада');
+  await expect(formPage.locator('[data-qa="purchase-request-submit"]')).toBeEnabled();
+
+  await formPage.locator('[data-qa="purchase-request-submit"]').click();
+
+  await expect(page).toHaveURL(/#\/purchase-requests\/1$/);
+  const detail = page.locator('[data-qa="purchase-request-detail"]');
+  await expect(detail).toContainText('Нужно для склада');
+  await expect(detail).toContainText('Срочная позиция');
+  await expect(detail).toContainText('1 350,00 ₽');
+});
+
 test('менеджер редактирует и удаляет свою заявку', async ({ page }) => {
   await login(page, 'manager', {
     products: PRODUCTS,
@@ -210,13 +266,15 @@ test('менеджер редактирует и удаляет свою зая�
   await page.goto('/#/purchase-requests/12');
   await page.locator('[data-qa="purchase-request-edit-button"]').click();
 
-  const editDialog = page.locator('[data-qa="purchase-request-form-dialog"]');
-  await expect(editDialog).toBeVisible();
-  await editDialog.locator('[data-qa="purchase-request-justification-input"] textarea').fill(
+  await expect(page).toHaveURL(/#\/purchase-requests\/12\/edit$/);
+  const formPage = page.locator('[data-qa="purchase-request-form-page"]');
+  await expect(formPage).toBeVisible();
+  await formPage.locator('[data-qa="purchase-request-justification-input"] textarea').fill(
     'Новое обоснование',
   );
-  await editDialog.locator('[data-qa="purchase-request-submit"]').click();
-  await expect(editDialog).toHaveCount(0);
+  await formPage.locator('[data-qa="purchase-request-submit"]').click();
+
+  await expect(page).toHaveURL(/#\/purchase-requests\/12$/);
   await expect(page.locator('[data-qa="purchase-request-detail"]')).toContainText(
     'Новое обоснование',
   );

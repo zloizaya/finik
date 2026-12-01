@@ -25,6 +25,7 @@ namespace App\Module\Counterparty\Application\Service;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Enum\CounterpartyStatus;
 use App\Module\Counterparty\Domain\Exception\CounterpartyConflictException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyValidationException;
@@ -35,8 +36,11 @@ use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\AutomationEvent;
+use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\CounterpartyEvent;
+use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function trim;
@@ -113,6 +117,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         $this->counterpartyRepository->save($counterparty);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $counterparty->getId(), AuditAction::Create);
+        $this->publishAutomation('counterparty.created', $counterparty, [], $this->automationSnapshot($counterparty));
 
         return $counterparty;
     }
@@ -141,6 +146,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         }
 
         $before = $this->snapshot($counterparty);
+        $automationBefore = $this->automationSnapshot($counterparty);
 
         $setters = [
             'name' => 'changeName',
@@ -199,10 +205,20 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $counterparty->changeLegalEntity($legalEntityId);
         }
 
+        if (\array_key_exists('status', $fields)) {
+            $counterparty->changeStatus(CounterpartyStatus::from((string) $fields['status']));
+        }
+
         $this->assertRequisites($counterparty->getInn(), $counterparty->getKpp(), $counterparty->getOgrn());
 
         $this->counterpartyRepository->save($counterparty);
         $this->auditUpdateWithDiff($counterparty, $before);
+        $this->publishAutomation(
+            'counterparty.updated',
+            $counterparty,
+            $automationBefore,
+            $this->automationSnapshot($counterparty),
+        );
 
         return $counterparty;
     }
@@ -246,6 +262,64 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
         $this->counterpartyRepository->restore($counterparty);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function automationSnapshot(Counterparty $counterparty): array
+    {
+        return [
+            'id' => $counterparty->getId(),
+            'name' => $counterparty->getName(),
+            'inn' => $counterparty->getInn(),
+            'kpp' => $counterparty->getKpp(),
+            'ogrn' => $counterparty->getOgrn(),
+            'accountNumber' => $counterparty->getAccountNumber(),
+            'bankName' => $counterparty->getBankName(),
+            'bik' => $counterparty->getBik(),
+            'correspondentAccount' => $counterparty->getCorrespondentAccount(),
+            'okved' => $counterparty->getOkved(),
+            'legalAddress' => $counterparty->getLegalAddress(),
+            'actualAddress' => $counterparty->getActualAddress(),
+            'directorName' => $counterparty->getDirectorName(),
+            'status' => $counterparty->getStatusValue(),
+            'isCustomer' => $counterparty->isCustomer(),
+            'isSupplier' => $counterparty->isSupplier(),
+            'creditLimit' => $counterparty->getCreditLimit(),
+            'paymentTermDays' => $counterparty->getPaymentTermDays(),
+            'notes' => $counterparty->getNotes(),
+            'email' => $counterparty->getEmail(),
+            'phone' => $counterparty->getPhone(),
+            'legalEntityId' => $counterparty->getLegalEntityId(),
+            'responsibleUserId' => $counterparty->getResponsibleUserId(),
+            'createdAt' => $counterparty->getCreatedAt()->format('Y-m-d H:i:s'),
+            'updatedAt' => $counterparty->getUpdatedAt()?->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function publishAutomation(string $event, Counterparty $counterparty, array $before, array $after): void
+    {
+        $id = $counterparty->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(new AutomationEvent(
+            entity: 'counterparty',
+            event: $event,
+            entityId: $id,
+            legalEntityId: $counterparty->getLegalEntityId(),
+            before: $before,
+            after: $after,
+            eventVersion: AutomationEvent::nextVersion(),
+            occurredAt: new DateTimeImmutable(),
+            causationChain: AutomationEventContext::chain(),
+        ));
     }
 
     /**
