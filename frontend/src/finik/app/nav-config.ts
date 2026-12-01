@@ -254,7 +254,13 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
   if (item.route === 'deals') return route === 'deal';
   if (item.route === 'projects') return route === 'project';
   if (item.route === 'fixed-assets') return route === 'fixed-asset';
-  if (item.route === 'purchase-requests') return route === 'purchase-request';
+  if (item.route === 'purchase-requests') {
+    return (
+      route === 'purchase-request'
+      || route === 'purchase-request-new'
+      || route === 'purchase-request-edit'
+    );
+  }
   if (item.route === 'procurement') return route === 'procurement-batch';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;

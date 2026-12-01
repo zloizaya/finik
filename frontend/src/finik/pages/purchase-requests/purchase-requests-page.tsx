@@ -43,10 +43,9 @@ import {
   usePurchaseRequestApprovalQueueQuery,
   usePurchaseRequestsQuery,
 } from '../../features/purchase-requests/api/purchase-request-api';
-import { PurchaseRequestFormModal } from '../../features/purchase-requests/ui/purchase-request-form-modal';
 import { PurchaseRequestDecideDialog } from '../../features/purchase-requests/ui/purchase-request-decide-dialog';
 import { ApiError } from '../../shared/api/http-client';
-import { navigateToPurchaseRequest } from '../../app/router';
+import { navigateToNewPurchaseRequest, navigateToPurchaseRequest } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
@@ -140,7 +139,6 @@ export function PurchaseRequestsPage() {
   const [searchDraft, setSearchDraft] = useState<string | null>(null);
   const searchInput = searchDraft ?? filters.q;
 
-  const [createOpen, setCreateOpen] = useState(false);
   const [deciding, setDeciding] = useState<PurchaseRequest | null>(null);
   const [cancelling, setCancelling] = useState<PurchaseRequest | null>(null);
 
@@ -391,7 +389,7 @@ export function PurchaseRequestsPage() {
                   Сбросить фильтры
                 </Button>
               ) : canCreate ? (
-                <Button view="action" onClick={() => setCreateOpen(true)}>
+                <Button view="action" onClick={navigateToNewPurchaseRequest}>
                   Новая заявка
                 </Button>
               ) : undefined
@@ -515,7 +513,7 @@ export function PurchaseRequestsPage() {
         subtitle="Потребность в товарах: согласование и передача закупщику"
         actions={
           canCreate ? (
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="purchase-request-create-button">
+            <Button view="action" onClick={navigateToNewPurchaseRequest} qa="purchase-request-create-button">
               <Button.Icon>
                 <Plus />
               </Button.Icon>
@@ -582,14 +580,6 @@ export function PurchaseRequestsPage() {
       )}
 
       {content}
-
-      {canCreate ? (
-        <PurchaseRequestFormModal
-          open={createOpen}
-          onClose={() => setCreateOpen(false)}
-          onCreated={(id) => navigateToPurchaseRequest(id)}
-        />
-      ) : null}
 
       {deciding && canDecide ? (
         <PurchaseRequestDecideDialog

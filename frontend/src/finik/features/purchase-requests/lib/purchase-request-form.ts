@@ -22,12 +22,7 @@ import type {
   PurchasePriority,
   PurchaseRequestDetail,
 } from '../../../entities/purchase-request';
-import {
-  asKopecks,
-  minorUnitsToInput,
-  parseRublesInput,
-  type Kopecks,
-} from '../../../shared/lib/money';
+import { asKopecks, type Kopecks } from '../../../shared/lib/money';
 
 export const JUSTIFICATION_MAX = 10_000;
 export const NOTE_MAX = 1_000;
@@ -39,8 +34,6 @@ export interface PurchaseRequestDraftLine {
   product: Product | null;
   quantity: string;
   unit: string;
-  estimatedPrice: string;
-  vatRate: string;
   note: string;
 }
 
@@ -48,8 +41,6 @@ export interface PurchaseRequestDraftLineErrors {
   product?: string;
   quantity?: string;
   unit?: string;
-  estimatedPrice?: string;
-  vatRate?: string;
   note?: string;
 }
 
@@ -69,8 +60,6 @@ export function createPurchaseRequestDraftLine(key = nextPurchaseRequestLineKey(
     product: null,
     quantity: '1',
     unit: '',
-    estimatedPrice: '',
-    vatRate: '',
     note: '',
   };
 }
@@ -95,22 +84,20 @@ export function purchaseRequestDraftLinesFromDetail(
             unit: item.unit,
             costPrice: item.estimatedUnitPrice,
             salePrice: item.estimatedUnitPrice,
-            vatRate: item.vatRate,
+            vatRate: item.vatRate ?? null,
             isActive: true,
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
           },
     quantity: String(item.quantity),
     unit: item.unit,
-    estimatedPrice: minorUnitsToInput(item.estimatedUnitPrice, 2),
-    vatRate: item.vatRate === null ? '' : String(item.vatRate),
     note: item.note ?? '',
   }));
 }
 
 /**
- * Подставляет товар в строку: единицу измерения и оценочную цену
- * (из себестоимости товара), не затирая уже введённую пользователем цену.
+ * Подставляет товар в строку: единицу измерения. Цена и НДС больше не
+ * редактируются в форме — их выводит сервер из карточки товара.
  */
 export function applyProductToDraftLine(
   line: PurchaseRequestDraftLine,
@@ -120,10 +107,6 @@ export function applyProductToDraftLine(
     ...line,
     product,
     unit: product.unit,
-    estimatedPrice:
-      line.estimatedPrice.trim() === ''
-        ? minorUnitsToInput(product.costPrice, 2)
-        : line.estimatedPrice,
   };
 }
 
@@ -135,31 +118,104 @@ export function parseDraftQuantity(value: string): number | null {
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
 }
 
-/** Ставка НДС: пусто -> null, иначе целое 0..100; null — ошибка. */
-export function parseDraftVatRate(value: string): number | null | undefined {
-  const trimmed = value.trim();
-  if (trimmed === '') return null;
-  if (!/^\d+$/.test(trimmed)) return undefined;
-  const rate = Number(trimmed);
-  return Number.isSafeInteger(rate) && rate >= 0 && rate <= 100 ? rate : undefined;
+/** Убирает из ввода всё, кроме цифр — маска числового поля количества. */
+export function maskDraftQuantityInput(value: string): string {
+  return value.replace(/\D+/g, '');
 }
 
-/** Сумма строки или null, пока количество/цена некорректны. */
-export function draftLineTotal(line: PurchaseRequestDraftLine): Kopecks | null {
-  const quantity = parseDraftQuantity(line.quantity);
-  const price = parseRublesInput(line.estimatedPrice);
-  if (quantity === null || price === null) return null;
-  return asKopecks(quantity * price);
+export interface PurchaseRequestDraftLinePricing {
+  quantity: number;
+  unitPrice: Kopecks;
+  vatRate: number | null;
+  /** Количество × цена за единицу, без НДС. */
+  amount: Kopecks;
+  /** НДС по ставке товара (справочно, начисляется сверх суммы). */
+  vatAmount: Kopecks;
+  /** Сумма позиции с НДС. */
+  totalAmount: Kopecks;
 }
 
-/** Сумма всех корректно заполненных строк — для живого превью. */
-export function draftLinesTotal(lines: readonly PurchaseRequestDraftLine[]): Kopecks {
-  let total = 0;
-  for (const line of lines) {
-    const lineTotal = draftLineTotal(line);
-    if (lineTotal !== null) total += lineTotal;
+export interface PurchaseRequestDraftTotals {
+  /** Сумма всех рассчитанных позиций без НДС — совпадает с totalAmount заявки. */
+  amount: Kopecks;
+  vatAmount: Kopecks;
+  totalAmount: Kopecks;
+  /** Сколько позиций участвовало в расчёте (товар выбран, количество корректно). */
+  pricedLines: number;
+}
+
+function vatForAmount(
+  amount: Kopecks,
+  vatRate: number | null | undefined,
+): Kopecks {
+  if (vatRate === null || vatRate === undefined || vatRate <= 0) {
+    return asKopecks(0);
   }
-  return asKopecks(total);
+  return asKopecks(Math.round((amount * vatRate) / 100));
+}
+
+/**
+ * Расчёт позиции по товару: цена и НДС берутся из карточки, а не из полей формы.
+ * Строка без товара или с некорректным количеством не рассчитывается.
+ */
+export function purchaseRequestDraftLinePricing(
+  line: PurchaseRequestDraftLine,
+): PurchaseRequestDraftLinePricing | null {
+  // Нулевая себестоимость в карточке означает, что цена ещё не задана:
+  // такую позицию не рассчитываем и не включаем в итог.
+  if (line.product === null || line.product.costPrice <= 0) return null;
+
+  const quantity = parseDraftQuantity(line.quantity);
+  if (quantity === null) return null;
+
+  const unitPrice = line.product.costPrice;
+  const vatRate = line.product.vatRate ?? null;
+  const amount = asKopecks(quantity * unitPrice);
+  const vatAmount = vatForAmount(amount, vatRate);
+
+  return {
+    quantity,
+    unitPrice,
+    vatRate,
+    amount,
+    vatAmount,
+    totalAmount: asKopecks(amount + vatAmount),
+  };
+}
+
+/** Итоги заявки по рассчитанным позициям; нерассчитанные строки пропускаются. */
+export function purchaseRequestDraftTotals(
+  lines: readonly PurchaseRequestDraftLine[],
+): PurchaseRequestDraftTotals {
+  let amount = 0;
+  let vatAmount = 0;
+  let pricedLines = 0;
+
+  for (const line of lines) {
+    const pricing = purchaseRequestDraftLinePricing(line);
+    if (pricing === null) continue;
+
+    amount += pricing.amount;
+    vatAmount += pricing.vatAmount;
+    pricedLines += 1;
+  }
+
+  return {
+    amount: asKopecks(amount),
+    vatAmount: asKopecks(vatAmount),
+    totalAmount: asKopecks(amount + vatAmount),
+    pricedLines,
+  };
+}
+
+/** Есть ли в строке данные, которые пользователь потеряет при удалении. */
+export function purchaseRequestDraftLineHasData(line: PurchaseRequestDraftLine): boolean {
+  return line.product !== null || line.note.trim() !== '' || line.quantity.trim() !== '1';
+}
+
+/** Ставка НДС для read-only поля позиции. */
+export function vatRateLabel(vatRate: number | null | undefined): string {
+  return vatRate === null || vatRate === undefined ? 'Без НДС' : `${vatRate}%`;
 }
 
 export interface PurchaseRequestDraftValidation {
@@ -196,21 +252,11 @@ export function validatePurchaseRequestDraft(
     }
 
     if (parseDraftQuantity(line.quantity) === null) {
-      errors.quantity = 'Количество должно быть целым больше нуля';
-    }
-
-    if (line.estimatedPrice.trim() === '') {
-      errors.estimatedPrice = 'Укажите оценочную цену';
-    } else if (parseRublesInput(line.estimatedPrice) === null) {
-      errors.estimatedPrice = 'Введите сумму в рублях, например 1500 или 1500,50';
-    }
-
-    if (parseDraftVatRate(line.vatRate) === undefined) {
-      errors.vatRate = 'НДС — целое число от 0 до 100';
+      errors.quantity = 'Укажите количество больше нуля';
     }
 
     if (line.unit.trim().length > UNIT_MAX) {
-      errors.unit = `Не больше ${UNIT_MAX} символов`;
+      errors.unit = `Единица измерения товара — не больше ${UNIT_MAX} символов`;
     }
 
     if (line.note.trim().length > NOTE_MAX) {
@@ -258,10 +304,8 @@ export function buildPurchaseRequestPayload(
 
   const items = lines.map((line) => {
     const quantity = parseDraftQuantity(line.quantity);
-    const price = parseRublesInput(line.estimatedPrice);
-    const vatRate = parseDraftVatRate(line.vatRate);
 
-    if (line.product === null || quantity === null || price === null || vatRate === undefined) {
+    if (line.product === null || quantity === null) {
       throw new Error('Purchase request draft contains invalid line');
     }
 
@@ -271,8 +315,6 @@ export function buildPurchaseRequestPayload(
       productId: line.product.id,
       quantity,
       unit: line.unit.trim() === '' ? null : line.unit.trim(),
-      estimatedUnitPrice: price,
-      vatRate,
       note: note === '' ? null : note,
     };
   });

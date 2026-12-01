@@ -40,10 +40,13 @@ interface PurchaseRequestServiceInterface
      *     productId: int,
      *     quantity: int,
      *     unit: ?string,
-     *     estimatedUnitPrice: int,
+     *     estimatedUnitPrice: ?int,
      *     vatRate: ?int,
+     *     vatRateProvided?: bool,
      *     note: ?string
-     * }> $items
+     * }> $items estimatedUnitPrice=null — взять себестоимость товара;
+     *        vatRate без vatRateProvided=true — взять ставку товара,
+     *        явный vatRate=null — без НДС
      * @throws \App\Module\Inventory\Domain\Exception\ProductNotFoundException товар не найден (404)
      * @throws \InvalidArgumentException некорректные значения (422)
      */
@@ -65,8 +68,9 @@ interface PurchaseRequestServiceInterface
      *     productId: int,
      *     quantity: int,
      *     unit: ?string,
-     *     estimatedUnitPrice: int,
+     *     estimatedUnitPrice: ?int,
      *     vatRate: ?int,
+     *     vatRateProvided?: bool,
      *     note: ?string
      * }>|null $items null — оставить текущие позиции
      * @throws PurchaseRequestNotFoundException заявка не найдена (404)

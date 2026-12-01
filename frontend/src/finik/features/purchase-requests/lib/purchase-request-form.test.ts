@@ -11,11 +11,14 @@ import {
   applyProductToDraftLine,
   buildPurchaseRequestPayload,
   createPurchaseRequestDraftLine,
-  draftLinesTotal,
+  maskDraftQuantityInput,
   parseDraftQuantity,
-  parseDraftVatRate,
+  purchaseRequestDraftLineHasData,
+  purchaseRequestDraftLinePricing,
   purchaseRequestDraftLinesFromDetail,
+  purchaseRequestDraftTotals,
   validatePurchaseRequestDraft,
+  vatRateLabel,
   type PurchaseRequestDraftLine,
 } from './purchase-request-form';
 import type { PurchaseRequestDetail } from '../../../entities/purchase-request';
@@ -39,53 +42,83 @@ function line(overrides: Partial<PurchaseRequestDraftLine> = {}): PurchaseReques
     product: PRODUCT,
     quantity: '2',
     unit: PRODUCT.unit,
-    estimatedPrice: '1500,50',
     ...overrides,
   };
 }
 
 describe('purchase request draft', () => {
-  it('prefills unit and price from the selected product without overwriting entered price', () => {
+  it('prefills the unit from the selected product', () => {
     const empty = createPurchaseRequestDraftLine('line-1');
     const selected = applyProductToDraftLine(empty, PRODUCT);
 
     expect(selected.product).toEqual(PRODUCT);
     expect(selected.unit).toBe('пачка');
-    expect(selected.estimatedPrice).toBe('450,00');
-
-    const withPrice = applyProductToDraftLine(
-      { ...empty, estimatedPrice: '999' },
-      PRODUCT,
-    );
-    expect(withPrice.estimatedPrice).toBe('999');
   });
 
-  it('parses quantity and VAT strictly', () => {
+  it('parses quantity strictly and masks non-digits', () => {
     expect(parseDraftQuantity('3')).toBe(3);
     expect(parseDraftQuantity('0')).toBeNull();
     expect(parseDraftQuantity('2,5')).toBeNull();
     expect(parseDraftQuantity('')).toBeNull();
-
-    expect(parseDraftVatRate('')).toBeNull();
-    expect(parseDraftVatRate('22')).toBe(22);
-    expect(parseDraftVatRate('101')).toBeUndefined();
-    expect(parseDraftVatRate('-1')).toBeUndefined();
+    expect(maskDraftQuantityInput('1a2,3')).toBe('123');
   });
 
-  it('sums lines in kopecks without VAT', () => {
-    const lines = [
-      line({ key: 'a', quantity: '2', estimatedPrice: '1500,50' }),
-      line({ key: 'b', quantity: '3', estimatedPrice: '100' }),
-    ];
+  it('calculates a line from product costPrice and vatRate', () => {
+    const pricing = purchaseRequestDraftLinePricing(line());
 
-    expect(draftLinesTotal(lines)).toBe(2 * 150_050 + 3 * 10_000);
+    expect(pricing).toEqual({
+      quantity: 2,
+      unitPrice: 45_000,
+      vatRate: 22,
+      amount: 90_000,
+      vatAmount: 19_800,
+      totalAmount: 109_800,
+    });
+    expect(vatRateLabel(22)).toBe('22%');
+    expect(vatRateLabel(null)).toBe('Без НДС');
+  });
+
+  it('does not calculate a line without product, valid quantity or known price', () => {
+    expect(purchaseRequestDraftLinePricing(line({ product: null }))).toBeNull();
+    expect(purchaseRequestDraftLinePricing(line({ quantity: '0' }))).toBeNull();
+    expect(
+      purchaseRequestDraftLinePricing(
+        line({ product: { ...PRODUCT, costPrice: asKopecks(0) } }),
+      ),
+    ).toBeNull();
+  });
+
+  it('sums only calculated lines and skips lines without product', () => {
+    const totals = purchaseRequestDraftTotals([
+      line({ key: 'a' }),
+      line({ key: 'b', quantity: '3' }),
+      line({ key: 'c', product: null, quantity: '5' }),
+    ]);
+
+    expect(totals).toEqual({
+      amount: 225_000,
+      vatAmount: 49_500,
+      totalAmount: 274_500,
+      pricedLines: 2,
+    });
+  });
+
+  it('detects lines with data before deletion', () => {
+    expect(purchaseRequestDraftLineHasData(createPurchaseRequestDraftLine('empty'))).toBe(false);
+    expect(purchaseRequestDraftLineHasData(line())).toBe(true);
+    expect(
+      purchaseRequestDraftLineHasData({ ...createPurchaseRequestDraftLine('qty'), quantity: '2' }),
+    ).toBe(true);
+    expect(
+      purchaseRequestDraftLineHasData({ ...createPurchaseRequestDraftLine('note'), note: 'x' }),
+    ).toBe(true);
   });
 
   it('reports per-line validation errors', () => {
     const result = validatePurchaseRequestDraft(
       [
         line({ key: 'a' }),
-        line({ key: 'b', product: null, quantity: '0', estimatedPrice: 'abc', vatRate: '120' }),
+        line({ key: 'b', product: null, quantity: '0', note: 'x'.repeat(1_001) }),
       ],
       '',
     );
@@ -94,9 +127,8 @@ describe('purchase request draft', () => {
     expect(result.lineErrors.a).toBeUndefined();
     expect(result.lineErrors.b).toEqual({
       product: 'Выберите товар',
-      quantity: 'Количество должно быть целым больше нуля',
-      estimatedPrice: 'Введите сумму в рублях, например 1500 или 1500,50',
-      vatRate: 'НДС — целое число от 0 до 100',
+      quantity: 'Укажите количество больше нуля',
+      note: 'Не больше 1000 символов',
     });
   });
 
@@ -105,7 +137,7 @@ describe('purchase request draft', () => {
     expect(validatePurchaseRequestDraft([line()], 'x'.repeat(10_001)).valid).toBe(false);
   });
 
-  it('builds the exact payload shape, trimming optional fields', () => {
+  it('builds the exact payload shape without price and VAT, trimming optional fields', () => {
     const payload = buildPurchaseRequestPayload(
       'high',
       '  Нужно для склада  ',
@@ -124,8 +156,6 @@ describe('purchase request draft', () => {
           productId: 7,
           quantity: 2,
           unit: 'пачка',
-          estimatedUnitPrice: 150_050,
-          vatRate: null,
           note: 'срочно',
         },
       ],
@@ -181,8 +211,6 @@ describe('purchase request draft', () => {
     expect(draft.product).toMatchObject({ id: 7, name: 'Бумага А4', sku: 'PAPER-A4' });
     expect(draft.quantity).toBe('2');
     expect(draft.unit).toBe('пачка');
-    expect(draft.estimatedPrice).toBe('1500,50');
-    expect(draft.vatRate).toBe('');
     expect(draft.note).toBe('срочно');
   });
 });

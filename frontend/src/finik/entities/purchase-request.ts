@@ -262,7 +262,9 @@ export interface CreatePurchaseRequestItemPayload {
   productId: number;
   quantity: number;
   unit?: string | null;
-  estimatedUnitPrice: number;
+  /** Если не передана — сервер возьмёт себестоимость товара. */
+  estimatedUnitPrice?: number;
+  /** Если поле не передано — сервер возьмёт ставку из карточки товара. */
   vatRate?: number | null;
   note?: string | null;
 }

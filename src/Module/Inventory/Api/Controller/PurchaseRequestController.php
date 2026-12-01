@@ -149,8 +149,8 @@ final readonly class PurchaseRequestController
                                 new OA\Property(property: 'productId', type: 'integer'),
                                 new OA\Property(property: 'quantity', type: 'integer', minimum: 1),
                                 new OA\Property(property: 'unit', type: 'string', nullable: true, description: 'По умолчанию — единица товара'),
-                                new OA\Property(property: 'estimatedUnitPrice', type: 'integer', minimum: 0, description: 'Оценочная цена в копейках'),
-                                new OA\Property(property: 'vatRate', type: 'integer', nullable: true),
+                                new OA\Property(property: 'estimatedUnitPrice', type: 'integer', minimum: 0, description: 'Оценочная цена в копейках; если не передана — себестоимость товара'),
+                                new OA\Property(property: 'vatRate', type: 'integer', nullable: true, description: 'Ставка НДС; если поле не передано — ставка из карточки товара, явный null — без НДС'),
                                 new OA\Property(property: 'note', type: 'string', nullable: true),
                             ],
                             type: 'object',
@@ -232,8 +232,8 @@ final readonly class PurchaseRequestController
                                 new OA\Property(property: 'productId', type: 'integer'),
                                 new OA\Property(property: 'quantity', type: 'integer', minimum: 1),
                                 new OA\Property(property: 'unit', type: 'string', nullable: true),
-                                new OA\Property(property: 'estimatedUnitPrice', type: 'integer', minimum: 0),
-                                new OA\Property(property: 'vatRate', type: 'integer', nullable: true),
+                                new OA\Property(property: 'estimatedUnitPrice', type: 'integer', minimum: 0, description: 'Если не передана — себестоимость товара'),
+                                new OA\Property(property: 'vatRate', type: 'integer', nullable: true, description: 'Если поле не передано — ставка из карточки товара'),
                                 new OA\Property(property: 'note', type: 'string', nullable: true),
                             ],
                             type: 'object',
@@ -562,7 +562,7 @@ final readonly class PurchaseRequestController
                     'productId' => [new Required(), new Integer(min: 1)],
                     'quantity' => [new Required(), new Integer(min: 1)],
                     'unit' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 16, skipOnEmpty: true)],
-                    'estimatedUnitPrice' => [new Required(), new Integer(min: 0)],
+                    'estimatedUnitPrice' => [new Integer(min: 0, skipOnEmpty: true)],
                     'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
                     'note' => [new StringValue(skipOnEmpty: true), new Length(max: self::NOTE_MAX, skipOnEmpty: true)],
                 ]),
@@ -576,8 +576,9 @@ final readonly class PurchaseRequestController
      *     productId: int,
      *     quantity: int,
      *     unit: ?string,
-     *     estimatedUnitPrice: int,
+     *     estimatedUnitPrice: ?int,
      *     vatRate: ?int,
+     *     vatRateProvided: bool,
      *     note: ?string
      * }>
      */
@@ -593,8 +594,10 @@ final readonly class PurchaseRequestController
                 'productId' => (int) $row['productId'],
                 'quantity' => (int) $row['quantity'],
                 'unit' => self::nullableString($row['unit'] ?? null),
-                'estimatedUnitPrice' => (int) $row['estimatedUnitPrice'],
+                // null — цена и ставка не переданы: сервис возьмёт их из карточки товара.
+                'estimatedUnitPrice' => self::nullableInt($row['estimatedUnitPrice'] ?? null),
                 'vatRate' => self::nullableInt($row['vatRate'] ?? null),
+                'vatRateProvided' => array_key_exists('vatRate', $row),
                 'note' => self::nullableString($row['note'] ?? null),
             ];
         }

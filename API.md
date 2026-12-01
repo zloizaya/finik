@@ -4443,8 +4443,8 @@ Idempotency-Replayed: true
 | `productId` | int | товар (обязателен при создании) |
 | `quantity` | int > 0 | количество |
 | `unit` | string ≤ 16 | единица; если не передана — единица товара |
-| `estimatedUnitPrice` | int ≥ 0 | оценочная цена за единицу, копейки |
-| `vatRate` | int 0..100 \| null | ставка НДС |
+| `estimatedUnitPrice` | int ≥ 0 | оценочная цена за единицу, копейки; если не передана — `costPrice` товара |
+| `vatRate` | int 0..100 \| null | ставка НДС; если поле не передано — `vatRate` товара, явный `null` — без НДС |
 | `totalAmount` | int | `quantity × estimatedUnitPrice` |
 | `procuredQuantity` | int | уже включено в партии |
 | `remainingQuantity` | int | осталось закупить |
@@ -4463,6 +4463,12 @@ Idempotency-Replayed: true
 | `POST` | `/purchase-requests/{id}/approve` | согласовать; self-approval запрещён (`409`) |
 | `POST` | `/purchase-requests/{id}/reject` | отклонить; `comment` обязателен (`422`) |
 | `POST` | `/purchase-requests/{id}/cancel` | отменить до начала закупки |
+
+В позициях `estimatedUnitPrice` и `vatRate` опциональны: если не переданы,
+сервер берёт себестоимость и ставку НДС из карточки товара. Явно переданные
+значения (включая `vatRate: null`) сохраняют прежнее поведение, поэтому старые
+клиенты API совместимы. Итог заявки и порог многошагового согласования
+считаются по итоговым ценам позиций.
 
 Статусы и переходы:
 

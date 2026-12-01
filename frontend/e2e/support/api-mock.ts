@@ -112,6 +112,7 @@ export interface MockProduct {
   isActive: boolean;
   costPrice: number | null;
   salePrice: number | null;
+  vatRate?: number | null;
 }
 
 export interface MockProject {
@@ -247,6 +248,7 @@ function isDenied(pathname: string, role: DemoRole): boolean {
 const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   admin: [],
   manager: [
+    'product/create',
     'purchase-request/create',
     'purchase-request/update',
     'purchase-request/delete',
@@ -333,7 +335,7 @@ function presentMockRequestItem(
     quantity: item.quantity,
     unit: item.unit ?? product?.unit ?? 'шт',
     estimatedUnitPrice: item.estimatedUnitPrice,
-    vatRate: item.vatRate ?? null,
+    vatRate: item.vatRate ?? product?.vatRate ?? null,
     totalAmount,
     note: item.note ?? null,
     procuredQuantity,
@@ -645,7 +647,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productId: number;
           quantity: number;
           unit?: string | null;
-          estimatedUnitPrice: number;
+          estimatedUnitPrice?: number;
           vatRate?: number | null;
           note?: string | null;
         }>;
@@ -660,8 +662,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productName: product?.name ?? null,
           quantity: row.quantity,
           unit: row.unit ?? product?.unit ?? 'шт',
-          estimatedUnitPrice: row.estimatedUnitPrice,
-          vatRate: row.vatRate ?? null,
+          // Форма заявки не присылает цену/НДС — сервер берёт их из товара.
+          estimatedUnitPrice: row.estimatedUnitPrice ?? product?.costPrice ?? 0,
+          vatRate: row.vatRate !== undefined ? row.vatRate : (product?.vatRate ?? null),
           note: row.note ?? null,
         } satisfies MockPurchaseRequestItem;
       });
@@ -717,7 +720,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           productId: number;
           quantity: number;
           unit?: string | null;
-          estimatedUnitPrice: number;
+          estimatedUnitPrice?: number;
           vatRate?: number | null;
           note?: string | null;
         }>;
@@ -727,6 +730,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         ? (current['items'] as Array<Record<string, unknown>>)
         : body.items.map((row, itemIndex) => {
             const product = products.find((candidate) => candidate.id === row.productId);
+            const estimatedUnitPrice = row.estimatedUnitPrice ?? product?.costPrice ?? 0;
             return {
               id: id * 100 + itemIndex,
               purchaseRequestId: id,
@@ -735,9 +739,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
               productName: product?.name ?? null,
               quantity: row.quantity,
               unit: row.unit ?? product?.unit ?? 'шт',
-              estimatedUnitPrice: row.estimatedUnitPrice,
-              vatRate: row.vatRate ?? null,
-              totalAmount: row.quantity * row.estimatedUnitPrice,
+              estimatedUnitPrice,
+              vatRate: row.vatRate !== undefined ? row.vatRate : (product?.vatRate ?? null),
+              totalAmount: row.quantity * estimatedUnitPrice,
               note: row.note ?? null,
               procuredQuantity: 0,
               remainingQuantity: row.quantity,

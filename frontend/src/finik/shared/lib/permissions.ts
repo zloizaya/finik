@@ -17,6 +17,7 @@ import { useAuthStore } from '../../features/auth/model/auth-store';
  */
 export const PERMISSIONS = {
   taskViewAll: 'task/view-all',
+  productCreate: 'product/create',
   purchaseRequestCreate: 'purchase-request/create',
   purchaseRequestUpdate: 'purchase-request/update',
   purchaseRequestDelete: 'purchase-request/delete',

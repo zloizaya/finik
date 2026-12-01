@@ -119,6 +119,76 @@ final readonly class PurchaseRequestCest
         Assert::assertArrayNotHasKey('supplierId', $data);
     }
 
+    public function createRequestDerivesPriceAndVatFromProduct(ApiTester $I): void
+    {
+        $productId = $this->makeProduct($I, 'Кабель с НДС', 'м', 4321, 20);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/purchase-requests', [
+            'items' => [[
+                'productId' => $productId,
+                'quantity' => 3,
+                'note' => 'Цена и НДС из карточки товара',
+            ]],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'totalAmount' => 12963,
+                'items' => [[
+                    'productId' => $productId,
+                    'quantity' => 3,
+                    'unit' => 'м',
+                    'estimatedUnitPrice' => 4321,
+                    'vatRate' => 20,
+                    'totalAmount' => 12963,
+                    'note' => 'Цена и НДС из карточки товара',
+                ]],
+            ],
+        ]);
+
+        $id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->sendPATCH('/purchase-requests/' . $id, [
+            'items' => [[
+                'productId' => $productId,
+                'quantity' => 2,
+            ]],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'totalAmount' => 8642,
+                'items' => [[
+                    'estimatedUnitPrice' => 4321,
+                    'vatRate' => 20,
+                    'totalAmount' => 8642,
+                ]],
+            ],
+        ]);
+
+        // Явно переданные значения старых клиентов имеют приоритет,
+        // включая vatRate: null («без НДС»).
+        $I->sendPATCH('/purchase-requests/' . $id, [
+            'items' => [[
+                'productId' => $productId,
+                'quantity' => 1,
+                'estimatedUnitPrice' => 9999,
+                'vatRate' => null,
+            ]],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'totalAmount' => 9999,
+                'items' => [[
+                    'estimatedUnitPrice' => 9999,
+                    'vatRate' => null,
+                    'totalAmount' => 9999,
+                ]],
+            ],
+        ]);
+    }
+
     public function createRequestSupportsIdempotencyKey(ApiTester $I): void
     {
         $productId = $this->makeProduct($I);
@@ -611,14 +681,20 @@ final readonly class PurchaseRequestCest
         return (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
     }
 
-    private function makeProduct(ApiTester $I, string $name = 'Товар', string $unit = 'шт'): int
-    {
+    private function makeProduct(
+        ApiTester $I,
+        string $name = 'Товар',
+        string $unit = 'шт',
+        int $costPrice = 1000,
+        ?int $vatRate = null,
+    ): int {
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/products', [
             'sku' => 'PRQ-' . bin2hex(random_bytes(6)),
             'name' => $name,
             'unit' => $unit,
-            'costPrice' => 1000,
+            'costPrice' => $costPrice,
+            'vatRate' => $vatRate,
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
 

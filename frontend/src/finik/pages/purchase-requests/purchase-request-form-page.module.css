@@ -1,0 +1,221 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.formCard {
+  padding: var(--g-spacing-5);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-5);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.section + .section {
+  padding-top: var(--g-spacing-5);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.sectionTitle {
+  margin: 0;
+}
+
+.parametersGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--g-spacing-3);
+}
+
+.infoRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.infoIcon {
+  flex-shrink: 0;
+  margin-top: var(--g-spacing-1);
+  color: var(--g-color-text-secondary);
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.emptyLines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-5);
+  border: 1px dashed var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.lineCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.lineHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.lineTitle {
+  margin: 0;
+}
+
+.lineGrid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.2fr)
+    minmax(0, 0.7fr) minmax(0, 1.2fr);
+  align-items: start;
+  gap: var(--g-spacing-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-font-size);
+  line-height: var(--g-text-caption-2-line-height);
+}
+
+.addLineRow {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.totals {
+  align-self: flex-end;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--g-spacing-2);
+  max-width: 100%;
+  padding: var(--g-spacing-4);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.totalsGrid {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  align-items: baseline;
+  gap: var(--g-spacing-2) var(--g-spacing-6);
+}
+
+.totalValue {
+  text-align: right;
+  font-family: var(--g-font-family-monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.grandTotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-6);
+  width: 100%;
+  padding-top: var(--g-spacing-2);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.totalsNote {
+  text-align: right;
+}
+
+.formError {
+  align-self: flex-start;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  padding-top: var(--g-spacing-4);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+@media (max-width: 1023px) {
+  .parametersGrid,
+  .lineGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .formCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .parametersGrid,
+  .lineGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .sectionHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .totals {
+    align-self: stretch;
+    align-items: stretch;
+  }
+
+  .totalsGrid {
+    justify-content: space-between;
+  }
+
+  .totalsNote {
+    text-align: left;
+  }
+
+  .footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
