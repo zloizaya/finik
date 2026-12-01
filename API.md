@@ -6907,6 +6907,197 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `POST /bot/webhook/{provider}/{secret}` | публичный (секрет в URL) | публичный | публичный |
 ---
 
+## 43A. CRM Automation — триггеры и действия
+
+Модуль `crm-automation` (`src/Module/CrmAutomation`) — конструктор правил
+«когда → если → тогда» для сделок, счетов, договоров, контрагентов и
+плановых платежей. Правила выполняются асинхронно через Job Queue
+(`crm:automation:run`), поэтому HTTP-запросы CRM не блокируются.
+
+### Модель данных
+
+| Таблица | Назначение |
+|---|---|
+| `crm_automation_rule` | Правило: `entity`, `event`, `conditions` (jsonb), `actions` (jsonb), `is_active`, `priority` (ASC), `stop_on_match`, `run_once`, `legal_entity_id`, `target_filter`, `version`, soft delete |
+| `crm_automation_action_type` | Справочник действий, синхронизируется из кода (`paramsSchema`) |
+| `crm_automation_log` | Одно срабатывание: `status` (`success/partial/failed/skipped`), `matched_conditions`, `actions_result`, `causation_chain`, инициатор, `job_id` |
+| `crm_automation_run_once` | Факт срабатывания `run_once`-правила, unique `(rule_id, entity, entity_id)` |
+| `crm_automation_draft` | Автосохранение конструктора, TTL 30 дней |
+| `crm_automation_webhook_delivery` | Журнал каждой попытки `http_request`/`call_webhook` |
+| `crm_automation_idempotency` | Ключи идемпотентности событий/ручных запусков |
+| `crm_automation_schedule_run` | Факты периодических запусков, unique `(rule_id, period_key)` |
+
+### События
+
+| Сущность | События |
+|---|---|
+| `deal` | `deal.created`, `deal.stage_changed`, `deal.amount_changed`, `deal.closed_won`, `deal.closed_lost`, `deal.field_changed`, `deal.responsible_changed` |
+| `invoice` | `invoice.created`, `invoice.sent`, `invoice.paid`, `invoice.overdue`, `invoice.cancelled` |
+| `contract` | `contract.created`, `contract.activated`, `contract.terminated`, `contract.expiring` |
+| `counterparty` | `counterparty.created`, `counterparty.updated` |
+| `scheduled_payment` | `scheduled_payment.created`, `scheduled_payment.paid`, `scheduled_payment.overdue` |
+| расписание | `schedule.daily`, `schedule.weekly`, `schedule.monthly` |
+
+Каждое доменное изменение публикует additive-событие `App\Shared\Event\AutomationEvent`
+(`entity`, `event`, `entityId`, `legalEntityId`, `before`, `after`,
+`eventVersion`, `occurredAt`) в дополнение к существующему `BusinessEvent`.
+Слушатель только ставит job в очередь (3 попытки, exponential backoff).
+Ключ идемпотентности события: `event:{event}:{entity}:{entityId}:{eventVersion}`.
+
+### Условия
+
+`conditions` — массив листьев и групп:
+
+```json
+[
+  {"field": "amount", "operator": "gte", "value": 1000000},
+  {"logic": "or", "conditions": [
+    {"field": "stageId", "operator": "in", "value": [3, 4]},
+    {"field": "responsibleId", "operator": "is_null"}
+  ]},
+  {"field": "amount", "operator": "field_ref", "value": "budgetAmount"}
+]
+```
+
+Операторы: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `not_in`,
+`contains`, `not_contains`, `starts_with`, `ends_with`, `is_null`,
+`is_not_null`, `between`, `changed_from`, `changed_to`, `field_ref`.
+Группы — `logic: and|or`, вложенность до 5; пустой массив = «всегда true».
+Суммы — целые копейки. `changed_from`/`changed_to` сравнивают `before`/`after`
+и без `value` означают «поле изменилось». `between` включительно.
+`field_ref` (или `value: {"field_ref":"other"}`) сравнивает с другим полем той
+же сущности. Поля — только whitelist из `GET /crm/automation/meta`; разрешены
+пользовательские `custom.*`. Ошибки — `422` с `error_data` по путям
+`conditions.0.field`, `conditions.1.operator`, `actions.0.params.url`.
+
+`target_filter` — дополнительные условия для периодических правил: объект
+сканируется, только если снимок удовлетворяет фильтру (тот же язык условий).
+
+### Действия
+
+Все 18 действий валидируются по JSON Schema (`paramsSchema` в
+`GET /crm/automation/action-types`):
+
+`set_field`, `change_stage`, `assign_responsible`, `create_task`,
+`add_comment`, `send_notification`, `send_email`, `create_invoice`,
+`create_payment_request`, `create_scheduled_payment`, `create_document`,
+`http_request`, `delay`, `branch`, `run_rule`, `update_counterparty`,
+`attach_file`, `call_webhook`.
+
+Особенности:
+
+- `branch` — `{if, then[], else[]}`, рекурсивно, глубина до 5;
+- `delay` — `{minutes|hours|days}`, перепланирует job через `available_at`;
+- `run_rule` — `{ruleId}` с recursion guard;
+- `http_request`/`call_webhook` — только HTTPS, private/loopback/link-local
+  запрещены, DNS резолвится и закрепляется (`CURLOPT_RESOLVE`), редиректы
+  запрещены, таймаут 10 с, тело ответа усечено до 64 КБ; заголовки-секреты
+  маскируются как `***`;
+- `send_email` с `attachInvoicePdf: true` прикладывает PDF счёта;
+- плейсхолдеры комментариев/писем: `{entity.number}`, `{entity.amount}`,
+  `{counterparty.name}`, `{user.fullName}`.
+
+Каждое действие изолировано: ошибка одного не прерывает остальные. В
+`actions_result` пишутся `status`, `error`, `durationMs`; итог правила —
+`success` / `partial` / `failed`.
+
+### Исполнение и лимиты
+
+- выбор правил: `entity` + `event`, `priority ASC, id ASC`;
+- `stop_on_match` прекращает обработку нижестоящих правил; `run_once` —
+  один раз на сущность;
+- `causation_chain`: максимум 25 шагов, повтор `ruleId` запрещён
+  (`skipped/recursion_guard`);
+- глубина `branch` — 5; таймаут job — 5 минут; максимум 3 попытки;
+- не более 100 активных правил на `entity + event + legal entity` (иначе `422`);
+- правила фильтруются по `legalEntityId`; действия выполняются с
+  system/admin-контекстом и записываются в лог как `system`;
+- dry-run (`POST /rules/{id}/test`) не пишет в БД и не делает внешних вызовов.
+
+### Периодические правила
+
+`crm-automation:schedule [--date=] [--dry-run]` перебирает активные
+`schedule.daily|weekly|monthly` правила, сканирует объекты указанной в
+правиле `entity` (с учётом `legalEntityId` и `target_filter`) и ставит job на
+каждый подходящий объект. Идемпотентность — unique `(rule_id, period_key)`:
+`Y-m-d` / `o-W##` / `Y-m`. Повторный запуск в тот же период не создаёт дублей.
+
+### Шаблоны и демо-правила
+
+`GET /crm/automation/templates` отдаёт базовые заготовки в том же формате, что
+и `POST /rules` (`entity`, `event`, `conditions`, `actions`), поэтому шаблон
+материализуется обычным созданием правила. Базовый набор покрывает первый
+контакт, крупную сделку (порог 1 000 000 ₽), смену этапа, успешное закрытие,
+проигрыш, напоминание по зависшей сделке, просроченный счёт и истекающий
+договор.
+
+Для dev/test с демо-сделками (`seed-deal-*`) есть идемпотентная команда
+`crm-automation:seed`: она создаёт 5 глобальных правил на события
+`deal.created` (первый контакт и крупная сделка), `deal.stage_changed`
+(комментарий при переходе в «Переговоры»), `deal.closed_won` (счёт) и
+`deal.closed_lost` (задача разобрать причины). Повторный запуск пропускает
+существующие правила по имени; в prod команда отказывает.
+
+### REST API
+
+| Метод | Путь | Роль | Назначение |
+|---|---|---|---|
+| `GET` | `/crm/automation/rules` | admin, manager | Список (page, perPage, entity, event, isActive, search, legalEntityId) |
+| `POST` | `/crm/automation/rules` | admin | Создать (Idempotency-Key) |
+| `GET` | `/crm/automation/rules/{id}` | admin, manager | Правило |
+| `PATCH` | `/crm/automation/rules/{id}` | admin | Изменить (version bump) |
+| `DELETE` | `/crm/automation/rules/{id}` | admin | Soft delete |
+| `POST` | `/crm/automation/rules/{id}/activate` | admin | Включить |
+| `POST` | `/crm/automation/rules/{id}/deactivate` | admin | Выключить |
+| `POST` | `/crm/automation/rules/{id}/test` | admin, manager | Dry-run на `{entityId}` |
+| `POST` | `/crm/automation/rules/{id}/run` | admin, manager | Ручной запуск на `{entityId}` (202, jobId) |
+| `POST` | `/crm/automation/rules/reorder` | admin | `[{id, priority}]` |
+| `POST` | `/crm/automation/rules/{id}/duplicate` | admin | Копия (выключена) |
+| `GET` | `/crm/automation/action-types` | admin, manager | Справочник действий |
+| `POST` | `/crm/automation/sync` | admin | Идемпотентная синхронизация action-types |
+| `GET` | `/crm/automation/meta` | admin, manager | Whitelist полей, типы, операторы, события, действия |
+| `GET` | `/crm/automation/logs` | admin, manager | Журнал (ruleId, entity, entityId, status, from, to) |
+| `GET` | `/crm/automation/logs/{id}` | admin, manager | Детали + webhook-доставки |
+| `GET/PUT/DELETE` | `/crm/automation/draft` | admin, manager | Черновик конструктора |
+| `GET` | `/crm/automation/templates` | admin, manager | Шаблоны-заготовки |
+
+Dry-run возвращает `{matched, skippedReason, matchedPaths, conditionsValid,
+conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` и
+`errors` по каждому действию (включая вложенные `branch`). Ручной запуск
+поддерживает `Idempotency-Key`; повторный job с тем же ключом пропускается.
+
+### Журнал и webhook-доставки
+
+`crm_automation_log`: `rule_id`, `entity`, `entity_id`, `event`, `status`,
+`matched_conditions`, `actions_result`, `causation_chain`,
+`triggered_by_type` (`user|system|schedule`), `triggered_by_user_id`,
+`job_id`, `created_at`.
+
+`crm_automation_webhook_delivery`: `log_id`, `url`, `method`,
+`request_headers` (секреты `***`), `request_body`, `response_status`,
+`response_body` (≤64 КБ), `attempt`, `status` (`pending|success|failed`),
+`error`. Журнал позволяет разобрать инцидент SSRF/сетевой ошибки.
+
+### Консоль
+
+- `crm-automation:sync` — синхронизировать action-types из кода;
+- `crm-automation:seed` — идемпотентно создать демо-правила для seeded-сделок
+  (dev/test only);
+- `crm-automation:schedule [--date=] [--dry-run]` — периодические запуски;
+- `crm-automation:purge [--draft-days=30] [--idempotency-days=30] [--schedule-days=365]`
+  — TTL черновиков, ключей идемпотентности и фактов расписаний.
+
+### RBAC
+
+| Право | admin | accountant | manager |
+|---|:---:|:---:|:---:|
+| чтение правил, action-types, meta, logs, draft, templates | ✓ | — | ✓ |
+| создание/изменение/удаление/активация/reorder/duplicate | ✓ | — | — |
+| dry-run и ручной запуск | ✓ | — | ✓ |
+| sync action-types | ✓ | — | — |
+
+После изменения маршрутов — `php ./yii admin:sync`.
+
 ## 44. DocumentFlow — документооборот
 
 Единая таблица `documents` для УПД, ТОРГ-12, ТТН, актов, счетов, договоров и прочих документов. Доступ: `document/*` — admin и manager; accountant — `index`, `view`, `completeness`, `completeness-bulk`, `controls/*`, `pdf`, `export`.

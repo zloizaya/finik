@@ -25,6 +25,10 @@ import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
 import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
+import type {
+  AutomationLogFilters,
+  AutomationRuleFilters,
+} from '@/finik/entities/crm-automation';
 
 /** Параметры постраничной выдачи списочных эндпоинтов (E1). */
 export interface PageParams {
@@ -236,6 +240,18 @@ export const qk = {
   crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
+
+  crmAutomationMeta: ['crm-automation', 'meta'] as const,
+  crmAutomationActionTypes: ['crm-automation', 'action-types'] as const,
+  crmAutomationTemplates: ['crm-automation', 'templates'] as const,
+  crmAutomationRulesRoot: ['crm-automation', 'rules'] as const,
+  crmAutomationRules: (filters: AutomationRuleFilters) =>
+    ['crm-automation', 'rules', filters] as const,
+  crmAutomationRule: (id: number) => ['crm-automation', 'rule', id] as const,
+  crmAutomationDraft: ['crm-automation', 'draft'] as const,
+  crmAutomationLogs: (filters: AutomationLogFilters) =>
+    ['crm-automation', 'logs', filters] as const,
+  crmAutomationLog: (id: number) => ['crm-automation', 'log', id] as const,
 
   documentTemplatesAll: ['document-templates'] as const,
   documentTemplates: (params: Record<string, unknown>) => ['document-templates', params] as const,

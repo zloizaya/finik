@@ -262,6 +262,35 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - После регистрации платежа инвалидируются счета и префикс `['deal']`,
   поэтому лента, вкладка «Платежи» и итоги обновляются без перезагрузки.
 
+## CRM Automation (Stage 2)
+
+- Маршруты: `#/crm/automation` (вкладки «Правила» / «Журнал срабатываний»),
+  `#/crm/automation/rules/new` и `#/crm/automation/rules/{id}`. Секция
+  `crm-automation`, модуль `crm-automation`; manager видит список, журнал,
+  dry-run и ручной запуск, admin дополнительно создаёт/меняет/удаляет,
+  активирует, дублирует и меняет приоритет.
+- Конструктор `pages/crm-automation/crm-automation-rule-editor-page.tsx` и
+  `features/crm-automation/ui/*`: `ConditionBuilder` (рекурсивные AND/OR-группы до 5 уровней, `field_ref`,
+  `between`, `changed_*`, деньги в рублях ↔ копейки), `ActionList`/`ActionCard`
+  (DnD, `SchemaForm` по `paramsSchema`, `BranchEditor`, `DelayEditor`,
+  `run_rule`-автокомплит, JSON-фолбэк для неизвестных схем), `DryRunPanel`.
+  Метаданные — `GET /crm/automation/meta` + `GET /action-types`; новые поля и
+  action-types появляются без релиза фронта.
+- Валидация: локальный CSP-совместимый JSON Schema-валидатор
+  (`lib/json-schema.ts`, без AJV/`new Function`), пути ошибок совпадают с
+  серверными (`conditions.0.field`, `actions.0.params.url`); `422` мержится в
+  форму, `409` версии открывает диалог «загрузить / сохранить копию».
+- Черновик: `GET/PUT/DELETE /crm/automation/draft`, автосохранение раз в 30 с
+  и при уходе со страницы (keepalive), восстановление с TTL 30 дней, удаление
+  после публикации.
+- Журнал: фильтры rule/entity/entityId/status/from/to, drawer с
+  `actionsResult` (тайминги/ошибки/вложенные branch) и отдельный drawer
+  webhook-доставок с замаскированными секретами.
+- E2E: `e2e/crm-automation.spec.ts` (создание правила с condition +
+  branch/delay/run_rule → dry-run → run → log, DnD приоритета, черновик,
+  RBAC, динамические meta/action-types, 422, клавиатурный сценарий);
+  `e2e/a11y.spec.ts` проверяет конструктор axe-core.
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,

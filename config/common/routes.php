@@ -44,6 +44,11 @@ use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
+use App\Module\CrmAutomation\Api\Controller\CrmAutomationActionTypeController;
+use App\Module\CrmAutomation\Api\Controller\CrmAutomationDraftController;
+use App\Module\CrmAutomation\Api\Controller\CrmAutomationLogController;
+use App\Module\CrmAutomation\Api\Controller\CrmAutomationRuleController;
+use App\Module\CrmAutomation\Api\Controller\CrmAutomationTemplateController;
 use App\Module\DaData\Api\Controller\DaDataSettingsController;
 use App\Module\Deal\Api\Controller\DealAccountingController;
 use App\Module\Deal\Api\Controller\DealBulkController;
@@ -1705,6 +1710,78 @@ return [
     Route::get('/crm/webhook-url/{provider}')
         ->action([CrmController::class, 'webhookUrl'])
         ->name('crm/webhook-url'),
+
+    // --- Модуль CrmAutomation: триггеры и действия для CRM ---
+    // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение
+    // модуля блокирует все endpoints, не затрагивая существующий `crm/*`.
+    Route::get('/crm/automation/action-types')
+        ->action([CrmAutomationActionTypeController::class, 'index'])
+        ->name('crm-automation/action-type-index'),
+    Route::post('/crm/automation/sync')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CrmAutomationActionTypeController::class, 'sync'])
+        ->name('crm-automation/sync'),
+    Route::get('/crm/automation/meta')
+        ->action([CrmAutomationActionTypeController::class, 'meta'])
+        ->name('crm-automation/meta'),
+    Route::get('/crm/automation/templates')
+        ->action([CrmAutomationTemplateController::class, 'index'])
+        ->name('crm-automation/template-index'),
+
+    Route::get('/crm/automation/logs')
+        ->action([CrmAutomationLogController::class, 'index'])
+        ->name('crm-automation/log-index'),
+    Route::get('/crm/automation/logs/{id}')
+        ->action([CrmAutomationLogController::class, 'view'])
+        ->name('crm-automation/log-view'),
+
+    Route::get('/crm/automation/draft')
+        ->action([CrmAutomationDraftController::class, 'view'])
+        ->name('crm-automation/draft-view'),
+    Route::put('/crm/automation/draft')
+        ->action([CrmAutomationDraftController::class, 'save'])
+        ->name('crm-automation/draft-save'),
+    Route::delete('/crm/automation/draft')
+        ->action([CrmAutomationDraftController::class, 'delete'])
+        ->name('crm-automation/draft-delete'),
+
+    // Литеральный `reorder` регистрируется ДО `{id}`.
+    Route::post('/crm/automation/rules/reorder')
+        ->action([CrmAutomationRuleController::class, 'reorder'])
+        ->name('crm-automation/rule-reorder'),
+    Route::get('/crm/automation/rules')
+        ->action([CrmAutomationRuleController::class, 'index'])
+        ->name('crm-automation/rule-index'),
+    Route::post('/crm/automation/rules')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CrmAutomationRuleController::class, 'create'])
+        ->name('crm-automation/rule-create'),
+    Route::get('/crm/automation/rules/{id}')
+        ->action([CrmAutomationRuleController::class, 'view'])
+        ->name('crm-automation/rule-view'),
+    Route::patch('/crm/automation/rules/{id}')
+        ->action([CrmAutomationRuleController::class, 'update'])
+        ->name('crm-automation/rule-update'),
+    Route::delete('/crm/automation/rules/{id}')
+        ->action([CrmAutomationRuleController::class, 'delete'])
+        ->name('crm-automation/rule-delete'),
+    Route::post('/crm/automation/rules/{id}/activate')
+        ->action([CrmAutomationRuleController::class, 'activate'])
+        ->name('crm-automation/rule-activate'),
+    Route::post('/crm/automation/rules/{id}/deactivate')
+        ->action([CrmAutomationRuleController::class, 'deactivate'])
+        ->name('crm-automation/rule-deactivate'),
+    Route::post('/crm/automation/rules/{id}/test')
+        ->action([CrmAutomationRuleController::class, 'test'])
+        ->name('crm-automation/rule-test'),
+    Route::post('/crm/automation/rules/{id}/duplicate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CrmAutomationRuleController::class, 'duplicate'])
+        ->name('crm-automation/rule-duplicate'),
+    Route::post('/crm/automation/rules/{id}/run')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CrmAutomationRuleController::class, 'run'])
+        ->name('crm-automation/rule-run'),
 
     // --- Модуль Deal: CRM-сделки, воронки, стадии, типы, теги (этап P4) ---
     // Справочники CRM.

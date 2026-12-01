@@ -14,6 +14,8 @@ import {
   procurementBatchIdFromPath,
   purchaseRequestEditIdFromPath,
   purchaseRequestIdFromPath,
+  automationRuleIdFromPath,
+  isAutomationRuleNewPath,
 } from './router';
 
 afterEach(() => {
@@ -51,6 +53,16 @@ describe('project routing helpers', () => {
   it('reads the project id when the hash contains a tab query', () => {
     window.history.replaceState(null, '', '#/projects/2?tab=tasks');
     expect(currentProjectId()).toBe(2);
+  });
+});
+
+describe('CRM automation routing helpers', () => {
+  it('parses automation rule ids and the new-rule path', () => {
+    expect(automationRuleIdFromPath('crm/automation/rules/12')).toBe(12);
+    expect(automationRuleIdFromPath('crm/automation/rules/0')).toBeNull();
+    expect(automationRuleIdFromPath('crm/automation/rules/new')).toBeNull();
+    expect(isAutomationRuleNewPath('crm/automation/rules/new')).toBe(true);
+    expect(isAutomationRuleNewPath('crm/automation/rules/12')).toBe(false);
   });
 });
 

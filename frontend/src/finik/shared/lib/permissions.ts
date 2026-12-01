@@ -28,6 +28,14 @@ export const PERMISSIONS = {
   purchaseBatchPdf: 'purchase-batch/pdf',
   purchaseBatchEmail: 'purchase-batch/email',
   purchaseBatchMarkSent: 'purchase-batch/mark-sent',
+  crmAutomationRuleCreate: 'crm-automation/rule-create',
+  crmAutomationRuleUpdate: 'crm-automation/rule-update',
+  crmAutomationRuleDelete: 'crm-automation/rule-delete',
+  crmAutomationRuleActivate: 'crm-automation/rule-activate',
+  crmAutomationRuleTest: 'crm-automation/rule-test',
+  crmAutomationRuleRun: 'crm-automation/rule-run',
+  crmAutomationRuleReorder: 'crm-automation/rule-reorder',
+  crmAutomationRuleDuplicate: 'crm-automation/rule-duplicate',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

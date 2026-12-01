@@ -98,6 +98,7 @@ src/Module/<Имя>/
 | PaymentRequest | Заявки на оплату, светофор, маршруты |
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
+| CrmAutomation | Правила «когда → если → тогда», 18 действий, dry-run, журнал и webhook-доставки |
 
 ## Модули: интеграции (архитектурные решения)
 

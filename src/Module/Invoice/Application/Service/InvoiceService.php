@@ -49,6 +49,8 @@ use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use Cycle\Database\DatabaseInterface;
+use App\Shared\Event\AutomationEvent;
+use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\InvoiceEvent;
 use DateTimeImmutable;
@@ -227,6 +229,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->auditDeal($invoice, 'deal.invoice_created');
 
         $this->publishCreated($invoice);
+        $this->publishAutomation('invoice.created', $invoice, [], $this->automationSnapshot($invoice));
 
         return $invoice;
     }
@@ -442,6 +445,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $statusBefore = $invoice->getStatus();
+        $automationBefore = $this->automationSnapshot($invoice);
         $invoice->send();
         $this->invoices->save($invoice);
 
@@ -453,6 +457,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
         );
         $this->auditDeal($invoice, 'deal.invoice_sent');
+        $this->publishAutomation('invoice.sent', $invoice, $automationBefore, $this->automationSnapshot($invoice));
 
         return $invoice;
     }
@@ -469,6 +474,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $statusBefore = $invoice->getStatus();
+        $automationBefore = $this->automationSnapshot($invoice);
         $invoice->cancel();
         $this->invoices->save($invoice);
 
@@ -480,6 +486,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             ['status' => ['from' => $statusBefore, 'to' => $invoice->getStatus()]],
         );
         $this->auditDeal($invoice, 'deal.invoice_cancelled');
+        $this->publishAutomation('invoice.cancelled', $invoice, $automationBefore, $this->automationSnapshot($invoice));
 
         return $invoice;
     }
@@ -495,7 +502,9 @@ final readonly class InvoiceService implements InvoiceServiceInterface
     ): InvoicePayment {
         // FOR UPDATE внутри транзакции: два параллельных платежа по одному счёту
         // не превысят outstanding — второй увидит уже обновлённую строку.
-        $payment = $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId, $method, $source): InvoicePayment {
+        $automationBefore = [];
+        $automationAfter = [];
+        $payment = $this->database->transaction(function () use ($invoiceId, $amount, $date, $walletId, $transactionId, $method, $source, &$automationBefore, &$automationAfter): InvoicePayment {
             $invoice = $this->invoices->findByIdForUpdate($invoiceId);
             if ($invoice === null) {
                 throw InvoiceNotFoundException::forId($invoiceId);
@@ -545,8 +554,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
             $paidBefore = $invoice->getPaidAmount();
             $statusBefore = $invoice->getStatus();
+            $automationBefore = $this->automationSnapshot($invoice);
             $invoice->registerPayment($amount);
             $this->invoices->save($invoice);
+            $automationAfter = $this->automationSnapshot($invoice);
 
             $this->auditService->log(
                 self::ENTITY_TYPE,
@@ -569,6 +580,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         // Событие публикуется ПОСЛЕ commit: обработчик (проводки, авто-успех)
         // не должен откатывать уже зафиксированный платёж.
         $this->publishPaymentRegistered($payment);
+
+        $invoice = $this->invoices->findById($invoiceId);
+        if ($invoice !== null && ($automationAfter['status'] ?? null) === 'paid') {
+            $this->publishAutomation('invoice.paid', $invoice, $automationBefore, $automationAfter);
+        }
 
         return $payment;
     }
@@ -634,6 +650,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                 continue;
             }
 
+            $automationBefore = $this->automationSnapshot($invoice);
             $invoice->markOverdue();
             $this->invoices->save($invoice);
             $count++;
@@ -660,6 +677,12 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                     ],
                     'invoice:' . (string) $invoice->getId(),
                 ));
+                $this->publishAutomation(
+                    'invoice.overdue',
+                    $invoice,
+                    $automationBefore,
+                    $this->automationSnapshot($invoice),
+                );
             }
         }
 
@@ -698,6 +721,61 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $this->invoices->restore($invoice);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Restore);
+    }
+
+    /**
+     * Полный снимок для условий/действий автоматизации.
+     *
+     * @return array<string, mixed>
+     */
+    private function automationSnapshot(Invoice $invoice): array
+    {
+        return [
+            'id' => $invoice->getId(),
+            'number' => $invoice->getNumber(),
+            'issuedAt' => $invoice->getIssuedAt()->format('Y-m-d'),
+            'dueAt' => $invoice->getDueAt()?->format('Y-m-d'),
+            'amount' => $invoice->getAmount(),
+            'paidAmount' => $invoice->getPaidAmount(),
+            'outstanding' => $invoice->getOutstanding(),
+            'currency' => $invoice->getCurrency(),
+            'status' => $invoice->getStatus(),
+            'kind' => $invoice->getKind(),
+            'counterpartyId' => $invoice->getCounterpartyId(),
+            'contactId' => $invoice->getContactId(),
+            'contractId' => $invoice->getContractId(),
+            'projectId' => $invoice->getProjectId(),
+            'legalEntityId' => $invoice->getLegalEntityId(),
+            'dealId' => $invoice->getDealId(),
+            'departmentId' => $invoice->getDepartmentId(),
+            'description' => $invoice->getDescription(),
+            'createdAt' => $invoice->getCreatedAt()->format('Y-m-d H:i:s'),
+            'updatedAt' => $invoice->getUpdatedAt()?->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function publishAutomation(string $event, Invoice $invoice, array $before, array $after): void
+    {
+        $id = $invoice->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(new AutomationEvent(
+            entity: 'invoice',
+            event: $event,
+            entityId: $id,
+            legalEntityId: $invoice->getLegalEntityId(),
+            before: $before,
+            after: $after,
+            eventVersion: AutomationEvent::nextVersion(),
+            occurredAt: new DateTimeImmutable(),
+            causationChain: AutomationEventContext::chain(),
+        ));
     }
 
     /**

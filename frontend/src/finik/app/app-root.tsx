@@ -127,6 +127,22 @@ const OwnerDashboardPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
 );
 
+const CrmAutomationPage = dynamic(
+  () =>
+    import('../pages/crm-automation/crm-automation-page').then(
+      (module) => module.CrmAutomationPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка автоматизации" /> },
+);
+
+const CrmAutomationRuleEditorPage = dynamic(
+  () =>
+    import('../pages/crm-automation/crm-automation-rule-editor-page').then(
+      (module) => module.CrmAutomationRuleEditorPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
+);
+
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
@@ -166,6 +182,9 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   invoice: 'invoice',
   deals: 'deal',
   deal: 'deal',
+  'crm-automation': 'crm-automation',
+  'crm-automation-new': 'crm-automation',
+  'crm-automation-rule': 'crm-automation',
   contacts: 'contact',
   contact: 'contact',
   accounting: 'accounting',
@@ -228,6 +247,9 @@ const ROUTE_SECTION: Record<
   invoice: 'invoices',
   deals: 'deals',
   deal: 'deals',
+  'crm-automation': 'crm-automation',
+  'crm-automation-new': 'crm-automation',
+  'crm-automation-rule': 'crm-automation',
   contacts: 'contacts',
   contact: 'contacts',
   accounting: 'accounting',
@@ -293,6 +315,9 @@ const ROUTE_PAGE: Record<
   invoice: () => <InvoiceDetailPage />,
   deals: () => <DealsPage />,
   deal: () => <DealDetailPage />,
+  'crm-automation': () => <CrmAutomationPage />,
+  'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
+  'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,

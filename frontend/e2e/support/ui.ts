@@ -52,6 +52,9 @@ export async function selectGravityOption(page: Page, qa: string, label: string,
       // Force: у Gravity-списков hover перерисовывает пункты, из-за чего обычный
       // click может вечно ловить «element was detached from the DOM».
       await option.click({ force: true, timeout: 5000 });
+      // Gravity иногда оставляет listbox открытым после программного клика:
+      // ждём закрытия, иначе следующий контрол может быть перекрыт оверлеем.
+      await expect(listbox).toBeHidden({ timeout: 3000 }).catch(() => {});
       return;
     } catch {
       await page.keyboard.press('Escape');

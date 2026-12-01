@@ -466,6 +466,16 @@ class Counterparty
         return $this->legalEntityId;
     }
 
+    public function getCreatedAt(): DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getUpdatedAt(): ?DateTimeImmutable
+    {
+        return $this->updatedAt;
+    }
+
     public function changeLegalEntity(?int $legalEntityId): void
     {
         $this->legalEntityId = $legalEntityId;

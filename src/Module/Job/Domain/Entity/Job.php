@@ -93,8 +93,12 @@ class Job
     /**
      * @param array<array-key, mixed> $payload
      */
-    public function __construct(JobType $type, array $payload = [], int $maxAttempts = 3)
-    {
+    public function __construct(
+        JobType $type,
+        array $payload = [],
+        int $maxAttempts = 3,
+        ?DateTimeImmutable $availableAt = null,
+    ) {
         if ($maxAttempts < 1 || $maxAttempts > 100) {
             throw new LogicException('Job max attempts must be in range 1..100.');
         }
@@ -102,7 +106,7 @@ class Job
         $this->type = $type->value;
         $this->payload = JsonCodec::encode($payload);
         $this->maxAttempts = $maxAttempts;
-        $this->availableAt = new DateTimeImmutable();
+        $this->availableAt = $availableAt ?? new DateTimeImmutable();
         $this->createdAt = new DateTimeImmutable();
     }
 

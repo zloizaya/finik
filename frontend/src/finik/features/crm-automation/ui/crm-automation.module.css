@@ -1,0 +1,648 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  justify-content: center;
+}
+
+.filterField {
+  width: 220px;
+}
+
+.searchField {
+  width: 280px;
+}
+
+.tableCard {
+  padding: 0;
+  overflow: auto;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.secondaryLine {
+  display: block;
+  margin-top: 2px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-size);
+  font-weight: 400;
+}
+
+.linkButton {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--g-color-text-link);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.priorityCell {
+  display: flex;
+  gap: var(--g-spacing-1);
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 4px;
+  border: 1px dashed transparent;
+  border-radius: 4px;
+}
+
+.priorityCellOver {
+  border-color: var(--g-color-line-brand);
+  background: var(--g-color-base-brand);
+}
+
+.dragButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--g-color-text-secondary);
+  cursor: grab;
+  touch-action: none;
+}
+
+.dragButton:hover {
+  background: var(--g-color-base-simple-hover);
+  color: var(--g-color-text-primary);
+}
+
+.dragButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 1px;
+}
+
+.dragOverlay {
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-brand);
+  border-radius: 6px;
+  background: var(--g-color-base-float);
+  box-shadow: var(--g-shadow-base);
+  font-weight: 500;
+}
+
+.visuallyHidden,
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.templateCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.templateHeader {
+  display: flex;
+  gap: var(--g-spacing-2);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.templateApply {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 6px 12px;
+  border: 1px solid var(--g-color-line-brand);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--g-color-text-brand);
+  font: inherit;
+  cursor: pointer;
+}
+
+.templateApply:disabled {
+  border-color: var(--g-color-line-generic);
+  color: var(--g-color-text-secondary);
+  cursor: not-allowed;
+}
+
+.templateApply:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.editorPage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.editorTopbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.editorTitle {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.editorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+}
+
+.draftActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-2);
+}
+
+.editorLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--g-spacing-4);
+  align-items: start;
+}
+
+.editorMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.editorSidebar {
+  position: sticky;
+  top: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+}
+
+.editorSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  background: var(--g-color-base-background);
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.sidebarFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.hintList {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-2-size);
+}
+
+.errorList {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.plainList {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.jsonBlock {
+  max-height: 420px;
+  margin: 0;
+  padding: var(--g-spacing-3);
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-primary);
+  font-family: var(--g-font-family-monospace);
+  font-size: var(--g-text-code-1-size);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.inlineLabel {
+  margin-left: var(--g-spacing-2);
+}
+
+.mono {
+  font-family: var(--g-font-family-monospace);
+  font-size: var(--g-text-code-1-size);
+  word-break: break-all;
+}
+
+.conflictActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+/* Conditions */
+
+.conditionBuilder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.conditionRoot,
+.conditionGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.conditionRoot {
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.conditionGroup {
+  background: var(--g-color-base-background);
+}
+
+.groupHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.groupLogic {
+  display: flex;
+  gap: var(--g-spacing-2);
+  align-items: center;
+}
+
+.conditionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.conditionLeaf {
+  padding: var(--g-spacing-2);
+  border-left: 2px solid var(--g-color-line-brand);
+  border-radius: 4px;
+  background: var(--g-color-base-background);
+}
+
+.conditionGrid {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(150px, 1fr) minmax(180px, 1.4fr) auto;
+  gap: var(--g-spacing-2);
+  align-items: end;
+}
+
+.conditionValue {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.betweenRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--g-spacing-2);
+}
+
+.valueWithToggle,
+.fieldRefRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.anyChange {
+  padding: 4px 0;
+}
+
+.conditionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+}
+
+.rowActions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+/* Actions */
+
+.actionList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.actionCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.actionCardDragging {
+  opacity: 0.6;
+}
+
+.actionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+}
+
+.actionTypeSelect {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.actionBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.actionFallback {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.actionAddRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: flex-end;
+}
+
+.schemaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.jsonField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  grid-column: 1 / -1;
+}
+
+.checkboxField {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.delayEditor {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(160px, 1fr);
+  gap: var(--g-spacing-2);
+  align-items: end;
+}
+
+.delayEditor > :last-child {
+  grid-column: 1 / -1;
+}
+
+.runRuleField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  max-width: 520px;
+}
+
+.setFieldEditor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  align-items: end;
+}
+
+.branchEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.branchColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.branchColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+  padding: var(--g-spacing-2);
+  border: 1px dashed var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+/* Dry-run */
+
+.dryRunPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.dryRunControls {
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) auto auto;
+  gap: var(--g-spacing-2);
+  align-items: end;
+  justify-content: start;
+}
+
+.dryRunResult {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+/* Logs */
+
+.drawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+}
+
+.drawerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border-radius: 6px;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.deliveryDetails {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.deliveryCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 6px;
+}
+
+@media (max-width: 1100px) {
+  .editorLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editorSidebar {
+    position: static;
+  }
+}
+
+@media (max-width: 900px) {
+  .conditionGrid,
+  .formGrid,
+  .schemaGrid,
+  .setFieldEditor,
+  .branchColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dryRunControls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .filterField,
+  .searchField {
+    width: 100%;
+  }
+
+  .editorSection {
+    padding: var(--g-spacing-3);
+  }
+
+  .conditionRoot,
+  .conditionGroup {
+    padding: var(--g-spacing-2);
+  }
+
+  .betweenRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .logSummary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

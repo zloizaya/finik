@@ -34,7 +34,12 @@ interface JobRepositoryInterface
     /**
      * @param array<array-key, mixed> $payload
      */
-    public function enqueue(JobType $type, array $payload = [], int $maxAttempts = 3): Job;
+    public function enqueue(
+        JobType $type,
+        array $payload = [],
+        int $maxAttempts = 3,
+        ?DateTimeImmutable $availableAt = null,
+    ): Job;
 
     public function findById(int $id): ?Job;
 

@@ -43,6 +43,8 @@ use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Event\AutomationEvent;
+use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
 use App\Shared\Event\ContractEvent;
 use DateTimeImmutable;
@@ -164,6 +166,8 @@ final class ContractService implements ContractServiceInterface
         $this->contractRepository->save($contract);
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $contract->getId(), AuditAction::Create);
+        $this->publishAutomation('contract.created', $contract, [], $this->automationSnapshot($contract));
+        $this->publishExpiringIfNeeded($contract);
 
         return $contract;
     }
@@ -173,6 +177,7 @@ final class ContractService implements ContractServiceInterface
         $contract = $this->requireContract($id);
 
         $before = $this->snapshot($contract);
+        $automationBefore = $this->automationSnapshot($contract);
         if (array_key_exists('departmentId', $fields)) {
             $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
             $this->assertDepartment($departmentId);
@@ -267,6 +272,7 @@ final class ContractService implements ContractServiceInterface
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
         $this->contractRepository->save($contract);
         $this->auditUpdateWithDiff($contract, $before);
+        $this->publishExpiringIfNeeded($contract, $automationBefore);
 
         return $contract;
     }
@@ -279,6 +285,7 @@ final class ContractService implements ContractServiceInterface
             throw ContractCannotBeTerminatedException::create();
         }
 
+        $automationBefore = $this->automationSnapshot($contract);
         $contract->activate();
         $this->contractRepository->save($contract);
 
@@ -288,6 +295,12 @@ final class ContractService implements ContractServiceInterface
             AuditAction::Update,
             null,
             ['status' => ['from' => ContractStatus::DRAFT->value, 'to' => ContractStatus::ACTIVE->value]],
+        );
+        $this->publishAutomation(
+            'contract.activated',
+            $contract,
+            $automationBefore,
+            $this->automationSnapshot($contract),
         );
 
         return $contract;
@@ -302,6 +315,7 @@ final class ContractService implements ContractServiceInterface
         }
 
         $statusBefore = $contract->getStatus();
+        $automationBefore = $this->automationSnapshot($contract);
         $contract->terminate();
         $this->contractRepository->save($contract);
 
@@ -312,6 +326,12 @@ final class ContractService implements ContractServiceInterface
             null,
             ['status' => ['from' => $statusBefore, 'to' => ContractStatus::TERMINATED->value]],
         );
+        $this->publishAutomation(
+            'contract.terminated',
+            $contract,
+            $automationBefore,
+            $this->automationSnapshot($contract),
+        );
 
         return $contract;
     }
@@ -321,6 +341,7 @@ final class ContractService implements ContractServiceInterface
         $contract = $this->requireContract($id);
 
         $statusBefore = $contract->getStatus();
+        $automationBefore = $this->automationSnapshot($contract);
         $contract->changeStatus($status);
         $this->contractRepository->save($contract);
 
@@ -331,6 +352,29 @@ final class ContractService implements ContractServiceInterface
             null,
             ['status' => ['from' => $statusBefore, 'to' => $status->value]],
         );
+
+        if ($status === ContractStatus::ACTIVE) {
+            $this->publishAutomation(
+                'contract.activated',
+                $contract,
+                $automationBefore,
+                $this->automationSnapshot($contract),
+            );
+        } elseif ($status === ContractStatus::TERMINATED) {
+            $this->publishAutomation(
+                'contract.terminated',
+                $contract,
+                $automationBefore,
+                $this->automationSnapshot($contract),
+            );
+        } elseif ($status === ContractStatus::EXPIRED) {
+            $this->publishAutomation(
+                'contract.expiring',
+                $contract,
+                $automationBefore,
+                $this->automationSnapshot($contract),
+            );
+        }
 
         return $contract;
     }
@@ -416,6 +460,73 @@ final class ContractService implements ContractServiceInterface
         }
 
         return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function automationSnapshot(Contract $contract): array
+    {
+        $today = new DateTimeImmutable('today');
+        $validTo = $contract->getValidTo();
+        $daysLeft = $validTo === null ? null : (int) $today->diff($validTo)->format('%r%a');
+
+        return [
+            'id' => $contract->getId(),
+            'number' => $contract->getNumber(),
+            'counterpartyId' => $contract->getCounterpartyId(),
+            'contactId' => $contract->getContactId(),
+            'signedAt' => $contract->getSignedAt()->format('Y-m-d'),
+            'validFrom' => $contract->getValidFrom()->format('Y-m-d'),
+            'validTo' => $validTo?->format('Y-m-d'),
+            'amount' => $contract->getAmount(),
+            'currency' => $contract->getCurrency(),
+            'subject' => $contract->getSubject(),
+            'status' => $contract->getStatus(),
+            'description' => $contract->getDescription(),
+            'projectId' => $contract->getProjectId(),
+            'legalEntityId' => $contract->getLegalEntityId(),
+            'departmentId' => $contract->getDepartmentId(),
+            'expiring' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= 30,
+            'daysLeft' => $daysLeft,
+            'createdAt' => $contract->getCreatedAt()->format('Y-m-d H:i:s'),
+            'updatedAt' => $contract->getUpdatedAt()?->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function publishAutomation(string $event, Contract $contract, array $before, array $after): void
+    {
+        $id = $contract->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(new AutomationEvent(
+            entity: 'contract',
+            event: $event,
+            entityId: $id,
+            legalEntityId: $contract->getLegalEntityId(),
+            before: $before,
+            after: $after,
+            eventVersion: AutomationEvent::nextVersion(),
+            occurredAt: new DateTimeImmutable(),
+            causationChain: AutomationEventContext::chain(),
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     */
+    private function publishExpiringIfNeeded(Contract $contract, array $before = []): void
+    {
+        $snapshot = $this->automationSnapshot($contract);
+        if (($snapshot['expiring'] ?? false) === true) {
+            $this->publishAutomation('contract.expiring', $contract, $before, $snapshot);
+        }
     }
 
     /**
