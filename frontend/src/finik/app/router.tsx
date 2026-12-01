@@ -76,6 +76,10 @@ export type RouteName =
   | 'products'
   | 'warehouses'
   | 'stock'
+  | 'purchase-requests'
+  | 'purchase-request'
+  | 'procurement'
+  | 'procurement-batch'
   | 'payment-requests'
   | 'approval-routes'
   | 'legal-entities'
@@ -129,6 +133,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'purchase-requests': 'purchase-requests',
+  procurement: 'procurement',
   'payment-requests': 'payment-requests',
   'approval-routes': 'approval-routes',
   'legal-entities': 'legal-entities',
@@ -239,6 +245,22 @@ function fixedAssetIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a purchase request (`#/purchase-requests/123`). */
+export function purchaseRequestIdFromPath(path: string): number | null {
+  const match = /^purchase-requests\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Parses the numeric id of a purchase batch (`#/procurement/batches/123`). */
+export function procurementBatchIdFromPath(path: string): number | null {
+  const match = /^procurement\/batches\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hashPath(hash);
   if (taskIdFromPath(raw) !== null) return 'task';
@@ -252,6 +274,8 @@ function parseHash(hash: string): RouteName {
   if (dealIdFromPath(raw) !== null) return 'deal';
   if (projectIdFromPath(raw) !== null) return 'project';
   if (fixedAssetIdFromPath(raw) !== null) return 'fixed-asset';
+  if (purchaseRequestIdFromPath(raw) !== null) return 'purchase-request';
+  if (procurementBatchIdFromPath(raw) !== null) return 'procurement-batch';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -396,6 +420,22 @@ export function navigateToFixedAsset(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to a purchase request detail page (`#/purchase-requests/{id}`). */
+export function navigateToPurchaseRequest(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/purchase-requests/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to a purchase batch detail page (`#/procurement/batches/{id}`). */
+export function navigateToProcurementBatch(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/procurement/batches/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the receivables (`#/reports/receivables`) or payables report. */
 export function navigateToArAp(kind: 'receivable' | 'payable'): void {
   if (typeof window === 'undefined') return;
@@ -475,6 +515,18 @@ export function currentProjectId(): number | null {
 export function currentFixedAssetId(): number | null {
   if (typeof window === 'undefined') return null;
   return fixedAssetIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads the id of the currently open purchase request (`#/purchase-requests/{id}`). */
+export function currentPurchaseRequestId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return purchaseRequestIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads the id of the currently open purchase batch (`#/procurement/batches/{id}`). */
+export function currentProcurementBatchId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return procurementBatchIdFromPath(hashPath(window.location.hash));
 }
 
 export function useNavigateTo(): (route: RouteName) => void {

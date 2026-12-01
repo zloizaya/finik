@@ -40,7 +40,12 @@ import {
 } from '../../../entities/inventory';
 
 /** GET /products?search=&isActive= */
-export function useProductsQuery(filters: ProductFilters = {}, page?: number, perPage?: number) {
+export function useProductsQuery(
+  filters: ProductFilters = {},
+  page?: number,
+  perPage?: number,
+  enabled = true,
+) {
   return useQuery({
     queryKey: qk.productList({ ...filters, page, perPage }),
     queryFn: async () => {
@@ -53,6 +58,7 @@ export function useProductsQuery(filters: ProductFilters = {}, page?: number, pe
         items: raw.items.map(productFromApi),
       };
     },
+    enabled,
   });
 }
 

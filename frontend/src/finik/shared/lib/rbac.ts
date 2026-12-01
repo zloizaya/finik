@@ -199,6 +199,16 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'stock/movement-index',
     probe: () => apiRequest('/stock-movements?perPage=1', probeOptions),
   },
+  'purchase-requests': {
+    key: 'purchase-requests',
+    routeName: 'purchase-request/index',
+    probe: () => apiRequest('/purchase-requests?perPage=1', probeOptions),
+  },
+  procurement: {
+    key: 'procurement',
+    routeName: 'purchase-batch/index',
+    probe: () => apiRequest('/purchase-batches?perPage=1', probeOptions),
+  },
   tasks: {
     key: 'tasks',
     routeName: 'task/index',
@@ -342,6 +352,8 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
+  'purchase-requests': 'inventory',
+  procurement: 'inventory',
   'payment-requests': 'payment-request',
   'approval-routes': 'approval',
 };

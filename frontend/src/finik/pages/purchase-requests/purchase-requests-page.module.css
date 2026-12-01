@@ -1,0 +1,31 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.tableCard {
+  padding: var(--g-spacing-4);
+  overflow: hidden;
+}
+
+.statusChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.queueHint {
+  max-width: 720px;
+}

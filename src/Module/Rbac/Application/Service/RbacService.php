@@ -136,6 +136,15 @@ final class RbacService implements RbacServiceInterface
                 'payment-request/bank-status',
                 'payment-submission/index',
                 'payment-export/view',
+                // Закупки: бухгалтерия читает заявки и партии, согласует
+                // и отклоняет заявки, но не создаёт их и не собирает партии.
+                'purchase-request/index',
+                'purchase-request/view',
+                'purchase-request/approval-queue',
+                'purchase-request/approve',
+                'purchase-request/reject',
+                'purchase-batch/index',
+                'purchase-batch/view',
                 // Группа компаний: бухгалтер смотрит юрлица и
                 // консолидированную отчётность, но не управляет справочником.
                 'legal-entity/index',
@@ -202,7 +211,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -263,6 +272,25 @@ final class RbacService implements RbacServiceInterface
                 'currency/index',
                 'currency/codes',
                 'onec/export-deals',
+            ],
+        ],
+        'buyer' => [
+            'description' => 'Access to purchase requests and procurement batches.',
+            'route_prefixes' => [],
+            'routes' => [
+                // Закупщик читает потребности, но не согласует и не отменяет их.
+                'purchase-request/index',
+                'purchase-request/view',
+                // Партии: сборка, печать и отправка поставщику.
+                'purchase-batch/index',
+                'purchase-batch/view',
+                'purchase-batch/create',
+                'purchase-batch/pdf',
+                'purchase-batch/email',
+                'purchase-batch/mark-sent',
+                // Поиск поставщика в форме партии.
+                'counterparty/index',
+                'counterparty/view',
             ],
         ],
     ];
@@ -640,6 +668,10 @@ final class RbacService implements RbacServiceInterface
     /**
      * Синхронизирует права роли с маршрутами по настройкам роли.
      *
+     * Пустые `route_prefixes` без явных `routes` — полный доступ (admin).
+     * Если явные маршруты заданы, роль получает только их: так, `buyer`
+     * не наследует все права из-за пустого списка префиксов.
+     *
      * @param array{description: string, route_prefixes: list<string>, routes?: list<string>} $config
      */
     private function syncRolePermissions(string $roleName, array $config): int
@@ -647,26 +679,35 @@ final class RbacService implements RbacServiceInterface
         $changed = 0;
         $routePrefixes = $config['route_prefixes'];
         $exactRoutes = $config['routes'] ?? [];
+        $allRoutes = $routePrefixes === [] && $exactRoutes === [];
+
+        /** @var array<string, true> $desired */
+        $desired = [];
         foreach ($this->routeCollection->getRoutes() as $route) {
             /** @var string $permissionName */
             $permissionName = $route->getData('name');
-            $granted = $routePrefixes === []
+            $granted = $allRoutes
                 || $this->matchesPrefix($permissionName, $routePrefixes)
                 || in_array($permissionName, $exactRoutes, true);
-            if (!$granted) {
-                continue;
-            }
-            if (!$this->manager->hasChild($roleName, $permissionName)) {
-                $this->manager->addChild($roleName, $permissionName);
-                ++$changed;
+            if ($granted) {
+                $desired[$permissionName] = true;
             }
         }
 
         foreach (self::EXTRA_PERMISSIONS as $permissionName) {
-            $granted = $routePrefixes === [] || in_array($permissionName, $exactRoutes, true);
-            if (!$granted) {
-                continue;
+            if ($allRoutes || in_array($permissionName, $exactRoutes, true)) {
+                $desired[$permissionName] = true;
             }
+        }
+
+        foreach ($this->getPermissionsByRole($roleName) as $permissionName) {
+            if (!isset($desired[$permissionName])) {
+                $this->manager->removeChild($roleName, $permissionName);
+                ++$changed;
+            }
+        }
+
+        foreach (array_keys($desired) as $permissionName) {
             if (!$this->manager->hasChild($roleName, $permissionName)) {
                 $this->manager->addChild($roleName, $permissionName);
                 ++$changed;

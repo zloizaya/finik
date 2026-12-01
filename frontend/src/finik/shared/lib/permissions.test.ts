@@ -44,3 +44,26 @@ describe('task permissions', () => {
     ).toBe(false);
   });
 });
+
+describe('procurement action permissions', () => {
+  it('grants admin every purchase action without an explicit permission list', () => {
+    expect(hasPermission({ roles: ['admin'], permissions: [] }, PERMISSIONS.purchaseRequestApprove)).toBe(true);
+    expect(hasPermission({ roles: ['admin'], permissions: [] }, PERMISSIONS.purchaseBatchEmail)).toBe(true);
+  });
+
+  it('keeps buyer procurement actions but not approval', () => {
+    const buyer = {
+      roles: ['buyer'],
+      permissions: [
+        'purchase-batch/create',
+        'purchase-batch/pdf',
+        'purchase-batch/email',
+        'purchase-batch/mark-sent',
+      ],
+    };
+
+    expect(hasPermission(buyer, PERMISSIONS.purchaseBatchCreate)).toBe(true);
+    expect(hasPermission(buyer, PERMISSIONS.purchaseBatchEmail)).toBe(true);
+    expect(hasPermission(buyer, PERMISSIONS.purchaseRequestApprove)).toBe(false);
+  });
+});

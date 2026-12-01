@@ -69,6 +69,8 @@ export type SectionKey =
   | 'products'
   | 'warehouses'
   | 'stock'
+  | 'purchase-requests'
+  | 'procurement'
   | 'payment-requests'
   | 'approval-routes'
   | 'legal-entities'
@@ -82,13 +84,17 @@ interface AuthState {
   /** true when a cookie session is believed to exist (confirmed via /auth/me on boot). */
   sessionActive: boolean;
   userId: string | null;
+  /** Assigned roles from /auth/me (admin/manager/accountant/buyer/custom). */
+  roles: string[];
+  /** Additive permission names from /auth/me (route names + service permissions). */
+  permissions: string[];
   grants: Grants;
   /** Runtime module state from /auth/me; a missing key means enabled. */
   modules: ModuleMap;
   /** true right after session restore starts, until /auth/me confirms it. */
   checking: boolean;
   setChecking: (checking: boolean) => void;
-  setSession: (userId: string | null) => void;
+  setSession: (userId: string | null, roles?: string[], permissions?: string[]) => void;
   setGrant: (section: SectionKey, allowed: boolean) => void;
   setModules: (modules: ModuleMap) => void;
   clear: () => void;
@@ -132,6 +138,8 @@ const emptyGrants: Grants = {
   products: undefined,
   warehouses: undefined,
   stock: undefined,
+  'purchase-requests': undefined,
+  procurement: undefined,
   'payment-requests': undefined,
   'approval-routes': undefined,
   'legal-entities': undefined,
@@ -165,13 +173,22 @@ function persistSessionFlag(active: boolean): void {
 export const useAuthStore = create<AuthState>((set) => ({
   sessionActive: readSessionFlag(),
   userId: null,
+  roles: [],
+  permissions: [],
   grants: { ...emptyGrants },
   modules: {},
   checking: readSessionFlag(),
   setChecking: (checking) => set({ checking }),
-  setSession: (userId) => {
+  setSession: (userId, roles = [], permissions = []) => {
     persistSessionFlag(true);
-    set({ sessionActive: true, userId, grants: { ...emptyGrants }, modules: {} });
+    set({
+      sessionActive: true,
+      userId,
+      roles,
+      permissions,
+      grants: { ...emptyGrants },
+      modules: {},
+    });
   },
   setGrant: (section, allowed) =>
     set((state) => ({ grants: { ...state.grants, [section]: allowed } })),
@@ -181,6 +198,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({
       sessionActive: false,
       userId: null,
+      roles: [],
+      permissions: [],
       grants: { ...emptyGrants },
       modules: {},
       checking: false,

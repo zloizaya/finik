@@ -1,0 +1,100 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.total {
+  margin-inline-start: auto;
+  color: var(--g-color-text-primary);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.summaryCard,
+.sectionCard,
+.pdfCard {
+  padding: var(--g-spacing-4);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.fieldValue {
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sectionTitle {
+  margin-bottom: var(--g-spacing-3);
+}
+
+.pdfRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+}
+
+.pdfRow > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.pdfRow > .pdfActions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+}
+
+@media (max-width: 1023px) {
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .pdfRow {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .pdfRow > .pdfActions {
+    justify-content: flex-start;
+  }
+
+  .total {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+}

@@ -216,6 +216,14 @@ export const qk = {
   inventoryValuation: (warehouseId: number | null, asOf: string | null) =>
     ['inventory-valuation', warehouseId ?? 0, asOf ?? ''] as const,
 
+  purchaseRequests: (filters: object) => ['purchase-requests', filters] as const,
+  purchaseRequestApprovalQueue: (params: PageParams) =>
+    ['purchase-requests', 'approval-queue', params] as const,
+  purchaseRequest: (id: number) => ['purchase-request', id] as const,
+
+  purchaseBatches: (filters: object) => ['purchase-batches', filters] as const,
+  purchaseBatch: (id: number) => ['purchase-batch', id] as const,
+
   modules: ['modules'] as const,
 
   settings: ['settings'] as const,

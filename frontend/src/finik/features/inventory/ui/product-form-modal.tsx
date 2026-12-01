@@ -61,10 +61,12 @@ export interface ProductFormModalProps {
   open: boolean;
   product?: Product | null;
   onClose: () => void;
+  /** Вызывается после успешного создания — например, чтобы выбрать товар в строке заявки. */
+  onCreated?: (product: Product) => void;
 }
 
 /** Create/edit product dialog: POST /products, PATCH /products/{id}. */
-export function ProductFormModal({ open, product, onClose }: ProductFormModalProps) {
+export function ProductFormModal({ open, product, onClose, onCreated }: ProductFormModalProps) {
   const isEdit = product !== undefined && product !== null;
   const createMutation = useCreateProductMutation();
   const updateMutation = useUpdateProductMutation();
@@ -96,7 +98,8 @@ export function ProductFormModal({ open, product, onClose }: ProductFormModalPro
         await updateMutation.mutateAsync({ id: product.id, payload });
         notifySuccess('Товар сохранён', values.name);
       } else {
-        await createMutation.mutateAsync(payload as unknown as CreateProductPayload);
+        const created = await createMutation.mutateAsync(payload as unknown as CreateProductPayload);
+        onCreated?.(created);
         notifySuccess('Товар создан', values.name);
       }
       onClose();
