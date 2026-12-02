@@ -160,6 +160,7 @@ export interface MockTaskType {
 
 export interface MockDealCustomField {
   id: number;
+  entityType?: 'deal' | 'contact' | 'counterparty';
   code: string;
   name: string;
   type:
@@ -274,12 +275,28 @@ export interface ApiMockOptions {
   taskTypes?: MockTaskType[];
   /** Пользовательские поля сделок (in-memory CRUD `/deal-custom-fields`). */
   dealCustomFields?: MockDealCustomField[];
+  /** Пользовательские поля контактов (in-memory CRUD `/contact-custom-fields`). */
+  contactCustomFields?: MockDealCustomField[];
+  /** Пользовательские поля контрагентов (in-memory CRUD `/counterparty-custom-fields`). */
+  counterpartyCustomFields?: MockDealCustomField[];
   /** Значения custom-полей сделки 1 из `GET /deals/1`. */
   dealCustomFieldValues?: Record<string, unknown>;
   /** Задачи (in-memory, мутируют POST `/tasks`). */
   tasks?: MockTask[];
-  counterparties?: Array<{ id: number; name: string }>;
-  contacts?: Array<{ id: number; fullName: string; counterpartyId?: number | null }>;
+  counterparties?: Array<{
+    id: number;
+    name: string;
+    inn?: string | null;
+    kpp?: string | null;
+    ogrn?: string | null;
+    customFields?: Record<string, unknown>;
+  }>;
+  contacts?: Array<{
+    id: number;
+    fullName: string;
+    counterpartyId?: number | null;
+    customFields?: Record<string, unknown>;
+  }>;
   /** Курс конвертации pair (USD->RUB на выбранную дату). */
   conversionRate?: number | null;
   /** Куда записываются URL запросов — удобно для ассертов в тестах. */
@@ -878,6 +895,51 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     contacts = [],
     conversionRate = null,
   } = options;
+  const mockContacts = contacts.map((contact) => ({
+    position: null,
+    phone: null,
+    email: null,
+    counterpartyId: null,
+    responsibleId: ROLE_USER_ID[role],
+    responsibleName: null,
+    isAvailableForAll: true,
+    status: 'active',
+    statusLabel: 'Активный',
+    tags: [] as string[],
+    notes: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+    deletedAt: null,
+    ...contact,
+    customFields: { ...(contact.customFields ?? {}) },
+  }));
+  let contactNextId = Math.max(0, ...mockContacts.map((contact) => contact.id)) + 1;
+  const mockCounterparties = counterparties.map((counterparty) => ({
+    inn: null,
+    kpp: null,
+    ogrn: null,
+    accountNumber: null,
+    bankName: null,
+    bik: null,
+    correspondentAccount: null,
+    externalId: null,
+    syncedAt: null,
+    legalEntityId: null,
+    responsibleUserId: null,
+    responsibleUserName: null,
+    isAvailableForAll: true,
+    dadataSyncedAt: null,
+    status: 'active',
+    okved: null,
+    legalAddress: null,
+    actualAddress: null,
+    directorName: null,
+    mergedIntoId: null,
+    ...counterparty,
+    customFields: { ...(counterparty.customFields ?? {}) },
+  }));
+  let counterpartyNextId =
+    Math.max(0, ...mockCounterparties.map((counterparty) => counterparty.id)) + 1;
   const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
   const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
   const mockTaskTypes: MockTaskType[] = (options.taskTypes ?? DEFAULT_TASK_TYPES).map((type) => ({
@@ -960,16 +1022,36 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   let automationNextLogId = Math.max(0, ...mockAutomationLogs.map((log) => log.id)) + 1;
   let automationDraft: { id: number; payload: Record<string, unknown>; legalEntityId: number | null; updatedAt: string } | null = null;
 
-  const mockDealCustomFields: MockDealCustomField[] = (options.dealCustomFields ?? []).map(
-    (field) => ({
+  const cloneCustomFields = (fields: MockDealCustomField[]): MockDealCustomField[] =>
+    fields.map((field) => ({
       ...field,
       options: Array.isArray(field.options)
         ? field.options.map((option) => ({ ...option }))
         : field.options,
-    }),
+    }));
+
+  const mockDealCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.dealCustomFields ?? [],
   );
-  let dealCustomFieldNextId =
-    Math.max(0, ...mockDealCustomFields.map((field) => field.id)) + 1;
+  const mockContactCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.contactCustomFields ?? [],
+  );
+  const mockCounterpartyCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.counterpartyCustomFields ?? [],
+  );
+  const customFieldCollections: Record<
+    'deal' | 'contact' | 'counterparty',
+    MockDealCustomField[]
+  > = {
+    deal: mockDealCustomFields,
+    contact: mockContactCustomFields,
+    counterparty: mockCounterpartyCustomFields,
+  };
+  const customFieldNextIds: Record<'deal' | 'contact' | 'counterparty', number> = {
+    deal: Math.max(0, ...mockDealCustomFields.map((field) => field.id)) + 1,
+    contact: Math.max(0, ...mockContactCustomFields.map((field) => field.id)) + 1,
+    counterparty: Math.max(0, ...mockCounterpartyCustomFields.map((field) => field.id)) + 1,
+  };
 
   const defaultDealDetail: Record<string, unknown> = {
     id: 1,
@@ -1013,12 +1095,21 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   ]);
   let dealNextId = 2;
 
-  const countDealUsage = (code: string): number => {
+  const countCustomFieldUsage = (
+    entityType: 'deal' | 'contact' | 'counterparty',
+    code: string,
+  ): number => {
+    const records =
+      entityType === 'deal'
+        ? [...mockDeals.values()]
+        : entityType === 'contact'
+          ? mockContacts
+          : mockCounterparties;
     let count = 0;
-    for (const deal of mockDeals.values()) {
+    for (const record of records) {
       const values =
-        deal.customFields !== null && typeof deal.customFields === 'object'
-          ? (deal.customFields as Record<string, unknown>)
+        record.customFields !== null && typeof record.customFields === 'object'
+          ? (record.customFields as Record<string, unknown>)
           : {};
       const value = values[code];
       if (value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)) {
@@ -1028,7 +1119,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     return count;
   };
 
-  const presentDealCustomField = (field: MockDealCustomField): Record<string, unknown> => {
+  const presentCustomField = (
+    field: MockDealCustomField,
+    entityType: 'deal' | 'contact' | 'counterparty' = 'deal',
+  ): Record<string, unknown> => {
     const referenceTarget =
       field.referenceTarget ??
       (field.options !== null &&
@@ -1040,6 +1134,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
     return {
       id: field.id,
+      entityType,
       code: field.code,
       name: field.name,
       type: field.type,
@@ -1058,7 +1153,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       sortOrder: field.sortOrder ?? 0,
       archivedAt: field.archivedAt ?? null,
       createdByUserId: 1,
-      usageCount: countDealUsage(field.code),
+      usageCount: countCustomFieldUsage(entityType, field.code),
       createdAt: '2026-12-01T10:00:00+00:00',
       updatedAt: null,
     };
@@ -1192,30 +1287,107 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, LIST(filtered));
     }
     if (method === 'GET' && pathname === '/counterparties') {
-      return ok(route, LIST(counterparties));
+      return ok(route, LIST(mockCounterparties));
+    }
+    const counterpartyById = pathname.match(/^\/counterparties\/(\d+)$/);
+    if (method === 'GET' && counterpartyById) {
+      const id = Number(counterpartyById[1]);
+      const counterparty = mockCounterparties.find((item) => item.id === id);
+      return counterparty
+        ? ok(route, counterparty)
+        : json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+    }
+    if (method === 'POST' && pathname === '/counterparties') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: counterpartyNextId++,
+        inn: null,
+        kpp: null,
+        ogrn: null,
+        accountNumber: null,
+        bankName: null,
+        bik: null,
+        correspondentAccount: null,
+        externalId: null,
+        syncedAt: null,
+        legalEntityId: null,
+        responsibleUserId: null,
+        responsibleUserName: null,
+        isAvailableForAll: true,
+        dadataSyncedAt: null,
+        status: 'active',
+        okved: null,
+        legalAddress: null,
+        actualAddress: null,
+        directorName: null,
+        mergedIntoId: null,
+        ...body,
+        customFields: { ...((body.customFields as Record<string, unknown> | undefined) ?? {}) },
+      };
+      mockCounterparties.push(created as unknown as (typeof mockCounterparties)[number]);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'PATCH' && counterpartyById) {
+      const id = Number(counterpartyById[1]);
+      const index = mockCounterparties.findIndex((item) => item.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const current = mockCounterparties[index];
+      const nextCustomFields = {
+        ...current.customFields,
+        ...((body.customFields as Record<string, unknown> | undefined) ?? {}),
+      };
+      for (const [code, value] of Object.entries(nextCustomFields)) {
+        if (value === null) delete nextCustomFields[code];
+      }
+      mockCounterparties[index] = {
+        ...current,
+        ...body,
+        id,
+        customFields: nextCustomFields,
+        updatedAt: '2026-12-02T10:00:00+00:00',
+      } as unknown as (typeof mockCounterparties)[number];
+      return ok(route, mockCounterparties[index]);
+    }
+    const counterpartyTransactions = pathname.match(
+      /^\/counterparties\/(\d+)\/transactions$/,
+    );
+    if (method === 'GET' && counterpartyTransactions) {
+      return ok(route, []);
+    }
+    const counterpartyContacts = pathname.match(/^\/counterparties\/(\d+)\/contacts$/);
+    if (method === 'GET' && counterpartyContacts) {
+      const counterpartyId = Number(counterpartyContacts[1]);
+      return ok(
+        route,
+        LIST(
+          mockContacts.filter(
+            (contact) => String(contact.counterpartyId ?? '') === String(counterpartyId),
+          ),
+        ),
+      );
     }
     if (method === 'GET' && pathname === '/contacts') {
       const counterpartyId = url.searchParams.get('counterpartyId');
       const filtered = counterpartyId
-        ? contacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
-        : contacts;
+        ? mockContacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
+        : mockContacts;
       return ok(route, LIST(filtered));
     }
-    const contactById = pathname.match(/^\/contacts\/(\d+)$/);
-    if (method === 'GET' && contactById) {
-      const id = Number(contactById[1]);
-      const contact = contacts.find((item) => item.id === id);
-      return ok(route, {
-        id,
-        fullName: contact?.fullName ?? `Контакт ${id}`,
+    if (method === 'POST' && pathname === '/contacts') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: contactNextId++,
+        fullName: 'Контакт',
         position: null,
         phone: null,
         email: null,
-        counterpartyId: contact?.counterpartyId ?? null,
+        counterpartyId: null,
         counterpartyName: null,
         responsibleId: ROLE_USER_ID[role],
-        responsibleName: DEMO_USERS.find((user) => user.email === DEMO_ACCOUNTS[role].email)
-          ?.firstName ?? null,
+        responsibleName: null,
         isAvailableForAll: true,
         status: 'active',
         statusLabel: 'Активный',
@@ -1224,7 +1396,65 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         createdAt: '2026-01-01T00:00:00+00:00',
         updatedAt: null,
         deletedAt: null,
-      });
+        ...body,
+        customFields: { ...((body.customFields as Record<string, unknown> | undefined) ?? {}) },
+      };
+      mockContacts.push(created as unknown as (typeof mockContacts)[number]);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const contactById = pathname.match(/^\/contacts\/(\d+)$/);
+    if (method === 'GET' && contactById) {
+      const id = Number(contactById[1]);
+      const contact = mockContacts.find((item) => item.id === id);
+      return ok(
+        route,
+        contact ?? {
+          id,
+          fullName: `Контакт ${id}`,
+          position: null,
+          phone: null,
+          email: null,
+          counterpartyId: null,
+          counterpartyName: null,
+          responsibleId: ROLE_USER_ID[role],
+          responsibleName:
+            DEMO_USERS.find((user) => user.email === DEMO_ACCOUNTS[role].email)?.firstName ??
+            null,
+          isAvailableForAll: true,
+          status: 'active',
+          statusLabel: 'Активный',
+          tags: [],
+          notes: null,
+          customFields: {},
+          createdAt: '2026-01-01T00:00:00+00:00',
+          updatedAt: null,
+          deletedAt: null,
+        },
+      );
+    }
+    if (method === 'PATCH' && contactById) {
+      const id = Number(contactById[1]);
+      const index = mockContacts.findIndex((item) => item.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Contact not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const current = mockContacts[index];
+      const nextCustomFields = {
+        ...current.customFields,
+        ...((body.customFields as Record<string, unknown> | undefined) ?? {}),
+      };
+      for (const [code, value] of Object.entries(nextCustomFields)) {
+        if (value === null) delete nextCustomFields[code];
+      }
+      mockContacts[index] = {
+        ...current,
+        ...body,
+        id,
+        customFields: nextCustomFields,
+        updatedAt: '2026-12-02T10:00:00+00:00',
+      } as unknown as (typeof mockContacts)[number];
+      return ok(route, mockContacts[index]);
     }
     const contactFeedById = pathname.match(/^\/contacts\/(\d+)\/feed$/);
     if (method === 'GET' && contactFeedById) {
@@ -1809,175 +2039,191 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
     }
 
-    // CRM: пользовательские поля сделки (in-memory CRUD)
-    if (pathname === '/deal-custom-fields' && method === 'GET') {
-      const includeArchived = url.searchParams.get('includeArchived') === 'true';
-      const items = mockDealCustomFields
-        .filter((field) => includeArchived || !field.archivedAt)
-        .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
-        .map(presentDealCustomField);
-      return ok(route, items);
-    }
-    if (pathname === '/deal-custom-fields' && method === 'POST') {
-      const body = (request.postDataJSON() ?? {}) as Partial<MockDealCustomField> & {
-        options?: Array<{ value: string; label: string }> | { target: string } | null;
-      };
-      const code = String(body.code ?? '').trim();
-      const name = String(body.name ?? '').trim();
-      const type = body.type ?? 'text';
-      if (name === '') {
-        return json(route, 422, {
-          status: 'failed',
-          error_message: 'Validation failed.',
-          error_data: { name: ['Name must not be empty.'] },
-        });
+    // Пользовательские поля: сделки, контакты, контрагенты (in-memory CRUD)
+    const customFieldsRoute = pathname.match(
+      /^\/(deal|contact|counterparty)-custom-fields(?:\/(reorder|\d+))?$/,
+    );
+    if (customFieldsRoute) {
+      const entityType = customFieldsRoute[1] as 'deal' | 'contact' | 'counterparty';
+      const action = customFieldsRoute[2];
+      const collection = customFieldCollections[entityType];
+      const entityTitle = `${entityType[0].toUpperCase()}${entityType.slice(1)} custom field`;
+
+      if (action === undefined && method === 'GET') {
+        const includeArchived = url.searchParams.get('includeArchived') === 'true';
+        const items = [...collection]
+          .filter((field) => includeArchived || !field.archivedAt)
+          .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
+          .map((field) => presentCustomField(field, entityType));
+        return ok(route, items);
       }
-      if (!/^[a-z][a-z0-9_]*$/.test(code) || code.length > 64) {
-        return json(route, 422, {
-          status: 'failed',
-          error_message: 'Validation failed.',
-          error_data: { code: ['Code must start with a lowercase letter and contain only a-z, 0-9 and underscore.'] },
-        });
-      }
-      if (mockDealCustomFields.some((field) => field.code === code)) {
-        return json(route, 409, {
-          status: 'failed',
-          error_message: `Deal custom field with code "${code}" already exists.`,
-        });
-      }
-      if (mockDealCustomFields.some((field) => field.name.toLowerCase() === name.toLowerCase())) {
-        return json(route, 409, {
-          status: 'failed',
-          error_message: `Deal custom field with name "${name}" already exists.`,
-        });
-      }
-      if ((type === 'select' || type === 'multiselect') && (!Array.isArray(body.options) || body.options.length === 0)) {
-        return json(route, 422, {
-          status: 'failed',
-          error_message: 'Validation failed.',
-          error_data: { options: ['Select fields require a non-empty options list.'] },
-        });
-      }
-      const referenceTarget =
-        type === 'reference' &&
-        body.options !== null &&
-        typeof body.options === 'object' &&
-        !Array.isArray(body.options)
-          ? body.options.target
-          : null;
-      if (type === 'reference' && !referenceTarget) {
-        return json(route, 422, {
-          status: 'failed',
-          error_message: 'Validation failed.',
-          error_data: { options: ['Reference fields require options.target.'] },
-        });
-      }
-      const created: MockDealCustomField = {
-        id: dealCustomFieldNextId++,
-        code,
-        name,
-        type,
-        description: body.description ?? null,
-        options: Array.isArray(body.options) ? body.options : referenceTarget ? { target: referenceTarget } : null,
-        referenceTarget,
-        defaultValue: body.defaultValue ?? null,
-        isRequired: body.isRequired ?? false,
-        isActive: body.isActive ?? true,
-        showInCard: body.showInCard ?? true,
-        showInForm: body.showInForm ?? true,
-        sortOrder:
-          body.sortOrder ??
-          Math.max(0, ...mockDealCustomFields.map((field) => field.sortOrder ?? 0)) + 1,
-        archivedAt: null,
-      };
-      mockDealCustomFields.push(created);
-      return json(route, 201, { status: 'success', data: presentDealCustomField(created) });
-    }
-    if (pathname === '/deal-custom-fields/reorder' && method === 'POST') {
-      const body = (request.postDataJSON() ?? {}) as { fieldIds?: number[]; ids?: number[] };
-      const ids = body.fieldIds ?? body.ids ?? [];
-      for (const [index, id] of ids.entries()) {
-        const field = mockDealCustomFields.find((candidate) => candidate.id === Number(id));
-        if (field) field.sortOrder = index;
-      }
-      const ordered = ids
-        .map((id) => mockDealCustomFields.find((field) => field.id === Number(id)))
-        .filter((field): field is MockDealCustomField => field !== undefined)
-        .map(presentDealCustomField);
-      return ok(route, ordered);
-    }
-    const dealCustomFieldById = pathname.match(/^\/deal-custom-fields\/(\d+)$/);
-    if (dealCustomFieldById) {
-      const id = Number(dealCustomFieldById[1]);
-      const index = mockDealCustomFields.findIndex((field) => field.id === id);
-      if (index === -1) {
-        return json(route, 404, { status: 'failed', error_message: 'Deal custom field not found.' });
-      }
-      const current = mockDealCustomFields[index];
-      if (method === 'PATCH') {
+      if (action === undefined && method === 'POST') {
         const body = (request.postDataJSON() ?? {}) as Partial<MockDealCustomField> & {
           options?: Array<{ value: string; label: string }> | { target: string } | null;
         };
-        if (body.code !== undefined && body.code !== current.code) {
+        const code = String(body.code ?? '').trim();
+        const name = String(body.name ?? '').trim();
+        const type = body.type ?? 'text';
+        if (name === '') {
           return json(route, 422, {
             status: 'failed',
             error_message: 'Validation failed.',
-            error_data: { code: ['Deal custom field code cannot be changed after creation.'] },
+            error_data: { name: ['Name must not be empty.'] },
           });
         }
-        if (
-          body.name !== undefined &&
-          mockDealCustomFields.some(
-            (field) => field.id !== id && field.name.toLowerCase() === body.name?.toLowerCase(),
-          )
-        ) {
+        if (!/^[a-z][a-z0-9_]*$/.test(code) || code.length > 64) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { code: ['Code must start with a lowercase letter and contain only a-z, 0-9 and underscore.'] },
+          });
+        }
+        if (collection.some((field) => field.code === code)) {
           return json(route, 409, {
             status: 'failed',
-            error_message: `Deal custom field with name "${body.name}" already exists.`,
+            error_message: `${entityTitle} with code "${code}" already exists.`,
           });
         }
-        if (body.type !== undefined && body.type !== current.type && countDealUsage(current.code) > 0) {
+        if (collection.some((field) => field.name.toLowerCase() === name.toLowerCase())) {
           return json(route, 409, {
             status: 'failed',
-            error_message: `Deal custom field ${id} cannot change type: values already exist.`,
+            error_message: `${entityTitle} with name "${name}" already exists.`,
           });
         }
-        const nextType = body.type ?? current.type;
-        const nextReferenceTarget =
-          body.referenceTarget ??
-          (body.options !== null &&
-          body.options !== undefined &&
+        if ((type === 'select' || type === 'multiselect') && (!Array.isArray(body.options) || body.options.length === 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { options: ['Select fields require a non-empty options list.'] },
+          });
+        }
+        const referenceTarget =
+          type === 'reference' &&
+          body.options !== null &&
           typeof body.options === 'object' &&
           !Array.isArray(body.options)
             ? body.options.target
-            : current.referenceTarget);
-        mockDealCustomFields[index] = {
-          ...current,
-          ...body,
-          type: nextType,
-          referenceTarget: nextType === 'reference' ? nextReferenceTarget ?? null : null,
-          options:
-            nextType === 'reference'
-              ? nextReferenceTarget
-                ? { target: nextReferenceTarget }
-                : null
-              : Array.isArray(body.options)
-                ? body.options
-                : nextType === 'select' || nextType === 'multiselect'
-                  ? current.options
-                  : null,
-        };
-        return ok(route, presentDealCustomField(mockDealCustomFields[index]));
-      }
-      if (method === 'DELETE') {
-        const usageCount = countDealUsage(current.code);
-        if (usageCount > 0) {
-          current.isActive = false;
-          current.archivedAt = '2026-12-02T10:00:00+00:00';
-          return ok(route, { archived: true, usageCount });
+            : null;
+        if (type === 'reference' && !referenceTarget) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { options: ['Reference fields require options.target.'] },
+          });
         }
-        mockDealCustomFields.splice(index, 1);
-        return ok(route, { archived: false, usageCount: 0 });
+        const created: MockDealCustomField = {
+          id: customFieldNextIds[entityType]++,
+          entityType,
+          code,
+          name,
+          type,
+          description: body.description ?? null,
+          options: Array.isArray(body.options) ? body.options : referenceTarget ? { target: referenceTarget } : null,
+          referenceTarget,
+          defaultValue: body.defaultValue ?? null,
+          isRequired: body.isRequired ?? false,
+          isActive: body.isActive ?? true,
+          showInCard: body.showInCard ?? true,
+          showInForm: body.showInForm ?? true,
+          sortOrder:
+            body.sortOrder ??
+            Math.max(0, ...collection.map((field) => field.sortOrder ?? 0)) + 1,
+          archivedAt: null,
+        };
+        collection.push(created);
+        return json(route, 201, {
+          status: 'success',
+          data: presentCustomField(created, entityType),
+        });
+      }
+      if (action === 'reorder' && method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as { fieldIds?: number[]; ids?: number[] };
+        const ids = body.fieldIds ?? body.ids ?? [];
+        for (const [index, id] of ids.entries()) {
+          const field = collection.find((candidate) => candidate.id === Number(id));
+          if (field) field.sortOrder = index;
+        }
+        const ordered = ids
+          .map((id) => collection.find((field) => field.id === Number(id)))
+          .filter((field): field is MockDealCustomField => field !== undefined)
+          .map((field) => presentCustomField(field, entityType));
+        return ok(route, ordered);
+      }
+      if (action !== undefined && /^\d+$/.test(action)) {
+        const id = Number(action);
+        const index = collection.findIndex((field) => field.id === id);
+        if (index === -1) {
+          return json(route, 404, {
+            status: 'failed',
+            error_message: `${entityTitle} not found.`,
+          });
+        }
+        const current = collection[index];
+        if (method === 'PATCH') {
+          const body = (request.postDataJSON() ?? {}) as Partial<MockDealCustomField> & {
+            options?: Array<{ value: string; label: string }> | { target: string } | null;
+          };
+          if (body.code !== undefined && body.code !== current.code) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { code: [`${entityTitle} code cannot be changed after creation.`] },
+            });
+          }
+          if (
+            body.name !== undefined &&
+            collection.some(
+              (field) => field.id !== id && field.name.toLowerCase() === body.name?.toLowerCase(),
+            )
+          ) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `${entityTitle} with name "${body.name}" already exists.`,
+            });
+          }
+          if (body.type !== undefined && body.type !== current.type && countCustomFieldUsage(entityType, current.code) > 0) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `${entityTitle} ${id} cannot change type: values already exist.`,
+            });
+          }
+          const nextType = body.type ?? current.type;
+          const nextReferenceTarget =
+            body.referenceTarget ??
+            (body.options !== null &&
+            body.options !== undefined &&
+            typeof body.options === 'object' &&
+            !Array.isArray(body.options)
+              ? body.options.target
+              : current.referenceTarget);
+          collection[index] = {
+            ...current,
+            ...body,
+            type: nextType,
+            referenceTarget: nextType === 'reference' ? nextReferenceTarget ?? null : null,
+            options:
+              nextType === 'reference'
+                ? nextReferenceTarget
+                  ? { target: nextReferenceTarget }
+                  : null
+                : Array.isArray(body.options)
+                  ? body.options
+                  : nextType === 'select' || nextType === 'multiselect'
+                    ? current.options
+                    : null,
+          };
+          return ok(route, presentCustomField(collection[index], entityType));
+        }
+        if (method === 'DELETE') {
+          const usageCount = countCustomFieldUsage(entityType, current.code);
+          if (usageCount > 0) {
+            current.isActive = false;
+            current.archivedAt = '2026-12-02T10:00:00+00:00';
+            return ok(route, { archived: true, usageCount });
+          }
+          collection.splice(index, 1);
+          return ok(route, { archived: false, usageCount: 0 });
+        }
       }
     }
 

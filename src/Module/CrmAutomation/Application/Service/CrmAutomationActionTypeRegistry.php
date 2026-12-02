@@ -48,7 +48,7 @@ final class CrmAutomationActionTypeRegistry implements ActionTypeRegistryInterfa
                 'properties' => [
                     'field' => [
                         'type' => 'string',
-                        'description' => 'Системное поле из whitelist (amount, status) или custom.<code> для сделки.',
+                        'description' => 'Системное поле из whitelist (amount, status) или custom.<code> для сделки/контрагента.',
                     ],
                     'value' => [
                         'description' => 'Новое значение. Для сумм — целые копейки.',

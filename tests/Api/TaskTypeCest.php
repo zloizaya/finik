@@ -208,21 +208,22 @@ final class TaskTypeCest
         }
 
         $yii = dirname(__DIR__, 2) . '/yii';
-        // Последняя миграция — deal_custom_fields, перед ней task_types.
-        // Откатываем обе, чтобы проверить именно backfill типов задач.
-        foreach ([1, 2] as $_) {
+        // Последние миграции — generalize custom fields и deal_custom_fields,
+        // перед ними task_types. Откатываем все три, чтобы проверить backfill.
+        foreach ([1, 2, 3] as $_) {
             exec($yii . ' migrate:down --no-interaction 2>&1', $downOutput, $downCode);
             Assert::assertSame(0, $downCode, implode("\n", $downOutput));
         }
 
         try {
-            foreach ([1, 2] as $_) {
+            foreach ([1, 2, 3] as $_) {
                 exec($yii . ' migrate:up --no-interaction 2>&1', $upOutput, $upCode);
                 Assert::assertSame(0, $upCode, implode("\n", $upOutput));
             }
             $upApplied = true;
         } finally {
             if (!isset($upApplied)) {
+                exec($yii . ' migrate:up --no-interaction 2>&1');
                 exec($yii . ' migrate:up --no-interaction 2>&1');
                 exec($yii . ' migrate:up --no-interaction 2>&1');
             }

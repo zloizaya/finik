@@ -28,7 +28,7 @@ import { CrmGeneralTab } from './crm-general-tab';
 import { CrmIntegrationTab } from './crm-integration-tab';
 import { CrmPipelinesTab } from './crm-pipelines-tab';
 import { CrmDealTypesTab } from './crm-deal-types-tab';
-import { CrmDealFieldsTab } from './crm-deal-fields-tab';
+import { CrmCustomFieldsTab } from '../../custom-fields/ui/crm-custom-fields-tab';
 import { CrmTagsTab } from './crm-tags-tab';
 import { CrmCurrenciesTab } from './crm-currencies-tab';
 import { CrmOneCTab } from './crm-onec-tab';
@@ -51,19 +51,22 @@ export function CrmSettingsTab() {
   const [activeTab, setActiveTab] = useState<CrmTab>('general');
   const meQuery = useMeQuery(true);
   const dealEnabled = useModuleEnabled('deal');
+  const contactEnabled = useModuleEnabled('contact');
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const fieldsEnabled = dealEnabled || contactEnabled || counterpartyEnabled;
 
   const tabs = useMemo<TabsItemProps[]>(
     () =>
-      dealEnabled
+      fieldsEnabled
         ? [
             ...BASE_TABS.slice(0, 4),
-            { id: 'fields', title: 'Поля сделки' },
+            { id: 'fields', title: 'Дополнительные поля' },
             ...BASE_TABS.slice(4),
           ]
         : BASE_TABS,
-    [dealEnabled],
+    [fieldsEnabled],
   );
-  const currentTab = !dealEnabled && activeTab === 'fields' ? 'general' : activeTab;
+  const currentTab = !fieldsEnabled && activeTab === 'fields' ? 'general' : activeTab;
 
   if (meQuery.isLoading) return <SectionLoader />;
   if (meQuery.isError) {
@@ -92,7 +95,7 @@ export function CrmSettingsTab() {
       {currentTab === 'integration' ? <CrmIntegrationTab /> : null}
       {currentTab === 'pipelines' ? <CrmPipelinesTab /> : null}
       {currentTab === 'types' ? <CrmDealTypesTab /> : null}
-      {currentTab === 'fields' && dealEnabled ? <CrmDealFieldsTab /> : null}
+      {currentTab === 'fields' && fieldsEnabled ? <CrmCustomFieldsTab /> : null}
       {currentTab === 'tags' ? <CrmTagsTab /> : null}
       {currentTab === 'currencies' ? <CrmCurrenciesTab /> : null}
       {currentTab === 'onec' ? <CrmOneCTab /> : null}

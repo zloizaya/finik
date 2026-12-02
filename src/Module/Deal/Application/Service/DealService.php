@@ -13,7 +13,6 @@ use App\Module\Currency\Domain\Repository\CurrencyRepositoryInterface;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Entity\DealStage;
 use App\Module\Deal\Domain\Enum\DealStatus;
-use App\Module\Deal\Domain\Exception\DealCustomFieldValidationException;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
@@ -27,6 +26,7 @@ use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\AutomationEvent;
 use App\Shared\Event\AutomationEventContext;
@@ -752,7 +752,7 @@ final class DealService implements DealServiceInterface
             return [];
         }
         if (!is_array($value)) {
-            throw DealCustomFieldValidationException::forPath(
+            throw CustomFieldValidationException::forPath(
                 'customFields',
                 'customFields must be an object keyed by custom field code.',
             );

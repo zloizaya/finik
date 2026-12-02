@@ -14,6 +14,8 @@
 | `innerKey`/`outerKey` в HasMany | `innerKey` — поле родителя, `outerKey` — дочерней; обратное даёт `FieldException` |
 | Кэш в свойстве сервиса | FrankenPHP-воркер живёт между запросами — кэш локальный (`$cache = []`, по ссылке) |
 | `Select::fetchAll()` / `findAll()` | Возвращают `iterable` — `iterator_to_array(..., false)` |
+| Сущности вне `src/Module` | Cycle не видит Shared-сущности без пути в `yiisoft/yii-cycle.entity-paths` (`@src/Shared/CustomField`) |
+| Наследование value-сущностей | Базовые колонки — `protected`, иначе `ReflectionClass::getProperties()` не видит private-поля родителя |
 
 ## Migrations
 | Грабля | Решение |
@@ -186,6 +188,7 @@
 |---|---|
 | `down()` после `migrate:generate` | `$this->table('x')->drop()->delete()` → `Call to a member function delete() on null`; правильно `->drop()` |
 | `dropForeignKey()`/`dropIndex()` | Принимают **массив колонок**, не имя ограничения: `->dropForeignKey(['merged_into_id'])->dropIndex(['status'])` |
+| `down()` обобщающей миграции полей | Старая схема не хранит `entity_type` — определения contact/counterparty удаляются, иначе после up они станут deal-полями |
 | Проверка rollback | `make yii CLI_ARGS='migrate:down --no-interaction'` N раз, затем `migrate:up --no-interaction` и `cycle:schema` |
 
 ## E2E модулей

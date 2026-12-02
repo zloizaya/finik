@@ -7,12 +7,12 @@ namespace App\Module\Deal\Api\Controller;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
-use App\Module\Deal\Api\Presenter\DealCustomFieldPresenter;
 use App\Module\Deal\Api\Request\DealInput;
-use App\Module\Deal\Domain\Enum\DealCustomFieldType;
 use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
+use App\Shared\CustomField\Api\Presenter\CustomFieldDefinitionPresenter;
+use App\Shared\CustomField\Domain\Enum\CustomFieldType;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -70,7 +70,7 @@ final readonly class DealCustomFieldController
         private CurrentUserIdHolder $currentUser,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
-        private DealCustomFieldPresenter $presenter,
+        private CustomFieldDefinitionPresenter $presenter,
         private RbacServiceInterface $rbacService,
         private DealApiExceptionMapper $errors,
     ) {
@@ -133,7 +133,7 @@ final readonly class DealCustomFieldController
         $result = $this->validator->validate($data, [
             'code' => [new Required(), new StringValue(), new Length(max: 64), new Regex('/^[a-z][a-z0-9_]*$/')],
             'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
-            'type' => [new Required(), new In(DealCustomFieldType::values())],
+            'type' => [new Required(), new In(CustomFieldType::values())],
             'description' => [new StringValue(skipOnEmpty: true)],
             'isRequired' => [new BooleanValue(skipOnEmpty: true)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
@@ -200,7 +200,7 @@ final readonly class DealCustomFieldController
             $rules['name'] = [new Required(), new StringValue(), new Length(min: 1, max: 255)];
         }
         if (array_key_exists('type', $data)) {
-            $rules['type'] = [new In(DealCustomFieldType::values())];
+            $rules['type'] = [new In(CustomFieldType::values())];
         }
         if (array_key_exists('description', $data)) {
             $rules['description'] = [new StringValue(skipOnEmpty: true)];

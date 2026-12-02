@@ -19,7 +19,9 @@ async function openDealFieldsSettings(page: import('@playwright/test').Page): Pr
   await expect(qa(page, 'settings-tabs')).toBeVisible();
   await qa(page, 'settings-tabs').getByText('CRM', { exact: true }).click();
   await expect(qa(page, 'crm-settings-tabs')).toBeVisible();
-  await qa(page, 'crm-settings-tabs').getByText('Поля сделки', { exact: true }).click();
+  await qa(page, 'crm-settings-tabs').getByText('Дополнительные поля', { exact: true }).click();
+  await expect(qa(page, 'crm-custom-fields-entity-tabs')).toBeVisible();
+  await qa(page, 'crm-custom-fields-entity-tabs').getByText('Сделка', { exact: true }).click();
   await expect(qa(page, 'crm-deal-field-create')).toBeVisible();
 }
 
@@ -90,19 +92,41 @@ test('admin: create custom field, edit deal value, see it in card and automation
   await expect(qa(page, 'automation-dry-run-actions')).toContainText('Установить поле');
 });
 
-test('crm settings: deal fields tab is hidden when the deal module is disabled', async ({ page }) => {
-  await login(page, 'admin', { modules: { deal: false, crm: true } });
+test('crm settings: deal entity is hidden when the deal module is disabled', async ({ page }) => {
+  await login(page, 'admin', {
+    modules: { deal: false, crm: true, contact: true, counterparty: true },
+  });
   await page.goto('/#/settings');
   await expect(qa(page, 'settings-tabs')).toBeVisible();
   await qa(page, 'settings-tabs').getByText('CRM', { exact: true }).click();
   await expect(qa(page, 'crm-settings-tabs')).toBeVisible();
-  await expect(qa(page, 'crm-settings-tabs').getByText('Поля сделки', { exact: true })).toHaveCount(0);
+  await qa(page, 'crm-settings-tabs').getByText('Дополнительные поля', { exact: true }).click();
+  await expect(qa(page, 'crm-custom-fields-entity-tabs')).toBeVisible();
+  await expect(
+    qa(page, 'crm-custom-fields-entity-tabs').getByText('Сделка', { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    qa(page, 'crm-custom-fields-entity-tabs').getByText('Контакт', { exact: true }),
+  ).toBeVisible();
 });
 
-test('manager: CRM deal fields settings stay admin-only', async ({ page }) => {
+test('crm settings: custom fields tab is hidden when all entity modules are disabled', async ({ page }) => {
+  await login(page, 'admin', {
+    modules: { deal: false, contact: false, counterparty: false, crm: true },
+  });
+  await page.goto('/#/settings');
+  await expect(qa(page, 'settings-tabs')).toBeVisible();
+  await qa(page, 'settings-tabs').getByText('CRM', { exact: true }).click();
+  await expect(qa(page, 'crm-settings-tabs')).toBeVisible();
+  await expect(
+    qa(page, 'crm-settings-tabs').getByText('Дополнительные поля', { exact: true }),
+  ).toHaveCount(0);
+});
+
+test('manager: CRM custom fields settings stay admin-only', async ({ page }) => {
   await login(page, 'manager');
   await page.goto('/#/settings');
   await expect(qa(page, 'settings-tabs')).toBeVisible();
   await expect(qa(page, 'settings-tabs').getByText('CRM', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Поля сделки', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Дополнительные поля', { exact: true })).toHaveCount(0);
 });

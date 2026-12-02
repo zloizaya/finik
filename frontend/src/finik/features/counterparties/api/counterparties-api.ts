@@ -23,25 +23,27 @@ import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import { transactionFromApi } from '../../../entities/transaction';
 import type {
-  Counterparty,
   CounterpartyEnrichResult,
   CounterpartyListFilters,
   CreateCounterpartyPayload,
   DaDataSettings,
 } from '../../../entities/counterparty';
+import { counterpartyFromApi } from '../../../entities/counterparty';
 
 /** GET /counterparties?search=&role=&page=&perPage= */
 export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: qk.counterparties(filters),
-    queryFn: () =>
-      apiRequest<PaginatedResponse<Counterparty>>('/counterparties', {
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Record<string, unknown>>>('/counterparties', {
         params: withPagination(
           { search: filters.search, role: filters.role, legalEntityId: filters.legalEntityId },
           filters.page,
           filters.perPage ?? MAX_PER_PAGE,
         ),
-      }),
+      });
+      return { ...raw, items: raw.items.map(counterpartyFromApi) };
+    },
     placeholderData: (previous) => previous,
     enabled,
   });
@@ -54,10 +56,12 @@ export function useCounterpartyQuery(
 ) {
   return useQuery({
     queryKey: qk.counterparty(id ?? 0),
-    queryFn: () =>
-      apiRequest<Counterparty>(`/counterparties/${id}`, {
-        silentForbidden: options.silentForbidden,
-      }),
+    queryFn: async () =>
+      counterpartyFromApi(
+        await apiRequest<Record<string, unknown>>(`/counterparties/${id}`, {
+          silentForbidden: options.silentForbidden,
+        }),
+      ),
     enabled: id !== null && (options.enabled ?? true),
   });
 }
@@ -80,8 +84,13 @@ export function useCounterpartyTransactionsQuery(id: number | null) {
 export function useCreateCounterpartyMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: CreateCounterpartyPayload) =>
-      apiRequest<Counterparty>('/counterparties', { method: 'POST', body: payload }),
+    mutationFn: async (payload: CreateCounterpartyPayload) =>
+      counterpartyFromApi(
+        await apiRequest<Record<string, unknown>>('/counterparties', {
+          method: 'POST',
+          body: payload,
+        }),
+      ),
     onSuccess: (counterparty) => {
       void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
       void queryClient.invalidateQueries({ queryKey: qk.counterparty(counterparty.id) });

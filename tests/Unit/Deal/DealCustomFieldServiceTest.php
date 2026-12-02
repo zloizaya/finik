@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Deal;
 
-use App\Module\Auth\Domain\Entity\User;
-use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
-use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
-use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Deal\Application\Service\DealCustomFieldService;
-use App\Module\Deal\Domain\Enum\DealCustomFieldType;
-use App\Module\Deal\Domain\Exception\DealCustomFieldConflictException;
-use App\Module\Deal\Domain\Exception\DealCustomFieldValidationException;
-use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
-use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
-use App\Tests\Unit\Deal\Support\InMemoryDealCustomFieldRepository;
-use App\Tests\Unit\Deal\Support\InMemoryDealCustomFieldValueRepository;
+use App\Shared\CustomField\Application\Service\CustomFieldService;
+use App\Shared\CustomField\Application\Service\CustomFieldValueRepositoryRegistry;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Enum\CustomFieldReferenceTarget;
+use App\Shared\CustomField\Domain\Enum\CustomFieldType;
+use App\Shared\CustomField\Domain\Exception\CustomFieldConflictException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use App\Tests\Unit\Deal\Support\RecordingAuditService;
+use App\Tests\Unit\Shared\CustomField\Support\InMemoryCustomFieldDefinitionRepository;
+use App\Tests\Unit\Shared\CustomField\Support\InMemoryCustomFieldReferenceValidator;
+use App\Tests\Unit\Shared\CustomField\Support\InMemoryCustomFieldValueRepository;
 use Codeception\Test\Unit;
 use Cycle\Database\DatabaseInterface;
 
@@ -24,46 +23,33 @@ use function array_map;
 
 final class DealCustomFieldServiceTest extends Unit
 {
-    private InMemoryDealCustomFieldRepository $fields;
-    private InMemoryDealCustomFieldValueRepository $values;
+    private InMemoryCustomFieldDefinitionRepository $fields;
+    private InMemoryCustomFieldValueRepository $values;
     private RecordingAuditService $audit;
     private DealCustomFieldService $service;
 
     protected function _before(): void
     {
-        $this->fields = new InMemoryDealCustomFieldRepository();
-        $this->values = new InMemoryDealCustomFieldValueRepository();
+        $this->fields = new InMemoryCustomFieldDefinitionRepository();
+        $this->values = new InMemoryCustomFieldValueRepository(CustomFieldEntityType::Deal);
         $this->audit = new RecordingAuditService();
 
-        $users = $this->createMock(UserRepositoryInterface::class);
-        $users->method('findById')->willReturnCallback(
-            static fn(int $id): ?User => $id === 1 ? new User('user@finik.local', 'hash') : null,
-        );
-
-        $counterparties = $this->createMock(CounterpartyRepositoryInterface::class);
-        $counterparties->method('findById')->willReturn(null);
-        $projects = $this->createMock(ProjectRepositoryInterface::class);
-        $projects->method('findById')->willReturn(null);
-        $contracts = $this->createMock(ContractRepositoryInterface::class);
-        $contracts->method('findById')->willReturn(null);
-        $legalEntities = $this->createMock(LegalEntityRepositoryInterface::class);
-        $legalEntities->method('findById')->willReturn(null);
+        $references = new InMemoryCustomFieldReferenceValidator();
+        $references->add(CustomFieldReferenceTarget::User, 1);
 
         $database = $this->createMock(DatabaseInterface::class);
         $database->method('transaction')->willReturnCallback(
             static fn(callable $callback): mixed => $callback(),
         );
 
-        $this->service = new DealCustomFieldService(
-            $this->fields,
+        $registry = new CustomFieldValueRepositoryRegistry(
             $this->values,
-            $users,
-            $counterparties,
-            $projects,
-            $contracts,
-            $legalEntities,
-            $this->audit,
-            $database,
+            new InMemoryCustomFieldValueRepository(CustomFieldEntityType::Contact),
+            new InMemoryCustomFieldValueRepository(CustomFieldEntityType::Counterparty),
+        );
+
+        $this->service = new DealCustomFieldService(
+            new CustomFieldService($this->fields, $registry, $references, $this->audit, $database),
         );
     }
 
@@ -82,13 +68,13 @@ final class DealCustomFieldServiceTest extends Unit
         try {
             $this->service->create(['code' => 'first', 'name' => 'Другой', 'type' => 'text']);
             $this->fail('Expected duplicate code rejection.');
-        } catch (DealCustomFieldConflictException) {
+        } catch (CustomFieldConflictException) {
         }
 
         try {
             $this->service->create(['code' => 'other', 'name' => 'второй', 'type' => 'text']);
             $this->fail('Expected duplicate name rejection.');
-        } catch (DealCustomFieldConflictException) {
+        } catch (CustomFieldConflictException) {
         }
 
         $updated = $this->service->update((int) $second->getId(), [
@@ -97,10 +83,10 @@ final class DealCustomFieldServiceTest extends Unit
             'isActive' => false,
         ], 7);
         $this->assertSame('Второй (изменён)', $updated->getName());
-        $this->assertSame(DealCustomFieldType::Textarea, $updated->getType());
+        $this->assertSame(CustomFieldType::Textarea, $updated->getType());
         $this->assertFalse($updated->isActive());
 
-        $this->expectException(DealCustomFieldValidationException::class);
+        $this->expectException(CustomFieldValidationException::class);
         $this->service->update((int) $second->getId(), ['code' => 'changed']);
     }
 
@@ -132,7 +118,7 @@ final class DealCustomFieldServiceTest extends Unit
         try {
             $this->service->validateForCreate([]);
             $this->fail('Expected required custom field rejection.');
-        } catch (DealCustomFieldValidationException $exception) {
+        } catch (CustomFieldValidationException $exception) {
             $this->assertArrayHasKey('customFields.lead', $exception->getErrors());
         }
 
@@ -151,21 +137,21 @@ final class DealCustomFieldServiceTest extends Unit
         try {
             $this->service->validateForUpdate(['lead' => null]);
             $this->fail('Expected required field clearing rejection.');
-        } catch (DealCustomFieldValidationException $exception) {
+        } catch (CustomFieldValidationException $exception) {
             $this->assertArrayHasKey('customFields.lead', $exception->getErrors());
         }
 
         try {
             $this->service->validateForCreate(['unknown' => 'x']);
             $this->fail('Expected unknown field rejection.');
-        } catch (DealCustomFieldValidationException $exception) {
+        } catch (CustomFieldValidationException $exception) {
             $this->assertArrayHasKey('customFields.unknown', $exception->getErrors());
         }
 
         try {
             $this->service->validateForCreate(['lead' => 'Иван', 'budget' => 10.5]);
             $this->fail('Expected float money rejection.');
-        } catch (DealCustomFieldValidationException $exception) {
+        } catch (CustomFieldValidationException $exception) {
             $this->assertArrayHasKey('customFields.budget', $exception->getErrors());
         }
     }
@@ -219,7 +205,7 @@ final class DealCustomFieldServiceTest extends Unit
         $this->assertSame(123.456789, $read['number']);
         $this->assertSame(['a', 'b'], $read['multi']);
 
-        $this->expectException(DealCustomFieldValidationException::class);
+        $this->expectException(CustomFieldValidationException::class);
         $this->service->validateForCreate(['owner' => 99]);
     }
 
@@ -233,12 +219,12 @@ final class DealCustomFieldServiceTest extends Unit
 
         $this->service->setValue(10, 'manager_note', 'one', 7);
         $this->service->setValue(11, 'manager_note', 'two', 7);
-        $this->assertSame(2, $this->values->countDistinctDeals((int) $field->getId()));
+        $this->assertSame(2, $this->values->countDistinctEntities((int) $field->getId()));
 
         try {
             $this->service->update((int) $field->getId(), ['type' => 'textarea']);
             $this->fail('Expected used field type change rejection.');
-        } catch (DealCustomFieldConflictException $exception) {
+        } catch (CustomFieldConflictException $exception) {
             $this->assertStringContainsString('cannot change type', $exception->getMessage());
         }
 
@@ -274,7 +260,7 @@ final class DealCustomFieldServiceTest extends Unit
         try {
             $this->service->setValue(10, 'aaa', 123);
             $this->fail('Expected wrong value type rejection.');
-        } catch (DealCustomFieldValidationException $exception) {
+        } catch (CustomFieldValidationException $exception) {
             $this->assertArrayHasKey('customFields.aaa', $exception->getErrors());
         }
     }

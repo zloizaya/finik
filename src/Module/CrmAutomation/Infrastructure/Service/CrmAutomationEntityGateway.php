@@ -58,6 +58,8 @@ use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 use DateTimeImmutable;
 use GuzzleHttp\Psr7\Utils;
 use HttpSoft\Message\UploadedFile;
@@ -79,6 +81,7 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
     public function __construct(
         private DealServiceInterface $deals,
         private DealCustomFieldServiceInterface $dealCustomFields,
+        private CustomFieldServiceInterface $customFields,
         private DealRepositoryInterface $dealRepository,
         private InvoiceServiceInterface $invoices,
         private InvoiceRepositoryInterface $invoiceRepository,
@@ -188,18 +191,32 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
                 break;
 
             case CrmAutomationEntity::Counterparty:
+                /** @var list<Counterparty> $counterparties */
+                $counterparties = [];
+                /** @var list<int> $counterpartyIds */
+                $counterpartyIds = [];
                 foreach ($this->counterpartyRepository->findAllActive() as $counterparty) {
                     if ($legalEntityId !== null && $counterparty->getLegalEntityId() !== $legalEntityId) {
                         continue;
                     }
                     $id = $counterparty->getId();
                     if ($id !== null) {
-                        $items[] = [
-                            'id' => $id,
-                            'legalEntityId' => $counterparty->getLegalEntityId(),
-                            'snapshot' => $this->counterpartySnapshot($counterparty),
-                        ];
+                        $counterparties[] = $counterparty;
+                        $counterpartyIds[] = $id;
                     }
+                }
+
+                $customValues = $this->customFields->valuesForEntities(
+                    CustomFieldEntityType::Counterparty,
+                    $counterpartyIds,
+                );
+                foreach ($counterparties as $counterparty) {
+                    $id = (int) $counterparty->getId();
+                    $items[] = [
+                        'id' => $id,
+                        'legalEntityId' => $counterparty->getLegalEntityId(),
+                        'snapshot' => $this->counterpartySnapshot($counterparty, $customValues[$id] ?? []),
+                    ];
                 }
 
                 break;
@@ -239,14 +256,18 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         ?int $actorId = null,
     ): array {
         if (str_starts_with($field, 'custom.')) {
-            if ($entity !== CrmAutomationEntity::Deal) {
-                throw new InvalidArgumentException('Custom fields are writable only for deals.');
+            $code = substr($field, strlen('custom.'));
+
+            if ($entity === CrmAutomationEntity::Deal) {
+                return $this->dealSnapshot($this->deals->setCustomField($id, $code, $value, $actorId));
+            }
+            if ($entity === CrmAutomationEntity::Counterparty) {
+                return $this->counterpartySnapshot(
+                    $this->counterparties->setCustomField($id, $code, $value, $actorId),
+                );
             }
 
-            $code = substr($field, strlen('custom.'));
-            $deal = $this->deals->setCustomField($id, $code, $value, $actorId);
-
-            return $this->dealSnapshot($deal);
+            throw new InvalidArgumentException('Custom fields are writable only for deals and counterparties.');
         }
 
         return match ($entity) {
@@ -753,11 +774,12 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
     }
 
     /**
+     * @param array<string, mixed>|null $customValues
      * @return array<array-key, mixed>
      */
-    private function counterpartySnapshot(Counterparty $counterparty): array
+    private function counterpartySnapshot(Counterparty $counterparty, ?array $customValues = null): array
     {
-        return [
+        $snapshot = [
             'id' => $counterparty->getId(),
             'name' => $counterparty->getName(),
             'inn' => $counterparty->getInn(),
@@ -784,6 +806,21 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
             'createdAt' => $counterparty->getCreatedAt()->format('Y-m-d H:i:s'),
             'updatedAt' => $counterparty->getUpdatedAt()?->format('Y-m-d H:i:s'),
         ];
+
+        $id = $counterparty->getId();
+        if ($id === null) {
+            return $snapshot;
+        }
+
+        $values = $customValues ?? $this->customFields->valuesForEntity(
+            CustomFieldEntityType::Counterparty,
+            $id,
+        );
+        foreach ($values as $code => $value) {
+            $snapshot['custom.' . $code] = $value;
+        }
+
+        return $snapshot;
     }
 
     /**

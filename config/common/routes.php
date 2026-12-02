@@ -102,9 +102,11 @@ use App\Module\Invoice\Api\Controller\InvoiceController;
 use App\Module\Job\Api\Controller\JobController;
 use App\Module\LegalEntity\Api\Controller\LegalEntityController;
 use App\Module\Contact\Api\Controller\ContactCommentController;
+use App\Module\Contact\Api\Controller\ContactCustomFieldController;
 use App\Module\Contact\Api\Controller\ContactController;
 use App\Module\Contact\Api\Controller\ContactFeedController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
+use App\Module\Counterparty\Api\Controller\CounterpartyCustomFieldController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
 use App\Module\Notification\Api\Controller\NotificationRuleController;
@@ -930,6 +932,27 @@ return [
         ->action([DocumentController::class, 'pdf'])
         ->name('document/pdf'),
 
+    // Пользовательские поля контрагентов: литерал /reorder — до /{id}.
+    Route::post('/counterparty-custom-fields/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyCustomFieldController::class, 'reorder'])
+        ->name('counterparty-custom-field/reorder'),
+    Route::get('/counterparty-custom-fields')
+        ->action([CounterpartyCustomFieldController::class, 'index'])
+        ->name('counterparty-custom-field/index'),
+    Route::post('/counterparty-custom-fields')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyCustomFieldController::class, 'create'])
+        ->name('counterparty-custom-field/create'),
+    Route::patch('/counterparty-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyCustomFieldController::class, 'update'])
+        ->name('counterparty-custom-field/update'),
+    Route::delete('/counterparty-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyCustomFieldController::class, 'delete'])
+        ->name('counterparty-custom-field/delete'),
+
     Route::get('/counterparties')
         ->action([CounterpartyController::class, 'index'])
         ->name('counterparty/index'),
@@ -960,6 +983,27 @@ return [
     Route::get('/counterparties/{id}/reconciliation-statement')
         ->action([CounterpartyController::class, 'reconciliationStatement'])
         ->name('counterparty/reconciliation-statement'),
+    // Пользовательские поля контактов: литерал /reorder — до /{id}.
+    Route::post('/contact-custom-fields/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactCustomFieldController::class, 'reorder'])
+        ->name('contact-custom-field/reorder'),
+    Route::get('/contact-custom-fields')
+        ->action([ContactCustomFieldController::class, 'index'])
+        ->name('contact-custom-field/index'),
+    Route::post('/contact-custom-fields')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactCustomFieldController::class, 'create'])
+        ->name('contact-custom-field/create'),
+    Route::patch('/contact-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactCustomFieldController::class, 'update'])
+        ->name('contact-custom-field/update'),
+    Route::delete('/contact-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ContactCustomFieldController::class, 'delete'])
+        ->name('contact-custom-field/delete'),
+
     Route::get('/contacts')
         ->action([ContactController::class, 'index'])
         ->name('contact/index'),

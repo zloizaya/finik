@@ -6,14 +6,25 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Checkbox, Dialog, Select, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
 import type { Contact } from '../../../entities/contact';
 import type { User } from '../../../entities/user';
+import { ApiError } from '../../../shared/api/http-client';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { useCustomFieldsQuery } from '../../custom-fields/api/custom-fields-api';
+import {
+  buildCustomFieldPayload,
+  customFieldServerErrors,
+  initialCustomFieldFormValues,
+} from '../../custom-fields/lib/custom-fields';
+import { useCustomReferenceData } from '../../custom-fields/lib/use-custom-reference-data';
+import { CustomFieldsSection } from '../../custom-fields/ui/custom-fields-section';
+import { isCustomFieldVisible } from '../../../entities/custom-field';
 import { useCreateContactMutation, useUpdateContactMutation } from '../api/contacts-api';
 import styles from './contacts.module.css';
 
@@ -92,6 +103,38 @@ function ContactFormContent({
       ? 'Не требуется, если доступен для всех'
       : undefined;
 
+  const contactEnabled = useModuleEnabled('contact');
+  const customFieldsQuery = useCustomFieldsQuery('contact', { enabled: contactEnabled });
+  const customFieldDefinitions = useMemo(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) => isCustomFieldVisible(field, 'form')),
+    [customFieldsQuery.data],
+  );
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<Record<string, string>>({});
+  const [customFieldsRootError, setCustomFieldsRootError] = useState<string | null>(null);
+  const customFieldsInitializedRef = useRef<string | null>(null);
+  const customReferenceData = useCustomReferenceData(
+    customFieldDefinitions,
+    contact?.customFields,
+  );
+
+  useEffect(() => {
+    if (!contactEnabled || !customFieldsQuery.data) return;
+    const key = contact ? `contact:${contact.id}` : 'new';
+    if (customFieldsInitializedRef.current === key) return;
+    setCustomFieldValues(
+      initialCustomFieldFormValues(customFieldDefinitions, contact?.customFields, contact === null),
+    );
+    customFieldsInitializedRef.current = key;
+  }, [contactEnabled, customFieldsQuery.data, customFieldDefinitions, contact]);
+
+  const showCustomFields =
+    contactEnabled &&
+    (customFieldsQuery.isLoading ||
+      customFieldsQuery.isError ||
+      customFieldDefinitions.length > 0);
+
   const counterpartyOptions = useMemo(
     () => [
       { value: 'none', content: 'Самостоятельный клиент' },
@@ -119,6 +162,20 @@ function ContactFormContent({
 
     setNameError(null);
 
+    const customResult = buildCustomFieldPayload(
+      customFieldDefinitions,
+      customFieldValues,
+      isEdit ? contact?.customFields : null,
+      isEdit ? 'edit' : 'create',
+    );
+    if (Object.keys(customResult.errors).length > 0) {
+      setCustomFieldErrors(customResult.errors);
+      setCustomFieldsRootError(null);
+      return;
+    }
+    setCustomFieldErrors({});
+    setCustomFieldsRootError(null);
+
     const payload = {
       fullName: fullName.trim(),
       position: position.trim() === '' ? null : position.trim(),
@@ -132,6 +189,9 @@ function ContactFormContent({
       notes: notes.trim() === '' ? null : notes.trim(),
       responsibleId: availableForAll ? null : responsibleId,
       isAvailableForAll: availableForAll,
+      ...(Object.keys(customResult.payload).length > 0
+        ? { customFields: customResult.payload }
+        : {}),
     };
 
     try {
@@ -145,6 +205,14 @@ function ContactFormContent({
 
       onClose();
     } catch (error) {
+      if (error instanceof ApiError && error.isValidationError) {
+        const customErrors = customFieldServerErrors(error.errorData);
+        if (Object.keys(customErrors.fields).length > 0 || customErrors.root) {
+          setCustomFieldErrors(customErrors.fields);
+          setCustomFieldsRootError(customErrors.root);
+          return;
+        }
+      }
       notifyError('Не удалось сохранить контакт', error instanceof Error ? error.message : undefined);
     }
   };
@@ -257,6 +325,32 @@ function ContactFormContent({
             className={styles.control}
             qa="contact-notes"
           />
+          {showCustomFields ? (
+            <CustomFieldsSection
+              entityType="contact"
+              fields={customFieldDefinitions}
+              values={customFieldValues}
+              errors={customFieldErrors}
+              rootError={customFieldsRootError}
+              onChange={(code, value) => {
+                setCustomFieldValues((previous) => ({ ...previous, [code]: value }));
+                setCustomFieldErrors((previous) => {
+                  if (!(code in previous)) return previous;
+                  const next = { ...previous };
+                  delete next[code];
+                  return next;
+                });
+                setCustomFieldsRootError(null);
+              }}
+              referenceData={customReferenceData}
+              currency="RUB"
+              loading={customFieldsQuery.isLoading}
+              loadError={
+                customFieldsQuery.isError ? customFieldsQuery.error.message : null
+              }
+              onRetry={() => void customFieldsQuery.refetch()}
+            />
+          ) : null}
         </div>
       </Dialog.Body>
       <Dialog.Footer

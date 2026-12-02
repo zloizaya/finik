@@ -24,7 +24,11 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\BusinessEvent;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 use App\Shared\Event\ContactEvent;
+use Cycle\Database\DatabaseInterface;
 use InvalidArgumentException;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -55,6 +59,8 @@ final class ContactService implements ContactServiceInterface
         private readonly CounterpartyRepositoryInterface $counterparties,
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly CustomFieldServiceInterface $customFields,
+        private readonly DatabaseInterface $database,
     ) {
     }
 
@@ -68,6 +74,7 @@ final class ContactService implements ContactServiceInterface
         bool $isAvailableForAll = true,
         ?array $tags = null,
         ?string $notes = null,
+        ?array $customFields = null,
     ): Contact {
         $name = $this->normalizeName($fullName);
         $normalizedPhone = $this->normalizePhone($phone);
@@ -83,6 +90,11 @@ final class ContactService implements ContactServiceInterface
             throw ContactConflictException::duplicate('email', $normalizedEmail);
         }
 
+        $customFieldValues = $this->customFields->validateForCreate(
+            CustomFieldEntityType::Contact,
+            $this->customFieldInput($customFields),
+        );
+
         $contact = new Contact(
             $name,
             $this->nullableOrNull($position),
@@ -95,7 +107,14 @@ final class ContactService implements ContactServiceInterface
             $this->nullableOrNull($notes),
         );
 
-        $this->contacts->save($contact);
+        $this->database->transaction(function () use ($contact, $customFieldValues): void {
+            $this->contacts->save($contact);
+            $contactId = $contact->getId();
+            if ($contactId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValues(CustomFieldEntityType::Contact, $contactId, $customFieldValues);
+            }
+        });
+
         $this->auditService->log(self::ENTITY_TYPE, (string) $contact->getId(), AuditAction::Create);
 
         return $contact;
@@ -185,7 +204,22 @@ final class ContactService implements ContactServiceInterface
             }
         }
 
-        $this->contacts->save($contact);
+        $customFieldValues = null;
+        if (array_key_exists('customFields', $fields)) {
+            $customFieldValues = $this->customFields->validateForUpdate(
+                CustomFieldEntityType::Contact,
+                $this->customFieldInput($fields['customFields']),
+            );
+        }
+
+        $this->database->transaction(function () use ($contact, $customFieldValues): void {
+            $this->contacts->save($contact);
+            $contactId = $contact->getId();
+            if ($customFieldValues !== null && $contactId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValues(CustomFieldEntityType::Contact, $contactId, $customFieldValues);
+            }
+        });
+
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $id,
@@ -327,6 +361,25 @@ final class ContactService implements ContactServiceInterface
         if ($this->counterparties->findById($counterpartyId) === null) {
             throw new ContactValidationException('Контрагент #' . $counterpartyId . ' не найден.');
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function customFieldInput(mixed $value): array
+    {
+        if ($value === null) {
+            return [];
+        }
+        if (!is_array($value)) {
+            throw CustomFieldValidationException::forPath(
+                'customFields',
+                'customFields must be an object keyed by custom field code.',
+            );
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 
     private function nullableOrNull(?string $value): ?string

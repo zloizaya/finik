@@ -4,34 +4,33 @@ declare(strict_types=1);
 
 namespace App\Module\Deal\Domain\Service;
 
-use App\Module\Deal\Domain\Entity\DealCustomField;
+use App\Shared\CustomField\Domain\Entity\CustomFieldDefinition;
 
 /**
- * Контракт пользовательских полей сделки.
+ * Обратно-совместимый контракт пользовательских полей сделок.
  *
- * Методы `validate*` только валидируют и нормализуют значения, запись
- * выполняет `saveValuesForDeal()` внутри транзакции вызывающего кода.
- * Для точечных изменений (CRM Automation) есть `setValue()`, который
- * открывает собственную транзакцию.
+ * Тонкая обёртка над общим `CustomFieldServiceInterface` с фиксированным
+ * типом сущности `deal`: используется Deal API, `/deal-custom-fields`,
+ * карточкой сделки и CRM Automation.
  */
 interface DealCustomFieldServiceInterface
 {
     /**
-     * @return list<DealCustomField>
+     * @return list<CustomFieldDefinition>
      */
     public function definitions(bool $includeArchived = false): array;
 
-    public function findById(int $id): DealCustomField;
+    public function findById(int $id): CustomFieldDefinition;
 
     /**
      * @param array<string, mixed> $data
      */
-    public function create(array $data, ?int $actorId = null): DealCustomField;
+    public function create(array $data, ?int $actorId = null): CustomFieldDefinition;
 
     /**
      * @param array<string, mixed> $data
      */
-    public function update(int $id, array $data, ?int $actorId = null): DealCustomField;
+    public function update(int $id, array $data, ?int $actorId = null): CustomFieldDefinition;
 
     /**
      * Удаляет свободное поле или архивирует используемое, сохраняя значения.
@@ -43,7 +42,7 @@ interface DealCustomFieldServiceInterface
     /**
      * @param list<int> $ids
      *
-     * @return list<DealCustomField>
+     * @return list<CustomFieldDefinition>
      */
     public function reorder(array $ids, ?int $actorId = null): array;
 

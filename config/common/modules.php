@@ -72,12 +72,12 @@ return (static function (): array {
         'transaction' => $module('transaction', 'Транзакции', 'Доходы, расходы и переводы.', 'Финансы', true, ['transaction']),
         'user' => $module('user', 'Пользователи', 'Учётные записи пользователей.', 'Система', true, ['user']),
 
-        'counterparty' => $module('counterparty', 'Контрагенты', 'Контрагенты и их реквизиты.', 'Справочники', false, ['counterparty'], [
+        'counterparty' => $module('counterparty', 'Контрагенты', 'Контрагенты и их реквизиты.', 'Справочники', false, ['counterparty', 'counterparty-custom-field'], [
             'backendModules' => ['Counterparty'],
             'frontendFeatures' => ['counterparties'],
             'sections' => ['nav', 'settings', 'forms'],
         ]),
-        'contact' => $module('contact', 'Контакты', 'Контактные лица контрагентов и самостоятельные контакты.', 'Справочники', false, ['contact', 'contact-comment'], [
+        'contact' => $module('contact', 'Контакты', 'Контактные лица контрагентов и самостоятельные контакты.', 'Справочники', false, ['contact', 'contact-comment', 'contact-custom-field'], [
             'backendModules' => ['Contact'],
             'frontendFeatures' => ['contacts'],
             'sections' => ['nav', 'pages', 'forms'],

@@ -64,6 +64,7 @@ use App\Module\Crm\Domain\Entity\CrmEvent;
 use App\Module\Crm\Domain\Enum\CrmEventType;
 use App\Module\Crm\Domain\Enum\CrmProvider;
 use App\Module\Deal\Domain\Entity\Deal;
+use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Department\Domain\Entity\Department;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
@@ -119,10 +120,14 @@ use App\Module\Settings\Domain\Enum\SettingKey;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskPriority;
 use App\Module\Task\Domain\Enum\TaskStatus;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Tax\Domain\Entity\TaxObligation;
 use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxObligationStatus;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Exception\CustomFieldConflictException;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\TransactionTemplate\Domain\Entity\TransactionTemplate;
@@ -155,6 +160,9 @@ final class DemoDataSeeder
         private readonly AuthServiceInterface $authService,
         private readonly UserRepositoryInterface $userRepository,
         private readonly TemplateStorageInterface $templateStorage,
+        private readonly DealRepositoryInterface $dealRepository,
+        private readonly TaskTypeRepositoryInterface $taskTypeRepository,
+        private readonly CustomFieldServiceInterface $customFields,
     ) {
     }
 
@@ -208,6 +216,215 @@ final class DemoDataSeeder
         $this->seedCounterpartyMergeLog($adminId);
 
         return $this->created;
+    }
+
+    /**
+     * Демо-поля контактов и контрагентов и их значения.
+     *
+     * Идемпотентность — по паре `(entityType, code)`; существующие значения
+     * не перезаписываются, чтобы не затирать ручные изменения. Повторный
+     * запуск возвращает `[0, 0]`.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function seedCustomFields(): array
+    {
+        $definitions = [
+            CustomFieldEntityType::Contact->value => [
+                [
+                    'code' => 'preferred_channel',
+                    'name' => 'Предпочтительный канал связи',
+                    'type' => 'select',
+                    'description' => 'Как удобнее связываться с контактом.',
+                    'options' => [
+                        ['value' => 'phone', 'label' => 'Телефон'],
+                        ['value' => 'email', 'label' => 'E-mail'],
+                        ['value' => 'messenger', 'label' => 'Мессенджер'],
+                    ],
+                    'sortOrder' => 10,
+                ],
+                [
+                    'code' => 'birthday',
+                    'name' => 'День рождения',
+                    'type' => 'date',
+                    'description' => 'Дата рождения контакта.',
+                    'sortOrder' => 20,
+                ],
+                [
+                    'code' => 'influence_level',
+                    'name' => 'Уровень влияния',
+                    'type' => 'select',
+                    'description' => 'Роль контакта в принятии решений.',
+                    'options' => [
+                        ['value' => 'decision_maker', 'label' => 'ЛПР'],
+                        ['value' => 'influencer', 'label' => 'Влияет на решение'],
+                        ['value' => 'executor', 'label' => 'Исполнитель'],
+                    ],
+                    'sortOrder' => 30,
+                ],
+            ],
+            CustomFieldEntityType::Counterparty->value => [
+                [
+                    'code' => 'industry',
+                    'name' => 'Отрасль',
+                    'type' => 'select',
+                    'description' => 'Основная отрасль контрагента.',
+                    'options' => [
+                        ['value' => 'it', 'label' => 'IT и телеком'],
+                        ['value' => 'manufacturing', 'label' => 'Производство'],
+                        ['value' => 'retail', 'label' => 'Розничная торговля'],
+                        ['value' => 'services', 'label' => 'Услуги'],
+                        ['value' => 'construction', 'label' => 'Строительство'],
+                        ['value' => 'energy', 'label' => 'Энергетика'],
+                        ['value' => 'other', 'label' => 'Другое'],
+                    ],
+                    'sortOrder' => 10,
+                ],
+                [
+                    'code' => 'company_size',
+                    'name' => 'Размер компании',
+                    'type' => 'select',
+                    'description' => 'Размер бизнеса контрагента.',
+                    'options' => [
+                        ['value' => 'small', 'label' => 'Малый'],
+                        ['value' => 'medium', 'label' => 'Средний'],
+                        ['value' => 'large', 'label' => 'Крупный'],
+                        ['value' => 'enterprise', 'label' => 'Корпорация'],
+                    ],
+                    'sortOrder' => 20,
+                ],
+                [
+                    'code' => 'key_client',
+                    'name' => 'Ключевой клиент',
+                    'type' => 'boolean',
+                    'description' => 'Стратегически важный клиент.',
+                    'sortOrder' => 30,
+                ],
+                [
+                    'code' => 'contract_status',
+                    'name' => 'Статус договора',
+                    'type' => 'select',
+                    'description' => 'Текущее состояние договорных отношений.',
+                    'options' => [
+                        ['value' => 'negotiation', 'label' => 'Согласование'],
+                        ['value' => 'active', 'label' => 'Действует'],
+                        ['value' => 'paused', 'label' => 'Приостановлен'],
+                        ['value' => 'terminated', 'label' => 'Расторгнут'],
+                    ],
+                    'sortOrder' => 40,
+                ],
+            ],
+        ];
+
+        $existingCodes = [];
+        foreach ($definitions as $entityType => $items) {
+            $type = CustomFieldEntityType::from($entityType);
+            $existingCodes[$entityType] = [];
+            foreach ($this->customFields->definitions($type, true) as $field) {
+                $existingCodes[$entityType][$field->getCode()] = true;
+            }
+        }
+
+        $fieldsCreated = 0;
+        foreach ($definitions as $entityType => $items) {
+            $type = CustomFieldEntityType::from($entityType);
+            foreach ($items as $definition) {
+                if (isset($existingCodes[$entityType][$definition['code']])) {
+                    continue;
+                }
+
+                try {
+                    $this->customFields->create($type, $definition);
+                } catch (CustomFieldConflictException) {
+                    // Пользователь уже занял имя/код другим определением — не ломаем seed.
+                    continue;
+                }
+                $fieldsCreated++;
+            }
+        }
+
+        $values = [
+            CustomFieldEntityType::Contact->value => [
+                'petrov@romashka.ru' => [
+                    'preferred_channel' => 'phone',
+                    'birthday' => '1980-05-12',
+                    'influence_level' => 'decision_maker',
+                ],
+                'ivanova@gazprom.ru' => [
+                    'preferred_channel' => 'email',
+                    'birthday' => '1988-11-03',
+                    'influence_level' => 'influencer',
+                ],
+            ],
+            CustomFieldEntityType::Counterparty->value => [
+                '7701234567' => [
+                    'industry' => 'retail',
+                    'company_size' => 'medium',
+                    'key_client' => true,
+                    'contract_status' => 'active',
+                ],
+                '775123456789' => [
+                    'industry' => 'services',
+                    'company_size' => 'small',
+                    'key_client' => false,
+                    'contract_status' => 'active',
+                ],
+                '7736050003' => [
+                    'industry' => 'energy',
+                    'company_size' => 'enterprise',
+                    'key_client' => true,
+                    'contract_status' => 'active',
+                ],
+                '5003123456' => [
+                    'industry' => 'manufacturing',
+                    'company_size' => 'medium',
+                    'key_client' => false,
+                    'contract_status' => 'active',
+                ],
+                '5006123456' => [
+                    'industry' => 'construction',
+                    'company_size' => 'medium',
+                    'key_client' => false,
+                    'contract_status' => 'negotiation',
+                ],
+            ],
+        ];
+
+        $valuesCreated = 0;
+        foreach ($values as $entityType => $items) {
+            $type = CustomFieldEntityType::from($entityType);
+            foreach ($items as $key => $customValues) {
+                $entityId = $entityType === CustomFieldEntityType::Contact->value
+                    ? $this->findOne(Contact::class, ['email' => (string) $key])?->getId()
+                    : $this->counterparty((string) $key)?->getId();
+                if ($entityId === null) {
+                    continue;
+                }
+
+                $existingValues = $this->customFields->valuesForEntity($type, $entityId);
+                $toSet = [];
+                foreach ($customValues as $code => $value) {
+                    if (!\array_key_exists($code, $existingValues)) {
+                        $toSet[$code] = $value;
+                    }
+                }
+                if ($toSet === []) {
+                    continue;
+                }
+
+                try {
+                    $normalized = $this->customFields->validateForUpdate($type, $toSet);
+                } catch (\Throwable) {
+                    // Пользователь мог изменить тип/опции демо-поля — не ломаем seed.
+                    continue;
+                }
+
+                $this->customFields->saveValues($type, $entityId, $normalized);
+                $valuesCreated += \count($normalized);
+            }
+        }
+
+        return [$fieldsCreated, $valuesCreated];
     }
 
     private function seedSettings(): void
@@ -695,8 +912,8 @@ final class DemoDataSeeder
                 6_000_000,
                 36,
                 DepreciationMethod::LINEAR,
-                $wallet->getId(),
-                $category->getId(),
+                $wallet?->getId(),
+                $category?->getId(),
                 $project?->getId(),
                 $legalEntityId,
             ),
@@ -729,8 +946,8 @@ final class DemoDataSeeder
                 20_000_000,
                 60,
                 DepreciationMethod::LINEAR,
-                $wallet->getId(),
-                $category->getId(),
+                $wallet?->getId(),
+                $category?->getId(),
                 $project?->getId(),
                 $legalEntityId,
             ),
@@ -1064,7 +1281,7 @@ final class DemoDataSeeder
                         CategorizationOperator::CONTAINS,
                         'демо: аренда',
                     ),
-                    (int) ($rent->getId() ?? 0),
+                    $rent->getId() ?? 0,
                 ),
             );
         }
@@ -1081,7 +1298,7 @@ final class DemoDataSeeder
                         CategorizationOperator::CONTAINS,
                         'демо: интернет',
                     ),
-                    (int) ($connection->getId() ?? 0),
+                    $connection->getId() ?? 0,
                 ),
             );
         }
@@ -1299,7 +1516,13 @@ final class DemoDataSeeder
         $documentId = $document?->getId();
         $entityType = $documentId === null ? null : 'document';
 
-        $this->ensure(
+        $taskTypes = [];
+        foreach ($this->taskTypeRepository->findAll() as $type) {
+            $taskTypes[$type->getName()] = (int) $type->getId();
+        }
+
+        $reportTypeId = $taskTypes['Другое'] ?? null;
+        $reportTask = $this->ensure(
             Task::class,
             ['title' => 'Подготовить отчёт по бюджету за месяц'],
             static fn(): Task => new Task(
@@ -1315,9 +1538,13 @@ final class DemoDataSeeder
                 $legalEntityId,
                 'Свести план/факт по бюджетам и подготовить комментарии.',
                 0,
+                typeId: $reportTypeId,
             ),
         );
-        $this->ensure(
+        $this->assignTaskType($reportTask, $reportTypeId);
+
+        $documentTypeId = $taskTypes['Встреча'] ?? null;
+        $documentTask = $this->ensure(
             Task::class,
             ['title' => 'Сверить акт с ООО Ромашка'],
             static fn(): Task => new Task(
@@ -1335,9 +1562,13 @@ final class DemoDataSeeder
                 1,
                 $entityType,
                 $documentId,
+                $documentTypeId,
             ),
         );
-        $this->ensure(
+        $this->assignTaskType($documentTask, $documentTypeId);
+
+        $stockTypeId = $taskTypes['Другое'] ?? null;
+        $stockTask = $this->ensure(
             Task::class,
             ['title' => 'Проверить остатки на складе'],
             static fn(): Task => new Task(
@@ -1353,9 +1584,13 @@ final class DemoDataSeeder
                 $legalEntityId,
                 'Сверить данные складского учёта с фактическим наличием.',
                 2,
+                typeId: $stockTypeId,
             ),
         );
-        $this->ensure(
+        $this->assignTaskType($stockTask, $stockTypeId);
+
+        $monthTypeId = $taskTypes['Другое'] ?? null;
+        $monthTask = $this->ensure(
             Task::class,
             ['title' => 'Закрыть месяц в учёте'],
             static fn(): Task => new Task(
@@ -1371,8 +1606,81 @@ final class DemoDataSeeder
                 $legalEntityId,
                 'Проверить проводки и закрыть учётный период.',
                 3,
+                typeId: $monthTypeId,
             ),
         );
+        $this->assignTaskType($monthTask, $monthTypeId);
+
+        $dealTaskDefinitions = [
+            [
+                'deal' => 'seed-deal-1',
+                'title' => 'Позвонить клиенту по поставке мебели',
+                'type' => 'Звонок',
+                'status' => TaskStatus::Todo,
+                'priority' => TaskPriority::High,
+                'due' => '+2 days',
+                'description' => 'Уточнить состав заказа и сроки поставки.',
+            ],
+            [
+                'deal' => 'seed-deal-2',
+                'title' => 'Отправить КП по аренде склада',
+                'type' => 'Письмо',
+                'status' => TaskStatus::InProgress,
+                'priority' => TaskPriority::High,
+                'due' => '+4 days',
+                'description' => 'Подготовить коммерческое предложение с тарифами на квартал.',
+            ],
+            [
+                'deal' => 'seed-deal-3',
+                'title' => 'Встреча по сервисному контракту',
+                'type' => 'Встреча',
+                'status' => TaskStatus::Todo,
+                'priority' => TaskPriority::Normal,
+                'due' => '+6 days',
+                'description' => 'Обсудить расширенный SLA и условия продления.',
+            ],
+        ];
+
+        foreach ($dealTaskDefinitions as $index => $definition) {
+            $deal = $this->dealRepository->findByExternalId($definition['deal']);
+            if ($deal === null) {
+                continue;
+            }
+
+            $typeId = $taskTypes[$definition['type']] ?? null;
+            $task = $this->ensure(
+                Task::class,
+                ['title' => $definition['title']],
+                static fn(): Task => new Task(
+                    $definition['title'],
+                    $adminId,
+                    $definition['status'],
+                    $definition['priority'],
+                    $today->modify($definition['due']),
+                    $adminId,
+                    null,
+                    null,
+                    null,
+                    $legalEntityId,
+                    $definition['description'],
+                    $index + 4,
+                    'deal',
+                    $deal->getId(),
+                    $typeId,
+                ),
+            );
+            $this->assignTaskType($task, $typeId);
+        }
+    }
+
+    private function assignTaskType(?object $task, ?int $typeId): void
+    {
+        if (!$task instanceof Task || $typeId === null || $task->getTypeId() !== null) {
+            return;
+        }
+
+        $task->changeType($typeId);
+        $this->entityManager->persist($task)->run();
     }
 
     private function seedNotifications(int $adminId): void

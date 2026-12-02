@@ -14,6 +14,7 @@ import { DealCustomFieldControl } from './deal-custom-field-control';
 function field(overrides: Partial<DealCustomField> = {}): DealCustomField {
   return {
     id: 1,
+    entityType: 'deal',
     code: 'client_budget',
     name: 'Бюджет клиента',
     type: 'money',

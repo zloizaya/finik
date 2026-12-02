@@ -4,129 +4,66 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
+/*
+ * Обратная совместимость: хуки пользовательских полей сделки — обёртки
+ * над общими хуками. Новый код использует `features/custom-fields/api`.
+ */
+
 import {
-  dealCustomFieldFromApi,
-  type DealCustomField,
-  type DealCustomFieldOption,
-  type DealCustomFieldReferenceTarget,
-  type DealCustomFieldType,
+  useCreateCustomFieldMutation,
+  useCustomFieldsQuery,
+  useDeleteCustomFieldMutation,
+  useReorderCustomFieldsMutation,
+  useUpdateCustomFieldMutation,
+  type CustomFieldDeleteResult,
+  type CustomFieldPayload,
+  type CustomFieldQueryOptions,
+} from '../../custom-fields/api/custom-fields-api';
+import type {
+  DealCustomField,
+  DealCustomFieldOption,
+  DealCustomFieldReferenceTarget,
+  DealCustomFieldType,
 } from '../../../entities/deal-custom-field';
 
 interface DealCustomFieldApiRaw extends Record<string, unknown> {
   id: number;
 }
 
-function asArray<T>(raw: unknown): T[] {
-  if (Array.isArray(raw)) return raw as T[];
-  if (raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)) {
-    return (raw as { items: T[] }).items;
-  }
-  return [];
-}
-
-export interface DealCustomFieldQueryOptions {
-  enabled?: boolean;
-  includeArchived?: boolean;
-}
+export type DealCustomFieldQueryOptions = CustomFieldQueryOptions;
 
 /** GET /deal-custom-fields?includeArchived=true */
 export function useDealCustomFieldsQuery(options: DealCustomFieldQueryOptions = {}) {
-  return useQuery({
-    queryKey: [...qk.dealCustomFields, options.includeArchived === true],
-    queryFn: async () => {
-      const raw = await apiRequest<unknown>('/deal-custom-fields', {
-        params: { includeArchived: options.includeArchived ? 'true' : undefined },
-      });
-      return asArray<DealCustomFieldApiRaw>(raw).map((field) => dealCustomFieldFromApi(field));
-    },
-    enabled: options.enabled ?? true,
-  });
+  return useCustomFieldsQuery('deal', options);
 }
 
-export interface DealCustomFieldPayload {
-  code?: string;
-  name: string;
-  type: DealCustomFieldType;
-  description?: string | null;
-  options?: DealCustomFieldOption[] | { target: DealCustomFieldReferenceTarget } | null;
-  defaultValue?: unknown;
-  isRequired?: boolean;
-  isActive?: boolean;
-  showInCard?: boolean;
-  showInForm?: boolean;
-  sortOrder?: number;
-}
-
-export interface DealCustomFieldDeleteResult {
-  archived: boolean;
-  usageCount: number;
-}
-
-function invalidateDealCustomFields(client: ReturnType<typeof useQueryClient>): void {
-  void client.invalidateQueries({ queryKey: qk.dealCustomFields });
-  // Meta CRM Automation содержит динамические custom.<code> и set_field-choices.
-  void client.invalidateQueries({ queryKey: qk.crmAutomationMeta });
-}
+export type DealCustomFieldPayload = CustomFieldPayload;
+export type DealCustomFieldDeleteResult = CustomFieldDeleteResult;
 
 /** POST /deal-custom-fields */
 export function useCreateDealCustomFieldMutation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: DealCustomFieldPayload) =>
-      dealCustomFieldFromApi(
-        await apiRequest<DealCustomFieldApiRaw>('/deal-custom-fields', {
-          method: 'POST',
-          body: payload,
-        }),
-      ),
-    onSuccess: () => invalidateDealCustomFields(client),
-  });
+  return useCreateCustomFieldMutation('deal');
 }
 
 /** PATCH /deal-custom-fields/{id} */
 export function useUpdateDealCustomFieldMutation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, payload }: { id: number; payload: Partial<DealCustomFieldPayload> }) =>
-      dealCustomFieldFromApi(
-        await apiRequest<DealCustomFieldApiRaw>(`/deal-custom-fields/${id}`, {
-          method: 'PATCH',
-          body: payload,
-        }),
-      ),
-    onSuccess: () => invalidateDealCustomFields(client),
-  });
+  return useUpdateCustomFieldMutation('deal');
 }
 
-/** DELETE /deal-custom-fields/{id} — свободное поле удаляется, используемое архивируется. */
+/** DELETE /deal-custom-fields/{id} */
 export function useDeleteDealCustomFieldMutation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) =>
-      apiRequest<DealCustomFieldDeleteResult>(`/deal-custom-fields/${id}`, { method: 'DELETE' }),
-    onSuccess: () => invalidateDealCustomFields(client),
-  });
+  return useDeleteCustomFieldMutation('deal');
 }
 
 /** POST /deal-custom-fields/reorder */
 export function useReorderDealCustomFieldsMutation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (fieldIds: number[]) =>
-      asArray<DealCustomFieldApiRaw>(
-        await apiRequest<unknown>('/deal-custom-fields/reorder', {
-          method: 'POST',
-          body: { fieldIds },
-        }),
-      ).map((field) => dealCustomFieldFromApi(field)),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: qk.dealCustomFields });
-    },
-  });
+  return useReorderCustomFieldsMutation('deal');
 }
 
-/** Def-типы для удобства UI без повторного импорта сущности. */
-export type { DealCustomField };
+export type {
+  DealCustomField,
+  DealCustomFieldApiRaw,
+  DealCustomFieldOption,
+  DealCustomFieldReferenceTarget,
+  DealCustomFieldType,
+};

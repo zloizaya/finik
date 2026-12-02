@@ -43,6 +43,8 @@ use Yiisoft\Validator\ValidatorInterface;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_unique;
+use function array_values;
 use function filter_var;
 
 use const FILTER_VALIDATE_BOOL;
@@ -228,7 +230,10 @@ final readonly class CrmAutomationActionTypeController
             return $action;
         }
 
-        $customNames = $this->fieldCatalog->activeCustomFieldNames(CrmAutomationEntity::Deal);
+        $customNames = [
+            ...$this->fieldCatalog->activeCustomFieldNames(CrmAutomationEntity::Deal),
+            ...$this->fieldCatalog->activeCustomFieldNames(CrmAutomationEntity::Counterparty),
+        ];
         if ($customNames === []) {
             return $action;
         }
@@ -244,10 +249,10 @@ final readonly class CrmAutomationActionTypeController
             return $action;
         }
 
-        $fieldSchema['enum'] = array_merge(
+        $fieldSchema['enum'] = array_values(array_unique(array_merge(
             array_keys($this->fieldCatalog->forEntity(CrmAutomationEntity::Deal)),
             $customNames,
-        );
+        )));
         $fieldSchema['x-customFields'] = $customNames;
         $properties['field'] = $fieldSchema;
         $schema['properties'] = $properties;

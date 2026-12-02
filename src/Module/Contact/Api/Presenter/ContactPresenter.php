@@ -14,6 +14,8 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Contact\Domain\Entity\Contact;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 
 use function array_filter;
 use function implode;
@@ -27,7 +29,17 @@ final readonly class ContactPresenter implements PresenterInterface
     public function __construct(
         private CounterpartyRepositoryInterface $counterparties,
         private UserRepositoryInterface $users,
+        private CustomFieldServiceInterface $customFields,
+        private bool $includeCustomFields = true,
     ) {
+    }
+
+    /**
+     * Вариант для списков: карточка без пользовательских полей (без N+1).
+     */
+    public function forList(): self
+    {
+        return new self($this->counterparties, $this->users, $this->customFields, false);
     }
 
     public function present(mixed $value): array
@@ -57,7 +69,7 @@ final readonly class ContactPresenter implements PresenterInterface
             }
         }
 
-        return [
+        $data = [
             'id' => $value->getId(),
             'fullName' => $value->getFullName(),
             'position' => $value->getPosition(),
@@ -76,5 +88,15 @@ final readonly class ContactPresenter implements PresenterInterface
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
             'deletedAt' => $value->getDeletedAt()?->format(DATE_ATOM),
         ];
+
+        $id = $value->getId();
+        if ($this->includeCustomFields && $id !== null) {
+            $data['customFields'] = $this->customFields->valuesForEntity(
+                CustomFieldEntityType::Contact,
+                $id,
+            );
+        }
+
+        return $data;
     }
 }

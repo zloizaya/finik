@@ -55,6 +55,7 @@ use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\DocumentFlow\Domain\Entity\DocumentRequirement;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRequirementRepositoryInterface;
 use App\Module\Fund\Domain\Entity\Fund;
@@ -87,7 +88,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 #[AsCommand(
     name: 'db:seed',
-    description: 'Seed demo data: currencies, accounting, categories, counterparties, contracts, invoices, legal entity, wallets, rates, transactions, budgets, scheduled payments, deals',
+    description: 'Seed demo data: currencies, accounting, categories, counterparties, contracts, invoices, legal entity, wallets, rates, transactions, budgets, scheduled payments, deals, task types, custom fields',
 )]
 final class SeedCommand extends Command
 {
@@ -123,6 +124,7 @@ final class SeedCommand extends Command
         private readonly DealTagLinkRepositoryInterface $dealTagLinkRepository,
         private readonly DealRepositoryInterface $dealRepository,
         private readonly DealCommentRepositoryInterface $dealCommentRepository,
+        private readonly DealCustomFieldServiceInterface $dealCustomFieldService,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
         private readonly DemoDataSeeder $demoDataSeeder,
     ) {
@@ -208,7 +210,19 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
         $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
         $output->writeln(\sprintf('Seed deal comments: %d created', $this->seedDealComments()));
+        [$customFieldsCreated, $customValuesCreated] = $this->seedDealCustomFields();
+        $output->writeln(\sprintf(
+            'Seed deal custom fields: %d fields, %d values',
+            $customFieldsCreated,
+            $customValuesCreated,
+        ));
         $output->writeln(\sprintf('Seed demo entities: %d created', $this->demoDataSeeder->seed()));
+        [$contactCounterpartyFields, $contactCounterpartyValues] = $this->demoDataSeeder->seedCustomFields();
+        $output->writeln(\sprintf(
+            'Seed contact/counterparty custom fields: %d fields, %d values',
+            $contactCounterpartyFields,
+            $contactCounterpartyValues,
+        ));
 
         return Command::SUCCESS;
     }
@@ -1430,6 +1444,205 @@ final class SeedCommand extends Command
         }
 
         return $created;
+    }
+
+    /**
+     * Демо-поля карточки сделки и значения на демо-сделках.
+     * Идемпотентность — по коду поля; существующие значения не перезаписываются.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function seedDealCustomFields(): array
+    {
+        $definitions = [
+            [
+                'code' => 'lead_source',
+                'name' => 'Источник сделки',
+                'type' => 'select',
+                'description' => 'Откуда пришла сделка.',
+                'options' => [
+                    ['value' => 'website', 'label' => 'Сайт'],
+                    ['value' => 'referral', 'label' => 'Рекомендация'],
+                    ['value' => 'cold_call', 'label' => 'Холодный звонок'],
+                    ['value' => 'exhibition', 'label' => 'Выставка'],
+                ],
+                'sortOrder' => 10,
+            ],
+            [
+                'code' => 'client_segment',
+                'name' => 'Сегмент клиента',
+                'type' => 'select',
+                'description' => 'Крупный, средний или небольшой клиент.',
+                'options' => [
+                    ['value' => 'key', 'label' => 'Ключевой'],
+                    ['value' => 'standard', 'label' => 'Стандартный'],
+                    ['value' => 'small', 'label' => 'Небольшой'],
+                ],
+                'sortOrder' => 20,
+            ],
+            [
+                'code' => 'budget_confirmed',
+                'name' => 'Бюджет согласован',
+                'type' => 'boolean',
+                'description' => 'Подтверждён ли бюджет клиентом.',
+                'sortOrder' => 30,
+            ],
+            [
+                'code' => 'decision_maker',
+                'name' => 'ЛПР',
+                'type' => 'text',
+                'description' => 'Контакт, принимающий решение.',
+                'sortOrder' => 40,
+            ],
+            [
+                'code' => 'next_contact_at',
+                'name' => 'Следующий контакт',
+                'type' => 'date',
+                'description' => 'Дата следующего касания.',
+                'sortOrder' => 50,
+            ],
+            [
+                'code' => 'expected_margin',
+                'name' => 'Ожидаемая маржа',
+                'type' => 'money',
+                'description' => 'Ожидаемая маржа в копейках.',
+                'sortOrder' => 60,
+            ],
+            [
+                'code' => 'communication_channels',
+                'name' => 'Каналы связи',
+                'type' => 'multiselect',
+                'description' => 'Предпочтительные каналы коммуникации.',
+                'options' => [
+                    ['value' => 'phone', 'label' => 'Телефон'],
+                    ['value' => 'email', 'label' => 'Email'],
+                    ['value' => 'messenger', 'label' => 'Мессенджер'],
+                ],
+                'sortOrder' => 70,
+            ],
+        ];
+
+        $existingCodes = [];
+        foreach ($this->dealCustomFieldService->definitions(true) as $field) {
+            $existingCodes[$field->getCode()] = true;
+        }
+
+        $fieldsCreated = 0;
+        foreach ($definitions as $definition) {
+            if (isset($existingCodes[$definition['code']])) {
+                continue;
+            }
+
+            $this->dealCustomFieldService->create($definition);
+            $fieldsCreated++;
+        }
+
+        $today = new DateTimeImmutable('today');
+        $valuesByDeal = [
+            'seed-deal-1' => [
+                'lead_source' => 'website',
+                'client_segment' => 'key',
+                'budget_confirmed' => true,
+                'decision_maker' => 'Ирина Смирнова',
+                'next_contact_at' => $today->modify('+3 days')->format('Y-m-d'),
+                'expected_margin' => 4_500_000,
+                'communication_channels' => ['phone', 'email'],
+            ],
+            'seed-deal-2' => [
+                'lead_source' => 'referral',
+                'client_segment' => 'key',
+                'budget_confirmed' => true,
+                'decision_maker' => 'Алексей Петров',
+                'next_contact_at' => $today->modify('+5 days')->format('Y-m-d'),
+                'expected_margin' => 18_000_000,
+                'communication_channels' => ['phone', 'messenger'],
+            ],
+            'seed-deal-3' => [
+                'lead_source' => 'referral',
+                'client_segment' => 'standard',
+                'budget_confirmed' => false,
+                'decision_maker' => 'Мария Козлова',
+                'next_contact_at' => $today->modify('+7 days')->format('Y-m-d'),
+                'expected_margin' => 6_500_000,
+                'communication_channels' => ['email'],
+            ],
+            'seed-deal-4' => [
+                'lead_source' => 'exhibition',
+                'client_segment' => 'standard',
+                'budget_confirmed' => true,
+                'decision_maker' => 'Сергей Волков',
+                'next_contact_at' => $today->modify('+10 days')->format('Y-m-d'),
+                'expected_margin' => 9_000_000,
+                'communication_channels' => ['phone', 'email'],
+            ],
+            'seed-deal-5' => [
+                'lead_source' => 'cold_call',
+                'client_segment' => 'small',
+                'budget_confirmed' => false,
+                'decision_maker' => 'Иван Иванов',
+                'next_contact_at' => $today->modify('+14 days')->format('Y-m-d'),
+                'expected_margin' => 25_000,
+                'communication_channels' => ['email'],
+            ],
+            'seed-deal-6' => [
+                'lead_source' => 'referral',
+                'client_segment' => 'standard',
+                'budget_confirmed' => true,
+                'decision_maker' => 'Анна Мюллер',
+                'next_contact_at' => $today->modify('+21 days')->format('Y-m-d'),
+                'expected_margin' => 30_000,
+                'communication_channels' => ['messenger'],
+            ],
+            'seed-deal-7' => [
+                'lead_source' => 'website',
+                'client_segment' => 'key',
+                'budget_confirmed' => true,
+                'decision_maker' => 'Ирина Смирнова',
+                'next_contact_at' => $today->modify('-2 days')->format('Y-m-d'),
+                'expected_margin' => 2_000_000,
+                'communication_channels' => ['phone'],
+            ],
+            'seed-deal-8' => [
+                'lead_source' => 'exhibition',
+                'client_segment' => 'small',
+                'budget_confirmed' => false,
+                'decision_maker' => 'Алексей Петров',
+                'next_contact_at' => $today->modify('-5 days')->format('Y-m-d'),
+                'expected_margin' => 5_000_000,
+                'communication_channels' => ['email'],
+            ],
+        ];
+
+        $valuesCreated = 0;
+        foreach ($valuesByDeal as $externalId => $values) {
+            $deal = $this->dealRepository->findByExternalId($externalId);
+            if ($deal === null) {
+                continue;
+            }
+
+            $existingValues = $this->dealCustomFieldService->valuesForDeal((int) $deal->getId());
+            $toSet = [];
+            foreach ($values as $code => $value) {
+                if (!array_key_exists($code, $existingValues)) {
+                    $toSet[$code] = $value;
+                }
+            }
+            if ($toSet === []) {
+                continue;
+            }
+
+            try {
+                $normalized = $this->dealCustomFieldService->validateForUpdate($toSet);
+            } catch (\Throwable) {
+                // Пользователь мог изменить тип/опции демо-поля — не ломаем seed.
+                continue;
+            }
+
+            $this->dealCustomFieldService->saveValuesForDeal((int) $deal->getId(), $normalized);
+            $valuesCreated += \count($normalized);
+        }
+
+        return [$fieldsCreated, $valuesCreated];
     }
 
     private function findDealPipeline(): ?DealPipeline

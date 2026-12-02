@@ -6,6 +6,45 @@
 ## [Unreleased]
 
 ### Added
+- **CRM Automation: пользовательские поля контрагентов (PR4).**
+  `EntityCustomFieldDefinitionProvider` обобщён на сделки и контрагентов:
+  `GET /crm/automation/meta` отдаёт активные неархивные определения как
+  `custom.<code>` с label/type/operators/options/referenceTarget и включает их
+  в `customFields.counterparty`. Снимки контрагента в условиях, `changed_from/
+  to`, `field_ref`, журнале и действии `set_field` содержат custom-значения;
+  запись идёт через общий `CustomFieldServiceInterface` с публикацией
+  `counterparty.updated` (before/after), архивированные/неактивные поля
+  скрыты из meta, но остаются resolvable для старых правил. Значения для
+  периодических правил грузятся пачкой без N+1. Контакт в автоматизации не
+  участвует. `db:seed` идемпотентно добавляет демо-поля контактов
+  (`preferred_channel`, `birthday`, `influence_level`) и контрагентов
+  (`industry`, `company_size`, `key_client`, `contract_status`) со значениями
+  на seeded-записях, не перезаписывая ручные изменения.
+- **Пользовательские поля контактов и контрагентов (PR1+PR2, backend).**
+  Подсистема Deal обобщена: `deal_custom_fields` переименована в
+  `custom_field_definitions` с `entity_type` (`deal|contact|counterparty`) и
+  уникальностью code/name в рамках типа; значения сделок сохранены в прежней
+  таблице, добавлены `contact_custom_field_values` и
+  `counterparty_custom_field_values` (FK на владельца/определение,
+  `ON DELETE CASCADE`, unique `(field_id, entity_id)`). Общий сервис
+  `CustomFieldService` принимает тип сущности; `DealCustomFieldServiceInterface`
+  остался обратно-совместимым фасадом. Добавлены
+  `/contact-custom-fields` и `/counterparty-custom-fields`
+  (CRUD/reorder, RBAC: чтение — admin/manager/accountant, мутации — admin),
+  `customFields` в `POST/PATCH/GET` контактов и контрагентов с defaults,
+  required и путями ошибок `customFields.<code>`. Reference-цели расширены
+  `contact`; списки не отдают значения (без N+1), карточки — отдают.
+  Маршруты привязаны к модулям `contact`/`counterparty`; при отключении —
+  `404 module_disabled`, данные сохраняются. На этапе PR1+PR2 CRM Automation
+  не менялась; поддержка контрагентов добавлена в PR4.
+- **Demo seed: типы задач и пользовательские поля сделок.** `db:seed` теперь
+  назначает типы четырём демо-задачам, создаёт три задачи в лентах сделок
+  (звонок/письмо/встреча) и семь демо-полей карточки сделки
+  (`lead_source`, `client_segment`, `budget_confirmed`, `decision_maker`,
+  `next_contact_at`, `expected_margin`, `communication_channels`) со значениями
+  для восьми демо-сделок. Seed идемпотентен: поля — по коду, значения не
+  перезаписываются, задачи — по заголовку; повторный запуск не создаёт
+  дублей и не затирает ручные изменения.
 - **Deal: пользовательские поля сделок (PR1, backend).** Новые таблицы
   `deal_custom_fields` / `deal_custom_field_values` и API
   `GET/POST/PATCH/DELETE /deal-custom-fields` + `POST /deal-custom-fields/reorder`

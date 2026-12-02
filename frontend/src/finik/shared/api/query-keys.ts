@@ -25,6 +25,7 @@ import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
 import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
+import type { CustomFieldEntityType } from '@/finik/entities/custom-field';
 import type {
   AutomationLogFilters,
   AutomationRuleFilters,
@@ -294,6 +295,18 @@ export const qk = {
   dealTypes: ['deal-types'] as const,
   dealTags: ['deal-tags'] as const,
   dealCustomFields: ['deal-custom-fields'] as const,
+  contactCustomFields: ['contact-custom-fields'] as const,
+  counterpartyCustomFields: ['counterparty-custom-fields'] as const,
+  customFields: (entityType: CustomFieldEntityType) => {
+    switch (entityType) {
+      case 'contact':
+        return ['contact-custom-fields'] as const;
+      case 'counterparty':
+        return ['counterparty-custom-fields'] as const;
+      default:
+        return ['deal-custom-fields'] as const;
+    }
+  },
 
   currencies: (onlyActive?: boolean) => ['currencies', onlyActive ?? null] as const,
   currencyCodes: ['currency', 'codes'] as const,

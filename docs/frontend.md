@@ -291,50 +291,58 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   RBAC, динамические meta/action-types, 422, клавиатурный сценарий);
   `e2e/a11y.spec.ts` проверяет конструктор axe-core.
 
-## Пользовательские поля сделки (PR3)
+## Пользовательские поля (PR3)
 
-- Настройки → CRM → «Поля сделки» (`features/crm/ui/crm-deal-fields-tab.tsx`):
-  таблица «название / код / тип / обязательность / видимость / порядок / сделок /
-  активность», создание и редактирование в `DealCustomFieldFormModal`. Вкладка
-  скрыта при выключенном модуле `deal`; мутации дополнительно скрыты без
-  `deal-custom-field/create|update|delete|reorder` (сама CRM-вкладка остаётся
-  admin-only). Код — стабильный слаг `^[a-z][a-z0-9_]*$`, после создания
-  недоступен. Для `select`/`multiselect` редактируются опции `{value,label}`,
-  для `reference` — белый список целей; значение по умолчанию проверяется по
-  типу. `usageCount > 0` блокирует смену типа; `DELETE` используемого поля
-  архивирует его, свободного — удаляет. `409` показывается у поля/тоста,
-  `422` раскладывается по полям формы.
-- Порядок меняется доступными кнопками «выше/ниже» (без DnD), отправляется
-  полный `fieldIds` в `POST /deal-custom-fields/reorder`. Архивные поля
+- Настройки → CRM → «Дополнительные поля»
+  (`features/custom-fields/ui/crm-custom-fields-tab.tsx`): одна таблица и
+  редактор для включённых модулей — «Сделка», «Контакт», «Контрагент»
+  (внутренние вкладки). Вкладка скрыта, если выключены все три модуля;
+  выключенная сущность не показывается в переключателе. Мутации скрыты без
+  `{deal,contact,counterparty}-custom-field/create|update|delete|reorder`
+  (сама CRM-вкладка остаётся admin-only). Колонки: «название / код / тип /
+  обязательность / видимость / порядок / записей / активность».
+- Общие типы и API: `entities/custom-field.ts`,
+  `features/custom-fields/api/custom-fields-api.ts`
+  (`useCustomFieldsQuery(entityType, {includeArchived, enabled})` + CRUD/reorder,
+  query keys `qk.customFields(entityType)`). Старые
+  `entities/deal-custom-field.ts`, `features/deals/api/deal-custom-fields-api.ts`,
+  `deal-custom-fields.ts`, `use-deal-custom-reference-data.ts` и UI-компоненты
+  сделки оставлены обёртками с `entityType="deal"`.
+- Создание/редактирование — общий `CustomFieldFormModal`: код стабильный слаг
+  `^[a-z][a-z0-9_]*$`, после создания недоступен. Для `select`/`multiselect`
+  редактируются опции `{value,label}`, для `reference` — белый список целей;
+  значение по умолчанию проверяется по типу. `usageCount > 0` блокирует смену
+  типа; `DELETE` используемого поля архивирует его, свободного — удаляет.
+  `409` показывается у поля/тоста, `422` раскладывается по полям формы.
+- Порядок меняется кнопками «выше/ниже» (без DnD), отправляется полный
+  `fieldIds` в `POST /{entity}-custom-fields/reorder`. Архивные поля
   показываются чекбоксом «Показать архивные» (admin).
-- Форма сделки (`features/deals/ui/deal-form-modal.tsx`) грузит только активные
-  `show_in_form` определения при открытии и показывает секцию «Дополнительные
-  поля». Контролы: `text`, `textarea`, `integer`, `money` (рубли в
-  `MoneyInput`, в API — копейки), `number`, `boolean`, `date`, `datetime`,
-  `select`, `multiselect`, `reference` (справочники через
-  `useDealCustomReferenceData`; неизвестный id безопасно показывается как
-  `#id`). При создании применяются `defaultValue`, обязательные поля
-  проверяются локально; при редактировании отправляются заполненные/изменённые
-  поля, а отсутствующее новое обязательное поле не блокирует несвязанное
-  сохранение — как на бэкенде. Серверные `422 customFields.<code>` мапятся на
-  контролы (`customFieldServerErrors`).
-- Карточка сделки (`DealCustomFieldsCard`) показывает блок «Дополнительно» в
-  сайдбаре: только активные `show_in_card` поля, пустые необязательные скрыты,
-  обязательные показывают «Не заполнено». Деньги/даты/boolean/select/
-  multiselect/reference форматируются на клиенте. Список и канбан значений не
-  получают (`GET /deals` не отдаёт `customFields`), поэтому компактные карточки
-  их не рендерят и дополнительных запросов на N+1 нет.
-- Инвалидация: `qk.dealCustomFields` и `qk.crmAutomationMeta` после CRUD/
-  reorder, поэтому селекты формы и конструктор автоматизации обновляются без
-  перезагрузки. В CRM Automation активные custom-поля приходят в
-  `meta.fields.deal` как `custom.<code>` (label/type/operators/options/
-  referenceTarget/enumValues), условия и `set_field` строятся динамически.
-  Архивные поля из meta исчезают: старые правила остаются читаемыми с
-  предупреждением, новые `set_field` на них валидация не пропускает.
-- E2E: `frontend/e2e/deal-custom-fields.spec.ts` — создание поля в настройках,
-  значение в сделке и карточке, условие/`set_field` в автоматизации, dry-run,
-  скрытие вкладки при `deal=false`. Мок `/deal-custom-fields`, `customFields`
-  сделки и динамической meta — в `e2e/support/api-mock.ts`.
+- Формы `features/contacts/ui/contact-form-modal.tsx`,
+  `features/counterparties/ui/counterparty-form-modal.tsx` (создание) и
+  `counterparty-edit-dialog.tsx` (редактирование) грузят только активные
+  `show_in_form` определения при открытии и показывают секцию «Дополнительные
+  поля». Контролы общие: все 11 типов, `money` — рубли в `MoneyInput`, в API
+  копейки, `date`/`datetime`, `select`/`multiselect`, `reference`
+  (`useCustomReferenceData`, неизвестный id — `#id`). При создании применяются
+  `defaultValue`, обязательные поля проверяются локально; при редактировании
+  отправляются заполненные/изменённые поля, а отсутствующее новое обязательное
+  поле не блокирует несвязанное сохранение. Серверные `422
+  customFields.<code>` мапятся на контролы.
+- Карточки: сайдбар контакта (`ContactSidebar`) и страница контрагента
+  (`CustomFieldsCard`) показывают только активные `show_in_card` поля, пустые
+  необязательные скрыты, обязательные показывают «Не заполнено».
+  `GET /contacts` и `GET /counterparties` значений не отдают; `customFields`
+  приходит только из детальной карточки, поэтому N+1 нет.
+- Инвалидация: `qk.customFields(entityType)` + корневые ключи сущности
+  (`contacts`/`contact`, `counterparties`/`counterparty`, `deals`/`deal`);
+  дополнительно `qk.crmAutomationMeta`, где активные поля сделки и
+  контрагента доступны как `custom.<code>`.
+- E2E: `frontend/e2e/deal-custom-fields.spec.ts` (поля сделки,
+  автоматизация, гейт модулей) и
+  `frontend/e2e/contact-counterparty-custom-fields.spec.ts` (создание поля
+  контакта/контрагента, значение в форме и карточке, money в копейках,
+  скрытие сущности при выключенном модуле). Моки CRUD/значений — в
+  `e2e/support/api-mock.ts`.
 
 ## Типы задач
 

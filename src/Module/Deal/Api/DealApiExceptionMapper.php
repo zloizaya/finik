@@ -6,15 +6,15 @@ namespace App\Module\Deal\Api;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Domain\Exception\DealConflictException;
-use App\Module\Deal\Domain\Exception\DealCustomFieldConflictException;
-use App\Module\Deal\Domain\Exception\DealCustomFieldNotFoundException;
-use App\Module\Deal\Domain\Exception\DealCustomFieldValidationException;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealPipelineNotFoundException;
 use App\Module\Deal\Domain\Exception\DealStageNotFoundException;
 use App\Module\Deal\Domain\Exception\DealTagNotFoundException;
 use App\Module\Deal\Domain\Exception\DealTypeNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldConflictException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldNotFoundException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\Http\Status;
@@ -43,19 +43,19 @@ final readonly class DealApiExceptionMapper
             || $exception instanceof DealStageNotFoundException
             || $exception instanceof DealTypeNotFoundException
             || $exception instanceof DealTagNotFoundException
-            || $exception instanceof DealCustomFieldNotFoundException
+            || $exception instanceof CustomFieldNotFoundException
         ) {
             return $this->responseFactory->notFound($exception->getMessage());
         }
 
-        if ($exception instanceof DealConflictException || $exception instanceof DealCustomFieldConflictException) {
+        if ($exception instanceof DealConflictException || $exception instanceof CustomFieldConflictException) {
             return $this->responseFactory->fail(
                 $exception->getMessage(),
                 httpCode: Status::CONFLICT,
             );
         }
 
-        if ($exception instanceof DealCustomFieldValidationException) {
+        if ($exception instanceof CustomFieldValidationException) {
             $result = new Result();
             foreach ($exception->getErrors() as $path => $message) {
                 $result->addError($message, valuePath: explode('.', $path));

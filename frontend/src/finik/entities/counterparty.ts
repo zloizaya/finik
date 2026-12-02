@@ -16,6 +16,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { customFieldValuesFromApi } from './custom-field';
+
 /** Контрагент (GET /counterparties). */
 export interface Counterparty {
   id: number;
@@ -49,6 +51,8 @@ export interface Counterparty {
   directorName: string | null;
   /** ID канонического контрагента, если карточка объединена. */
   mergedIntoId: number | null;
+  /** Значения пользовательских полей `{code: value}`; приходят только из GET /counterparties/{id}. */
+  customFields?: Record<string, unknown>;
 }
 
 export interface CounterpartyEnrichResult {
@@ -87,7 +91,20 @@ export interface CreateCounterpartyPayload {
   responsibleUserId?: number | null;
   /** true — карточка доступна всем пользователям (по умолчанию на бэкенде true). */
   isAvailableForAll?: boolean;
+  /** Значения пользовательских полей `{code: value}`. */
+  customFields?: Record<string, unknown>;
 }
+
+/** Контрагент из API: нормализует значения пользовательских полей. */
+export function counterpartyFromApi(raw: Record<string, unknown>): Counterparty {
+  return {
+    ...(raw as unknown as Counterparty),
+    customFields: customFieldValuesFromApi(raw.customFields),
+  };
+}
+
+/** Тело PATCH /counterparties/{id}: все поля создания опциональны. */
+export type UpdateCounterpartyPayload = Partial<CreateCounterpartyPayload>;
 
 export interface CounterpartyListFilters {
   search?: string;
