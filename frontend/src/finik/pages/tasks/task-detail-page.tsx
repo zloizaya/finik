@@ -57,6 +57,7 @@ import { currentTaskId, navigate, navigateToTask } from '../../app/router';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  taskTypeIdOf,
   type Task,
   type TaskPriority,
   type TaskStatus,
@@ -79,6 +80,8 @@ import { TaskDescription } from '../../features/tasks/ui/task-description';
 import { TaskChecklist } from '../../features/tasks/ui/task-checklist';
 import { TaskComments } from '../../features/tasks/ui/task-comments';
 import { TaskHistory } from '../../features/tasks/ui/task-history';
+import { TaskTypeBadge } from '../../features/tasks/ui/task-type-badge';
+import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
 import styles from './task-detail-page.module.css';
 
 const STATUS_THEME: Record<
@@ -177,6 +180,7 @@ export function TaskDetailPage() {
   const [subtaskOpen, setSubtaskOpen] = useState(false);
   const [subtaskTitle, setSubtaskTitle] = useState('');
   const [subtaskPriority, setSubtaskPriority] = useState<TaskPriority>('normal');
+  const [subtaskTypeId, setSubtaskTypeId] = useState<number | null>(null);
   const [subtaskDue, setSubtaskDue] = useState<DateTime | null>(null);
 
   const task = query.data;
@@ -275,6 +279,7 @@ export function TaskDetailPage() {
   const openSubtaskDialog = () => {
     setSubtaskTitle('');
     setSubtaskPriority('normal');
+    setSubtaskTypeId(null);
     setSubtaskDue(null);
     setSubtaskOpen(true);
   };
@@ -287,6 +292,7 @@ export function TaskDetailPage() {
         title,
         priority: subtaskPriority,
         due_date: subtaskDue ? toApiDate(subtaskDue) : null,
+        typeId: subtaskTypeId,
       },
       {
         onSuccess: () => {
@@ -384,6 +390,9 @@ export function TaskDetailPage() {
             <Label size="m" theme={PRIORITY_THEME[task.priority]}>
               {TASK_PRIORITY_LABELS[task.priority]}
             </Label>
+            {task.taskType ? (
+              <TaskTypeBadge type={task.taskType} qa="task-type-badge" />
+            ) : null}
             <Text variant="body-1" color="secondary">
               {groupLabel}
             </Text>
@@ -516,6 +525,9 @@ export function TaskDetailPage() {
                       <Label size="s" theme={STATUS_THEME[subtask.status]}>
                         {TASK_STATUS_LABELS[subtask.status]}
                       </Label>
+                      {subtask.taskType ? (
+                        <TaskTypeBadge type={subtask.taskType} qa={`task-subtask-type-${subtask.id}`} />
+                      ) : null}
                       <span className={styles.subtaskMeta}>
                         <Icon data={Calendar} size={14} />
                         {subtask.dueDate ? formatDateRu(subtask.dueDate) : 'Без срока'}
@@ -587,6 +599,25 @@ export function TaskDetailPage() {
                   </Select.Option>
                 ))}
               </Select>
+            </SidebarField>
+
+            <SidebarField label="Тип задачи">
+              <TaskTypeSelect
+                value={taskTypeIdOf(task)}
+                current={task.taskType ?? null}
+                onChange={(typeId) => {
+                  if (typeId === taskTypeIdOf(task)) return;
+                  update.mutate(
+                    { id: task.id, payload: { typeId } },
+                    {
+                      onSuccess: () => notifySuccess('Тип задачи обновлён'),
+                      onError: (error) =>
+                        notifyError('Не удалось обновить тип задачи', error.message),
+                    },
+                  );
+                }}
+                qa="task-type-select"
+              />
             </SidebarField>
 
             <SidebarField label="Срок">
@@ -738,6 +769,18 @@ export function TaskDetailPage() {
                   </Select.Option>
                 ))}
               </Select>
+            </div>
+            <div className={styles.field}>
+              <Text variant="caption-1" color="secondary">
+                Тип задачи
+              </Text>
+              <TaskTypeSelect
+                value={subtaskTypeId}
+                onChange={setSubtaskTypeId}
+                emptyLabel="Без типа"
+                width="max"
+                qa="task-subtask-type"
+              />
             </div>
             <div className={styles.field}>
               <Text variant="caption-1" color="secondary">

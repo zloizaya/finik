@@ -48,7 +48,7 @@ final class CrmAutomationActionTypeRegistry implements ActionTypeRegistryInterfa
                 'properties' => [
                     'field' => [
                         'type' => 'string',
-                        'description' => 'Поле сущности из whitelist (например, amount или status).',
+                        'description' => 'Системное поле из whitelist (amount, status) или custom.<code> для сделки/контрагента.',
                     ],
                     'value' => [
                         'description' => 'Новое значение. Для сумм — целые копейки.',
@@ -94,6 +94,11 @@ final class CrmAutomationActionTypeRegistry implements ActionTypeRegistryInterfa
                     'dueAt' => ['type' => 'string', 'description' => 'Дата/время в формате ISO 8601.'],
                     'assigneeId' => ['type' => ['integer', 'null'], 'minimum' => 1],
                     'priority' => ['type' => 'string', 'enum' => ['low', 'normal', 'high', 'urgent']],
+                    'taskTypeId' => [
+                        'type' => ['integer', 'null'],
+                        'minimum' => 1,
+                        'description' => 'ID активного типа из справочника GET /task-types.',
+                    ],
                 ],
                 'additionalProperties' => false,
             ],

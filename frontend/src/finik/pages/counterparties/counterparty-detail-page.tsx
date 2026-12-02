@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Flex, Icon, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
@@ -74,6 +74,10 @@ import {
 import { usePageState } from '../../shared/lib/use-pagination';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
+import { isCustomFieldVisible, type CustomField } from '../../entities/custom-field';
+import { useCustomFieldsQuery } from '../../features/custom-fields/api/custom-fields-api';
+import { useCustomReferenceData } from '../../features/custom-fields/lib/use-custom-reference-data';
+import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-card';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
@@ -216,10 +220,23 @@ export function CounterpartyDetailPage() {
 
   const counterpartyQuery = useCounterpartyQuery(id);
   const transactionsQuery = useCounterpartyTransactionsQuery(id);
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const contactEnabled = useModuleEnabled('contact');
   const contractEnabled = useModuleEnabled('contract');
   const invoiceEnabled = useModuleEnabled('invoice');
   const crmEnabled = useModuleEnabled('crm');
+  const customFieldsQuery = useCustomFieldsQuery('counterparty', {
+    enabled: counterpartyEnabled,
+  });
+  const customCardFields = useMemo<CustomField[]>(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) => isCustomFieldVisible(field, 'card')),
+    [customFieldsQuery.data],
+  );
+  const customReferenceData = useCustomReferenceData(
+    customCardFields,
+    counterpartyQuery.data?.customFields,
+  );
   const contractsPaging = usePageState();
   const invoicesPaging = usePageState();
   const contractsQuery = useContractsQuery(
@@ -572,6 +589,17 @@ export function CounterpartyDetailPage() {
     body = (
       <div className={styles.details}>
         <CounterpartyRequisites counterparty={counterparty} />
+
+        {customCardFields.length > 0 ? (
+          <CustomFieldsCard
+            entityType="counterparty"
+            fields={customCardFields}
+            values={counterparty.customFields ?? {}}
+            referenceData={customReferenceData}
+            currency="RUB"
+            standalone
+          />
+        ) : null}
 
         <Tabs
           size="m"

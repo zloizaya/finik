@@ -12,9 +12,15 @@ use App\Module\Deal\Domain\Exception\DealStageNotFoundException;
 use App\Module\Deal\Domain\Exception\DealTagNotFoundException;
 use App\Module\Deal\Domain\Exception\DealTypeNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldConflictException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldNotFoundException;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Yiisoft\Http\Status;
+use Yiisoft\Validator\Result;
+
+use function explode;
 
 /**
  * Единое отображение доменных исключений Deal API в HTTP-статусы.
@@ -37,15 +43,25 @@ final readonly class DealApiExceptionMapper
             || $exception instanceof DealStageNotFoundException
             || $exception instanceof DealTypeNotFoundException
             || $exception instanceof DealTagNotFoundException
+            || $exception instanceof CustomFieldNotFoundException
         ) {
             return $this->responseFactory->notFound($exception->getMessage());
         }
 
-        if ($exception instanceof DealConflictException) {
+        if ($exception instanceof DealConflictException || $exception instanceof CustomFieldConflictException) {
             return $this->responseFactory->fail(
                 $exception->getMessage(),
                 httpCode: Status::CONFLICT,
             );
+        }
+
+        if ($exception instanceof CustomFieldValidationException) {
+            $result = new Result();
+            foreach ($exception->getErrors() as $path => $message) {
+                $result->addError($message, valuePath: explode('.', $path));
+            }
+
+            return $this->responseFactory->failValidation($result);
         }
 
         if ($exception instanceof DealValidationException || $exception instanceof InvalidArgumentException) {

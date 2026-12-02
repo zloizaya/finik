@@ -25,6 +25,8 @@ namespace App\Module\Counterparty\Api\Presenter;
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 
 use function array_filter;
 use function implode;
@@ -37,7 +39,17 @@ final readonly class CounterpartyPresenter implements PresenterInterface
 {
     public function __construct(
         private UserRepositoryInterface $users,
+        private CustomFieldServiceInterface $customFields,
+        private bool $includeCustomFields = true,
     ) {
+    }
+
+    /**
+     * Вариант для списков: карточка без пользовательских полей (без N+1).
+     */
+    public function forList(): self
+    {
+        return new self($this->users, $this->customFields, false);
     }
 
     public function present(mixed $value): array
@@ -62,7 +74,7 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             }
         }
 
-        return [
+        $data = [
             'id' => $value->getId(),
             'externalId' => $value->getExternalId(),
             'name' => $value->getName(),
@@ -93,5 +105,15 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             'responsibleUserName' => $responsibleUserName,
             'isAvailableForAll' => $value->isAvailableForAll(),
         ];
+
+        $id = $value->getId();
+        if ($this->includeCustomFields && $id !== null) {
+            $data['customFields'] = $this->customFields->valuesForEntity(
+                CustomFieldEntityType::Counterparty,
+                $id,
+            );
+        }
+
+        return $data;
     }
 }

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\CrmAutomation\Application\Action;
 
+use App\Module\CrmAutomation\Application\Condition\CrmAutomationFieldCatalog;
 use App\Module\CrmAutomation\Domain\Action\ActionValidationError;
 use App\Module\CrmAutomation\Domain\Action\ActionValidatorInterface;
 use App\Module\CrmAutomation\Domain\Condition\ConditionEngineInterface;
@@ -48,7 +49,8 @@ use function trim;
 /**
  * Валидация действий правила по финальным JSON Schema и предметным правилам.
  *
- * Валидация не ходит в БД и не выполняет сетевые запросы: существование
+ * Системные поля проверяются без БД; значения `custom.*` валидируются через
+ * порт владельца сущности (тип/опции/reference/активность). Существование
  * ruleId/counterpartyId и DNS проверяются при исполнении. Синтаксис URL и
  * запрет приватных IP-литералов проверяются уже при сохранении правила.
  */
@@ -72,12 +74,17 @@ final readonly class ActionValidator implements ActionValidatorInterface
      */
     private const READONLY_FIELDS = ['id', 'createdAt', 'updatedAt', 'paidAmount', 'outstanding', 'closedAt', 'daysLeft', 'expiring', 'overdue', 'kind'];
 
+    private CrmAutomationFieldCatalog $fields;
+
     public function __construct(
         private ActionTypeRegistryInterface $registry,
         private ConditionEngineInterface $conditions,
         private OutboundUrlValidatorInterface $urls,
         private JsonSchemaValidator $schemas = new JsonSchemaValidator(),
-    ) {}
+        ?CrmAutomationFieldCatalog $fields = null,
+    ) {
+        $this->fields = $fields ?? new CrmAutomationFieldCatalog();
+    }
 
     /**
      * @return list<ActionValidationError>
@@ -227,7 +234,6 @@ final readonly class ActionValidator implements ActionValidatorInterface
             'delay' => $this->validateDelay($params, $path),
             'branch' => $this->validateBranch($entity, $params, $path, $branchDepth),
             'http_request', 'call_webhook' => $this->validateHttp($type, $params, $path),
-            'attach_file' => $this->validateAttachFile($params, $path),
             'run_rule' => $this->validateRunRule($params, $path),
                 default => [],
             },
@@ -282,7 +288,7 @@ final readonly class ActionValidator implements ActionValidatorInterface
             }
         }
 
-        if (!EntityFieldCatalog::isKnownField($entity, $field)) {
+        if (!$this->fields->isKnownField($entity, $field)) {
             return [new ActionValidationError(
                 $path . '.field',
                 sprintf('Field "%s" is not allowed for entity "%s".', $field, $entity->value),
@@ -290,10 +296,26 @@ final readonly class ActionValidator implements ActionValidatorInterface
         }
 
         if (EntityFieldCatalog::isCustomField($field)) {
-            return [new ActionValidationError($path . '.field', 'Custom fields are read-only.')];
+            if (!$this->fields->isActiveCustomField($entity, $field)) {
+                return [new ActionValidationError(
+                    $path . '.field',
+                    sprintf('Field "%s" is unknown, inactive or archived.', $field),
+                )];
+            }
+
+            if (!array_key_exists('value', $params)) {
+                return [];
+            }
+
+            $error = $this->fields->validateCustomValue($entity, $field, $params['value']);
+            if ($error !== null) {
+                return [new ActionValidationError($path . '.value', $error)];
+            }
+
+            return [];
         }
 
-        $definition = EntityFieldCatalog::field($entity, $field);
+        $definition = $this->fields->field($entity, $field);
         if ($definition === null || !array_key_exists('value', $params)) {
             return [];
         }
@@ -484,29 +506,6 @@ final readonly class ActionValidator implements ActionValidatorInterface
             $this->urls->assertSafeSyntax($url);
         } catch (InvalidArgumentException $exception) {
             return [new ActionValidationError($path . '.url', $exception->getMessage())];
-        }
-
-        return [];
-    }
-
-    /**
-     * @param array<array-key, mixed> $params
-     * @return list<ActionValidationError>
-     */
-    private function validateAttachFile(array $params, string $path): array
-    {
-        $url = $params['url'] ?? null;
-        $attachmentId = $params['attachmentId'] ?? null;
-        if (($url === null || $url === '') && ($attachmentId === null || $attachmentId === 0)) {
-            return [new ActionValidationError($path, 'Either url or attachmentId is required.')];
-        }
-
-        if (is_string($url) && $url !== '' && !str_starts_with($url, '{')) {
-            try {
-                $this->urls->assertSafeSyntax($url);
-            } catch (InvalidArgumentException $exception) {
-                return [new ActionValidationError($path . '.url', $exception->getMessage())];
-            }
         }
 
         return [];

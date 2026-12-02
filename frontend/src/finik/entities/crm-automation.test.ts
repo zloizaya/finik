@@ -37,6 +37,21 @@ const metaRaw = {
         operators: ['eq', 'gt', 'field_ref'],
         nullable: false,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
+      },
+      'custom.priority': {
+        name: 'custom.priority',
+        label: 'Приоритет',
+        type: 'enum',
+        operators: ['eq', 'in'],
+        nullable: true,
+        enumValues: ['low', 'high'],
+        options: [
+          { value: 'low', label: 'Низкий' },
+          { value: 'high', label: 'Высокий' },
+        ],
+        referenceTarget: null,
       },
     },
   },
@@ -58,6 +73,11 @@ describe('CRM automation mappers', () => {
     expect(meta.entities[0].label).toBe('Сделка');
     expect(meta.scheduleEvents[0].code).toBe('schedule.daily');
     expect(meta.fields.deal.amount.type).toBe('money');
+    expect(meta.fields.deal['custom.priority'].options?.[1]).toEqual({
+      value: 'high',
+      label: 'Высокий',
+    });
+    expect(meta.fields.deal['custom.priority'].referenceTarget).toBeNull();
     expect(meta.operatorLabels.gt).toBe('больше');
     expect(meta.actions[0].paramsSchema.type).toBe('object');
   });

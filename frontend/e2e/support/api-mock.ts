@@ -149,6 +149,62 @@ export interface MockPurchaseRequest {
   items?: MockPurchaseRequestItem[];
 }
 
+export interface MockTaskType {
+  id: number;
+  name: string;
+  color: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  usageCount: number;
+}
+
+export interface MockDealCustomField {
+  id: number;
+  entityType?: 'deal' | 'contact' | 'counterparty';
+  code: string;
+  name: string;
+  type:
+    | 'text'
+    | 'textarea'
+    | 'integer'
+    | 'money'
+    | 'number'
+    | 'boolean'
+    | 'date'
+    | 'datetime'
+    | 'select'
+    | 'multiselect'
+    | 'reference';
+  description?: string | null;
+  options?: Array<{ value: string; label: string }> | { target: string } | null;
+  referenceTarget?: string | null;
+  defaultValue?: unknown;
+  isRequired?: boolean;
+  isActive?: boolean;
+  showInCard?: boolean;
+  showInForm?: boolean;
+  sortOrder?: number;
+  archivedAt?: string | null;
+  usageCount?: number;
+}
+
+/** Задача для in-memory мокирования `POST /tasks` и лент. */
+export interface MockTask {
+  id: number;
+  title: string;
+  description?: string | null;
+  status?: string;
+  priority?: string;
+  dueDate?: string | null;
+  assigneeId?: number | null;
+  authorId?: number | null;
+  projectId?: number | null;
+  entityType?: string | null;
+  entityId?: number | null;
+  typeId?: number | null;
+  createdAt?: string;
+}
+
 export interface MockPurchaseBatch {
   id: number;
   number: string;
@@ -215,8 +271,32 @@ export interface ApiMockOptions {
   products?: MockProduct[];
   purchaseRequests?: MockPurchaseRequest[];
   purchaseBatches?: MockPurchaseBatch[];
-  counterparties?: Array<{ id: number; name: string }>;
-  contacts?: Array<{ id: number; fullName: string; counterpartyId?: number | null }>;
+  /** Типы задач (in-memory, мутируют POST/PATCH/DELETE `/task-types`). */
+  taskTypes?: MockTaskType[];
+  /** Пользовательские поля сделок (in-memory CRUD `/deal-custom-fields`). */
+  dealCustomFields?: MockDealCustomField[];
+  /** Пользовательские поля контактов (in-memory CRUD `/contact-custom-fields`). */
+  contactCustomFields?: MockDealCustomField[];
+  /** Пользовательские поля контрагентов (in-memory CRUD `/counterparty-custom-fields`). */
+  counterpartyCustomFields?: MockDealCustomField[];
+  /** Значения custom-полей сделки 1 из `GET /deals/1`. */
+  dealCustomFieldValues?: Record<string, unknown>;
+  /** Задачи (in-memory, мутируют POST `/tasks`). */
+  tasks?: MockTask[];
+  counterparties?: Array<{
+    id: number;
+    name: string;
+    inn?: string | null;
+    kpp?: string | null;
+    ogrn?: string | null;
+    customFields?: Record<string, unknown>;
+  }>;
+  contacts?: Array<{
+    id: number;
+    fullName: string;
+    counterpartyId?: number | null;
+    customFields?: Record<string, unknown>;
+  }>;
   /** Курс конвертации pair (USD->RUB на выбранную дату). */
   conversionRate?: number | null;
   /** Куда записываются URL запросов — удобно для ассертов в тестах. */
@@ -278,6 +358,8 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
 function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // `/currency/codes` — read-only справочник для селектов, доступен manager/accountant.
   if (pathname === '/currency/codes') return false;
+  // Типы задач: чтение — всем рабочим ролям, мутации — только admin.
+  if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/crm/automation')) {
     if (role === 'admin') return false;
     if (role === 'accountant') return true;
@@ -297,6 +379,7 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
 const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   admin: [],
   manager: [
+    'task-type/index',
     'product/create',
     'purchase-request/create',
     'purchase-request/update',
@@ -312,6 +395,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'crm-automation/rule-run',
   ],
   accountant: [
+    'task-type/index',
     'purchase-request/approve',
     'purchase-request/reject',
   ],
@@ -598,7 +682,7 @@ const AUTOMATION_ACTIONS = [
   {
     code: 'create_task',
     label: 'Создать задачу',
-    paramsSchema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1, maxLength: 255 }, description: { type: 'string' }, dueAt: { type: 'string' }, assigneeId: { type: ['integer', 'null'], minimum: 1 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] } }, additionalProperties: false },
+    paramsSchema: { type: 'object', required: ['title'], properties: { title: { type: 'string', minLength: 1, maxLength: 255 }, description: { type: 'string' }, dueAt: { type: 'string' }, assigneeId: { type: ['integer', 'null'], minimum: 1 }, priority: { type: 'string', enum: ['low', 'normal', 'high', 'urgent'] }, taskTypeId: { type: ['integer', 'null'], minimum: 1 } }, additionalProperties: false },
     isEnabled: true,
   },
   {
@@ -785,6 +869,14 @@ function automationActionResult(action: AutomationAction): Record<string, unknow
 
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');
 
+/** Базовый справочник типов задач (совпадает с миграцией/seed бэкенда). */
+const DEFAULT_TASK_TYPES: MockTaskType[] = [
+  { id: 1, name: 'Звонок', color: '#2563EB', sortOrder: 10, isActive: true, usageCount: 0 },
+  { id: 2, name: 'Письмо', color: '#16A34A', sortOrder: 20, isActive: true, usageCount: 0 },
+  { id: 3, name: 'Встреча', color: '#F59E0B', sortOrder: 30, isActive: true, usageCount: 0 },
+  { id: 4, name: 'Другое', color: '#6B7280', sortOrder: 40, isActive: true, usageCount: 0 },
+];
+
 /**
  * Мокает `/finik-api/*` для роли: auth, права секций, справочники и дефолтные
  * list-ответы. Никаких реальных сетевых вызовов к бэкенду не происходит.
@@ -803,8 +895,123 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     contacts = [],
     conversionRate = null,
   } = options;
+  const mockContacts = contacts.map((contact) => ({
+    position: null,
+    phone: null,
+    email: null,
+    counterpartyId: null,
+    responsibleId: ROLE_USER_ID[role],
+    responsibleName: null,
+    isAvailableForAll: true,
+    status: 'active',
+    statusLabel: 'Активный',
+    tags: [] as string[],
+    notes: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+    deletedAt: null,
+    ...contact,
+    customFields: { ...(contact.customFields ?? {}) },
+  }));
+  let contactNextId = Math.max(0, ...mockContacts.map((contact) => contact.id)) + 1;
+  const mockCounterparties = counterparties.map((counterparty) => ({
+    inn: null,
+    kpp: null,
+    ogrn: null,
+    accountNumber: null,
+    bankName: null,
+    bik: null,
+    correspondentAccount: null,
+    externalId: null,
+    syncedAt: null,
+    legalEntityId: null,
+    responsibleUserId: null,
+    responsibleUserName: null,
+    isAvailableForAll: true,
+    dadataSyncedAt: null,
+    status: 'active',
+    okved: null,
+    legalAddress: null,
+    actualAddress: null,
+    directorName: null,
+    mergedIntoId: null,
+    ...counterparty,
+    customFields: { ...(counterparty.customFields ?? {}) },
+  }));
+  let counterpartyNextId =
+    Math.max(0, ...mockCounterparties.map((counterparty) => counterparty.id)) + 1;
   const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
   const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
+  const mockTaskTypes: MockTaskType[] = (options.taskTypes ?? DEFAULT_TASK_TYPES).map((type) => ({
+    ...type,
+  }));
+  let taskTypeNextId = Math.max(0, ...mockTaskTypes.map((type) => type.id)) + 1;
+
+  const taskTypeRef = (typeId: number | null | undefined): Record<string, unknown> | null => {
+    if (typeId === null || typeId === undefined) return null;
+    const type = mockTaskTypes.find((candidate) => candidate.id === typeId);
+
+    return type
+      ? { id: type.id, name: type.name, color: type.color, isActive: type.isActive }
+      : null;
+  };
+
+  const presentMockTask = (task: MockTask): Record<string, unknown> => {
+    const typeId = task.typeId ?? null;
+
+    return {
+      id: task.id,
+      title: task.title,
+      description: task.description ?? null,
+      status: task.status ?? 'todo',
+      priority: task.priority ?? 'normal',
+      dueDate: task.dueDate ?? null,
+      completedAt: null,
+      assigneeId: task.assigneeId ?? null,
+      authorId: task.authorId ?? ROLE_USER_ID[role],
+      projectId: task.projectId ?? null,
+      counterpartyId: null,
+      documentId: null,
+      legalEntityId: null,
+      entityType: task.entityType ?? null,
+      entityId: task.entityId ?? null,
+      typeId,
+      taskTypeId: typeId,
+      taskType: taskTypeRef(typeId),
+      boardPosition: task.id,
+      createdAt: task.createdAt ?? '2026-12-01T10:00:00+00:00',
+      updatedAt: null,
+      deletedAt: null,
+    };
+  };
+
+  const mockTasks: Array<Record<string, unknown>> = (options.tasks ?? []).map((task) =>
+    presentMockTask(task),
+  );
+  let taskNextId = Math.max(0, ...mockTasks.map((task) => Number(task.id))) + 1;
+
+  const filterMockTasks = (params: URLSearchParams): Array<Record<string, unknown>> => {
+    const entityType = params.get('entityType');
+    const entityId = params.get('entityId');
+    const projectId = params.get('projectId');
+    const typeId = params.get('typeId');
+    const status = params.get('status');
+    const priority = params.get('priority');
+    const query = (params.get('q') ?? '').trim().toLowerCase();
+
+    return mockTasks.filter((task) => {
+      if (entityType && task.entityType !== entityType) return false;
+      if (entityId && String(task.entityId ?? '') !== entityId) return false;
+      if (projectId && String(task.projectId ?? '') !== projectId) return false;
+      if (typeId && String(task.taskTypeId ?? '') !== typeId) return false;
+      if (status && task.status !== status) return false;
+      if (priority && task.priority !== priority) return false;
+      if (query !== '' && !String(task.title).toLowerCase().includes(query)) return false;
+
+      return true;
+    });
+  };
+
   const mockAutomationRules: MockAutomationRule[] = (options.automationRules ?? []).map((rule) => ({
     ...rule,
     conditions: rule.conditions,
@@ -814,6 +1021,222 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   let automationNextRuleId = Math.max(0, ...mockAutomationRules.map((rule) => rule.id)) + 1;
   let automationNextLogId = Math.max(0, ...mockAutomationLogs.map((log) => log.id)) + 1;
   let automationDraft: { id: number; payload: Record<string, unknown>; legalEntityId: number | null; updatedAt: string } | null = null;
+
+  const cloneCustomFields = (fields: MockDealCustomField[]): MockDealCustomField[] =>
+    fields.map((field) => ({
+      ...field,
+      options: Array.isArray(field.options)
+        ? field.options.map((option) => ({ ...option }))
+        : field.options,
+    }));
+
+  const mockDealCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.dealCustomFields ?? [],
+  );
+  const mockContactCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.contactCustomFields ?? [],
+  );
+  const mockCounterpartyCustomFields: MockDealCustomField[] = cloneCustomFields(
+    options.counterpartyCustomFields ?? [],
+  );
+  const customFieldCollections: Record<
+    'deal' | 'contact' | 'counterparty',
+    MockDealCustomField[]
+  > = {
+    deal: mockDealCustomFields,
+    contact: mockContactCustomFields,
+    counterparty: mockCounterpartyCustomFields,
+  };
+  const customFieldNextIds: Record<'deal' | 'contact' | 'counterparty', number> = {
+    deal: Math.max(0, ...mockDealCustomFields.map((field) => field.id)) + 1,
+    contact: Math.max(0, ...mockContactCustomFields.map((field) => field.id)) + 1,
+    counterparty: Math.max(0, ...mockCounterpartyCustomFields.map((field) => field.id)) + 1,
+  };
+
+  const defaultDealDetail: Record<string, unknown> = {
+    id: 1,
+    title: 'Внедрение CRM',
+    description: null,
+    amount: 150000,
+    currency: 'RUB',
+    pipelineId: 1,
+    stageId: 1,
+    status: 'open',
+    dueDate: '2026-12-01',
+    createdAt: '2026-11-01T10:00:00+00:00',
+    updatedAt: null,
+    automationPaused: false,
+    pipeline: {
+      id: 1,
+      name: 'Продажи',
+      isDefault: true,
+      sortOrder: 0,
+      autoWonStageId: 3,
+      autoLostStageId: 4,
+      dealsCount: 1,
+      stages: [
+        { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
+        { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' },
+        { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' },
+        { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' },
+      ],
+    },
+    stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
+    tags: [],
+    counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
+    responsible: { id: 1, name: 'Борисов Борис' },
+    project: null,
+    contract: null,
+    type: null,
+    customFields: { ...(options.dealCustomFieldValues ?? {}) },
+  };
+  const mockDeals = new Map<number, Record<string, unknown>>([
+    [1, defaultDealDetail],
+  ]);
+  let dealNextId = 2;
+
+  const countCustomFieldUsage = (
+    entityType: 'deal' | 'contact' | 'counterparty',
+    code: string,
+  ): number => {
+    const records =
+      entityType === 'deal'
+        ? [...mockDeals.values()]
+        : entityType === 'contact'
+          ? mockContacts
+          : mockCounterparties;
+    let count = 0;
+    for (const record of records) {
+      const values =
+        record.customFields !== null && typeof record.customFields === 'object'
+          ? (record.customFields as Record<string, unknown>)
+          : {};
+      const value = values[code];
+      if (value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const presentCustomField = (
+    field: MockDealCustomField,
+    entityType: 'deal' | 'contact' | 'counterparty' = 'deal',
+  ): Record<string, unknown> => {
+    const referenceTarget =
+      field.referenceTarget ??
+      (field.options !== null &&
+      typeof field.options === 'object' &&
+      !Array.isArray(field.options) &&
+      typeof field.options.target === 'string'
+        ? field.options.target
+        : null);
+
+    return {
+      id: field.id,
+      entityType,
+      code: field.code,
+      name: field.name,
+      type: field.type,
+      description: field.description ?? null,
+      options: Array.isArray(field.options)
+        ? field.options
+        : referenceTarget
+          ? { target: referenceTarget }
+          : null,
+      referenceTarget,
+      defaultValue: field.defaultValue ?? null,
+      isRequired: field.isRequired ?? false,
+      isActive: field.isActive ?? true,
+      showInCard: field.showInCard ?? true,
+      showInForm: field.showInForm ?? true,
+      sortOrder: field.sortOrder ?? 0,
+      archivedAt: field.archivedAt ?? null,
+      createdByUserId: 1,
+      usageCount: countCustomFieldUsage(entityType, field.code),
+      createdAt: '2026-12-01T10:00:00+00:00',
+      updatedAt: null,
+    };
+  };
+
+  const customFieldAutomationType = (type: MockDealCustomField['type']): string => {
+    switch (type) {
+      case 'text':
+        return 'string';
+      case 'textarea':
+        return 'text';
+      case 'select':
+        return 'enum';
+      case 'multiselect':
+        return 'array';
+      case 'reference':
+        return 'reference';
+      default:
+        return type;
+    }
+  };
+
+  const customFieldOperators = (type: string): string[] => {
+    switch (type) {
+      case 'integer':
+      case 'money':
+      case 'number':
+      case 'date':
+      case 'datetime':
+        return ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'between', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'];
+      case 'boolean':
+        return ['eq', 'neq', 'is_null', 'is_not_null', 'changed_from', 'changed_to'];
+      case 'enum':
+      case 'reference':
+        return ['eq', 'neq', 'in', 'not_in', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'];
+      case 'array':
+        return ['eq', 'neq', 'in', 'not_in', 'contains', 'not_contains', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'];
+      default:
+        return ['eq', 'neq', 'in', 'not_in', 'contains', 'not_contains', 'starts_with', 'ends_with', 'is_null', 'is_not_null', 'changed_from', 'changed_to', 'field_ref'];
+    }
+  };
+
+  const buildAutomationMeta = (): Record<string, unknown> => {
+    const customMeta: Record<string, Record<string, unknown>> = {};
+    for (const field of mockDealCustomFields) {
+      if (!(field.isActive ?? true) || field.archivedAt) continue;
+      const type = customFieldAutomationType(field.type);
+      const options = Array.isArray(field.options) ? field.options : null;
+      const enumValues = options ? options.map((option) => option.value) : null;
+      customMeta[`custom.${field.code}`] = {
+        name: `custom.${field.code}`,
+        label: field.name,
+        type,
+        operators: customFieldOperators(type),
+        nullable: !(field.isRequired ?? false),
+        enumValues,
+        options,
+        referenceTarget: field.referenceTarget ?? null,
+      };
+    }
+
+    const dealFields = {
+      ...(AUTOMATION_META.fields.deal ?? {}),
+      ...customMeta,
+    };
+    const names = new Set([
+      ...(AUTOMATION_META.customFields.deal ?? []),
+      ...Object.keys(customMeta),
+    ]);
+
+    return {
+      ...AUTOMATION_META,
+      fields: {
+        ...AUTOMATION_META.fields,
+        deal: dealFields,
+      },
+      customFields: {
+        ...AUTOMATION_META.customFields,
+        deal: [...names],
+      },
+    };
+  };
+
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -864,14 +1287,190 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, LIST(filtered));
     }
     if (method === 'GET' && pathname === '/counterparties') {
-      return ok(route, LIST(counterparties));
+      return ok(route, LIST(mockCounterparties));
+    }
+    const counterpartyById = pathname.match(/^\/counterparties\/(\d+)$/);
+    if (method === 'GET' && counterpartyById) {
+      const id = Number(counterpartyById[1]);
+      const counterparty = mockCounterparties.find((item) => item.id === id);
+      return counterparty
+        ? ok(route, counterparty)
+        : json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+    }
+    if (method === 'POST' && pathname === '/counterparties') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: counterpartyNextId++,
+        inn: null,
+        kpp: null,
+        ogrn: null,
+        accountNumber: null,
+        bankName: null,
+        bik: null,
+        correspondentAccount: null,
+        externalId: null,
+        syncedAt: null,
+        legalEntityId: null,
+        responsibleUserId: null,
+        responsibleUserName: null,
+        isAvailableForAll: true,
+        dadataSyncedAt: null,
+        status: 'active',
+        okved: null,
+        legalAddress: null,
+        actualAddress: null,
+        directorName: null,
+        mergedIntoId: null,
+        ...body,
+        customFields: { ...((body.customFields as Record<string, unknown> | undefined) ?? {}) },
+      };
+      mockCounterparties.push(created as unknown as (typeof mockCounterparties)[number]);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'PATCH' && counterpartyById) {
+      const id = Number(counterpartyById[1]);
+      const index = mockCounterparties.findIndex((item) => item.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const current = mockCounterparties[index];
+      const nextCustomFields = {
+        ...current.customFields,
+        ...((body.customFields as Record<string, unknown> | undefined) ?? {}),
+      };
+      for (const [code, value] of Object.entries(nextCustomFields)) {
+        if (value === null) delete nextCustomFields[code];
+      }
+      mockCounterparties[index] = {
+        ...current,
+        ...body,
+        id,
+        customFields: nextCustomFields,
+        updatedAt: '2026-12-02T10:00:00+00:00',
+      } as unknown as (typeof mockCounterparties)[number];
+      return ok(route, mockCounterparties[index]);
+    }
+    const counterpartyTransactions = pathname.match(
+      /^\/counterparties\/(\d+)\/transactions$/,
+    );
+    if (method === 'GET' && counterpartyTransactions) {
+      return ok(route, []);
+    }
+    const counterpartyContacts = pathname.match(/^\/counterparties\/(\d+)\/contacts$/);
+    if (method === 'GET' && counterpartyContacts) {
+      const counterpartyId = Number(counterpartyContacts[1]);
+      return ok(
+        route,
+        LIST(
+          mockContacts.filter(
+            (contact) => String(contact.counterpartyId ?? '') === String(counterpartyId),
+          ),
+        ),
+      );
     }
     if (method === 'GET' && pathname === '/contacts') {
       const counterpartyId = url.searchParams.get('counterpartyId');
       const filtered = counterpartyId
-        ? contacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
-        : contacts;
+        ? mockContacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
+        : mockContacts;
       return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/contacts') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: contactNextId++,
+        fullName: 'Контакт',
+        position: null,
+        phone: null,
+        email: null,
+        counterpartyId: null,
+        counterpartyName: null,
+        responsibleId: ROLE_USER_ID[role],
+        responsibleName: null,
+        isAvailableForAll: true,
+        status: 'active',
+        statusLabel: 'Активный',
+        tags: [],
+        notes: null,
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: null,
+        deletedAt: null,
+        ...body,
+        customFields: { ...((body.customFields as Record<string, unknown> | undefined) ?? {}) },
+      };
+      mockContacts.push(created as unknown as (typeof mockContacts)[number]);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const contactById = pathname.match(/^\/contacts\/(\d+)$/);
+    if (method === 'GET' && contactById) {
+      const id = Number(contactById[1]);
+      const contact = mockContacts.find((item) => item.id === id);
+      return ok(
+        route,
+        contact ?? {
+          id,
+          fullName: `Контакт ${id}`,
+          position: null,
+          phone: null,
+          email: null,
+          counterpartyId: null,
+          counterpartyName: null,
+          responsibleId: ROLE_USER_ID[role],
+          responsibleName:
+            DEMO_USERS.find((user) => user.email === DEMO_ACCOUNTS[role].email)?.firstName ??
+            null,
+          isAvailableForAll: true,
+          status: 'active',
+          statusLabel: 'Активный',
+          tags: [],
+          notes: null,
+          customFields: {},
+          createdAt: '2026-01-01T00:00:00+00:00',
+          updatedAt: null,
+          deletedAt: null,
+        },
+      );
+    }
+    if (method === 'PATCH' && contactById) {
+      const id = Number(contactById[1]);
+      const index = mockContacts.findIndex((item) => item.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Contact not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const current = mockContacts[index];
+      const nextCustomFields = {
+        ...current.customFields,
+        ...((body.customFields as Record<string, unknown> | undefined) ?? {}),
+      };
+      for (const [code, value] of Object.entries(nextCustomFields)) {
+        if (value === null) delete nextCustomFields[code];
+      }
+      mockContacts[index] = {
+        ...current,
+        ...body,
+        id,
+        customFields: nextCustomFields,
+        updatedAt: '2026-12-02T10:00:00+00:00',
+      } as unknown as (typeof mockContacts)[number];
+      return ok(route, mockContacts[index]);
+    }
+    const contactFeedById = pathname.match(/^\/contacts\/(\d+)\/feed$/);
+    if (method === 'GET' && contactFeedById) {
+      const contactId = Number(contactFeedById[1]);
+      const contactTasks = mockTasks.filter(
+        (task) => task.entityType === 'contact' && Number(task.entityId) === contactId,
+      );
+      return ok(route, {
+        comments: [],
+        counts: {
+          tasks: contactTasks.length,
+          deals: 0,
+          documents: 0,
+          comments: 0,
+        },
+      });
     }
     if (method === 'GET' && pathname === '/transactions') {
       return ok(route, LIST(transactions));
@@ -1283,6 +1882,51 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         deletedAt: null,
       }))));
     }
+    const projectById = pathname.match(/^\/projects\/(\d+)$/);
+    if (method === 'GET' && projectById) {
+      const id = Number(projectById[1]);
+      const project = projects.find((item) => item.id === id);
+      return ok(route, {
+        id,
+        name: project?.name ?? `Проект ${id}`,
+        code: project?.code ?? null,
+        status: 'active',
+        statusLabel: 'Активный',
+        startsAt: null,
+        endsAt: null,
+        budgetAmount: null,
+        currency: 'RUB',
+        customerId: null,
+        customerName: null,
+        responsibleUserId: null,
+        responsibleUserName: null,
+        description: null,
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: null,
+        deletedAt: null,
+      });
+    }
+    const projectMembers = pathname.match(/^\/projects\/(\d+)\/members$/);
+    if (method === 'GET' && projectMembers) {
+      return ok(route, []);
+    }
+    const projectPlan = pathname.match(/^\/projects\/(\d+)\/plan-vs-fact$/);
+    if (method === 'GET' && projectPlan) {
+      return ok(route, {
+        from: url.searchParams.get('from') ?? '2026-12-01',
+        to: url.searchParams.get('to') ?? '2026-12-31',
+        plan: 0,
+        income: 0,
+        expense: 0,
+        margin: 0,
+        marginPercent: null,
+        variance: 0,
+        outOfPlanAmount: 0,
+        outOfPlanCount: 0,
+        byCategory: [],
+        outOfPlan: [],
+      });
+    }
     if (method === 'GET' && pathname === '/funds') {
       return ok(route, LIST([]));
     }
@@ -1393,6 +2037,194 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const documentById = pathname.match(/^\/documents\/(\d+)$/);
     if (method === 'GET' && documentById) {
       return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
+    }
+
+    // Пользовательские поля: сделки, контакты, контрагенты (in-memory CRUD)
+    const customFieldsRoute = pathname.match(
+      /^\/(deal|contact|counterparty)-custom-fields(?:\/(reorder|\d+))?$/,
+    );
+    if (customFieldsRoute) {
+      const entityType = customFieldsRoute[1] as 'deal' | 'contact' | 'counterparty';
+      const action = customFieldsRoute[2];
+      const collection = customFieldCollections[entityType];
+      const entityTitle = `${entityType[0].toUpperCase()}${entityType.slice(1)} custom field`;
+
+      if (action === undefined && method === 'GET') {
+        const includeArchived = url.searchParams.get('includeArchived') === 'true';
+        const items = [...collection]
+          .filter((field) => includeArchived || !field.archivedAt)
+          .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
+          .map((field) => presentCustomField(field, entityType));
+        return ok(route, items);
+      }
+      if (action === undefined && method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockDealCustomField> & {
+          options?: Array<{ value: string; label: string }> | { target: string } | null;
+        };
+        const code = String(body.code ?? '').trim();
+        const name = String(body.name ?? '').trim();
+        const type = body.type ?? 'text';
+        if (name === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { name: ['Name must not be empty.'] },
+          });
+        }
+        if (!/^[a-z][a-z0-9_]*$/.test(code) || code.length > 64) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { code: ['Code must start with a lowercase letter and contain only a-z, 0-9 and underscore.'] },
+          });
+        }
+        if (collection.some((field) => field.code === code)) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `${entityTitle} with code "${code}" already exists.`,
+          });
+        }
+        if (collection.some((field) => field.name.toLowerCase() === name.toLowerCase())) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `${entityTitle} with name "${name}" already exists.`,
+          });
+        }
+        if ((type === 'select' || type === 'multiselect') && (!Array.isArray(body.options) || body.options.length === 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { options: ['Select fields require a non-empty options list.'] },
+          });
+        }
+        const referenceTarget =
+          type === 'reference' &&
+          body.options !== null &&
+          typeof body.options === 'object' &&
+          !Array.isArray(body.options)
+            ? body.options.target
+            : null;
+        if (type === 'reference' && !referenceTarget) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { options: ['Reference fields require options.target.'] },
+          });
+        }
+        const created: MockDealCustomField = {
+          id: customFieldNextIds[entityType]++,
+          entityType,
+          code,
+          name,
+          type,
+          description: body.description ?? null,
+          options: Array.isArray(body.options) ? body.options : referenceTarget ? { target: referenceTarget } : null,
+          referenceTarget,
+          defaultValue: body.defaultValue ?? null,
+          isRequired: body.isRequired ?? false,
+          isActive: body.isActive ?? true,
+          showInCard: body.showInCard ?? true,
+          showInForm: body.showInForm ?? true,
+          sortOrder:
+            body.sortOrder ??
+            Math.max(0, ...collection.map((field) => field.sortOrder ?? 0)) + 1,
+          archivedAt: null,
+        };
+        collection.push(created);
+        return json(route, 201, {
+          status: 'success',
+          data: presentCustomField(created, entityType),
+        });
+      }
+      if (action === 'reorder' && method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as { fieldIds?: number[]; ids?: number[] };
+        const ids = body.fieldIds ?? body.ids ?? [];
+        for (const [index, id] of ids.entries()) {
+          const field = collection.find((candidate) => candidate.id === Number(id));
+          if (field) field.sortOrder = index;
+        }
+        const ordered = ids
+          .map((id) => collection.find((field) => field.id === Number(id)))
+          .filter((field): field is MockDealCustomField => field !== undefined)
+          .map((field) => presentCustomField(field, entityType));
+        return ok(route, ordered);
+      }
+      if (action !== undefined && /^\d+$/.test(action)) {
+        const id = Number(action);
+        const index = collection.findIndex((field) => field.id === id);
+        if (index === -1) {
+          return json(route, 404, {
+            status: 'failed',
+            error_message: `${entityTitle} not found.`,
+          });
+        }
+        const current = collection[index];
+        if (method === 'PATCH') {
+          const body = (request.postDataJSON() ?? {}) as Partial<MockDealCustomField> & {
+            options?: Array<{ value: string; label: string }> | { target: string } | null;
+          };
+          if (body.code !== undefined && body.code !== current.code) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { code: [`${entityTitle} code cannot be changed after creation.`] },
+            });
+          }
+          if (
+            body.name !== undefined &&
+            collection.some(
+              (field) => field.id !== id && field.name.toLowerCase() === body.name?.toLowerCase(),
+            )
+          ) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `${entityTitle} with name "${body.name}" already exists.`,
+            });
+          }
+          if (body.type !== undefined && body.type !== current.type && countCustomFieldUsage(entityType, current.code) > 0) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `${entityTitle} ${id} cannot change type: values already exist.`,
+            });
+          }
+          const nextType = body.type ?? current.type;
+          const nextReferenceTarget =
+            body.referenceTarget ??
+            (body.options !== null &&
+            body.options !== undefined &&
+            typeof body.options === 'object' &&
+            !Array.isArray(body.options)
+              ? body.options.target
+              : current.referenceTarget);
+          collection[index] = {
+            ...current,
+            ...body,
+            type: nextType,
+            referenceTarget: nextType === 'reference' ? nextReferenceTarget ?? null : null,
+            options:
+              nextType === 'reference'
+                ? nextReferenceTarget
+                  ? { target: nextReferenceTarget }
+                  : null
+                : Array.isArray(body.options)
+                  ? body.options
+                  : nextType === 'select' || nextType === 'multiselect'
+                    ? current.options
+                    : null,
+          };
+          return ok(route, presentCustomField(collection[index], entityType));
+        }
+        if (method === 'DELETE') {
+          const usageCount = countCustomFieldUsage(entityType, current.code);
+          if (usageCount > 0) {
+            current.isActive = false;
+            current.archivedAt = '2026-12-02T10:00:00+00:00';
+            return ok(route, { archived: true, usageCount });
+          }
+          collection.splice(index, 1);
+          return ok(route, { archived: false, usageCount: 0 });
+        }
+      }
     }
 
     // CRM: сделки, воронки, справочники
@@ -1578,7 +2410,23 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       ]);
     }
     if (method === 'GET' && pathname === '/deals/1/feed') {
-      return ok(route, { tasks: [], documents: [], invoices: [], comments: [], postings: [], counts: { tasks: 0, documents: 0, invoices: 0, comments: 0, postings: 0 } });
+      const dealTasks = filterMockTasks(
+        new URLSearchParams('entityType=deal&entityId=1'),
+      );
+      return ok(route, {
+        tasks: dealTasks,
+        documents: [],
+        invoices: [],
+        comments: [],
+        postings: [],
+        counts: {
+          tasks: dealTasks.length,
+          documents: 0,
+          invoices: 0,
+          comments: 0,
+          postings: 0,
+        },
+      });
     }
     if (method === 'GET' && pathname === '/deals/1/payments') {
       return ok(route, {
@@ -1596,38 +2444,51 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       });
     }
     if (method === 'GET' && pathname === '/deals/1') {
-      return ok(route, {
-        id: 1,
-        title: 'Внедрение CRM',
-        description: null,
-        amount: 150000,
-        currency: 'RUB',
-        pipelineId: 1,
-        stageId: 1,
-        status: 'open',
-        dueDate: '2026-12-01',
-        createdAt: '2026-11-01T10:00:00+00:00',
-        automationPaused: false,
-        pipeline: {
-          id: 1,
-          name: 'Продажи',
-          isDefault: true,
-          sortOrder: 0,
-          autoWonStageId: 3,
-          autoLostStageId: 4,
-          dealsCount: 1,
-          stages: [
-            { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
-            { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' },
-            { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' },
-            { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' },
-          ],
-        },
-        stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
-        tags: [],
-        counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
-        responsible: { id: 1, name: 'Борисов Борис' },
-      });
+      return ok(route, mockDeals.get(1) ?? defaultDealDetail);
+    }
+    const dealById = pathname.match(/^\/deals\/(\d+)$/);
+    if (dealById && method === 'GET') {
+      const deal = mockDeals.get(Number(dealById[1]));
+      return deal
+        ? ok(route, deal)
+        : json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+    }
+    if (dealById && method === 'PATCH') {
+      const id = Number(dealById[1]);
+      const current = mockDeals.get(id);
+      if (!current) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const nextCustomFields = {
+        ...((current.customFields as Record<string, unknown> | undefined) ?? {}),
+        ...((body.customFields as Record<string, unknown> | undefined) ?? {}),
+      };
+      for (const [code, value] of Object.entries(nextCustomFields)) {
+        if (value === null) delete nextCustomFields[code];
+      }
+      const next = {
+        ...current,
+        ...body,
+        id,
+        customFields: nextCustomFields,
+        updatedAt: '2026-12-02T10:00:00+00:00',
+      };
+      mockDeals.set(id, next);
+      return ok(route, next);
+    }
+    if (method === 'POST' && pathname === '/deals') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const id = dealNextId++;
+      const created = {
+        ...defaultDealDetail,
+        ...body,
+        id,
+        customFields: { ...((body.customFields as Record<string, unknown> | undefined) ?? {}) },
+        createdAt: '2026-12-02T10:00:00+00:00',
+      };
+      mockDeals.set(id, created);
+      return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/accounting/accounts') {
       return ok(route, [{ id: 1, code: '62.01', name: 'Расчёты с покупателями', accountType: 'asset', parentId: null, isActive: true }]);
@@ -1642,22 +2503,156 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, []);
     }
 
+    // Типы задач (in-memory CRUD)
+    if (method === 'GET' && pathname === '/task-types') {
+      const onlyActive = url.searchParams.get('active') === 'true';
+      const items = mockTaskTypes
+        .filter((type) => !onlyActive || type.isActive)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/task-types') {
+      const body = (request.postDataJSON() ?? {}) as Partial<MockTaskType>;
+      const name = String(body.name ?? '').trim();
+      if (name === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'name: Value cannot be blank.',
+          error_data: { name: ['Value cannot be blank.'] },
+        });
+      }
+      if (mockTaskTypes.some((type) => type.name.toLowerCase() === name.toLowerCase())) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Task type with name "${name}" already exists.`,
+        });
+      }
+      const created: MockTaskType = {
+        id: taskTypeNextId++,
+        name,
+        color: body.color ?? null,
+        sortOrder:
+          body.sortOrder ?? Math.max(0, ...mockTaskTypes.map((type) => type.sortOrder)) + 1,
+        isActive: body.isActive ?? true,
+        usageCount: 0,
+      };
+      mockTaskTypes.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const taskTypeById = pathname.match(/^\/task-types\/(\d+)$/);
+    if (taskTypeById) {
+      const id = Number(taskTypeById[1]);
+      const index = mockTaskTypes.findIndex((type) => type.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Task type not found.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockTaskType>;
+        const current = mockTaskTypes[index];
+        const nextName = body.name === undefined ? current.name : String(body.name).trim();
+        if (nextName === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'name: Value cannot be blank.',
+            error_data: { name: ['Value cannot be blank.'] },
+          });
+        }
+        if (
+          mockTaskTypes.some(
+            (type) => type.id !== id && type.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task type with name "${nextName}" already exists.`,
+          });
+        }
+        mockTaskTypes[index] = {
+          ...current,
+          ...body,
+          id: current.id,
+          name: nextName,
+          usageCount: current.usageCount,
+        };
+        return ok(route, mockTaskTypes[index]);
+      }
+      if (method === 'DELETE') {
+        const current = mockTaskTypes[index];
+        if (current.usageCount > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task type ${current.id} is used by ${current.usageCount} tasks.`,
+            error_data: { usageCount: current.usageCount },
+          });
+        }
+        mockTaskTypes.splice(index, 1);
+        return ok(route, null);
+      }
+    }
+
     // Задачи / канбан
     if (method === 'GET' && pathname === '/tasks/board') {
       return ok(route, { columns: { todo: [], in_progress: [], review: [], done: [], cancelled: [] }, total: 0 });
     }
     if (method === 'GET' && pathname === '/tasks') {
+      const filtered = filterMockTasks(url.searchParams);
       const page = Number(url.searchParams.get('page') ?? '0');
       if (page > 0) {
         return ok(route, {
-          items: [],
-          total: 0,
+          items: filtered,
+          total: filtered.length,
           page,
           perPage: Number(url.searchParams.get('perPage') ?? '20'),
-          pages: 0,
+          pages: filtered.length === 0 ? 0 : 1,
         });
       }
-      return ok(route, []);
+      return ok(route, filtered);
+    }
+    if (method === 'POST' && pathname === '/tasks') {
+      const body = (request.postDataJSON() ?? {}) as {
+        title?: string;
+        description?: string | null;
+        priority?: string;
+        due_date?: string | null;
+        assignee_id?: number | null;
+        project_id?: number | null;
+        typeId?: number | null;
+        entity_type?: string | null;
+        entity_id?: number | null;
+      };
+      const title = String(body.title ?? '').trim();
+      if (title === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'title: Value cannot be blank.',
+          error_data: { title: ['Value cannot be blank.'] },
+        });
+      }
+      const typeId = body.typeId ?? null;
+      if (typeId !== null) {
+        const type = mockTaskTypes.find((candidate) => candidate.id === typeId);
+        if (!type || !type.isActive) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'typeId: Value must reference an active task type.',
+            error_data: { typeId: ['Value must reference an active task type.'] },
+          });
+        }
+      }
+      const created = presentMockTask({
+        id: taskNextId++,
+        title,
+        description: body.description ?? null,
+        priority: body.priority ?? 'normal',
+        dueDate: body.due_date ?? null,
+        assigneeId: body.assignee_id ?? null,
+        projectId: body.project_id ?? null,
+        entityType: body.entity_type ?? null,
+        entityId: body.entity_id ?? null,
+        typeId,
+      });
+      mockTasks.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/tasks/controls/overdue') {
       return ok(route, { items: [], total: 0 });
@@ -1682,7 +2677,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
     // CRM Automation: meta, action-types, templates
     if (method === 'GET' && pathname === '/crm/automation/meta') {
-      return ok(route, AUTOMATION_META);
+      return ok(route, buildAutomationMeta());
     }
     if (method === 'GET' && pathname === '/crm/automation/action-types') {
       return ok(route, AUTOMATION_ACTIONS);

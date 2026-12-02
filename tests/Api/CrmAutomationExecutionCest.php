@@ -169,6 +169,79 @@ final readonly class CrmAutomationExecutionCest
         $I->assertArrayHasKey('actions.0.params.url', $data);
     }
 
+    public function createTaskActionAcceptsActiveTaskTypeAndRejectsInactive(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $dealId = $this->firstDealId($I);
+        $typeName = $this->uniqueName('Автотип');
+        $I->sendPOST('/task-types', ['name' => $typeName, 'color' => '#2563EB']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $typeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $taskTitle = $this->uniqueName('Задача с типом');
+        $ruleId = $this->createRule($I, $this->uniqueName('Typed task'), [
+            'actions' => [
+                [
+                    'type' => 'create_task',
+                    'params' => ['title' => $taskTitle, 'taskTypeId' => $typeId],
+                ],
+            ],
+        ]);
+
+        $I->haveHttpHeader('Idempotency-Key', 'typed-task-' . bin2hex(random_bytes(8)));
+        $I->sendPOST('/crm/automation/rules/' . $ruleId . '/run', ['entityId' => $dealId]);
+        $I->seeResponseCodeIs(HttpCode::ACCEPTED);
+        $jobId = (int) $I->grabDataFromResponseByJsonPath('$.data.jobId')[0];
+        $this->runJob($I, $jobId);
+
+        $I->sendGET('/tasks?q=' . rawurlencode($taskTitle));
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $createdTasks = $I->grabDataFromResponseByJsonPath('$.data')[0];
+        $I->assertNotEmpty($createdTasks);
+        $I->assertSame($typeId, $createdTasks[0]['taskTypeId'] ?? null);
+        $I->assertSame($typeName, $createdTasks[0]['taskType']['name'] ?? null);
+        $taskId = (int) $createdTasks[0]['id'];
+
+        // Выключенный тип нельзя назначить новой задаче автоматизации.
+        $I->sendPATCH('/task-types/' . $typeId, ['isActive' => false]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->haveHttpHeader('Idempotency-Key', 'inactive-rule-' . bin2hex(random_bytes(8)));
+        $failedRuleId = $this->createRule($I, $this->uniqueName('Inactive task type'), [
+            'actions' => [
+                [
+                    'type' => 'create_task',
+                    'params' => ['title' => $this->uniqueName('Неактивный тип'), 'taskTypeId' => $typeId],
+                ],
+            ],
+        ]);
+
+        $I->haveHttpHeader('Idempotency-Key', 'inactive-task-' . bin2hex(random_bytes(8)));
+        $I->sendPOST('/crm/automation/rules/' . $failedRuleId . '/run', ['entityId' => $dealId]);
+        $I->seeResponseCodeIs(HttpCode::ACCEPTED);
+        $failedJobId = (int) $I->grabDataFromResponseByJsonPath('$.data.jobId')[0];
+        $this->runJobExpectingFailure($I, $failedJobId);
+
+        $I->sendGET('/crm/automation/logs?ruleId=' . $failedRuleId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $logs = $I->grabDataFromResponseByJsonPath('$.data.items')[0];
+        $I->assertNotEmpty($logs);
+        $I->assertSame('failed', $logs[0]['status']);
+        $I->assertSame('failed', $logs[0]['actionsResult'][0]['status'] ?? null);
+        $I->assertStringContainsString(
+            'active',
+            (string) ($logs[0]['actionsResult'][0]['error'] ?? ''),
+        );
+
+        $I->sendDELETE('/crm/automation/rules/' . $failedRuleId);
+        $I->sendDELETE('/crm/automation/rules/' . $ruleId);
+        $I->sendDELETE('/tasks/' . $taskId);
+        $I->sendDELETE('/task-types/' . $typeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     public function managerCanDryRunButNotCreateRules(ApiTester $I): void
     {
         $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
@@ -298,6 +371,15 @@ final readonly class CrmAutomationExecutionCest
         $code = 0;
         exec('./yii queue:run ' . $jobId . ' 2>&1', $output, $code);
         $I->assertSame(0, $code, implode("\n", $output));
+    }
+
+    /** Полностью провалившееся действие завершает job с ненулевым кодом. */
+    private function runJobExpectingFailure(ApiTester $I, int $jobId): void
+    {
+        $output = [];
+        $code = 0;
+        exec('./yii queue:run ' . $jobId . ' 2>&1', $output, $code);
+        $I->assertNotSame(0, $code, implode("\n", $output));
     }
 
     private function createRule(ApiTester $I, string $name, array $overrides = []): int

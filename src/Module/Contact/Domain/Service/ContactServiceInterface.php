@@ -18,6 +18,7 @@ interface ContactServiceInterface
 {
     /**
      * @param list<string>|null $tags
+     * @param array<string, mixed>|null $customFields
      */
     public function create(
         string $fullName,
@@ -29,6 +30,7 @@ interface ContactServiceInterface
         bool $isAvailableForAll = true,
         ?array $tags = null,
         ?string $notes = null,
+        ?array $customFields = null,
     ): Contact;
 
     /**

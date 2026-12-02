@@ -18,18 +18,29 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
 import { Checkbox, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
 import type { CreateCounterpartyPayload } from '../../../entities/counterparty';
+import { isCustomFieldVisible } from '../../../entities/custom-field';
 import type { User } from '../../../entities/user';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { useCustomFieldsQuery } from '../../custom-fields/api/custom-fields-api';
+import {
+  buildCustomFieldPayload,
+  customFieldServerErrors,
+  initialCustomFieldFormValues,
+  withoutCustomFieldErrors,
+} from '../../custom-fields/lib/custom-fields';
+import { useCustomReferenceData } from '../../custom-fields/lib/use-custom-reference-data';
+import { CustomFieldsSection } from '../../custom-fields/ui/custom-fields-section';
 import { useCreateCounterpartyMutation } from '../api/counterparties-api';
 import styles from './counterparty-form-modal.module.css';
 
@@ -96,8 +107,57 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
     },
   });
 
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const customFieldsQuery = useCustomFieldsQuery('counterparty', {
+    enabled: open && counterpartyEnabled,
+  });
+  const customFieldDefinitions = useMemo(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) => isCustomFieldVisible(field, 'form')),
+    [customFieldsQuery.data],
+  );
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<Record<string, string>>({});
+  const [customFieldsRootError, setCustomFieldsRootError] = useState<string | null>(null);
+  const customFieldsInitializedRef = useRef(false);
+  const customReferenceData = useCustomReferenceData(customFieldDefinitions);
+
+  useEffect(() => {
+    if (!open) {
+      customFieldsInitializedRef.current = false;
+      return;
+    }
+    if (!counterpartyEnabled || !customFieldsQuery.data) return;
+    if (customFieldsInitializedRef.current) return;
+    setCustomFieldValues(
+      initialCustomFieldFormValues(customFieldDefinitions, null, true),
+    );
+    customFieldsInitializedRef.current = true;
+  }, [open, counterpartyEnabled, customFieldsQuery.data, customFieldDefinitions]);
+
+  const showCustomFields =
+    counterpartyEnabled &&
+    open &&
+    (customFieldsQuery.isLoading ||
+      customFieldsQuery.isError ||
+      customFieldDefinitions.length > 0);
+
   const submit = form.handleSubmit(async (values) => {
     const emptyToNull = (value: string): string | null => (value === '' ? null : value);
+    const customResult = buildCustomFieldPayload(
+      customFieldDefinitions,
+      customFieldValues,
+      null,
+      'create',
+    );
+    if (Object.keys(customResult.errors).length > 0) {
+      setCustomFieldErrors(customResult.errors);
+      setCustomFieldsRootError(null);
+      return;
+    }
+    setCustomFieldErrors({});
+    setCustomFieldsRootError(null);
+
     const payload: CreateCounterpartyPayload = {
       name: values.name,
       inn: emptyToNull(values.inn),
@@ -109,6 +169,9 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       correspondentAccount: emptyToNull(values.correspondentAccount),
       responsibleUserId: availableForAll ? null : responsibleUserId,
       isAvailableForAll: availableForAll,
+      ...(Object.keys(customResult.payload).length > 0
+        ? { customFields: customResult.payload }
+        : {}),
     };
     try {
       await createMutation.mutateAsync(payload);
@@ -116,7 +179,18 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationError) {
-        applyServerErrors(error, form.setError);
+        const customErrors = customFieldServerErrors(error.errorData);
+        if (Object.keys(customErrors.fields).length > 0 || customErrors.root) {
+          setCustomFieldErrors(customErrors.fields);
+          setCustomFieldsRootError(customErrors.root);
+        }
+        const otherErrors = withoutCustomFieldErrors(error.errorData);
+        if (Object.keys(otherErrors).length > 0) {
+          applyServerErrors(
+            new ApiError(error.status, error.message, otherErrors, error.details),
+            form.setError,
+          );
+        }
         return;
       }
       notifyError('Не удалось создать контрагента', error instanceof Error ? error.message : undefined);
@@ -200,6 +274,32 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
                 qa="counterparty-correspondent-account-input"
               />
             </div>
+            {showCustomFields ? (
+              <CustomFieldsSection
+                entityType="counterparty"
+                fields={customFieldDefinitions}
+                values={customFieldValues}
+                errors={customFieldErrors}
+                rootError={customFieldsRootError}
+                onChange={(code, value) => {
+                  setCustomFieldValues((previous) => ({ ...previous, [code]: value }));
+                  setCustomFieldErrors((previous) => {
+                    if (!(code in previous)) return previous;
+                    const next = { ...previous };
+                    delete next[code];
+                    return next;
+                  });
+                  setCustomFieldsRootError(null);
+                }}
+                referenceData={customReferenceData}
+                currency="RUB"
+                loading={customFieldsQuery.isLoading}
+                loadError={
+                  customFieldsQuery.isError ? customFieldsQuery.error.message : null
+                }
+                onRetry={() => void customFieldsQuery.refetch()}
+              />
+            ) : null}
           </div>
         </form>
       </Dialog.Body>

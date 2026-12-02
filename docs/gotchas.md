@@ -4,6 +4,7 @@
 | Грабля | Решение |
 |---|---|
 | `#[Column(type: 'enum')]` | Не работает — string + `Enum::from()`, паттерн `Invoice::$status` |
+| `decimal` в сущности | По умолчанию Cycle кастует в `float`; для точного `numeric` — `typecast: 'strval'`, свойство `?string` |
 | `findAll(['is_active'=>true])` | Ключ — **имя свойства**: `['isActive'=>true]` |
 | Сущности `final` | Нельзя — Proxy наследует; `ClassMustBeFinal` подавлен для `src/Module` |
 | `private ?int $id = 0` | Нужно `= null`, иначе Cycle вставляет явный `0` в обход sequence |
@@ -13,6 +14,8 @@
 | `innerKey`/`outerKey` в HasMany | `innerKey` — поле родителя, `outerKey` — дочерней; обратное даёт `FieldException` |
 | Кэш в свойстве сервиса | FrankenPHP-воркер живёт между запросами — кэш локальный (`$cache = []`, по ссылке) |
 | `Select::fetchAll()` / `findAll()` | Возвращают `iterable` — `iterator_to_array(..., false)` |
+| Сущности вне `src/Module` | Cycle не видит Shared-сущности без пути в `yiisoft/yii-cycle.entity-paths` (`@src/Shared/CustomField`) |
+| Наследование value-сущностей | Базовые колонки — `protected`, иначе `ReflectionClass::getProperties()` не видит private-поля родителя |
 
 ## Migrations
 | Грабля | Решение |
@@ -185,6 +188,7 @@
 |---|---|
 | `down()` после `migrate:generate` | `$this->table('x')->drop()->delete()` → `Call to a member function delete() on null`; правильно `->drop()` |
 | `dropForeignKey()`/`dropIndex()` | Принимают **массив колонок**, не имя ограничения: `->dropForeignKey(['merged_into_id'])->dropIndex(['status'])` |
+| `down()` обобщающей миграции полей | Старая схема не хранит `entity_type` — определения contact/counterparty удаляются, иначе после up они станут deal-полями |
 | Проверка rollback | `make yii CLI_ARGS='migrate:down --no-interaction'` N раз, затем `migrate:up --no-interaction` и `cycle:schema` |
 
 ## E2E модулей

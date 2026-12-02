@@ -10,13 +10,14 @@
 
 | Модуль | Backend | Префиксы маршрутов | Soft deps | Hard deps |
 |---|---|---|---|---|
-| counterparty | Counterparty | counterparty | — | — |
-| contact | Contact | contact, contact-comment | counterparty | — |
-| deal | Deal | deal, deal-comment, deal-document, deal-pipeline, deal-stage, deal-tag, deal-type | counterparty | — |
+| counterparty | Counterparty | counterparty, counterparty-custom-field | — | — |
+| contact | Contact | contact, contact-comment, contact-custom-field | counterparty | — |
+| deal | Deal | deal, deal-comment, deal-custom-field, deal-document, deal-pipeline, deal-stage, deal-tag, deal-type | counterparty | — |
 | contract | Contract | contract | counterparty, contact | — |
 | crm | Crm | crm | counterparty | — |
+| crm-automation | CrmAutomation | crm-automation | crm, deal, invoice, contract, counterparty, payment-schedule, notification, task, document-template, document, attachment, payment-request | — |
 | project | Project | project | counterparty | — |
-| task | Task | task | project | — |
+| task | Task | task, task-type | project | — |
 | document | Document | document | counterparty | — |
 | invoice | Invoice | invoice | counterparty, contact | — |
 | payment-request | PaymentRequest | payment-request | counterparty, wallet | — |
@@ -50,6 +51,7 @@
 
 ## Правила
 
+- `crm-automation` читает и пишет custom-поля сделок и контрагентов через общий `CustomFieldServiceInterface`; контакт не является сущностью автоматизации.
 - Включённый модуль не даёт отключить модуль из своих `hardDeps` (`409 module_in_use`).
 - `softDeps` не блокируют переключение и нужны для навигации/подсказок.
 - Backend-модули без собственных маршрутов (`owner-dashboard`, `customer-analytics`, `idempotency`, `pdf`) управляются через сервисы и наследуют ядро/отчёты.

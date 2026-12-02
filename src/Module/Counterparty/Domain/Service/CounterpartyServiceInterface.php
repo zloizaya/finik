@@ -47,6 +47,7 @@ interface CounterpartyServiceInterface
         ?string $phone = null,
         ?int $responsibleUserId = null,
         bool $isAvailableForAll = true,
+        ?array $customFields = null,
     ): Counterparty;
 
     /**
@@ -78,6 +79,15 @@ interface CounterpartyServiceInterface
      * @param array<string, mixed> $fields
      */
     public function update(int $id, array $fields): Counterparty;
+
+    /**
+     * Точечно устанавливает пользовательское поле контрагента.
+     *
+     * Используется CRM Automation (`set_field`): валидирует тип/опции/
+     * reference/активность в общем сервисе и публикует `counterparty.updated`
+     * с before/after-снимками, включающими `custom.<code>`.
+     */
+    public function setCustomField(int $id, string $code, mixed $value, ?int $actorId = null): Counterparty;
 
     /**
      * Мягкое удаление контрагента.

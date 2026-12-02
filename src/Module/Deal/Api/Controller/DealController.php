@@ -56,6 +56,7 @@ final readonly class DealController
         'dueDate',
         'externalId',
         'tags',
+        'customFields',
     ];
 
     private const UPDATE_FIELDS = [
@@ -76,6 +77,7 @@ final readonly class DealController
         'externalId',
         'tags',
         'automationPaused',
+        'customFields',
     ];
 
     private const ID_FIELDS = [
@@ -156,6 +158,8 @@ final readonly class DealController
     #[OA\Post(
         path: '/deals',
         summary: 'Создать сделку',
+        description: 'Опциональный customFields — карта {code: value}; при создании проверяются '
+            . 'обязательные активные пользовательские поля и применяются их значения по умолчанию.',
         tags: ['Deal'],
         responses: [
             new OA\Response(response: 201, description: 'Сделка создана'),
@@ -231,6 +235,7 @@ final readonly class DealController
     #[OA\Get(
         path: '/deals/{id}',
         summary: 'Детали сделки',
+        description: 'Возвращает customFields — карту {code: value} пользовательских полей.',
         tags: ['Deal'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
@@ -254,6 +259,8 @@ final readonly class DealController
     #[OA\Patch(
         path: '/deals/{id}',
         summary: 'Обновить сделку',
+        description: 'customFields проверяются только для переданных кодов; отсутствующий customFields '
+            . 'сохраняет прежние значения.',
         tags: ['Deal'],
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),

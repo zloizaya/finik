@@ -20,6 +20,7 @@ use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Project\Domain\Entity\Project;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 
@@ -42,6 +43,7 @@ final readonly class DealPresenter implements PresenterInterface
         private UserRepositoryInterface $users,
         private ProjectRepositoryInterface $projects,
         private ContractRepositoryInterface $contracts,
+        private DealCustomFieldServiceInterface $customFields,
         private DealPipelinePresenter $pipelinePresenter,
     ) {}
 
@@ -99,6 +101,9 @@ final readonly class DealPresenter implements PresenterInterface
         $data = $this->present($deal);
         $pipeline = $this->pipelines->findById($deal->getPipelineId());
         $data['pipeline'] = $pipeline === null ? null : $this->pipelinePresenter->present($pipeline);
+
+        $dealId = $deal->getId();
+        $data['customFields'] = $dealId === null ? [] : $this->customFields->valuesForDeal($dealId);
 
         return $data;
     }

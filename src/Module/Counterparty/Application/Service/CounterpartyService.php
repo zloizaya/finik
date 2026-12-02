@@ -39,7 +39,11 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Event\AutomationEvent;
 use App\Shared\Event\AutomationEventContext;
 use App\Shared\Event\BusinessEvent;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 use App\Shared\Event\CounterpartyEvent;
+use Cycle\Database\DatabaseInterface;
 use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
@@ -54,6 +58,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
+        private readonly CustomFieldServiceInterface $customFields,
+        private readonly DatabaseInterface $database,
     ) {
     }
 
@@ -76,6 +82,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?string $phone = null,
         ?int $responsibleUserId = null,
         bool $isAvailableForAll = true,
+        ?array $customFields = null,
     ): Counterparty {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -90,6 +97,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
         $kpp = $this->nullableOrNull($kpp);
         $ogrn = $this->nullableOrNull($ogrn);
         $this->assertRequisites($inn, $kpp, $ogrn);
+
+        $customFieldValues = $this->customFields->validateForCreate(
+            CustomFieldEntityType::Counterparty,
+            $this->customFieldInput($customFields),
+        );
 
         $counterparty = new Counterparty(
             null,
@@ -114,7 +126,18 @@ final class CounterpartyService implements CounterpartyServiceInterface
             responsibleUserId: $responsibleUserId,
             isAvailableForAll: $isAvailableForAll,
         );
-        $this->counterpartyRepository->save($counterparty);
+
+        $this->database->transaction(function () use ($counterparty, $customFieldValues): void {
+            $this->counterpartyRepository->save($counterparty);
+            $counterpartyId = $counterparty->getId();
+            if ($counterpartyId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValues(
+                    CustomFieldEntityType::Counterparty,
+                    $counterpartyId,
+                    $customFieldValues,
+                );
+            }
+        });
 
         $this->auditService->log(self::ENTITY_TYPE, (string) $counterparty->getId(), AuditAction::Create);
         $this->publishAutomation('counterparty.created', $counterparty, [], $this->automationSnapshot($counterparty));
@@ -211,7 +234,25 @@ final class CounterpartyService implements CounterpartyServiceInterface
 
         $this->assertRequisites($counterparty->getInn(), $counterparty->getKpp(), $counterparty->getOgrn());
 
-        $this->counterpartyRepository->save($counterparty);
+        $customFieldValues = null;
+        if (\array_key_exists('customFields', $fields)) {
+            $customFieldValues = $this->customFields->validateForUpdate(
+                CustomFieldEntityType::Counterparty,
+                $this->customFieldInput($fields['customFields']),
+            );
+        }
+
+        $this->database->transaction(function () use ($counterparty, $customFieldValues): void {
+            $this->counterpartyRepository->save($counterparty);
+            $counterpartyId = $counterparty->getId();
+            if ($customFieldValues !== null && $counterpartyId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValues(
+                    CustomFieldEntityType::Counterparty,
+                    $counterpartyId,
+                    $customFieldValues,
+                );
+            }
+        });
         $this->auditUpdateWithDiff($counterparty, $before);
         $this->publishAutomation(
             'counterparty.updated',
@@ -219,6 +260,28 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $automationBefore,
             $this->automationSnapshot($counterparty),
         );
+
+        return $counterparty;
+    }
+
+    public function setCustomField(int $id, string $code, mixed $value, ?int $actorId = null): Counterparty
+    {
+        $counterparty = $this->counterpartyRepository->findById($id);
+
+        if ($counterparty === null) {
+            throw CounterpartyNotFoundException::forId($id);
+        }
+
+        $before = $this->automationSnapshot($counterparty);
+
+        // Общий сервис проверяет тип/опции/reference и активность определения,
+        // пишет значение и аудит в собственной транзакции.
+        $this->customFields->setValue(CustomFieldEntityType::Counterparty, $id, $code, $value, $actorId);
+
+        $after = $this->automationSnapshot($counterparty);
+        if ($before !== $after) {
+            $this->publishAutomation('counterparty.updated', $counterparty, $before, $after);
+        }
 
         return $counterparty;
     }
@@ -269,7 +332,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
      */
     private function automationSnapshot(Counterparty $counterparty): array
     {
-        return [
+        $snapshot = [
             'id' => $counterparty->getId(),
             'name' => $counterparty->getName(),
             'inn' => $counterparty->getInn(),
@@ -296,6 +359,17 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'createdAt' => $counterparty->getCreatedAt()->format('Y-m-d H:i:s'),
             'updatedAt' => $counterparty->getUpdatedAt()?->format('Y-m-d H:i:s'),
         ];
+
+        $id = $counterparty->getId();
+        if ($id === null) {
+            return $snapshot;
+        }
+
+        foreach ($this->customFields->valuesForEntity(CustomFieldEntityType::Counterparty, $id) as $code => $value) {
+            $snapshot['custom.' . $code] = $value;
+        }
+
+        return $snapshot;
     }
 
     /**
@@ -377,6 +451,25 @@ final class CounterpartyService implements CounterpartyServiceInterface
         if ($ogrn !== null && preg_match('/^([0-9]{13}|[0-9]{15})$/', $ogrn) !== 1) {
             throw CounterpartyValidationException::invalidOgrn($ogrn);
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function customFieldInput(mixed $value): array
+    {
+        if ($value === null) {
+            return [];
+        }
+        if (!is_array($value)) {
+            throw CustomFieldValidationException::forPath(
+                'customFields',
+                'customFields must be an object keyed by custom field code.',
+            );
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 
     private function nullableOrNull(?string $value): ?string

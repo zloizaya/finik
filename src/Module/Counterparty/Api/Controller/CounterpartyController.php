@@ -50,6 +50,8 @@ use App\Module\Transaction\Api\Presenter\TransactionPresenter;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
+use App\Shared\CustomField\Api\CustomFieldApiExceptionMapper;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -90,6 +92,7 @@ final readonly class CounterpartyController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
+        private CustomFieldApiExceptionMapper $customFieldsErrors,
     ) {
     }
 
@@ -139,7 +142,7 @@ final readonly class CounterpartyController
 
         return $this->responseFactory->paginated(
             $page,
-            $this->presenter,
+            $this->presenter->forList(),
         );
     }
 
@@ -168,6 +171,12 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
                     new OA\Property(property: 'email', type: 'string', maxLength: 255, nullable: true, description: 'E-mail (уникален)'),
                     new OA\Property(property: 'phone', type: 'string', maxLength: 32, nullable: true, description: 'Телефон'),
+                    new OA\Property(
+                        property: 'customFields',
+                        type: 'object',
+                        additionalProperties: true,
+                        description: 'Карта {code: value} активных пользовательских полей контрагента',
+                    ),
                 ],
                 type: 'object',
             ),
@@ -208,6 +217,14 @@ final readonly class CounterpartyController
             return $this->responseFactory->failValidation($result);
         }
 
+        $customFields = $data['customFields'] ?? null;
+        if ($customFields !== null && !is_array($customFields)) {
+            return $this->customFieldsErrors->toResponse(CustomFieldValidationException::forPath(
+                'customFields',
+                'customFields must be an object keyed by custom field code.',
+            ));
+        }
+
         try {
             $counterparty = $this->service->create(
                 (string) $data['name'],
@@ -228,7 +245,10 @@ final readonly class CounterpartyController
                 isset($data['phone']) ? (string) $data['phone'] : null,
                 isset($data['responsibleUserId']) ? (int) $data['responsibleUserId'] : $this->currentUser->get(),
                 (bool) ($data['isAvailableForAll'] ?? true),
+                $customFields,
             );
+        } catch (CustomFieldValidationException $e) {
+            return $this->customFieldsErrors->toResponse($e);
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (DuplicateCounterpartyException $e) {
@@ -292,6 +312,12 @@ final readonly class CounterpartyController
                     new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
                     new OA\Property(property: 'email', type: 'string', maxLength: 255, nullable: true, description: 'E-mail (уникален)'),
                     new OA\Property(property: 'phone', type: 'string', maxLength: 32, nullable: true, description: 'Телефон'),
+                    new OA\Property(
+                        property: 'customFields',
+                        type: 'object',
+                        additionalProperties: true,
+                        description: 'Переданные коды полей; null очищает необязательное значение',
+                    ),
                 ],
                 type: 'object',
             ),
@@ -376,6 +402,8 @@ final readonly class CounterpartyController
 
         try {
             $updated = $this->service->update($id, $data);
+        } catch (CustomFieldValidationException $e) {
+            return $this->customFieldsErrors->toResponse($e);
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (DuplicateCounterpartyException $e) {

@@ -70,6 +70,8 @@ import {
   useReopenTaskMutation,
   useUpdateTaskMutation,
 } from '../../tasks/api/tasks-api';
+import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
+import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
 import {
   DEFAULT_PROJECT_TASK_VIEW,
   PROJECT_TASK_ALL,
@@ -496,6 +498,18 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
       ),
     },
     {
+      id: 'taskType',
+      name: 'Тип',
+      width: 150,
+      template: (task) => (
+        <TaskTypeBadge
+          type={task.taskType}
+          emptyLabel="—"
+          qa={`project-task-type-${task.id}`}
+        />
+      ),
+    },
+    {
       id: 'priority',
       name: () => sortButton('Приоритет', 'priority'),
       width: 132,
@@ -890,6 +904,7 @@ function TaskTableSkeleton() {
           <Skeleton className={styles.skeletonTitle} />
           <Skeleton className={styles.skeletonBadge} />
           <Skeleton className={styles.skeletonBadge} />
+          <Skeleton className={styles.skeletonBadge} />
           <Skeleton className={styles.skeletonPerson} />
           <Skeleton className={styles.skeletonDate} />
           <Skeleton className={styles.skeletonAction} />
@@ -905,6 +920,7 @@ interface CreateTaskPayload {
   priority?: TaskPriority;
   due_date?: string | null;
   assignee_id?: number | null;
+  typeId?: number | null;
 }
 
 function ProjectTaskCreateDialog({
@@ -925,6 +941,7 @@ function ProjectTaskCreateDialog({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
+  const [typeId, setTypeId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
   const [assigneeId, setAssigneeId] = useState('none');
 
@@ -935,6 +952,7 @@ function ProjectTaskCreateDialog({
       title: trimmed,
       description: description.trim() === '' ? null : description.trim(),
       priority,
+      typeId,
       due_date: dueDate === null ? null : toApiDate(dueDate),
       assignee_id: assigneeId === 'none' ? null : Number(assigneeId),
     });
@@ -993,6 +1011,18 @@ function ProjectTaskCreateDialog({
                   setPriority((values[0] as TaskPriority | undefined) ?? 'normal')
                 }
                 qa="project-task-priority"
+              />
+            </div>
+            <div className={styles.formField}>
+              <Text variant="caption-2" color="secondary">
+                Тип задачи
+              </Text>
+              <TaskTypeSelect
+                value={typeId}
+                onChange={setTypeId}
+                emptyLabel="Без типа"
+                size="m"
+                qa="project-task-type"
               />
             </div>
             <div className={styles.formField}>

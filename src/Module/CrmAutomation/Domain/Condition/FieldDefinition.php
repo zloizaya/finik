@@ -30,6 +30,7 @@ final readonly class FieldDefinition
     /**
      * @param list<string> $operators
      * @param list<string>|null $enumValues
+     * @param list<array{value: string, label: string}>|null $options
      */
     public function __construct(
         public string $name,
@@ -38,10 +39,12 @@ final readonly class FieldDefinition
         public array $operators,
         public bool $isNullable = true,
         public ?array $enumValues = null,
+        public ?array $options = null,
+        public ?string $referenceTarget = null,
     ) {}
 
     /**
-     * @return array{name: string, label: string, type: string, operators: list<string>, nullable: bool, enumValues: list<string>|null}
+     * @return array{name: string, label: string, type: string, operators: list<string>, nullable: bool, enumValues: list<string>|null, options: list<array{value: string, label: string}>|null, referenceTarget: string|null}
      */
     public function toArray(): array
     {
@@ -52,6 +55,8 @@ final readonly class FieldDefinition
             'operators' => $this->operators,
             'nullable' => $this->isNullable,
             'enumValues' => $this->enumValues,
+            'options' => $this->options,
+            'referenceTarget' => $this->referenceTarget,
         ];
     }
 }

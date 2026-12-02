@@ -38,6 +38,7 @@ use App\Module\CrmAutomation\Domain\Service\CrmAutomationEntityGatewayInterface;
 use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
@@ -54,7 +55,11 @@ use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
+use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
 use DateTimeImmutable;
 use GuzzleHttp\Psr7\Utils;
 use HttpSoft\Message\UploadedFile;
@@ -75,6 +80,8 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
 {
     public function __construct(
         private DealServiceInterface $deals,
+        private DealCustomFieldServiceInterface $dealCustomFields,
+        private CustomFieldServiceInterface $customFields,
         private DealRepositoryInterface $dealRepository,
         private InvoiceServiceInterface $invoices,
         private InvoiceRepositoryInterface $invoiceRepository,
@@ -86,6 +93,7 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         private ScheduledPaymentRepositoryInterface $scheduledPaymentRepository,
         private DealActivityServiceInterface $dealActivity,
         private TaskServiceInterface $tasks,
+        private TaskTypeRepositoryInterface $taskTypes,
         private PaymentRequestServiceInterface $paymentRequests,
         private DocumentServiceInterface $documents,
         private NotificationServiceInterface $notifications,
@@ -124,15 +132,26 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         switch ($entity) {
             case CrmAutomationEntity::Deal:
                 $filter = $legalEntityId === null ? [] : ['legalEntityId' => $legalEntityId];
+                /** @var list<Deal> $deals */
+                $deals = [];
+                /** @var list<int> $dealIds */
+                $dealIds = [];
                 foreach ($this->dealRepository->findAll($filter) as $deal) {
                     $id = $deal->getId();
                     if ($id !== null) {
-                        $items[] = [
-                            'id' => $id,
-                            'legalEntityId' => $deal->getLegalEntityId(),
-                            'snapshot' => $this->dealSnapshot($deal),
-                        ];
+                        $deals[] = $deal;
+                        $dealIds[] = $id;
                     }
+                }
+
+                $customValues = $this->dealCustomFields->valuesForDeals($dealIds);
+                foreach ($deals as $deal) {
+                    $id = (int) $deal->getId();
+                    $items[] = [
+                        'id' => $id,
+                        'legalEntityId' => $deal->getLegalEntityId(),
+                        'snapshot' => $this->dealSnapshot($deal, $customValues[$id] ?? []),
+                    ];
                 }
 
                 break;
@@ -172,18 +191,32 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
                 break;
 
             case CrmAutomationEntity::Counterparty:
+                /** @var list<Counterparty> $counterparties */
+                $counterparties = [];
+                /** @var list<int> $counterpartyIds */
+                $counterpartyIds = [];
                 foreach ($this->counterpartyRepository->findAllActive() as $counterparty) {
                     if ($legalEntityId !== null && $counterparty->getLegalEntityId() !== $legalEntityId) {
                         continue;
                     }
                     $id = $counterparty->getId();
                     if ($id !== null) {
-                        $items[] = [
-                            'id' => $id,
-                            'legalEntityId' => $counterparty->getLegalEntityId(),
-                            'snapshot' => $this->counterpartySnapshot($counterparty),
-                        ];
+                        $counterparties[] = $counterparty;
+                        $counterpartyIds[] = $id;
                     }
+                }
+
+                $customValues = $this->customFields->valuesForEntities(
+                    CustomFieldEntityType::Counterparty,
+                    $counterpartyIds,
+                );
+                foreach ($counterparties as $counterparty) {
+                    $id = (int) $counterparty->getId();
+                    $items[] = [
+                        'id' => $id,
+                        'legalEntityId' => $counterparty->getLegalEntityId(),
+                        'snapshot' => $this->counterpartySnapshot($counterparty, $customValues[$id] ?? []),
+                    ];
                 }
 
                 break;
@@ -223,7 +256,18 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         ?int $actorId = null,
     ): array {
         if (str_starts_with($field, 'custom.')) {
-            throw new InvalidArgumentException('Custom fields are not writable for this entity.');
+            $code = substr($field, strlen('custom.'));
+
+            if ($entity === CrmAutomationEntity::Deal) {
+                return $this->dealSnapshot($this->deals->setCustomField($id, $code, $value, $actorId));
+            }
+            if ($entity === CrmAutomationEntity::Counterparty) {
+                return $this->counterpartySnapshot(
+                    $this->counterparties->setCustomField($id, $code, $value, $actorId),
+                );
+            }
+
+            throw new InvalidArgumentException('Custom fields are writable only for deals and counterparties.');
         }
 
         return match ($entity) {
@@ -290,6 +334,14 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
 
     public function createTask(array $data, ?int $actorId = null): array
     {
+        $typeId = $data['type_id'] ?? $data['typeId'] ?? null;
+        if ($typeId !== null) {
+            $type = $this->taskTypes->findById((int) $typeId);
+            if (!$type instanceof TaskType || !$type->isActive()) {
+                throw new InvalidArgumentException('Task type must exist and be active.');
+            }
+        }
+
         $task = $this->tasks->create($data, $actorId);
 
         return $this->taskSnapshot($task);
@@ -609,11 +661,12 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
     }
 
     /**
+     * @param array<string, mixed>|null $customValues
      * @return array<array-key, mixed>
      */
-    private function dealSnapshot(Deal $deal): array
+    private function dealSnapshot(Deal $deal, ?array $customValues = null): array
     {
-        return [
+        $snapshot = [
             'id' => $deal->getId(),
             'title' => $deal->getTitle(),
             'description' => $deal->getDescription(),
@@ -636,6 +689,18 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
             'createdAt' => $deal->getCreatedAt()->format('Y-m-d H:i:s'),
             'updatedAt' => $deal->getUpdatedAt()?->format('Y-m-d H:i:s'),
         ];
+
+        $id = $deal->getId();
+        if ($id === null) {
+            return $snapshot;
+        }
+
+        $values = $customValues ?? $this->dealCustomFields->valuesForDeal($id);
+        foreach ($values as $code => $value) {
+            $snapshot['custom.' . $code] = $value;
+        }
+
+        return $snapshot;
     }
 
     /**
@@ -709,11 +774,12 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
     }
 
     /**
+     * @param array<string, mixed>|null $customValues
      * @return array<array-key, mixed>
      */
-    private function counterpartySnapshot(Counterparty $counterparty): array
+    private function counterpartySnapshot(Counterparty $counterparty, ?array $customValues = null): array
     {
-        return [
+        $snapshot = [
             'id' => $counterparty->getId(),
             'name' => $counterparty->getName(),
             'inn' => $counterparty->getInn(),
@@ -740,6 +806,21 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
             'createdAt' => $counterparty->getCreatedAt()->format('Y-m-d H:i:s'),
             'updatedAt' => $counterparty->getUpdatedAt()?->format('Y-m-d H:i:s'),
         ];
+
+        $id = $counterparty->getId();
+        if ($id === null) {
+            return $snapshot;
+        }
+
+        $values = $customValues ?? $this->customFields->valuesForEntity(
+            CustomFieldEntityType::Counterparty,
+            $id,
+        );
+        foreach ($values as $code => $value) {
+            $snapshot['custom.' . $code] = $value;
+        }
+
+        return $snapshot;
     }
 
     /**
@@ -782,6 +863,30 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
             'priority' => $task->getPriority()->value,
             'assigneeId' => $task->getAssigneeId(),
             'dueDate' => $task->getDueDate()?->format('Y-m-d'),
+            'taskTypeId' => $task->getTypeId(),
+            'taskType' => $this->taskTypeSnapshot($task->getTypeId()),
+        ];
+    }
+
+    /**
+     * @return array{id: int|null, name: string, color: string|null, isActive: bool}|null
+     */
+    private function taskTypeSnapshot(?int $typeId): ?array
+    {
+        if ($typeId === null) {
+            return null;
+        }
+
+        $type = $this->taskTypes->findById($typeId);
+        if (!$type instanceof TaskType) {
+            return null;
+        }
+
+        return [
+            'id' => $type->getId(),
+            'name' => $type->getName(),
+            'color' => $type->getColor(),
+            'isActive' => $type->isActive(),
         ];
     }
 

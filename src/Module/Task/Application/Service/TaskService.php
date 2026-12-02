@@ -16,6 +16,7 @@ use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
 use App\Shared\Event\BusinessEvent;
 use Cycle\Database\DatabaseInterface;
@@ -32,6 +33,7 @@ final readonly class TaskService implements TaskServiceInterface
 {
     public function __construct(
         private TaskRepositoryInterface $tasks,
+        private TaskTypeRepositoryInterface $taskTypes,
         private ProjectRepositoryInterface $projects,
         private CounterpartyRepositoryInterface $counterparties,
         private DocumentRepositoryInterface $documents,
@@ -72,6 +74,7 @@ final readonly class TaskService implements TaskServiceInterface
             $this->tasks->maxBoardPosition($status->value) + 1,
             $entityType,
             $entityId,
+            $this->typeId($data['typeId'] ?? $data['type_id'] ?? null),
         );
         $this->tasks->save($task);
         $this->audit('task.create', $task, $actorId, AuditAction::Create);
@@ -105,6 +108,11 @@ final readonly class TaskService implements TaskServiceInterface
                 : $task->getEntityId();
             $this->assertEntityLink($entityType, $entityId);
             $task->changeEntityLink($entityType, $entityId);
+        }
+        if (array_key_exists('typeId', $data) || array_key_exists('type_id', $data)) {
+            $task->changeType($this->typeId(
+                array_key_exists('typeId', $data) ? $data['typeId'] : $data['type_id'],
+            ));
         }
         $this->assertLinks($task->getProjectId(), $task->getCounterpartyId(), $task->getDocumentId());
         $this->tasks->save($task);
@@ -270,6 +278,29 @@ final readonly class TaskService implements TaskServiceInterface
         if (is_int($value)) return $value;
         if (is_string($value) && ctype_digit($value)) return (int) $value;
         throw TaskValidationException::invalidField('integer');
+    }
+
+    private function typeId(mixed $value): ?int
+    {
+        if ($value === null || $value === '') return null;
+
+        $typeId = null;
+        if (is_int($value)) {
+            $typeId = $value;
+        } elseif (is_string($value) && ctype_digit($value)) {
+            $typeId = (int) $value;
+        }
+
+        if ($typeId === null || $typeId < 1) {
+            throw TaskValidationException::invalidField('typeId');
+        }
+
+        $type = $this->taskTypes->findById($typeId);
+        if ($type === null || !$type->isActive()) {
+            throw TaskValidationException::invalidField('typeId');
+        }
+
+        return $typeId;
     }
 
     private function entityType(mixed $value): ?string

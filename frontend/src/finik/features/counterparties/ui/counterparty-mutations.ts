@@ -7,25 +7,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
-import type { Counterparty } from '../../../entities/counterparty';
+import type { Counterparty, UpdateCounterpartyPayload } from '../../../entities/counterparty';
 
-/** PATCH /counterparties/{id}: редактируемые реквизиты. */
-export interface UpdateCounterpartyPayload {
-  name?: string;
-  inn?: string | null;
-  kpp?: string | null;
-  ogrn?: string | null;
-  accountNumber?: string | null;
-  bankName?: string | null;
-  bik?: string | null;
-  correspondentAccount?: string | null;
-  /** Привязка к юрлицу; null снимает привязку. */
-  legalEntityId?: number | null;
-  /** Ответственный пользователь; null снимает назначение. */
-  responsibleUserId?: number | null;
-  /** Доступность карточки всем пользователям. */
-  isAvailableForAll?: boolean;
-}
+export type { UpdateCounterpartyPayload } from '../../../entities/counterparty';
 
 /** PATCH /counterparties/{id}: обновляет карточку и список. */
 export function useUpdateCounterpartyMutation(id: number) {

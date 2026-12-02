@@ -14,6 +14,7 @@ import {
   type Task,
   type TaskPriority,
 } from '../../../entities/task';
+import { TaskTypeBadge } from './task-type-badge';
 import styles from './task-card.module.css';
 
 const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
@@ -127,17 +128,22 @@ export function TaskCard({
       {task.description ? <p className={styles.description}>{task.description}</p> : null}
 
       <div className={styles.cardMeta}>
-        {linkMeta ? (
-          <span className={styles.linkBadge}>
-            <Icon data={linkMeta.icon} size={12} />
-            {linkMeta.label}
-          </span>
-        ) : (
-          <span className={styles.linkBadge}>
-            <Icon data={ListCheck} size={12} />
-            Задача
-          </span>
-        )}
+        <div className={styles.metaGroup}>
+          {task.taskType ? (
+            <TaskTypeBadge type={task.taskType} qa={`task-card-type-${task.id}`} />
+          ) : null}
+          {linkMeta ? (
+            <span className={styles.linkBadge}>
+              <Icon data={linkMeta.icon} size={12} />
+              {linkMeta.label}
+            </span>
+          ) : (
+            <span className={styles.linkBadge}>
+              <Icon data={ListCheck} size={12} />
+              Задача
+            </span>
+          )}
+        </div>
         {task.dueDate ? (
           <span className={`${styles.due} ${toneClass}`} data-qa={`task-card-due-${task.id}`}>
             <Icon data={Calendar} size={12} />

@@ -72,18 +72,18 @@ return (static function (): array {
         'transaction' => $module('transaction', 'Транзакции', 'Доходы, расходы и переводы.', 'Финансы', true, ['transaction']),
         'user' => $module('user', 'Пользователи', 'Учётные записи пользователей.', 'Система', true, ['user']),
 
-        'counterparty' => $module('counterparty', 'Контрагенты', 'Контрагенты и их реквизиты.', 'Справочники', false, ['counterparty'], [
+        'counterparty' => $module('counterparty', 'Контрагенты', 'Контрагенты и их реквизиты.', 'Справочники', false, ['counterparty', 'counterparty-custom-field'], [
             'backendModules' => ['Counterparty'],
             'frontendFeatures' => ['counterparties'],
             'sections' => ['nav', 'settings', 'forms'],
         ]),
-        'contact' => $module('contact', 'Контакты', 'Контактные лица контрагентов и самостоятельные контакты.', 'Справочники', false, ['contact', 'contact-comment'], [
+        'contact' => $module('contact', 'Контакты', 'Контактные лица контрагентов и самостоятельные контакты.', 'Справочники', false, ['contact', 'contact-comment', 'contact-custom-field'], [
             'backendModules' => ['Contact'],
             'frontendFeatures' => ['contacts'],
             'sections' => ['nav', 'pages', 'forms'],
             'softDeps' => ['counterparty'],
         ]),
-        'deal' => $module('deal', 'Сделки', 'Сделки, воронки и этапы продаж.', 'Продажи', false, ['deal', 'deal-comment', 'deal-document', 'deal-pipeline', 'deal-stage', 'deal-tag', 'deal-type'], [
+        'deal' => $module('deal', 'Сделки', 'Сделки, воронки и этапы продаж.', 'Продажи', false, ['deal', 'deal-comment', 'deal-custom-field', 'deal-document', 'deal-pipeline', 'deal-stage', 'deal-tag', 'deal-type'], [
             'backendModules' => ['Deal'],
             'frontendFeatures' => ['deals'],
             'sections' => ['nav', 'pages', 'reports'],
@@ -105,6 +105,7 @@ return (static function (): array {
             'sections' => ['nav', 'pages', 'forms'],
             'softDeps' => [
                 'crm',
+                'deal',
                 'invoice',
                 'contract',
                 'counterparty',
@@ -122,7 +123,7 @@ return (static function (): array {
             'frontendFeatures' => ['projects'],
             'softDeps' => ['counterparty'],
         ]),
-        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task'], [
+        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task', 'task-type'], [
             'backendModules' => ['Task'],
             'frontendFeatures' => ['tasks'],
             'softDeps' => ['project'],

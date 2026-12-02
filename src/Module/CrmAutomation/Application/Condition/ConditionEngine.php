@@ -34,6 +34,7 @@ use function array_is_list;
 use function array_key_exists;
 use function count;
 use function explode;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_bool;
@@ -67,6 +68,13 @@ final readonly class ConditionEngine implements ConditionEngineInterface
     public const MAX_DEPTH = 5;
 
     private const GROUP_KEYS = ['logic', 'conditions', 'items'];
+
+    private CrmAutomationFieldCatalog $fields;
+
+    public function __construct(?CrmAutomationFieldCatalog $fields = null)
+    {
+        $this->fields = $fields ?? new CrmAutomationFieldCatalog();
+    }
 
     /**
      * @return list<ConditionValidationError>
@@ -232,7 +240,7 @@ final readonly class ConditionEngine implements ConditionEngineInterface
         }
 
         $field = trim($field);
-        if (!EntityFieldCatalog::isKnownField($entity, $field)) {
+        if (!$this->fields->isKnownField($entity, $field)) {
             $errors[] = new ConditionValidationError(
                 $path . '.field',
                 sprintf('Field "%s" is not allowed for entity "%s".', $field, $entity->value),
@@ -261,7 +269,7 @@ final readonly class ConditionEngine implements ConditionEngineInterface
             return;
         }
 
-        $definition = EntityFieldCatalog::field($entity, $field);
+        $definition = $this->fields->field($entity, $field);
         if ($definition !== null && !in_array($operator->value, $definition->operators, true)) {
             $errors[] = new ConditionValidationError(
                 $path . '.operator',
@@ -364,7 +372,7 @@ final readonly class ConditionEngine implements ConditionEngineInterface
             return;
         }
 
-        if (!EntityFieldCatalog::isKnownField($entity, $reference)) {
+        if (!$this->fields->isKnownField($entity, $reference)) {
             $errors[] = new ConditionValidationError(
                 $path,
                 sprintf('Referenced field "%s" is not allowed for entity "%s".', $reference, $entity->value),
@@ -382,6 +390,30 @@ final readonly class ConditionEngine implements ConditionEngineInterface
         array &$errors,
     ): void {
         if ($value === null) {
+            return;
+        }
+
+        if ($definition !== null && $definition->type === EntityFieldCatalog::TYPE_ARRAY) {
+            $items = is_array($value) ? $value : [$value];
+            foreach ($items as $item) {
+                if (!is_scalar($item)) {
+                    $errors[] = new ConditionValidationError($path, 'Array values must be scalars.');
+
+                    return;
+                }
+                if (
+                    $definition->enumValues !== null
+                    && !in_array((string) $item, $definition->enumValues, true)
+                ) {
+                    $errors[] = new ConditionValidationError(
+                        $path,
+                        sprintf('Value must be one of: %s.', implode(', ', $definition->enumValues)),
+                    );
+
+                    return;
+                }
+            }
+
             return;
         }
 
@@ -488,7 +520,7 @@ final readonly class ConditionEngine implements ConditionEngineInterface
             return false;
         }
 
-        $definition = EntityFieldCatalog::field($context->entity, $field);
+        $definition = $this->fields->field($context->entity, $field);
         $actual = $context->valueAfter($field);
         $value = $node['value'] ?? null;
 
@@ -600,6 +632,17 @@ final readonly class ConditionEngine implements ConditionEngineInterface
                 $reference = $this->fieldReferenceName($item);
                 $item = $reference === null ? null : $context->valueAfter($reference);
             }
+
+            if (is_array($actual)) {
+                foreach ($actual as $actualItem) {
+                    if ($this->valuesEqual($actualItem, $item)) {
+                        return true;
+                    }
+                }
+
+                continue;
+            }
+
             if ($this->valuesEqual($actual, $item)) {
                 return true;
             }
@@ -633,6 +676,16 @@ final readonly class ConditionEngine implements ConditionEngineInterface
     private function stringContains(mixed $actual, mixed $needle, bool $starts): bool
     {
         if ($actual === null || $needle === null || !is_scalar($needle)) {
+            return false;
+        }
+
+        if (is_array($actual)) {
+            foreach ($actual as $item) {
+                if ($this->valuesEqual($item, $needle)) {
+                    return true;
+                }
+            }
+
             return false;
         }
 

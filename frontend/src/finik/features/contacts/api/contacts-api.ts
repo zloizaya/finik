@@ -7,15 +7,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { MAX_PER_PAGE, type PaginatedResponse } from '../../../shared/api/pagination';
-import type { Task } from '../../../entities/task';
+import { taskFromApi, type Task } from '../../../entities/task';
+import { invalidateTaskLists } from '../../tasks/api/tasks-api';
 import type {
-  Contact,
   ContactComment,
   ContactFeed,
   ContactListFilters,
   CreateContactPayload,
   UpdateContactPayload,
 } from '../../../entities/contact';
+import { contactFromApi } from '../../../entities/contact';
 
 function contactSearchParams(filters: ContactListFilters): string {
   const params = new URLSearchParams();
@@ -31,7 +32,12 @@ function contactSearchParams(filters: ContactListFilters): string {
 export function useContactsQuery(filters: ContactListFilters = {}, enabled = true) {
   return useQuery({
     queryKey: ['contacts', filters],
-    queryFn: () => apiRequest<PaginatedResponse<Contact>>(`/contacts?${contactSearchParams(filters)}`),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Record<string, unknown>>>(
+        `/contacts?${contactSearchParams(filters)}`,
+      );
+      return { ...raw, items: raw.items.map(contactFromApi) };
+    },
     placeholderData: (previous) => previous,
     enabled,
   });
@@ -40,7 +46,7 @@ export function useContactsQuery(filters: ContactListFilters = {}, enabled = tru
 export function useContactQuery(id: number | null) {
   return useQuery({
     queryKey: ['contact', id ?? 0],
-    queryFn: () => apiRequest<Contact>(`/contacts/${id}`),
+    queryFn: async () => contactFromApi(await apiRequest<Record<string, unknown>>(`/contacts/${id}`)),
     enabled: id !== null,
   });
 }
@@ -48,8 +54,10 @@ export function useContactQuery(id: number | null) {
 export function useCreateContactMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: CreateContactPayload) =>
-      apiRequest<Contact>('/contacts', { method: 'POST', body: payload }),
+    mutationFn: async (payload: CreateContactPayload) =>
+      contactFromApi(
+        await apiRequest<Record<string, unknown>>('/contacts', { method: 'POST', body: payload }),
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['contacts'] });
     },
@@ -59,8 +67,13 @@ export function useCreateContactMutation() {
 export function useUpdateContactMutation(id: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: UpdateContactPayload) =>
-      apiRequest<Contact>(`/contacts/${id}`, { method: 'PATCH', body: payload }),
+    mutationFn: async (payload: UpdateContactPayload) =>
+      contactFromApi(
+        await apiRequest<Record<string, unknown>>(`/contacts/${id}`, {
+          method: 'PATCH',
+          body: payload,
+        }),
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['contacts'] });
       void queryClient.invalidateQueries({ queryKey: ['contact', id] });
@@ -71,8 +84,13 @@ export function useUpdateContactMutation(id: number) {
 export function usePatchContactMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: UpdateContactPayload }) =>
-      apiRequest<Contact>(`/contacts/${id}`, { method: 'PATCH', body: payload }),
+    mutationFn: async ({ id, payload }: { id: number; payload: UpdateContactPayload }) =>
+      contactFromApi(
+        await apiRequest<Record<string, unknown>>(`/contacts/${id}`, {
+          method: 'PATCH',
+          body: payload,
+        }),
+      ),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['contacts'] });
       void queryClient.invalidateQueries({ queryKey: ['contact', variables.id] });
@@ -95,10 +113,12 @@ export function useDeleteContactMutation() {
 export function useCounterpartyContactsQuery(counterpartyId: number | null, page = 1, perPage = MAX_PER_PAGE) {
   return useQuery({
     queryKey: ['contacts', 'counterparty', counterpartyId ?? 0, page, perPage],
-    queryFn: () =>
-      apiRequest<PaginatedResponse<Contact>>(
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Record<string, unknown>>>(
         `/counterparties/${counterpartyId}/contacts?page=${page}&perPage=${perPage}`,
-      ),
+      );
+      return { ...raw, items: raw.items.map(contactFromApi) };
+    },
     enabled: counterpartyId !== null,
   });
 }
@@ -161,7 +181,12 @@ export function useDeleteContactCommentMutation(id: number) {
 export function useContactTasksQuery(id: number | null, enabled = true) {
   return useQuery({
     queryKey: ['contact-tasks', id ?? 0],
-    queryFn: () => apiRequest<Task[]>('/tasks', { params: { entityType: 'contact', entityId: id ?? undefined } }),
+    queryFn: async () => {
+      const raw = await apiRequest<Task[]>('/tasks', {
+        params: { entityType: 'contact', entityId: id ?? undefined },
+      });
+      return raw.map(taskFromApi);
+    },
     enabled: id !== null && enabled,
   });
 }
@@ -170,14 +195,18 @@ export function useContactTasksQuery(id: number | null, enabled = true) {
 export function useCreateContactTaskMutation(id: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (title: string) =>
+    mutationFn: (payload: { title: string; typeId?: number | null }) =>
       apiRequest<Task>('/tasks', {
         method: 'POST',
-        body: { title, entity_type: 'contact', entity_id: id },
+        body: {
+          title: payload.title,
+          typeId: payload.typeId ?? null,
+          entity_type: 'contact',
+          entity_id: id,
+        },
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['contact-tasks', id] });
-      void queryClient.invalidateQueries({ queryKey: ['contact-feed', id] });
+      invalidateTaskLists(queryClient);
     },
   });
 }

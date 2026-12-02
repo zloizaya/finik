@@ -395,6 +395,23 @@
   gap: 4px;
 }
 
+.customFieldsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.customFieldsTitle {
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .sidebarFooter {
   display: flex;
   align-items: center;
@@ -541,12 +558,6 @@
 
 .taskRowDone {
   opacity: 0.7;
-}
-
-.taskTypeOption {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .taskTitle {

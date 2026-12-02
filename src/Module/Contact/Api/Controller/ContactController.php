@@ -18,6 +18,8 @@ use App\Module\Contact\Domain\Exception\ContactValidationException;
 use App\Module\Contact\Domain\Service\ContactServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
+use App\Shared\CustomField\Api\CustomFieldApiExceptionMapper;
+use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -45,6 +47,7 @@ final readonly class ContactController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private ContactPresenter $presenter,
+        private CustomFieldApiExceptionMapper $customFieldsErrors,
     ) {
     }
 
@@ -96,7 +99,7 @@ final readonly class ContactController
             ($query['standalone'] ?? '') === 'true',
         );
 
-        return $this->responseFactory->paginated($page, $this->presenter);
+        return $this->responseFactory->paginated($page, $this->presenter->forList());
     }
 
     #[OA\Post(
@@ -116,6 +119,12 @@ final readonly class ContactController
                     new OA\Property(property: 'responsibleId', type: 'integer', nullable: true),
                     new OA\Property(property: 'tags', type: 'array', items: new OA\Items(type: 'string')),
                     new OA\Property(property: 'notes', type: 'string', nullable: true),
+                    new OA\Property(
+                        property: 'customFields',
+                        type: 'object',
+                        additionalProperties: true,
+                        description: 'Карта {code: value} активных пользовательских полей контакта',
+                    ),
                 ],
                 type: 'object',
             ),
@@ -151,6 +160,14 @@ final readonly class ContactController
             return $this->responseFactory->failValidation($result);
         }
 
+        $customFields = $data['customFields'] ?? null;
+        if ($customFields !== null && !is_array($customFields)) {
+            return $this->customFieldsErrors->toResponse(CustomFieldValidationException::forPath(
+                'customFields',
+                'customFields must be an object keyed by custom field code.',
+            ));
+        }
+        /** @var array<string, mixed>|null $customFields */
         try {
             $contact = $this->service->create(
                 (string) $data['fullName'],
@@ -162,7 +179,10 @@ final readonly class ContactController
                 !isset($data['isAvailableForAll']) || (bool) $data['isAvailableForAll'],
                 $this->tags($data),
                 $this->stringOrNull($data, 'notes'),
+                $customFields,
             );
+        } catch (CustomFieldValidationException $exception) {
+            return $this->customFieldsErrors->toResponse($exception);
         } catch (ContactNotFoundException | ContactValidationException | ContactConflictException $exception) {
             return $this->fail($exception);
         }
@@ -200,6 +220,21 @@ final readonly class ContactController
         parameters: [
             new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
         ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                properties: [
+                    new OA\Property(
+                        property: 'customFields',
+                        type: 'object',
+                        additionalProperties: true,
+                        description: 'Переданные коды полей; null очищает необязательное значение',
+                    ),
+                ],
+                type: 'object',
+                additionalProperties: true,
+            ),
+        ),
         responses: [
             new OA\Response(response: 200, description: 'Контакт обновлён'),
             new OA\Response(response: 404, description: 'Контакт не найден'),
@@ -266,6 +301,8 @@ final readonly class ContactController
 
         try {
             $contact = $this->service->update($id, $data);
+        } catch (CustomFieldValidationException $exception) {
+            return $this->customFieldsErrors->toResponse($exception);
         } catch (ContactNotFoundException | ContactValidationException | ContactConflictException $exception) {
             return $this->fail($exception);
         }
@@ -354,7 +391,7 @@ final readonly class ContactController
             false,
         );
 
-        return $this->responseFactory->paginated($page, $this->presenter);
+        return $this->responseFactory->paginated($page, $this->presenter->forList());
     }
 
     #[OA\Post(

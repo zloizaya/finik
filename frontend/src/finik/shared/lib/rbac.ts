@@ -151,7 +151,19 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
   settings: {
     key: 'settings',
     routeName: 'settings/index',
-    probe: () => apiRequest('/settings', probeOptions),
+    // Full settings are admin-only; manager/accountant may enter the narrow
+    // read-only «Настройки → Задачи» section. Probe the task-type directory as
+    // the fallback so the gear item appears without granting other settings.
+    probe: async () => {
+      try {
+        await apiRequest('/settings', probeOptions);
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        await apiRequest('/task-types', probeOptions);
+        return true;
+      }
+    },
   },
   audit: {
     key: 'audit',

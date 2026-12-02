@@ -105,13 +105,22 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         return $result;
     }
 
+    public function countByType(int $typeId): int
+    {
+        return $this->repository()
+            ->select()
+            ->where('type_id', $typeId)
+            ->where('deletedAt', null)
+            ->count();
+    }
+
     public function findAll(array $filters = [], bool $includeDeleted = false): array
     {
         $select = $this->repository()->select();
         if (!$includeDeleted) {
             $select = $select->where('deletedAt', null);
         }
-        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId'] as $field) {
+        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
                 $select = $select->where($field, $filters[$field]);
             }

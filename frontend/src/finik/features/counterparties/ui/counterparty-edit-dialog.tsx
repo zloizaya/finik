@@ -6,13 +6,24 @@
 
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Checkbox, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
 import type { Counterparty } from '../../../entities/counterparty';
+import { isCustomFieldVisible } from '../../../entities/custom-field';
 import type { User } from '../../../entities/user';
+import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { useCustomFieldsQuery } from '../../custom-fields/api/custom-fields-api';
+import {
+  buildCustomFieldPayload,
+  customFieldServerErrors,
+  initialCustomFieldFormValues,
+} from '../../custom-fields/lib/custom-fields';
+import { useCustomReferenceData } from '../../custom-fields/lib/use-custom-reference-data';
+import { CustomFieldsSection } from '../../custom-fields/ui/custom-fields-section';
 import {
   useUpdateCounterpartyMutation,
   type UpdateCounterpartyPayload,
@@ -100,6 +111,46 @@ function CounterpartyEditDialogContent({
   });
   const [nameError, setNameError] = useState<string | null>(null);
 
+  const counterpartyEnabled = useModuleEnabled('counterparty');
+  const customFieldsQuery = useCustomFieldsQuery('counterparty', { enabled: counterpartyEnabled });
+  const customFieldDefinitions = useMemo(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) => isCustomFieldVisible(field, 'form')),
+    [customFieldsQuery.data],
+  );
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>({});
+  const [customFieldErrors, setCustomFieldErrors] = useState<Record<string, string>>({});
+  const [customFieldsRootError, setCustomFieldsRootError] = useState<string | null>(null);
+  const customFieldsInitializedRef = useRef(false);
+  const customReferenceData = useCustomReferenceData(
+    customFieldDefinitions,
+    counterparty.customFields,
+  );
+
+  useEffect(() => {
+    if (!counterpartyEnabled || !customFieldsQuery.data) return;
+    if (customFieldsInitializedRef.current) return;
+    setCustomFieldValues(
+      initialCustomFieldFormValues(
+        customFieldDefinitions,
+        counterparty.customFields,
+        false,
+      ),
+    );
+    customFieldsInitializedRef.current = true;
+  }, [
+    counterpartyEnabled,
+    customFieldsQuery.data,
+    customFieldDefinitions,
+    counterparty.customFields,
+  ]);
+
+  const showCustomFields =
+    counterpartyEnabled &&
+    (customFieldsQuery.isLoading ||
+      customFieldsQuery.isError ||
+      customFieldDefinitions.length > 0);
+
   const setField = (key: FieldKey, value: string) => {
     setValues((previous) => ({ ...previous, [key]: value }));
     if (key === 'name' && nameError) setNameError(null);
@@ -128,6 +179,23 @@ function CounterpartyEditDialogContent({
       payload.isAvailableForAll = availableForAll;
     }
 
+    const customResult = buildCustomFieldPayload(
+      customFieldDefinitions,
+      customFieldValues,
+      counterparty.customFields,
+      'edit',
+    );
+    if (Object.keys(customResult.errors).length > 0) {
+      setCustomFieldErrors(customResult.errors);
+      setCustomFieldsRootError(null);
+      return;
+    }
+    setCustomFieldErrors({});
+    setCustomFieldsRootError(null);
+    if (Object.keys(customResult.payload).length > 0) {
+      payload.customFields = customResult.payload;
+    }
+
     if (Object.keys(payload).length === 0) {
       onClose();
       return;
@@ -138,6 +206,14 @@ function CounterpartyEditDialogContent({
       notifySuccess('Контрагент сохранён');
       onClose();
     } catch (error) {
+      if (error instanceof ApiError && error.isValidationError) {
+        const customErrors = customFieldServerErrors(error.errorData);
+        if (Object.keys(customErrors.fields).length > 0 || customErrors.root) {
+          setCustomFieldErrors(customErrors.fields);
+          setCustomFieldsRootError(customErrors.root);
+          return;
+        }
+      }
       notifyError(
         'Не удалось сохранить контрагента',
         error instanceof Error ? error.message : undefined,
@@ -210,6 +286,32 @@ function CounterpartyEditDialogContent({
               />
             ))}
           </div>
+          {showCustomFields ? (
+            <CustomFieldsSection
+              entityType="counterparty"
+              fields={customFieldDefinitions}
+              values={customFieldValues}
+              errors={customFieldErrors}
+              rootError={customFieldsRootError}
+              onChange={(code, value) => {
+                setCustomFieldValues((previous) => ({ ...previous, [code]: value }));
+                setCustomFieldErrors((previous) => {
+                  if (!(code in previous)) return previous;
+                  const next = { ...previous };
+                  delete next[code];
+                  return next;
+                });
+                setCustomFieldsRootError(null);
+              }}
+              referenceData={customReferenceData}
+              currency="RUB"
+              loading={customFieldsQuery.isLoading}
+              loadError={
+                customFieldsQuery.isError ? customFieldsQuery.error.message : null
+              }
+              onRetry={() => void customFieldsQuery.refetch()}
+            />
+          ) : null}
         </div>
       </Dialog.Body>
       <Dialog.Footer

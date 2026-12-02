@@ -49,6 +49,8 @@ class Task
     /** Id сущности `entityType` (полиморфная ссылка без FK). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $entityId = null;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $typeId = null;
     #[Column(type: 'integer')]
     private int $boardPosition = 0;
     #[Column(type: 'datetime')]
@@ -73,6 +75,7 @@ class Task
         int $boardPosition = 0,
         ?string $entityType = null,
         ?int $entityId = null,
+        ?int $typeId = null,
     ) {
         $this->title = $title;
         $this->authorId = $authorId;
@@ -86,6 +89,7 @@ class Task
         $this->legalEntityId = $legalEntityId;
         $this->description = $description;
         $this->boardPosition = $boardPosition;
+        $this->typeId = $typeId;
         $this->setEntityLink($entityType, $entityId);
         $this->createdAt = new DateTimeImmutable();
     }
@@ -105,6 +109,7 @@ class Task
     public function getLegalEntityId(): ?int { return $this->legalEntityId; }
     public function getEntityType(): ?string { return $this->entityType; }
     public function getEntityId(): ?int { return $this->entityId; }
+    public function getTypeId(): ?int { return $this->typeId; }
     public function getBoardPosition(): int { return $this->boardPosition; }
     public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
     public function getUpdatedAt(): ?DateTimeImmutable { return $this->updatedAt; }
@@ -129,6 +134,7 @@ class Task
         $this->setEntityLink($entityType, $entityId);
         $this->touch();
     }
+    public function changeType(?int $typeId): void { $this->typeId = $typeId; $this->touch(); }
     public function changeBoardPosition(int $position): void { $this->boardPosition = $position; $this->touch(); }
     public function complete(): void { $this->changeStatus(TaskStatus::Done); $this->completedAt = new DateTimeImmutable('today'); }
     public function reopen(): void { $this->changeStatus(TaskStatus::Todo); $this->completedAt = null; }

@@ -105,6 +105,7 @@ use App\Module\Deal\Application\Service\DealActivityService;
 use App\Module\Deal\Application\Service\DealAutomationService;
 use App\Module\Deal\Application\Service\DealBulkService;
 use App\Module\Deal\Application\Service\DealCurrencyConverter;
+use App\Module\Deal\Application\Service\DealCustomFieldService;
 use App\Module\Deal\Application\Service\DealDocumentService;
 use App\Module\Deal\Application\Service\DealExportService;
 use App\Module\Deal\Application\Service\DealImportService;
@@ -125,6 +126,7 @@ use App\Module\Deal\Application\Service\DealActivityServiceInterface;
 use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
 use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
+use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use App\Module\Deal\Domain\Service\DealImportServiceInterface;
@@ -156,6 +158,18 @@ use App\Module\Module\Application\Service\ModuleService;
 use App\Module\Module\Domain\Repository\ModuleStateRepositoryInterface;
 use App\Module\Module\Infrastructure\Repository\CycleModuleStateRepository;
 use App\Shared\Module\ModuleRegistryInterface;
+use App\Shared\CustomField\Application\Service\CustomFieldService;
+use App\Shared\CustomField\Domain\Repository\ContactCustomFieldValueRepositoryInterface;
+use App\Shared\CustomField\Domain\Repository\CounterpartyCustomFieldValueRepositoryInterface;
+use App\Shared\CustomField\Domain\Repository\CustomFieldDefinitionRepositoryInterface;
+use App\Shared\CustomField\Domain\Repository\DealCustomFieldValueRepositoryInterface;
+use App\Shared\CustomField\Domain\Service\CustomFieldReferenceValidatorInterface;
+use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
+use App\Shared\CustomField\Infrastructure\Repository\CycleContactCustomFieldValueRepository;
+use App\Shared\CustomField\Infrastructure\Repository\CycleCounterpartyCustomFieldValueRepository;
+use App\Shared\CustomField\Infrastructure\Repository\CycleCustomFieldDefinitionRepository;
+use App\Shared\CustomField\Infrastructure\Repository\CycleDealCustomFieldValueRepository;
+use App\Shared\CustomField\Infrastructure\Service\CycleCustomFieldReferenceValidator;
 use App\Shared\Module\ModuleStateInterface;
 use App\Module\Notification\Application\Channel\EmailChannel;
 use App\Module\Notification\Application\Channel\InAppChannel;
@@ -361,6 +375,7 @@ use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
 use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
+use App\Module\CrmAutomation\Application\Condition\CrmAutomationFieldCatalog;
 use App\Module\CrmAutomation\Application\Execution\CrmAutomationExecutionService;
 use App\Module\CrmAutomation\Application\Listener\CrmAutomationEventListener;
 use App\Module\CrmAutomation\Application\Service\CrmAutomationScheduler;
@@ -370,6 +385,7 @@ use App\Module\CrmAutomation\Application\Service\CrmAutomationRuleService;
 use App\Module\CrmAutomation\Domain\Action\ActionExecutorInterface;
 use App\Module\CrmAutomation\Domain\Action\ActionValidatorInterface;
 use App\Module\CrmAutomation\Domain\Condition\ConditionEngineInterface;
+use App\Module\CrmAutomation\Domain\Condition\CustomFieldDefinitionProviderInterface;
 use App\Module\CrmAutomation\Domain\Execution\CrmAutomationExecutionServiceInterface;
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationIdempotencyRepositoryInterface;
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationScheduleRunRepositoryInterface;
@@ -383,6 +399,7 @@ use App\Module\CrmAutomation\Infrastructure\Http\SafeHttpClient;
 use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationIdempotencyRepository;
 use App\Module\CrmAutomation\Infrastructure\Repository\CycleCrmAutomationScheduleRunRepository;
 use App\Module\CrmAutomation\Infrastructure\Service\CrmAutomationEntityGateway;
+use App\Module\CrmAutomation\Infrastructure\Service\EntityCustomFieldDefinitionProvider;
 use App\Module\CrmAutomation\Infrastructure\Service\SettingsWebhookPresetProvider;
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationActionTypeRepositoryInterface;
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationDraftRepositoryInterface;
@@ -746,6 +763,13 @@ return [
     CurrencyRepositoryInterface::class => CycleCurrencyRepository::class,
     CurrencyServiceInterface::class => CurrencyService::class,
 
+    // Пользовательские поля (общие определения + значения по сущностям).
+    CustomFieldDefinitionRepositoryInterface::class => CycleCustomFieldDefinitionRepository::class,
+    DealCustomFieldValueRepositoryInterface::class => CycleDealCustomFieldValueRepository::class,
+    ContactCustomFieldValueRepositoryInterface::class => CycleContactCustomFieldValueRepository::class,
+    CounterpartyCustomFieldValueRepositoryInterface::class => CycleCounterpartyCustomFieldValueRepository::class,
+    CustomFieldReferenceValidatorInterface::class => CycleCustomFieldReferenceValidator::class,
+    CustomFieldServiceInterface::class => CustomFieldService::class,
     // Deal (CRM «Сделки»): справочники, сделки и лента активности.
     DealRepositoryInterface::class => CycleDealRepository::class,
     DealPipelineRepositoryInterface::class => CycleDealPipelineRepository::class,
@@ -755,6 +779,7 @@ return [
     DealTagLinkRepositoryInterface::class => CycleDealTagLinkRepository::class,
     DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
     DealServiceInterface::class => DealService::class,
+    DealCustomFieldServiceInterface::class => DealCustomFieldService::class,
     DealPaymentServiceInterface::class => DealPaymentService::class,
     DealPipelineServiceInterface::class => DealPipelineService::class,
     DealStageServiceInterface::class => DealStageService::class,
@@ -903,6 +928,8 @@ return [
     CrmAutomationWebhookDeliveryRepositoryInterface::class => CycleCrmAutomationWebhookDeliveryRepository::class,
     ActionTypeRegistryInterface::class => CrmAutomationActionTypeRegistry::class,
     ActionTypeSyncServiceInterface::class => CrmAutomationActionTypeSyncService::class,
+    CustomFieldDefinitionProviderInterface::class => EntityCustomFieldDefinitionProvider::class,
+    CrmAutomationFieldCatalog::class => CrmAutomationFieldCatalog::class,
     CrmAutomationRuleServiceInterface::class => CrmAutomationRuleService::class,
     CrmAutomationEventListener::class => CrmAutomationEventListener::class,
     CrmAutomationIdempotencyRepositoryInterface::class => CycleCrmAutomationIdempotencyRepository::class,
@@ -947,7 +974,9 @@ return [
 
     // Task
     App\Module\Task\Domain\Repository\TaskRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskRepository::class,
+    App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskTypeRepository::class,
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
+    App\Module\Task\Domain\Service\TaskTypeServiceInterface::class => App\Module\Task\Application\Service\TaskTypeService::class,
     App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
     ArticleRepositoryInterface::class => CycleArticleRepository::class,

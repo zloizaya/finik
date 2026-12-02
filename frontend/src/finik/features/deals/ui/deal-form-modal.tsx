@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import type { Path } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
 import { Dialog, Select, TextArea, TextInput } from '@gravity-ui/uikit';
@@ -15,11 +16,14 @@ import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { ApiError } from '../../../shared/api/http-client';
-import { applyServerErrors } from '../../../shared/lib/form';
+import { applyServerErrors, errorToMessage } from '../../../shared/lib/form';
 import { asKopecks, minorUnitsToInput, parseMinorUnitsInput } from '../../../shared/lib/money';
 import { toApiDate, today } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { Deal, DealCreatePayload, DealPipeline, DealTag, DealType } from '../../../entities/deal';
+import {
+  isDealCustomFieldVisible,
+} from '../../../entities/deal-custom-field';
 import type { CurrencyCode } from '../../../entities/currency';
 import { defaultCurrencyCode } from '../../currency/api/currencies-api';
 import { useContactsQuery } from '../../contacts/api/contacts-api';
@@ -31,9 +35,23 @@ import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
 import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
-import { useCreateDealMutation, useUpdateDealMutation } from '../api/deals-api';
+import {
+  useCreateDealMutation,
+  useUpdateDealMutation,
+} from '../api/deals-api';
+import {
+  useDealCustomFieldsQuery,
+} from '../api/deal-custom-fields-api';
+import {
+  buildDealCustomFieldPayload,
+  customFieldServerErrors,
+  initialDealCustomFieldFormValues,
+  withoutCustomFieldErrors,
+} from '../lib/deal-custom-fields';
+import { useDealCustomReferenceData } from '../lib/use-deal-custom-reference-data';
 import { dealMinorUnits } from './deal-money';
 import { DealTagSelect } from './deal-tag-select';
+import { DealCustomFieldsSection } from './deal-custom-fields-section';
 import styles from './deal-form-modal.module.css';
 
 const schema = z.object({
@@ -51,6 +69,7 @@ const schema = z.object({
   dueDate: z.string(),
   description: z.string().max(4000, 'Не больше 4000 символов'),
   tagIds: z.array(z.number()),
+  customFields: z.record(z.string(), z.unknown()),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -71,6 +90,7 @@ function emptyValues(currency: string, pipeline?: DealPipeline): FormValues {
     dueDate: today(),
     description: '',
     tagIds: [],
+    customFields: {},
   };
 }
 
@@ -90,6 +110,7 @@ function fromDeal(deal: Deal, currencyCodes: CurrencyCode[] | undefined): FormVa
     dueDate: deal.dueDate ?? '',
     description: deal.description ?? '',
     tagIds: deal.tags.map((tag) => tag.id),
+    customFields: {},
   };
 }
 
@@ -121,9 +142,18 @@ export function DealFormModal({
   const formRef = useRef<HTMLFormElement>(null);
   const canPickUsers = useAuthStore((s) => s.grants.users === true);
   const globalLegalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
+  const dealEnabled = useModuleEnabled('deal');
   const counterpartyEnabled = useModuleEnabled('counterparty');
   const contactEnabled = useModuleEnabled('contact');
   const [legalEntityId, setLegalEntityId] = useState<number | null>(deal?.legalEntityId ?? globalLegalEntityId);
+  const customFieldsQuery = useDealCustomFieldsQuery({ enabled: open && dealEnabled });
+  const customFieldDefinitions = useMemo(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) => isDealCustomFieldVisible(field, 'form')),
+    [customFieldsQuery.data],
+  );
+  const customFieldsInitializedRef = useRef<string | null>(null);
+  const referenceData = useDealCustomReferenceData(customFieldDefinitions, deal?.customFields);
 
   const defaultPipeline = useMemo(
     () => pipelines.find((pipeline) => pipeline.isDefault) ?? pipelines[0],
@@ -136,15 +166,50 @@ export function DealFormModal({
   });
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      customFieldsInitializedRef.current = null;
+      return;
+    }
+    customFieldsInitializedRef.current = null;
     form.reset(deal ? fromDeal(deal, currencyCodes) : emptyValues(defaultCurrencyCode(currencyCodes), defaultPipeline));
   }, [open, deal, defaultPipeline, currencyCodes, form]);
+
+  // Определения полей грузятся после открытия модалки: инициализируем значения
+  // один раз, чтобы не перетирать ввод пользователя при refetch.
+  useEffect(() => {
+    if (!open || !dealEnabled || !customFieldsQuery.data) return;
+    const key = deal ? `deal:${deal.id}` : 'new';
+    if (customFieldsInitializedRef.current === key) return;
+
+    form.setValue(
+      'customFields',
+      initialDealCustomFieldFormValues(customFieldDefinitions, deal?.customFields, deal === null),
+      { shouldDirty: false, shouldValidate: false },
+    );
+    customFieldsInitializedRef.current = key;
+  }, [open, dealEnabled, customFieldsQuery.data, customFieldDefinitions, deal, form]);
 
   const pipelineId = Number(form.watch('pipelineId')) || null;
   const pipeline = pipelines.find((item) => item.id === pipelineId) ?? defaultPipeline;
   const stages = pipeline?.stages ?? [];
   const currency = form.watch('currency') || defaultCurrencyCode(currencyCodes);
   const symbol = currencyCodes?.find((code) => code.code === currency)?.symbol ?? currency;
+  const customFieldValues = form.watch('customFields') ?? {};
+  const customFieldErrors = useMemo(() => {
+    const raw = form.formState.errors.customFields as
+      | Record<string, { message?: string } | undefined>
+      | undefined;
+    const result: Record<string, string> = {};
+    for (const [code, error] of Object.entries(raw ?? {})) {
+      if (error?.message) result[code] = error.message;
+    }
+    return result;
+  }, [form.formState.errors.customFields]);
+  const showCustomFields =
+    dealEnabled &&
+    (customFieldsQuery.isLoading ||
+      customFieldsQuery.isError ||
+      customFieldDefinitions.length > 0);
 
   const counterpartyId = form.watch('counterpartyId');
   const counterpartyQuery = useCounterpartiesQuery({ perPage: 200 }, open && counterpartyEnabled);
@@ -165,6 +230,22 @@ export function DealFormModal({
       return;
     }
 
+    const customResult = buildDealCustomFieldPayload(
+      customFieldDefinitions,
+      values.customFields ?? {},
+      isEdit ? deal?.customFields : null,
+      isEdit ? 'edit' : 'create',
+    );
+    if (Object.keys(customResult.errors).length > 0) {
+      for (const [code, message] of Object.entries(customResult.errors)) {
+        form.setError(`customFields.${code}` as Path<FormValues>, {
+          type: 'validate',
+          message,
+        });
+      }
+      return;
+    }
+
     const payload: DealCreatePayload = {
       title: values.title,
       pipelineId: Number(values.pipelineId),
@@ -181,6 +262,9 @@ export function DealFormModal({
       dueDate: values.dueDate === '' ? null : values.dueDate,
       description: values.description === '' ? null : values.description,
       tags: values.tagIds,
+      ...(Object.keys(customResult.payload).length > 0
+        ? { customFields: customResult.payload }
+        : {}),
     };
 
     try {
@@ -195,7 +279,27 @@ export function DealFormModal({
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationError) {
-        applyServerErrors(error, form.setError);
+        const customErrors = customFieldServerErrors(error.errorData);
+        for (const [code, message] of Object.entries(customErrors.fields)) {
+          form.setError(`customFields.${code}` as Path<FormValues>, {
+            type: 'server',
+            message,
+          });
+        }
+        if (customErrors.root) {
+          form.setError('customFields' as Path<FormValues>, {
+            type: 'server',
+            message: customErrors.root,
+          });
+        }
+
+        const otherErrors = withoutCustomFieldErrors(error.errorData);
+        if (Object.keys(otherErrors).length > 0) {
+          applyServerErrors(
+            new ApiError(error.status, error.message, otherErrors, error.details),
+            form.setError,
+          );
+        }
         return;
       }
       notifyError(isEdit ? 'Не удалось обновить сделку' : 'Не удалось создать сделку', error instanceof Error ? error.message : undefined);
@@ -426,6 +530,31 @@ export function DealFormModal({
                 qa="deal-description-input"
               />
             </div>
+
+            {showCustomFields ? (
+              <div className={styles.span2}>
+                <DealCustomFieldsSection
+                  fields={customFieldDefinitions}
+                  values={customFieldValues}
+                  errors={customFieldErrors}
+                  onChange={(code, value) => {
+                    form.clearErrors(`customFields.${code}` as Path<FormValues>);
+                    form.setValue(
+                      'customFields',
+                      { ...customFieldValues, [code]: value },
+                      { shouldValidate: false },
+                    );
+                  }}
+                  referenceData={referenceData}
+                  currency={currency}
+                  loading={customFieldsQuery.isLoading}
+                  loadError={
+                    customFieldsQuery.isError ? errorToMessage(customFieldsQuery.error) : null
+                  }
+                  onRetry={() => void customFieldsQuery.refetch()}
+                />
+              </div>
+            ) : null}
           </div>
         </form>
       </Dialog.Body>

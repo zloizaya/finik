@@ -291,6 +291,107 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   RBAC, динамические meta/action-types, 422, клавиатурный сценарий);
   `e2e/a11y.spec.ts` проверяет конструктор axe-core.
 
+## Пользовательские поля (PR3)
+
+- Настройки → CRM → «Дополнительные поля»
+  (`features/custom-fields/ui/crm-custom-fields-tab.tsx`): одна таблица и
+  редактор для включённых модулей — «Сделка», «Контакт», «Контрагент»
+  (внутренние вкладки). Вкладка скрыта, если выключены все три модуля;
+  выключенная сущность не показывается в переключателе. Мутации скрыты без
+  `{deal,contact,counterparty}-custom-field/create|update|delete|reorder`
+  (сама CRM-вкладка остаётся admin-only). Колонки: «название / код / тип /
+  обязательность / видимость / порядок / записей / активность».
+- Общие типы и API: `entities/custom-field.ts`,
+  `features/custom-fields/api/custom-fields-api.ts`
+  (`useCustomFieldsQuery(entityType, {includeArchived, enabled})` + CRUD/reorder,
+  query keys `qk.customFields(entityType)`). Старые
+  `entities/deal-custom-field.ts`, `features/deals/api/deal-custom-fields-api.ts`,
+  `deal-custom-fields.ts`, `use-deal-custom-reference-data.ts` и UI-компоненты
+  сделки оставлены обёртками с `entityType="deal"`.
+- Создание/редактирование — общий `CustomFieldFormModal`: код стабильный слаг
+  `^[a-z][a-z0-9_]*$`, после создания недоступен. Для `select`/`multiselect`
+  редактируются опции `{value,label}`, для `reference` — белый список целей;
+  значение по умолчанию проверяется по типу. `usageCount > 0` блокирует смену
+  типа; `DELETE` используемого поля архивирует его, свободного — удаляет.
+  `409` показывается у поля/тоста, `422` раскладывается по полям формы.
+- Порядок меняется кнопками «выше/ниже» (без DnD), отправляется полный
+  `fieldIds` в `POST /{entity}-custom-fields/reorder`. Архивные поля
+  показываются чекбоксом «Показать архивные» (admin).
+- Формы `features/contacts/ui/contact-form-modal.tsx`,
+  `features/counterparties/ui/counterparty-form-modal.tsx` (создание) и
+  `counterparty-edit-dialog.tsx` (редактирование) грузят только активные
+  `show_in_form` определения при открытии и показывают секцию «Дополнительные
+  поля». Контролы общие: все 11 типов, `money` — рубли в `MoneyInput`, в API
+  копейки, `date`/`datetime`, `select`/`multiselect`, `reference`
+  (`useCustomReferenceData`, неизвестный id — `#id`). При создании применяются
+  `defaultValue`, обязательные поля проверяются локально; при редактировании
+  отправляются заполненные/изменённые поля, а отсутствующее новое обязательное
+  поле не блокирует несвязанное сохранение. Серверные `422
+  customFields.<code>` мапятся на контролы.
+- Карточки: сайдбар контакта (`ContactSidebar`) и страница контрагента
+  (`CustomFieldsCard`) показывают только активные `show_in_card` поля, пустые
+  необязательные скрыты, обязательные показывают «Не заполнено».
+  `GET /contacts` и `GET /counterparties` значений не отдают; `customFields`
+  приходит только из детальной карточки, поэтому N+1 нет.
+- Инвалидация: `qk.customFields(entityType)` + корневые ключи сущности
+  (`contacts`/`contact`, `counterparties`/`counterparty`, `deals`/`deal`);
+  дополнительно `qk.crmAutomationMeta`, где активные поля сделки и
+  контрагента доступны как `custom.<code>`.
+- E2E: `frontend/e2e/deal-custom-fields.spec.ts` (поля сделки,
+  автоматизация, гейт модулей) и
+  `frontend/e2e/contact-counterparty-custom-fields.spec.ts` (создание поля
+  контакта/контрагента, значение в форме и карточке, money в копейках,
+  скрытие сущности при выключенном модуле). Моки CRUD/значений — в
+  `e2e/support/api-mock.ts`.
+
+## Типы задач
+
+- Настройки → Задачи (`features/tasks/ui/task-settings-tab.tsx`):
+  `GET /task-types` (аддитивный `usageCount`), таблица «название / цвет /
+  порядок / использований / активность». Создание и редактирование —
+  `TaskTypeFormModal`, активация/выключение — `PATCH isActive`, удаление —
+  `DELETE` с подтверждением и обработкой `409` (тип используется задачами).
+  Мутации рендерятся только при `task-type/create|update|delete`; manager и
+  accountant получают read-only. Вкладка «Задачи» скрывается при выключенном
+  модуле `task`.
+- В задаче тип опционален: `TaskTypeSelect` грузит `/task-types?active=true`
+  и сохраняет уже назначенный неактивный тип отдельной опцией; бейдж
+  `TaskTypeBadge` показывается в канбане, таблице и карточке. Фильтр доски —
+  query `typeId`, значение `null` не отправляется.
+- Мутации `tasks-api.ts` инвалидируют `['task-types']`, `['tasks']`,
+  `['task-board']`, `['project-tasks']`, `['task']` (карточка) и
+  `['task-controls']` (счётчики дашборда), поэтому `usageCount` и бейджи не
+  остаются устаревшими.
+- E2E: `frontend/e2e/task-types.spec.ts` (settings CRUD, 409, select/фильтр
+  на странице задач); мок `/task-types` — in-memory в `e2e/support/api-mock.ts`.
+
+### Композеры задач (PR3)
+
+- Сделка: `pages/deals/deal-detail-page.tsx` отправляет `typeId` из
+  `TaskTypeSelect` (`/task-types?active=true`), показывает `TaskTypeBadge` по
+  `taskType` ленты. Новые задачи пишут в `description` только
+  `Время: …` (`features/deals/lib/deal-task-composer.ts`); старые метки
+  `Тип: …` читаются для отображения и не изменяются.
+- Проект (`features/projects/ui/project-tasks-tab.tsx`): тип в форме создания
+  и колонка «Тип» в таблице. Контакт (`features/contacts/ui/contact-feed.tsx`):
+  `TaskTypeSelect` в композере и бейдж в списке. Подзадачи
+  (`pages/tasks/task-detail-page.tsx`): тип в диалоге и бейдж в строке.
+  Везде для новых задач доступны только активные типы; назначенный ранее
+  неактивный тип остаётся видимым.
+- CRM Automation: `create_task` принимает `taskTypeId`; форма действия строит
+  поле автоматически из `paramsSchema`, метка — «Тип задачи». Backend
+  проверяет существование и активность типа.
+- «Настройки → Задачи» для manager/accountant: probe секции `settings`
+  (`shared/lib/rbac.ts`) при 403 на `GET /settings` пробует `GET /task-types`;
+  `SettingsPage` показывает таким ролям только вкладку «Задачи» и не рендерит
+  остальные вкладки. Мутации типов по-прежнему скрыты без
+  `task-type/create|update|delete`.
+- Инвалидация после задач/типов: `task-board`, `project-tasks`, `tasks`
+  (включая подзадачи), `task`, `task-controls`, `task-types`, `deal(s)` и
+  `contact-tasks`/`contact-feed`.
+- E2E: `frontend/e2e/task-types.spec.ts` — задача сделки с типом и бейджем,
+  project/contact композеры, read-only настройки manager.
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,

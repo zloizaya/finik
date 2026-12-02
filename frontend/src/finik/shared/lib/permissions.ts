@@ -17,6 +17,26 @@ import { useAuthStore } from '../../features/auth/model/auth-store';
  */
 export const PERMISSIONS = {
   taskViewAll: 'task/view-all',
+  taskTypeRead: 'task-type/index',
+  taskTypeCreate: 'task-type/create',
+  taskTypeUpdate: 'task-type/update',
+  taskTypeDelete: 'task-type/delete',
+  dealCustomFieldRead: 'deal-custom-field/index',
+  dealCustomFieldCreate: 'deal-custom-field/create',
+  dealCustomFieldUpdate: 'deal-custom-field/update',
+  dealCustomFieldDelete: 'deal-custom-field/delete',
+  dealCustomFieldReorder: 'deal-custom-field/reorder',
+  contactCustomFieldRead: 'contact-custom-field/index',
+  contactCustomFieldCreate: 'contact-custom-field/create',
+  contactCustomFieldUpdate: 'contact-custom-field/update',
+  contactCustomFieldDelete: 'contact-custom-field/delete',
+  contactCustomFieldReorder: 'contact-custom-field/reorder',
+  counterpartyCustomFieldRead: 'counterparty-custom-field/index',
+  counterpartyCustomFieldCreate: 'counterparty-custom-field/create',
+  counterpartyCustomFieldUpdate: 'counterparty-custom-field/update',
+  counterpartyCustomFieldDelete: 'counterparty-custom-field/delete',
+  counterpartyCustomFieldReorder: 'counterparty-custom-field/reorder',
+  settingsView: 'setting/index',
   productCreate: 'product/create',
   purchaseRequestCreate: 'purchase-request/create',
   purchaseRequestUpdate: 'purchase-request/update',
@@ -80,6 +100,26 @@ export function canViewAllTasks(subject: PermissionSubject | null | undefined): 
   return (
     hasPermission(subject, PERMISSIONS.taskViewAll) ||
     hasRole(subject, 'manager')
+  );
+}
+
+/**
+ * Полные настройки (`GET /settings`) доступны только роли с правом
+ * `setting/index` (на практике — admin). У manager/accountant есть узкий
+ * вход в «Настройки → Задачи»: они читают справочник типов, но не остальные
+ * вкладки и не мутации.
+ */
+export function canViewSettings(subject: PermissionSubject | null | undefined): boolean {
+  return hasPermission(subject, PERMISSIONS.settingsView);
+}
+
+/** Узкий read-only доступ к вкладке «Настройки → Задачи». */
+export function canViewTaskSettings(subject: PermissionSubject | null | undefined): boolean {
+  return (
+    canViewSettings(subject) ||
+    hasPermission(subject, PERMISSIONS.taskTypeRead) ||
+    hasRole(subject, 'manager') ||
+    hasRole(subject, 'accountant')
   );
 }
 

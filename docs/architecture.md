@@ -99,6 +99,7 @@ src/Module/<Имя>/
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
 | CrmAutomation | Правила «когда → если → тогда», 18 действий, dry-run, журнал и webhook-доставки |
+| Deal | CRM-сделки, воронки, стадии, теги, типы и пользовательские поля |
 
 ## Модули: интеграции (архитектурные решения)
 
@@ -190,6 +191,48 @@ src/Module/<Имя>/
   `email` unique + `phone`).
 - `CrmEventProcessor` при повторе отдаёт `duplicate=true` и **202**, не создавая
   второй платёж.
+
+### Пользовательские поля (Deal/Contact/Counterparty)
+- Общие определения — `custom_field_definitions` с `entity_type`
+  (`deal|contact|counterparty`); уникальность `code` и `lower(name)` —
+  в рамках типа сущности. Значения — отдельные таблицы
+  `deal_custom_field_values`, `contact_custom_field_values`,
+  `counterparty_custom_field_values` (unique `(field_id, entity_id)`,
+  FK на владельца и определение с `ON DELETE CASCADE`). Системные колонки
+  `deals`/`contacts`/`counterparties` не меняются.
+- `code` — стабильный слаг, после создания неизменяем; в автоматизации поле
+  сделки адресуется как `custom.<code>`. Дубликаты code/name → `409`, смена
+  типа при наличии значений → `409`.
+- Типы: `text/textarea/integer/money/number/boolean/date/datetime/select/
+  multiselect/reference`; деньги — целые копейки, `number` — `numeric(20,6)`
+  (в PHP строка, в API — number), reference — whitelist
+  `user/contact/counterparty/project/contract/legal_entity`.
+- `DELETE` используемого поля — архивирование (`archived_at`, `isActive=false`)
+  с сохранением значений; свободное поле удаляется физически. `includeArchived`
+  доступен только admin. Чтение определений — всем, кто видит сущность;
+  мутации определений — только admin.
+- Общий сервис `App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface`
+  принимает `CustomFieldEntityType`; `DealCustomFieldServiceInterface` —
+  обратно-совместимый фасад для `/deal-custom-fields`, `customFields` сделки и
+  CRM Automation. Запись значений контакта/контрагента идёт в одной транзакции
+  с родительской сущностью.
+- `POST /deals|/contacts|/counterparties` проверяют обязательные активные поля и
+  применяют defaults; `PATCH` — только присланные коды (patch-семантика),
+  ошибки `422` с путями `customFields.<code>`. `GET /deals|/contacts|/counterparties/{id}`
+  добавляет карту `customFields`; списки карту не отдают, чтобы не создавать N+1.
+- CRM Automation поддерживает custom-поля сделок и контрагентов:
+  `EntityCustomFieldDefinitionProvider` маппит определения shared-сервиса в
+  `FieldDefinition`, meta отдаёт активные поля как `custom.<code>`, архивные
+  остаются resolvable для старых правил. Снимки `DealService`/
+  `CounterpartyService` и `CrmAutomationEntityGateway` включают значения
+  плоскими ключами; `set_field` пишет через общий `CustomFieldServiceInterface`
+  (сделки — через фасад Deal) и публикует `deal.field_changed`/
+  `counterparty.updated`. Для периодических правил значения контрагентов
+  грузятся пачкой (`valuesForEntities`), без N+1. Контакт — не сущность
+  автоматизации.
+- Маршруты `deal-custom-field/*`, `contact-custom-field/*`,
+  `counterparty-custom-field/*` привязаны к соответствующим модулям; при
+  отключении модуля — `404 module_disabled`, данные сохраняются.
 
 ### PaymentExecution
 - Три канала: `file_1c` (файл Клиент-Банк), `bank_api` (через Bank + polling),

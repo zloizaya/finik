@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\CrmAutomation\Application\Action;
 
+use App\Module\CrmAutomation\Application\Condition\CrmAutomationFieldCatalog;
 use App\Module\CrmAutomation\Domain\Action\ActionContext;
 use App\Module\CrmAutomation\Domain\Action\ActionExecutionResult;
 use App\Module\CrmAutomation\Domain\Action\ActionExecutorInterface;
@@ -107,6 +108,8 @@ final readonly class ActionExecutor implements ActionExecutorInterface
         'secret',
     ];
 
+    private CrmAutomationFieldCatalog $fields;
+
     public function __construct(
         private CrmAutomationEntityGatewayInterface $gateway,
         private CrmAutomationOutboundClientInterface $outbound,
@@ -114,7 +117,10 @@ final readonly class ActionExecutor implements ActionExecutorInterface
         private CrmAutomationWebhookPresetProviderInterface $presets,
         private CrmAutomationWebhookDeliveryRepositoryInterface $deliveries,
         private PlaceholderRenderer $placeholders = new PlaceholderRenderer(),
-    ) {}
+        ?CrmAutomationFieldCatalog $fields = null,
+    ) {
+        $this->fields = $fields ?? new CrmAutomationFieldCatalog();
+    }
 
     public function supports(string $type): bool
     {
@@ -166,8 +172,13 @@ final readonly class ActionExecutor implements ActionExecutorInterface
     private function setField(array $params, ActionContext $context): array
     {
         $field = $this->string($params, 'field');
-        if (!EntityFieldCatalog::isKnownField($context->entity, $field)) {
+        if (!$this->fields->isKnownField($context->entity, $field)) {
             throw new InvalidArgumentException(sprintf('Field "%s" is not allowed.', $field));
+        }
+
+        $isCustom = EntityFieldCatalog::isCustomField($field);
+        if ($isCustom && !$this->fields->isActiveCustomField($context->entity, $field)) {
+            throw new InvalidArgumentException(sprintf('Field "%s" is unknown, inactive or archived.', $field));
         }
 
         $value = $params['value'] ?? null;
@@ -175,8 +186,8 @@ final readonly class ActionExecutor implements ActionExecutorInterface
             $value = $this->renderString($value, $context);
         }
 
-        $definition = EntityFieldCatalog::field($context->entity, $field);
-        if ($definition !== null && is_string($value)) {
+        $definition = $this->fields->field($context->entity, $field);
+        if (!$isCustom && $definition !== null && is_string($value)) {
             $value = match ($definition->type) {
                 EntityFieldCatalog::TYPE_INTEGER,
                 EntityFieldCatalog::TYPE_MONEY,
@@ -194,7 +205,11 @@ final readonly class ActionExecutor implements ActionExecutorInterface
             $context->actorId,
         );
 
-        return ['field' => $field, 'value' => $value, 'snapshot' => $after];
+        return [
+            'field' => $field,
+            'value' => $after[$field] ?? null,
+            'snapshot' => $after,
+        ];
     }
 
     /**
@@ -255,6 +270,7 @@ final readonly class ActionExecutor implements ActionExecutorInterface
                 ? (int) $params['assigneeId']
                 : $context->actorId,
             'priority' => isset($params['priority']) ? (string) $params['priority'] : 'normal',
+            'typeId' => isset($params['taskTypeId']) ? (int) $params['taskTypeId'] : null,
             'entity_type' => $context->entity->value,
             'entity_id' => $context->entityId,
             'legal_entity_id' => $context->legalEntityId,

@@ -39,6 +39,8 @@ const meta: AutomationMeta = {
         operators: ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'between', 'in', 'is_null', 'changed_from', 'field_ref'],
         nullable: false,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
       },
       status: {
         name: 'status',
@@ -47,6 +49,8 @@ const meta: AutomationMeta = {
         operators: ['eq', 'neq', 'in', 'is_null'],
         nullable: false,
         enumValues: ['open', 'won', 'lost'],
+        options: null,
+        referenceTarget: null,
       },
       title: {
         name: 'title',
@@ -55,6 +59,8 @@ const meta: AutomationMeta = {
         operators: ['eq', 'neq', 'in', 'between', 'is_null', 'changed_from', 'field_ref'],
         nullable: false,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
       },
       closedAt: {
         name: 'closedAt',
@@ -63,6 +69,21 @@ const meta: AutomationMeta = {
         operators: ['eq', 'gt', 'is_null'],
         nullable: true,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
+      },
+      'custom.tags': {
+        name: 'custom.tags',
+        label: 'Метки',
+        type: 'array',
+        operators: ['eq', 'neq', 'in', 'contains', 'is_null'],
+        nullable: true,
+        enumValues: ['a', 'b'],
+        options: [
+          { value: 'a', label: 'A' },
+          { value: 'b', label: 'B' },
+        ],
+        referenceTarget: null,
       },
     },
   },
@@ -183,5 +204,23 @@ describe('condition validation', () => {
   it('allows custom.* fields when meta supports them', () => {
     const group = conditionsToEditor([{ field: 'custom.priority', operator: 'eq', value: 'high' }]);
     expect(validateConditions(group, context)).toEqual([]);
+  });
+
+  it('validates multiselect custom fields as arrays of options', () => {
+    const valid = conditionsToEditor([
+      { field: 'custom.tags', operator: 'eq', value: ['a', 'b'] },
+      { field: 'custom.tags', operator: 'contains', value: 'a' },
+    ]);
+    expect(validateConditions(valid, context)).toEqual([]);
+
+    const invalid = conditionsToEditor([
+      { field: 'custom.tags', operator: 'eq', value: ['a', 'x'] },
+      { field: 'custom.tags', operator: 'contains', value: 'x' },
+      { field: 'custom.tags', operator: 'eq', value: [1] },
+    ]);
+    const errors = validateConditions(invalid, context);
+    expect(errors.some((error) => error.path === 'conditions.0.value')).toBe(true);
+    expect(errors.some((error) => error.path === 'conditions.1.value')).toBe(true);
+    expect(errors.some((error) => error.path === 'conditions.2.value')).toBe(true);
   });
 });

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { customFieldValuesFromApi } from './custom-field';
+
 export type ContactStatus = 'active' | 'archived';
 
 /** Контакт — физлицо, с которым работает компания. */
@@ -24,6 +26,8 @@ export interface Contact {
   statusLabel: string;
   tags: string[];
   notes: string | null;
+  /** Значения пользовательских полей `{code: value}`; приходят только из GET /contacts/{id}. */
+  customFields?: Record<string, unknown>;
   createdAt: string;
   updatedAt: string | null;
   deletedAt: string | null;
@@ -69,6 +73,8 @@ export interface CreateContactPayload {
   isAvailableForAll?: boolean;
   tags?: string[];
   notes?: string | null;
+  /** Значения пользовательских полей `{code: value}`. */
+  customFields?: Record<string, unknown>;
 }
 
 export type UpdateContactPayload = Partial<
@@ -83,6 +89,7 @@ export type UpdateContactPayload = Partial<
     | 'isAvailableForAll'
     | 'tags'
     | 'notes'
+    | 'customFields'
   >
 > & { status?: ContactStatus };
 
@@ -95,6 +102,14 @@ export const CONTACT_STATUS_THEMES: Record<ContactStatus, 'success' | 'unknown'>
   active: 'success',
   archived: 'unknown',
 };
+
+/** Контакт из API: нормализует значения пользовательских полей. */
+export function contactFromApi(raw: Record<string, unknown>): Contact {
+  return {
+    ...(raw as unknown as Contact),
+    customFields: customFieldValuesFromApi(raw.customFields),
+  };
+}
 
 /** Инициалы для аватара: «Иванов Иван» → «ИИ». */
 export function contactInitials(fullName: string): string {

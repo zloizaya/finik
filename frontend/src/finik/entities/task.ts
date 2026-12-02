@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import type { TaskTypeRef } from './task-type';
+
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 
@@ -27,6 +29,10 @@ export interface Task {
   /** Аддитивные поля API: имя исполнителя без admin-only `/users`. */
   assigneeName?: string | null;
   authorName?: string | null;
+  /** Тип задачи: `typeId` — актуальное имя, `taskTypeId`/`taskType` — аддитивные поля API. */
+  typeId?: number | null;
+  taskTypeId?: number | null;
+  taskType?: TaskTypeRef | null;
   boardPosition: number;
   createdAt: string;
   updatedAt: string | null;
@@ -50,6 +56,8 @@ export type TaskDueFilter = 'overdue' | 'today' | 'week';
  * исполнителя/автора появились позже и могут отсутствовать в старом ответе.
  */
 export function taskFromApi(raw: Task): Task {
+  const typeId = raw.typeId ?? raw.taskTypeId ?? null;
+
   return {
     ...raw,
     dueDate: raw.dueDate === null ? null : raw.dueDate.slice(0, 10),
@@ -57,7 +65,15 @@ export function taskFromApi(raw: Task): Task {
     authorName: raw.authorName ?? null,
     entityType: raw.entityType ?? null,
     entityId: raw.entityId ?? null,
+    typeId,
+    taskTypeId: raw.taskTypeId ?? typeId,
+    taskType: raw.taskType ?? null,
   };
+}
+
+/** Идентификатор типа задачи независимо от имени поля в старом ответе. */
+export function taskTypeIdOf(task: Pick<Task, 'typeId' | 'taskTypeId'> | null | undefined): number | null {
+  return task?.typeId ?? task?.taskTypeId ?? null;
 }
 
 export const TASK_SORT_LABELS: Record<ProjectTaskSortKey, string> = {

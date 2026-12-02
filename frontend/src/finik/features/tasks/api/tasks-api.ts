@@ -18,12 +18,28 @@ import {
   type TaskSortDirection,
   type TaskStatus,
 } from '../../../entities/task';
+import { taskTypeFromApi, type TaskType } from '../../../entities/task-type';
 
 /** Все списки задач, которые должны обновиться после мутации. */
-function invalidateTaskLists(queryClient: QueryClient): void {
+export function invalidateTaskLists(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['task-board'] });
   void queryClient.invalidateQueries({ queryKey: ['project-tasks'] });
   void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+  // Карточка задачи и контрольные счётчики дашборда.
+  void queryClient.invalidateQueries({ queryKey: ['task'] });
+  void queryClient.invalidateQueries({ queryKey: ['task-controls'] });
+  // Лента/счётчики сделок и задач контактов используют те же задачи.
+  void queryClient.invalidateQueries({ queryKey: ['deal'] });
+  void queryClient.invalidateQueries({ queryKey: ['deals'] });
+  void queryClient.invalidateQueries({ queryKey: ['contact-tasks'] });
+  void queryClient.invalidateQueries({ queryKey: ['contact-feed'] });
+  // usageCount типов меняется вместе с задачами.
+  void queryClient.invalidateQueries({ queryKey: ['task-types'] });
+}
+
+/** После изменения справочника типов обновляем задачи и их представления. */
+function invalidateTaskTypes(queryClient: QueryClient): void {
+  invalidateTaskLists(queryClient);
 }
 
 /**
@@ -75,7 +91,14 @@ export function useProjectTasksQuery(
   });
 }
 
-export function useTaskBoardQuery(filters: { q?: string; priority?: string; legalEntityId?: number | null } = {}) {
+export function useTaskBoardQuery(
+  filters: {
+    q?: string;
+    priority?: string;
+    typeId?: number | null;
+    legalEntityId?: number | null;
+  } = {},
+) {
   return useQuery({
     queryKey: ['task-board', filters],
     queryFn: () => apiRequest<TaskBoard>('/tasks/board', { params: filters }),
@@ -111,6 +134,58 @@ export function useDueSoonTasksQuery(enabled = true) {
   });
 }
 
+/** GET /task-types: справочник типов задач. */
+export function useTaskTypesQuery(
+  options: { onlyActive?: boolean; enabled?: boolean } = {},
+) {
+  const onlyActive = options.onlyActive ?? false;
+  return useQuery({
+    queryKey: ['task-types', { onlyActive }],
+    queryFn: async () => {
+      const raw = await apiRequest<TaskType[] | { items?: TaskType[] }>('/task-types', {
+        params: onlyActive ? { active: true } : undefined,
+      });
+      const items = Array.isArray(raw) ? raw : (raw.items ?? []);
+      return items.map(taskTypeFromApi);
+    },
+    enabled: options.enabled ?? true,
+  });
+}
+
+export interface TaskTypePayload {
+  name?: string;
+  color?: string | null;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export function useCreateTaskTypeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: TaskTypePayload & { name: string }) =>
+      apiRequest<TaskType>('/task-types', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateTaskTypes(queryClient),
+  });
+}
+
+export function useUpdateTaskTypeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: TaskTypePayload }) =>
+      apiRequest<TaskType>(`/task-types/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateTaskTypes(queryClient),
+  });
+}
+
+export function useDeleteTaskTypeMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiRequest<unknown>(`/task-types/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateTaskTypes(queryClient),
+  });
+}
+
 export function useTaskQuery(id: number | null) {
   return useQuery({
     queryKey: ['task', id ?? 0],
@@ -130,6 +205,7 @@ export function useCreateTaskMutation() {
       legal_entity_id?: number | null;
       project_id?: number | null;
       assignee_id?: number | null;
+      typeId?: number | null;
     }) =>
       apiRequest<Task>('/tasks', { method: 'POST', body: payload }),
     onSuccess: (task) => {
@@ -156,6 +232,7 @@ export interface CreateSubtaskPayload {
   priority?: TaskPriority;
   due_date?: string | null;
   assignee_id?: number | null;
+  typeId?: number | null;
 }
 
 /** POST /tasks with entity_type=task: links the new task to the parent task. */
@@ -172,8 +249,7 @@ export function useCreateSubtaskMutation(parentId: number) {
         },
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['tasks', 'subtasks', parentId] });
-      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
+      invalidateTaskLists(queryClient);
     },
   });
 }
@@ -185,6 +261,7 @@ export interface UpdateTaskPayload {
   due_date?: string | null;
   assignee_id?: number | null;
   project_id?: number | null;
+  typeId?: number | null;
 }
 
 /** PATCH /tasks/{id}: updates editable task fields and refreshes the task cache. */

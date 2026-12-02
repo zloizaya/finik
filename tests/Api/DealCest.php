@@ -42,9 +42,18 @@ final class DealCest
     /** @var list<int> */
     private array $counterpartyIds = [];
 
+    /** @var list<int> */
+    private array $customFieldIds = [];
+
     public function _after(ApiTester $I): void
     {
         $this->loginAs($I, 'admin@finik.local', 'secret123');
+
+        foreach ($this->customFieldIds as $fieldId) {
+            $I->haveHttpHeader('Content-Type', 'application/json');
+            $I->sendDELETE('/deal-custom-fields/' . $fieldId);
+        }
+        $this->customFieldIds = [];
 
         foreach ($this->dealIds as $dealId) {
             $this->deleteDeal($I, $dealId);
@@ -224,6 +233,57 @@ final class DealCest
         $I->sendGET('/deals', ['includeDeleted' => 'true', 'perPage' => 200]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['items' => [['id' => $dealId]]]]);
+    }
+
+    public function customFieldsAreAdditiveAndPreserveSystemFields(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $code = 'source_' . $suffix;
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/deal-custom-fields', [
+            'code' => $code,
+            'name' => 'Источник сделки ' . $suffix,
+            'type' => 'select',
+            'options' => [
+                ['value' => 'web', 'label' => 'Сайт'],
+                ['value' => 'call', 'label' => 'Звонок'],
+            ],
+            'defaultValue' => 'web',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $fieldId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+        $this->customFieldIds[] = $fieldId;
+
+        $dealId = $this->createDeal($I, [
+            'title' => 'Сделка с кастомным полем ' . $suffix,
+            'amount' => 500_00,
+            'customFields' => [$code => 'call'],
+        ]);
+        $this->dealIds[] = $dealId;
+
+        $I->sendGET('/deals/' . $dealId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'id' => $dealId,
+                'title' => 'Сделка с кастомным полем ' . $suffix,
+                'amount' => 500_00,
+                'customFields' => [$code => 'call'],
+            ],
+        ]);
+
+        $I->sendPATCH('/deals/' . $dealId, ['amount' => 700_00]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/deals/' . $dealId);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'amount' => 700_00,
+                'status' => 'open',
+                'customFields' => [$code => 'call'],
+            ],
+        ]);
     }
 
     public function invalidDealPayloadIsRejected(ApiTester $I): void

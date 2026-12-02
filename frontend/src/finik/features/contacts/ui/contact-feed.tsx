@@ -27,6 +27,8 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
+import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
 import {
   useAddContactCommentMutation,
   useContactFeedQuery,
@@ -79,6 +81,7 @@ export function ContactFeed({ contactId }: { contactId: number }) {
 
   const [draft, setDraft] = useState('');
   const [taskDraft, setTaskDraft] = useState('');
+  const [taskTypeId, setTaskTypeId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
 
@@ -102,8 +105,9 @@ export function ContactFeed({ contactId }: { contactId: number }) {
     const title = taskDraft.trim();
     if (title === '') return;
     try {
-      await addTask.mutateAsync(title);
+      await addTask.mutateAsync({ title, typeId: taskTypeId });
       setTaskDraft('');
+      setTaskTypeId(null);
       notifySuccess('Задача создана');
     } catch (error) {
       notifyError('Не удалось создать задачу', error instanceof Error ? error.message : undefined);
@@ -201,6 +205,13 @@ export function ContactFeed({ contactId }: { contactId: number }) {
               qa="contact-task-input"
             />
             <div className={styles.commentFormActions}>
+              <TaskTypeSelect
+                value={taskTypeId}
+                onChange={setTaskTypeId}
+                emptyLabel="Без типа"
+                width="auto"
+                qa="contact-task-type"
+              />
               <Button
                 view="action"
                 onClick={() => void submitTask()}
@@ -248,6 +259,9 @@ export function ContactFeed({ contactId }: { contactId: number }) {
                 <Label size="xs" theme={TASK_STATUS_THEME[task.status]}>
                   {TASK_STATUS_LABELS[task.status]}
                 </Label>
+                {task.taskType ? (
+                  <TaskTypeBadge type={task.taskType} qa={`contact-task-type-${task.id}`} />
+                ) : null}
               </li>
             ))}
           </ul>

@@ -13,6 +13,7 @@ use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskBoardServiceInterface;
 use App\Module\Task\Domain\Service\TaskControlServiceInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
@@ -41,6 +42,7 @@ final readonly class TaskController
         private TaskBoardServiceInterface $boardService,
         private TaskControlServiceInterface $controlService,
         private TaskRepositoryInterface $tasks,
+        private TaskTypeRepositoryInterface $taskTypes,
         private RbacServiceInterface $rbacService,
         private UserRepositoryInterface $users,
         private ResponseFactory $responseFactory,
@@ -55,7 +57,7 @@ final readonly class TaskController
         $actorId = $this->actorId($request);
         $viewAll = $this->canViewAll($actorId);
         $filters = [];
-        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'dueFrom', 'dueTo', 'q'] as $key) {
+        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'typeId', 'dueFrom', 'dueTo', 'q'] as $key) {
             if (array_key_exists($key, $query) && $query[$key] !== '') {
                 $filters[$key] = is_numeric($query[$key]) && str_contains($key, 'Id') ? (int) $query[$key] : $query[$key];
             }
@@ -69,7 +71,7 @@ final readonly class TaskController
         }
         $this->applyVisibility($filters, $query, $actorId, $viewAll);
 
-        $presenter = new TaskPresenter($this->users);
+        $presenter = new TaskPresenter($this->users, $this->taskTypes);
         if (array_key_exists('page', $query) || array_key_exists('perPage', $query)) {
             $sort = is_string($query['sort'] ?? null) ? $query['sort'] : 'dueDate';
             if (!in_array($sort, ['dueDate', 'priority', 'createdAt'], true)) {
@@ -102,7 +104,7 @@ final readonly class TaskController
         if (!is_array($data)) return $this->responseFactory->fail('body: Invalid JSON body.');
         try {
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->create($data, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->create($data, $this->actorId($request))),
             )->withStatus(Status::CREATED);
         } catch (TaskValidationException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
@@ -166,7 +168,7 @@ final readonly class TaskController
                 return $this->forbidden();
             }
 
-            return $this->responseFactory->success(new TaskPresenter($this->users)->present($task));
+            return $this->responseFactory->success(new TaskPresenter($this->users, $this->taskTypes)->present($task));
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         }
@@ -184,7 +186,7 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->update($id, $data, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->update($id, $data, $this->actorId($request))),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -219,7 +221,7 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->restore($id, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->restore($id, $this->actorId($request))),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -242,7 +244,7 @@ final readonly class TaskController
             $boardPosition = isset($data['boardPosition']) ? (int) $data['boardPosition'] : null;
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present(
+                new TaskPresenter($this->users, $this->taskTypes)->present(
                     $this->service->move($id, $status, $boardPosition, $this->actorId($request)),
                 ),
             );
@@ -263,7 +265,7 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->complete($id, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->complete($id, $this->actorId($request))),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -282,7 +284,7 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->reopen($id, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->reopen($id, $this->actorId($request))),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -303,7 +305,7 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                new TaskPresenter($this->users)->present($this->service->assign($id, $assigneeId, $this->actorId($request))),
+                new TaskPresenter($this->users, $this->taskTypes)->present($this->service->assign($id, $assigneeId, $this->actorId($request))),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());

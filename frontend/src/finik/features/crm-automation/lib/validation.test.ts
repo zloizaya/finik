@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AutomationAction, AutomationMeta } from '../../../entities/crm-automation';
-import { actionSchemaFields, actionTypeByCode, defaultActionParams } from './action-schema';
+import { actionSchemaFields, actionTypeByCode, defaultActionParams, isWritableSetField, setFieldOptions } from './action-schema';
 import { validateJsonSchema, schemaHasUnsupported } from './json-schema';
 import { validateActions } from './validation';
 
@@ -31,6 +31,8 @@ const meta: AutomationMeta = {
         operators: ['eq', 'gt'],
         nullable: false,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
       },
       title: {
         name: 'title',
@@ -39,6 +41,8 @@ const meta: AutomationMeta = {
         operators: ['eq'],
         nullable: false,
         enumValues: null,
+        options: null,
+        referenceTarget: null,
       },
       status: {
         name: 'status',
@@ -47,10 +51,55 @@ const meta: AutomationMeta = {
         operators: ['eq'],
         nullable: false,
         enumValues: ['open', 'won'],
+        options: null,
+        referenceTarget: null,
+      },
+      'custom.priority': {
+        name: 'custom.priority',
+        label: 'Приоритет',
+        type: 'enum',
+        operators: ['eq', 'in'],
+        nullable: true,
+        enumValues: ['low', 'normal', 'high'],
+        options: [
+          { value: 'low', label: 'Низкий' },
+          { value: 'normal', label: 'Обычный' },
+          { value: 'high', label: 'Высокий' },
+        ],
+        referenceTarget: null,
+      },
+      'custom.tags': {
+        name: 'custom.tags',
+        label: 'Метки',
+        type: 'array',
+        operators: ['eq', 'in', 'contains'],
+        nullable: true,
+        enumValues: ['a', 'b'],
+        options: [
+          { value: 'a', label: 'A' },
+          { value: 'b', label: 'B' },
+        ],
+        referenceTarget: null,
+      },
+      'custom.owner': {
+        name: 'custom.owner',
+        label: 'Владелец',
+        type: 'reference',
+        operators: ['eq', 'is_null'],
+        nullable: true,
+        enumValues: null,
+        options: null,
+        referenceTarget: 'user',
       },
     },
   },
-  customFields: { deal: [] },
+  customFields: {
+    deal: ['custom.priority', 'custom.tags', 'custom.owner'],
+    invoice: [],
+    contract: [],
+    counterparty: [],
+    scheduled_payment: [],
+  },
   supportsCustomFields: true,
   actions: [
     {
@@ -210,6 +259,17 @@ describe('action schema fields', () => {
       field: 'amount',
     });
   });
+
+  it('offers active custom fields for set_field and keeps readonly fields out', () => {
+    const names = setFieldOptions(meta, 'deal').map((field) => field.name);
+    expect(names).toContain('custom.priority');
+    expect(names).toContain('custom.tags');
+    expect(names).toContain('custom.owner');
+    expect(names).not.toContain('id');
+    expect(isWritableSetField(meta, 'deal', 'custom.priority')).toBe(true);
+    expect(isWritableSetField(meta, 'deal', 'id')).toBe(false);
+    expect(isWritableSetField(meta, 'deal', 'custom.archived')).toBe(false);
+  });
 });
 
 describe('action validation', () => {
@@ -276,6 +336,29 @@ describe('action validation', () => {
   it('rejects read-only set_field targets', () => {
     const errors = errorsFor([{ type: 'set_field', params: { field: 'id', value: 1 } }]);
     expect(errors.some((error) => error.path === 'actions.0.params.field')).toBe(true);
+  });
+
+  it('accepts typed set_field values for custom fields', () => {
+    expect(
+      errorsFor([
+        { type: 'set_field', params: { field: 'custom.priority', value: 'high' } },
+        { type: 'set_field', params: { field: 'custom.tags', value: ['a', 'b'] } },
+        { type: 'set_field', params: { field: 'custom.owner', value: 42 } },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('rejects invalid custom set_field values and archived fields', () => {
+    const errors = errorsFor([
+      { type: 'set_field', params: { field: 'custom.priority', value: 'urgent' } },
+      { type: 'set_field', params: { field: 'custom.tags', value: ['a', 'x'] } },
+      { type: 'set_field', params: { field: 'custom.owner', value: 0 } },
+      { type: 'set_field', params: { field: 'custom.archived', value: 1 } },
+    ]);
+    expect(errors.some((error) => error.path === 'actions.0.params.value')).toBe(true);
+    expect(errors.some((error) => error.path === 'actions.1.params.value')).toBe(true);
+    expect(errors.some((error) => error.path === 'actions.2.params.value')).toBe(true);
+    expect(errors.some((error) => error.path === 'actions.3.params.field')).toBe(true);
   });
 
   it('rejects unknown action types', () => {

@@ -123,6 +123,7 @@ return [
 
         'entity-paths' => [
             '@src/Module',
+            '@src/Shared/CustomField',
         ],
     ],
 

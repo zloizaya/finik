@@ -49,6 +49,14 @@ final class DealInput
 
         foreach ($input as $key => $value) {
             $normalizedKey = is_string($key) ? self::camelize($key) : $key;
+
+            // Ключи customFields — стабильные коды полей (`lead_source`),
+            // их нельзя приводить к camelCase.
+            if ($normalizedKey === 'customFields' && is_array($value)) {
+                $result[$normalizedKey] = $value;
+                continue;
+            }
+
             $result[$normalizedKey] = is_array($value) ? self::normalize($value) : $value;
         }
 
