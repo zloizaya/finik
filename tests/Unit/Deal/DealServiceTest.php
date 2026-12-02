@@ -10,6 +10,7 @@ use App\Module\Deal\Domain\Enum\DealStageGroup;
 use App\Module\Deal\Domain\Enum\DealStatus;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
+use App\Shared\Event\AutomationEvent;
 use App\Shared\Event\DealEvent;
 use App\Tests\Unit\Deal\Support\DealServiceFixture;
 use Codeception\Test\Unit;
@@ -158,5 +159,38 @@ final class DealServiceTest extends Unit
 
         $this->expectException(DealValidationException::class);
         $this->createDeal('Другая', (int) $this->openStage->getId(), ['externalId' => '1C-1']);
+    }
+
+    public function testSetCustomFieldPublishesFieldChangedWithBeforeAndAfter(): void
+    {
+        $this->customFields->create([
+            'code' => 'source',
+            'name' => 'Источник',
+            'type' => 'text',
+        ]);
+
+        $deal = $this->createDeal('Сделка', (int) $this->openStage->getId(), [
+            'customFields' => ['source' => 'call'],
+        ]);
+        $this->events->events = [];
+
+        $this->dealService->setCustomField((int) $deal->getId(), 'source', 'web');
+
+        $automationEvents = array_values(array_filter(
+            $this->events->events,
+            static fn(object $event): bool => $event instanceof AutomationEvent,
+        ));
+        $this->assertCount(1, $automationEvents);
+        $this->assertSame('deal.field_changed', $automationEvents[0]->getEvent());
+        $this->assertSame('call', $automationEvents[0]->getBefore()['custom.source'] ?? null);
+        $this->assertSame('web', $automationEvents[0]->getAfter()['custom.source'] ?? null);
+
+        // Повторная запись того же значения не публикует событие.
+        $this->events->events = [];
+        $this->dealService->setCustomField((int) $deal->getId(), 'source', 'web');
+        $this->assertSame([], array_filter(
+            $this->events->events,
+            static fn(object $event): bool => $event instanceof AutomationEvent,
+        ));
     }
 }

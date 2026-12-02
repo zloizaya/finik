@@ -99,6 +99,7 @@ src/Module/<Имя>/
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
 | CrmAutomation | Правила «когда → если → тогда», 18 действий, dry-run, журнал и webhook-доставки |
+| Deal | CRM-сделки, воронки, стадии, теги, типы и пользовательские поля |
 
 ## Модули: интеграции (архитектурные решения)
 
@@ -190,6 +191,34 @@ src/Module/<Имя>/
   `email` unique + `phone`).
 - `CrmEventProcessor` при повторе отдаёт `duplicate=true` и **202**, не создавая
   второй платёж.
+
+### Deal (пользовательские поля)
+- Определения — `deal_custom_fields`, значения — `deal_custom_field_values`
+  (unique `(field_id, deal_id)`), системные колонки `deals` не меняются.
+- `code` — стабильный слаг, после создания неизменяем; в автоматизации поле
+  адресуется как `custom.<code>`. Дубликаты code/name → `409`, смена типа при
+  наличии значений → `409`.
+- Типы: `text/textarea/integer/money/number/boolean/date/datetime/select/
+  multiselect/reference`; деньги — целые копейки, `number` — `numeric(20,6)`
+  (в PHP строка, в API — number), reference — whitelist
+  `user/counterparty/project/contract/legal_entity`.
+- `DELETE` используемого поля — архивирование (`archived_at`, `isActive=false`)
+  с сохранением значений; свободное поле удаляется физически. `includeArchived`
+  доступен только admin.
+- `DealCustomFieldServiceInterface` — единая точка валидации/записи для Deal API
+  и CRM Automation: `validateForCreate/Update`, `saveValuesForDeal`,
+  `valuesForDeal(s)`, `setValue`. Запись значений в создании/обновлении сделки
+  идёт в одной транзакции с `deals`; `valuesForDeals()` — bulk без N+1.
+- `POST /deals` проверяет обязательные активные поля и применяет defaults;
+  `PATCH` — только присланные коды (patch-семантика), ошибки `422` с путями
+  `customFields.<code>`. `GET /deals/{id}` добавляет карту `customFields`.
+- CRM Automation: `DealCustomFieldDefinitionProvider` (Infrastructure)
+  маппит определения в `FieldDefinition` через контракт
+  `CustomFieldDefinitionProviderInterface`; meta отдаёт активные поля как
+  `custom.<code>`, архивные остаются resolvable для старых правил. Снимки
+  содержат `custom.*`; `set_field` пишет через `DealService::setCustomField`,
+  который вызывает `DealCustomFieldServiceInterface` и публикует
+  `deal.field_changed`.
 
 ### PaymentExecution
 - Три канала: `file_1c` (файл Клиент-Банк), `bank_api` (через Bank + polling),

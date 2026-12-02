@@ -5,6 +5,7 @@
  */
 
 import { asKopecks, type Kopecks } from '../shared/lib/money';
+import { taskTypeRefFromApi, type TaskTypeRef } from './task-type';
 
 export type DealStatus = 'open' | 'won' | 'lost';
 export type DealStageGroup = DealStatus;
@@ -115,6 +116,8 @@ export interface Deal {
   responsible: DealUserRef | null;
   project: DealProjectRef | null;
   contract: DealContractRef | null;
+  /** Карта `{code: value}`; приходит только из `GET /deals/{id}`. */
+  customFields: Record<string, unknown>;
 }
 
 export interface DealStageTotal {
@@ -175,6 +178,7 @@ export interface DealCreatePayload {
   dueDate?: string | null;
   externalId?: string | null;
   tags?: number[];
+  customFields?: Record<string, unknown>;
 }
 
 export interface DealUpdatePayload extends Partial<Omit<DealCreatePayload, 'title'>> {
@@ -231,6 +235,9 @@ export interface DealFeedTask {
   authorId: number | null;
   entityType: string | null;
   entityId: number | null;
+  /** Тип задачи: аддитивные поля ленты (`type` — признак элемента). */
+  taskTypeId?: number | null;
+  taskType?: TaskTypeRef | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -486,6 +493,12 @@ export function dealFromApi(raw: Record<string, unknown>): Deal {
           status: String((raw.contract as Record<string, unknown>).status ?? ''),
         }
       : null,
+    customFields:
+      raw.customFields !== null &&
+      typeof raw.customFields === 'object' &&
+      !Array.isArray(raw.customFields)
+        ? (raw.customFields as Record<string, unknown>)
+        : {},
   };
 }
 
@@ -590,6 +603,8 @@ export function dealFeedTaskFromApi(raw: Record<string, unknown>): DealFeedTask 
     authorId: asNullableNumber(raw.authorId),
     entityType: asNullableString(raw.entityType),
     entityId: asNullableNumber(raw.entityId),
+    taskTypeId: asNullableNumber(raw.taskTypeId),
+    taskType: taskTypeRefFromApi(raw.taskType),
     createdAt: String(raw.createdAt ?? ''),
     updatedAt: asNullableString(raw.updatedAt),
   };

@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   Label,
   Link,
-  Select,
   Switch,
   Table,
   TextArea,
@@ -31,11 +30,8 @@ import {
   Check,
   CircleCheck,
   Comment,
-  Ellipsis,
   EllipsisVertical,
-  Envelope,
   FileText,
-  Handset,
   ListCheck,
   PaperPlane,
   Pencil,
@@ -51,6 +47,7 @@ import {
   type DealFeedTask,
   type DealStage,
 } from '../../entities/deal';
+import { isDealCustomFieldVisible } from '../../entities/deal-custom-field';
 import {
   DEAL_PAYMENT_SOURCE_LABELS,
   DEAL_PAYMENT_STATUS_LABELS,
@@ -90,6 +87,8 @@ import {
   useDownloadDealDocxMutation,
   useUpdateDealMutation,
 } from '../../features/deals/api/deals-api';
+import { useDealCustomFieldsQuery } from '../../features/deals/api/deal-custom-fields-api';
+import { useDealCustomReferenceData } from '../../features/deals/lib/use-deal-custom-reference-data';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
 import { useContactQuery } from '../../features/contacts/api/contacts-api';
 import { formatDealAmount } from '../../features/deals/ui/deal-money';
@@ -99,6 +98,14 @@ import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
 import { DealHistoryTab } from '../../features/deals/ui/deal-history-tab';
 import { DealPaymentDialog } from '../../features/deals/ui/deal-payment-dialog';
 import { DealPaymentSummary } from '../../features/deals/ui/deal-payment-summary';
+import { DealCustomFieldsCard } from '../../features/deals/ui/deal-custom-fields-card';
+import { TaskTypeBadge } from '../../features/tasks/ui/task-type-badge';
+import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
+import { invalidateTaskLists } from '../../features/tasks/api/tasks-api';
+import {
+  buildDealTaskDescription,
+  legacyDealTaskTypeLabel,
+} from '../../features/deals/lib/deal-task-composer';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import styles from '../../features/deals/ui/deal-detail.module.css';
@@ -144,67 +151,8 @@ function writeDealTabToHash(tab: DealTabId): void {
   }
 }
 
-const TASK_TYPE_OPTIONS = [
-  {
-    value: 'call',
-    content: (
-      <span className={styles.taskTypeOption}>
-        <Handset width={16} height={16} />
-        Звонок
-      </span>
-    ),
-  },
-  {
-    value: 'email',
-    content: (
-      <span className={styles.taskTypeOption}>
-        <Envelope width={16} height={16} />
-        Письмо
-      </span>
-    ),
-  },
-  {
-    value: 'meeting',
-    content: (
-      <span className={styles.taskTypeOption}>
-        <Calendar width={16} height={16} />
-        Встреча
-      </span>
-    ),
-  },
-  {
-    value: 'other',
-    content: (
-      <span className={styles.taskTypeOption}>
-        <Ellipsis width={16} height={16} />
-        Другое
-      </span>
-    ),
-  },
-];
-
-const TASK_TYPE_LABELS: Record<string, string> = {
-  call: 'Звонок',
-  email: 'Письмо',
-  meeting: 'Встреча',
-  other: 'Другое',
-};
-
-/**
- * у задачи нет полей «тип» и «время» — сохраняем их в описании.
- * После появления отдельных полей в API перенести в структурированный payload.
- */
-function buildTaskDescription(type: string, time: string, description: string): string {
-  const meta = [`Тип: ${TASK_TYPE_LABELS[type] ?? type}`, time ? `Время: ${time}` : ''].filter(Boolean).join(' · ');
-  const text = description.trim();
-  return text ? `${text}\n\n${meta}` : meta;
-}
-
-function taskTypeFromDescription(description: string | null): string | null {
-  if (!description) return null;
-  const match = /Тип:\s*([^\n·]+)/.exec(description);
-  return match ? match[1].trim() : null;
-}
+const TASK_TYPE_LEGACY_HINT =
+  'Старый тип из описания задачи. Поле «Тип» появилось позже — выберите тип из справочника при редактировании.';
 
 function taskStatusView(task: { status: string; dueDate: string | null }): {
   label: string;
@@ -289,6 +237,7 @@ export function DealDetailPage() {
   }, []);
 
   const id = currentDealId();
+  const dealEnabled = useModuleEnabled('deal');
   const projectEnabled = useModuleEnabled('project');
   const counterpartyEnabled = useModuleEnabled('counterparty');
   const contactEnabled = useModuleEnabled('contact');
@@ -304,6 +253,7 @@ export function DealDetailPage() {
   const pipelinesQuery = useDealPipelinesQuery();
   const typesQuery = useDealTypesQuery();
   const tagsQuery = useDealTagsQuery();
+  const customFieldsQuery = useDealCustomFieldsQuery({ enabled: dealEnabled });
   const meQuery = useMeQuery(true);
   const roles = meQuery.data?.roles ?? [];
   const canManage = roles.includes('admin') || roles.includes('manager');
@@ -316,7 +266,7 @@ export function DealDetailPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDescription, setTaskDescription] = useState('');
-  const [taskType, setTaskType] = useState('call');
+  const [taskTypeId, setTaskTypeId] = useState<number | null>(null);
   const [taskDueDate, setTaskDueDate] = useState<DateTime | null>(null);
   const [taskDueTime, setTaskDueTime] = useState('');
   const [comment, setComment] = useState('');
@@ -330,6 +280,17 @@ export function DealDetailPage() {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const deal = dealQuery.data;
+  const customCardFields = useMemo(
+    () =>
+      (customFieldsQuery.data ?? []).filter((field) =>
+        isDealCustomFieldVisible(field, 'card'),
+      ),
+    [customFieldsQuery.data],
+  );
+  const customReferenceData = useDealCustomReferenceData(
+    customCardFields,
+    deal?.customFields,
+  );
   const contactId = deal?.contactId ?? null;
   const contactQuery = useContactQuery(contactEnabled ? contactId : null);
   const feed = feedQuery.data;
@@ -371,6 +332,7 @@ export function DealDetailPage() {
       title: string;
       description: string | null;
       dueDate: string | null;
+      typeId: number | null;
     }) =>
       apiRequest('/tasks', {
         method: 'POST',
@@ -378,6 +340,7 @@ export function DealDetailPage() {
           title: payload.title,
           description: payload.description,
           due_date: payload.dueDate,
+          typeId: payload.typeId,
           entity_type: 'deal',
           entity_id: id,
         },
@@ -387,8 +350,9 @@ export function DealDetailPage() {
       setTaskDescription('');
       setTaskDueDate(null);
       setTaskDueTime('');
-      setTaskType('call');
-      invalidateFeed();
+      setTaskTypeId(null);
+      // Лента/счётчики сделки + общие списки задач и usageCount справочника.
+      invalidateTaskLists(queryClient);
       notifySuccess('Задача создана');
     },
     onError: (error) => notifyError('Не удалось создать задачу', errorToMessage(error)),
@@ -499,8 +463,9 @@ export function DealDetailPage() {
     if (title === '') return;
     await createTask.mutateAsync({
       title,
-      description: buildTaskDescription(taskType, taskDueTime.trim(), taskDescription),
+      description: buildDealTaskDescription(taskDueTime, taskDescription),
       dueDate: taskDueDate ? toApiDate(taskDueDate) : null,
+      typeId: taskTypeId,
     });
   };
 
@@ -802,21 +767,13 @@ export function DealDetailPage() {
             />
             <div className={styles.taskComposerRow}>
               <div className={styles.taskComposerField}>
-                <Select
-                  value={[taskType]}
-                  onUpdate={(values) => setTaskType(values[0] ?? 'call')}
-                  renderSelectedOption={(option) => (
-                    <>{TASK_TYPE_OPTIONS.find((item) => item.value === option.value)?.content ?? option.value}</>
-                  )}
+                <TaskTypeSelect
+                  value={taskTypeId}
+                  onChange={setTaskTypeId}
+                  emptyLabel="Без типа"
                   width="max"
                   qa="deal-task-type"
-                >
-                  {TASK_TYPE_OPTIONS.map((option) => (
-                    <Select.Option key={option.value} value={option.value}>
-                      {option.content}
-                    </Select.Option>
-                  ))}
-                </Select>
+                />
               </div>
               <div className={styles.taskComposerField}>
                 <DatePicker
@@ -869,7 +826,9 @@ export function DealDetailPage() {
             {feed.tasks.map((task) => {
               const done = task.status === 'done' || task.status === 'cancelled';
               const statusView = taskStatusView(task);
-              const typeLabel = taskTypeFromDescription(task.description);
+              const legacyTypeLabel = task.taskType
+                ? null
+                : legacyDealTaskTypeLabel(task.description);
               return (
                 <li key={task.id} className={`${styles.taskRow}${done ? ` ${styles.taskRowDone}` : ''}`}>
                   <Button
@@ -893,9 +852,16 @@ export function DealDetailPage() {
                       <Label size="m" theme={statusView.theme}>
                         {statusView.label}
                       </Label>
-                      {typeLabel ? (
-                        <Label size="s" theme="normal">
-                          {typeLabel}
+                      {task.taskType ? (
+                        <TaskTypeBadge type={task.taskType} qa={`deal-task-type-${task.id}`} />
+                      ) : legacyTypeLabel ? (
+                        <Label
+                          size="s"
+                          theme="normal"
+                          title={TASK_TYPE_LEGACY_HINT}
+                          qa={`deal-task-legacy-type-${task.id}`}
+                        >
+                          {legacyTypeLabel}
                         </Label>
                       ) : null}
                     </span>
@@ -1344,6 +1310,14 @@ export function DealDetailPage() {
                     ))}
                   </div>
                 </div>
+              ) : null}
+              {customCardFields.length > 0 ? (
+                <DealCustomFieldsCard
+                  fields={customCardFields}
+                  values={deal.customFields}
+                  referenceData={customReferenceData}
+                  currency={deal.currency}
+                />
               ) : null}
             </div>
 

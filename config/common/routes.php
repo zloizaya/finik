@@ -54,6 +54,7 @@ use App\Module\Deal\Api\Controller\DealAccountingController;
 use App\Module\Deal\Api\Controller\DealBulkController;
 use App\Module\Deal\Api\Controller\DealCommentController;
 use App\Module\Deal\Api\Controller\DealController;
+use App\Module\Deal\Api\Controller\DealCustomFieldController;
 use App\Module\Deal\Api\Controller\DealDocumentController;
 use App\Module\Deal\Api\Controller\DealExportController;
 use App\Module\Deal\Api\Controller\DealFeedController;
@@ -92,6 +93,7 @@ use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
+use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
@@ -523,6 +525,20 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([AssistantController::class, 'ask'])
         ->name('assistant/ask'),
+
+    Route::get('/task-types')
+        ->action([TaskTypeController::class, 'index'])
+        ->name('task-type/index'),
+    Route::post('/task-types')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskTypeController::class, 'create'])
+        ->name('task-type/create'),
+    Route::patch('/task-types/{id}')
+        ->action([TaskTypeController::class, 'update'])
+        ->name('task-type/update'),
+    Route::delete('/task-types/{id}')
+        ->action([TaskTypeController::class, 'delete'])
+        ->name('task-type/delete'),
 
     Route::get('/tasks')
         ->action([TaskController::class, 'index'])
@@ -1854,6 +1870,27 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([DealTagController::class, 'delete'])
         ->name('deal-tag/delete'),
+
+    // Пользовательские поля сделок: литерал /reorder — до /{id}.
+    Route::post('/deal-custom-fields/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealCustomFieldController::class, 'reorder'])
+        ->name('deal-custom-field/reorder'),
+    Route::get('/deal-custom-fields')
+        ->action([DealCustomFieldController::class, 'index'])
+        ->name('deal-custom-field/index'),
+    Route::post('/deal-custom-fields')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealCustomFieldController::class, 'create'])
+        ->name('deal-custom-field/create'),
+    Route::patch('/deal-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealCustomFieldController::class, 'update'])
+        ->name('deal-custom-field/update'),
+    Route::delete('/deal-custom-fields/{id}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealCustomFieldController::class, 'delete'])
+        ->name('deal-custom-field/delete'),
 
     // Литералы /deals/kanban, /deals/automation/preview, /deals/export,
     // /deals/import и /deals/bulk — строго до /deals/{id}.

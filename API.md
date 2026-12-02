@@ -1749,6 +1749,10 @@ Query-параметры:
 `dadata.*` — динамические ключи (не входят в `SettingKey`), доступны только
 admin. Секреты никогда не возвращаются: только признак `configured`.
 
+`GET/PATCH/DELETE /settings*` — admin-only. Manager/accountant получают в SPA
+только read-only вкладку «Настройки → Задачи» (данные — `GET /task-types`);
+остальные вкладки и мутации им недоступны.
+
 БД хранит только переопределения: пока настройка не изменена, возвращается значение по умолчанию.
 
 ### GET `/settings` — список настроек
@@ -6966,8 +6970,13 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 Суммы — целые копейки. `changed_from`/`changed_to` сравнивают `before`/`after`
 и без `value` означают «поле изменилось». `between` включительно.
 `field_ref` (или `value: {"field_ref":"other"}`) сравнивает с другим полем той
-же сущности. Поля — только whitelist из `GET /crm/automation/meta`; разрешены
-пользовательские `custom.*`. Ошибки — `422` с `error_data` по путям
+же сущности. Поля — системный whitelist из `GET /crm/automation/meta` плюс
+пользовательские `custom.<code>` сделки. Для активных неархивных custom-полей
+meta отдаёт `label`, `type`, `operators`, `options` (select/multiselect) и
+`referenceTarget` (reference); сами поля также перечислены в
+`customFields.deal`. Архивные/неактивные определения не предлагаются в meta,
+но остаются resolvable для уже сохранённых правил (как и неизвестные
+`custom.*` старой интеграции). Ошибки — `422` с `error_data` по путям
 `conditions.0.field`, `conditions.1.operator`, `actions.0.params.url`.
 
 `target_filter` — дополнительные условия для периодических правил: объект
@@ -6993,7 +7002,17 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
   запрещены, DNS резолвится и закрепляется (`CURLOPT_RESOLVE`), редиректы
   запрещены, таймаут 10 с, тело ответа усечено до 64 КБ; заголовки-секреты
   маскируются как `***`;
+- `set_field` для сделки принимает `custom.<code>`: значение валидируется по
+  типу/опциям/reference-белому списку активного неархивного определения,
+  пишется через `DealCustomFieldServiceInterface` и публикует
+  `deal.field_changed` с before/after — цепочка следующих правил продолжается.
+  Архивные, неактивные и неизвестные custom-поля при сохранении правила дают
+  `422` по пути `actions.0.params.field`; результат действия в журнале содержит
+  `output.field` и нормализованное `output.value`;
 - `send_email` с `attachInvoicePdf: true` прикладывает PDF счёта;
+- `create_task` принимает опциональный `taskTypeId`; тип должен существовать и
+  быть активным (`422`/failed иначе), задача создаётся с `typeId` и в снимке
+  действия возвращаются `taskTypeId`/`taskType`;
 - плейсхолдеры комментариев/писем: `{entity.number}`, `{entity.amount}`,
   `{counterparty.name}`, `{user.fullName}`.
 
@@ -7145,23 +7164,120 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 ## 45. Task — задачи и канбан
 
 Доступ: `task/*` — admin, manager, accountant; объектных ограничений нет.
-Комментарии — в `description` + `audit_logs`.
+Типы задач: `GET /task-types` — admin, manager, accountant; создание, изменение
+и удаление — только admin. Комментарии — в `description` + `audit_logs`.
 
-Поля: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `boardPosition`, timestamps.
+### Типы задач
+
+Справочник `task_types` задаёт тип задачи: `id`, `name` (до 128, уникально без
+учёта регистра), `color` (`#RRGGBB`), `sortOrder`, `isActive`, `usageCount`,
+`createdAt`, `updatedAt`. Базовые типы (`Звонок`, `Письмо`, `Встреча`, `Другое`)
+создаются миграцией и идемпотентно поддерживаются `db:seed`.
 
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/tasks` | `task/index` |
-| POST | `/tasks` (201, `Idempotency-Key`) | `task/create` |
+| GET | `/task-types?active=true` | `task-type/index` |
+| POST | `/task-types` (201, `Idempotency-Key`) | `task-type/create` |
+| PATCH | `/task-types/{id}` | `task-type/update` |
+| DELETE | `/task-types/{id}` | `task-type/delete` |
+
+Дубликат имени (без учёта регистра) — `409`. Удаление типа, который используется
+активными задачами, — `409` с `usageCount` в `error_data`. Неактивный тип нельзя
+назначить новой/изменяемой задаче (`422`); уже привязанные задачи сохраняют тип.
+При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
+`tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
+
+Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `boardPosition`, timestamps.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` (фильтры, в т.ч. `typeId`) | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`) | `task/create` |
 | POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
 | GET | `/tasks/board` | `task/board` |
 | GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
 | GET/PATCH/DELETE | `/tasks/{id}` | `task/view|update|delete` |
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
 
+`POST/PATCH /tasks` принимает опциональный `typeId` (для обратной совместимости
+без типа задача создаётся с `null`). Доска, контроли и лента сделки отдают
+`taskTypeId`/`taskType`; в ленте ключ `type` остаётся признаком элемента (`task`).
+Композеры задач в сделке, проекте, контакте и подзадачах отправляют `typeId`;
+лента сделки показывает `taskType`, а для старых задач без `type_id` —
+legacy-метку `Тип: …` из описания (текст описания не перезаписывается).
+
+`GET /settings` и мутации настроек остаются admin-only. У manager/accountant
+есть узкий read-only вход в UI «Настройки → Задачи»: он использует
+`GET /task-types`, не открывает другие вкладки и не даёт прав на
+`task-type/create|update|delete`.
+
 Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
 
 На дашборде отображается виджет «Просроченные задачи (N)» с дополнительными счётчиками «Без движения» и «Скоро срок» (источники — `/tasks/controls/overdue|stale|due-soon`).
+
+---
+
+## 45A. Deal — пользовательские поля сделок
+
+Пользовательские поля расширяют карточку сделки, не меняя системные поля `deals`.
+Определения хранятся в `deal_custom_fields`, значения — в `deal_custom_field_values`
+(одна строка на пару `field_id + deal_id`, unique-индекс). Денежные значения
+(`type=money`) — **целые копейки**, без float.
+
+`code` — стабильный слаг (`^[a-z][a-z0-9_]*$`, до 64 символов), после создания
+не меняется. В CRM-автоматизации поле адресуется как `custom.<code>`.
+
+Типы: `text`, `textarea`, `integer`, `money`, `number`, `boolean`, `date`,
+`datetime`, `select`, `multiselect`, `reference`. Для `reference` допустимы
+только цели `user`, `counterparty`, `project`, `contract`, `legal_entity`.
+
+| Метод | Путь | Право |
+|---|---|---|
+| GET | `/deal-custom-fields?includeArchived=true` | `deal-custom-field/index` (admin/manager/accountant) |
+| POST | `/deal-custom-fields` (201, `Idempotency-Key`) | `deal-custom-field/create` (admin) |
+| PATCH | `/deal-custom-fields/{id}` | `deal-custom-field/update` (admin) |
+| DELETE | `/deal-custom-fields/{id}` | `deal-custom-field/delete` (admin) |
+| POST | `/deal-custom-fields/reorder` (200, `Idempotency-Key`) | `deal-custom-field/reorder` (admin) |
+
+`includeArchived=true` учитывается только для admin; остальные роли архивные
+определения не видят. Список — в порядке `sortOrder ASC, id ASC`. Элемент ответа:
+`{id, code, name, type, description, options, referenceTarget, defaultValue,
+isRequired, isActive, showInCard, showInForm, sortOrder, archivedAt,
+createdByUserId, usageCount, createdAt, updatedAt}`; `usageCount` — число
+различных сделок со значением поля.
+
+`options` для `select`/`multiselect` — `[{value, label}]` (в запросе допустим
+и просто массив строк); для `reference` — `{target: "user"}`. `defaultValue`
+валидируется по типу и опциям. `sortOrder` — неотрицательное целое.
+
+`POST /deal-custom-fields/reorder` принимает `{fieldIds: [id, ...]}` (синоним
+`ids`) — полный упорядоченный список; неизвестный id → `422`.
+
+Дубликат `code` или `name` (без учёта регистра) → `409`. Смена `type` при
+наличии значений → `409`. `DELETE` свободного поля удаляет его, используемого —
+архивирует (`archived_at`, `isActive=false`) и сохраняет значения; ответ
+`{archived: true|false, usageCount}`.
+
+### Интеграция со сделками
+
+`POST /deals` и `PATCH /deals/{id}` принимают необязательный `customFields` —
+объект `{code: value}`. При создании проверяются все активные обязательные поля
+и применяются `defaultValue`; при обновлении проверяются только переданные поля,
+`null` очищает необязательное значение, отсутствующий `customFields` сохраняет
+прежние значения. Неизвестное/неактивное/архивное поле или неверный тип → `422`
+с путём `customFields.<code>` в `error_data`.
+
+`GET /deals/{id}` возвращает `customFields` — карту `{code: value}` (значения
+архивных полей сохраняются). Список `GET /deals` карту не отдаёт, чтобы не
+создавать N+1; для пакетной загрузки в сервисе есть `valuesForDeals()`.
+
+CRM-автоматизация адресует значения как `custom.<code>`: снимки
+`DealService` и `CrmAutomationEntityGateway::dealSnapshot()` включают их
+плоскими ключами, `deal.field_changed` приходит с before/after, поэтому
+работают `changed_from`/`changed_to`, `between` и `field_ref`. Запись
+`set_field` идёт через `DealCustomFieldServiceInterface` и сохраняет значения
+архивных полей читаемыми для старых правил.
+Включение модуля `deal` управляет всеми маршрутами `deal-custom-field/*`.
 
 ---
 

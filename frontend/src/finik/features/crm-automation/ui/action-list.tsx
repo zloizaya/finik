@@ -244,6 +244,13 @@ function RunRuleSelect({
   );
 }
 
+function fieldSelectOptions(field: AutomationFieldMeta) {
+  if (field.options && field.options.length > 0) {
+    return field.options.map((option) => ({ value: option.value, content: option.label }));
+  }
+  return (field.enumValues ?? []).map((option) => ({ value: option, content: option }));
+}
+
 function SetFieldValueInput({
   field,
   value,
@@ -292,11 +299,27 @@ function SetFieldValueInput({
       <Select
         label="Новое значение" aria-label="Новое значение"
         value={value === undefined || value === null ? [] : [String(value)]}
-        options={(field.enumValues ?? []).map((option) => ({ value: option, content: option }))}
+        options={fieldSelectOptions(field)}
         disabled={disabled}
         validationState={error ? 'invalid' : undefined}
         errorMessage={error}
         onUpdate={(next) => onChange(next[0] ?? null)}
+        qa={`${path}-value`}
+      />
+    );
+  }
+
+  if (field.type === 'array') {
+    return (
+      <Select
+        label="Новое значение" aria-label="Новое значение"
+        multiple
+        value={Array.isArray(value) ? value.map((item) => String(item)) : []}
+        options={fieldSelectOptions(field)}
+        disabled={disabled}
+        validationState={error ? 'invalid' : undefined}
+        errorMessage={error}
+        onUpdate={(next) => onChange(next)}
         qa={`${path}-value`}
       />
     );
@@ -323,7 +346,15 @@ function SetFieldValueInput({
       value={text}
       disabled={disabled}
       controlProps={{ inputMode: field.type === 'money' || field.type === 'number' ? 'decimal' : 'text' }}
-      placeholder={field.type === 'date' ? 'ГГГГ-ММ-ДД' : field.type === 'datetime' ? 'ГГГГ-ММ-ДД ЧЧ:ММ' : undefined}
+      placeholder={
+        field.type === 'date'
+          ? 'ГГГГ-ММ-ДД'
+          : field.type === 'datetime'
+            ? 'ГГГГ-ММ-ДД ЧЧ:ММ'
+            : field.type === 'reference'
+              ? 'ID записи справочника'
+              : undefined
+      }
       endContent={field.type === 'money' ? <span aria-hidden>₽</span> : undefined}
       validationState={error ? 'invalid' : undefined}
       errorMessage={error}

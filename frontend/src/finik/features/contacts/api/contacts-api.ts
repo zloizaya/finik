@@ -7,7 +7,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '../../../shared/api/http-client';
 import { MAX_PER_PAGE, type PaginatedResponse } from '../../../shared/api/pagination';
-import type { Task } from '../../../entities/task';
+import { taskFromApi, type Task } from '../../../entities/task';
+import { invalidateTaskLists } from '../../tasks/api/tasks-api';
 import type {
   Contact,
   ContactComment,
@@ -161,7 +162,12 @@ export function useDeleteContactCommentMutation(id: number) {
 export function useContactTasksQuery(id: number | null, enabled = true) {
   return useQuery({
     queryKey: ['contact-tasks', id ?? 0],
-    queryFn: () => apiRequest<Task[]>('/tasks', { params: { entityType: 'contact', entityId: id ?? undefined } }),
+    queryFn: async () => {
+      const raw = await apiRequest<Task[]>('/tasks', {
+        params: { entityType: 'contact', entityId: id ?? undefined },
+      });
+      return raw.map(taskFromApi);
+    },
     enabled: id !== null && enabled,
   });
 }
@@ -170,14 +176,18 @@ export function useContactTasksQuery(id: number | null, enabled = true) {
 export function useCreateContactTaskMutation(id: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (title: string) =>
+    mutationFn: (payload: { title: string; typeId?: number | null }) =>
       apiRequest<Task>('/tasks', {
         method: 'POST',
-        body: { title, entity_type: 'contact', entity_id: id },
+        body: {
+          title: payload.title,
+          typeId: payload.typeId ?? null,
+          entity_type: 'contact',
+          entity_id: id,
+        },
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['contact-tasks', id] });
-      void queryClient.invalidateQueries({ queryKey: ['contact-feed', id] });
+      invalidateTaskLists(queryClient);
     },
   });
 }

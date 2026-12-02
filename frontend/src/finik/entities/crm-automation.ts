@@ -72,6 +72,10 @@ export interface AutomationFieldMeta {
   operators: AutomationOperatorCode[];
   nullable: boolean;
   enumValues: string[] | null;
+  /** Подписи опций select/multiselect; null для системных enum без options. */
+  options: Array<{ value: string; label: string }> | null;
+  /** Цель reference (`user`, `counterparty`, …) для подсказок. */
+  referenceTarget: string | null;
 }
 
 export interface AutomationEventMeta {
@@ -408,6 +412,29 @@ export function automationMetaFromApi(raw: Record<string, unknown>): AutomationM
         enumValues: Array.isArray(field.enumValues)
           ? field.enumValues.map((item) => String(item))
           : null,
+        options: Array.isArray(field.options)
+          ? field.options
+              .map((option) => {
+                if (option === null || typeof option !== 'object') return null;
+                const data = option as Record<string, unknown>;
+                const value = typeof data.value === 'string' ? data.value : String(data.value ?? '');
+                if (value === '') return null;
+                return {
+                  value,
+                  label:
+                    typeof data.label === 'string' && data.label !== ''
+                      ? data.label
+                      : value,
+                };
+              })
+              .filter(
+                (option): option is { value: string; label: string } => option !== null,
+              )
+          : null,
+        referenceTarget:
+          typeof field.referenceTarget === 'string' && field.referenceTarget !== ''
+            ? field.referenceTarget
+            : null,
       };
     }
     fields[entity] = mapped;

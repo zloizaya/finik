@@ -188,7 +188,7 @@
 
 .skeletonRow {
   display: grid;
-  grid-template-columns: minmax(240px, 2fr) 100px 100px 150px 110px 72px;
+  grid-template-columns: minmax(240px, 2fr) 100px 100px 100px 150px 110px 72px;
   gap: 16px;
   align-items: center;
   min-width: 720px;

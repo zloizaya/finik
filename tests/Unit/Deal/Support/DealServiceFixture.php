@@ -8,12 +8,14 @@ use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Currency\Domain\Entity\Currency;
+use App\Module\Deal\Application\Service\DealCustomFieldService;
 use App\Module\Deal\Application\Service\DealService;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Entity\DealPipeline;
 use App\Module\Deal\Domain\Entity\DealStage;
 use App\Module\Deal\Domain\Enum\DealStageGroup;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Tests\Unit\Currency\Support\InMemoryCurrencyRepository;
 use Cycle\Database\DatabaseInterface;
@@ -28,6 +30,9 @@ trait DealServiceFixture
     private InMemoryDealTypeRepository $types;
     private InMemoryDealTagLinkRepository $tagLinks;
     private InMemoryDealTagRepository $tags;
+    private InMemoryDealCustomFieldRepository $customFieldDefinitions;
+    private InMemoryDealCustomFieldValueRepository $customFieldValues;
+    private DealCustomFieldService $customFields;
     private RecordingAuditService $audit;
     private RecordingEventDispatcher $events;
     private DealService $dealService;
@@ -43,6 +48,8 @@ trait DealServiceFixture
         $this->types = new InMemoryDealTypeRepository();
         $this->tagLinks = new InMemoryDealTagLinkRepository();
         $this->tags = new InMemoryDealTagRepository($this->tagLinks);
+        $this->customFieldDefinitions = new InMemoryDealCustomFieldRepository();
+        $this->customFieldValues = new InMemoryDealCustomFieldValueRepository();
         $this->audit = new RecordingAuditService();
         $this->events = new RecordingEventDispatcher();
 
@@ -53,6 +60,23 @@ trait DealServiceFixture
 
         $converter = $this->createMock(DealCurrencyConverterInterface::class);
         $converter->method('getDefaultCurrency')->willReturn('RUB');
+
+        $userRepository = $this->createMock(UserRepositoryInterface::class);
+        $counterpartyRepository = $this->createMock(CounterpartyRepositoryInterface::class);
+        $projectRepository = $this->createMock(ProjectRepositoryInterface::class);
+        $contractRepository = $this->createMock(ContractRepositoryInterface::class);
+
+        $this->customFields = new DealCustomFieldService(
+            $this->customFieldDefinitions,
+            $this->customFieldValues,
+            $userRepository,
+            $counterpartyRepository,
+            $projectRepository,
+            $contractRepository,
+            $this->createMock(LegalEntityRepositoryInterface::class),
+            $this->audit,
+            $database,
+        );
 
         $this->pipeline = new DealPipeline('Продажи', true, 0);
         $this->pipelines->save($this->pipeline);
@@ -83,13 +107,14 @@ trait DealServiceFixture
             $this->tags,
             $this->tagLinks,
             new InMemoryCurrencyRepository(new Currency('RUB', 'Российский рубль', '₽')),
-            $this->createMock(UserRepositoryInterface::class),
-            $this->createMock(CounterpartyRepositoryInterface::class),
-            $this->createMock(ProjectRepositoryInterface::class),
-            $this->createMock(ContractRepositoryInterface::class),
+            $userRepository,
+            $counterpartyRepository,
+            $projectRepository,
+            $contractRepository,
             $this->audit,
             $this->events,
             $converter,
+            $this->customFields,
             $database,
         );
     }

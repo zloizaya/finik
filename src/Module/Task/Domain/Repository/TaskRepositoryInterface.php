@@ -30,6 +30,9 @@ interface TaskRepositoryInterface
     /** @param array<string, mixed> $filters @return list<Task> */
     public function findAll(array $filters = [], bool $includeDeleted = false): array;
 
+    /** Количество задач, привязанных к типу (для защиты используемого типа от удаления). */
+    public function countByType(int $typeId): int;
+
     /**
      * Постраничная выборка с серверной фильтрацией и сортировкой.
      *

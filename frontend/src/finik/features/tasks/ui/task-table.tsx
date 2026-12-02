@@ -22,6 +22,7 @@ import {
   useVisibleColumns,
   type ColumnOption,
 } from '../../../shared/ui';
+import { TaskTypeBadge } from './task-type-badge';
 import styles from './task-table.module.css';
 
 export type TaskSortKey = 'title' | 'dueDate';
@@ -61,7 +62,8 @@ const TASK_COLUMN_OPTIONS: ColumnOption[] = [
   { key: 'title', label: 'Заголовок', required: true },
   { key: 'status', label: 'Статус' },
   { key: 'priority', label: 'Приоритет' },
-  { key: 'type', label: 'Тип' },
+  { key: 'taskType', label: 'Тип задачи' },
+  { key: 'type', label: 'Связь' },
   { key: 'dueDate', label: 'Срок' },
   { key: 'legalEntity', label: 'Юрлицо' },
   { key: 'assignee', label: 'Исполнитель' },
@@ -137,8 +139,16 @@ export function TaskTable({
       ),
     },
     {
+      id: 'taskType',
+      name: 'Тип задачи',
+      width: 150,
+      template: (task) => (
+        <TaskTypeBadge type={task.taskType} emptyLabel="—" qa={`task-type-${task.id}`} />
+      ),
+    },
+    {
       id: 'type',
-      name: 'Тип',
+      name: 'Связь',
       width: 120,
       template: (task) => typeLabel(task),
     },

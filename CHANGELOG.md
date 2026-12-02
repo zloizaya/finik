@@ -6,6 +6,80 @@
 ## [Unreleased]
 
 ### Added
+- **Deal: пользовательские поля сделок (PR1, backend).** Новые таблицы
+  `deal_custom_fields` / `deal_custom_field_values` и API
+  `GET/POST/PATCH/DELETE /deal-custom-fields` + `POST /deal-custom-fields/reorder`
+  (RBAC: чтение — admin/manager/accountant, мутации — admin). Поддержаны типы
+  `text/textarea/integer/money/number/boolean/date/datetime/select/multiselect/reference`,
+  деньги — целые копейки, reference — белый список
+  `user/counterparty/project/contract/legal_entity`. `code` неизменяем,
+  дубликаты code/name и смена типа используемого поля — `409`, используемые
+  поля архивируются вместо удаления с сохранением значений, `usageCount` —
+  число сделок. `POST/PATCH /deals` принимают `customFields` (карта
+  `{code: value}`): при создании проверяются обязательные активные поля и
+  применяются defaults, при обновлении — только переданные поля, `null`
+  очищает необязательное, отсутствие ключа сохраняет значения; ошибки — `422`
+  с путями `customFields.<code>`. `GET /deals/{id}` возвращает `customFields`.
+  Сервис `DealCustomFieldServiceInterface` переиспользуем CRM Automation
+  (`custom.<code>`), включая `valuesForDeals()` без N+1.
+- **Deal + CRM Automation: пользовательские поля в правилах (PR2, backend).**
+  `GET /crm/automation/meta` сливает активные неархивные custom-поля сделки в
+  `fields.deal` как `custom.<code>` с label, типом, операторами, options и
+  referenceTarget; select/multiselect получают enumValues, денежные значения
+  остаются в копейках. Снимки сделки (`DealService` и
+  `CrmAutomationEntityGateway`) содержат все `custom.*`, поэтому условия,
+  `changed_from`/`changed_to`, `between`, `field_ref` и `deal.field_changed`
+  работают для пользовательских полей. `set_field` пишет `custom.<code>` через
+  `DealCustomFieldServiceInterface`, валидирует тип/опции/reference и
+  активность определения, публикует `deal.field_changed` с before/after и
+  продолжает цепочку правил; журнал действия содержит field/normalized value.
+  Архивные/неактивные поля скрыты из meta и запрещены для новых `set_field`,
+  но остаются resolvable для старых правил; неизвестные `custom.*`
+  поддерживаются для обратной совместимости.
+- **Deal: пользовательские поля в UI и CRM Automation (PR3, frontend).**
+  Настройки → CRM → «Поля сделки»: таблица с кодом/типом/обязательностью/
+  видимостью/порядком/`usageCount`, создание и редактирование, редактор опций
+  select/multiselect и цели reference, значение по умолчанию, архивирование
+  используемых полей. Вкладка скрыта при выключенном модуле `deal`, мутации —
+  по правам `deal-custom-field/*`. Форма сделки показывает активные
+  `show_in_form` поля всеми типами (деньги — копейки в API), применяет defaults
+  и проверяет обязательные при создании; при редактировании сохраняет
+  backend-семантику (новое обязательное поле не блокирует несвязанное
+  сохранение), `422 customFields.<code>` раскладывается по контролам. В
+  сайдбаре карточки появился блок «Дополнительно» для `show_in_card` с
+  форматированием money/date/datetime/boolean/select/multiselect/reference.
+  CRM Automation автоматически получает `custom.<code>` в meta, условия и
+  `set_field` (options/enum/reference/array), архивные поля не предлагаются,
+  старые правила читаются с предупреждением. E2E:
+  `frontend/e2e/deal-custom-fields.spec.ts`.
+- **Task: типы задач в остальных композерах и CRM-автоматизации (PR3).**
+  Композеры задач в сделке, проекте, контакте и подзадачах используют общий
+  справочник `task-types` и отправляют `typeId`; для новых задач тип больше не
+  пишется в `description` (в сделке остаётся только `Время: …`), старые
+  описания читаются legacy-парсером и не перезаписываются. Лента сделки
+  показывает `taskType`/`TaskTypeBadge`, таблица проекта и лента контакта —
+  бейдж типа. `create_task` в CRM Automation принимает `taskTypeId` и
+  проверяет, что тип активен. Manager/accountant получили узкий read-only вход
+  в «Настройки → Задачи» без доступа к остальным настройкам. Инвалидация
+  списков задач расширена на ленты/счётчики сделок и контактов. E2E:
+  `frontend/e2e/task-types.spec.ts` (deal/project/contact/read-only settings).
+ - **Task: типы задач в UI (PR2, frontend).** Настройки → Задачи → «Типы
+  задач»: таблица (название, цвет, порядок, активность, `usageCount`),
+  создание/редактирование, активация/выключение и удаление с обработкой `409`.
+  Мутации скрыты без прав `task-type/create|update|delete`, вкладка гейтится
+  модулем `task`. В задачах появился необязательный тип: select в создании и
+  карточке, бейджи в канбане/таблице/карточке, фильтр `typeId`; после изменения
+  справочника инвалидируются списки, доска, карточка задачи и контрольные
+  счётчики. E2E: `frontend/e2e/task-types.spec.ts`.
+- **Task: справочник типов задач (PR1, backend).** Новый справочник
+  `task_types` (`GET/POST/PATCH/DELETE /task-types`) с уникальностью имени без
+  учёта регистра, `usageCount` и запретом удаления используемого типа (`409`).
+  Базовые типы `Звонок`/`Письмо`/`Встреча`/`Другое` создаются миграцией и
+  идемпотентным `db:seed`; старые описания `Тип: …` переносятся в `tasks.type_id`
+  без изменения текста. Задачи получили опциональный `typeId` (создание,
+  обновление, фильтр), а API — `taskTypeId`/`taskType`, включая доску, контроли,
+  ленту сделки и снимки CRM-автоматизации. RBAC: чтение — admin/manager/accountant,
+  мутации — admin.
 - **CRM Automation: демо-правила и расширенные шаблоны.** Добавлена
   идемпотентная команда `crm-automation:seed` (dev/test only): создаёт
   пять глобальных правил для seeded-сделок — первый контакт

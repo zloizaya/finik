@@ -26,6 +26,8 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 
 use function array_filter;
 use function implode;
@@ -41,9 +43,12 @@ final class TaskPresenter implements PresenterInterface
 {
     /** @var array<int, string>|null */
     private ?array $userNames = null;
+    /** @var array<int, array{id: int|null, name: string, color: string|null, isActive: bool}>|null */
+    private ?array $taskTypes = null;
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly TaskTypeRepositoryInterface $types,
     ) {
     }
 
@@ -71,6 +76,9 @@ final class TaskPresenter implements PresenterInterface
             'legalEntityId' => $value->getLegalEntityId(),
             'entityType' => $value->getEntityType(),
             'entityId' => $value->getEntityId(),
+            'typeId' => $value->getTypeId(),
+            'taskTypeId' => $value->getTypeId(),
+            'taskType' => $this->taskType($value->getTypeId()),
             'boardPosition' => $value->getBoardPosition(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
@@ -87,6 +95,50 @@ final class TaskPresenter implements PresenterInterface
         $names = $this->userNames ?? $this->loadUserNames();
 
         return $names[$userId] ?? null;
+    }
+
+    /**
+     * @return array{id: int|null, name: string, color: string|null, isActive: bool}|null
+     */
+    private function taskType(?int $typeId): ?array
+    {
+        if ($typeId === null) {
+            return null;
+        }
+
+        $types = $this->taskTypes ?? $this->loadTaskTypes();
+
+        return $types[$typeId] ?? null;
+    }
+
+    /**
+     * @return array<int, array{id: int|null, name: string, color: string|null, isActive: bool}>
+     */
+    private function loadTaskTypes(): array
+    {
+        $types = [];
+        foreach ($this->types->findAll() as $type) {
+            $id = $type->getId();
+            if ($id !== null) {
+                $types[$id] = $this->presentTaskType($type);
+            }
+        }
+        $this->taskTypes = $types;
+
+        return $types;
+    }
+
+    /**
+     * @return array{id: int|null, name: string, color: string|null, isActive: bool}
+     */
+    private function presentTaskType(TaskType $type): array
+    {
+        return [
+            'id' => $type->getId(),
+            'name' => $type->getName(),
+            'color' => $type->getColor(),
+            'isActive' => $type->isActive(),
+        ];
     }
 
     /**

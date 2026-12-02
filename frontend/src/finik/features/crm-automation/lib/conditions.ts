@@ -201,6 +201,24 @@ function validateScalar(
   errors: ConditionValidationError[],
 ): void {
   if (value === null || value === undefined) return;
+  if (field?.type === 'array' && Array.isArray(value)) {
+    const allowed =
+      field.options?.map((option) => option.value) ?? field.enumValues;
+    if (value.some((item) => typeof item !== 'string')) {
+      errors.push({ path, message: 'Значения должны быть строками.' });
+      return;
+    }
+    if (allowed !== null && allowed !== undefined) {
+      const invalid = value.find((item) => !allowed.includes(String(item)));
+      if (invalid !== undefined) {
+        errors.push({
+          path,
+          message: `Допустимые значения: ${allowed.join(', ')}.`,
+        });
+      }
+    }
+    return;
+  }
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
     errors.push({ path, message: 'Значение должно быть скаляром или null.' });
     return;
@@ -242,6 +260,32 @@ function validateScalar(
         });
       }
       return;
+    case 'reference': {
+      const id = Number(value);
+      if (!Number.isInteger(id) || id <= 0) {
+        errors.push({ path, message: 'Значение должно быть положительным ID.' });
+      }
+      return;
+    }
+    case 'array': {
+      const allowed =
+        field.options?.map((option) => option.value) ?? field.enumValues;
+      const values = Array.isArray(value) ? value : [value];
+      if (Array.isArray(value) && value.some((item) => typeof item !== 'string')) {
+        errors.push({ path, message: 'Значения должны быть строками.' });
+        return;
+      }
+      if (allowed !== null && allowed !== undefined) {
+        const invalid = values.find((item) => !allowed.includes(String(item)));
+        if (invalid !== undefined) {
+          errors.push({
+            path,
+            message: `Допустимые значения: ${allowed.join(', ')}.`,
+          });
+        }
+      }
+      return;
+    }
     default:
       return;
   }

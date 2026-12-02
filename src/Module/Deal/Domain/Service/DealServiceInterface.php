@@ -28,7 +28,8 @@ interface DealServiceInterface
      *     contactId?: int|null,
      *     dueDate?: \DateTimeImmutable|string|null,
      *     externalId?: string|null,
-     *     tags?: list<int>
+     *     tags?: list<int>,
+     *     customFields?: array<string, mixed>
      * } $data
      */
     public function create(array $data, ?int $actorId = null): Deal;
@@ -37,6 +38,13 @@ interface DealServiceInterface
      * @param array<string, mixed> $data
      */
     public function update(int $id, array $data, ?int $actorId = null): Deal;
+
+    /**
+     * Точечная запись пользовательского поля сделки (CRM Automation).
+     *
+     * Публикует `deal.field_changed`, как и обычное обновление сделки.
+     */
+    public function setCustomField(int $id, string $code, mixed $value, ?int $actorId = null): Deal;
 
     /**
      * Смена стадии: статус и `closed_at` пересчитываются сервисом,

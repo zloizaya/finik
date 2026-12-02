@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
 import {
   canManageTask,
   canViewAllTasks,
+  canViewSettings,
+  canViewTaskSettings,
   hasPermission,
   PERMISSIONS,
 } from './permissions';
@@ -42,6 +44,40 @@ describe('task permissions', () => {
         30,
       ),
     ).toBe(false);
+  });
+});
+
+describe('task type permissions', () => {
+  it('lets admin mutate task types and keeps read-only roles without mutations', () => {
+    expect(hasPermission({ roles: ['admin'], permissions: [] }, PERMISSIONS.taskTypeCreate)).toBe(true);
+    expect(
+      hasPermission(
+        { roles: ['manager'], permissions: ['task-type/index'] },
+        PERMISSIONS.taskTypeUpdate,
+      ),
+    ).toBe(false);
+    expect(
+      hasPermission(
+        { roles: ['accountant'], permissions: ['task-type/index'] },
+        PERMISSIONS.taskTypeDelete,
+      ),
+    ).toBe(false);
+  });
+
+  it('grants only a narrow read-only settings entry to manager/accountant', () => {
+    const manager = { roles: ['manager'], permissions: ['task-type/index'] };
+    const accountant = { roles: ['accountant'], permissions: ['task-type/index'] };
+
+    expect(canViewSettings(manager)).toBe(false);
+    expect(canViewSettings(accountant)).toBe(false);
+    expect(canViewTaskSettings(manager)).toBe(true);
+    expect(canViewTaskSettings(accountant)).toBe(true);
+
+    expect(canViewSettings({ roles: ['admin'], permissions: [] })).toBe(true);
+    expect(canViewTaskSettings({ roles: ['custom'], permissions: [] })).toBe(false);
+    expect(
+      canViewTaskSettings({ roles: ['custom'], permissions: ['task-type/index'] }),
+    ).toBe(true);
   });
 });
 

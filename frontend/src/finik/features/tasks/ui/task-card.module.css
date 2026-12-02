@@ -74,6 +74,14 @@
   margin-top: 2px;
 }
 
+.metaGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .linkBadge {
   display: inline-flex;
   align-items: center;

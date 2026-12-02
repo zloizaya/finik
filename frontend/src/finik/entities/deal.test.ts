@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dealAutomationPreviewFromApi,
+  dealFeedTaskFromApi,
   dealFromApi,
   dealKanbanFromApi,
   dealPipelineFromApi,
@@ -54,6 +55,20 @@ describe('dealFromApi', () => {
     expect(deal.counterparty?.name).toBe('ООО Ромашка');
     expect(deal.tags[0].name).toBe('VIP');
     expect(deal.pipeline?.stages).toEqual([]);
+    expect(deal.customFields).toEqual({});
+  });
+
+  it('maps custom field values from the deal detail response', () => {
+    const deal = dealFromApi({
+      ...baseDeal,
+      customFields: { client_budget: 150050, tags: ['a', 'b'], flag: false },
+    });
+
+    expect(deal.customFields).toEqual({
+      client_budget: 150050,
+      tags: ['a', 'b'],
+      flag: false,
+    });
   });
 
   it('keeps nulls for missing optional refs', () => {
@@ -123,6 +138,40 @@ describe('dealTagFromApi', () => {
       createdAt: undefined,
       updatedAt: null,
     });
+  });
+});
+
+describe('dealFeedTaskFromApi', () => {
+  it('keeps the element discriminator and maps the task type', () => {
+    const task = dealFeedTaskFromApi({
+      type: 'task',
+      id: 12,
+      title: 'Позвонить',
+      description: 'Тип: Звонок · Время: 10:00',
+      status: 'todo',
+      priority: 'normal',
+      dueDate: '2026-12-05',
+      completedAt: null,
+      assigneeId: null,
+      authorId: 1,
+      entityType: 'deal',
+      entityId: 1,
+      taskTypeId: 3,
+      taskType: { id: 3, name: 'Встреча', color: '#F59E0B', isActive: true },
+      createdAt: '2026-12-01T10:00:00+00:00',
+      updatedAt: null,
+    });
+
+    expect(task.type).toBe('task');
+    expect(task.taskTypeId).toBe(3);
+    expect(task.taskType?.name).toBe('Встреча');
+  });
+
+  it('tolerates old feed payloads without taskType', () => {
+    const task = dealFeedTaskFromApi({ id: 5, title: 'Старая задача' });
+
+    expect(task.taskTypeId).toBeNull();
+    expect(task.taskType).toBeNull();
   });
 });
 

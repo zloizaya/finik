@@ -25,6 +25,7 @@ namespace App\Module\CrmAutomation\Api\Controller;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\CrmAutomation\Api\Presenter\CrmAutomationActionTypePresenter;
+use App\Module\CrmAutomation\Application\Condition\CrmAutomationFieldCatalog;
 use App\Module\CrmAutomation\Domain\Condition\ConditionOperator;
 use App\Module\CrmAutomation\Domain\Condition\EntityFieldCatalog;
 use App\Module\CrmAutomation\Domain\Enum\CrmAutomationEntity;
@@ -39,7 +40,9 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\ValidatorInterface;
 
+use function array_keys;
 use function array_map;
+use function array_merge;
 use function filter_var;
 
 use const FILTER_VALIDATE_BOOL;
@@ -57,6 +60,7 @@ final readonly class CrmAutomationActionTypeController
         private CrmAutomationActionTypeRepositoryInterface $actionTypeRepository,
         private ActionTypeRegistryInterface $registry,
         private ActionTypeSyncServiceInterface $syncService,
+        private CrmAutomationFieldCatalog $fieldCatalog,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
     ) {}
@@ -143,13 +147,14 @@ final readonly class CrmAutomationActionTypeController
                 EntityFieldCatalog::TYPE_DATE,
                 EntityFieldCatalog::TYPE_DATETIME,
                 EntityFieldCatalog::TYPE_ENUM,
+                EntityFieldCatalog::TYPE_ARRAY,
                 EntityFieldCatalog::TYPE_REFERENCE,
             ],
-            'fields' => EntityFieldCatalog::meta(),
-            'customFields' => $this->emptyFieldWhitelists(),
+            'fields' => $this->fieldCatalog->meta(),
+            'customFields' => $this->customFieldWhitelists(),
             'supportsCustomFields' => true,
             'actions' => array_map(
-                static fn(ActionTypeDefinition $definition): array => $definition->toArray(),
+                fn(ActionTypeDefinition $definition): array => $this->actionMeta($definition),
                 $this->registry->all(),
             ),
         ]);
@@ -200,13 +205,54 @@ final readonly class CrmAutomationActionTypeController
     /**
      * @return array<string, list<string>>
      */
-    private function emptyFieldWhitelists(): array
+    private function customFieldWhitelists(): array
     {
         $fields = [];
         foreach (CrmAutomationEntity::cases() as $entity) {
-            $fields[$entity->value] = [];
+            $fields[$entity->value] = $this->fieldCatalog->activeCustomFieldNames($entity);
         }
 
         return $fields;
+    }
+
+    /**
+     * Копия схемы действия для meta: у `set_field` поле дополняется
+     * актуальными `custom.<code>` без изменения статического реестра.
+     *
+     * @return array{code: string, label: string, paramsSchema: array<array-key, mixed>, isEnabled: bool}
+     */
+    private function actionMeta(ActionTypeDefinition $definition): array
+    {
+        $action = $definition->toArray();
+        if ($definition->code !== 'set_field') {
+            return $action;
+        }
+
+        $customNames = $this->fieldCatalog->activeCustomFieldNames(CrmAutomationEntity::Deal);
+        if ($customNames === []) {
+            return $action;
+        }
+
+        $schema = $action['paramsSchema'];
+        $properties = $schema['properties'] ?? null;
+        if (!is_array($properties)) {
+            return $action;
+        }
+
+        $fieldSchema = $properties['field'] ?? null;
+        if (!is_array($fieldSchema)) {
+            return $action;
+        }
+
+        $fieldSchema['enum'] = array_merge(
+            array_keys($this->fieldCatalog->forEntity(CrmAutomationEntity::Deal)),
+            $customNames,
+        );
+        $fieldSchema['x-customFields'] = $customNames;
+        $properties['field'] = $fieldSchema;
+        $schema['properties'] = $properties;
+        $action['paramsSchema'] = $schema;
+
+        return $action;
     }
 }

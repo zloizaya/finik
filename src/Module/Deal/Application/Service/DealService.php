@@ -13,6 +13,7 @@ use App\Module\Currency\Domain\Repository\CurrencyRepositoryInterface;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Entity\DealStage;
 use App\Module\Deal\Domain\Enum\DealStatus;
+use App\Module\Deal\Domain\Exception\DealCustomFieldValidationException;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
@@ -22,6 +23,7 @@ use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
+use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
@@ -71,6 +73,7 @@ final class DealService implements DealServiceInterface
         private readonly AuditServiceInterface $auditService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly DealCurrencyConverterInterface $currencyConverter,
+        private readonly DealCustomFieldServiceInterface $customFields,
         private readonly DatabaseInterface $database,
     ) {
     }
@@ -121,6 +124,10 @@ final class DealService implements DealServiceInterface
         $dueDate = $this->parseDate($data['dueDate'] ?? null);
         $status = $stage->getGroup()->toDealStatus();
 
+        $customFieldValues = $this->customFields->validateForCreate(
+            $this->customFieldInput($data['customFields'] ?? null),
+        );
+
         $deal = new Deal(
             title: $title,
             pipelineId: $pipelineId,
@@ -144,12 +151,15 @@ final class DealService implements DealServiceInterface
             $deal->changeClosedAt(new DateTimeImmutable());
         }
 
-        $this->database->transaction(function () use ($deal, $tagIds): void {
+        $this->database->transaction(function () use ($deal, $tagIds, $customFieldValues): void {
             $this->deals->save($deal);
             $dealId = $deal->getId();
 
             if ($dealId !== null && $tagIds !== []) {
                 $this->tagLinks->replaceForDeal($dealId, $tagIds);
+            }
+            if ($dealId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValuesForDeal($dealId, $customFieldValues);
             }
         });
 
@@ -279,6 +289,13 @@ final class DealService implements DealServiceInterface
             $this->assertTags($tagIds);
         }
 
+        $customFieldValues = null;
+        if (array_key_exists('customFields', $data)) {
+            $customFieldValues = $this->customFields->validateForUpdate(
+                $this->customFieldInput($data['customFields']),
+            );
+        }
+
         $stageChanged = false;
         if ($targetStage !== null) {
             $deal->changeStage($targetStage);
@@ -286,12 +303,15 @@ final class DealService implements DealServiceInterface
             $stageChanged = $targetStage->getId() !== $previousStageId;
         }
 
-        $this->database->transaction(function () use ($deal, $tagIds): void {
+        $this->database->transaction(function () use ($deal, $tagIds, $customFieldValues): void {
             $this->deals->save($deal);
 
             $dealId = $deal->getId();
             if ($tagIds !== null && $dealId !== null) {
                 $this->tagLinks->replaceForDeal($dealId, $tagIds);
+            }
+            if ($customFieldValues !== null && $dealId !== null && $customFieldValues !== []) {
+                $this->customFields->saveValuesForDeal($dealId, $customFieldValues);
             }
         });
 
@@ -312,6 +332,21 @@ final class DealService implements DealServiceInterface
         }
 
         $this->publishAutomationChanges($deal, $before, $this->snapshot($deal), $actorId);
+
+        return $deal;
+    }
+
+    public function setCustomField(int $id, string $code, mixed $value, ?int $actorId = null): Deal
+    {
+        $deal = $this->requireDeal($id);
+        $before = $this->snapshot($deal);
+
+        $this->customFields->setValue($id, $code, $value, $actorId);
+
+        $after = $this->snapshot($deal);
+        if ($before !== $after) {
+            $this->publishAutomationChanges($deal, $before, $after, $actorId);
+        }
 
         return $deal;
     }
@@ -677,7 +712,7 @@ final class DealService implements DealServiceInterface
     {
         $id = $deal->getId();
 
-        return [
+        $result = [
             'title' => $deal->getTitle(),
             'description' => $deal->getDescription(),
             'amount' => $deal->getAmount(),
@@ -692,11 +727,39 @@ final class DealService implements DealServiceInterface
             'projectId' => $deal->getProjectId(),
             'contractId' => $deal->getContractId(),
             'contactId' => $deal->getContactId(),
+            'legalEntityId' => $deal->getLegalEntityId(),
             'externalId' => $deal->getExternalId(),
             'automationPaused' => $deal->isAutomationPaused(),
             'dueDate' => $deal->getDueDate()?->format('Y-m-d'),
             'tags' => $id === null ? [] : $this->tagLinks->findTagIdsByDeal($id),
         ];
+
+        if ($id !== null) {
+            foreach ($this->customFields->valuesForDeal($id) as $code => $value) {
+                $result['custom.' . $code] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function customFieldInput(mixed $value): array
+    {
+        if ($value === null) {
+            return [];
+        }
+        if (!is_array($value)) {
+            throw DealCustomFieldValidationException::forPath(
+                'customFields',
+                'customFields must be an object keyed by custom field code.',
+            );
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 
     private function auditStageChange(Deal $deal, int $previousStageId, string $reason, ?int $actorId): void

@@ -261,7 +261,9 @@ function EnumValueInput({
 }) {
   const options = [
     ...(optional ? [{ value: '', content: 'Любое значение' }] : []),
-    ...(field.enumValues ?? []).map((option) => ({ value: option, content: option })),
+    ...(field.options && field.options.length > 0
+      ? field.options.map((option) => ({ value: option.value, content: option.label }))
+      : (field.enumValues ?? []).map((option) => ({ value: option, content: option }))),
   ];
   return (
     <Select
@@ -319,17 +321,25 @@ function ListValueInput({
   onLocalError?: (message: string | null) => void;
   qa: string;
 }) {
-  const isEnum = field?.type === 'enum' && field.enumValues !== null;
+  const selectOptions =
+    field?.options && field.options.length > 0
+      ? field.options
+      : (field?.enumValues ?? []).map((option) => ({ value: option, label: option }));
+  const isEnum =
+    (field?.type === 'enum' || field?.type === 'array') && selectOptions.length > 0;
+  const values = Array.isArray(value)
+    ? value
+    : value === null || value === undefined
+      ? []
+      : [value];
   const [text, setText] = useState(
-    Array.isArray(value)
-      ? value
-          .map((item) =>
-            field?.type === 'money' && typeof item === 'number'
-              ? minorUnitsToInput(item as Kopecks, 2)
-              : String(item),
-          )
-          .join(', ')
-      : '',
+    values
+      .map((item) =>
+        field?.type === 'money' && typeof item === 'number'
+          ? minorUnitsToInput(item as Kopecks, 2)
+          : String(item),
+      )
+      .join(', '),
   );
 
   if (isEnum) {
@@ -337,8 +347,8 @@ function ListValueInput({
       <Select
         label={label} aria-label={label}
         multiple
-        value={Array.isArray(value) ? value.map((item) => String(item)) : []}
-        options={(field.enumValues ?? []).map((option) => ({ value: option, content: option }))}
+        value={values.map((item) => String(item))}
+        options={selectOptions.map((option) => ({ value: option.value, content: option.label }))}
         disabled={disabled}
         validationState={error ? 'invalid' : undefined}
         aria-describedby={error ? errorId : undefined}
@@ -430,6 +440,30 @@ function ScalarValueInput({
   }
 
   const type = field?.type ?? 'string';
+
+  if (type === 'array' && field) {
+    const options = [
+      ...(optional ? [{ value: '', content: 'Любое значение' }] : []),
+      ...(field.options && field.options.length > 0
+        ? field.options.map((option) => ({ value: option.value, content: option.label }))
+        : (field.enumValues ?? []).map((option) => ({ value: option, content: option }))),
+    ];
+    return (
+      <Select
+        label="Значение" aria-label="Значение"
+        value={value === null || value === undefined ? (optional ? [''] : []) : [String(value)]}
+        options={options}
+        disabled={disabled}
+        validationState={error ? 'invalid' : undefined}
+        aria-describedby={error ? errorId : undefined}
+        onUpdate={(next) => {
+          const selected = next[0];
+          onChange(selected === undefined || selected === '' ? null : selected);
+        }}
+        qa={qa}
+      />
+    );
+  }
 
   if (type === 'money') {
     return (
@@ -592,6 +626,25 @@ function ConditionValueEditor({
     );
   }
 
+  if (
+    field?.type === 'array' &&
+    (operator === 'eq' || operator === 'neq' || isChangeOperator(operator))
+  ) {
+    return (
+      <ListValueInput
+        field={field}
+        value={value}
+        onChange={onChange}
+        label="Значения"
+        disabled={disabled}
+        error={errorAt(errors, `${path}.value`)}
+        errorId={errorId}
+        onLocalError={onLocalError}
+        qa={`${path}-value`}
+      />
+    );
+  }
+
   if (isListOperator(operator)) {
     return (
       <ListValueInput
@@ -738,7 +791,13 @@ function ConditionLeafEditor({
             <Select
               label="Поле" aria-label="Поле"
               filterable
-              value={[node.field.startsWith('custom.') ? '__custom__' : node.field]}
+              value={
+                field
+                  ? [node.field]
+                  : node.field.startsWith('custom.')
+                    ? ['__custom__']
+                    : [node.field]
+              }
               options={options}
               disabled={disabled}
               validationState={fieldError ? 'invalid' : undefined}
@@ -887,6 +946,12 @@ function ConditionLeafEditor({
             }}
             qa={`${path}-custom-field`}
           />
+          {!field ? (
+            <Text variant="caption-2" color="warning-heavy" role="status">
+              Поле отсутствует в meta: возможно, оно архивное или удалено. Правило остаётся
+              читаемым, но значение проверяется только сервером.
+            </Text>
+          ) : null}
         </div>
       ) : null}
     </div>

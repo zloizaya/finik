@@ -149,6 +149,25 @@ final class ActionValidatorTest extends Unit
         ));
     }
 
+    public function testCreateTaskAcceptsOptionalActiveTaskTypeId(): void
+    {
+        self::assertSame([], $this->validator->validateParams(
+            'create_task',
+            ['title' => 'Позвонить', 'taskTypeId' => 3],
+            'actions.0.params',
+            CrmAutomationEntity::Deal,
+        ));
+
+        $errors = $this->validator->validateParams(
+            'create_task',
+            ['title' => 'Позвонить', 'taskTypeId' => 0],
+            'actions.0.params',
+            CrmAutomationEntity::Deal,
+        );
+        self::assertNotSame([], $errors);
+        self::assertSame('actions.0.params.taskTypeId', $errors[0]->path);
+    }
+
     public function testEveryActionSchemaIsAnObjectWithPropertiesOrAdditionalProperties(): void
     {
         $registry = new CrmAutomationActionTypeRegistry();

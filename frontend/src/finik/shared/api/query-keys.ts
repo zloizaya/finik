@@ -293,6 +293,7 @@ export const qk = {
   dealPipelines: ['deal-pipelines'] as const,
   dealTypes: ['deal-types'] as const,
   dealTags: ['deal-tags'] as const,
+  dealCustomFields: ['deal-custom-fields'] as const,
 
   currencies: (onlyActive?: boolean) => ['currencies', onlyActive ?? null] as const,
   currencyCodes: ['currency', 'codes'] as const,

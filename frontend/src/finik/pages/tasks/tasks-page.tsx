@@ -63,6 +63,7 @@ import {
 } from '../../features/tasks/api/tasks-api';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
+import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
 import styles from './tasks-page.module.css';
 
 const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
@@ -86,13 +87,14 @@ export function TasksPage() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<TaskSortKey>('dueDate');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [createOpen, setCreateOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
-  const query = useTaskBoardQuery({ q: search, legalEntityId });
+  const query = useTaskBoardQuery({ q: search, typeId: typeFilter, legalEntityId });
   const meQuery = useMeQuery(true);
   const canListUsers = meQuery.data?.roles.includes('admin') === true;
   const usersQuery = useUsersQuery(canListUsers);
@@ -254,6 +256,18 @@ export function TasksPage() {
           />
         </div>
 
+        <div className={styles.typeFilter}>
+          <TaskTypeSelect
+            value={typeFilter}
+            onChange={setTypeFilter}
+            emptyLabel="Все типы"
+            includeInactive
+            size="m"
+            width="max"
+            qa="task-type-filter"
+          />
+        </div>
+
         {view === 'kanban' ? (
           <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
             <Checkbox
@@ -289,7 +303,7 @@ export function TasksPage() {
         <BoardScroll
           qaPrefix="tasks"
           step={316}
-          refreshKey={`${showDone}-${showCancelled}-${visibleColumns.length}-${board?.total ?? 0}`}
+          refreshKey={`${showDone}-${showCancelled}-${visibleColumns.length}-${typeFilter ?? 0}-${board?.total ?? 0}`}
         >
           <div className={styles.board} data-qa="tasks-board">
             {visibleColumns.map((status) => (
@@ -398,17 +412,20 @@ function CreateTaskDialog({
     description?: string | null;
     priority?: TaskPriority;
     due_date?: string | null;
+    typeId?: number | null;
   }) => void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
+  const [typeId, setTypeId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
 
   const close = () => {
     setTitle('');
     setDescription('');
     setPriority('normal');
+    setTypeId(null);
     setDueDate(null);
     onClose();
   };
@@ -420,6 +437,7 @@ function CreateTaskDialog({
       title: trimmed,
       description: description.trim() === '' ? null : description,
       priority,
+      typeId,
       due_date: dueDate ? toApiDate(dueDate) : null,
     });
   };
@@ -479,6 +497,18 @@ function CreateTaskDialog({
                   </Select.Option>
                 ))}
               </Select>
+            </div>
+            <div className={styles.createField}>
+              <Text variant="caption-2" color="secondary">
+                Тип задачи
+              </Text>
+              <TaskTypeSelect
+                value={typeId}
+                onChange={setTypeId}
+                enabled={open}
+                size="m"
+                qa="task-type"
+              />
             </div>
             <div className={styles.createField}>
               <Text variant="caption-2" color="secondary">

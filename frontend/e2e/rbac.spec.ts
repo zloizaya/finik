@@ -25,14 +25,18 @@ import { login } from './support/ui';
  * RbacService::DEFAULT_ROLES.
  */
 
-test('manager получает 403 на разделы администрирования', async ({ page }) => {
+test('manager получает 403 на администрирование, но открывает узкие настройки задач', async ({ page }) => {
   await login(page, 'manager');
 
   await page.goto('/#/users');
   await expect(page.locator('[data-qa="forbidden-page"]')).toBeVisible();
 
+  // С PR3 «Настройки → Задачи» доступны manager read-only, остальные вкладки — нет.
   await page.goto('/#/settings');
-  await expect(page.locator('[data-qa="forbidden-page"]')).toBeVisible();
+  await expect(page.locator('[data-qa="forbidden-page"]')).toHaveCount(0);
+  await expect(page.locator('[data-qa="settings-tabs"]')).toBeVisible();
+  await expect(page.locator('[data-qa="settings-tabs"]')).not.toContainText('Системные');
+  await expect(page.locator('[data-qa="task-types-table"]')).toBeVisible();
 });
 
 test('manager имеет доступ к финансовым разделам', async ({ page }) => {

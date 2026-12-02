@@ -39,7 +39,8 @@ use function strlen;
  *
  * Пользовательские поля (`custom.*`) разрешены без фиксированного списка:
  * их состав зависит от конкретной интеграции/сущности, но имя должно быть
- * непустым и не длиннее 64 символов.
+ * непустым и не длиннее 64 символов. Динамические определения и метаданные
+ * подмешивает Application-каталог `CrmAutomationFieldCatalog`.
  */
 final class EntityFieldCatalog
 {
@@ -53,6 +54,7 @@ final class EntityFieldCatalog
     public const TYPE_DATETIME = 'datetime';
     public const TYPE_ENUM = 'enum';
     public const TYPE_REFERENCE = 'reference';
+    public const TYPE_ARRAY = 'array';
 
     public const CUSTOM_PREFIX = 'custom.';
 
@@ -86,6 +88,14 @@ final class EntityFieldCatalog
      */
     private const ENUM_OPERATORS = [
         'eq', 'neq', 'in', 'not_in',
+        'is_null', 'is_not_null', 'changed_from', 'changed_to',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    private const ARRAY_OPERATORS = [
+        'eq', 'neq', 'in', 'not_in', 'contains', 'not_contains',
         'is_null', 'is_not_null', 'changed_from', 'changed_to',
     ];
 
@@ -146,7 +156,7 @@ final class EntityFieldCatalog
     }
 
     /**
-     * @return array<string, array<string, array{name: string, label: string, type: string, operators: list<string>, nullable: bool, enumValues: list<string>|null}>>
+     * @return array<string, array<string, array{name: string, label: string, type: string, operators: list<string>, nullable: bool, enumValues: list<string>|null, options: list<array{value: string, label: string}>|null, referenceTarget: string|null}>>
      */
     public static function meta(): array
     {
@@ -179,6 +189,25 @@ final class EntityFieldCatalog
         ];
 
         return self::$cache;
+    }
+
+    /**
+     * Базовые операторы типа поля. `field_ref` добавляется всем типам.
+     *
+     * @return list<string>
+     */
+    public static function operatorsForType(string $type): array
+    {
+        $operators = match ($type) {
+            self::TYPE_INTEGER, self::TYPE_MONEY, self::TYPE_NUMBER,
+            self::TYPE_DATE, self::TYPE_DATETIME => self::NUMERIC_OPERATORS,
+            self::TYPE_BOOLEAN => self::BOOLEAN_OPERATORS,
+            self::TYPE_ENUM, self::TYPE_REFERENCE => self::ENUM_OPERATORS,
+            self::TYPE_ARRAY => self::ARRAY_OPERATORS,
+            default => self::STRING_OPERATORS,
+        };
+
+        return array_merge($operators, ['field_ref']);
     }
 
     /**

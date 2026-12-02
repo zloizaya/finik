@@ -106,6 +106,26 @@ function validateSetField(
     errors.push({ path: `${path}.value`, message: 'Значение должно быть числом.' });
   } else if (definition.type === 'boolean' && typeof value !== 'boolean') {
     errors.push({ path: `${path}.value`, message: 'Значение должно быть логическим.' });
+  } else if (definition.type === 'reference') {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+      errors.push({ path: `${path}.value`, message: 'Значение должно быть положительным ID.' });
+    }
+  } else if (definition.type === 'array') {
+    if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+      errors.push({ path: `${path}.value`, message: 'Значение должно быть массивом строк.' });
+    } else {
+      const allowed =
+        definition.options?.map((option) => option.value) ?? definition.enumValues;
+      if (allowed !== null && allowed !== undefined) {
+        const invalid = value.find((item) => !allowed.includes(item));
+        if (invalid !== undefined) {
+          errors.push({
+            path: `${path}.value`,
+            message: `Допустимые значения: ${allowed.join(', ')}.`,
+          });
+        }
+      }
+    }
   } else if (definition.type === 'enum' && definition.enumValues !== null) {
     if (!definition.enumValues.includes(String(value))) {
       errors.push({

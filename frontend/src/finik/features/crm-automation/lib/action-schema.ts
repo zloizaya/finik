@@ -49,6 +49,7 @@ const FIELD_LABELS: Record<string, string> = {
   dueAt: 'Срок',
   assigneeId: 'Исполнитель',
   priority: 'Приоритет',
+  taskTypeId: 'Тип задачи',
   text: 'Текст',
   recipientUserId: 'Получатель',
   role: 'Роль',
@@ -248,7 +249,7 @@ export function setFieldOptions(
   entity: AutomationEntityCode,
 ): AutomationFieldMeta[] {
   return Object.values(meta?.fields[entity] ?? {}).filter(
-    (field) => !READONLY_FIELDS.has(field.name) && !field.name.startsWith('custom.'),
+    (field) => !READONLY_FIELDS.has(field.name),
   );
 }
 
@@ -259,7 +260,6 @@ export function isWritableSetField(
   field: string,
 ): boolean {
   if (READONLY_FIELDS.has(field)) return false;
-  if (field.startsWith('custom.')) return false;
   if (entity === 'deal' && field === 'status') return false;
   return Boolean(meta?.fields[entity]?.[field]);
 }

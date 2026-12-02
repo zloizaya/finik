@@ -34,12 +34,14 @@ import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal'
 import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
 import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
 import { useAuthStore } from '../../features/auth/model/auth-store';
+import { canViewSettings, canViewTaskSettings } from '../../shared/lib/permissions';
 import { isModuleEnabled, type ModuleKey } from '../../entities/module';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
 import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
+import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
 import styles from './settings-page.module.css';
@@ -103,6 +105,7 @@ export type SettingsTab =
   | 'bank'
   | 'bots'
   | 'crm'
+  | 'tasks'
   | 'onec'
   | 'dadata'
   | 'currency'
@@ -115,6 +118,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'bank',
   'bots',
   'crm',
+  'tasks',
   'onec',
   'dadata',
   'currency',
@@ -126,9 +130,24 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
   bank: 'bank',
   bots: 'bot',
   crm: 'crm',
+  tasks: 'task',
   onec: 'onec',
   dadata: 'dadata',
   templates: 'document-template',
+};
+
+const TAB_LABELS: Record<SettingsTab, string> = {
+  system: 'Системные',
+  modules: 'Модули',
+  bank: 'Банки',
+  bots: 'Мессенджеры',
+  crm: 'CRM',
+  tasks: 'Задачи',
+  onec: '1С',
+  dadata: 'DaData',
+  currency: 'Валюты',
+  templates: 'Шаблоны документов',
+  security: 'Безопасность',
 };
 
 function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
@@ -144,14 +163,24 @@ function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
   const [activeTab, setActiveTab] = useState(() => settingsTabFromHash(initialTab));
   const modules = useAuthStore((s) => s.modules);
+  const roles = useAuthStore((s) => s.roles);
+  const permissions = useAuthStore((s) => s.permissions);
+
+  const fullSettings = canViewSettings({ roles, permissions });
+  const taskSettings = canViewTaskSettings({ roles, permissions });
 
   const visibleTabs = useMemo(
-    () =>
-      SETTINGS_TABS.filter((tab) => {
+    () => {
+      const moduleVisible = (tab: SettingsTab) => {
         const moduleKey = TAB_MODULE[tab];
         return moduleKey === undefined || isModuleEnabled(modules, moduleKey);
-      }),
-    [modules],
+      };
+
+      if (fullSettings) return SETTINGS_TABS.filter(moduleVisible);
+      // Узкий доступ: manager/accountant открывают только read-only «Задачи».
+      return taskSettings && moduleVisible('tasks') ? (['tasks'] as SettingsTab[]) : [];
+    },
+    [fullSettings, modules, taskSettings],
   );
 
   useEffect(() => {
@@ -160,7 +189,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [initialTab]);
 
-  const currentTab = visibleTabs.includes(activeTab) ? activeTab : 'system';
+  const currentTab = visibleTabs.includes(activeTab) ? activeTab : (visibleTabs[0] ?? 'tasks');
 
   return (
     <div className={styles.page}>
@@ -172,29 +201,23 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       <Tabs
         size="m"
         activeTab={currentTab}
-        items={[
-          { id: 'system', title: 'Системные' },
-          { id: 'modules', title: 'Модули' },
-          ...(visibleTabs.includes('bank') ? [{ id: 'bank', title: 'Банки' }] : []),
-          ...(visibleTabs.includes('bots') ? [{ id: 'bots', title: 'Мессенджеры' }] : []),
-          ...(visibleTabs.includes('crm') ? [{ id: 'crm', title: 'CRM' }] : []),
-          ...(visibleTabs.includes('onec') ? [{ id: 'onec', title: '1С' }] : []),
-          ...(visibleTabs.includes('dadata') ? [{ id: 'dadata', title: 'DaData' }] : []),
-          { id: 'currency', title: 'Валюты' },
-          ...(visibleTabs.includes('templates')
-            ? [{ id: 'templates', title: 'Шаблоны документов' }]
-            : []),
-          { id: 'security', title: 'Безопасность' },
-        ]}
+        items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
         onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
         className={styles.tabs}
         qa="settings-tabs"
       />
 
+      {visibleTabs.length === 0 ? (
+        <EmptyState
+          title="Нет доступных разделов настроек"
+          description="Обратитесь к администратору, чтобы получить доступ к настройкам."
+        />
+      ) : null}
       {currentTab === 'modules' && <ModulesSettingsTab />}
       {currentTab === 'bank' && <BankConnectionsTab />}
       {currentTab === 'bots' && <BotSettingsTab />}
       {currentTab === 'crm' && <CrmSettingsTab />}
+      {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}
       {currentTab === 'dadata' && <DaDataSettingsTab />}
       {currentTab === 'currency' && <CurrencyRatesTab />}

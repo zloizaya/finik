@@ -67,6 +67,9 @@ use App\Module\LegalEntity\Domain\Entity\LegalEntity;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
+use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\ValueObject\TaskTypeDefaults;
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
@@ -120,6 +123,7 @@ final class SeedCommand extends Command
         private readonly DealTagLinkRepositoryInterface $dealTagLinkRepository,
         private readonly DealRepositoryInterface $dealRepository,
         private readonly DealCommentRepositoryInterface $dealCommentRepository,
+        private readonly TaskTypeRepositoryInterface $taskTypeRepository,
         private readonly DemoDataSeeder $demoDataSeeder,
     ) {
         parent::__construct();
@@ -200,6 +204,7 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed deal pipelines: %d created', $this->seedDealPipelines()));
         $output->writeln(\sprintf('Seed deal stages: %d created', $this->seedDealStages()));
         $output->writeln(\sprintf('Seed deal types: %d created', $this->seedDealTypes()));
+        $output->writeln(\sprintf('Seed task types: %d created', $this->seedTaskTypes()));
         $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
         $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
         $output->writeln(\sprintf('Seed deal comments: %d created', $this->seedDealComments()));
@@ -1138,6 +1143,25 @@ final class SeedCommand extends Command
             }
 
             $this->dealTypeRepository->save(new DealType($name, $color, $sortOrder));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedTaskTypes(): int
+    {
+        $created = 0;
+        foreach (TaskTypeDefaults::definitions() as $definition) {
+            if ($this->taskTypeRepository->findByName($definition['name']) !== null) {
+                continue;
+            }
+
+            $this->taskTypeRepository->save(new TaskType(
+                $definition['name'],
+                $definition['color'],
+                $definition['sortOrder'],
+            ));
             $created++;
         }
 

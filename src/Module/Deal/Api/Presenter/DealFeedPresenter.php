@@ -13,6 +13,8 @@ use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 
 use function array_map;
 use function count;
@@ -31,6 +33,7 @@ final readonly class DealFeedPresenter implements PresenterInterface
         private DocumentPresenter $documentPresenter,
         private InvoicePresenter $invoicePresenter,
         private AccountingEntryRepositoryInterface $entries,
+        private TaskTypeRepositoryInterface $taskTypes,
     ) {}
 
     public function present(mixed $value): array
@@ -105,8 +108,37 @@ final readonly class DealFeedPresenter implements PresenterInterface
             'authorId' => $task->getAuthorId(),
             'entityType' => $task->getEntityType(),
             'entityId' => $task->getEntityId(),
+            'taskTypeId' => $task->getTypeId(),
+            'taskType' => $this->presentTaskType($task->getTypeId()),
             'createdAt' => $task->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $task->getUpdatedAt()?->format(DATE_ATOM),
+        ];
+    }
+
+    /**
+     * @return array{id: int|null, name: string, color: string|null, isActive: bool}|null
+     */
+    private function presentTaskType(?int $typeId): ?array
+    {
+        if ($typeId === null) {
+            return null;
+        }
+
+        $type = $this->taskTypes->findById($typeId);
+
+        return $type instanceof TaskType ? $this->taskTypeData($type) : null;
+    }
+
+    /**
+     * @return array{id: int|null, name: string, color: string|null, isActive: bool}
+     */
+    private function taskTypeData(TaskType $type): array
+    {
+        return [
+            'id' => $type->getId(),
+            'name' => $type->getName(),
+            'color' => $type->getColor(),
+            'isActive' => $type->isActive(),
         ];
     }
 }

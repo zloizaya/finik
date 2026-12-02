@@ -87,6 +87,11 @@
   min-width: 0;
 }
 
+.typeFilter {
+  width: 220px;
+  min-width: 180px;
+}
+
 .board {
   display: flex;
   flex-direction: row;
@@ -183,7 +188,8 @@
     padding: 12px 12px 4px;
   }
 
-  .search {
+  .search,
+  .typeFilter {
     width: 100%;
   }
 

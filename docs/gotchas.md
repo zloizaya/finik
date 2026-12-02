@@ -4,6 +4,7 @@
 | Грабля | Решение |
 |---|---|
 | `#[Column(type: 'enum')]` | Не работает — string + `Enum::from()`, паттерн `Invoice::$status` |
+| `decimal` в сущности | По умолчанию Cycle кастует в `float`; для точного `numeric` — `typecast: 'strval'`, свойство `?string` |
 | `findAll(['is_active'=>true])` | Ключ — **имя свойства**: `['isActive'=>true]` |
 | Сущности `final` | Нельзя — Proxy наследует; `ClassMustBeFinal` подавлен для `src/Module` |
 | `private ?int $id = 0` | Нужно `= null`, иначе Cycle вставляет явный `0` в обход sequence |

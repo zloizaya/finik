@@ -40,17 +40,19 @@ final readonly class TaskCest
         $one = $this->create($I, 'Первая');
         $two = $this->create($I, 'Вторая');
 
+        // `cancelled` не заполняется сидами — проверяем пустую колонку,
+        // иначе позиция зависит от demo-задач и порядка тестов.
         $I->haveHttpHeader('Content-Type', 'application/json');
-        $I->sendPOST("/tasks/{$one}/move", ['status' => 'done']);
+        $I->sendPOST("/tasks/{$one}/move", ['status' => 'cancelled']);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => ['status' => 'done', 'boardPosition' => 1]]);
+        $I->seeResponseContainsJson(['data' => ['status' => 'cancelled', 'boardPosition' => 1]]);
 
-        $I->sendPOST("/tasks/{$two}/move", ['status' => 'done']);
+        $I->sendPOST("/tasks/{$two}/move", ['status' => 'cancelled']);
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $I->sendGET('/tasks/board');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseJsonMatchesJsonPath('$.data.columns.done');
+        $I->seeResponseJsonMatchesJsonPath('$.data.columns.cancelled');
     }
 
     public function assignAndBulkStatus(ApiTester $I): void
@@ -128,6 +130,88 @@ final readonly class TaskCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $permissions = $I->grabDataFromResponseByJsonPath('$.data.permissions')[0] ?? [];
         Assert::assertContains('task/view-all', $permissions);
+    }
+
+    public function taskTypeCanBeSetUpdatedAndFiltered(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET('/task-types');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $types = $I->grabDataFromResponseByJsonPath('$.data')[0] ?? [];
+        $typeId = null;
+        $typeName = null;
+        foreach ($types as $type) {
+            if (($type['name'] ?? null) === 'Звонок') {
+                $typeId = (int) $type['id'];
+                $typeName = (string) $type['name'];
+                break;
+            }
+        }
+        Assert::assertNotNull($typeId, 'Seeded task type "Звонок" is missing.');
+
+        $id = $this->create($I, 'Задача с типом');
+        $I->sendGET("/tasks/{$id}");
+        $I->seeResponseContainsJson(['data' => ['taskTypeId' => null, 'taskType' => null]]);
+
+        $I->sendPATCH("/tasks/{$id}", ['typeId' => $typeId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'typeId' => $typeId,
+                'taskTypeId' => $typeId,
+                'taskType' => ['id' => $typeId, 'name' => $typeName],
+            ],
+        ]);
+
+        $I->sendGET('/tasks?typeId=' . $typeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [['id' => $id, 'taskTypeId' => $typeId]]]);
+
+        $I->sendGET('/tasks/board?typeId=' . $typeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['columns' => ['todo' => [['id' => $id, 'taskType' => ['id' => $typeId, 'name' => $typeName]]]]],
+        ]);
+
+        $I->sendPATCH("/tasks/{$id}", ['due_date' => date('Y-m-d', strtotime('-1 day'))]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/tasks/controls/overdue');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['id' => $id, 'taskTypeId' => $typeId, 'taskType' => ['id' => $typeId, 'name' => $typeName]]]],
+        ]);
+
+        $I->sendPATCH("/tasks/{$id}", ['typeId' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['taskTypeId' => null, 'taskType' => null]]);
+    }
+
+    public function createWithTypeAndBackwardCompatibleWithoutType(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET('/task-types');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $typeId = (int) ($I->grabDataFromResponseByJsonPath('$.data[0].id')[0] ?? 0);
+        Assert::assertGreaterThan(0, $typeId);
+
+        $I->sendPOST('/tasks', ['title' => 'Задача с типом', 'typeId' => $typeId]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['title' => 'Задача с типом', 'taskTypeId' => $typeId]]);
+
+        $I->sendPOST('/tasks', ['title' => 'Задача без типа']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['title' => 'Задача без типа', 'taskTypeId' => null]]);
+    }
+
+    public function invalidTaskTypeIsRejected(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/tasks', ['title' => 'Неизвестный тип', 'typeId' => 99_999_999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $id = $this->create($I, 'Задача для неверного типа');
+        $I->sendPATCH("/tasks/{$id}", ['typeId' => 99_999_999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
     public function unauthorizedIsRejected(ApiTester $I): void
