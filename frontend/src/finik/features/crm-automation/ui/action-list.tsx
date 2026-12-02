@@ -9,14 +9,16 @@
 import { useState, type CSSProperties } from 'react';
 import {
   Button,
+  DropdownMenu,
   Icon,
-  Label,
   Select,
   Text,
   TextArea,
   TextInput,
+  Tooltip,
 } from '@gravity-ui/uikit';
-import { ArrowDown, ArrowUp, Grip, Plus, TrashBin } from '@gravity-ui/icons';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
+import { ArrowDown, ArrowUp, ChevronDown, Grip, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   DndContext,
   DragOverlay,
@@ -58,6 +60,7 @@ import { conditionsToApi, conditionsToEditor } from '../lib/conditions';
 import { errorAt } from '../lib/validation';
 import { ConditionBuilder } from './condition-builder';
 import { SchemaForm } from './schema-form';
+import { ConfirmDialog } from '../../../shared/ui';
 import styles from './crm-automation.module.css';
 
 export const MAX_BRANCH_DEPTH = 5;
@@ -183,7 +186,7 @@ function DelayEditor({
         }}
         qa={`${path}-unit`}
       />
-      <Text variant="caption-2" color="secondary">
+      <Text variant="caption-2" color="complementary">
         Следующее действие выполнится после задержки; job перепланируется.
       </Text>
     </div>
@@ -234,7 +237,7 @@ function RunRuleSelect({
         }}
         qa={`${path}-rule`}
       />
-      <Text variant="caption-2" color="secondary">
+      <Text variant="caption-2" color="complementary">
         Запуск защищён от рекурсии: правило не может вызвать само себя.
       </Text>
     </div>
@@ -481,12 +484,12 @@ function BranchEditor({
         </section>
       </div>
       {branchError ? (
-        <Text variant="caption-2" color="danger">
+        <Text variant="caption-2" color="danger-heavy">
           {branchError}
         </Text>
       ) : null}
       {branchDepth >= MAX_BRANCH_DEPTH ? (
-        <Text variant="caption-2" color="warning">
+        <Text variant="caption-2" color="warning-heavy">
           Достигнута максимальная глубина ветвлений {MAX_BRANCH_DEPTH}.
         </Text>
       ) : null}
@@ -521,7 +524,11 @@ function ActionCard({
   isDragging: boolean;
 }) {
   const [open, setOpen] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const actionType = actionTypeByCode(meta, action.type);
+  const nested = branchDepth > 0;
+  const actionLabel = actionType?.label ?? action.type;
+  const isNestedContainer = action.type === 'branch' || action.type === 'delay' || action.type === 'run_rule';
   const typeOptions = (meta?.actions ?? [])
     .filter((candidate) => candidate.isEnabled)
     .map((candidate) => ({ value: candidate.code, content: candidate.label }));
@@ -533,7 +540,7 @@ function ActionCard({
   if (!actionType) {
     body = (
       <div className={styles.actionFallback}>
-        <Text variant="caption-2" color="warning">
+        <Text variant="caption-2" color="warning-heavy">
           Тип действия отсутствует в справочнике. Проверьте JSON параметров перед сохранением.
         </Text>
         <JsonActionParams
@@ -602,7 +609,7 @@ function ActionCard({
     body =
       fields === null ? (
         <div className={styles.actionFallback}>
-          <Text variant="caption-2" color="warning">
+          <Text variant="caption-2" color="warning-heavy">
             Схема «{actionType.label}» содержит неподдерживаемые типы — отредактируйте JSON.
           </Text>
           <JsonActionParams
@@ -633,12 +640,13 @@ function ActionCard({
     >
       <div className={styles.actionHeader}>
         <span className={styles.dragHandle}>{dragHandle}</span>
-        <Label size="s" theme="utility">
+        <span className={styles.stepBadge}>
+          <span className={styles.srOnly}>Шаг </span>
           {index + 1}
-        </Label>
+        </span>
         <div className={styles.actionTypeSelect}>
           <Select
-            label="Действие" aria-label="Действие"
+            aria-label="Тип действия"
             value={action.type ? [action.type] : []}
             options={typeOptions}
             disabled={disabled}
@@ -656,45 +664,74 @@ function ActionCard({
           />
         </div>
         <div className={styles.rowActions}>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveUp}
-            onClick={onMoveUp}
-            aria-label="Переместить действие выше"
-          >
-            <Icon data={ArrowUp} size={14} />
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveDown}
-            onClick={onMoveDown}
-            aria-label="Переместить действие ниже"
-          >
-            <Icon data={ArrowDown} size={14} />
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            onClick={() => setOpen((value) => !value)}
-            aria-expanded={open}
-            aria-label={open ? 'Свернуть действие' : 'Развернуть действие'}
-          >
-            {open ? '−' : '+'}
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled}
-            onClick={onRemove}
-            aria-label="Удалить действие"
-          >
-            <Icon data={TrashBin} size={14} />
-          </Button>
+          <Tooltip content="Переместить действие выше" openDelay={300}>
+            <Button
+              view="flat"
+              size="s"
+              disabled={disabled || !canMoveUp}
+              onClick={onMoveUp}
+              aria-label="Переместить действие выше"
+            >
+              <Icon data={ArrowUp} size={14} />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Переместить действие ниже" openDelay={300}>
+            <Button
+              view="flat"
+              size="s"
+              disabled={disabled || !canMoveDown}
+              onClick={onMoveDown}
+              aria-label="Переместить действие ниже"
+            >
+              <Icon data={ArrowDown} size={14} />
+            </Button>
+          </Tooltip>
+          <Tooltip content={open ? 'Свернуть действие' : 'Развернуть действие'} openDelay={300}>
+            <Button
+              view="flat"
+              size="s"
+              onClick={() => setOpen((value) => !value)}
+              aria-expanded={open}
+              aria-label={open ? 'Свернуть действие' : 'Развернуть действие'}
+            >
+              <span className={open ? styles.chevronOpen : styles.chevron}>
+                <Icon data={ChevronDown} size={16} />
+              </span>
+            </Button>
+          </Tooltip>
+          <Tooltip content="Удалить действие" openDelay={300}>
+            <Button
+              view="flat-danger"
+              size="s"
+              disabled={disabled}
+              onClick={() => {
+                if (nested) setConfirmDelete(true);
+                else onRemove();
+              }}
+              aria-label="Удалить действие"
+            >
+              <Icon data={TrashBin} size={14} />
+            </Button>
+          </Tooltip>
         </div>
       </div>
-      {open ? <div className={styles.actionBody}>{body}</div> : null}
+      {open ? (
+        <div className={isNestedContainer ? styles.actionBodyNested : styles.actionBody}>
+          {body}
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Удалить вложенное действие?"
+        message={`Действие «${actionLabel}» будет удалено из ветки. Это изменение можно отменить только до сохранения правила.`}
+        confirmLabel="Удалить"
+        danger
+        onConfirm={() => {
+          setConfirmDelete(false);
+          onRemove();
+        }}
+        onClose={() => setConfirmDelete(false)}
+      />
     </div>
   );
 }
@@ -772,12 +809,40 @@ export function ActionList({
     onChange([...actions, { type: code, params: defaultActionParams(definition, meta, entity) }]);
   };
 
+  const enabledActions = (meta?.actions ?? []).filter((action) => action.isEnabled);
+  const firstActionCode = enabledActions[0]?.code ?? '';
+  const quickAddItems: DropdownMenuItem[] = enabledActions.map((action) => ({
+    text: action.label,
+    action: () => addAction(action.code),
+  }));
+
   return (
-    <div className={styles.actionList} role="group" aria-label="Действия правила">
+    <div
+      className={styles.actionList}
+      role="group"
+      aria-label={branchDepth > 0 ? 'Действия вложенной ветки' : 'Действия правила'}
+    >
       {actions.length === 0 ? (
-        <Text variant="caption-2" color="secondary">
-          {emptyText}
-        </Text>
+        <div className={styles.actionEmpty}>
+          <Text variant="body-2" color="complementary">
+            Действий пока нет
+          </Text>
+          <Text variant="caption-2" color="complementary">
+            {emptyText === 'Действий пока нет'
+              ? 'Добавьте первое действие — оно выполнится сразу после условия.'
+              : emptyText}
+          </Text>
+          <Button
+            view="outlined"
+            size="s"
+            disabled={disabled || firstActionCode === ''}
+            onClick={() => addAction(firstActionCode)}
+            qa={`${path}-add-empty`}
+          >
+            <Icon data={Plus} size={14} aria-hidden />
+            Добавить действие
+          </Button>
+        </div>
       ) : (
         <DndContext
           sensors={sensors}
@@ -838,36 +903,42 @@ export function ActionList({
 
       <div className={styles.actionAddRow}>
         <Select
-          label="Добавить действие" aria-label="Добавить действие"
+          aria-label="Добавить действие"
           value={[]}
-          options={(meta?.actions ?? [])
-            .filter((action) => action.isEnabled)
-            .map((action) => ({ value: action.code, content: action.label }))}
-          disabled={disabled || (meta?.actions.length ?? 0) === 0}
-          placeholder="Выберите действие"
+          options={enabledActions.map((action) => ({ value: action.code, content: action.label }))}
+          disabled={disabled || enabledActions.length === 0}
+          placeholder={<span className={styles.placeholderText}>Выберите действие</span>}
           onUpdate={(next) => {
             if (next[0]) addAction(next[0]);
           }}
           qa={`${path}-add`}
         />
-        <Button
-          view="outlined"
-          size="s"
-          disabled={disabled}
-          onClick={() => addAction(meta?.actions[0]?.code ?? 'set_field')}
-          qa={`${path}-add-first`}
-        >
-          <Icon data={Plus} size={14} aria-hidden />
-          Быстро добавить
-        </Button>
+        <div data-qa={`${path}-add-first`}>
+          <DropdownMenu
+            items={quickAddItems}
+            disabled={disabled || enabledActions.length === 0}
+            renderSwitcher={({ onClick, onKeyDown }) => (
+              <Button
+                view="outlined"
+                size="s"
+                disabled={disabled || enabledActions.length === 0}
+                onClick={onClick}
+                onKeyDown={onKeyDown}
+              >
+                <Icon data={Plus} size={14} aria-hidden />
+                Быстрое добавление
+              </Button>
+            )}
+          />
+        </div>
       </div>
       {branchDepth >= MAX_BRANCH_DEPTH ? (
-        <Text variant="caption-2" color="warning">
+        <Text variant="caption-2" color="warning-heavy">
           Достигнута максимальная глубина ветвлений {MAX_BRANCH_DEPTH}.
         </Text>
       ) : null}
       {errorAt(errors, path) ? (
-        <Text variant="caption-2" color="danger">
+        <Text variant="caption-2" color="danger-heavy">
           {errorAt(errors, path)}
         </Text>
       ) : null}
