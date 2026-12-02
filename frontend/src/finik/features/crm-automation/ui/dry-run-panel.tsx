@@ -7,9 +7,9 @@
  */
 
 import { useState } from 'react';
-import { Alert, Button, Label, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Alert, Button, Icon, Label, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
-import { Play, TriangleExclamation } from '@gravity-ui/icons';
+import { CircleInfo, Play, TriangleExclamation } from '@gravity-ui/icons';
 import {
   type AutomationDryRunAction,
   type AutomationDryRunResult,
@@ -29,9 +29,34 @@ interface DryRunPanelProps {
   ruleId: number | null;
   meta: AutomationMeta | undefined;
   canRun: boolean;
+  onSaveDraft?: () => void;
+  draftSaving?: boolean;
 }
 
-export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
+type DryRunStatus = 'success' | 'warning' | 'danger';
+
+function dryRunStatus(result: AutomationDryRunResult): DryRunStatus {
+  const hasErrors =
+    !result.conditionsValid ||
+    result.conditionsErrors.length > 0 ||
+    result.plannedActions.some((action) => !action.valid);
+  if (hasErrors) return 'danger';
+  return result.matched ? 'success' : 'warning';
+}
+
+function dryRunStatusLabel(status: DryRunStatus): string {
+  if (status === 'success') return 'Успешно';
+  if (status === 'danger') return 'Ошибка';
+  return 'Предупреждение';
+}
+
+export function DryRunPanel({
+  ruleId,
+  meta,
+  canRun,
+  onSaveDraft,
+  draftSaving = false,
+}: DryRunPanelProps) {
   const [entityId, setEntityId] = useState('');
   const [result, setResult] = useState<AutomationDryRunResult | null>(null);
   const [lastJobId, setLastJobId] = useState<number | null>(null);
@@ -41,6 +66,7 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
   const parsedEntityId = Number(entityId);
   const entityIdValid = Number.isInteger(parsedEntityId) && parsedEntityId > 0;
   const unavailable = ruleId === null;
+  const status = result ? dryRunStatus(result) : null;
 
   const handleTest = () => {
     if (ruleId === null || !entityIdValid) return;
@@ -113,7 +139,7 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
           <ul className={styles.errorList}>
             {action.errors.map((error, index) => (
               <li key={`${error.path}-${index}`}>
-                <Text variant="caption-2" color="danger">
+                <Text variant="caption-2" color="danger-heavy">
                   {error.path}: {error.message}
                 </Text>
               </li>
@@ -125,23 +151,37 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
 
   return (
     <section className={styles.dryRunPanel} aria-labelledby="dry-run-title">
-      <div className={styles.sectionHeader}>
-        <div>
-          <Text variant="subheader-1" as="h2" id="dry-run-title">
-            Проверка на сущности
-          </Text>
-          <Text variant="caption-2" color="secondary">
-            Dry-run не пишет в БД и не выполняет внешние вызовы.
-          </Text>
-        </div>
+      <div className={styles.dryRunIntro}>
+        <Text variant="subheader-2" as="h3" id="dry-run-title">
+          Проверка на сущности
+        </Text>
+        <Text variant="caption-2" color="complementary">
+          Dry-run не пишет в БД и не выполняет внешние вызовы.
+        </Text>
       </div>
 
       {unavailable ? (
-        <Alert
-          theme="info"
-          title="Сначала сохраните правило"
-          message="Проверка доступна только для сохранённого правила."
-        />
+        <div className={styles.unsavedPanel} role="status" data-qa="automation-dry-run-unsaved">
+          <Icon data={CircleInfo} size={18} className={styles.unsavedIcon} aria-hidden />
+          <div className={styles.unsavedText}>
+            <Text variant="body-1">Сначала сохраните правило…</Text>
+            <Text variant="caption-2" color="complementary">
+              Проверка доступна только для сохранённого правила. Сохранённый черновик не создаёт
+              правило — после него нажмите «Создать правило».
+            </Text>
+          </div>
+          {onSaveDraft ? (
+            <Button
+              view="outlined"
+              size="s"
+              loading={draftSaving}
+              onClick={onSaveDraft}
+              qa="automation-dry-run-save-draft"
+            >
+              Сохранить черновик
+            </Button>
+          ) : null}
+        </div>
       ) : (
         <>
           <div className={styles.dryRunControls}>
@@ -190,10 +230,20 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
           ) : null}
 
           <div aria-live="polite" className={styles.dryRunResult}>
-            {result ? (
+            {result && status ? (
               <>
+                <div className={styles.resultSummary}>
+                  <Label size="s" theme={status} className={styles.statusLabel}>
+                    {dryRunStatusLabel(status)}
+                  </Label>
+                  <Text variant="caption-2" color="complementary">
+                    {result.matched
+                      ? 'Правило будет выполнено для выбранной сущности.'
+                      : 'Правило не будет выполнено для выбранной сущности.'}
+                  </Text>
+                </div>
                 <Alert
-                  theme={result.matched ? 'success' : result.conditionsValid ? 'warning' : 'danger'}
+                  theme={status === 'danger' ? 'danger' : status}
                   title={
                     result.matched
                       ? 'Условия совпали'
@@ -232,7 +282,7 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
                     <ul className={styles.errorList}>
                       {result.conditionsErrors.map((error, index) => (
                         <li key={`${error.path}-${index}`}>
-                          <Text variant="caption-2" color="danger">
+                          <Text variant="caption-2" color="danger-heavy">
                             {error.path}: {error.message}
                           </Text>
                         </li>
@@ -249,7 +299,7 @@ export function DryRunPanel({ ruleId, meta, canRun }: DryRunPanelProps) {
                     qa="automation-dry-run-actions"
                   />
                 ) : (
-                  <Text variant="caption-2" color="secondary">
+                  <Text variant="caption-2" color="complementary">
                     <TriangleExclamation width={14} height={14} aria-hidden /> Нет запланированных действий.
                   </Text>
                 )}

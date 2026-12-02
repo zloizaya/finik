@@ -6,8 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Icon, Label, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Button, Checkbox, Icon, Label, SegmentedRadioGroup, Select, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
 import { ArrowDown, ArrowUp, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   type AutomationConditionGroup,
@@ -89,12 +89,25 @@ function operatorOptions(
   }));
 }
 
+function ConditionMessage({ id, message }: { id: string; message?: string }) {
+  return (
+    <div className={styles.conditionMessage} aria-live="polite">
+      {message ? (
+        <Text variant="caption-2" color="danger-heavy" id={id} role="alert">
+          {message}
+        </Text>
+      ) : null}
+    </div>
+  );
+}
+
 function MoneyValueInput({
   value,
   onChange,
   label,
   disabled,
   error,
+  errorId,
   qa,
 }: {
   value: unknown;
@@ -102,6 +115,7 @@ function MoneyValueInput({
   label: string;
   disabled: boolean;
   error?: string;
+  errorId?: string;
   qa: string;
 }) {
   const [text, setText] = useState(typeof value === 'number' ? minorUnitsToInput(value as Kopecks, 2) : '');
@@ -116,11 +130,13 @@ function MoneyValueInput({
       label={label}
       value={text}
       disabled={disabled}
-      controlProps={{ inputMode: 'decimal' }}
+      controlProps={{
+        inputMode: 'decimal',
+        'aria-describedby': error && errorId ? errorId : undefined,
+      }}
       placeholder="0,00"
       endContent={<span aria-hidden>₽</span>}
       validationState={error ? 'invalid' : undefined}
-      errorMessage={error}
       onUpdate={(next) => {
         setText(next);
         onChange(parseRublesInput(next));
@@ -136,6 +152,7 @@ function NumberValueInput({
   label,
   disabled,
   error,
+  errorId,
   integer,
   qa,
 }: {
@@ -144,6 +161,7 @@ function NumberValueInput({
   label: string;
   disabled: boolean;
   error?: string;
+  errorId?: string;
   integer: boolean;
   qa: string;
 }) {
@@ -159,9 +177,11 @@ function NumberValueInput({
       label={label}
       value={text}
       disabled={disabled}
-      controlProps={{ inputMode: integer ? 'numeric' : 'decimal' }}
+      controlProps={{
+        inputMode: integer ? 'numeric' : 'decimal',
+        'aria-describedby': error && errorId ? errorId : undefined,
+      }}
       validationState={error ? 'invalid' : undefined}
-      errorMessage={error}
       onUpdate={(next) => {
         setText(next);
         const normalized = next.replace(/\s/g, '').replace(',', '.');
@@ -184,6 +204,7 @@ function BooleanValueInput({
   disabled,
   optional,
   error,
+  errorId,
   qa,
 }: {
   value: unknown;
@@ -192,6 +213,7 @@ function BooleanValueInput({
   disabled: boolean;
   optional: boolean;
   error?: string;
+  errorId?: string;
   qa: string;
 }) {
   return (
@@ -205,7 +227,7 @@ function BooleanValueInput({
       ]}
       disabled={disabled}
       validationState={error ? 'invalid' : undefined}
-      errorMessage={error}
+      aria-describedby={error ? errorId : undefined}
       onUpdate={(next) => {
         const selected = next[0];
         if (selected === undefined || selected === '') onChange(null);
@@ -224,6 +246,7 @@ function EnumValueInput({
   disabled,
   optional,
   error,
+  errorId,
   qa,
 }: {
   field: AutomationFieldMeta;
@@ -233,6 +256,7 @@ function EnumValueInput({
   disabled: boolean;
   optional: boolean;
   error?: string;
+  errorId?: string;
   qa: string;
 }) {
   const options = [
@@ -246,7 +270,7 @@ function EnumValueInput({
       options={options}
       disabled={disabled}
       validationState={error ? 'invalid' : undefined}
-      errorMessage={error}
+      aria-describedby={error ? errorId : undefined}
       onUpdate={(next) => {
         const selected = next[0];
         onChange(selected === undefined || selected === '' ? null : selected);
@@ -281,6 +305,8 @@ function ListValueInput({
   label,
   disabled,
   error,
+  errorId,
+  onLocalError,
   qa,
 }: {
   field: AutomationFieldMeta | null;
@@ -289,6 +315,8 @@ function ListValueInput({
   label: string;
   disabled: boolean;
   error?: string;
+  errorId?: string;
+  onLocalError?: (message: string | null) => void;
   qa: string;
 }) {
   const isEnum = field?.type === 'enum' && field.enumValues !== null;
@@ -303,7 +331,6 @@ function ListValueInput({
           .join(', ')
       : '',
   );
-  const [localError, setLocalError] = useState<string | null>(null);
 
   if (isEnum) {
     return (
@@ -314,7 +341,7 @@ function ListValueInput({
         options={(field.enumValues ?? []).map((option) => ({ value: option, content: option }))}
         disabled={disabled}
         validationState={error ? 'invalid' : undefined}
-        errorMessage={error}
+        aria-describedby={error ? errorId : undefined}
         onUpdate={(next) => onChange(next)}
         qa={qa}
       />
@@ -327,16 +354,18 @@ function ListValueInput({
       value={text}
       disabled={disabled}
       placeholder={field?.type === 'money' ? '1 000, 5 000' : 'Значения через запятую'}
-      validationState={error || localError ? 'invalid' : undefined}
-      errorMessage={error ?? localError ?? undefined}
+      validationState={error ? 'invalid' : undefined}
+      controlProps={{
+        'aria-describedby': error && errorId ? errorId : undefined,
+      }}
       onUpdate={(next) => {
         setText(next);
         const parsed = parseListValue(field, next);
         if (parsed.some((item) => typeof item === 'number' && Number.isNaN(item))) {
-          setLocalError('Проверьте числовые значения списка.');
+          onLocalError?.('Проверьте числовые значения списка.');
           return;
         }
-        setLocalError(null);
+        onLocalError?.(null);
         onChange(parsed);
       }}
       qa={qa}
@@ -353,6 +382,7 @@ function ScalarValueInput({
   entity,
   disabled,
   error,
+  errorId,
   qa,
   optional = false,
 }: {
@@ -364,13 +394,11 @@ function ScalarValueInput({
   entity: AutomationEntityCode;
   disabled: boolean;
   error?: string;
+  errorId?: string;
   qa: string;
   optional?: boolean;
 }) {
-  const [asFieldRef, setAsFieldRef] = useState(
-    operator === 'field_ref' || isFieldRefValue(value),
-  );
-  const showFieldRef = operator === 'field_ref' || asFieldRef || isFieldRefValue(value);
+  const showFieldRef = operator === 'field_ref' || isFieldRefValue(value);
 
   const referenceOptions = useMemo(
     () =>
@@ -390,27 +418,13 @@ function ScalarValueInput({
           options={referenceOptions}
           disabled={disabled}
           validationState={error ? 'invalid' : undefined}
-          errorMessage={error}
+          aria-describedby={error ? errorId : undefined}
           onUpdate={(next) => {
             const selected = next[0];
             onChange(selected === undefined ? undefined : makeFieldRef(selected));
           }}
           qa={qa}
         />
-        {operator !== 'field_ref' ? (
-          <Checkbox
-            checked
-            disabled={disabled}
-            onUpdate={(checked) => {
-              if (!checked) {
-                setAsFieldRef(false);
-                onChange(undefined);
-              }
-            }}
-            content="Сравнить с полем"
-            qa={`${qa}-field-ref`}
-          />
-        ) : null}
       </div>
     );
   }
@@ -419,54 +433,30 @@ function ScalarValueInput({
 
   if (type === 'money') {
     return (
-      <div className={styles.valueWithToggle}>
-        <MoneyValueInput
-          value={value}
-          onChange={onChange}
-          label="Значение"
-          disabled={disabled}
-          error={error}
-          qa={qa}
-        />
-        <Checkbox
-          checked={false}
-          disabled={disabled}
-          onUpdate={(checked) => {
-            if (checked) {
-              setAsFieldRef(true);
-              onChange(makeFieldRef(Object.keys(meta?.fields[entity] ?? {})[0] ?? ''));
-            }
-          }}
-          content="Сравнить с полем"
-        />
-      </div>
+      <MoneyValueInput
+        value={value}
+        onChange={onChange}
+        label="Значение"
+        disabled={disabled}
+        error={error}
+        errorId={errorId}
+        qa={qa}
+      />
     );
   }
 
   if (type === 'integer' || type === 'number' || type === 'reference') {
     return (
-      <div className={styles.valueWithToggle}>
-        <NumberValueInput
-          value={value}
-          onChange={onChange}
-          label="Значение"
-          disabled={disabled}
-          integer={type !== 'number'}
-          error={error}
-          qa={qa}
-        />
-        <Checkbox
-          checked={false}
-          disabled={disabled}
-          onUpdate={(checked) => {
-            if (checked) {
-              setAsFieldRef(true);
-              onChange(makeFieldRef(Object.keys(meta?.fields[entity] ?? {})[0] ?? ''));
-            }
-          }}
-          content="Сравнить с полем"
-        />
-      </div>
+      <NumberValueInput
+        value={value}
+        onChange={onChange}
+        label="Значение"
+        disabled={disabled}
+        integer={type !== 'number'}
+        error={error}
+        errorId={errorId}
+        qa={qa}
+      />
     );
   }
 
@@ -479,6 +469,7 @@ function ScalarValueInput({
         disabled={disabled}
         optional={optional}
         error={error}
+        errorId={errorId}
         qa={qa}
       />
     );
@@ -494,6 +485,7 @@ function ScalarValueInput({
         disabled={disabled}
         optional={optional}
         error={error}
+        errorId={errorId}
         qa={qa}
       />
     );
@@ -505,9 +497,11 @@ function ScalarValueInput({
         aria-label="Значение"
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
-        rows={2}
+        rows={1}
         validationState={error ? 'invalid' : undefined}
-        errorMessage={error}
+        controlProps={{
+          'aria-describedby': error && errorId ? errorId : undefined,
+        }}
         onUpdate={(next) => onChange(next)}
         qa={qa}
       />
@@ -515,29 +509,18 @@ function ScalarValueInput({
   }
 
   return (
-    <div className={styles.valueWithToggle}>
-      <TextInput
-        label="Значение"
-        value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
-        disabled={disabled}
-        placeholder={type === 'date' ? 'ГГГГ-ММ-ДД' : type === 'datetime' ? 'ГГГГ-ММ-ДД ЧЧ:ММ' : undefined}
-        validationState={error ? 'invalid' : undefined}
-        errorMessage={error}
-        onUpdate={(next) => onChange(next)}
-        qa={qa}
-      />
-      <Checkbox
-        checked={false}
-        disabled={disabled}
-        onUpdate={(checked) => {
-          if (checked) {
-            setAsFieldRef(true);
-            onChange(makeFieldRef(Object.keys(meta?.fields[entity] ?? {})[0] ?? ''));
-          }
-        }}
-        content="Сравнить с полем"
-      />
-    </div>
+    <TextInput
+      label="Значение"
+      value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
+      disabled={disabled}
+      placeholder={type === 'date' ? 'ГГГГ-ММ-ДД' : type === 'datetime' ? 'ГГГГ-ММ-ДД ЧЧ:ММ' : undefined}
+      validationState={error ? 'invalid' : undefined}
+      controlProps={{
+        'aria-describedby': error && errorId ? errorId : undefined,
+      }}
+      onUpdate={(next) => onChange(next)}
+      qa={qa}
+    />
   );
 }
 
@@ -549,7 +532,9 @@ function ConditionValueEditor({
   meta,
   entity,
   disabled,
-  error,
+  errors,
+  errorId,
+  onLocalError,
   path,
 }: {
   field: AutomationFieldMeta | null;
@@ -559,19 +544,24 @@ function ConditionValueEditor({
   meta: AutomationMeta | undefined;
   entity: AutomationEntityCode;
   disabled: boolean;
-  error?: string;
+  errors: ReadonlyMap<string, string>;
+  errorId: string;
+  onLocalError: (message: string | null) => void;
   path: string;
 }) {
   if (isUnaryOperator(operator)) {
     return (
-      <Text variant="caption-2" color="secondary">
-        Значение не требуется.
-      </Text>
+      <div className={styles.conditionNoValue}>
+        <Text variant="caption-2" color="complementary">
+          Значение не требуется.
+        </Text>
+      </div>
     );
   }
 
   if (operator === 'between') {
     const bounds = Array.isArray(value) ? value : [undefined, undefined];
+    const genericError = errors.get(`${path}.value`);
     return (
       <div className={styles.betweenRow}>
         <ScalarValueInput
@@ -582,7 +572,8 @@ function ConditionValueEditor({
           meta={meta}
           entity={entity}
           disabled={disabled}
-          error={errorAt(new Map([[`${path}.value.0`, error ?? '']]), `${path}.value.0`)}
+          error={errors.get(`${path}.value.0`) ?? genericError}
+          errorId={errorId}
           qa={`${path}-from`}
         />
         <ScalarValueInput
@@ -593,7 +584,8 @@ function ConditionValueEditor({
           meta={meta}
           entity={entity}
           disabled={disabled}
-          error={errorAt(new Map([[`${path}.value.1`, error ?? '']]), `${path}.value.1`)}
+          error={errors.get(`${path}.value.1`) ?? genericError}
+          errorId={errorId}
           qa={`${path}-to`}
         />
       </div>
@@ -608,7 +600,9 @@ function ConditionValueEditor({
         onChange={onChange}
         label="Значения"
         disabled={disabled}
-        error={error}
+        error={errorAt(errors, `${path}.value`)}
+        errorId={errorId}
+        onLocalError={onLocalError}
         qa={`${path}-value`}
       />
     );
@@ -624,7 +618,8 @@ function ConditionValueEditor({
       entity={entity}
       disabled={disabled}
       optional={isChangeOperator(operator)}
-      error={error}
+      error={errorAt(errors, `${path}.value`)}
+      errorId={errorId}
       qa={`${path}-value`}
     />
   );
@@ -661,6 +656,33 @@ function ConditionLeafEditor({
   const isCustom = node.field.startsWith('custom.');
   const customSuffix = isCustom ? node.field.slice('custom.'.length) : '';
   const [customField, setCustomField] = useState(customSuffix);
+  const [localValueError, setLocalValueError] = useState<string | null>(null);
+  const fieldErrorId = useId();
+  const operatorErrorId = useId();
+  const valueErrorId = useId();
+
+  const fieldError = errorAt(errors, `${path}.field`);
+  const operatorError = errorAt(errors, `${path}.operator`);
+  const valueError = localValueError ?? errorAt(errors, `${path}.value`);
+  const otherFields = Object.values(meta?.fields[entity] ?? {}).filter(
+    (candidate) => candidate.name !== node.field,
+  );
+  const hasAnyChange =
+    isChangeOperator(node.operator) && !Object.prototype.hasOwnProperty.call(node, 'value');
+  const fieldRefSupported =
+    field !== null &&
+    ['money', 'integer', 'number', 'reference', 'date', 'datetime', 'string'].includes(field.type);
+  const showFieldRefToggle =
+    !hasAnyChange &&
+    fieldRefSupported &&
+    !isUnaryOperator(node.operator) &&
+    !isListOperator(node.operator) &&
+    node.operator !== 'between' &&
+    node.operator !== 'field_ref' &&
+    otherFields.length > 0;
+  const isFieldRef = isFieldRefValue(node.value);
+  const showValueOptions =
+    (!hasAnyChange && isChangeOperator(node.operator)) || showFieldRefToggle;
 
   const options = useMemo(() => {
     const result = fieldOptions(meta, entity);
@@ -676,6 +698,7 @@ function ConditionLeafEditor({
   }, [meta, entity, node.field]);
 
   const changeField = (next: string) => {
+    setLocalValueError(null);
     if (next === '__custom__') {
       const name = `custom.${customField || 'field'}`;
       const nextField = meta?.fields[entity]?.[name] ?? null;
@@ -693,6 +716,7 @@ function ConditionLeafEditor({
   };
 
   const changeOperator = (next: AutomationOperatorCode) => {
+    setLocalValueError(null);
     const base: AutomationConditionLeaf = { field: node.field, operator: next };
     if (next === 'between') {
       onChange({ ...base, value: [undefined, undefined] });
@@ -709,17 +733,149 @@ function ConditionLeafEditor({
   return (
     <div className={styles.conditionLeaf} role="group" aria-label={`Условие: ${field?.label ?? node.field}`}>
       <div className={styles.conditionGrid}>
-        <Select
-          label="Поле" aria-label="Поле"
-          value={[node.field.startsWith('custom.') ? '__custom__' : node.field]}
-          options={options}
-          disabled={disabled}
-          validationState={errorAt(errors, `${path}.field`) ? 'invalid' : undefined}
-          errorMessage={errorAt(errors, `${path}.field`)}
-          onUpdate={(next) => changeField(next[0] ?? '')}
-          qa={`${path}-field`}
-        />
-        {isCustom ? (
+        <div className={`${styles.conditionCell} ${styles.conditionField}`}>
+          <div className={styles.conditionControl}>
+            <Select
+              label="Поле" aria-label="Поле"
+              filterable
+              value={[node.field.startsWith('custom.') ? '__custom__' : node.field]}
+              options={options}
+              disabled={disabled}
+              validationState={fieldError ? 'invalid' : undefined}
+              aria-describedby={fieldError ? fieldErrorId : undefined}
+              onUpdate={(next) => changeField(next[0] ?? '')}
+              qa={`${path}-field`}
+            />
+          </div>
+          <div className={styles.conditionValueOptions} aria-hidden />
+          <ConditionMessage id={fieldErrorId} message={fieldError} />
+        </div>
+        <div className={`${styles.conditionCell} ${styles.conditionOperator}`}>
+          <div className={styles.conditionControl}>
+            <Select
+              label="Оператор" aria-label="Оператор"
+              value={[node.operator]}
+              options={operatorOptions(meta, field, node.operator)}
+              disabled={disabled}
+              validationState={operatorError ? 'invalid' : undefined}
+              aria-describedby={operatorError ? operatorErrorId : undefined}
+              onUpdate={(next) => {
+                const operator = (next[0] ?? 'eq') as AutomationOperatorCode;
+                changeOperator(operator);
+              }}
+              qa={`${path}-operator`}
+            />
+          </div>
+          <div className={styles.conditionValueOptions} aria-hidden />
+          <ConditionMessage id={operatorErrorId} message={operatorError} />
+        </div>
+        <div className={`${styles.conditionCell} ${styles.conditionValue}`}>
+          <div className={styles.conditionControl}>
+            {hasAnyChange ? (
+              <div className={styles.conditionNoValue}>
+                <Checkbox
+                  checked
+                  disabled={disabled}
+                  content="Любое изменение (без значения)"
+                  onUpdate={(checked) => {
+                    if (!checked) onChange({ ...node, value: '' });
+                  }}
+                  qa={`${path}-any-change`}
+                />
+              </div>
+            ) : (
+              <ConditionValueEditor
+                field={field}
+                operator={node.operator}
+                value={node.value}
+                onChange={(next) => onChange({ ...node, value: next })}
+                meta={meta}
+                entity={entity}
+                disabled={disabled}
+                errors={errors}
+                errorId={valueErrorId}
+                onLocalError={setLocalValueError}
+                path={path}
+              />
+            )}
+          </div>
+          <div className={styles.conditionValueOptions}>
+            {showValueOptions && !hasAnyChange && isChangeOperator(node.operator) ? (
+              <Checkbox
+                checked={false}
+                disabled={disabled}
+                content="Любое изменение (без значения)"
+                onUpdate={(checked) => {
+                  if (checked) {
+                    const next = { ...node };
+                    delete next.value;
+                    setLocalValueError(null);
+                    onChange(next);
+                  }
+                }}
+                qa={`${path}-any-change`}
+              />
+            ) : null}
+            {showValueOptions && showFieldRefToggle ? (
+              <Checkbox
+                checked={isFieldRef}
+                disabled={disabled}
+                onUpdate={(checked) => {
+                  setLocalValueError(null);
+                  if (checked) {
+                    onChange({
+                      ...node,
+                      value: makeFieldRef(otherFields[0]?.name ?? node.field),
+                    });
+                  } else {
+                    onChange({ ...node, value: undefined });
+                  }
+                }}
+                content="Сравнить с полем"
+                qa={`${path}-value-field-ref`}
+              />
+            ) : null}
+          </div>
+          <ConditionMessage id={valueErrorId} message={valueError} />
+        </div>
+        <div className={styles.rowActions}>
+          <Tooltip content="Переместить условие выше" openDelay={300}>
+            <Button
+              view="flat"
+              size="s"
+              disabled={disabled || !canMoveUp}
+              onClick={onMoveUp}
+              aria-label="Переместить условие выше"
+            >
+              <Icon data={ArrowUp} size={14} />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Переместить условие ниже" openDelay={300}>
+            <Button
+              view="flat"
+              size="s"
+              disabled={disabled || !canMoveDown}
+              onClick={onMoveDown}
+              aria-label="Переместить условие ниже"
+            >
+              <Icon data={ArrowDown} size={14} />
+            </Button>
+          </Tooltip>
+          <Tooltip content="Удалить условие" openDelay={300}>
+            <Button
+              view="flat-danger"
+              size="s"
+              disabled={disabled}
+              onClick={onRemove}
+              aria-label="Удалить условие"
+            >
+              <Icon data={TrashBin} size={14} />
+            </Button>
+          </Tooltip>
+        </div>
+      </div>
+      {isCustom ? (
+        <div className={styles.conditionCustomField}>
           <TextInput
             label="Имя custom-поля"
             value={customField}
@@ -731,94 +887,8 @@ function ConditionLeafEditor({
             }}
             qa={`${path}-custom-field`}
           />
-        ) : null}
-        <Select
-          label="Оператор" aria-label="Оператор"
-          value={[node.operator]}
-          options={operatorOptions(meta, field, node.operator)}
-          disabled={disabled}
-          validationState={errorAt(errors, `${path}.operator`) ? 'invalid' : undefined}
-          errorMessage={errorAt(errors, `${path}.operator`)}
-          onUpdate={(next) => {
-            const operator = (next[0] ?? 'eq') as AutomationOperatorCode;
-            changeOperator(operator);
-          }}
-          qa={`${path}-operator`}
-        />
-        <div className={styles.conditionValue}>
-          {isChangeOperator(node.operator) && !Object.prototype.hasOwnProperty.call(node, 'value') ? (
-            <div className={styles.anyChange}>
-              <Checkbox
-                checked
-                disabled={disabled}
-                content="Любое изменение (без значения)"
-                onUpdate={(checked) => {
-                  if (!checked) onChange({ ...node, value: '' });
-                }}
-                qa={`${path}-any-change`}
-              />
-            </div>
-          ) : (
-            <>
-              {isChangeOperator(node.operator) ? (
-                <Checkbox
-                  checked={false}
-                  disabled={disabled}
-                  content="Любое изменение (без значения)"
-                  onUpdate={(checked) => {
-                    if (checked) {
-                      const next = { ...node };
-                      delete next.value;
-                      onChange(next);
-                    }
-                  }}
-                  qa={`${path}-any-change`}
-                />
-              ) : null}
-              <ConditionValueEditor
-                field={field}
-                operator={node.operator}
-                value={node.value}
-                onChange={(next) => onChange({ ...node, value: next })}
-                meta={meta}
-                entity={entity}
-                disabled={disabled}
-                error={errorAt(errors, `${path}.value`)}
-                path={path}
-              />
-            </>
-          )}
         </div>
-        <div className={styles.rowActions}>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveUp}
-            onClick={onMoveUp}
-            aria-label="Переместить условие выше"
-          >
-            <Icon data={ArrowUp} size={14} />
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveDown}
-            onClick={onMoveDown}
-            aria-label="Переместить условие ниже"
-          >
-            <Icon data={ArrowDown} size={14} />
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled}
-            onClick={onRemove}
-            aria-label="Удалить условие"
-          >
-            <Icon data={TrashBin} size={14} />
-          </Button>
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -872,143 +942,163 @@ function GroupEditor({
   };
 
   const groupLabel = isRoot ? 'Корневая группа условий' : `Группа условий, глубина ${depth}`;
+  const groupDepthReached = depth >= MAX_CONDITION_DEPTH || !canAddConditionGroup(group);
+  const groupDepthHint = `Максимальная вложенность условий — ${MAX_CONDITION_DEPTH} уровней.`;
+
+  const addButtons = (empty: boolean) => (
+    <div className={styles.conditionActions}>
+      <Button view="outlined" size="s" disabled={disabled} onClick={addCondition} qa={`${path}-add-condition`}>
+        <Icon data={Plus} size={14} aria-hidden />
+        {empty ? 'Добавить условие' : 'Условие'}
+      </Button>
+      <Tooltip content={groupDepthReached ? groupDepthHint : undefined} disabled={!groupDepthReached} openDelay={300}>
+        <span className={styles.tooltipAnchor} tabIndex={groupDepthReached ? 0 : undefined}>
+          <Button
+            view="outlined"
+            size="s"
+            disabled={disabled || groupDepthReached}
+            onClick={addGroup}
+            qa={`${path}-add-group`}
+          >
+            <Icon data={Plus} size={14} aria-hidden />
+            {empty ? 'Добавить группу' : 'Группа'}
+          </Button>
+        </span>
+      </Tooltip>
+    </div>
+  );
 
   return (
     <div
-      className={isRoot ? styles.conditionRoot : styles.conditionGroup}
+      className={
+        isRoot
+          ? styles.conditionRoot
+          : `${styles.conditionGroup} ${styles.conditionGroupNested}`
+      }
       role="group"
       aria-label={`${groupLabel}, логика ${group.logic === 'and' ? 'И' : 'ИЛИ'}`}
       data-depth={depth}
     >
       <div className={styles.groupHeader}>
         <div className={styles.groupLogic}>
-          <Label size="s" theme={group.logic === 'and' ? 'info' : 'warning'}>
-            {group.logic === 'and' ? 'И' : 'ИЛИ'}
-          </Label>
-          <Select
-            label="Логика группы" aria-label="Логика группы"
-            value={[group.logic]}
-            options={[
-              { value: 'and', content: 'Все условия (И)' },
-              { value: 'or', content: 'Любое условие (ИЛИ)' },
-            ]}
+          <SegmentedRadioGroup
+            size="s"
+            value={group.logic}
+            aria-label="Логика группы"
             disabled={disabled}
-            onUpdate={(next) => {
-              const logic = next[0] === 'or' ? 'or' : 'and';
+            onUpdate={(value) => {
+              const logic = value === 'or' ? 'or' : 'and';
               onChange({ ...group, logic });
             }}
             qa={`${path}-logic`}
-          />
+          >
+            <SegmentedRadioGroup.Option value="and">Все условия (И)</SegmentedRadioGroup.Option>
+            <SegmentedRadioGroup.Option value="or">Любое условие (ИЛИ)</SegmentedRadioGroup.Option>
+          </SegmentedRadioGroup>
+          <Label
+            size="xs"
+            theme="utility"
+            title={`Условий в группе: ${group.conditions.length}`}
+          >
+            {group.conditions.length}
+          </Label>
         </div>
         <div className={styles.rowActions}>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveUp}
-            onClick={onMoveUp}
-            aria-label="Переместить группу выше"
-          >
-            <Icon data={ArrowUp} size={14} />
-          </Button>
-          <Button
-            view="flat"
-            size="s"
-            disabled={disabled || !canMoveDown}
-            onClick={onMoveDown}
-            aria-label="Переместить группу ниже"
-          >
-            <Icon data={ArrowDown} size={14} />
-          </Button>
-          {!isRoot && onRemove ? (
-            <Button
-              view="flat"
-              size="s"
-              disabled={disabled}
-              onClick={onRemove}
-              aria-label="Удалить группу условий"
-            >
-              <Icon data={TrashBin} size={14} />
-            </Button>
+          {!isRoot ? (
+            <>
+              <Tooltip content="Переместить группу выше" openDelay={300}>
+                <Button
+                  view="flat"
+                  size="s"
+                  disabled={disabled || !canMoveUp}
+                  onClick={onMoveUp}
+                  aria-label="Переместить группу выше"
+                >
+                  <Icon data={ArrowUp} size={14} />
+                </Button>
+              </Tooltip>
+              <Tooltip content="Переместить группу ниже" openDelay={300}>
+                <Button
+                  view="flat"
+                  size="s"
+                  disabled={disabled || !canMoveDown}
+                  onClick={onMoveDown}
+                  aria-label="Переместить группу ниже"
+                >
+                  <Icon data={ArrowDown} size={14} />
+                </Button>
+              </Tooltip>
+              <Tooltip content="Удалить группу условий" openDelay={300}>
+                <Button
+                  view="flat-danger"
+                  size="s"
+                  disabled={disabled}
+                  onClick={onRemove}
+                  aria-label="Удалить группу условий"
+                >
+                  <Icon data={TrashBin} size={14} />
+                </Button>
+              </Tooltip>
+            </>
           ) : null}
         </div>
       </div>
 
       {group.conditions.length === 0 ? (
-        <Text variant="caption-2" color="secondary">
-          Нет условий — правило сработает всегда.
-        </Text>
+        <div className={styles.conditionEmpty}>
+          <Text variant="caption-2" color="complementary">
+            Нет условий — правило сработает всегда.
+          </Text>
+          {addButtons(true)}
+        </div>
       ) : (
-        <div className={styles.conditionList}>
-          {group.conditions.map((node, index) => {
-            const nodePath = childPath(index);
-            if (isConditionGroup(node)) {
+        <>
+          <div className={styles.conditionList}>
+            {group.conditions.map((node, index) => {
+              const nodePath = childPath(index);
+              if (isConditionGroup(node)) {
+                return (
+                  <GroupEditor
+                    key={index}
+                    group={node}
+                    onChange={(next) => replaceChild(index, next)}
+                    meta={meta}
+                    entity={entity}
+                    errors={errors}
+                    disabled={disabled}
+                    path={nodePath}
+                    depth={depth + 1}
+                    isRoot={false}
+                    onRemove={() => removeChild(index)}
+                    onMoveUp={() => moveChild(index, -1)}
+                    onMoveDown={() => moveChild(index, 1)}
+                    canMoveUp={index > 0}
+                    canMoveDown={index < group.conditions.length - 1}
+                  />
+                );
+              }
               return (
-                <GroupEditor
+                <ConditionLeafEditor
                   key={index}
-                  group={node}
+                  node={node}
                   onChange={(next) => replaceChild(index, next)}
-                  meta={meta}
-                  entity={entity}
-                  errors={errors}
-                  disabled={disabled}
-                  path={nodePath}
-                  depth={depth + 1}
-                  isRoot={false}
                   onRemove={() => removeChild(index)}
                   onMoveUp={() => moveChild(index, -1)}
                   onMoveDown={() => moveChild(index, 1)}
                   canMoveUp={index > 0}
                   canMoveDown={index < group.conditions.length - 1}
+                  meta={meta}
+                  entity={entity}
+                  errors={errors}
+                  disabled={disabled}
+                  path={nodePath}
                 />
               );
-            }
-            return (
-              <ConditionLeafEditor
-                key={index}
-                node={node}
-                onChange={(next) => replaceChild(index, next)}
-                onRemove={() => removeChild(index)}
-                onMoveUp={() => moveChild(index, -1)}
-                onMoveDown={() => moveChild(index, 1)}
-                canMoveUp={index > 0}
-                canMoveDown={index < group.conditions.length - 1}
-                meta={meta}
-                entity={entity}
-                errors={errors}
-                disabled={disabled}
-                path={nodePath}
-              />
-            );
-          })}
-        </div>
+            })}
+          </div>
+          {addButtons(false)}
+        </>
       )}
-
-      <div className={styles.conditionActions}>
-        <Button view="outlined" size="s" disabled={disabled} onClick={addCondition} qa={`${path}-add-condition`}>
-          <Icon data={Plus} size={14} aria-hidden />
-          Условие
-        </Button>
-        <Button
-          view="outlined"
-          size="s"
-          disabled={disabled || depth >= MAX_CONDITION_DEPTH || !canAddConditionGroup(group)}
-          onClick={addGroup}
-          qa={`${path}-add-group`}
-        >
-          <Icon data={Plus} size={14} aria-hidden />
-          Группа
-        </Button>
-        {depth >= MAX_CONDITION_DEPTH ? (
-          <Text variant="caption-2" color="warning">
-            Достигнута максимальная глубина {MAX_CONDITION_DEPTH}.
-          </Text>
-        ) : null}
-      </div>
-      {errorAt(errors, path) ? (
-        <Text variant="caption-2" color="danger">
-          {errorAt(errors, path)}
-        </Text>
-      ) : null}
     </div>
   );
 }
