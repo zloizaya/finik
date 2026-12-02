@@ -70,7 +70,39 @@ RUN \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
-COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app /app
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/autoload.php /app/vendor/autoload.php
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/alexkart /app/vendor/alexkart
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/cebe /app/vendor/cebe
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/composer /app/vendor/composer
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/cycle /app/vendor/cycle
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/doctrine /app/vendor/doctrine
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/egulias /app/vendor/egulias
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/guzzlehttp /app/vendor/guzzlehttp
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/httpsoft /app/vendor/httpsoft
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/maennchen /app/vendor/maennchen
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/markbaker /app/vendor/markbaker
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/mpdf /app/vendor/mpdf
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/myclabs /app/vendor/myclabs
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/nette /app/vendor/nette
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/nikic /app/vendor/nikic
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/paragonie /app/vendor/paragonie
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/phpoffice /app/vendor/phpoffice
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/psr /app/vendor/psr
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/ralouphie /app/vendor/ralouphie
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/setasign /app/vendor/setasign
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/spiral /app/vendor/spiral
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/swagger-api /app/vendor/swagger-api
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/symfony /app/vendor/symfony
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/webmozart /app/vendor/webmozart
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/yiisoft /app/vendor/yiisoft
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor/zircote /app/vendor/zircote
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/src /app/src
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/config /app/config
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/public /app/public
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/resources /app/resources
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/migrations /app/migrations
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/yii /app/yii
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/worker.php /app/worker.php
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
     /fontslarge/Sun-ExtA.ttf /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtA.ttf
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} \
