@@ -112,7 +112,7 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
      */
     private function mapTalk(array $raw): ?ImboxTalkData
     {
-        $id = $this->stringValue($raw['id'] ?? null);
+        $id = $this->stringValue($raw['talk_id'] ?? $raw['id'] ?? null);
         if ($id === null) {
             return null;
         }
@@ -141,7 +141,7 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
      */
     private function mapMessage(array $raw): ?ImboxMessageData
     {
-        $id = $this->stringValue($raw['id'] ?? null);
+        $id = $this->stringValue($raw['talk_id'] ?? $raw['id'] ?? null);
         if ($id === null) {
             return null;
         }

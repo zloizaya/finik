@@ -49,6 +49,7 @@ use Throwable;
 
 use function count;
 use function is_array;
+use function str_contains;
 
 final readonly class ImboxSyncService implements ImboxSyncServiceInterface
 {
@@ -77,12 +78,15 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         $accountId = (string) $state->accountId;
         $talks = $this->source->fetchTalks($full ? null : $since);
         $result = new ImboxSyncResult();
+        $historyUnavailable = false;
 
         foreach ($talks as $talk) {
             try {
                 $result = $result->merge(
                     $this->database->transaction(
-                        fn (): ImboxSyncResult => $this->syncTalk($talk, $accountId, $full),
+                        function () use ($talk, $accountId, $full, &$historyUnavailable): ImboxSyncResult {
+                            return $this->syncTalk($talk, $accountId, $full, $historyUnavailable);
+                        },
                     ),
                 );
             } catch (Throwable) {
@@ -99,7 +103,12 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         return $result;
     }
 
-    private function syncTalk(ImboxTalkData $talk, string $accountId, bool $full): ImboxSyncResult
+    private function syncTalk(
+        ImboxTalkData $talk,
+        string $accountId,
+        bool $full,
+        bool &$historyUnavailable,
+    ): ImboxSyncResult
     {
         $links = $this->resolveLinks($talk, $accountId);
         $conversation = $this->conversations->findByExternal(ImboxProvider::AMOCRM, $talk->externalId);
@@ -147,8 +156,27 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         $newMessages = [];
         $allMessages = [];
         $seenParticipants = [];
+        $messageError = 0;
+        $messageData = [];
 
-        foreach ($this->source->fetchMessages($talk->externalId, $full ? null : $talk->updatedAt) as $data) {
+        if (!$historyUnavailable) {
+            try {
+                $messageData = $this->source->fetchMessages(
+                    $talk->externalId,
+                    $full ? null : $talk->updatedAt,
+                );
+            } catch (Throwable $exception) {
+                ++$messageError;
+                if (
+                    str_contains($exception->getMessage(), 'Invalid scope')
+                    || str_contains($exception->getMessage(), 'Forbidden')
+                ) {
+                    $historyUnavailable = true;
+                }
+            }
+        }
+
+        foreach ($messageData as $data) {
             $message = $this->messages->findByExternal($conversationId, $data->externalId);
             if ($message === null) {
                 $message = new ImboxMessage(
@@ -236,6 +264,7 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
             messagesUpdated: $messagesUpdated,
             participantsCreated: $participantsCreated,
             participantsUpdated: $participantsUpdated,
+            errors: $messageError,
         );
     }
 
