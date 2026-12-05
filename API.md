@@ -7538,3 +7538,22 @@ email), `422` (валидация, в т.ч. некорректный телеф
 - Сделки: у сделки появилось поле `contactId` (`POST/PATCH /deals`);
 - Документы: `sourceEntityType = "contact"`.
 - Вложения: `entityType = "contact"` (доверенности, паспорта и т.п.).
+
+### Строки сделки и счёта
+
+- `GET /deals/{id}/items` — позиции сделки;
+- `POST /deals/{id}/items` — добавить позицию (`Idempotency-Key`);
+- `PUT /deals/{id}/items` — заменить все позиции, тело `{"items":[...]}`;
+- `PATCH /deals/{id}/items/{itemId}`;
+- `DELETE /deals/{id}/items/{itemId}`;
+- `GET /invoices/{id}/items`;
+- `POST /invoices/{id}/items`;
+- `PUT /invoices/{id}/items`;
+- `PATCH /invoices/{id}/items/{itemId}`;
+- `DELETE /invoices/{id}/items/{itemId}`;
+- `POST /invoices/from-deal/{dealId}` — создать счёт с копированием позиций сделки.
+
+Позиция: `{id, dealId|invoiceId, productId, name, unit, quantity, price,
+amount, vatRate, vatAmount, sortOrder, source?, externalId?}`. `quantity` —
+decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки. НДС включён
+в `amount`; `vatAmount` рассчитывается как `amount × rate / (100 + rate)`.

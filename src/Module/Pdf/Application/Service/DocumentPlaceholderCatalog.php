@@ -121,6 +121,12 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             ),
             new PlaceholderDefinition('document.currency', 'Валюта', 'Код валюты счёта.', 'RUB'),
             new PlaceholderDefinition('contract.number', 'Номер договора', 'Договор, к которому привязан счёт.', 'Д-2026-001'),
+            new PlaceholderDefinition(
+                'invoice.items_table',
+                'Таблица позиций',
+                'HTML-таблица позиций счёта; вставляется в PDF вместо плейсхолдера. В DOCX-экспорте не поддерживается.',
+                'Таблица товаров',
+            ),
         ];
 
         $amounts = [

@@ -44,6 +44,30 @@ final class CycleContactRepository extends AbstractCycleRepository implements Co
         return $contact instanceof Contact ? $contact : null;
     }
 
+    public function findByEmail(string $email): ?Contact
+    {
+        $contact = $this->repository()
+            ->select()
+            ->where('email', $email)
+            ->andWhere('deleted_at', null)
+            ->orderBy('id', 'ASC')
+            ->fetchOne();
+
+        return $contact instanceof Contact ? $contact : null;
+    }
+
+    public function findByPhone(string $phone): ?Contact
+    {
+        $contact = $this->repository()
+            ->select()
+            ->where('phone', $phone)
+            ->andWhere('deleted_at', null)
+            ->orderBy('id', 'ASC')
+            ->fetchOne();
+
+        return $contact instanceof Contact ? $contact : null;
+    }
+
     public function searchPage(
         PaginationParams $params,
         string $query = '',

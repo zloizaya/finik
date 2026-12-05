@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Job\OneC\Application\Service;
 
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Job\OneC\Domain\Dto\OneCPaymentOrder;
 use App\Module\Job\OneC\Domain\Service\OneCBuhExportServiceInterface;
@@ -45,6 +46,7 @@ final readonly class OneCBuhExportService implements OneCBuhExportServiceInterfa
         private OneCClientBankExchangeFormatter $clientBankFormatter,
         private TransactionRepositoryInterface $transactionRepository,
         private InvoiceRepositoryInterface $invoiceRepository,
+        private InvoiceItemRepositoryInterface $invoiceItemRepository,
         private CounterpartyRepositoryInterface $counterpartyRepository,
     ) {}
 
@@ -94,11 +96,28 @@ final readonly class OneCBuhExportService implements OneCBuhExportServiceInterfa
         $rows = [];
         // receivable = выставлен контрагенту (income) → Document_СчетФактураВыданный.
         foreach ($this->invoiceRepository->findAll(kind: 'receivable', from: $start, to: $end) as $invoice) {
+            $items = [];
+            $invoiceId = $invoice->getId();
+            if ($invoiceId !== null) {
+                foreach ($this->invoiceItemRepository->findByInvoice($invoiceId) as $item) {
+                    $items[] = [
+                        'name' => $item->getName(),
+                        'quantity' => $item->getQuantity(),
+                        'unit' => $item->getUnit(),
+                        'priceKopecks' => $item->getPrice(),
+                        'amountKopecks' => $item->getAmount(),
+                        'vatRate' => $item->getVatRate(),
+                        'vatAmountKopecks' => $item->getVatAmount(),
+                    ];
+                }
+            }
+
             $rows[] = [
                 'number' => $invoice->getNumber(),
                 'date' => $invoice->getIssuedAt(),
                 'amountKopecks' => $invoice->getAmount(),
                 'counterpartyName' => $this->counterpartyName($invoice->getCounterpartyId()),
+                'items' => $items,
             ];
         }
 

@@ -6,6 +6,7 @@ namespace App\Module\Deal\Api;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Domain\Exception\DealConflictException;
+use App\Module\Deal\Domain\Exception\DealItemNotFoundException;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealPipelineNotFoundException;
 use App\Module\Deal\Domain\Exception\DealStageNotFoundException;
@@ -39,6 +40,7 @@ final readonly class DealApiExceptionMapper
     {
         if (
             $exception instanceof DealNotFoundException
+            || $exception instanceof DealItemNotFoundException
             || $exception instanceof DealPipelineNotFoundException
             || $exception instanceof DealStageNotFoundException
             || $exception instanceof DealTypeNotFoundException

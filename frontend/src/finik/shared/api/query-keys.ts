@@ -149,6 +149,7 @@ export const qk = {
   invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; contractId?: number | null; overdue?: boolean; page?: number; perPage?: number }) =>
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
+  invoiceItems: (id: number) => ['invoice', id, 'items'] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
   invoicePaymentSystems: ['invoice-payment-systems'] as const,
 
@@ -239,6 +240,8 @@ export const qk = {
 
   crmProviders: ['crm-providers'] as const,
   crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
+  crmAmoConnection: ['crm-amocrm-connection'] as const,
+  crmAmoImportRuns: ['crm-amocrm-import-runs'] as const,
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 
@@ -286,6 +289,7 @@ export const qk = {
   deal: (id: number) => ['deal', id] as const,
   dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
   dealFeed: (id: number) => ['deal', id, 'feed'] as const,
+  dealItems: (id: number) => ['deal', id, 'items'] as const,
   dealPostings: (id: number) => ['deal', id, 'postings'] as const,
   dealPayments: (id: number) => ['deal', id, 'payments'] as const,
   dealHistory: (id: number) => ['deal', id, 'history'] as const,

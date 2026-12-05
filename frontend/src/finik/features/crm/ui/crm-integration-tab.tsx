@@ -21,14 +21,21 @@
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { ArrowRotateLeft, Copy, Key, Power, TrashBin } from '@gravity-ui/icons';
+import { ArrowRotateLeft, CloudArrowUpIn, Copy, Key, Power, TrashBin } from '@gravity-ui/icons';
 import {
+  AMO_CONNECTION_STATUS_LABELS,
+  AMO_CONNECTION_STATUS_THEME,
+  AMO_IMPORT_ENTITY_LABELS,
+  AMO_IMPORT_STATUS_LABELS,
+  AMO_IMPORT_STATUS_THEME,
   CRM_EVENT_STATUS_LABELS,
   CRM_EVENT_STATUS_THEME,
   CRM_EVENT_TYPE_LABELS,
   CRM_PROVIDER_LABELS,
 } from '../../../entities/crm';
 import type {
+  AmoConnectionTestResult,
+  AmoImportRun,
   CrmEvent,
   CrmEventFilters,
   CrmProvider,
@@ -45,8 +52,13 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
+  useAmoConnectionQuery,
+  useAmoImportRunsQuery,
+  useConnectAmoMutation,
   useCrmEventsQuery,
   useCrmProvidersQuery,
+  useDisconnectAmoMutation,
+  useTestAmoMutation,
   useUpdateCrmSettingsMutation,
 } from '../api/crm-api';
 import styles from './crm-settings-tab.module.css';
@@ -182,6 +194,9 @@ export function CrmIntegrationTab() {
 
   return (
     <div className={styles.page}>
+      <AmoConnectionCard />
+      <AmoImportRunsCard />
+
       <ContentCard className={styles.tableCard}>
         <Table width="max" data={settings.providers} columns={columns} qa="crm-providers-table" />
       </ContentCard>
@@ -207,6 +222,266 @@ export function CrmIntegrationTab() {
 }
 
 type PatchFn = (payload: UpdateCrmSettingsPayload) => Promise<boolean>;
+
+/**
+ * Подключение к amoCRM по долгоживущему токену.
+ *
+ * Токен вводится только вручную, в API уходит по HTTPS и хранится на бэкенде
+ * зашифрованным. Здесь показывается только маска.
+ */
+function AmoConnectionCard() {
+  const connectionQuery = useAmoConnectionQuery();
+  const connectMutation = useConnectAmoMutation();
+  const testMutation = useTestAmoMutation();
+  const disconnectMutation = useDisconnectAmoMutation();
+  const [subdomainDraft, setSubdomainDraft] = useState<string | null>(null);
+  const [token, setToken] = useState('');
+  const [testResult, setTestResult] = useState<AmoConnectionTestResult | null>(null);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+
+  if (connectionQuery.isLoading) return <SectionLoader />;
+  if (connectionQuery.isError || !connectionQuery.data) {
+    return (
+      <ContentCard className={styles.formCard}>
+        <ErrorState
+          message={connectionQuery.error ? errorToMessage(connectionQuery.error) : 'Подключение amoCRM недоступно'}
+          onRetry={() => void connectionQuery.refetch()}
+        />
+      </ContentCard>
+    );
+  }
+
+  const state = connectionQuery.data;
+  const subdomain = subdomainDraft ?? state.subdomain ?? '';
+  const busy = connectMutation.isPending || testMutation.isPending || disconnectMutation.isPending;
+
+  const runTest = async () => {
+    try {
+      const result =
+        token.trim() === ''
+          ? await testMutation.mutateAsync({})
+          : await testMutation.mutateAsync({ subdomain: subdomain.trim(), token: token.trim() });
+      setTestResult(result);
+      notifySuccess('Токен действителен', `Аккаунт: ${result.name} (${result.subdomain})`);
+    } catch (error) {
+      notifyError('Проверка не удалась', errorToMessage(error));
+    }
+  };
+
+  const connect = async () => {
+    if (subdomain.trim() === '' || token.trim() === '') {
+      notifyError('Заполните субдомен и токен');
+      return;
+    }
+
+    try {
+      await connectMutation.mutateAsync({ subdomain: subdomain.trim(), token: token.trim() });
+      setToken('');
+      setTestResult(null);
+      notifySuccess('amoCRM подключён', 'Токен сохранён в зашифрованном виде');
+    } catch (error) {
+      notifyError('Не удалось подключить amoCRM', errorToMessage(error));
+    }
+  };
+
+  const disconnect = async () => {
+    try {
+      await disconnectMutation.mutateAsync();
+      setDisconnectOpen(false);
+      setTestResult(null);
+      notifySuccess('amoCRM отключён', 'Сохранённый токен удалён');
+    } catch (error) {
+      notifyError('Не удалось отключить amoCRM', errorToMessage(error));
+    }
+  };
+
+  return (
+    <ContentCard className={styles.formCard}>
+      <div className={styles.sectionHeader}>
+        <Text variant="subheader-1">Подключение amoCRM</Text>
+        <Label theme={AMO_CONNECTION_STATUS_THEME[state.status]} size="xs" qa="crm-amocrm-status">
+          {AMO_CONNECTION_STATUS_LABELS[state.status]}
+        </Label>
+      </div>
+
+      <Text variant="body-1" className={styles.hint}>
+        Доступ только на чтение: Finik забирает данные из amoCRM и ничего туда не записывает.
+        Нужен долгоживущий токен из настроек интеграции amoCRM.
+      </Text>
+
+      {state.configured ? (
+        <div className={styles.connectionSummary} data-qa="crm-amocrm-summary">
+          <div className={styles.connectionRow}>
+            <Text variant="body-1" className={styles.hint}>Субдомен</Text>
+            <Text>{state.subdomain}</Text>
+          </div>
+          <div className={styles.connectionRow}>
+            <Text variant="body-1" className={styles.hint}>Аккаунт</Text>
+            <Text>{state.accountId ?? '—'}</Text>
+          </div>
+          <div className={styles.connectionRow}>
+            <Text variant="body-1" className={styles.hint}>Токен</Text>
+            <Text className={styles.mono}>{state.tokenMask}</Text>
+          </div>
+          <div className={styles.connectionRow}>
+            <Text variant="body-1" className={styles.hint}>Проверен</Text>
+            <Text>{state.lastCheckedAt ? formatDateTimeRu(state.lastCheckedAt) : '—'}</Text>
+          </div>
+          {state.lastError ? (
+            <Text variant="body-1" className={styles.connectionError}>
+              {state.lastError}
+            </Text>
+          ) : null}
+        </div>
+      ) : null}
+
+      {testResult ? (
+        <Text variant="body-1" className={styles.connectionSuccess}>
+          Проверка успешна: {testResult.name} · {testResult.subdomain} · ID {testResult.accountId}
+        </Text>
+      ) : null}
+
+      {state.configured ? (
+        <div className={styles.actions}>
+          <Button view="outlined" loading={testMutation.isPending} disabled={busy} onClick={() => void runTest()} qa="crm-amocrm-check-saved">
+            <ArrowRotateLeft width={16} height={16} />
+            Проверить подключение
+          </Button>
+          <Button view="outlined" disabled={busy} onClick={() => setDisconnectOpen(true)} qa="crm-amocrm-disconnect">
+            <TrashBin width={16} height={16} />
+            Отключить
+          </Button>
+        </div>
+      ) : null}
+
+      <div className={styles.connectionForm}>
+        <label className={styles.field}>
+          <Text variant="body-1">Субдомен amoCRM</Text>
+          <TextInput
+            value={subdomain}
+            onUpdate={setSubdomainDraft}
+            placeholder="mycompany"
+            autoComplete="off"
+            qa="crm-amocrm-subdomain-input"
+          />
+        </label>
+        <label className={styles.field}>
+          <Text variant="body-1">Долгоживущий токен</Text>
+          <TextInput
+            type="password"
+            value={token}
+            onUpdate={setToken}
+            placeholder={state.configured ? 'Новый токен (необязательно)' : 'Вставьте токен'}
+            autoComplete="new-password"
+            qa="crm-amocrm-token-input"
+          />
+        </label>
+      </div>
+
+      <div className={styles.actions}>
+        <Button view="outlined" loading={testMutation.isPending} disabled={busy || (token.trim() === '' && !state.configured)} onClick={() => void runTest()} qa="crm-amocrm-test">
+          <CloudArrowUpIn width={16} height={16} />
+          Проверить токен
+        </Button>
+        <Button view="action" loading={connectMutation.isPending} disabled={busy || token.trim() === '' || subdomain.trim() === ''} onClick={() => void connect()} qa="crm-amocrm-connect">
+          Подключить
+        </Button>
+      </div>
+
+      <Dialog open={disconnectOpen} onClose={() => setDisconnectOpen(false)} qa="crm-amocrm-disconnect-dialog">
+        <Dialog.Header caption="Отключить amoCRM?" />
+        <Dialog.Body>
+          <Text variant="body-1">
+            Сохранённый токен будет удалён. Уже импортированные данные останутся в Finik.
+          </Text>
+        </Dialog.Body>
+        <Dialog.Footer
+          onClickButtonCancel={() => setDisconnectOpen(false)}
+          textButtonCancel="Отмена"
+          textButtonApply="Отключить"
+          onClickButtonApply={() => void disconnect()}
+          propsButtonApply={{ view: 'action', qa: 'crm-amocrm-disconnect-confirm' }}
+        />
+      </Dialog>
+    </ContentCard>
+  );
+}
+
+/**
+ * История запусков миграции. Сами запуски выполняются CLI-командами
+ * `crm:amocrm:extract` и `crm:amocrm:load`, чтобы не держать HTTP-запрос
+ * открытым на время выгрузки тысяч сущностей.
+ */
+function AmoImportRunsCard() {
+  const runsQuery = useAmoImportRunsQuery();
+  const runs = runsQuery.data?.items ?? [];
+
+  const columns: TableColumnConfig<AmoImportRun>[] = [
+    {
+      id: 'phase',
+      name: 'Фаза',
+      template: (run) => (run.phase === 'extract' ? 'Выгрузка' : run.phase === 'load' ? 'Загрузка' : 'Проверка'),
+    },
+    {
+      id: 'entityType',
+      name: 'Сущность',
+      template: (run) => AMO_IMPORT_ENTITY_LABELS[run.entityType] ?? run.entityType,
+    },
+    {
+      id: 'status',
+      name: 'Статус',
+      template: (run) => (
+        <Label theme={AMO_IMPORT_STATUS_THEME[run.status]} size="xs">
+          {AMO_IMPORT_STATUS_LABELS[run.status]}
+        </Label>
+      ),
+    },
+    {
+      id: 'counts',
+      name: 'Загружено / пропущено / ошибок',
+      template: (run) => `${run.extractedCount} / ${run.skippedCount} / ${run.failedCount}`,
+    },
+    {
+      id: 'finishedAt',
+      name: 'Завершён',
+      template: (run) => (run.finishedAt ? formatDateTimeRu(run.finishedAt) : '—'),
+    },
+    {
+      id: 'lastError',
+      name: 'Ошибка',
+      template: (run) => run.lastError ?? '—',
+    },
+  ];
+
+  return (
+    <ContentCard className={styles.tableCard}>
+      <div className={styles.sectionHeader}>
+        <Text variant="subheader-1">Миграция из amoCRM</Text>
+        <Button
+          view="outlined"
+          loading={runsQuery.isFetching}
+          onClick={() => void runsQuery.refetch()}
+          qa="crm-amocrm-runs-refresh"
+        >
+          <ArrowRotateLeft width={16} height={16} />
+          Обновить
+        </Button>
+      </div>
+      <Text variant="body-1" className={styles.hint}>
+        Выгрузка и загрузка запускаются командами в контейнере: `make yii crm:amocrm:extract` и
+        `make yii crm:amocrm:load`. Здесь виден прогресс и ошибки последних запусков.
+      </Text>
+      {runsQuery.isError ? (
+        <ErrorState
+          message={runsQuery.error ? errorToMessage(runsQuery.error) : 'История миграции недоступна'}
+          onRetry={() => void runsQuery.refetch()}
+        />
+      ) : (
+        <Table width="max" data={runs} columns={columns} qa="crm-amocrm-runs-table" />
+      )}
+    </ContentCard>
+  );
+}
 
 function CrmDefaultsForm({
   settings,

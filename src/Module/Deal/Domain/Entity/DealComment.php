@@ -30,8 +30,12 @@ class DealComment
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
-    public function __construct(int $dealId, string $content, ?int $authorId = null)
-    {
+    public function __construct(
+        int $dealId,
+        string $content,
+        ?int $authorId = null,
+        ?DateTimeImmutable $createdAt = null,
+    ) {
         if ($dealId < 1) {
             throw new InvalidArgumentException('Deal comment deal id must be positive.');
         }
@@ -42,7 +46,7 @@ class DealComment
         $this->dealId = $dealId;
         $this->content = trim($content);
         $this->authorId = $authorId;
-        $this->createdAt = new DateTimeImmutable();
+        $this->createdAt = $createdAt ?? new DateTimeImmutable();
     }
 
     public function getId(): ?int

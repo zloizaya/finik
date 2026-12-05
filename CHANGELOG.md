@@ -6,6 +6,35 @@
 ## [Unreleased]
 
 ### Added
+- **Строки сделки (`deal_items`).** Позиции с decimal-количеством, ценой и
+  суммой в копейках, НДС включён в цену. API `GET/POST/PUT/PATCH/DELETE
+  /deals/{id}/items`, вкладка «Товары» в карточке сделки, пересчёт суммы
+  сделки по строкам. Импорт архивных связей amoCRM:
+  `crm:amocrm:import-deal-items`.
+- **Строки счёта (`invoice_items`).** Позиции с НДС, пересчёт суммы счёта,
+  API `GET/POST/PUT/PATCH/DELETE /invoices/{id}/items` и создание счёта из
+  сделки с копированием позиций: `POST /invoices/from-deal/{dealId}`.
+  В экспорт 1С добавлена табличная часть `Товары` у счетов.
+  Для PDF счёта/акта добавлен плейсхолдер `{{invoice.items_table}}`.
+  В шаблон достаточно вставить его отдельным абзацем — при рендере он
+  заменяется HTML-таблицей позиций.
+- **Миграция из amoCRM (read-only ETL).** Долгоживущий токен хранится
+  зашифрованным (`crm_amocrm_credentials`), проверяется через `account()->getCurrent()`;
+  добавлены admin-эндпоинты `GET/PUT/DELETE /crm/amocrm/connection`,
+  `POST /crm/amocrm/connection/test`, `GET /crm/amocrm/import/runs` и карточка
+  подключения в настройках CRM. Extract-фаза (`crm:amocrm:extract`) сохраняет
+  сырой gzip-JSON и метаданные, load-фаза (`crm:amocrm:load`) идемпотентно
+  переносит воронки/этапы, компании, контакты, сделки, задачи, примечания,
+  метаданные звонков (`crm_calls`), историю событий (`crm_amocrm_events`)
+  неразобранное в отдельную воронку (`crm_unsorted`), покупатели, каталоги
+  и их элементы (`crm_customers`, `crm_catalogs`, `crm_catalog_elements`),
+  товары товарного каталога → `Inventory\Product`; связи сделок с товарами
+  в `crm_amocrm_entity_products` + CSV; добавлена сверка `crm:amocrm:verify`;
+  теги контрагентов хранятся в `counterparties.tags`; определения
+  дополнительных полей создаются по `field_code`/id, значения переносятся с
+  конвертацией типов. Подробности — `docs/amocrm-migration.md`. Пилот на
+  5 компаниях закрыл: загрузку этапов воронок из `statuses`, разделение
+  одноимённых компаний и несколько примечаний на одного контрагента/контакт.
 - **CRM Automation: пользовательские поля контрагентов (PR4).**
   `EntityCustomFieldDefinitionProvider` обобщён на сделки и контрагентов:
   `GET /crm/automation/meta` отдаёт активные неархивные определения как

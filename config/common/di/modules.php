@@ -109,6 +109,7 @@ use App\Module\Deal\Application\Service\DealCustomFieldService;
 use App\Module\Deal\Application\Service\DealDocumentService;
 use App\Module\Deal\Application\Service\DealExportService;
 use App\Module\Deal\Application\Service\DealImportService;
+use App\Module\Deal\Application\Service\DealItemService;
 use App\Module\Deal\Application\Service\DealPaymentService;
 use App\Module\Deal\Application\Service\DealPipelineService;
 use App\Module\Deal\Application\Service\DealService;
@@ -116,6 +117,7 @@ use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
@@ -131,12 +133,14 @@ use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use App\Module\Deal\Domain\Service\DealImportServiceInterface;
 use App\Module\Deal\Domain\Service\DealPaymentServiceInterface;
+use App\Module\Deal\Domain\Service\DealItemServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
 use App\Module\Deal\Infrastructure\Repository\CycleDealCommentRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealItemRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealPipelineRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealStageRepository;
@@ -272,6 +276,7 @@ use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepositor
 use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
+use App\Module\Invoice\Application\Service\InvoiceItemService;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Import\Application\Service\ImportParserRegistry;
@@ -330,9 +335,12 @@ use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
+use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceItemRepository;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceRepository;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contract\Infrastructure\Repository\CycleContractRepository;
@@ -363,14 +371,46 @@ use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
 use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
+use App\Module\Crm\Application\Service\AmoConnectionService;
+use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoLoadService;
 use App\Module\Crm\Application\Service\CrmEventProcessor;
 use App\Module\Crm\Application\Service\CrmProviderRegistry;
 use App\Module\Crm\Application\Service\CrmSettingsService;
+use App\Module\Crm\Domain\Repository\AmoCredentialRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCallRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCatalogElementRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEntityMappingRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEntityProductRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCustomerCatalogRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEventRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoImportRunRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoPipelineMappingRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoUnsortedRepositoryInterface;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
+use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
+use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
+use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
+use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
 use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
 use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Crm\Infrastructure\Amo\AmoSdkAccountGateway;
+use App\Module\Crm\Infrastructure\Amo\AmoSdkReadApiFactory;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCallRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEntityMappingRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEntityProductRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCatalogElementRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCustomerCatalogRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEventRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoUnsortedRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoPipelineMappingRepository;
+use App\Module\Crm\Infrastructure\Amo\LocalAmoRawStorage;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
 use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCredentialRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
@@ -623,8 +663,10 @@ return [
     EmployeeServiceInterface::class => EmployeeService::class,
     PayrollServiceInterface::class => PayrollService::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
+    InvoiceItemRepositoryInterface::class => CycleInvoiceItemRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,
+    InvoiceItemServiceInterface::class => InvoiceItemService::class,
     InvoicePaymentLinkNotifier::class => static function (ContainerInterface $container): InvoicePaymentLinkNotifier {
         $baseUrl = getenv('APP_PUBLIC_BASE_URL');
 
@@ -785,6 +827,8 @@ return [
     DealStageServiceInterface::class => DealStageService::class,
     DealTypeServiceInterface::class => DealTypeService::class,
     DealTagServiceInterface::class => DealTagService::class,
+    DealItemServiceInterface::class => DealItemService::class,
+    DealItemRepositoryInterface::class => CycleDealItemRepository::class,
     DealBulkServiceInterface::class => DealBulkService::class,
     DealActivityServiceInterface::class => DealActivityService::class,
     DealCurrencyConverterInterface::class => DealCurrencyConverter::class,
@@ -910,6 +954,29 @@ return [
     CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
     CrmSettingsServiceInterface::class => CrmSettingsService::class,
     CrmEventProcessorInterface::class => CrmEventProcessor::class,
+    // Одноразовая миграция из amoCRM: подключение по долгоживущему токену.
+    AmoCredentialRepositoryInterface::class => CycleAmoCredentialRepository::class,
+    AmoImportRunRepositoryInterface::class => CycleAmoImportRunRepository::class,
+    AmoCallRepositoryInterface::class => CycleAmoCallRepository::class,
+    AmoEntityMappingRepositoryInterface::class => CycleAmoEntityMappingRepository::class,
+    AmoEntityProductRepositoryInterface::class => CycleAmoEntityProductRepository::class,
+    AmoEventRepositoryInterface::class => CycleAmoEventRepository::class,
+    AmoPipelineMappingRepositoryInterface::class => CycleAmoPipelineMappingRepository::class,
+    AmoRawEntityRepositoryInterface::class => CycleAmoRawEntityRepository::class,
+    AmoUnsortedRepositoryInterface::class => CycleAmoUnsortedRepository::class,
+    AmoCustomerCatalogRepositoryInterface::class => CycleAmoCustomerCatalogRepository::class,
+    AmoCatalogElementRepositoryInterface::class => CycleAmoCatalogElementRepository::class,
+    AmoAccountGatewayInterface::class => AmoSdkAccountGateway::class,
+    AmoConnectionServiceInterface::class => AmoConnectionService::class,
+    AmoReadApiFactoryInterface::class => AmoSdkReadApiFactory::class,
+    AmoExtractService::class => AmoExtractService::class,
+    AmoLoadService::class => AmoLoadService::class,
+    AmoRawStorageInterface::class => static function (): AmoRawStorageInterface {
+        $path = getenv('AMOCRM_RAW_STORAGE_PATH');
+        $default = '/app/runtime/amocrm-raw';
+
+        return new LocalAmoRawStorage($path === false || trim($path) === '' ? $default : $path);
+    },
     CrmProviderRegistry::class => static function (ContainerInterface $container): CrmProviderRegistry {
         /** @var \App\Module\Crm\Infrastructure\Provider\AmoCrmProvider $amo */
         $amo = $container->get(AmoCrmProvider::class);

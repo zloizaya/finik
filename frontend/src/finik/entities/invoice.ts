@@ -49,6 +49,41 @@ export interface Invoice {
   departmentId?: number | null;
 }
 
+
+export interface InvoiceItem {
+  id: number;
+  invoiceId: number;
+  productId: number | null;
+  name: string;
+  unit: string;
+  quantity: string;
+  price: Kopecks;
+  amount: Kopecks;
+  vatRate: number | null;
+  vatAmount: Kopecks;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export function invoiceItemFromApi(raw: Record<string, unknown>): InvoiceItem {
+  return {
+    id: Number(raw.id ?? 0),
+    invoiceId: Number(raw.invoiceId ?? 0),
+    productId: raw.productId == null ? null : Number(raw.productId),
+    name: String(raw.name ?? ''),
+    unit: String(raw.unit ?? 'шт'),
+    quantity: String(raw.quantity ?? '0'),
+    price: asKopecks(Number(raw.price ?? 0)),
+    amount: asKopecks(Number(raw.amount ?? 0)),
+    vatRate: raw.vatRate == null ? null : Number(raw.vatRate),
+    vatAmount: asKopecks(Number(raw.vatAmount ?? 0)),
+    sortOrder: Number(raw.sortOrder ?? 0),
+    createdAt: String(raw.createdAt ?? ''),
+    updatedAt: raw.updatedAt == null ? null : String(raw.updatedAt),
+  };
+}
+
 export interface InvoiceListFilters {
   kind?: InvoiceKind | null;
   status?: InvoiceStatus | null;

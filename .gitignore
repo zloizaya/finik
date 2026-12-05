@@ -33,7 +33,9 @@ docker/test/override.env
 docker/prod/override.env
 frontend/worklog.md
 AGENTS.md
+AMOCRM_MIGRATION_PLAN.md
 kl_to_1c.txt
 plan.md
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/
+/tz/

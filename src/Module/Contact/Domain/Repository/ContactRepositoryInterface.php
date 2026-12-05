@@ -20,6 +20,10 @@ interface ContactRepositoryInterface
 
     public function findWithDeleted(int $id): ?Contact;
 
+    public function findByEmail(string $email): ?Contact;
+
+    public function findByPhone(string $phone): ?Contact;
+
     /**
      * @param PaginationParams $params
      * @param string $query поиск по ФИО, телефону, email, должности

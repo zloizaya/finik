@@ -42,6 +42,8 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Crm\Api\Controller\AmoConnectionController;
+use App\Module\Crm\Api\Controller\AmoImportController;
 use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationActionTypeController;
@@ -62,6 +64,7 @@ use App\Module\Deal\Api\Controller\DealHistoryController;
 use App\Module\Deal\Api\Controller\DealImportController;
 use App\Module\Deal\Api\Controller\DealKanbanController;
 use App\Module\Deal\Api\Controller\DealPaymentController;
+use App\Module\Deal\Api\Controller\DealItemController;
 use App\Module\Deal\Api\Controller\DealPipelineController;
 use App\Module\Deal\Api\Controller\DealStageController;
 use App\Module\Deal\Api\Controller\DealTagController;
@@ -99,6 +102,8 @@ use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
+use App\Module\Invoice\Api\Controller\InvoiceFromDealController;
+use App\Module\Invoice\Api\Controller\InvoiceItemController;
 use App\Module\Job\Api\Controller\JobController;
 use App\Module\LegalEntity\Api\Controller\LegalEntityController;
 use App\Module\Contact\Api\Controller\ContactCommentController;
@@ -1118,9 +1123,29 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'create'])
         ->name('invoice/create'),
+    Route::post('/invoices/from-deal/{dealId}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InvoiceFromDealController::class, 'create'])
+        ->name('invoice/from-deal'),
     Route::get('/invoices/payment-systems')
         ->action([InvoiceController::class, 'paymentSystems'])
         ->name('invoice/payment-systems'),
+    Route::get('/invoices/{id}/items')
+        ->action([InvoiceItemController::class, 'index'])
+        ->name('invoice-item/index'),
+    Route::post('/invoices/{id}/items')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InvoiceItemController::class, 'create'])
+        ->name('invoice-item/create'),
+    Route::put('/invoices/{id}/items')
+        ->action([InvoiceItemController::class, 'replace'])
+        ->name('invoice-item/replace'),
+    Route::patch('/invoices/{id}/items/{itemId}')
+        ->action([InvoiceItemController::class, 'update'])
+        ->name('invoice-item/update'),
+    Route::delete('/invoices/{id}/items/{itemId}')
+        ->action([InvoiceItemController::class, 'delete'])
+        ->name('invoice-item/delete'),
     Route::get('/invoices/{id}')
         ->action([InvoiceController::class, 'view'])
         ->name('invoice/view'),
@@ -1770,6 +1795,22 @@ return [
     Route::get('/crm/webhook-url/{provider}')
         ->action([CrmController::class, 'webhookUrl'])
         ->name('crm/webhook-url'),
+    // Подключение к amoCRM по долгоживущему токену — admin.
+    Route::get('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'show'])
+        ->name('crm/amocrm/connection'),
+    Route::put('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'connect'])
+        ->name('crm/amocrm/connection/connect'),
+    Route::post('/crm/amocrm/connection/test')
+        ->action([AmoConnectionController::class, 'test'])
+        ->name('crm/amocrm/connection/test'),
+    Route::delete('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'disconnect'])
+        ->name('crm/amocrm/connection/disconnect'),
+    Route::get('/crm/amocrm/import/runs')
+        ->action([AmoImportController::class, 'runs'])
+        ->name('crm/amocrm/import/runs'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение
@@ -1962,6 +2003,22 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([DealController::class, 'create'])
         ->name('deal/create'),
+    Route::get('/deals/{id}/items')
+        ->action([DealItemController::class, 'index'])
+        ->name('deal-item/index'),
+    Route::post('/deals/{id}/items')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealItemController::class, 'create'])
+        ->name('deal-item/create'),
+    Route::put('/deals/{id}/items')
+        ->action([DealItemController::class, 'replace'])
+        ->name('deal-item/replace'),
+    Route::patch('/deals/{id}/items/{itemId}')
+        ->action([DealItemController::class, 'update'])
+        ->name('deal-item/update'),
+    Route::delete('/deals/{id}/items/{itemId}')
+        ->action([DealItemController::class, 'delete'])
+        ->name('deal-item/delete'),
     Route::get('/deals/{id}/feed')
         ->action([DealFeedController::class, 'index'])
         ->name('deal/feed'),

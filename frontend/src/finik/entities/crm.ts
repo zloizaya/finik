@@ -68,6 +68,101 @@ export interface CrmWebhookUrl {
   path: string;
 }
 
+/** Состояние подключения к amoCRM (`GET /crm/amocrm/connection`). */
+export type AmoConnectionStatus = 'connected' | 'invalid' | 'disabled';
+
+export interface AmoConnection {
+  configured: boolean;
+  status: AmoConnectionStatus;
+  accountId: number | null;
+  subdomain: string | null;
+  tokenMask: string | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+}
+
+/** Результат проверки токена (`POST /crm/amocrm/connection/test`). */
+export interface AmoConnectionTestResult {
+  accountId: number;
+  name: string;
+  subdomain: string;
+}
+
+/** Тело подключения (`PUT /crm/amocrm/connection`). */
+export interface AmoConnectionPayload {
+  subdomain: string;
+  token: string;
+}
+
+export const AMO_CONNECTION_STATUS_LABELS: Record<AmoConnectionStatus, string> = {
+  connected: 'Подключено',
+  invalid: 'Токен недействителен',
+  disabled: 'Не подключено',
+};
+
+export const AMO_CONNECTION_STATUS_THEME: Record<
+  AmoConnectionStatus,
+  'success' | 'danger' | 'normal'
+> = {
+  connected: 'success',
+  invalid: 'danger',
+  disabled: 'normal',
+};
+
+/** Запуск extract/load-миграции amoCRM (`GET /crm/amocrm/import/runs`). */
+export interface AmoImportRun {
+  id: number;
+  phase: 'extract' | 'load' | 'verify';
+  entityType: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'paused';
+  cursor: string | null;
+  extractedCount: number;
+  loadedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  lastError: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+export const AMO_IMPORT_STATUS_LABELS: Record<AmoImportRun['status'], string> = {
+  pending: 'Ожидает',
+  running: 'Выполняется',
+  completed: 'Завершён',
+  failed: 'Ошибка',
+  paused: 'Пауза',
+};
+
+export const AMO_IMPORT_STATUS_THEME: Record<
+  AmoImportRun['status'],
+  'success' | 'danger' | 'warning' | 'normal'
+> = {
+  pending: 'normal',
+  running: 'warning',
+  completed: 'success',
+  failed: 'danger',
+  paused: 'normal',
+};
+
+export const AMO_IMPORT_ENTITY_LABELS: Record<string, string> = {
+  users: 'Пользователи',
+  pipelines: 'Воронки',
+  custom_fields: 'Дополнительные поля',
+  tags: 'Теги',
+  companies: 'Компании',
+  contacts: 'Контакты',
+  leads: 'Сделки',
+  tasks: 'Задачи',
+  notes: 'Примечания',
+  calls: 'Звонки',
+  events: 'События',
+  unsorted: 'Неразобранное',
+  customers: 'Покупатели',
+  catalogs: 'Каталоги',
+  catalog_elements: 'Элементы каталогов',
+};
+
 /** Запись журнала CRM-событий (`GET /crm/events`, `GET /counterparties/{id}/crm-events`). */
 export interface CrmEvent {
   id: number;

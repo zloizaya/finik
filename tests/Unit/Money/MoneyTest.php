@@ -122,4 +122,21 @@ class MoneyTest extends Unit
         $this->expectException(MoneyCurrencyMismatchException::class);
         Money::of(1000, 'RUB')->subtract(Money::of(300, 'USD'));
     }
+
+    public function testFromRublesParsesDecimalWithoutFloat(): void
+    {
+        $this->assertSame(123456, Money::fromRubles('1234.56')->toKopecks());
+        $this->assertSame(123450, Money::fromRubles('1234.5')->toKopecks());
+        $this->assertSame(123400, Money::fromRubles('1234')->toKopecks());
+        $this->assertSame(123456, Money::fromRubles('1234,56')->toKopecks());
+        $this->assertSame(-123456, Money::fromRubles('-1234.56')->toKopecks());
+        $this->assertSame('RUB', Money::fromRubles('10', 'RUB')->getCurrency());
+        $this->assertSame(0, Money::fromRubles('0.00')->toKopecks());
+    }
+
+    public function testFromRublesRejectsMalformedAmount(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Money::fromRubles('12.345');
+    }
 }

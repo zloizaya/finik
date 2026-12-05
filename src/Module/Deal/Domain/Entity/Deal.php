@@ -104,6 +104,7 @@ class Deal
         ?string $externalId = null,
         DealStatus $status = DealStatus::Open,
         ?int $contactId = null,
+        ?DateTimeImmutable $createdAt = null,
     ) {
         if (trim($title) === '') {
             throw new InvalidArgumentException('Deal title must not be empty.');
@@ -135,7 +136,7 @@ class Deal
         $this->externalId = $externalId === null || trim($externalId) === '' ? null : trim($externalId);
         $this->status = $status->value;
         $this->contactId = $contactId;
-        $this->createdAt = new DateTimeImmutable();
+        $this->createdAt = $createdAt ?? new DateTimeImmutable();
     }
 
     public function getId(): ?int

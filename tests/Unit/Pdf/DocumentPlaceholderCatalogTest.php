@@ -10,6 +10,7 @@ use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
@@ -46,6 +47,7 @@ final class DocumentPlaceholderCatalogTest extends Unit
         $this->builder = new PlaceholderValuesBuilder(
             new CatalogFakeContractRepository(),
             new CatalogFakeInvoiceRepository(),
+            $this->createMock(InvoiceItemRepositoryInterface::class),
         );
     }
 
