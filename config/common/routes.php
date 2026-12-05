@@ -99,6 +99,10 @@ use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
+use App\Module\Salebot\Api\Controller\SalebotClientController;
+use App\Module\Salebot\Api\Controller\SalebotSettingsController;
+use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
+use App\Module\Salebot\Api\Controller\SalebotWebhookController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
@@ -1776,6 +1780,52 @@ return [
     Route::patch('/bot/settings')
         ->action([BotSettingsController::class, 'update'])
         ->name('bot/settings/update'),
+
+
+    // --- Модуль Salebot: двусторонняя интеграция с чат-ботом ---
+    // Webhook публичный: доступ определяется токеном в URL.
+    Route::post('/salebot/webhook/{token}')
+        ->action([SalebotWebhookController::class, 'handle'])
+        ->name('salebot/webhook'),
+    // Настройки интеграции — admin (права из точных маршрутов).
+    Route::get('/salebot/settings')
+        ->action([SalebotSettingsController::class, 'show'])
+        ->name('salebot/settings'),
+    Route::patch('/salebot/settings')
+        ->action([SalebotSettingsController::class, 'update'])
+        ->name('salebot/settings/update'),
+    Route::post('/salebot/settings/test')
+        ->action([SalebotSettingsController::class, 'test'])
+        ->name('salebot/settings/test'),
+    Route::post('/salebot/settings/rotate-webhook')
+        ->action([SalebotSettingsController::class, 'rotateWebhook'])
+        ->name('salebot/settings/rotate-webhook'),
+    // Клиенты Salebot: список и история.
+    Route::get('/salebot/clients')
+        ->action([SalebotClientController::class, 'index'])
+        ->name('salebot/client/index'),
+    Route::get('/salebot/clients/{id}/messages')
+        ->action([SalebotClientController::class, 'messages'])
+        ->name('salebot/client/messages'),
+    Route::post('/salebot/clients/{id}/send-message')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SalebotClientController::class, 'send'])
+        ->name('salebot/client/send'),
+    Route::get('/salebot/counterparties/{id}')
+        ->action([SalebotClientController::class, 'counterparty'])
+        ->name('salebot/counterparty/view'),
+    Route::post('/salebot/sync/clients')
+        ->action([SalebotClientController::class, 'sync'])
+        ->name('salebot/sync/clients'),
+    Route::get('/salebot/stage-mappings')
+        ->action([SalebotStageMappingController::class, 'index'])
+        ->name('salebot/stage-mapping/index'),
+    Route::patch('/salebot/stage-mappings/{id}')
+        ->action([SalebotStageMappingController::class, 'update'])
+        ->name('salebot/stage-mapping/update'),
+    Route::delete('/salebot/stage-mappings/{id}')
+        ->action([SalebotStageMappingController::class, 'delete'])
+        ->name('salebot/stage-mapping/delete'),
 
     // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
     // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.

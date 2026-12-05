@@ -89,6 +89,9 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'counterparty/crm-events',
+                'salebot/client/index',
+                'salebot/client/messages',
+                'salebot/counterparty/view',
                 'bank/providers/index',
                 'contract/index',
                 'contract/view',
@@ -223,6 +226,14 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'counterparty/crm-events',
+                // Salebot: менеджер видит клиентов, историю и отправляет
+                // сообщения; настройки и маппинг этапов остаются у admin.
+                'salebot/client/index',
+                'salebot/client/messages',
+                'salebot/client/send',
+                'salebot/counterparty/view',
+                'salebot/sync/clients',
+                'salebot/stage-mapping/index',
                 // Контакты контрагента — часть карточки контрагента,
                 // доступной менеджеру; CRM-контакты он ведёт сам.
                 'counterparty/contacts',

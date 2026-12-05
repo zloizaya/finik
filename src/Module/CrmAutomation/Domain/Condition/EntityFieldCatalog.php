@@ -355,6 +355,9 @@ final class EntityFieldCatalog
             self::definition('phone', 'Телефон', self::TYPE_STRING, self::STRING_OPERATORS),
             self::definition('legalEntityId', 'Юрлицо', self::TYPE_REFERENCE, self::ENUM_OPERATORS),
             self::definition('responsibleUserId', 'Ответственный', self::TYPE_REFERENCE, self::ENUM_OPERATORS),
+            self::definition('salebot.last_message_at', 'Salebot: последнее сообщение', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
+            self::definition('salebot.messages_count', 'Salebot: сообщений', self::TYPE_INTEGER, self::NUMERIC_OPERATORS, false),
+            self::definition('salebot.current_funnel_stage', 'Salebot: этап воронки', self::TYPE_STRING, self::STRING_OPERATORS),
             self::definition('createdAt', 'Создан', self::TYPE_DATETIME, self::NUMERIC_OPERATORS, false),
             self::definition('updatedAt', 'Обновлён', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
         ];

@@ -81,6 +81,7 @@ import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
+import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
 import {
   CounterpartyContacts,
   CounterpartyEditDialog,
@@ -92,7 +93,7 @@ import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contacts' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'profitability' | 'attachments' | 'history';
+type TabId = 'transactions' | 'contacts' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'salebot' | 'profitability' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
@@ -101,6 +102,7 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'invoices', title: 'Счета' },
   { id: 'debt', title: 'Задолженность' },
   { id: 'crm', title: 'Сделки из CRM' },
+  { id: 'salebot', title: 'Salebot' },
   { id: 'profitability', title: 'Рентабельность' },
   { id: 'attachments', title: 'Вложения' },
 ];
@@ -115,6 +117,7 @@ function isTabId(value: string): value is TabId {
     value === 'invoices' ||
     value === 'debt' ||
     value === 'crm' ||
+    value === 'salebot' ||
     value === 'profitability' ||
     value === 'attachments' ||
     value === 'history'
@@ -225,6 +228,7 @@ export function CounterpartyDetailPage() {
   const contractEnabled = useModuleEnabled('contract');
   const invoiceEnabled = useModuleEnabled('invoice');
   const crmEnabled = useModuleEnabled('crm');
+  const salebotEnabled = useModuleEnabled('salebot');
   const customFieldsQuery = useCustomFieldsQuery('counterparty', {
     enabled: counterpartyEnabled,
   });
@@ -298,6 +302,7 @@ export function CounterpartyDetailPage() {
     if (item.id === 'contracts') return contractEnabled;
     if (item.id === 'invoices' || item.id === 'debt') return invoiceEnabled;
     if (item.id === 'crm') return crmEnabled;
+    if (item.id === 'salebot') return salebotEnabled;
     return true;
   });
   const visibleTabs = canViewHistory ? [...tabItems, HISTORY_TAB_ITEM] : tabItems;
@@ -542,6 +547,12 @@ export function CounterpartyDetailPage() {
   } else if (currentTab === 'crm') {
     tabsContent = id !== null ? (
       <CounterpartyCrmEventsTab counterpartyId={id} />
+    ) : (
+      <EmptyState title="Нет данных" description="Некорректный контрагент" />
+    );
+  } else if (currentTab === 'salebot') {
+    tabsContent = id !== null ? (
+      <SalebotCounterpartyTab counterpartyId={id} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

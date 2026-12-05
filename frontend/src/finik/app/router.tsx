@@ -71,6 +71,7 @@ export type RouteName =
   | 'crm-automation'
   | 'crm-automation-new'
   | 'crm-automation-rule'
+  | 'salebot-clients'
   | 'accounting'
   | 'fixed-assets'
   | 'fixed-asset'
@@ -133,6 +134,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   contacts: 'contacts',
   'crm/automation': 'crm-automation',
   'crm-automation': 'crm-automation',
+  'salebot/clients': 'salebot-clients',
+  'salebot-clients': 'salebot-clients',
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',

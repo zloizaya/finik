@@ -56,6 +56,8 @@ export const PERMISSIONS = {
   crmAutomationRuleRun: 'crm-automation/rule-run',
   crmAutomationRuleReorder: 'crm-automation/rule-reorder',
   crmAutomationRuleDuplicate: 'crm-automation/rule-duplicate',
+  salebotSend: 'salebot/client/send',
+  salebotSync: 'salebot/sync/clients',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

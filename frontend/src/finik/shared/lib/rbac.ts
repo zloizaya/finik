@@ -256,6 +256,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'crm-automation/rule-index',
     probe: () => apiRequest('/crm/automation/rules?perPage=1', probeOptions),
   },
+  salebot: {
+    key: 'salebot',
+    routeName: 'salebot/client/index',
+    probe: () => apiRequest('/salebot/clients?perPage=1', probeOptions),
+  },
   deals: {
     key: 'deals',
     routeName: 'deal/index',
@@ -362,6 +367,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   invoices: 'invoice',
   deals: 'deal',
   'crm-automation': 'crm-automation',
+  salebot: 'salebot',
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',

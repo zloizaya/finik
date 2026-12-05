@@ -512,6 +512,11 @@ final class FakeCounterpartyRepository implements \App\Module\Counterparty\Domai
     public function findByExternalId(?string $externalId): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findByInn(?string $inn): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
 
+    public function findByPhone(?string $phone): ?\App\Module\Counterparty\Domain\Entity\Counterparty
+    {
+        return null;
+    }
+
     public function findByEmail(?string $email): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findByOgrn(?string $ogrn): ?\App\Module\Counterparty\Domain\Entity\Counterparty { return null; }
     public function findMergeCandidates(?string $inn, ?string $ogrn, ?string $name): array { return []; }

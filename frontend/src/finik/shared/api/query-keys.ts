@@ -245,6 +245,14 @@ export const qk = {
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 
+  salebotSettings: ['salebot', 'settings'] as const,
+  salebotClients: (filters: { search?: string; unmatched?: boolean | null; page?: number; perPage?: number }) =>
+    ['salebot', 'clients', filters] as const,
+  salebotClientMessages: (id: number, page: number, perPage: number) =>
+    ['salebot', 'client', id, 'messages', page, perPage] as const,
+  salebotCounterparty: (id: number) => ['salebot', 'counterparty', id] as const,
+  salebotStageMappings: ['salebot', 'stage-mappings'] as const,
+
   crmAutomationMeta: ['crm-automation', 'meta'] as const,
   crmAutomationActionTypes: ['crm-automation', 'action-types'] as const,
   crmAutomationTemplates: ['crm-automation', 'templates'] as const,

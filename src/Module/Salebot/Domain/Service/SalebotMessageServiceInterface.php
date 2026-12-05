@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Salebot\Domain\Service;
+
+use App\Module\Salebot\Domain\Entity\SalebotMessage;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
+
+interface SalebotMessageServiceInterface
+{
+    /** @return PaginatedResult<SalebotMessage> */
+    public function paginate(int $clientId, PaginationParams $params): PaginatedResult;
+
+    /**
+     * @return list<SalebotMessage>
+     */
+    public function recent(int $clientId, int $limit = 20): array;
+
+    public function send(int $clientId, string $text): SalebotMessage;
+}

@@ -515,6 +515,11 @@ final class FakeCrmCounterpartyRepository implements \App\Module\Counterparty\Do
         return null;
     }
 
+    public function findByPhone(?string $phone): ?\App\Module\Counterparty\Domain\Entity\Counterparty
+    {
+        return null;
+    }
+
     public function findByEmail(?string $email): ?Counterparty
     {
         return null;

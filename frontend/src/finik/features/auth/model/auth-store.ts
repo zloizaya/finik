@@ -62,6 +62,7 @@ export type SectionKey =
   | 'invoices'
   | 'deals'
   | 'crm-automation'
+  | 'salebot'
   | 'contacts'
   | 'accounting'
   | 'fixed-assets'
@@ -132,6 +133,7 @@ const emptyGrants: Grants = {
   invoices: undefined,
   deals: undefined,
   'crm-automation': undefined,
+  salebot: undefined,
   contacts: undefined,
   accounting: undefined,
   'fixed-assets': undefined,

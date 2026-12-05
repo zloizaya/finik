@@ -54,6 +54,7 @@ use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInter
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotCounterpartyMetricsInterface;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -102,6 +103,7 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         private MailerInterface $mailer,
         private UserRepositoryInterface $users,
         private RbacServiceInterface $rbac,
+        private SalebotCounterpartyMetricsInterface $salebotMetrics,
     ) {}
 
     public function snapshot(CrmAutomationEntity $entity, int $id): ?array
@@ -811,6 +813,11 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         if ($id === null) {
             return $snapshot;
         }
+
+        $salebot = $this->salebotMetrics->forCounterparty($id);
+        $snapshot['salebot.last_message_at'] = $salebot['lastMessageAt'];
+        $snapshot['salebot.messages_count'] = $salebot['messagesCount'];
+        $snapshot['salebot.current_funnel_stage'] = $salebot['currentFunnelStage'];
 
         $values = $customValues ?? $this->customFields->valuesForEntity(
             CustomFieldEntityType::Counterparty,

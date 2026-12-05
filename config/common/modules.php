@@ -99,6 +99,13 @@ return (static function (): array {
             'frontendFeatures' => ['crm'],
             'softDeps' => ['counterparty'],
         ]),
+
+        'salebot' => $module('salebot', 'Salebot', 'Двусторонняя интеграция с чат-ботом Salebot.', 'Продажи', false, ['salebot'], [
+            'backendModules' => ['Salebot'],
+            'frontendFeatures' => ['salebot'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
         'crm-automation' => $module('crm-automation', 'Автоматизация CRM', 'Триггеры, условия и действия для сделок и счетов.', 'Продажи', false, ['crm-automation'], [
             'backendModules' => ['CrmAutomation'],
             'frontendFeatures' => ['crm-automation'],

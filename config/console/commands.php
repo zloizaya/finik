@@ -40,6 +40,7 @@ use App\Module\Crm\Console\AmoVerifyCommand;
 use App\Module\Crm\Console\CrmEventReplayCommand;
 use App\Module\Crm\Console\CrmWebhookGenerateCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationPurgeCommand;
+use App\Module\Salebot\Console\SalebotSyncClientsCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSyncCommand;
@@ -126,6 +127,7 @@ return [
     'bot:updates:purge' => BotUpdatesPurgeCommand::class,
     'bot:webhook:delete' => BotWebhookDeleteCommand::class,
     'bot:webhook:secret' => BotWebhookSecretCommand::class,
+    'salebot:sync-clients' => SalebotSyncClientsCommand::class,
     // Передача платежей в банк (P3)
     'payment:status:poll' => PaymentStatusPollCommand::class,
     'bank:webhook:secret' => BankWebhookSecretCommand::class,

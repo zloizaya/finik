@@ -221,6 +221,11 @@ final class FakeCounterpartyRepository implements CounterpartyRepositoryInterfac
         return null;
     }
 
+    public function findByPhone(?string $phone): ?Counterparty
+    {
+        return null;
+    }
+
     public function findByEmail(?string $email): ?Counterparty
     {
         foreach ($this->known as $counterparty) {

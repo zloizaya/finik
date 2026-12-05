@@ -412,6 +412,36 @@ use App\Module\Crm\Infrastructure\Repository\CycleAmoCredentialRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
+use App\Module\Salebot\Api\Controller\SalebotClientController;
+use App\Module\Salebot\Api\Controller\SalebotSettingsController;
+use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
+use App\Module\Salebot\Api\Controller\SalebotWebhookController;
+use App\Module\Salebot\Api\Presenter\SalebotClientPresenter;
+use App\Module\Salebot\Api\Presenter\SalebotMessagePresenter;
+use App\Module\Salebot\Api\Presenter\SalebotStageMappingPresenter;
+use App\Module\Salebot\Application\Listener\SalebotOutgoingListener;
+use App\Module\Salebot\Application\Service\SalebotClientService;
+use App\Module\Salebot\Application\Service\SalebotCounterpartyMetrics;
+use App\Module\Salebot\Application\Service\SalebotMessageService;
+use App\Module\Salebot\Application\Service\SalebotSettingsService;
+use App\Module\Salebot\Application\Service\SalebotStageMappingService;
+use App\Module\Salebot\Application\Service\SalebotWebhookService;
+use App\Module\Salebot\Domain\Repository\SalebotClientRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotEventRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotMessageRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotStageMappingRepositoryInterface;
+use App\Module\Salebot\Domain\Service\SalebotClientInterface;
+use App\Module\Salebot\Domain\Service\SalebotClientServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotCounterpartyMetricsInterface;
+use App\Module\Salebot\Domain\Service\SalebotMessageServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotSettingsServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotStageMappingServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotWebhookServiceInterface;
+use App\Module\Salebot\Infrastructure\Client\SalebotApiClient;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotClientRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotEventRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotMessageRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotStageMappingRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
 use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
@@ -954,6 +984,18 @@ return [
     CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
     CrmSettingsServiceInterface::class => CrmSettingsService::class,
     CrmEventProcessorInterface::class => CrmEventProcessor::class,
+    // Модуль Salebot: двусторонняя интеграция с чат-ботом.
+    SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
+    SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,
+    SalebotEventRepositoryInterface::class => CycleSalebotEventRepository::class,
+    SalebotStageMappingRepositoryInterface::class => CycleSalebotStageMappingRepository::class,
+    SalebotSettingsServiceInterface::class => SalebotSettingsService::class,
+    SalebotClientInterface::class => SalebotApiClient::class,
+    SalebotClientServiceInterface::class => SalebotClientService::class,
+    SalebotMessageServiceInterface::class => SalebotMessageService::class,
+    SalebotStageMappingServiceInterface::class => SalebotStageMappingService::class,
+    SalebotWebhookServiceInterface::class => SalebotWebhookService::class,
+    SalebotCounterpartyMetricsInterface::class => SalebotCounterpartyMetrics::class,
     // Одноразовая миграция из amoCRM: подключение по долгоживущему токену.
     AmoCredentialRepositoryInterface::class => CycleAmoCredentialRepository::class,
     AmoImportRunRepositoryInterface::class => CycleAmoImportRunRepository::class,

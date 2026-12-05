@@ -27,6 +27,7 @@ import {
   ChartLine,
   CircleCheck,
   ClockArrowRotateLeft,
+  Comment,
   Cube,
   FileArrowDown,
   FileCheck,
@@ -102,6 +103,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     section: 'counterparties',
     title: 'Контрагенты',
     icon: Persons,
+    groupId: 'work',
+  },
+  {
+    route: 'salebot-clients',
+    section: 'salebot',
+    title: 'Клиенты Salebot',
+    icon: Comment,
     groupId: 'work',
   },
 

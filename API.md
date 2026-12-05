@@ -7557,3 +7557,23 @@ email), `422` (валидация, в т.ч. некорректный телеф
 amount, vatRate, vatAmount, sortOrder, source?, externalId?}`. `quantity` —
 decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки. НДС включён
 в `amount`; `vatAmount` рассчитывается как `amount × rate / (100 + rate)`.
+
+### Salebot
+
+Интеграция с Salebot.pro: настройки, публичный webhook, клиенты, сообщения,
+синхронизация и маппинг этапов.
+
+- `GET/PATCH /salebot/settings` — настройки (admin);
+- `POST /salebot/settings/test` — проверка API-ключа (admin);
+- `POST /salebot/settings/rotate-webhook` — новый webhook-токен (admin);
+- `POST /salebot/webhook/{token}` — публичный webhook Salebot;
+- `GET /salebot/clients?search=&unmatched=&page=&perPage=` — клиенты;
+- `GET /salebot/clients/{id}/messages` — история сообщений;
+- `POST /salebot/clients/{id}/send-message` — отправить сообщение
+  (`Idempotency-Key`);
+- `GET /salebot/counterparties/{id}` — Salebot-клиенты и сообщения контрагента;
+- `POST /salebot/sync/clients` — синхронизация клиентов;
+- `GET /salebot/stage-mappings` — маппинг этапов Salebot → Finik;
+- `PATCH/DELETE /salebot/stage-mappings/{id}` — изменить/удалить маппинг.
+
+Подробные форматы webhook и настройка Salebot — `docs/salebot-integration.md`.

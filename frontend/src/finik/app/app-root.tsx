@@ -143,6 +143,14 @@ const CrmAutomationRuleEditorPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
 );
 
+const SalebotClientsPage = dynamic(
+  () =>
+    import('../pages/salebot/salebot-clients-page').then(
+      (module) => module.SalebotClientsPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка клиентов Salebot" /> },
+);
+
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
@@ -185,6 +193,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'crm-automation': 'crm-automation',
   'crm-automation-new': 'crm-automation',
   'crm-automation-rule': 'crm-automation',
+  'salebot-clients': 'salebot',
   contacts: 'contact',
   contact: 'contact',
   accounting: 'accounting',
@@ -250,6 +259,7 @@ const ROUTE_SECTION: Record<
   'crm-automation': 'crm-automation',
   'crm-automation-new': 'crm-automation',
   'crm-automation-rule': 'crm-automation',
+  'salebot-clients': 'salebot',
   contacts: 'contacts',
   contact: 'contacts',
   accounting: 'accounting',
@@ -318,6 +328,7 @@ const ROUTE_PAGE: Record<
   'crm-automation': () => <CrmAutomationPage />,
   'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
   'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
+  'salebot-clients': () => <SalebotClientsPage />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,
