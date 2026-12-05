@@ -46,7 +46,8 @@ final class AmoLoadCommand extends Command
     {
         $this
             ->addOption('entity', null, InputOption::VALUE_REQUIRED, 'Тип сущности (companies, contacts, ...)')
-            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Максимум записей для пилота', '0');
+            ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Максимум записей для пилота', '0')
+            ->addOption('exclude-status', null, InputOption::VALUE_REQUIRED, 'Не импортировать сделки в указанных статусах (id через запятую)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -87,10 +88,20 @@ final class AmoLoadCommand extends Command
         }
 
         $limit = max(0, (int) $input->getOption('limit'));
+        $excludeStatusIds = [];
+        $rawExclude = $input->getOption('exclude-status');
+        if (is_string($rawExclude) && trim($rawExclude) !== '') {
+            foreach (explode(',', $rawExclude) as $statusId) {
+                $statusId = trim($statusId);
+                if ($statusId !== '' && ctype_digit($statusId)) {
+                    $excludeStatusIds[] = (int) $statusId;
+                }
+            }
+        }
 
         try {
             foreach ($types as $type) {
-                $run = $this->loader->load($type, $limit);
+                $run = $this->loader->load($type, $limit, $excludeStatusIds);
                 $output->writeln(sprintf(
                     '<info>%s</info>: loaded=%d skipped=%d failed=%d',
                     $type->label(),

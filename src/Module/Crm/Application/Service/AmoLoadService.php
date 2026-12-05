@@ -80,6 +80,7 @@ use Throwable;
 
 use function array_filter;
 use function array_map;
+use function in_array;
 use function array_values;
 use function is_array;
 use function is_numeric;
@@ -122,7 +123,10 @@ final readonly class AmoLoadService
     ) {
     }
 
-    public function load(AmoImportEntityType $type, int $limit = 0): AmoImportRun
+    /**
+     * @param list<int> $excludeStatusIds
+     */
+    public function load(AmoImportEntityType $type, int $limit = 0, array $excludeStatusIds = []): AmoImportRun
     {
         $state = $this->connection->getState();
         if (!$state->configured || $state->accountId === null) {
@@ -138,6 +142,17 @@ final readonly class AmoLoadService
 
         try {
             $raw = $this->rawEntities->findByType($accountId, $type->value, $limit);
+            if ($type === AmoImportEntityType::LEADS && $excludeStatusIds !== []) {
+                $raw = array_values(array_filter(
+                    $raw,
+                    function (AmoRawEntity $rawEntity) use ($excludeStatusIds): bool {
+                        $payload = $this->storage->read($rawEntity->getStoragePath());
+                        $statusId = $payload['status_id'] ?? null;
+
+                        return !is_numeric($statusId) || !in_array((int) $statusId, $excludeStatusIds, true);
+                    },
+                ));
+            }
             foreach ($raw as $rawEntity) {
                 try {
                     $loaded = $this->loadOne($type, $rawEntity, $accountId, $run->getId());

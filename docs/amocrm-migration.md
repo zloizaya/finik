@@ -31,7 +31,13 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 - `--limit=5` — пилот на нескольких записях;
 - `--sleep-ms=200` — пауза между страницами (по умолчанию 200 мс);
 - `--entity=` — список сущностей через запятую; без опции extract берёт все
-  поддерживаемые, load — основные.
+  поддерживаемые, load — основные;
+- `--exclude-status=143` — для сделок пропустить сырые записи с указанными
+  amoCRM `status_id` (через запятую). Например, чтобы не переносить спам:
+
+  ```bash
+  make yii crm:amocrm:load --entity=leads --exclude-status=143
+  ```
 
 Прогресс и ошибки видны в UI (`Настройки → CRM → Интеграция`) и в таблице
 `crm_amocrm_import_runs`. Сырые ответы лежат в `AMOCRM_RAW_STORAGE_PATH`
