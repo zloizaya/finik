@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Imbox\Application\Service;
 
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthAccessToken;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthCallbackResult;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConnectionState;
 
 /**
@@ -39,10 +40,15 @@ interface ImboxAmoOAuthServiceInterface
      *
      * @throws \App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException
      */
-    public function authorizeUrl(?int $userId = null): string;
+    public function authorizeUrl(
+        ?int $userId,
+        string $redirectUri,
+        string $frontendReturnUrl,
+    ): string;
 
     /**
      * Проверяет state, обменивает code на токены и сохраняет подключение.
+     * Redirect URI и URL возврата берутся из state, сохранённого при старте.
      *
      * @throws \App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException
      */
@@ -51,7 +57,7 @@ interface ImboxAmoOAuthServiceInterface
         string $code,
         ?string $referer = null,
         ?string $error = null,
-    ): AmoOAuthConnectionState;
+    ): AmoOAuthCallbackResult;
 
     /**
      * Расшифрованный access token; при истечении автоматически обновляется

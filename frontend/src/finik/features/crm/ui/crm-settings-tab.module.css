@@ -125,6 +125,13 @@
   align-items: end;
 }
 
+.connectionFormHeader {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .connectionError {
   grid-column: 1 / -1;
   color: var(--g-color-text-danger);

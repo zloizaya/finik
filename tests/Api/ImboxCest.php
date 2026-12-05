@@ -124,6 +124,23 @@ final class ImboxCest
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
     }
 
+    public function oauthStartRequiresCrmSettings(ApiTester $I): void
+    {
+        $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->haveHttpHeader('Accept', 'application/json');
+
+        $I->sendGET('/imbox/amocrm/oauth/start');
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson([
+            'error_data' => [
+                'code' => 'amocrm_oauth_not_configured',
+            ],
+        ]);
+        $I->seeResponseContains('Настройки → CRM → Подключение amoCRM');
+        $I->dontSeeResponseContains('AMOCRM_OAUTH');
+    }
+
     public function syncRequiresOAuthScopeForChatHistory(ApiTester $I): void
     {
         $this->loginAs($I, 'admin@finik.local', 'secret123');

@@ -6744,6 +6744,16 @@ CRM в ядро не тянется: каждый провайдер сам но
 | `GET` | `/crm/webhook-url/{provider}` | admin | Базовый путь webhook'а и признак настроенного секрета |
 | `PATCH` | `/crm/settings` | admin | Изменение настроек CRM |
 | `GET` | `/counterparties/{id}/crm-events` | accountant, manager | CRM-события контрагента (конверт `{items, total}`) |
+| `PUT` | `/crm/amocrm/connection/oauth` | admin | Сохранить OAuth `clientId`/`clientSecret` приложения amoCRM в карточке подключения (секрет шифруется, не возвращается) |
+
+### Подключение amoCRM
+
+`GET /crm/amocrm/connection` отдаёт состояние долгоживущего токена и
+`oauthClientId`/`oauthClientSecretConfigured` (сам секрет не возвращается).
+`PUT /crm/amocrm/connection/oauth` принимает `{"clientId":"...","clientSecret":"..."}`;
+пустой `clientSecret` сохраняет ранее записанный секрет. Эти же поля
+использует OAuth Imbox; redirect URI и URL возврата вычисляются из запроса,
+а не задаются в env.
 
 ### Webhook (`POST /crm/webhook/{provider}/{secret}`)
 
@@ -7630,10 +7640,12 @@ Read-only лента бесед и истории из amoCRM. Отправки 
 долгоживущий токен миграции для этого не используется.
 
 - `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов);
-- `GET /imbox/amocrm/oauth/start` — старт OAuth (admin): 302 на amoCRM или
-  `{"authorizeUrl":"..."}` при `Accept: application/json`;
+- `GET /imbox/amocrm/oauth/start?returnUrl=...` — старт OAuth (admin): 302 на
+  amoCRM или `{"authorizeUrl","callbackUri","frontendReturnUrl"}` при
+  `Accept: application/json`; client ID/secret берутся из настроек CRM,
+  callback URI — из текущего хоста;
 - `GET /imbox/amocrm/oauth/callback` — публичный callback amoCRM с проверкой
-  одноразового `state`;
+  одноразового `state`; возвращает браузер на сохранённый frontend URL;
 - `GET /imbox/conversations` — фильтры `status`, `channel`, `provider`,
   `counterpartyId`, `contactId`, `dealId`, `responsibleUserId`, `isFavorite`,
   `search`, `dateFrom`, `dateTo`, `sort`, пагинация;

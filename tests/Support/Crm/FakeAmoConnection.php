@@ -8,6 +8,7 @@ use App\Module\Crm\Domain\Enum\AmoConnectionStatus;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\ValueObject\AmoAccountInfo;
 use App\Module\Crm\Domain\ValueObject\AmoConnectionState;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 use RuntimeException;
 
 final class FakeAmoConnection implements AmoConnectionServiceInterface
@@ -41,6 +42,19 @@ final class FakeAmoConnection implements AmoConnectionServiceInterface
     }
 
     public function disconnect(): void {}
+
+    public function saveOAuthCredentials(
+        string $clientId,
+        ?string $clientSecret,
+        ?int $userId = null,
+    ): AmoConnectionState {
+        throw new RuntimeException('not used');
+    }
+
+    public function getOAuthCredentials(): ?AmoOAuthCredentials
+    {
+        return null;
+    }
 
     public function getAccessToken(): ?string
     {

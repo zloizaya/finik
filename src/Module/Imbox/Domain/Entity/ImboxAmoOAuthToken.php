@@ -59,6 +59,10 @@ class ImboxAmoOAuthToken
     #[Column(type: 'string', length: 255, nullable: true)]
     private ?string $subdomain = null;
 
+    /** Redirect URI успешного OAuth: нужен для refresh token. */
+    #[Column(type: 'string', length: 2048, nullable: true)]
+    private ?string $redirectUri = null;
+
     #[Column(type: 'text', nullable: true)]
     private ?string $accessTokenEncrypted = null;
 
@@ -80,6 +84,14 @@ class ImboxAmoOAuthToken
 
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $stateExpiresAt = null;
+
+    /** Redirect URI, с которым начат OAuth: должен совпасть при обмене code. */
+    #[Column(type: 'string', length: 2048, nullable: true)]
+    private ?string $stateRedirectUri = null;
+
+    /** URL frontend, куда вернуть браузер после callback. */
+    #[Column(type: 'string', length: 2048, nullable: true)]
+    private ?string $stateFrontendUrl = null;
 
     #[Column(type: 'string', length: 16)]
     private string $status;
@@ -116,6 +128,11 @@ class ImboxAmoOAuthToken
     public function getSubdomain(): ?string
     {
         return $this->subdomain;
+    }
+
+    public function getRedirectUri(): ?string
+    {
+        return $this->redirectUri;
     }
 
     public function getAccessTokenEncrypted(): ?string
@@ -187,6 +204,16 @@ class ImboxAmoOAuthToken
         return $this->stateExpiresAt;
     }
 
+    public function getStateRedirectUri(): ?string
+    {
+        return $this->stateRedirectUri;
+    }
+
+    public function getStateFrontendUrl(): ?string
+    {
+        return $this->stateFrontendUrl;
+    }
+
     public function getStatus(): AmoOAuthStatus
     {
         return AmoOAuthStatus::from($this->status);
@@ -212,15 +239,29 @@ class ImboxAmoOAuthToken
         return $this->updatedAt;
     }
 
-    public function beginAuthorization(string $stateHash, DateTimeImmutable $expiresAt): void
-    {
+    public function beginAuthorization(
+        string $stateHash,
+        DateTimeImmutable $expiresAt,
+        string $redirectUri,
+        string $frontendUrl,
+    ): void {
         $stateHash = trim($stateHash);
+        $redirectUri = trim($redirectUri);
+        $frontendUrl = trim($frontendUrl);
         if ($stateHash === '') {
             throw new InvalidArgumentException('OAuth state hash must not be empty.');
+        }
+        if ($redirectUri === '') {
+            throw new InvalidArgumentException('OAuth redirect URI must not be empty.');
+        }
+        if ($frontendUrl === '') {
+            throw new InvalidArgumentException('OAuth frontend return URL must not be empty.');
         }
 
         $this->stateHash = $stateHash;
         $this->stateExpiresAt = $expiresAt;
+        $this->stateRedirectUri = $redirectUri;
+        $this->stateFrontendUrl = $frontendUrl;
         if (!$this->hasAccessToken()) {
             $this->status = AmoOAuthStatus::Pending->value;
         }
@@ -238,9 +279,13 @@ class ImboxAmoOAuthToken
         string $tokenMask,
         array $scopes,
         DateTimeImmutable $accessExpiresAt,
+        ?string $redirectUri = null,
     ): void {
         $this->accountId = $accountId;
         $this->subdomain = $subdomain;
+        if ($redirectUri !== null && trim($redirectUri) !== '') {
+            $this->redirectUri = trim($redirectUri);
+        }
         $this->accessTokenEncrypted = $accessTokenEncrypted;
         $this->refreshTokenEncrypted = $refreshTokenEncrypted;
         $this->tokenMask = $tokenMask;
@@ -274,6 +319,8 @@ class ImboxAmoOAuthToken
     {
         $this->stateHash = null;
         $this->stateExpiresAt = null;
+        $this->stateRedirectUri = null;
+        $this->stateFrontendUrl = null;
     }
 
     public function markInvalid(string $error): void

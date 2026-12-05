@@ -109,10 +109,15 @@ make psalm && make phpstan
 Беседы и сообщения импортируются отдельно в Imbox через `POST /imbox/sync`
 (admin). **Imbox использует OAuth 2.0**, а не долгоживущий токен миграции:
 нужен scope `external_chat_history` (вместе с `crm`, `files`,
-`notifications`). Настройка — переменные `AMOCRM_OAUTH_CLIENT_ID`,
-`AMOCRM_OAUTH_CLIENT_SECRET`, `AMOCRM_OAUTH_REDIRECT_URI`, затем кнопка
-«Авторизоваться в amoCRM для доступа к чатам» на странице Imbox или
-`GET /imbox/amocrm/oauth/start`.
+`notifications`). OAuth Client ID и Client Secret задаются в
+`Настройки → CRM → Подключение amoCRM` (там же, где субдомен и долгоживущий
+токен); затем нажмите «Авторизоваться в amoCRM для доступа к чатам» на
+странице Imbox или вызовите `GET /imbox/amocrm/oauth/start`.
+
+Redirect URI вычисляется автоматически по текущему хосту и должен быть
+зарегистрирован в интеграции amoCRM как
+`https://<host>/imbox/amocrm/oauth/callback`. URL возврата во frontend также
+определяется из запроса и сохраняется в OAuth state.
 
 Долгоживущий токен не может запросить `external_chat_history`: у него
 фиксированный набор прав, поэтому для чатов заводится отдельное

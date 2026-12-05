@@ -39,6 +39,8 @@ final readonly class AmoConnectionState
         public ?string $tokenMask,
         public ?DateTimeImmutable $lastCheckedAt,
         public ?string $lastError,
+        public ?string $oauthClientId = null,
+        public bool $oauthClientSecretConfigured = false,
     ) {
     }
 
@@ -65,6 +67,8 @@ final readonly class AmoConnectionState
             tokenMask: $credential->getTokenMask(),
             lastCheckedAt: $credential->getLastCheckedAt(),
             lastError: $credential->getLastError(),
+            oauthClientId: $credential->getOAuthClientId(),
+            oauthClientSecretConfigured: $credential->hasOAuthClientSecret(),
         );
     }
 }

@@ -260,9 +260,10 @@ function ImboxAmoOAuthNotice() {
         <div>
           <Text variant="subheader-1">OAuth amoCRM не настроен</Text>
           <Text color="secondary">
-            Задайте {state.missingConfiguration.join(', ')} и redirect URI, совпадающий с настройками
-            интеграции amoCRM. Без OAuth история чатов недоступна: долгоживущий токен не может
-            запросить scope external_chat_history.
+            Заполните {state.missingConfiguration.join(', ')} в «Настройки → CRM → Подключение
+            amoCRM». Redirect URI и возврат в интерфейс определяются автоматически по текущему
+            хосту. Без OAuth история чатов недоступна: долгоживущий токен не может запросить scope
+            external_chat_history.
           </Text>
         </div>
       </div>
@@ -271,9 +272,10 @@ function ImboxAmoOAuthNotice() {
 
   const connected = state.status === 'connected' && state.hasChatHistoryScope;
   const startOAuth = (): void => {
+    const returnUrl = `${window.location.origin}/#/imbox?amocrm=connected`;
     // Полный переход нужен, чтобы браузер ушёл на amoCRM и вернулся на callback.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `${API_BASE}${state.reauthUrl}`;
+    window.location.href = `${API_BASE}${state.reauthUrl}?returnUrl=${encodeURIComponent(returnUrl)}`;
   };
 
   return (

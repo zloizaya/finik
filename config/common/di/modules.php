@@ -1064,30 +1064,9 @@ return [
     ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
     ImboxMessageRepositoryInterface::class => CycleImboxMessageRepository::class,
     ImboxParticipantRepositoryInterface::class => CycleImboxParticipantRepository::class,
-    // OAuth amoCRM для Imbox: отдельные ключи и токены, миграция остаётся на
-    // долгоживущем токене.
-    AmoOAuthConfig::class => static function (): AmoOAuthConfig {
-        $clientId = getenv('AMOCRM_OAUTH_CLIENT_ID');
-        $clientSecret = getenv('AMOCRM_OAUTH_CLIENT_SECRET');
-        $redirectUri = getenv('AMOCRM_OAUTH_REDIRECT_URI');
-        $scopesRaw = getenv('AMOCRM_OAUTH_SCOPES');
-        $frontendRedirect = getenv('IMBOX_OAUTH_FRONTEND_REDIRECT');
-
-        $scopes = $scopesRaw === false || trim((string) $scopesRaw) === ''
-            ? ['crm', 'files', 'notifications', 'external_chat_history']
-            : (preg_split('/[\s,]+/', trim((string) $scopesRaw)) ?: []);
-        $scopes[] = 'external_chat_history';
-
-        return new AmoOAuthConfig(
-            clientId: $clientId === false ? '' : trim((string) $clientId),
-            clientSecret: $clientSecret === false ? '' : trim((string) $clientSecret),
-            redirectUri: $redirectUri === false ? '' : trim((string) $redirectUri),
-            scopes: $scopes,
-            frontendRedirectUrl: $frontendRedirect === false || trim((string) $frontendRedirect) === ''
-                ? '/#/imbox?amocrm=connected'
-                : trim((string) $frontendRedirect),
-        );
-    },
+    // OAuth amoCRM для Imbox: client_id/client_secret читаются из настроек
+    // подключения CRM, redirect URI — из текущего запроса. Env не нужен.
+    AmoOAuthConfig::class => static fn(): AmoOAuthConfig => new AmoOAuthConfig(),
     ImboxAmoOAuthServiceInterface::class => ImboxAmoOAuthService::class,
     ImboxAmoReadApiFactoryInterface::class => ImboxAmoReadApiFactory::class,
     ImboxTalkSourceInterface::class => static function (ContainerInterface $container): ImboxTalkSourceInterface {

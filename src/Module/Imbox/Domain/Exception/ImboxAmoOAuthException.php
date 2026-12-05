@@ -43,7 +43,9 @@ final class ImboxAmoOAuthException extends ImboxException
         $suffix = $missing === [] ? '' : ' Не заданы: ' . implode(', ', $missing) . '.';
 
         return (new self(
-            'OAuth-доступ к amoCRM для чатов не настроен.' . $suffix,
+            'OAuth-доступ к amoCRM для чатов не настроен. '
+            . 'Заполните OAuth Client ID и Client Secret в «Настройки → CRM → Подключение amoCRM».'
+            . $suffix,
         ))
             ->withStatus(422)
             ->withErrorData([

@@ -24,6 +24,7 @@ namespace App\Tests\Unit\Imbox;
 
 use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
 use App\Module\Crm\Domain\ValueObject\AmoAccountInfo;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthService;
 use App\Module\Imbox\Domain\Entity\ImboxAmoOAuthToken;
 use App\Module\Imbox\Domain\Enum\AmoOAuthStatus;
@@ -31,6 +32,7 @@ use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
 use App\Shared\Security\SecretBox;
+use App\Tests\Support\Helper\FakeAmoConnectionServiceForOAuth;
 use ArrayObject;
 use Codeception\Test\Unit;
 use GuzzleHttp\Psr7\HttpFactory;
@@ -68,7 +70,11 @@ final class ImboxAmoOAuthServiceTest extends Unit
     {
         $service = $this->service([]);
 
-        $url = $service->authorizeUrl(7);
+        $url = $service->authorizeUrl(
+            7,
+            'https://finik.test/imbox/amocrm/oauth/callback',
+            'https://finik.test/#/imbox?amocrm=connected',
+        );
 
         $this->assertStringStartsWith(AmoOAuthConfig::AUTHORIZE_URL . '?', $url);
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
@@ -85,6 +91,14 @@ final class ImboxAmoOAuthServiceTest extends Unit
         $token = $this->tokens->token;
         $this->assertNotNull($token);
         $this->assertSame(hash('sha256', $state), $token->getStateHash());
+        $this->assertSame(
+            'https://finik.test/imbox/amocrm/oauth/callback',
+            $token->getStateRedirectUri(),
+        );
+        $this->assertSame(
+            'https://finik.test/#/imbox?amocrm=connected',
+            $token->getStateFrontendUrl(),
+        );
         $this->assertSame(AmoOAuthStatus::Pending, $token->getStatus());
         $this->assertSame(7, $token->getCreatedBy());
     }
@@ -95,9 +109,14 @@ final class ImboxAmoOAuthServiceTest extends Unit
             [200, $this->tokenPayload(scope: 'crm files notifications external_chat_history')],
         ]);
 
-        $state = $this->stateFromUrl($service->authorizeUrl(1));
-        $connection = $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
+        $state = $this->start($service, 1);
+        $result = $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
+        $connection = $result->connection;
 
+        $this->assertSame(
+            'https://finik.test/#/imbox?amocrm=connected',
+            $result->frontendReturnUrl,
+        );
         $this->assertTrue($connection->configured);
         $this->assertSame('connected', $connection->status);
         $this->assertSame('42', $connection->accountId);
@@ -123,6 +142,10 @@ final class ImboxAmoOAuthServiceTest extends Unit
         $this->assertSame('authorization_code', $body['grant_type']);
         $this->assertSame('authorization-code', $body['code']);
         $this->assertSame('client-secret', $body['client_secret']);
+        $this->assertSame(
+            'https://finik.test/imbox/amocrm/oauth/callback',
+            $body['redirect_uri'],
+        );
     }
 
     public function testExpiredAccessTokenIsRefreshedAutomatically(): void
@@ -135,7 +158,7 @@ final class ImboxAmoOAuthServiceTest extends Unit
             )],
         ]);
 
-        $state = $this->stateFromUrl($service->authorizeUrl());
+        $state = $this->start($service);
         $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
         $access = $service->accessToken();
 
@@ -157,7 +180,7 @@ final class ImboxAmoOAuthServiceTest extends Unit
             [401, '{"error":"invalid_grant","error_description":"refresh token expired"}'],
         ]);
 
-        $state = $this->stateFromUrl($service->authorizeUrl());
+        $state = $this->start($service);
         $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
 
         try {
@@ -206,7 +229,7 @@ final class ImboxAmoOAuthServiceTest extends Unit
             [200, $this->tokenPayload(scope: 'crm files')],
         ]);
 
-        $state = $this->stateFromUrl($service->authorizeUrl());
+        $state = $this->start($service);
         $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
 
         try {
@@ -232,49 +255,55 @@ final class ImboxAmoOAuthServiceTest extends Unit
         $this->assertCount(0, $this->requests);
     }
 
-    public function testNotConfiguredErrorListsMissingEnvironmentVariables(): void
+    public function testNotConfiguredErrorListsMissingConnectionSettings(): void
     {
-        $service = new ImboxAmoOAuthService(
-            $this->tokens,
-            new AmoOAuthConfig('', '', '', ['crm']),
-            new SecretBox(base64_encode(random_bytes(32))),
-            $this->http([]),
-            new HttpFactory(),
-            new FakeAmoAccountGatewayForOAuth(),
-        );
+        $service = $this->service([], withOAuthCredentials: false);
 
         try {
-            $service->authorizeUrl();
+            $service->authorizeUrl(
+                1,
+                'https://finik.test/imbox/amocrm/oauth/callback',
+                'https://finik.test/#/imbox?amocrm=connected',
+            );
             $this->fail('Expected ImboxAmoOAuthException.');
         } catch (ImboxAmoOAuthException $exception) {
             $this->assertSame(422, $exception->getHttpStatusCode());
             $this->assertSame('amocrm_oauth_not_configured', $exception->getErrorData()['code'] ?? null);
             $missing = $exception->getErrorData()['missing'] ?? [];
             $this->assertIsArray($missing);
-            $this->assertContains('AMOCRM_OAUTH_CLIENT_ID', $missing);
-            $this->assertContains('AMOCRM_OAUTH_CLIENT_SECRET', $missing);
-            $this->assertContains('AMOCRM_OAUTH_REDIRECT_URI', $missing);
+            $this->assertContains('OAuth client ID', $missing);
+            $this->assertContains('OAuth client secret', $missing);
         }
     }
 
     /**
      * @param list<array{0:int,1:string}> $responses
      */
-    private function service(array $responses): ImboxAmoOAuthService
+    private function service(array $responses, bool $withOAuthCredentials = true): ImboxAmoOAuthService
     {
+        $connection = new FakeAmoConnectionServiceForOAuth();
+        $connection->oauthCredentials = $withOAuthCredentials
+            ? new AmoOAuthCredentials('client-id', 'client-secret')
+            : null;
+
         return new ImboxAmoOAuthService(
             $this->tokens,
-            new AmoOAuthConfig(
-                'client-id',
-                'client-secret',
-                'https://finik.test/imbox/amocrm/oauth/callback',
-                ['crm', 'files', 'notifications', 'external_chat_history'],
-            ),
+            $connection,
+            new AmoOAuthConfig(),
             new SecretBox(base64_encode(random_bytes(32))),
             $this->http($responses),
             new HttpFactory(),
             new FakeAmoAccountGatewayForOAuth(),
         );
+    }
+
+    private function start(ImboxAmoOAuthService $service, ?int $userId = null): string
+    {
+        return $this->stateFromUrl($service->authorizeUrl(
+            $userId,
+            'https://finik.test/imbox/amocrm/oauth/callback',
+            'https://finik.test/#/imbox?amocrm=connected',
+        ));
     }
 
     /**

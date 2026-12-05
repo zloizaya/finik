@@ -58,6 +58,7 @@ import {
   useCrmEventsQuery,
   useCrmProvidersQuery,
   useDisconnectAmoMutation,
+  useSaveAmoOAuthMutation,
   useTestAmoMutation,
   useUpdateCrmSettingsMutation,
 } from '../api/crm-api';
@@ -234,7 +235,10 @@ function AmoConnectionCard() {
   const connectMutation = useConnectAmoMutation();
   const testMutation = useTestAmoMutation();
   const disconnectMutation = useDisconnectAmoMutation();
+  const saveOAuthMutation = useSaveAmoOAuthMutation();
   const [subdomainDraft, setSubdomainDraft] = useState<string | null>(null);
+  const [oauthClientIdDraft, setOauthClientIdDraft] = useState<string | null>(null);
+  const [oauthClientSecret, setOauthClientSecret] = useState('');
   const [token, setToken] = useState('');
   const [testResult, setTestResult] = useState<AmoConnectionTestResult | null>(null);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
@@ -253,7 +257,12 @@ function AmoConnectionCard() {
 
   const state = connectionQuery.data;
   const subdomain = subdomainDraft ?? state.subdomain ?? '';
-  const busy = connectMutation.isPending || testMutation.isPending || disconnectMutation.isPending;
+  const oauthClientId = oauthClientIdDraft ?? state.oauthClientId ?? '';
+  const busy =
+    connectMutation.isPending ||
+    testMutation.isPending ||
+    disconnectMutation.isPending ||
+    saveOAuthMutation.isPending;
 
   const runTest = async () => {
     try {
@@ -284,11 +293,32 @@ function AmoConnectionCard() {
     }
   };
 
+  const saveOAuth = async () => {
+    if (oauthClientId.trim() === '') {
+      notifyError('Укажите OAuth client ID');
+      return;
+    }
+
+    try {
+      await saveOAuthMutation.mutateAsync({
+        clientId: oauthClientId.trim(),
+        clientSecret: oauthClientSecret.trim() === '' ? undefined : oauthClientSecret.trim(),
+      });
+      setOauthClientIdDraft(null);
+      setOauthClientSecret('');
+      notifySuccess('OAuth-приложение amoCRM сохранено', 'Секрет хранится в зашифрованном виде');
+    } catch (error) {
+      notifyError('Не удалось сохранить OAuth-приложение', errorToMessage(error));
+    }
+  };
+
   const disconnect = async () => {
     try {
       await disconnectMutation.mutateAsync();
       setDisconnectOpen(false);
       setTestResult(null);
+      setOauthClientIdDraft(null);
+      setOauthClientSecret('');
       notifySuccess('amoCRM отключён', 'Сохранённый токен удалён');
     } catch (error) {
       notifyError('Не удалось отключить amoCRM', errorToMessage(error));
@@ -306,7 +336,8 @@ function AmoConnectionCard() {
 
       <Text variant="body-1" className={styles.hint}>
         Доступ только на чтение: Finik забирает данные из amoCRM и ничего туда не записывает.
-        Нужен долгоживущий токен из настроек интеграции amoCRM.
+        Долгоживущий токен нужен для миграции, OAuth Client ID/Secret — для истории чатов в
+        Imbox.
       </Text>
 
       {state.configured ? (
@@ -322,6 +353,10 @@ function AmoConnectionCard() {
           <div className={styles.connectionRow}>
             <Text variant="body-1" className={styles.hint}>Токен</Text>
             <Text className={styles.mono}>{state.tokenMask}</Text>
+          </div>
+          <div className={styles.connectionRow}>
+            <Text variant="body-1" className={styles.hint}>OAuth-приложение</Text>
+            <Text>{state.oauthClientSecretConfigured ? 'настроено' : 'не настроено'}</Text>
           </div>
           <div className={styles.connectionRow}>
             <Text variant="body-1" className={styles.hint}>Проверен</Text>
@@ -385,6 +420,61 @@ function AmoConnectionCard() {
         </Button>
         <Button view="action" loading={connectMutation.isPending} disabled={busy || token.trim() === '' || subdomain.trim() === ''} onClick={() => void connect()} qa="crm-amocrm-connect">
           Подключить
+        </Button>
+      </div>
+
+      <div className={styles.connectionForm}>
+        <div className={styles.connectionFormHeader}>
+          <Text variant="subheader-1">OAuth-приложение amoCRM</Text>
+          <Text variant="body-1" className={styles.hint}>
+            Нужно для доступа Imbox к истории чатов (scope external_chat_history). Client ID и
+            Client Secret берутся из настроек интеграции amoCRM. Redirect URI регистрируется в
+            amoCRM автоматически по текущему хосту.
+          </Text>
+        </div>
+        <label className={styles.field}>
+          <Text variant="body-1">OAuth Client ID</Text>
+          <TextInput
+            value={oauthClientId}
+            onUpdate={setOauthClientIdDraft}
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            autoComplete="off"
+            disabled={!state.configured}
+            qa="crm-amocrm-oauth-client-id"
+          />
+        </label>
+        <label className={styles.field}>
+          <Text variant="body-1">OAuth Client Secret</Text>
+          <TextInput
+            type="password"
+            value={oauthClientSecret}
+            onUpdate={setOauthClientSecret}
+            placeholder={
+              state.oauthClientSecretConfigured
+                ? 'Секрет сохранён (оставьте пустым, чтобы не менять)'
+                : 'Вставьте client secret'
+            }
+            autoComplete="new-password"
+            disabled={!state.configured}
+            qa="crm-amocrm-oauth-client-secret"
+          />
+        </label>
+        {!state.configured ? (
+          <Text variant="body-1" className={styles.hint}>
+            Сначала подключите amoCRM по субдомену и долгоживущему токену.
+          </Text>
+        ) : null}
+      </div>
+
+      <div className={styles.actions}>
+        <Button
+          view="outlined"
+          loading={saveOAuthMutation.isPending}
+          disabled={busy || oauthClientId.trim() === '' || !state.configured}
+          onClick={() => void saveOAuth()}
+          qa="crm-amocrm-oauth-save"
+        >
+          Сохранить OAuth-приложение
         </Button>
       </div>
 

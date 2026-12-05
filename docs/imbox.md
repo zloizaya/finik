@@ -22,27 +22,28 @@ Imbox читает API чатов (`GET /api/v4/talks`,
 **`external_chat_history`**; вместе с ним запрашиваются `crm`, `files` и
 `notifications`.
 
-Долгоживущий токен из `Настройки → CRM → Интеграция` остаётся только для
+Долгоживущий токен из `Настройки → CRM → Подключение amoCRM` остаётся только для
 одноразовой миграции компаний/контактов/сделок. Он **не может** запросить
 scope `external_chat_history`: у долгоживущего токена фиксированный набор
 прав, поэтому для чатов используется отдельное OAuth-подключение и отдельная
 таблица токенов.
 
-Настройте OAuth-приложение amoCRM и переменные окружения:
+OAuth Client ID и Client Secret задаются **в интерфейсе Finik**:
+`Настройки → CRM → Подключение amoCRM → OAuth-приложение amoCRM`. Долгоживущий
+токен и субдомен остаются в той же карточке и продолжают работать как раньше.
+Секрет OAuth-приложения шифруется `SecretBox` и в API не возвращается.
 
-| Переменная | Назначение |
-|---|---|
-| `AMOCRM_OAUTH_CLIENT_ID` | ID интеграции amoCRM |
-| `AMOCRM_OAUTH_CLIENT_SECRET` | Секретный ключ интеграции |
-| `AMOCRM_OAUTH_REDIRECT_URI` | Redirect URI, **точно** совпадающий с настройкой интеграции amoCRM |
-| `AMOCRM_OAUTH_SCOPES` | Необязательный список scope через пробел/запятую; `external_chat_history` добавляется автоматически |
-| `IMBOX_OAUTH_FRONTEND_REDIRECT` | Куда вернуть браузер после callback (по умолчанию `/#/imbox?amocrm=connected`; в dev удобно указать `http://localhost/#/imbox?amocrm=connected`) |
-
-Redirect URI должен указывать на backend:
+Redirect URI и URL возврата во frontend **не задаются через env**: backend
+вычисляет их из текущего запроса (`Host`/`X-Forwarded-Host`,
+`X-Forwarded-Proto`, `Origin`/`Referer` или параметра `returnUrl`) и сохраняет
+вместе с OAuth state. В настройках интеграции amoCRM нужно зарегистрировать
+redirect URI для того хоста, с которого открывается Finik:
 
 ```text
 https://<host>/imbox/amocrm/oauth/callback
 ```
+
+Список scope фиксирован: `external_chat_history crm files notifications`.
 
 После обновления на существующей установке примените миграции и синхронизируйте
 права маршрутов: `make yii CLI_ARGS='migrate:up --no-interaction'` и
@@ -54,8 +55,8 @@ Refresh выполняется автоматически, если access token
 новая пара.
 
 Если OAuth-приложение не настроено, `GET /imbox/amocrm/oauth/status` вернёт
-`configured: false` и список незаданных переменных, а страница Imbox покажет
-администратору понятную ошибку.
+`configured: false` и список незаполненных полей карточки подключения, а
+страница Imbox покажет администратору понятную ошибку.
 
 Если `POST /imbox/sync` получает от amoCRM **401/403** или в сохранённых
 scope нет `external_chat_history`, API возвращает **403** с
@@ -107,8 +108,11 @@ external_message_id)`.
 
 - `GET /imbox/amocrm/oauth/status` — состояние OAuth-подключения (admin):
   `configured`, `missingConfiguration`, `status`, `scopes`, `reauthRequired`;
-- `GET /imbox/amocrm/oauth/start` — начать OAuth (admin): редирект на amoCRM
-  либо `{"authorizeUrl":"..."}` при `Accept: application/json`;
+- `GET /imbox/amocrm/oauth/start?returnUrl=...` — начать OAuth (admin):
+  редирект на amoCRM либо
+  `{"authorizeUrl","callbackUri","frontendReturnUrl"}` при
+  `Accept: application/json`; callback URI вычисляется из текущего хоста,
+  URL возврата сохраняется в state;
 - `GET /imbox/amocrm/oauth/callback` — публичный callback amoCRM; проверяет
   одноразовый `state`, обменивает `code` на токены и сохраняет их;
 - `GET /imbox/conversations` — список с фильтрами `status`, `channel`,

@@ -30,11 +30,10 @@ use function trim;
 use const PHP_QUERY_RFC3986;
 
 /**
- * Настройки OAuth-приложения amoCRM для Imbox.
+ * Параметры OAuth-авторизации Imbox в amoCRM.
  *
- * Секрет приложения здесь только хранится в памяти и никогда не попадает
- * в API-ответы или логи. Для OAuth нужен отдельный набор scope: миграция
- * продолжает работать по долгоживущему токену.
+ * client_id/client_secret берутся из настроек подключения amoCRM, а redirect
+ * URI — из текущего запроса. Здесь остаются только authorize URL и scope.
  */
 final readonly class AmoOAuthConfig
 {
@@ -43,18 +42,16 @@ final readonly class AmoOAuthConfig
     public const CHAT_HISTORY_SCOPE = 'external_chat_history';
 
     /** @var list<string> */
+    public const DEFAULT_SCOPES = ['external_chat_history', 'crm', 'files', 'notifications'];
+
+    /** @var list<string> */
     public array $scopes;
 
     /**
      * @param list<string> $scopes
      */
-    public function __construct(
-        public string $clientId,
-        public string $clientSecret,
-        public string $redirectUri,
-        array $scopes,
-        public string $frontendRedirectUrl = '/#/imbox',
-    ) {
+    public function __construct(array $scopes = self::DEFAULT_SCOPES)
+    {
         $normalized = [];
         foreach ($scopes as $scope) {
             $scope = trim($scope);
@@ -69,43 +66,17 @@ final readonly class AmoOAuthConfig
         $this->scopes = $normalized;
     }
 
-    public function isConfigured(): bool
-    {
-        return trim($this->clientId) !== ''
-            && trim($this->clientSecret) !== ''
-            && trim($this->redirectUri) !== '';
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function missingConfiguration(): array
-    {
-        $missing = [];
-        if (trim($this->clientId) === '') {
-            $missing[] = 'AMOCRM_OAUTH_CLIENT_ID';
-        }
-        if (trim($this->clientSecret) === '') {
-            $missing[] = 'AMOCRM_OAUTH_CLIENT_SECRET';
-        }
-        if (trim($this->redirectUri) === '') {
-            $missing[] = 'AMOCRM_OAUTH_REDIRECT_URI';
-        }
-
-        return $missing;
-    }
-
     public function hasChatHistoryScope(): bool
     {
         return in_array(self::CHAT_HISTORY_SCOPE, $this->scopes, true);
     }
 
-    public function authorizeUrl(string $state): string
+    public function authorizeUrl(string $clientId, string $redirectUri, string $state): string
     {
         return self::AUTHORIZE_URL . '?' . http_build_query([
-            'client_id' => $this->clientId,
+            'client_id' => $clientId,
             'scope' => implode(' ', $this->scopes),
-            'redirect_uri' => $this->redirectUri,
+            'redirect_uri' => $redirectUri,
             'state' => $state,
         ], '', '&', PHP_QUERY_RFC3986);
     }

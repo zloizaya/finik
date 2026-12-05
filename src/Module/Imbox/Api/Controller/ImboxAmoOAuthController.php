@@ -23,9 +23,9 @@ declare(strict_types=1);
 namespace App\Module\Imbox\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Imbox\Application\Service\ImboxAmoOAuthRequestContextFactory;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
-use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConnectionState;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use OpenApi\Attributes as OA;
@@ -49,7 +49,7 @@ final readonly class ImboxAmoOAuthController
 {
     public function __construct(
         private ImboxAmoOAuthServiceInterface $oauth,
-        private AmoOAuthConfig $config,
+        private ImboxAmoOAuthRequestContextFactory $contextFactory,
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $httpResponseFactory,
         private CurrentUserIdHolder $currentUser,
@@ -81,8 +81,18 @@ final readonly class ImboxAmoOAuthController
     )]
     public function start(ServerRequestInterface $request): ResponseInterface
     {
+        $query = $request->getQueryParams();
+        $context = $this->contextFactory->fromRequest(
+            $request,
+            $this->queryString($query, 'returnUrl'),
+        );
+
         try {
-            $authorizeUrl = $this->oauth->authorizeUrl($this->currentUser->get());
+            $authorizeUrl = $this->oauth->authorizeUrl(
+                $this->currentUser->get(),
+                $context->callbackUri,
+                $context->frontendReturnUrl,
+            );
         } catch (ImboxAmoOAuthException $exception) {
             return $this->fail($exception);
         }
@@ -90,6 +100,8 @@ final readonly class ImboxAmoOAuthController
         if ($this->wantsJson($request)) {
             return $this->responseFactory->success([
                 'authorizeUrl' => $authorizeUrl,
+                'callbackUri' => $context->callbackUri,
+                'frontendReturnUrl' => $context->frontendReturnUrl,
                 'reauthUrl' => AmoOAuthConnectionState::reauthUrl(),
             ]);
         }
@@ -118,18 +130,21 @@ final readonly class ImboxAmoOAuthController
         $error = $this->queryString($query, 'error');
 
         try {
-            $connection = $this->oauth->handleCallback($state, $code, $referer, $error);
+            $result = $this->oauth->handleCallback($state, $code, $referer, $error);
         } catch (ImboxAmoOAuthException $exception) {
             return $this->fail($exception);
         }
 
         if ($this->wantsJson($request)) {
-            return $this->responseFactory->success($connection->toArray());
+            return $this->responseFactory->success([
+                ...$result->connection->toArray(),
+                'frontendReturnUrl' => $result->frontendReturnUrl,
+            ]);
         }
 
         return $this->httpResponseFactory
             ->createResponse(Status::FOUND)
-            ->withHeader('Location', $this->config->frontendRedirectUrl);
+            ->withHeader('Location', $result->frontendReturnUrl);
     }
 
     /**

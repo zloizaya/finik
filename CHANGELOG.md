@@ -15,9 +15,13 @@
   подключение со scope `external_chat_history` (токены шифруются `SecretBox`),
   таблица `imbox_amocrm_oauth_tokens`, статус/старт/callback
   `/imbox/amocrm/oauth/*`, автоматический refresh и понятные ошибки
-  переавторизации/тарифа в `POST /imbox/sync`. Долгоживущий токен миграции
-  сохранён и продолжает работать отдельно. UI Imbox показывает admin кнопку
-  «Авторизоваться в amoCRM для доступа к чатам».
+  переавторизации/тарифа в `POST /imbox/sync`. OAuth client ID/secret
+  задаются в `Настройки → CRM → Подключение amoCRM`
+  (`PUT /crm/amocrm/connection/oauth`), а redirect URI и URL возврата во
+  frontend вычисляются из текущего запроса и сохраняются в state — env для
+  них не нужен. Долгоживущий токен миграции сохранён и продолжает работать
+  отдельно. UI Imbox показывает admin кнопку «Авторизоваться в amoCRM для
+  доступа к чатам».
 ### Added
 - **Интеграция UIS.** Журнал звонков, публичный webhook
   `/uis/webhook/{secret}` с проверкой секрета, настройки в

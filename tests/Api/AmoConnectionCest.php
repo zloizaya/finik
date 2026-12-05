@@ -81,6 +81,19 @@ final class AmoConnectionCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    public function oauthSettingsRequireExistingConnection(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated($this->loginAsAdmin($I));
+
+        $I->sendPUT('/crm/amocrm/connection/oauth', [
+            'clientId' => 'oauth-client-id',
+            'clientSecret' => 'oauth-client-secret',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContains('Сначала подключите amoCRM');
+    }
+
     public function testWithoutCredentialsRejected(ApiTester $I): void
     {
         $I->amBearerAuthenticated($this->loginAsAdmin($I));

@@ -24,9 +24,13 @@ namespace App\Module\Crm\Domain\Service;
 
 use App\Module\Crm\Domain\ValueObject\AmoAccountInfo;
 use App\Module\Crm\Domain\ValueObject\AmoConnectionState;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 
 /**
- * Подключение к amoCRM по долгоживущему токену (без OAuth).
+ * Подключение к amoCRM: долгоживущий токен миграции и OAuth-приложение Imbox.
+ *
+ * OAuth-токены Imbox хранятся отдельно; этот сервис только хранит client_id
+ * и зашифрованный client_secret в настройках подключения.
  */
 interface AmoConnectionServiceInterface
 {
@@ -48,6 +52,23 @@ interface AmoConnectionServiceInterface
     public function testSaved(): AmoAccountInfo;
 
     public function disconnect(): void;
+
+    /**
+     * Сохраняет OAuth client_id/client_secret приложения amoCRM в настройках
+     * подключения. Секрет шифруется SecretBox; пустой секрет при уже
+     * сохранённом значении не затирает его.
+     */
+    public function saveOAuthCredentials(
+        string $clientId,
+        ?string $clientSecret,
+        ?int $userId = null,
+    ): AmoConnectionState;
+
+    /**
+     * Расшифрованные параметры OAuth-приложения для внутренних сервисов.
+     * Никогда не возвращать в API.
+     */
+    public function getOAuthCredentials(): ?AmoOAuthCredentials;
 
     /**
      * Расшифрованный токен для фонового импорта. Использовать только внутри

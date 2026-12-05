@@ -29,6 +29,7 @@ use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\ValueObject\AmoAccountInfo;
 use App\Module\Crm\Domain\ValueObject\AmoConnectionState;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 use App\Shared\Security\SecretBox;
 use Throwable;
 
@@ -42,10 +43,11 @@ use function substr;
 use function trim;
 
 /**
- * Подключение к amoCRM по долгоживущему токену.
+ * Подключение к amoCRM: долгоживущий токен миграции и OAuth-приложение Imbox.
  *
- * Токен проверяется read-only запросом и только потом сохраняется в
- * зашифрованном виде. В API возвращается маска, не сам токен.
+ * Долгоживущий токен проверяется read-only запросом и сохраняется в
+ * зашифрованном виде. OAuth client_secret Imbox тоже шифруется SecretBox;
+ * в API возвращаются только маска токена и признак настроенного секрета.
  */
 final readonly class AmoConnectionService implements AmoConnectionServiceInterface
 {
@@ -141,6 +143,72 @@ final readonly class AmoConnectionService implements AmoConnectionServiceInterfa
         if ($credential !== null) {
             $this->credentials->delete($credential);
         }
+    }
+
+    public function saveOAuthCredentials(
+        string $clientId,
+        ?string $clientSecret,
+        ?int $userId = null,
+    ): AmoConnectionState {
+        $credential = $this->credentials->find();
+        if ($credential === null) {
+            throw AmoConnectionException::oauthRequiresConnection();
+        }
+
+        $clientId = trim($clientId);
+        if ($clientId === '' || strlen($clientId) > 255) {
+            throw AmoConnectionException::invalidOAuthClientId();
+        }
+
+        $clientSecret = $clientSecret === null ? null : trim($clientSecret);
+        if ($clientSecret === '') {
+            $clientSecret = null;
+        }
+        if ($clientSecret === null && !$credential->hasOAuthClientSecret()) {
+            throw AmoConnectionException::oauthClientSecretRequired();
+        }
+        if ($clientSecret !== null && strlen($clientSecret) > 8192) {
+            throw AmoConnectionException::invalidOAuthClientSecret();
+        }
+
+        $credential->changeOAuthClient(
+            $clientId,
+            $clientSecret === null ? null : $this->encryptToken($clientSecret),
+        );
+        $this->credentials->save($credential);
+
+        return AmoConnectionState::fromCredential($credential);
+    }
+
+    public function getOAuthCredentials(): ?AmoOAuthCredentials
+    {
+        $credential = $this->credentials->find();
+        if ($credential === null) {
+            return null;
+        }
+
+        $clientId = $credential->getOAuthClientId();
+        if ($clientId === null || trim($clientId) === '' || !$credential->hasOAuthClientSecret()) {
+            return null;
+        }
+
+        $encrypted = $credential->getOAuthClientSecretEncrypted();
+        if ($encrypted === null) {
+            return null;
+        }
+
+        try {
+            $values = $this->secretBox->decrypt($encrypted);
+        } catch (Throwable) {
+            return null;
+        }
+
+        $secret = $values['v'] ?? null;
+        if (!is_string($secret) || trim($secret) === '') {
+            return null;
+        }
+
+        return new AmoOAuthCredentials($clientId, $secret);
     }
 
     public function getAccessToken(): ?string

@@ -1981,6 +1981,9 @@ return [
     Route::put('/crm/amocrm/connection')
         ->action([AmoConnectionController::class, 'connect'])
         ->name('crm/amocrm/connection/connect'),
+    Route::put('/crm/amocrm/connection/oauth')
+        ->action([AmoConnectionController::class, 'saveOAuth'])
+        ->name('crm/amocrm/connection/oauth'),
     Route::post('/crm/amocrm/connection/test')
         ->action([AmoConnectionController::class, 'test'])
         ->name('crm/amocrm/connection/test'),

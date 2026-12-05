@@ -23,11 +23,14 @@ declare(strict_types=1);
 namespace App\Module\Imbox\Application\Service;
 
 use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
+use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 use App\Module\Imbox\Domain\Entity\ImboxAmoOAuthToken;
 use App\Module\Imbox\Domain\Enum\AmoOAuthStatus;
 use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthAccessToken;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthCallbackResult;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConnectionState;
 use App\Shared\Security\SecretBox;
@@ -68,8 +71,9 @@ use const PHP_URL_HOST;
 /**
  * OAuth 2.0-подключение Imbox к amoCRM.
  *
- * Access и refresh токены шифруются {@see SecretBox}. Долгоживущий токен
- * миграции хранится отдельно в `crm_amocrm_credentials` и не затрагивается.
+ * client_id/client_secret читаются из настроек подключения CRM, redirect URI
+ * вычисляется из запроса и сохраняется вместе с state. Access и refresh
+ * токены шифруются {@see SecretBox}; долгоживущий токен миграции не меняется.
  */
 final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterface
 {
@@ -81,6 +85,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
     public function __construct(
         private ImboxAmoOAuthTokenRepositoryInterface $tokens,
+        private AmoConnectionServiceInterface $connection,
         private AmoOAuthConfig $config,
         private SecretBox $secretBox,
         private ClientInterface $httpClient,
@@ -91,18 +96,21 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
     public function getStatus(): AmoOAuthConnectionState
     {
+        $credentials = $this->connection->getOAuthCredentials();
+        $configured = $credentials !== null;
         $token = $this->tokens->find();
         $scopes = $token?->getScopes() ?? [];
         $hasChatScope = in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true);
         $status = $token?->getStatus() ?? AmoOAuthStatus::Disconnected;
-        $reauthRequired = $token === null
+        $reauthRequired = !$configured
+            || $token === null
             || !$token->hasAccessToken()
             || !$hasChatScope
             || $status === AmoOAuthStatus::Invalid;
 
         return new AmoOAuthConnectionState(
-            configured: $this->config->isConfigured(),
-            missingConfiguration: $this->config->missingConfiguration(),
+            configured: $configured,
+            missingConfiguration: $configured ? [] : $this->missingConfiguration(),
             status: $status->value,
             accountId: $token?->getAccountId(),
             subdomain: $token?->getSubdomain(),
@@ -115,21 +123,28 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         );
     }
 
-    public function authorizeUrl(?int $userId = null): string
-    {
-        if (!$this->config->isConfigured()) {
-            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
-        }
+    public function authorizeUrl(
+        ?int $userId,
+        string $redirectUri,
+        string $frontendReturnUrl,
+    ): string {
+        $credentials = $this->oauthCredentialsOrFail();
 
         $state = bin2hex(random_bytes(32));
         $token = $this->tokens->find() ?? new ImboxAmoOAuthToken($userId);
         $token->beginAuthorization(
             hash('sha256', $state),
             (new DateTimeImmutable())->modify('+' . self::STATE_TTL_MINUTES . ' minutes'),
+            $redirectUri,
+            $frontendReturnUrl,
         );
         $this->tokens->save($token);
 
-        return $this->config->authorizeUrl($state);
+        return $this->config->authorizeUrl(
+            $credentials->clientId,
+            $redirectUri,
+            $state,
+        );
     }
 
     public function handleCallback(
@@ -137,13 +152,18 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         string $code,
         ?string $referer = null,
         ?string $error = null,
-    ): AmoOAuthConnectionState {
-        if (!$this->config->isConfigured()) {
-            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
-        }
-
+    ): AmoOAuthCallbackResult {
+        $credentials = $this->oauthCredentialsOrFail();
         $token = $this->tokens->find();
         if ($token === null || !$this->isStateValid($token, $state)) {
+            throw ImboxAmoOAuthException::invalidState();
+        }
+
+        $redirectUri = $token->getStateRedirectUri();
+        $frontendReturnUrl = $token->getStateFrontendUrl();
+        if ($redirectUri === null || trim($redirectUri) === ''
+            || $frontendReturnUrl === null || trim($frontendReturnUrl) === ''
+        ) {
             throw ImboxAmoOAuthException::invalidState();
         }
 
@@ -167,11 +187,11 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
         $domain = $this->resolveAccountDomain($referer, $token);
         $payload = $this->requestToken($domain, [
-            'client_id' => $this->config->clientId,
-            'client_secret' => $this->config->clientSecret,
+            'client_id' => $credentials->clientId,
+            'client_secret' => $credentials->clientSecret,
             'grant_type' => 'authorization_code',
             'code' => $code,
-            'redirect_uri' => $this->config->redirectUri,
+            'redirect_uri' => $redirectUri,
         ]);
 
         try {
@@ -185,6 +205,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
                 tokenMask: $this->mask($payload['access_token']),
                 scopes: $payload['scopes'],
                 accessExpiresAt: $payload['expires_at'],
+                redirectUri: $redirectUri,
             );
         } catch (ImboxAmoOAuthException $exception) {
             throw $exception;
@@ -197,14 +218,12 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
         $this->tokens->save($token);
 
-        return $this->getStatus();
+        return new AmoOAuthCallbackResult($this->getStatus(), $frontendReturnUrl);
     }
 
     public function accessToken(): AmoOAuthAccessToken
     {
-        if (!$this->config->isConfigured()) {
-            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
-        }
+        $this->oauthCredentialsOrFail();
 
         $token = $this->tokens->find();
         if ($token === null || !$token->hasAccessToken() || $token->getSubdomain() === null) {
@@ -263,6 +282,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
     private function refresh(ImboxAmoOAuthToken $token): ImboxAmoOAuthToken
     {
+        $credentials = $this->oauthCredentialsOrFail();
         $refreshToken = $this->decrypt($token->getRefreshTokenEncrypted());
         $domain = $token->getSubdomain();
         if ($refreshToken === null || $domain === null) {
@@ -272,14 +292,19 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             throw ImboxAmoOAuthException::required('Refresh token повреждён.');
         }
 
+        $params = [
+            'client_id' => $credentials->clientId,
+            'client_secret' => $credentials->clientSecret,
+            'grant_type' => 'refresh_token',
+            'refresh_token' => $refreshToken,
+        ];
+        $redirectUri = $token->getRedirectUri();
+        if ($redirectUri !== null && trim($redirectUri) !== '') {
+            $params['redirect_uri'] = $redirectUri;
+        }
+
         try {
-            $payload = $this->requestToken($domain, [
-                'client_id' => $this->config->clientId,
-                'client_secret' => $this->config->clientSecret,
-                'grant_type' => 'refresh_token',
-                'refresh_token' => $refreshToken,
-                'redirect_uri' => $this->config->redirectUri,
-            ]);
+            $payload = $this->requestToken($domain, $params);
         } catch (ImboxAmoOAuthException $exception) {
             $token->markInvalid('amoCRM отклонил обновление OAuth-токена: ' . $exception->getMessage());
             $this->tokens->save($token);
@@ -311,7 +336,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             ->withHeader('Accept', 'application/json');
         $request->getBody()->write(json_encode(
             $params,
-            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         ));
 
         try {
@@ -512,5 +537,38 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         }
 
         return substr($token, 0, 6) . '…' . substr($token, -4);
+    }
+
+    private function oauthCredentialsOrFail(): AmoOAuthCredentials
+    {
+        $credentials = $this->connection->getOAuthCredentials();
+        if ($credentials === null) {
+            throw ImboxAmoOAuthException::notConfigured($this->missingConfiguration());
+        }
+
+        return $credentials;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function missingConfiguration(): array
+    {
+        $state = $this->connection->getState();
+        $missing = [];
+        if (!$state->configured) {
+            $missing[] = 'Подключение amoCRM (субдомен и долгоживущий токен)';
+        }
+        if ($state->oauthClientId === null || trim($state->oauthClientId) === '') {
+            $missing[] = 'OAuth client ID';
+        }
+        if (!$state->oauthClientSecretConfigured) {
+            $missing[] = 'OAuth client secret';
+        }
+        if ($missing === []) {
+            $missing[] = 'OAuth client credentials (проверьте ключ SecretBox)';
+        }
+
+        return $missing;
     }
 }

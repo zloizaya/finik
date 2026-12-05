@@ -111,6 +111,55 @@ final readonly class AmoConnectionController
         );
     }
 
+    #[OA\Put(
+        path: '/crm/amocrm/connection/oauth',
+        summary: 'Сохранить OAuth client_id/client_secret приложения amoCRM',
+        tags: ['Crm'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['clientId'],
+                properties: [
+                    new OA\Property(property: 'clientId', type: 'string', example: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'),
+                    new OA\Property(property: 'clientSecret', type: 'string', format: 'password', description: 'Пусто — оставить сохранённый секрет'),
+                ],
+            ),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'OAuth-приложение сохранено (секрет замаскирован)'),
+            new OA\Response(response: 422, description: 'Нет подключения или неверные данные', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function saveOAuth(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = (array) $request->getParsedBody();
+        $result = $this->validator->validate($data, $this->oauthRules());
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        $secret = isset($data['clientSecret']) && is_string($data['clientSecret'])
+            ? trim($data['clientSecret'])
+            : null;
+
+        try {
+            $state = $this->connection->saveOAuthCredentials(
+                (string) $data['clientId'],
+                $secret === '' ? null : $secret,
+                $this->currentUser->get(),
+            );
+        } catch (AmoConnectionException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        return $this->responseFactory->success(
+            (new AmoConnectionPresenter())->present($state),
+        );
+    }
+
     #[OA\Post(
         path: '/crm/amocrm/connection/test',
         summary: 'Проверить токен amoCRM без сохранения',
@@ -192,6 +241,20 @@ final readonly class AmoConnectionController
         return [
             'subdomain' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
             'token' => [new Required(), new StringValue(), new Length(min: 20, max: 8192)],
+        ];
+    }
+
+    /**
+     * @return array<string, list<object>>
+     */
+    private function oauthRules(): array
+    {
+        return [
+            'clientId' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
+            'clientSecret' => [
+                new StringValue(skipOnEmpty: true),
+                new Length(min: 1, max: 8192, skipOnEmpty: true),
+            ],
         ];
     }
 }

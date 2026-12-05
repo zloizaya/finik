@@ -44,6 +44,8 @@ final readonly class AmoConnectionPresenter implements PresenterInterface
             'tokenMask' => $value->tokenMask,
             'lastCheckedAt' => $value->lastCheckedAt?->format(DATE_ATOM),
             'lastError' => $value->lastError,
+            'oauthClientId' => $value->oauthClientId,
+            'oauthClientSecretConfigured' => $value->oauthClientSecretConfigured,
         ];
     }
 }
