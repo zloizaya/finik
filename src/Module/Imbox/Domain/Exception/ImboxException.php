@@ -28,14 +28,35 @@ class ImboxException extends DomainException
 {
     private int $httpStatusCode = 422;
 
+    /** @var array<string, mixed> */
+    private array $errorData = [];
+
     public function getHttpStatusCode(): int
     {
         return $this->httpStatusCode;
     }
 
-    private function withStatus(int $status): self
+    /**
+     * @return array<string, mixed>
+     */
+    public function getErrorData(): array
+    {
+        return $this->errorData;
+    }
+
+    protected function withStatus(int $status): static
     {
         $this->httpStatusCode = $status;
+
+        return $this;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    protected function withErrorData(array $data): static
+    {
+        $this->errorData = $data;
 
         return $this;
     }

@@ -57,4 +57,27 @@ final class AmoConnectionException extends RuntimeException
     {
         return new self('amoCRM ещё не подключён.');
     }
+
+    public static function oauthRequiresConnection(): self
+    {
+        return new self(
+            'Сначала подключите amoCRM по субдомену и долгоживущему токену, '
+            . 'затем сохраните OAuth client ID и client secret.',
+        );
+    }
+
+    public static function invalidOAuthClientId(): self
+    {
+        return new self('OAuth client ID amoCRM не должен быть пустым.');
+    }
+
+    public static function oauthClientSecretRequired(): self
+    {
+        return new self('Укажите OAuth client secret amoCRM.');
+    }
+
+    public static function invalidOAuthClientSecret(): self
+    {
+        return new self('OAuth client secret amoCRM слишком длинный.');
+    }
 }

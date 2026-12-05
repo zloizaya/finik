@@ -34,6 +34,7 @@ use App\Module\Imbox\Domain\Enum\ConversationStatus;
 use App\Module\Imbox\Domain\Enum\ImboxParticipantType;
 use App\Module\Imbox\Domain\Enum\ImboxProvider;
 use App\Module\Imbox\Domain\Enum\MessageDirection;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Exception\ImboxException;
 use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
@@ -59,6 +60,7 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         private ImboxParticipantRepositoryInterface $participants,
         private AmoEntityMappingRepositoryInterface $mappings,
         private AmoConnectionServiceInterface $amoConnection,
+        private ImboxAmoOAuthServiceInterface $amoOAuth,
         private DealRepositoryInterface $deals,
         private ContactRepositoryInterface $contacts,
         private CounterpartyRepositoryInterface $counterparties,
@@ -69,12 +71,7 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
 
     public function sync(bool $full = false, ?DateTimeImmutable $since = null): ImboxSyncResult
     {
-        $state = $this->amoConnection->getState();
-        if (!$state->configured || $state->accountId === null) {
-            throw ImboxException::amocrmNotConfigured();
-        }
-
-        $accountId = (string) $state->accountId;
+        $accountId = $this->resolveAccountId();
         $talks = $this->source->fetchTalks($full ? null : $since);
         $result = new ImboxSyncResult();
 
@@ -82,9 +79,13 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
             try {
                 $result = $result->merge(
                     $this->database->transaction(
-                        fn (): ImboxSyncResult => $this->syncTalk($talk, $accountId, $full),
+                        function () use ($talk, $accountId, $full): ImboxSyncResult {
+                            return $this->syncTalk($talk, $accountId, $full);
+                        },
                     ),
                 );
+            } catch (ImboxAmoOAuthException $exception) {
+                throw $exception;
             } catch (Throwable) {
                 $result = $result->merge(new ImboxSyncResult(errors: 1));
             }
@@ -99,7 +100,32 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         return $result;
     }
 
-    private function syncTalk(ImboxTalkData $talk, string $accountId, bool $full): ImboxSyncResult
+    private function resolveAccountId(): string
+    {
+        $oauth = $this->amoOAuth->getStatus();
+        if ($oauth->accountId !== null) {
+            return $oauth->accountId;
+        }
+
+        // Совместимость с уже настроенной миграцией: accountId можно взять из
+        // долгоживущего подключения, но чтение чатов всё равно требует OAuth.
+        $legacy = $this->amoConnection->getState();
+        if ($legacy->configured && $legacy->accountId !== null) {
+            return (string) $legacy->accountId;
+        }
+
+        if (!$oauth->configured) {
+            throw ImboxAmoOAuthException::notConfigured($oauth->missingConfiguration);
+        }
+
+        throw ImboxAmoOAuthException::required('OAuth-токен ещё не получен.');
+    }
+
+    private function syncTalk(
+        ImboxTalkData $talk,
+        string $accountId,
+        bool $full,
+    ): ImboxSyncResult
     {
         $links = $this->resolveLinks($talk, $accountId);
         $conversation = $this->conversations->findByExternal(ImboxProvider::AMOCRM, $talk->externalId);
@@ -147,8 +173,21 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         $newMessages = [];
         $allMessages = [];
         $seenParticipants = [];
+        $messageError = 0;
+        $messageData = [];
 
-        foreach ($this->source->fetchMessages($talk->externalId, $full ? null : $talk->updatedAt) as $data) {
+        try {
+            $messageData = $this->source->fetchMessages(
+                $talk->externalId,
+                $full ? null : $talk->updatedAt,
+            );
+        } catch (ImboxAmoOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            ++$messageError;
+        }
+
+        foreach ($messageData as $data) {
             $message = $this->messages->findByExternal($conversationId, $data->externalId);
             if ($message === null) {
                 $message = new ImboxMessage(
@@ -236,6 +275,7 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
             messagesUpdated: $messagesUpdated,
             participantsCreated: $participantsCreated,
             participantsUpdated: $participantsUpdated,
+            errors: $messageError,
         );
     }
 

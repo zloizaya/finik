@@ -26,6 +26,7 @@ use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
 use App\Module\Imbox\Domain\Enum\ImboxChannel;
 use App\Module\Imbox\Domain\Enum\MessageDirection;
 use App\Module\Imbox\Domain\Enum\MessageSenderType;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\ValueObject\ImboxMessageData;
 use App\Module\Imbox\Domain\ValueObject\ImboxTalkData;
 use DateTimeImmutable;
@@ -61,6 +62,7 @@ final class ImboxTalkSourceStub implements ImboxTalkSourceInterface
     public function fetchTalks(?DateTimeImmutable $since = null): array
     {
         $config = $this->load();
+        $this->throwIfConfigured($config);
         $talks = [];
 
         foreach (is_array($config['talks'] ?? null) ? $config['talks'] : [] as $talk) {
@@ -93,6 +95,7 @@ final class ImboxTalkSourceStub implements ImboxTalkSourceInterface
     public function fetchMessages(string $externalTalkId, ?DateTimeImmutable $since = null): array
     {
         $config = $this->load();
+        $this->throwIfConfigured($config);
         $messages = [];
 
         foreach (is_array($config['messages'] ?? null) ? $config['messages'] : [] as $message) {
@@ -128,6 +131,23 @@ final class ImboxTalkSourceStub implements ImboxTalkSourceInterface
         }
 
         return $messages;
+    }
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    private function throwIfConfigured(array $config): void
+    {
+        $error = $config['error'] ?? null;
+        if ($error === 'scope') {
+            throw ImboxAmoOAuthException::scopeMissing();
+        }
+        if ($error === 'oauth') {
+            throw ImboxAmoOAuthException::required('Тестовая ошибка OAuth.');
+        }
+        if ($error === 'tariff') {
+            throw ImboxAmoOAuthException::tariffUnavailable();
+        }
     }
 
     /**

@@ -101,6 +101,7 @@ use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Bizon365\Api\Controller\Bizon365ReportController;
 use App\Module\Bizon365\Api\Controller\Bizon365SettingsController;
+use App\Module\Imbox\Api\Controller\ImboxAmoOAuthController;
 use App\Module\Imbox\Api\Controller\ImboxConversationController;
 use App\Module\Imbox\Api\Controller\ImboxMessageController;
 use App\Module\Imbox\Api\Controller\ImboxParticipantController;
@@ -1838,6 +1839,17 @@ return [
         ->name('salebot/stage-mapping/delete'),
 
     // --- Модуль Imbox: беседы и история сообщений ---
+    // OAuth amoCRM (scope external_chat_history). Callback публичный:
+    // доступ защищён одноразовым state, старт/статус — admin.
+    Route::get('/imbox/amocrm/oauth/status')
+        ->action([ImboxAmoOAuthController::class, 'status'])
+        ->name('imbox/amocrm/oauth/status'),
+    Route::get('/imbox/amocrm/oauth/start')
+        ->action([ImboxAmoOAuthController::class, 'start'])
+        ->name('imbox/amocrm/oauth/start'),
+    Route::get('/imbox/amocrm/oauth/callback')
+        ->action([ImboxAmoOAuthController::class, 'callback'])
+        ->name('imbox/amocrm/oauth/callback'),
     // Только чтение из amoCRM: локальные статусы, избранное и связи.
     Route::get('/imbox/conversations/poll')
         ->action([ImboxConversationController::class, 'poll'])
@@ -1969,6 +1981,9 @@ return [
     Route::put('/crm/amocrm/connection')
         ->action([AmoConnectionController::class, 'connect'])
         ->name('crm/amocrm/connection/connect'),
+    Route::put('/crm/amocrm/connection/oauth')
+        ->action([AmoConnectionController::class, 'saveOAuth'])
+        ->name('crm/amocrm/connection/oauth'),
     Route::post('/crm/amocrm/connection/test')
         ->action([AmoConnectionController::class, 'test'])
         ->name('crm/amocrm/connection/test'),

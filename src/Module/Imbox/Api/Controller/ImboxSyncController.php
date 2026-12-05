@@ -24,6 +24,7 @@ namespace App\Module\Imbox\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Imbox\Application\Service\ImboxSyncServiceInterface;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Exception\ImboxException;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
@@ -55,7 +56,8 @@ final readonly class ImboxSyncController
         tags: ['Imbox'],
         responses: [
             new OA\Response(response: 200, description: 'Результат синхронизации'),
-            new OA\Response(response: 422, description: 'amoCRM не подключён'),
+            new OA\Response(response: 403, description: 'Нужна повторная OAuth-авторизация amoCRM'),
+            new OA\Response(response: 422, description: 'amoCRM/OAuth не настроен или тариф без истории чатов'),
         ],
     )]
     public function sync(ServerRequestInterface $request): ResponseInterface
@@ -86,6 +88,12 @@ final readonly class ImboxSyncController
 
         try {
             $result = $this->syncService->sync($full, $since);
+        } catch (ImboxAmoOAuthException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                data: $exception->getErrorData(),
+                httpCode: $exception->getHttpStatusCode(),
+            );
         } catch (ImboxException $exception) {
             return $this->responseFactory->fail(
                 $exception->getMessage(),

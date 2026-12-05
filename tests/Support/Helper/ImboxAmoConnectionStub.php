@@ -26,6 +26,7 @@ use App\Module\Crm\Domain\Enum\AmoConnectionStatus;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\ValueObject\AmoAccountInfo;
 use App\Module\Crm\Domain\ValueObject\AmoConnectionState;
+use App\Module\Crm\Domain\ValueObject\AmoOAuthCredentials;
 use DateTimeImmutable;
 
 use function dirname;
@@ -91,6 +92,19 @@ final readonly class ImboxAmoConnectionStub implements AmoConnectionServiceInter
     public function disconnect(): void
     {
         $this->real->disconnect();
+    }
+
+    public function saveOAuthCredentials(
+        string $clientId,
+        ?string $clientSecret,
+        ?int $userId = null,
+    ): AmoConnectionState {
+        return $this->real->saveOAuthCredentials($clientId, $clientSecret, $userId);
+    }
+
+    public function getOAuthCredentials(): ?AmoOAuthCredentials
+    {
+        return $this->real->getOAuthCredentials();
     }
 
     public function getAccessToken(): ?string

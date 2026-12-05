@@ -22,19 +22,27 @@ declare(strict_types=1);
 
 namespace App\Module\Imbox\Infrastructure\Amo;
 
-use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
+use AmoCRM\Exceptions\AmoCRMApiException;
 use App\Module\Crm\Domain\Service\AmoReadApiInterface;
+use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
 use App\Module\Imbox\Domain\Enum\ImboxChannel;
 use App\Module\Imbox\Domain\Enum\MessageDirection;
 use App\Module\Imbox\Domain\Enum\MessageSenderType;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
+use App\Module\Imbox\Domain\Exception\ImboxException;
+use App\Module\Imbox\Domain\Service\ImboxAmoReadApiFactoryInterface;
 use App\Module\Imbox\Domain\ValueObject\ImboxMessageData;
 use App\Module\Imbox\Domain\ValueObject\ImboxTalkData;
 use DateTimeImmutable;
+use Throwable;
 
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function preg_match;
+use function str_contains;
+use function strtolower;
 use function trim;
 
 final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
@@ -42,31 +50,41 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
     private const PAGE_LIMIT = 250;
 
     public function __construct(
-        private AmoReadApiFactoryInterface $apiFactory,
+        private ImboxAmoReadApiFactoryInterface $apiFactory,
+        private ImboxAmoOAuthServiceInterface $oauth,
     ) {
     }
 
     public function fetchTalks(?DateTimeImmutable $since = null): array
     {
-        $api = $this->apiFactory->create();
         $talks = [];
         $page = 1;
 
-        do {
-            $result = $api->fetchTalks($page, self::PAGE_LIMIT);
-            foreach ($result->items as $talk) {
-                $mapped = $this->mapTalk($talk);
-                if ($mapped === null) {
-                    continue;
-                }
-                if ($since !== null && $mapped->updatedAt !== null && $mapped->updatedAt < $since) {
-                    continue;
-                }
-                $talks[] = $mapped;
-            }
+        try {
+            $api = $this->apiFactory->create();
 
-            ++$page;
-        } while ($result->hasNext && $page <= 100);
+            do {
+                $result = $api->fetchTalks($page, self::PAGE_LIMIT);
+                foreach ($result->items as $talk) {
+                    $mapped = $this->mapTalk($talk);
+                    if ($mapped === null) {
+                        continue;
+                    }
+                    if ($since !== null && $mapped->updatedAt !== null && $mapped->updatedAt < $since) {
+                        continue;
+                    }
+                    $talks[] = $mapped;
+                }
+
+                ++$page;
+            } while ($result->hasNext && $page <= 100);
+        } catch (ImboxException $exception) {
+            throw $exception;
+        } catch (AmoCRMApiException $exception) {
+            throw $this->mapApiException($exception);
+        } catch (Throwable $exception) {
+            throw ImboxException::syncFailed($exception->getMessage());
+        }
 
         return $talks;
     }
@@ -77,26 +95,35 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
             return [];
         }
 
-        $api = $this->apiFactory->create();
         $messages = [];
         $page = 1;
 
-        do {
-            $result = $api->fetchTalkMessages(
-                (int) $externalTalkId,
-                $page,
-                self::PAGE_LIMIT,
-                $since?->getTimestamp(),
-            );
-            foreach ($result->items as $raw) {
-                $mapped = $this->mapMessage($raw);
-                if ($mapped !== null) {
-                    $messages[] = $mapped;
-                }
-            }
+        try {
+            $api = $this->apiFactory->create();
 
-            ++$page;
-        } while ($result->hasNext && $page <= 200);
+            do {
+                $result = $api->fetchTalkMessages(
+                    (int) $externalTalkId,
+                    $page,
+                    self::PAGE_LIMIT,
+                    $since?->getTimestamp(),
+                );
+                foreach ($result->items as $raw) {
+                    $mapped = $this->mapMessage($raw);
+                    if ($mapped !== null) {
+                        $messages[] = $mapped;
+                    }
+                }
+
+                ++$page;
+            } while ($result->hasNext && $page <= 200);
+        } catch (ImboxException $exception) {
+            throw $exception;
+        } catch (AmoCRMApiException $exception) {
+            throw $this->mapApiException($exception);
+        } catch (Throwable $exception) {
+            throw ImboxException::syncFailed($exception->getMessage());
+        }
 
         usort(
             $messages,
@@ -107,12 +134,41 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
         return $messages;
     }
 
+    private function mapApiException(AmoCRMApiException $exception): ImboxException
+    {
+        $code = $exception->getErrorCode();
+        $text = strtolower(trim(
+            $exception->getMessage() . ' ' . $exception->getDescription() . ' ' . $exception->getTitle(),
+        ));
+
+        if ($code === 401) {
+            $this->oauth->markInvalid('amoCRM отклонил OAuth access token (401).');
+
+            return ImboxAmoOAuthException::required('amoCRM отклонил OAuth access token (401).');
+        }
+
+        if ($code === 403) {
+            if (preg_match('/(тариф|tariff|plan|недоступ)/u', $text) === 1) {
+                return ImboxAmoOAuthException::tariffUnavailable();
+            }
+            if (str_contains($text, 'scope') || str_contains($text, 'chat') || str_contains($text, 'доступ')) {
+                return ImboxAmoOAuthException::scopeMissing();
+            }
+
+            return ImboxAmoOAuthException::required('amoCRM запретил доступ к истории чатов (403).');
+        }
+
+        return ImboxException::syncFailed(
+            'amoCRM API вернул ошибку ' . $code . ($text === '' ? '.' : ': ' . $text),
+        );
+    }
+
     /**
      * @param array<string, mixed> $raw
      */
     private function mapTalk(array $raw): ?ImboxTalkData
     {
-        $id = $this->stringValue($raw['id'] ?? null);
+        $id = $this->stringValue($raw['talk_id'] ?? $raw['id'] ?? null);
         if ($id === null) {
             return null;
         }
@@ -141,7 +197,7 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
      */
     private function mapMessage(array $raw): ?ImboxMessageData
     {
-        $id = $this->stringValue($raw['id'] ?? null);
+        $id = $this->stringValue($raw['talk_id'] ?? $raw['id'] ?? null);
         if ($id === null) {
             return null;
         }

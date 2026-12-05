@@ -79,6 +79,15 @@ export interface AmoConnection {
   tokenMask: string | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  oauthClientId: string | null;
+  oauthClientSecretConfigured: boolean;
+}
+
+/** Тело `PUT /crm/amocrm/connection/oauth`. */
+export interface AmoOAuthAppPayload {
+  clientId: string;
+  /** Пусто/не передано — оставить сохранённый секрет. */
+  clientSecret?: string;
 }
 
 /** Результат проверки токена (`POST /crm/amocrm/connection/test`). */

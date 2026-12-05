@@ -83,6 +83,49 @@ final class AmoConnectionServiceTest extends Unit
         $this->assertSame(2, $this->credentials->saveCount);
     }
 
+    public function testOAuthCredentialsAreEncryptedAndKeepLongLivedToken(): void
+    {
+        $this->service->connect('mycompany', self::TOKEN, 7);
+
+        $state = $this->service->saveOAuthCredentials('oauth-client-id', 'oauth-client-secret', 7);
+
+        $this->assertSame('oauth-client-id', $state->oauthClientId);
+        $this->assertTrue($state->oauthClientSecretConfigured);
+        $credential = $this->credentials->credential;
+        $this->assertNotNull($credential);
+        $this->assertSame('oauth-client-id', $credential->getOAuthClientId());
+        $this->assertNotSame('oauth-client-secret', $credential->getOAuthClientSecretEncrypted());
+        $this->assertStringNotContainsString(
+            'oauth-client-secret',
+            (string) $credential->getOAuthClientSecretEncrypted(),
+        );
+
+        $oauth = $this->service->getOAuthCredentials();
+        $this->assertNotNull($oauth);
+        $this->assertSame('oauth-client-id', $oauth->clientId);
+        $this->assertSame('oauth-client-secret', $oauth->clientSecret);
+        $this->assertSame(self::TOKEN, $this->service->getAccessToken());
+    }
+
+    public function testOAuthClientIdCanBeUpdatedWithoutReenteringSecret(): void
+    {
+        $this->service->connect('mycompany', self::TOKEN);
+        $this->service->saveOAuthCredentials('first-client', 'secret-value');
+
+        $state = $this->service->saveOAuthCredentials('second-client', null);
+
+        $this->assertSame('second-client', $state->oauthClientId);
+        $this->assertTrue($state->oauthClientSecretConfigured);
+        $this->assertSame('secret-value', $this->service->getOAuthCredentials()?->clientSecret);
+    }
+
+    public function testOAuthCredentialsRequireExistingConnection(): void
+    {
+        $this->expectException(AmoConnectionException::class);
+
+        $this->service->saveOAuthCredentials('oauth-client-id', 'oauth-client-secret');
+    }
+
     public function testTestDoesNotPersistAnything(): void
     {
         $account = $this->service->test('mycompany', self::TOKEN);

@@ -114,6 +114,21 @@ export interface ImboxSyncResult {
   errors: number;
 }
 
+export interface ImboxAmoOAuthStatus {
+  configured: boolean;
+  missingConfiguration: string[];
+  status: 'disconnected' | 'pending' | 'connected' | 'invalid';
+  accountId: string | null;
+  subdomain: string | null;
+  tokenMask: string | null;
+  scopes: string[];
+  hasChatHistoryScope: boolean;
+  accessExpiresAt: string | null;
+  lastError: string | null;
+  reauthRequired: boolean;
+  reauthUrl: string;
+}
+
 function nullableString(value: unknown): string | null {
   return value == null ? null : String(value);
 }

@@ -57,6 +57,12 @@ class AmoCredential
     #[Column(type: 'string', length: 32)]
     private string $tokenMask;
 
+    #[Column(type: 'string', length: 255, nullable: true)]
+    private ?string $oauthClientId = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $oauthClientSecretEncrypted = null;
+
     /** Строкой, а не enum-колонкой: так надёжнее с varchar в Cycle. */
     #[Column(type: 'string', length: 16)]
     private string $status;
@@ -82,6 +88,8 @@ class AmoCredential
         string $tokenMask,
         ?int $accountId = null,
         ?int $createdBy = null,
+        ?string $oauthClientId = null,
+        ?string $oauthClientSecretEncrypted = null,
     ) {
         $subdomain = trim($subdomain);
         if ($subdomain === '') {
@@ -99,6 +107,8 @@ class AmoCredential
         $this->tokenMask = $tokenMask;
         $this->accountId = $accountId === null ? null : (string) $accountId;
         $this->createdBy = $createdBy;
+        $this->oauthClientId = $oauthClientId === null ? null : trim($oauthClientId);
+        $this->oauthClientSecretEncrypted = $oauthClientSecretEncrypted;
         $this->status = AmoConnectionStatus::Connected->value;
         $this->lastCheckedAt = new DateTimeImmutable();
         $this->createdAt = new DateTimeImmutable();
@@ -127,6 +137,22 @@ class AmoCredential
     public function getTokenMask(): string
     {
         return $this->tokenMask;
+    }
+
+    public function getOAuthClientId(): ?string
+    {
+        return $this->oauthClientId;
+    }
+
+    public function getOAuthClientSecretEncrypted(): ?string
+    {
+        return $this->oauthClientSecretEncrypted;
+    }
+
+    public function hasOAuthClientSecret(): bool
+    {
+        return $this->oauthClientSecretEncrypted !== null
+            && trim($this->oauthClientSecretEncrypted) !== '';
     }
 
     public function getStatus(): AmoConnectionStatus
@@ -172,6 +198,19 @@ class AmoCredential
     {
         $this->tokenEncrypted = $tokenEncrypted;
         $this->tokenMask = $tokenMask;
+    }
+
+    public function changeOAuthClient(string $clientId, ?string $secretEncrypted): void
+    {
+        $clientId = trim($clientId);
+        if ($clientId === '') {
+            throw new InvalidArgumentException('amoCRM OAuth client ID must not be empty.');
+        }
+
+        $this->oauthClientId = $clientId;
+        if ($secretEncrypted !== null) {
+            $this->oauthClientSecretEncrypted = $secretEncrypted;
+        }
     }
 
     public function markInvalid(string $error): void

@@ -429,15 +429,22 @@ use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365OrderRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365SettingsRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365ViewerRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365WebinarRepository;
+use App\Module\Imbox\Application\Service\ImboxAmoOAuthService;
+use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxService;
 use App\Module\Imbox\Application\Service\ImboxServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxSyncService;
 use App\Module\Imbox\Application\Service\ImboxSyncServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
+use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
+use App\Module\Imbox\Domain\Service\ImboxAmoReadApiFactoryInterface;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
 use App\Module\Imbox\Infrastructure\Amo\AmoImboxTalkSource;
+use App\Module\Imbox\Infrastructure\Amo\ImboxAmoReadApiFactory;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxAmoOAuthTokenRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
@@ -1053,9 +1060,15 @@ return [
     Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
     Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
     // Модуль Imbox: беседы и история сообщений.
+    ImboxAmoOAuthTokenRepositoryInterface::class => CycleImboxAmoOAuthTokenRepository::class,
     ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
     ImboxMessageRepositoryInterface::class => CycleImboxMessageRepository::class,
     ImboxParticipantRepositoryInterface::class => CycleImboxParticipantRepository::class,
+    // OAuth amoCRM для Imbox: client_id/client_secret читаются из настроек
+    // подключения CRM, redirect URI — из текущего запроса. Env не нужен.
+    AmoOAuthConfig::class => static fn(): AmoOAuthConfig => new AmoOAuthConfig(),
+    ImboxAmoOAuthServiceInterface::class => ImboxAmoOAuthService::class,
+    ImboxAmoReadApiFactoryInterface::class => ImboxAmoReadApiFactory::class,
     ImboxTalkSourceInterface::class => static function (ContainerInterface $container): ImboxTalkSourceInterface {
         if (Environment::isTest()) {
             /** @var ImboxTalkSourceInterface $stub */

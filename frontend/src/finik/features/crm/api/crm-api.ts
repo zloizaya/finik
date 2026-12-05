@@ -29,6 +29,7 @@ import type {
   AmoConnectionPayload,
   AmoConnectionTestResult,
   AmoImportRun,
+  AmoOAuthAppPayload,
   CrmEvent,
   CrmEventFilters,
   CrmProviderCode,
@@ -62,6 +63,18 @@ export function useConnectAmoMutation() {
   return useMutation({
     mutationFn: (payload: AmoConnectionPayload) =>
       apiRequest<AmoConnection>('/crm/amocrm/connection', { method: 'PUT', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+    },
+  });
+}
+
+/** PUT /crm/amocrm/connection/oauth — сохранить OAuth client_id/client_secret (admin). */
+export function useSaveAmoOAuthMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AmoOAuthAppPayload) =>
+      apiRequest<AmoConnection>('/crm/amocrm/connection/oauth', { method: 'PUT', body: payload }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
     },
