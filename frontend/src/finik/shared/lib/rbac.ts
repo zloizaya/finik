@@ -271,6 +271,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'uis/call-log/index',
     probe: () => apiRequest('/uis/call-logs?perPage=1', probeOptions),
   },
+  imbox: {
+    key: 'imbox',
+    routeName: 'imbox/conversation/index',
+    probe: () => apiRequest('/imbox/conversations?perPage=1', probeOptions),
+  },
   deals: {
     key: 'deals',
     routeName: 'deal/index',
@@ -380,6 +385,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   salebot: 'salebot',
   bizon365: 'bizon365',
   uis: 'uis',
+  imbox: 'imbox',
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',

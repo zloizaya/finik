@@ -62,6 +62,8 @@ export const PERMISSIONS = {
   bizon365Sync: 'bizon365/sync/webinars',
   uisView: 'uis/call-log/index',
   uisCallback: 'uis/callback',
+  imboxView: 'imbox/conversation/index',
+  imboxManage: 'imbox/conversation/status',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

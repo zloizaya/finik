@@ -112,6 +112,7 @@ import { useCreateInvoiceFromDealMutation } from '../../features/invoices/api/in
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { UisCallButton } from '../../features/uis/ui/uis-call-button';
 import { UisCallLogList } from '../../features/uis/ui/uis-call-log-list';
+import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import styles from '../../features/deals/ui/deal-detail.module.css';
 
 /** DATE_ATOM (`2026-11-01T10:00:00+00:00`) -> `01.11.2026 10:00`. */
@@ -268,6 +269,7 @@ export function DealDetailPage() {
   const docxMutation = useDownloadDealDocxMutation();
   const createInvoiceFromDealMutation = useCreateInvoiceFromDealMutation();
   const uisEnabled = useModuleEnabled('uis');
+  const imboxEnabled = useModuleEnabled('imbox');
 
   const [formOpen, setFormOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
@@ -1256,6 +1258,10 @@ export function DealDetailPage() {
                 />
                 <UisCallLogList dealId={deal.id} title="Звонки" />
               </div>
+            ) : null}
+
+            {imboxEnabled ? (
+              <ImboxRecentConversations dealId={deal.id} title="Диалоги" />
             ) : null}
 
             {canManage && invoiceEnabled ? (

@@ -80,6 +80,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
   { id: 'warehouse', title: 'Склад', icon: Cube },
   { id: 'staff', title: 'Персонал', icon: Person },
   { id: 'analytics', title: 'Аналитика', icon: ChartLine },
+  { id: 'communications', title: 'Коммуникации', icon: Comment },
   { id: 'work', title: 'CRM', icon: ListCheck },
   { id: 'company', title: 'Компания', icon: House },
 ];
@@ -87,6 +88,13 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
 /** Items of one group must stay contiguous and follow their group header. */
 export const NAV_ITEMS: NavDefinition[] = [
   { route: 'dashboard', section: 'dashboard', title: 'Дашборд', icon: ChartColumn },
+  {
+    route: 'imbox',
+    section: 'imbox',
+    title: 'Диалоги',
+    icon: Comment,
+    groupId: 'communications',
+  },
   { route: 'tasks', section: 'tasks', title: 'Задачи', icon: ListCheck, groupId: 'work' },
   { route: 'deals', section: 'deals', title: 'Сделки', icon: Briefcase, groupId: 'work' },
   {
@@ -337,6 +345,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   procurement: 'inventory',
   'payment-requests': 'payment-request',
   'approval-routes': 'approval',
+  imbox: 'imbox',
 };
 
 /** Sections the current user may open; `dashboard` needs no grant. */

@@ -101,6 +101,10 @@ use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Bizon365\Api\Controller\Bizon365ReportController;
 use App\Module\Bizon365\Api\Controller\Bizon365SettingsController;
+use App\Module\Imbox\Api\Controller\ImboxConversationController;
+use App\Module\Imbox\Api\Controller\ImboxMessageController;
+use App\Module\Imbox\Api\Controller\ImboxParticipantController;
+use App\Module\Imbox\Api\Controller\ImboxSyncController;
 use App\Module\Uis\Api\Controller\UisCallLogController;
 use App\Module\Uis\Api\Controller\UisSettingsController;
 use App\Module\Uis\Api\Controller\UisWebhookController;
@@ -1832,6 +1836,48 @@ return [
     Route::delete('/salebot/stage-mappings/{id}')
         ->action([SalebotStageMappingController::class, 'delete'])
         ->name('salebot/stage-mapping/delete'),
+
+    // --- Модуль Imbox: беседы и история сообщений ---
+    // Только чтение из amoCRM: локальные статусы, избранное и связи.
+    Route::get('/imbox/conversations/poll')
+        ->action([ImboxConversationController::class, 'poll'])
+        ->name('imbox/conversation/poll'),
+    Route::get('/imbox/conversations/recent')
+        ->action([ImboxConversationController::class, 'recent'])
+        ->name('imbox/conversation/recent'),
+    Route::get('/imbox/conversations')
+        ->action([ImboxConversationController::class, 'index'])
+        ->name('imbox/conversation/index'),
+    Route::post('/imbox/sync')
+        ->action([ImboxSyncController::class, 'sync'])
+        ->name('imbox/sync'),
+    Route::post('/imbox/conversations/bulk-status')
+        ->action([ImboxConversationController::class, 'bulkStatus'])
+        ->name('imbox/conversation/bulk-status'),
+    Route::get('/imbox/conversations/{id}/messages')
+        ->action([ImboxMessageController::class, 'index'])
+        ->name('imbox/message/index'),
+    Route::get('/imbox/conversations/{id}/participants')
+        ->action([ImboxParticipantController::class, 'index'])
+        ->name('imbox/participant/index'),
+    Route::get('/imbox/conversations/{id}')
+        ->action([ImboxConversationController::class, 'view'])
+        ->name('imbox/conversation/view'),
+    Route::patch('/imbox/conversations/{id}/status')
+        ->action([ImboxConversationController::class, 'status'])
+        ->name('imbox/conversation/status'),
+    Route::patch('/imbox/conversations/{id}/favorite')
+        ->action([ImboxConversationController::class, 'favorite'])
+        ->name('imbox/conversation/favorite'),
+    Route::post('/imbox/conversations/{id}/read')
+        ->action([ImboxConversationController::class, 'read'])
+        ->name('imbox/conversation/read'),
+    Route::post('/imbox/conversations/{id}/link')
+        ->action([ImboxConversationController::class, 'link'])
+        ->name('imbox/conversation/link'),
+    Route::delete('/imbox/conversations/{id}/link/{entityType}')
+        ->action([ImboxConversationController::class, 'unlink'])
+        ->name('imbox/conversation/unlink'),
 
     // --- Модуль UIS: виртуальная АТС ---
     // Webhook публичный: доступ определяется секретом в URL.

@@ -7622,3 +7622,27 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 (`ringing`/`answered`/`completed`/`missed`/`failed`), номера, время,
 длительность, `recordingUrl` и привязки к контрагенту/контакту/сделке.
 Подробности форматов — `docs/uis-integration.md`.
+
+## Imbox (диалоги)
+
+Read-only лента бесед и истории из amoCRM. Отправки сообщений нет.
+
+- `GET /imbox/conversations` — фильтры `status`, `channel`, `provider`,
+  `counterpartyId`, `contactId`, `dealId`, `responsibleUserId`, `isFavorite`,
+  `search`, `dateFrom`, `dateTo`, `sort`, пагинация;
+- `GET /imbox/conversations/{id}`;
+- `GET /imbox/conversations/poll?since={ISO8601}&limit={1..200}`;
+- `GET /imbox/conversations/recent?counterpartyId=|contactId=|dealId=&limit=`;
+- `GET /imbox/conversations/{id}/messages?beforeId=&limit=`;
+- `GET /imbox/conversations/{id}/participants`;
+- `PATCH /imbox/conversations/{id}/status` — `{"status":"open|closed|needs_reply|no_reply_needed"}`;
+- `POST /imbox/conversations/bulk-status` — `{"ids":[...],"status":"..."}`;
+- `PATCH /imbox/conversations/{id}/favorite` — `{"isFavorite":true}`;
+- `POST /imbox/conversations/{id}/read`;
+- `POST /imbox/conversations/{id}/link` — `{"entityType":"deal|contact|counterparty","entityId":123}`;
+- `DELETE /imbox/conversations/{id}/link/{entityType}`;
+- `POST /imbox/sync` — `{"full":true}` или `{"full":false,"since":"..."}`,
+  только admin.
+
+`isFavorite` — отдельный флаг. Видимость беседы наследуется от связанной
+сделки, контакта или контрагента. Подробнее — `docs/imbox.md`.

@@ -106,6 +106,12 @@ return (static function (): array {
             'sections' => ['nav', 'pages', 'settings'],
             'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
         ]),
+        'imbox' => $module('imbox', 'Imbox', 'Единая лента диалогов из внешних каналов.', 'Коммуникации', false, ['imbox'], [
+            'backendModules' => ['Imbox'],
+            'frontendFeatures' => ['imbox'],
+            'sections' => ['nav', 'pages'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
         'uis' => $module('uis', 'UIS', 'Виртуальная АТС: журнал звонков и click-to-call.', 'Продажи', false, ['uis'], [
             'backendModules' => ['Uis'],
             'frontendFeatures' => ['uis'],

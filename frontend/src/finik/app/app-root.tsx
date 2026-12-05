@@ -159,6 +159,11 @@ const Bizon365WebinarsPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка вебинаров Bizon365" /> },
 );
 
+const ImboxPage = dynamic(
+  () => import('../pages/imbox/imbox-page').then((module) => module.ImboxPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка диалогов" /> },
+);
+
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
@@ -203,6 +208,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'crm-automation-rule': 'crm-automation',
   'salebot-clients': 'salebot',
   'bizon365-webinars': 'bizon365',
+  imbox: 'imbox',
   contacts: 'contact',
   contact: 'contact',
   accounting: 'accounting',
@@ -270,6 +276,7 @@ const ROUTE_SECTION: Record<
   'crm-automation-rule': 'crm-automation',
   'salebot-clients': 'salebot',
   'bizon365-webinars': 'bizon365',
+  imbox: 'imbox',
   contacts: 'contacts',
   contact: 'contacts',
   accounting: 'accounting',
@@ -340,6 +347,7 @@ const ROUTE_PAGE: Record<
   'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
   'salebot-clients': () => <SalebotClientsPage />,
   'bizon365-webinars': () => <Bizon365WebinarsPage />,
+  imbox: () => <ImboxPage />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,

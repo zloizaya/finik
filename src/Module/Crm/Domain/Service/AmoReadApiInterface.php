@@ -38,6 +38,22 @@ interface AmoReadApiInterface
      */
     public function fetchCalls(int $page, int $limit): AmoPage;
 
+    /**
+     * Беседы amoCRM (talks). История сообщений забирается отдельным запросом.
+     */
+    public function fetchTalks(int $page, int $limit): AmoPage;
+
+    /**
+     * История сообщений беседы. Требует scope «External chat history».
+     */
+    public function fetchTalkMessages(
+        int $talkId,
+        int $page,
+        int $limit,
+        ?int $fromTimestamp = null,
+        ?int $toTimestamp = null,
+    ): AmoPage;
+
     public function fetchCatalogElements(int $catalogId, int $page, int $limit): AmoPage;
 
     /**

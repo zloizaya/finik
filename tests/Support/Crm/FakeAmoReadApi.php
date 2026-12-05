@@ -21,6 +21,12 @@ final class FakeAmoReadApi implements AmoReadApiInterface
     /** @var array<int, list<array<string, mixed>>> */
     public array $calls = [];
 
+    /** @var array<int, list<array<string, mixed>>> */
+    public array $talks = [];
+
+    /** @var array<int, array<int, list<array<string, mixed>>>> */
+    public array $talkMessages = [];
+
     /**
      * @param array<int, list<array<string, mixed>>> $pages
      */
@@ -43,6 +49,25 @@ final class FakeAmoReadApi implements AmoReadApiInterface
         $items = $this->calls[$page] ?? [];
 
         return new AmoPage($items, isset($this->calls[$page + 1]));
+    }
+
+    public function fetchTalks(int $page, int $limit): AmoPage
+    {
+        $items = $this->talks[$page] ?? [];
+
+        return new AmoPage($items, isset($this->talks[$page + 1]));
+    }
+
+    public function fetchTalkMessages(
+        int $talkId,
+        int $page,
+        int $limit,
+        ?int $fromTimestamp = null,
+        ?int $toTimestamp = null,
+    ): AmoPage {
+        $items = $this->talkMessages[$talkId][$page] ?? [];
+
+        return new AmoPage($items, isset($this->talkMessages[$talkId][$page + 1]));
     }
 
     public function fetchCatalogElements(int $catalogId, int $page, int $limit): AmoPage

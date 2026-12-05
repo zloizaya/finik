@@ -16,6 +16,8 @@ import {
   usePatchContactMutation,
 } from '../../features/contacts/api/contacts-api';
 import { ContactDeals, ContactFeed, ContactFormModal, ContactHeader, ContactSidebar } from '../../features/contacts/ui';
+import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
+import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import styles from '../../features/contacts/ui/contacts.module.css';
 
 export function ContactDetailPage() {
@@ -23,6 +25,7 @@ export function ContactDetailPage() {
   const query = useContactQuery(id);
   const patch = usePatchContactMutation();
   const remove = useDeleteContactMutation();
+  const imboxEnabled = useModuleEnabled('imbox');
 
   const [editOpen, setEditOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -90,6 +93,9 @@ export function ContactDetailPage() {
         <div className={styles.sidebarColumn}>
           <ContactSidebar contact={contact} />
           <ContactDeals contactId={contact.id} />
+          {imboxEnabled ? (
+            <ImboxRecentConversations contactId={contact.id} title="Диалоги" />
+          ) : null}
         </div>
       </div>
 

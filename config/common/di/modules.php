@@ -429,6 +429,18 @@ use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365OrderRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365SettingsRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365ViewerRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365WebinarRepository;
+use App\Module\Imbox\Application\Service\ImboxService;
+use App\Module\Imbox\Application\Service\ImboxServiceInterface;
+use App\Module\Imbox\Application\Service\ImboxSyncService;
+use App\Module\Imbox\Application\Service\ImboxSyncServiceInterface;
+use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
+use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
+use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
+use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
+use App\Module\Imbox\Infrastructure\Client\AmoImboxTalkSource;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
 use App\Module\Uis\Application\Service\UisCallMetrics;
 use App\Module\Uis\Application\Service\UisCallService;
 use App\Module\Uis\Application\Service\UisCallServiceInterface;
@@ -533,6 +545,8 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
+use App\Tests\Support\Helper\ImboxAmoConnectionStub;
+use App\Tests\Support\Helper\ImboxTalkSourceStub;
 use App\Tests\Support\Helper\UisClientStub;
 use App\Tests\Support\Helper\Bizon365Stub;
 use App\Tests\Support\Helper\CbrRatesStub;
@@ -1038,6 +1052,22 @@ return [
     Bizon365SyncServiceInterface::class => Bizon365SyncService::class,
     Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
     Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
+    // Модуль Imbox: беседы и история сообщений.
+    ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
+    ImboxMessageRepositoryInterface::class => CycleImboxMessageRepository::class,
+    ImboxParticipantRepositoryInterface::class => CycleImboxParticipantRepository::class,
+    ImboxTalkSourceInterface::class => static function (ContainerInterface $container): ImboxTalkSourceInterface {
+        if (Environment::isTest()) {
+            /** @var ImboxTalkSourceInterface $stub */
+            $stub = $container->get(ImboxTalkSourceStub::class);
+
+            return $stub;
+        }
+
+        return $container->get(AmoImboxTalkSource::class);
+    },
+    ImboxServiceInterface::class => ImboxService::class,
+    ImboxSyncServiceInterface::class => ImboxSyncService::class,
     // Модуль UIS: виртуальная АТС.
     UisCallLogRepositoryInterface::class => CycleUisCallLogRepository::class,
     UisSettingsRepositoryInterface::class => CycleUisSettingsRepository::class,
@@ -1083,7 +1113,14 @@ return [
     AmoCustomerCatalogRepositoryInterface::class => CycleAmoCustomerCatalogRepository::class,
     AmoCatalogElementRepositoryInterface::class => CycleAmoCatalogElementRepository::class,
     AmoAccountGatewayInterface::class => AmoSdkAccountGateway::class,
-    AmoConnectionServiceInterface::class => AmoConnectionService::class,
+    AmoConnectionServiceInterface::class => static function (ContainerInterface $container): AmoConnectionServiceInterface {
+        $service = $container->get(AmoConnectionService::class);
+        if (Environment::isTest()) {
+            return new ImboxAmoConnectionStub($service);
+        }
+
+        return $service;
+    },
     AmoReadApiFactoryInterface::class => AmoSdkReadApiFactory::class,
     AmoExtractService::class => AmoExtractService::class,
     AmoLoadService::class => AmoLoadService::class,

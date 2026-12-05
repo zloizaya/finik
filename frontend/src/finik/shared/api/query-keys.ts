@@ -357,6 +357,13 @@ export const qk = {
   bankConnections: ['bank', 'connections'] as const,
   bankConnection: (id: number) => ['bank', 'connection', id] as const,
 
+  imboxConversations: (filters: object) => ['imbox', 'conversations', filters] as const,
+  imboxConversation: (id: number) => ['imbox', 'conversation', id] as const,
+  imboxMessages: (id: number) => ['imbox', 'conversation', id, 'messages'] as const,
+  imboxParticipants: (id: number) => ['imbox', 'conversation', id, 'participants'] as const,
+  imboxRecent: (params: object) => ['imbox', 'recent', params] as const,
+  imboxSync: ['imbox', 'sync'] as const,
+
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
 
   imports: (filters: { page?: number; perPage?: number }) => ['imports', filters] as const,

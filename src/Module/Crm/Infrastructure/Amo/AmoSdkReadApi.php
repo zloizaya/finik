@@ -131,6 +131,47 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         return new AmoPage($items, $hasNext);
     }
 
+    public function fetchTalks(int $page, int $limit): AmoPage
+    {
+        $limit = max(1, min(250, $limit));
+
+        /** @psalm-suppress MixedAssignment */
+        $response = $this->client->getRequest()->get('api/v4/talks', [
+            'page' => max(1, $page),
+            'limit' => $limit,
+        ]);
+
+        return $this->pageFromResponse($response, 'talks', $page, $limit);
+    }
+
+    public function fetchTalkMessages(
+        int $talkId,
+        int $page,
+        int $limit,
+        ?int $fromTimestamp = null,
+        ?int $toTimestamp = null,
+    ): AmoPage {
+        $limit = max(1, min(250, $limit));
+        $params = [
+            'page' => max(1, $page),
+            'limit' => $limit,
+        ];
+        if ($fromTimestamp !== null) {
+            $params['filter[created_at][from]'] = $fromTimestamp;
+        }
+        if ($toTimestamp !== null) {
+            $params['filter[created_at][to]'] = $toTimestamp;
+        }
+
+        /** @psalm-suppress MixedAssignment */
+        $response = $this->client->getRequest()->get(
+            'api/v4/talks/' . $talkId . '/messages',
+            $params,
+        );
+
+        return $this->pageFromResponse($response, 'messages', $page, $limit);
+    }
+
     public function fetchCatalogElements(int $catalogId, int $page, int $limit): AmoPage
     {
         $limit = max(1, min(250, $limit));
@@ -221,6 +262,32 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         }
 
         return $result;
+    }
+
+    /**
+     * @param array<array-key, mixed> $response
+     */
+    private function pageFromResponse(array $response, string $embeddedKey, int $page, int $limit): AmoPage
+    {
+        $rawItems = $response['_embedded'][$embeddedKey] ?? [];
+        if (!is_array($rawItems)) {
+            return new AmoPage([], false);
+        }
+
+        $items = [];
+        foreach ($rawItems as $item) {
+            if (is_array($item)) {
+                /** @var array<string, mixed> $item */
+                $items[] = $item;
+            }
+        }
+
+        $pageCount = isset($response['_page_count']) && is_numeric($response['_page_count'])
+            ? (int) $response['_page_count']
+            : null;
+        $hasNext = $pageCount !== null ? $page < $pageCount : count($items) >= $limit;
+
+        return new AmoPage($items, $hasNext);
     }
 
     /**

@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+- **Imbox (диалоги).** Read-only импорт бесед и истории сообщений из amoCRM:
+  таблицы `imbox_conversations`, `imbox_messages`,
+  `imbox_conversation_participants`, `POST /imbox/sync` (admin), фильтры,
+  статусы, избранное, прочитанность и привязка к сделке/контакту/контрагенту.
+  Страница `#/imbox` в стиле imBox без composer; блоки «Диалоги» в карточках
+  сделки, контакта и контрагента.
 ### Added
 - **Интеграция UIS.** Журнал звонков, публичный webhook
   `/uis/webhook/{secret}` с проверкой секрета, настройки в
