@@ -45,11 +45,12 @@ final class CycleAmoPipelineMappingRepository extends AbstractCycleRepository im
         return $entity instanceof AmoPipelineMapping ? $entity : null;
     }
 
-    public function findStatus(string $accountId, int $amoStatusId): ?AmoStatusMapping
+    public function findStatus(string $accountId, int $amoPipelineId, int $amoStatusId): ?AmoStatusMapping
     {
         $entity = $this->repositoryFor(AmoStatusMapping::class)
             ->select()
             ->where('account_id', $accountId)
+            ->where('amo_pipeline_id', $amoPipelineId)
             ->where('amo_status_id', $amoStatusId)
             ->fetchOne();
 

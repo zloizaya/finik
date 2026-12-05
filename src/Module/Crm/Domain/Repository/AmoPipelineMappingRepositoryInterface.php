@@ -29,7 +29,7 @@ interface AmoPipelineMappingRepositoryInterface
 {
     public function findPipeline(string $accountId, int $amoPipelineId): ?AmoPipelineMapping;
 
-    public function findStatus(string $accountId, int $amoStatusId): ?AmoStatusMapping;
+    public function findStatus(string $accountId, int $amoPipelineId, int $amoStatusId): ?AmoStatusMapping;
 
     public function savePipeline(AmoPipelineMapping $mapping): void;
 

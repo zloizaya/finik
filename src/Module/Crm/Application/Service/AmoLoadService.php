@@ -788,6 +788,25 @@ final readonly class AmoLoadService
             if ($existing !== null) {
                 $existingId = $existing->getId();
                 if ($existingId !== null) {
+                    [$pipelineId, $stage] = $this->resolveDealPipeline($accountId, $payload);
+                    $status = match ($stage->getGroup()) {
+                        DealStageGroup::Won => DealStatus::Won,
+                        DealStageGroup::Lost => DealStatus::Lost,
+                        default => DealStatus::Open,
+                    };
+                    $changed = false;
+                    if ($existing->getStageId() !== $stage->getId()) {
+                        $existing->changeStage($stage);
+                        $changed = true;
+                    }
+                    if ($existing->getStatus() !== $status) {
+                        $existing->changeStatus($status);
+                        $changed = true;
+                    }
+                    if ($changed) {
+                        $this->deals->save($existing);
+                    }
+
                     $this->saveCustomFieldValues(CustomFieldEntityType::Deal, $existingId, $payload);
                     $this->syncDealProducts($accountId, $amoId, $payload);
                 }
@@ -873,6 +892,7 @@ final readonly class AmoLoadService
     {
         $pipelineId = null;
         $amoPipelineId = $payload['pipeline_id'] ?? null;
+        $pipelineMapping = null;
         if (is_numeric($amoPipelineId)) {
             $pipelineMapping = $this->pipelineMappings->findPipeline($accountId, (int) $amoPipelineId);
             $pipelineId = $pipelineMapping?->getFinikPipelineId();
@@ -889,12 +909,22 @@ final readonly class AmoLoadService
             $pipelineId = $defaultId;
         }
 
+        // Статусы amoCRM уникальны внутри воронки: один и тот же id может
+        // встречаться в разных воронках. Ищем стадию только в той воронке,
+        // к которой относится сделка.
         $stage = null;
         $amoStatusId = $payload['status_id'] ?? null;
-        if (is_numeric($amoStatusId)) {
-            $statusMapping = $this->pipelineMappings->findStatus($accountId, (int) $amoStatusId);
+        if ($pipelineMapping !== null && is_numeric($amoPipelineId) && is_numeric($amoStatusId)) {
+            $statusMapping = $this->pipelineMappings->findStatus(
+                $accountId,
+                (int) $amoPipelineId,
+                (int) $amoStatusId,
+            );
             $stageId = $statusMapping?->getFinikStageId();
             $stage = $stageId === null ? null : $this->stages->findById($stageId);
+            if ($stage !== null && $stage->getPipelineId() !== $pipelineId) {
+                $stage = null;
+            }
         }
         if ($stage === null) {
             $stages = $this->stages->findByPipeline($pipelineId);
@@ -1104,18 +1134,29 @@ final readonly class AmoLoadService
         $name = $this->stringValue($status['name'] ?? null) ?? ('amoCRM status ' . $amoStatusId);
         $sortOrder = is_numeric($status['sort'] ?? null) ? (int) $status['sort'] : 0;
         $color = $this->stringValue($status['color'] ?? null) ?? DealStage::DEFAULT_COLOR;
-        $group = match ((int) ($status['type'] ?? 0)) {
-            1 => DealStageGroup::Won,
-            2 => DealStageGroup::Lost,
+        // `type` в amoCRM означает «неразобранное» (1), а не «успешно/провал».
+        // Закрытые статусы приходят с общими id 142/143 (или по названию).
+        $lowerName = mb_strtolower($name);
+        $group = match (true) {
+            $amoStatusId === 142 || str_contains($lowerName, 'успешно реализовано') => DealStageGroup::Won,
+            $amoStatusId === 143
+                || str_contains($lowerName, 'закрыто и не реализовано')
+                || str_contains($lowerName, 'спам') => DealStageGroup::Lost,
             default => DealStageGroup::Open,
         };
 
-        $mapping = $this->pipelineMappings->findStatus($accountId, $amoStatusId);
+        $mapping = $this->pipelineMappings->findStatus($accountId, $amoPipelineId, $amoStatusId);
         $mappedStageId = $mapping?->getFinikStageId();
         $stage = $mappedStageId === null ? null : $this->stages->findById($mappedStageId);
+        if ($stage !== null && $stage->getPipelineId() !== $finikPipelineId) {
+            $stage = null;
+        }
 
         if ($stage === null) {
             $stage = new DealStage($finikPipelineId, $name, $sortOrder, $color, $group);
+            $this->stages->save($stage);
+        } elseif ($stage->getGroup() !== $group) {
+            $stage->changeGroup($group);
             $this->stages->save($stage);
         }
 
@@ -1127,7 +1168,7 @@ final readonly class AmoLoadService
         if ($mapping === null) {
             $mapping = new AmoStatusMapping($accountId, $amoPipelineId, $amoStatusId, $name);
         }
-        if ($mapping->getFinikStageId() === null) {
+        if ($mapping->getFinikStageId() !== $stageId) {
             $mapping->linkFinik($stageId);
             $this->pipelineMappings->saveStatus($mapping);
         }
