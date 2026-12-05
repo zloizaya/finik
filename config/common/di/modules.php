@@ -437,7 +437,7 @@ use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
 use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
-use App\Module\Imbox\Infrastructure\Client\AmoImboxTalkSource;
+use App\Module\Imbox\Infrastructure\Amo\AmoImboxTalkSource;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
