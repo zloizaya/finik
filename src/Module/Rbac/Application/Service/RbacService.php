@@ -234,6 +234,17 @@ final class RbacService implements RbacServiceInterface
                 'salebot/counterparty/view',
                 'salebot/sync/clients',
                 'salebot/stage-mapping/index',
+                // Bizon365: отчёты и синхронизация — рабочие инструменты
+                // менеджера; настройки интеграции остаются у admin.
+                'bizon365/webinar/index',
+                'bizon365/webinar/viewers',
+                'bizon365/order/index',
+                'bizon365/counterparty/view',
+                'bizon365/sync/webinars',
+                'bizon365/sync/viewers',
+                'bizon365/sync/orders',
+                'bizon365/sync/match',
+                'bizon365/sync/status',
                 // Контакты контрагента — часть карточки контрагента,
                 // доступной менеджеру; CRM-контакты он ведёт сам.
                 'counterparty/contacts',

@@ -112,6 +112,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     icon: Comment,
     groupId: 'work',
   },
+  {
+    route: 'bizon365-webinars',
+    section: 'bizon365',
+    title: 'Вебинары Bizon365',
+    icon: ChartColumn,
+    groupId: 'work',
+  },
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },

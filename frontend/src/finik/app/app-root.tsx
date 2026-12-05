@@ -151,6 +151,14 @@ const SalebotClientsPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка клиентов Salebot" /> },
 );
 
+const Bizon365WebinarsPage = dynamic(
+  () =>
+    import('../pages/bizon365/bizon365-webinars-page').then(
+      (module) => module.Bizon365WebinarsPage,
+    ),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка вебинаров Bizon365" /> },
+);
+
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
@@ -194,6 +202,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'crm-automation-new': 'crm-automation',
   'crm-automation-rule': 'crm-automation',
   'salebot-clients': 'salebot',
+  'bizon365-webinars': 'bizon365',
   contacts: 'contact',
   contact: 'contact',
   accounting: 'accounting',
@@ -260,6 +269,7 @@ const ROUTE_SECTION: Record<
   'crm-automation-new': 'crm-automation',
   'crm-automation-rule': 'crm-automation',
   'salebot-clients': 'salebot',
+  'bizon365-webinars': 'bizon365',
   contacts: 'contacts',
   contact: 'contacts',
   accounting: 'accounting',
@@ -329,6 +339,7 @@ const ROUTE_PAGE: Record<
   'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
   'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
   'salebot-clients': () => <SalebotClientsPage />,
+  'bizon365-webinars': () => <Bizon365WebinarsPage />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,

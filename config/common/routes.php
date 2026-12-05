@@ -99,6 +99,9 @@ use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
+use App\Module\Bizon365\Api\Controller\Bizon365ReportController;
+use App\Module\Bizon365\Api\Controller\Bizon365SettingsController;
+use App\Module\Bizon365\Api\Controller\Bizon365SyncController;
 use App\Module\Salebot\Api\Controller\SalebotClientController;
 use App\Module\Salebot\Api\Controller\SalebotSettingsController;
 use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
@@ -1826,6 +1829,44 @@ return [
     Route::delete('/salebot/stage-mappings/{id}')
         ->action([SalebotStageMappingController::class, 'delete'])
         ->name('salebot/stage-mapping/delete'),
+
+    // --- Модуль Bizon365: вебинары, зрители и заказы ---
+    Route::get('/bizon365/settings')
+        ->action([Bizon365SettingsController::class, 'show'])
+        ->name('bizon365/settings/view'),
+    Route::patch('/bizon365/settings')
+        ->action([Bizon365SettingsController::class, 'update'])
+        ->name('bizon365/settings/update'),
+    Route::post('/bizon365/settings/test')
+        ->action([Bizon365SettingsController::class, 'test'])
+        ->name('bizon365/settings/test'),
+    Route::get('/bizon365/sync/status')
+        ->action([Bizon365SyncController::class, 'status'])
+        ->name('bizon365/sync/status'),
+    Route::post('/bizon365/sync/webinars')
+        ->action([Bizon365SyncController::class, 'webinars'])
+        ->name('bizon365/sync/webinars'),
+    Route::post('/bizon365/sync/webinars/{id}/viewers')
+        ->action([Bizon365SyncController::class, 'viewers'])
+        ->name('bizon365/sync/viewers'),
+    Route::post('/bizon365/sync/orders')
+        ->action([Bizon365SyncController::class, 'orders'])
+        ->name('bizon365/sync/orders'),
+    Route::post('/bizon365/sync/match')
+        ->action([Bizon365SyncController::class, 'match'])
+        ->name('bizon365/sync/match'),
+    Route::get('/bizon365/webinars')
+        ->action([Bizon365ReportController::class, 'webinars'])
+        ->name('bizon365/webinar/index'),
+    Route::get('/bizon365/webinars/{id}/viewers')
+        ->action([Bizon365ReportController::class, 'viewers'])
+        ->name('bizon365/webinar/viewers'),
+    Route::get('/bizon365/orders')
+        ->action([Bizon365ReportController::class, 'orders'])
+        ->name('bizon365/order/index'),
+    Route::get('/bizon365/counterparty/{id}')
+        ->action([Bizon365ReportController::class, 'counterparty'])
+        ->name('bizon365/counterparty/view'),
 
     // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
     // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.

@@ -58,6 +58,8 @@ export const PERMISSIONS = {
   crmAutomationRuleDuplicate: 'crm-automation/rule-duplicate',
   salebotSend: 'salebot/client/send',
   salebotSync: 'salebot/sync/clients',
+  bizon365View: 'bizon365/webinar/index',
+  bizon365Sync: 'bizon365/sync/webinars',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

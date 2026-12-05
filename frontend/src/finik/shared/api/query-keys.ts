@@ -245,6 +245,16 @@ export const qk = {
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 
+  bizon365Settings: ['bizon365', 'settings'] as const,
+  bizon365SyncStatus: ['bizon365', 'sync-status'] as const,
+  bizon365Webinars: (filters: { type?: string | null; page?: number; perPage?: number }) =>
+    ['bizon365', 'webinars', filters] as const,
+  bizon365Viewers: (id: number, page: number, perPage: number) =>
+    ['bizon365', 'webinar', id, 'viewers', page, perPage] as const,
+  bizon365Orders: (filters: { counterpartyId?: number | null; page?: number; perPage?: number }) =>
+    ['bizon365', 'orders', filters] as const,
+  bizon365Counterparty: (id: number) => ['bizon365', 'counterparty', id] as const,
+
   salebotSettings: ['salebot', 'settings'] as const,
   salebotClients: (filters: { search?: string; unmatched?: boolean | null; page?: number; perPage?: number }) =>
     ['salebot', 'clients', filters] as const,

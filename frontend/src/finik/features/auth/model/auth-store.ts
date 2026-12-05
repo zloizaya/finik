@@ -63,6 +63,7 @@ export type SectionKey =
   | 'deals'
   | 'crm-automation'
   | 'salebot'
+  | 'bizon365'
   | 'contacts'
   | 'accounting'
   | 'fixed-assets'
@@ -134,6 +135,7 @@ const emptyGrants: Grants = {
   deals: undefined,
   'crm-automation': undefined,
   salebot: undefined,
+  bizon365: undefined,
   contacts: undefined,
   accounting: undefined,
   'fixed-assets': undefined,

@@ -7577,3 +7577,26 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 - `PATCH/DELETE /salebot/stage-mappings/{id}` — изменить/удалить маппинг.
 
 Подробные форматы webhook и настройка Salebot — `docs/salebot-integration.md`.
+
+### Bizon365
+
+Интеграция вебинаров, зрителей и заказов Bizon365 API v2.
+
+- `GET /bizon365/settings` — настройки (admin);
+- `PATCH /bizon365/settings` — `{enabled, projectId, apiToken}` (admin,
+  `apiToken` write-only);
+- `POST /bizon365/settings/test` — проверка токена и список проектов (admin);
+- `POST /bizon365/sync/webinars` — синхронизировать вебинары;
+- `POST /bizon365/sync/webinars/{id}/viewers` — синхронизировать зрителей;
+- `POST /bizon365/sync/orders` — синхронизировать заказы (`from`, `to`,
+  `status`, `search`);
+- `POST /bizon365/sync/match` — сопоставить зрителей/заказы с CRM;
+- `GET /bizon365/sync/status` — статус и счётчики;
+- `GET /bizon365/webinars?type=&from=&to=&page=&perPage=` — вебинары;
+- `GET /bizon365/webinars/{id}/viewers` — зрители вебинара;
+- `GET /bizon365/orders?counterpartyId=&from=&to=` — заказы;
+- `GET /bizon365/counterparty/{id}` — активность контрагента в Bizon365.
+
+Заказы хранятся в копейках (`amountKopecks`), зрители — с
+`counterpartyId`/`contactId` после матчинга. Подробности —
+`docs/bizon365-integration.md`.

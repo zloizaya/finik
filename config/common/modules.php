@@ -106,6 +106,12 @@ return (static function (): array {
             'sections' => ['nav', 'pages', 'settings'],
             'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
         ]),
+        'bizon365' => $module('bizon365', 'Bizon365', 'Синхронизация вебинаров, зрителей и заказов Bizon365.', 'Продажи', false, ['bizon365'], [
+            'backendModules' => ['Bizon365'],
+            'frontendFeatures' => ['bizon365'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
         'crm-automation' => $module('crm-automation', 'Автоматизация CRM', 'Триггеры, условия и действия для сделок и счетов.', 'Продажи', false, ['crm-automation'], [
             'backendModules' => ['CrmAutomation'],
             'frontendFeatures' => ['crm-automation'],

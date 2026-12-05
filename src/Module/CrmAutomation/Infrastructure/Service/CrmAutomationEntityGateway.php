@@ -54,6 +54,8 @@ use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInter
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365CounterpartyMetricsInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365DealMetricsInterface;
 use App\Module\Salebot\Domain\Service\SalebotCounterpartyMetricsInterface;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskType;
@@ -104,6 +106,8 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         private UserRepositoryInterface $users,
         private RbacServiceInterface $rbac,
         private SalebotCounterpartyMetricsInterface $salebotMetrics,
+        private Bizon365CounterpartyMetricsInterface $bizon365CounterpartyMetrics,
+        private Bizon365DealMetricsInterface $bizon365DealMetrics,
     ) {}
 
     public function snapshot(CrmAutomationEntity $entity, int $id): ?array
@@ -697,6 +701,9 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
             return $snapshot;
         }
 
+        $bizon365 = $this->bizon365DealMetrics->forDeal($id);
+        $snapshot['bizon365.related_orders_total'] = $bizon365['relatedOrdersTotal'];
+
         $values = $customValues ?? $this->dealCustomFields->valuesForDeal($id);
         foreach ($values as $code => $value) {
             $snapshot['custom.' . $code] = $value;
@@ -818,6 +825,10 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
         $snapshot['salebot.last_message_at'] = $salebot['lastMessageAt'];
         $snapshot['salebot.messages_count'] = $salebot['messagesCount'];
         $snapshot['salebot.current_funnel_stage'] = $salebot['currentFunnelStage'];
+
+        $bizon365 = $this->bizon365CounterpartyMetrics->forCounterparty($id);
+        $snapshot['bizon365.last_webinar_at'] = $bizon365['lastWebinarAt'];
+        $snapshot['bizon365.webinars_attended_count'] = $bizon365['webinarsAttendedCount'];
 
         $values = $customValues ?? $this->customFields->valuesForEntity(
             CustomFieldEntityType::Counterparty,
