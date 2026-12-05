@@ -301,6 +301,23 @@ class Invoice
         $this->description = $description;
     }
 
+    public function changeAmount(int $amount): void
+    {
+        if ($amount < 0) {
+            throw new \InvalidArgumentException('Invoice amount must not be negative.');
+        }
+        if ($amount < $this->paidAmount) {
+            throw new \InvalidArgumentException('Invoice amount cannot be less than paid amount.');
+        }
+
+        $this->amount = $amount;
+        if ($this->paidAmount >= $amount && $amount > 0) {
+            $this->status = InvoiceStatus::PAID->value;
+        } elseif ($this->paidAmount > 0) {
+            $this->status = InvoiceStatus::PARTIALLY_PAID->value;
+        }
+    }
+
     public function changeNumber(string $number): void
     {
         $this->number = $number;

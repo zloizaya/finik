@@ -31,6 +31,9 @@ use Cycle\ORM\Select;
 use Cycle\ORM\Select\QueryBuilder;
 
 use function iterator_to_array;
+use function preg_replace;
+use function strlen;
+use function substr;
 use function trim;
 
 final class CycleCounterpartyRepository extends AbstractCycleRepository implements CounterpartyRepositoryInterface
@@ -206,8 +209,43 @@ final class CycleCounterpartyRepository extends AbstractCycleRepository implemen
         return $counterparty instanceof Counterparty ? $counterparty : null;
     }
 
-    public function existsEmail(string $email, ?int $exceptId = null): bool
+    public function findByPhone(?string $phone): ?Counterparty
     {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if (strlen($digits) < 10) {
+            return null;
+        }
+
+        $lastTen = substr($digits, -10);
+        $candidates = $this->repository()
+            ->select()
+            ->where('phone', 'LIKE', '%' . $lastTen . '%')
+            ->andWhere('deleted_at', null)
+            ->orderBy('id', 'ASC')
+            ->fetchAll();
+
+        foreach ($candidates as $candidate) {
+            if (!$candidate instanceof Counterparty) {
+                continue;
+            }
+            $candidatePhone = $candidate->getPhone();
+            if ($candidatePhone === null) {
+                continue;
+            }
+            $candidateDigits = preg_replace('/\D+/', '', $candidatePhone) ?? '';
+            if (strlen($candidateDigits) >= 10 && substr($candidateDigits, -10) === $lastTen) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    public function existsEmail(string $email, ?int $exceptId = null): bool    {
         $select = $this->repository()
             ->select()
             ->where('email', $email)

@@ -56,6 +56,14 @@ export const PERMISSIONS = {
   crmAutomationRuleRun: 'crm-automation/rule-run',
   crmAutomationRuleReorder: 'crm-automation/rule-reorder',
   crmAutomationRuleDuplicate: 'crm-automation/rule-duplicate',
+  salebotSend: 'salebot/client/send',
+  salebotSync: 'salebot/sync/clients',
+  bizon365View: 'bizon365/webinar/index',
+  bizon365Sync: 'bizon365/sync/webinars',
+  uisView: 'uis/call-log/index',
+  uisCallback: 'uis/callback',
+  imboxView: 'imbox/conversation/index',
+  imboxManage: 'imbox/conversation/status',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

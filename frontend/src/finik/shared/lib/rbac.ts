@@ -256,6 +256,26 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'crm-automation/rule-index',
     probe: () => apiRequest('/crm/automation/rules?perPage=1', probeOptions),
   },
+  salebot: {
+    key: 'salebot',
+    routeName: 'salebot/client/index',
+    probe: () => apiRequest('/salebot/clients?perPage=1', probeOptions),
+  },
+  bizon365: {
+    key: 'bizon365',
+    routeName: 'bizon365/webinar/index',
+    probe: () => apiRequest('/bizon365/webinars?perPage=1', probeOptions),
+  },
+  uis: {
+    key: 'uis',
+    routeName: 'uis/call-log/index',
+    probe: () => apiRequest('/uis/call-logs?perPage=1', probeOptions),
+  },
+  imbox: {
+    key: 'imbox',
+    routeName: 'imbox/conversation/index',
+    probe: () => apiRequest('/imbox/conversations?perPage=1', probeOptions),
+  },
   deals: {
     key: 'deals',
     routeName: 'deal/index',
@@ -362,6 +382,10 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   invoices: 'invoice',
   deals: 'deal',
   'crm-automation': 'crm-automation',
+  salebot: 'salebot',
+  bizon365: 'bizon365',
+  uis: 'uis',
+  imbox: 'imbox',
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',

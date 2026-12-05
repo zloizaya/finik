@@ -126,6 +126,10 @@ class Counterparty
     #[Column(type: 'text', nullable: true)]
     private ?string $notes = null;
 
+    /** @var list<string>|null */
+    #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
+    private ?array $tags = null;
+
     /** E-mail контрагента (идентификатор для интеграций CRM; уникален). */
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $email = null;
@@ -155,7 +159,10 @@ class Counterparty
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $deletedAt = null;
 
-    /** @param array<string, mixed>|null $dadataPayload */
+    /**
+     * @param array<string, mixed>|null $dadataPayload
+     * @param list<string>|null $tags
+     */
     public function __construct(
         ?string $externalId = null,
         ?string $name = null,
@@ -186,6 +193,7 @@ class Counterparty
         ?int $mergedIntoId = null,
         ?int $responsibleUserId = null,
         bool $isAvailableForAll = true,
+        ?array $tags = null,
     ) {
         $this->externalId = $externalId;
         $this->name = $name;
@@ -216,6 +224,7 @@ class Counterparty
         $this->mergedIntoId = $mergedIntoId;
         $this->responsibleUserId = $responsibleUserId;
         $this->isAvailableForAll = $isAvailableForAll;
+        $this->tags = $tags;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -227,6 +236,22 @@ class Counterparty
     public function getExternalId(): ?string
     {
         return $this->externalId;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getTags(): array
+    {
+        return $this->tags ?? [];
+    }
+
+    /**
+     * @param list<string>|null $tags
+     */
+    public function changeTags(?array $tags): void
+    {
+        $this->tags = $tags === [] ? null : $tags;
     }
 
     public function getName(): ?string

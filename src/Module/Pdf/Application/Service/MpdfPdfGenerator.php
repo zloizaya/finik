@@ -64,6 +64,7 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
             DocumentType::INVOICE,
             $this->placeholderValues->forInvoice(DocumentType::INVOICE, $invoice, $counterpartyName),
             $templateId,
+            $this->placeholderValues->invoiceItemsTable($invoice),
         );
     }
 
@@ -73,6 +74,7 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
             DocumentType::ACT,
             $this->placeholderValues->forInvoice(DocumentType::ACT, $invoice, $counterpartyName),
             $templateId,
+            $this->placeholderValues->invoiceItemsTable($invoice),
         );
     }
 
@@ -133,12 +135,22 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
      *
      * @throws DocumentTemplateRenderFailedException
      */
-    private function render(DocumentType $documentType, array $values, ?int $templateId): string
+    private function render(
+        DocumentType $documentType,
+        array $values,
+        ?int $templateId,
+        ?string $itemsTableHtml = null,
+    ): string
     {
         $template = $this->templates->resolveTemplate($documentType->value, $templateId);
 
         try {
-            return $this->htmlToPdf($this->renderTemplateHtml($template, $values));
+            $html = $this->renderTemplateHtml($template, $values);
+            if ($itemsTableHtml !== null) {
+                $html = str_replace(PlaceholderValuesBuilder::INVOICE_ITEMS_SENTINEL, $itemsTableHtml, $html);
+            }
+
+            return $this->htmlToPdf($html);
         } catch (DocumentTemplateRenderFailedException $exception) {
             throw $exception;
         } catch (Throwable $exception) {

@@ -71,6 +71,9 @@ export type RouteName =
   | 'crm-automation'
   | 'crm-automation-new'
   | 'crm-automation-rule'
+  | 'salebot-clients'
+  | 'bizon365-webinars'
+  | 'imbox'
   | 'accounting'
   | 'fixed-assets'
   | 'fixed-asset'
@@ -133,6 +136,11 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   contacts: 'contacts',
   'crm/automation': 'crm-automation',
   'crm-automation': 'crm-automation',
+  'salebot/clients': 'salebot-clients',
+  'salebot-clients': 'salebot-clients',
+  'bizon365/webinars': 'bizon365-webinars',
+  'bizon365-webinars': 'bizon365-webinars',
+  imbox: 'imbox',
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',

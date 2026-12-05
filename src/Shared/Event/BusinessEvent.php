@@ -37,6 +37,12 @@ namespace App\Shared\Event;
  */
 final class BusinessEvent
 {
+    public const UIS_CALL_STARTED = 'uis.call_started';
+    public const UIS_CALL_ENDED = 'uis.call_ended';
+    public const UIS_RECORDING_READY = 'uis.recording_ready';
+    public const IMBOX_MESSAGE_RECEIVED = 'imbox.message_received';
+    public const IMBOX_SYNCED = 'imbox.synced';
+
     /**
      * @param array<string, scalar|null> $context
      */

@@ -102,3 +102,39 @@
   justify-content: space-between;
   gap: var(--g-spacing-3);
 }
+
+.connectionSummary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic);
+}
+
+.connectionRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.connectionForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--g-spacing-4);
+  align-items: end;
+}
+
+.connectionError {
+  grid-column: 1 / -1;
+  color: var(--g-color-text-danger);
+}
+
+.connectionSuccess {
+  color: var(--g-color-text-positive);
+}
+
+.mono {
+  font-family: var(--g-font-family-monospace);
+  overflow-wrap: anywhere;
+}

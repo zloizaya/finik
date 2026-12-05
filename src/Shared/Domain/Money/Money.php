@@ -50,6 +50,25 @@ final readonly class Money
         return new self(0, $currency);
     }
 
+    /**
+     * Разбор десятичной строки без float: рубли и до двух знаков копеек.
+     * Нужен для импорта из внешних API, где суммы приходят строками.
+     */
+    public static function fromRubles(string|int $rubles, ?string $currency = null): self
+    {
+        $value = trim((string) $rubles);
+        if (preg_match('/^(-?)(\d+)(?:[.,](\d{1,2}))?$/', $value, $matches) !== 1) {
+            throw new \InvalidArgumentException('Invalid ruble amount: ' . $value);
+        }
+
+        $kopecks = (int) $matches[2] * 100;
+        if (isset($matches[3])) {
+            $kopecks += (int) str_pad($matches[3], 2, '0');
+        }
+
+        return new self($matches[1] === '-' ? -$kopecks : $kopecks, $currency);
+    }
+
     public function toKopecks(): int
     {
         return $this->kopecks;

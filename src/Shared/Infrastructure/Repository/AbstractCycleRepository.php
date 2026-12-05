@@ -54,7 +54,18 @@ abstract class AbstractCycleRepository
 
     protected function repository(): SelectRepository
     {
-        $repository = $this->orm->getRepository($this->entityClass());
+        return $this->repositoryFor($this->entityClass());
+    }
+
+    /**
+     * Репозиторий другой сущности того же ORM (например, для связанной
+     * таблицы в составном репозитории).
+     *
+     * @param class-string $entityClass
+     */
+    protected function repositoryFor(string $entityClass): SelectRepository
+    {
+        $repository = $this->orm->getRepository($entityClass);
 
         if (!$repository instanceof SelectRepository) {
             throw new RuntimeException(

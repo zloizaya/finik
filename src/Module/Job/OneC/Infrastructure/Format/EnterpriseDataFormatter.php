@@ -68,7 +68,7 @@ final class EnterpriseDataFormatter
     }
 
     /**
-     * @param list<array{number: string, date: DateTimeImmutable, amountKopecks: int, counterpartyName: string}> $invoices
+     * @param list<array{number: string, date: DateTimeImmutable, amountKopecks: int, counterpartyName: string, items?: list<array{name: string, quantity: string, unit: string, priceKopecks: int, amountKopecks: int, vatRate: int|null, vatAmountKopecks: int}>}> $invoices
      */
     public function formatInvoices(string $from, string $to, array $invoices = []): string
     {
@@ -84,7 +84,24 @@ final class EnterpriseDataFormatter
         $docs->appendChild($this->text($doc, 'ПериодПо', $to));
         $list = $doc->createElement('Документы');
         foreach ($invoices as $row) {
-            $list->appendChild($this->paymentNode($doc, $row, addPurpose: false));
+            $node = $this->paymentNode($doc, $row, addPurpose: false);
+            $items = $row['items'] ?? [];
+            if ($items !== []) {
+                $itemsNode = $doc->createElement('Товары');
+                foreach ($items as $item) {
+                    $itemNode = $doc->createElement('Товар');
+                    $itemNode->appendChild($this->text($doc, 'Наименование', $item['name']));
+                    $itemNode->appendChild($this->text($doc, 'Количество', $item['quantity']));
+                    $itemNode->appendChild($this->text($doc, 'Единица', $item['unit']));
+                    $itemNode->appendChild($this->text($doc, 'Цена', $this->rubles($item['priceKopecks'])));
+                    $itemNode->appendChild($this->text($doc, 'Сумма', $this->rubles($item['amountKopecks'])));
+                    $itemNode->appendChild($this->text($doc, 'СтавкаНДС', $item['vatRate'] === null ? '' : (string) $item['vatRate']));
+                    $itemNode->appendChild($this->text($doc, 'СуммаНДС', $this->rubles($item['vatAmountKopecks'])));
+                    $itemsNode->appendChild($itemNode);
+                }
+                $node->appendChild($itemsNode);
+            }
+            $list->appendChild($node);
         }
         $docs->appendChild($list);
 
@@ -149,7 +166,7 @@ final class EnterpriseDataFormatter
     }
 
     /**
-     * @param array{number: string, date: DateTimeImmutable, amountKopecks: int, counterpartyName: string, purpose?: string} $row
+     * @param array{number: string, date: DateTimeImmutable, amountKopecks: int, counterpartyName: string, purpose?: string, items?: list<array{name: string, quantity: string, unit: string, priceKopecks: int, amountKopecks: int, vatRate: int|null, vatAmountKopecks: int}>} $row
      */
     private function paymentNode(DOMDocument $doc, array $row, bool $addPurpose): DOMElement
     {

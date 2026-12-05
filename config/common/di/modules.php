@@ -109,6 +109,7 @@ use App\Module\Deal\Application\Service\DealCustomFieldService;
 use App\Module\Deal\Application\Service\DealDocumentService;
 use App\Module\Deal\Application\Service\DealExportService;
 use App\Module\Deal\Application\Service\DealImportService;
+use App\Module\Deal\Application\Service\DealItemService;
 use App\Module\Deal\Application\Service\DealPaymentService;
 use App\Module\Deal\Application\Service\DealPipelineService;
 use App\Module\Deal\Application\Service\DealService;
@@ -116,6 +117,7 @@ use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
@@ -131,12 +133,14 @@ use App\Module\Deal\Application\Service\DealDocumentServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use App\Module\Deal\Domain\Service\DealImportServiceInterface;
 use App\Module\Deal\Domain\Service\DealPaymentServiceInterface;
+use App\Module\Deal\Domain\Service\DealItemServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
 use App\Module\Deal\Infrastructure\Repository\CycleDealCommentRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealItemRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealPipelineRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealStageRepository;
@@ -272,6 +276,7 @@ use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepositor
 use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
+use App\Module\Invoice\Application\Service\InvoiceItemService;
 use App\Module\Invoice\Application\Service\InvoiceService;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Import\Application\Service\ImportParserRegistry;
@@ -330,9 +335,12 @@ use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoicePaymentRepository;
+use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceItemRepository;
 use App\Module\Invoice\Infrastructure\Repository\CycleInvoiceRepository;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contract\Infrastructure\Repository\CycleContractRepository;
@@ -363,15 +371,118 @@ use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
 use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
+use App\Module\Crm\Application\Service\AmoConnectionService;
+use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoLoadService;
 use App\Module\Crm\Application\Service\CrmEventProcessor;
 use App\Module\Crm\Application\Service\CrmProviderRegistry;
 use App\Module\Crm\Application\Service\CrmSettingsService;
+use App\Module\Crm\Domain\Repository\AmoCredentialRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCallRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCatalogElementRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEntityMappingRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEntityProductRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoCustomerCatalogRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoEventRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoImportRunRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoPipelineMappingRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;
+use App\Module\Crm\Domain\Repository\AmoUnsortedRepositoryInterface;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
+use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
+use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
+use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
+use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
 use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
 use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Crm\Infrastructure\Amo\AmoSdkAccountGateway;
+use App\Module\Crm\Infrastructure\Amo\AmoSdkReadApiFactory;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCallRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEntityMappingRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEntityProductRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCatalogElementRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCustomerCatalogRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoEventRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoUnsortedRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoPipelineMappingRepository;
+use App\Module\Crm\Infrastructure\Amo\LocalAmoRawStorage;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
 use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoCredentialRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
+use App\Module\Bizon365\Application\Service\Bizon365Metrics;
+use App\Module\Bizon365\Application\Service\Bizon365SettingsService;
+use App\Module\Bizon365\Application\Service\Bizon365SyncService;
+use App\Module\Bizon365\Domain\Repository\Bizon365OrderRepositoryInterface;
+use App\Module\Bizon365\Domain\Repository\Bizon365SettingsRepositoryInterface;
+use App\Module\Bizon365\Domain\Repository\Bizon365ViewerRepositoryInterface;
+use App\Module\Bizon365\Domain\Repository\Bizon365WebinarRepositoryInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365ClientInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365CounterpartyMetricsInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365DealMetricsInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365SettingsServiceInterface;
+use App\Module\Bizon365\Domain\Service\Bizon365SyncServiceInterface;
+use App\Module\Bizon365\Infrastructure\Client\Bizon365ApiClient;
+use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365OrderRepository;
+use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365SettingsRepository;
+use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365ViewerRepository;
+use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365WebinarRepository;
+use App\Module\Imbox\Application\Service\ImboxService;
+use App\Module\Imbox\Application\Service\ImboxServiceInterface;
+use App\Module\Imbox\Application\Service\ImboxSyncService;
+use App\Module\Imbox\Application\Service\ImboxSyncServiceInterface;
+use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
+use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
+use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
+use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
+use App\Module\Imbox\Infrastructure\Amo\AmoImboxTalkSource;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
+use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
+use App\Module\Uis\Application\Service\UisCallMetrics;
+use App\Module\Uis\Application\Service\UisCallService;
+use App\Module\Uis\Application\Service\UisCallServiceInterface;
+use App\Module\Uis\Application\Service\UisClientInterface;
+use App\Module\Uis\Application\Service\UisSettingsService;
+use App\Module\Uis\Application\Service\UisSettingsServiceInterface;
+use App\Module\Uis\Domain\Repository\UisCallLogRepositoryInterface;
+use App\Module\Uis\Domain\Repository\UisSettingsRepositoryInterface;
+use App\Module\Uis\Domain\Service\UisCallMetricsInterface;
+use App\Module\Uis\Infrastructure\Client\UisCallApiClient;
+use App\Module\Uis\Infrastructure\Repository\CycleUisCallLogRepository;
+use App\Module\Uis\Infrastructure\Repository\CycleUisSettingsRepository;
+use App\Module\Salebot\Api\Controller\SalebotClientController;
+use App\Module\Salebot\Api\Controller\SalebotSettingsController;
+use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
+use App\Module\Salebot\Api\Controller\SalebotWebhookController;
+use App\Module\Salebot\Api\Presenter\SalebotClientPresenter;
+use App\Module\Salebot\Api\Presenter\SalebotMessagePresenter;
+use App\Module\Salebot\Api\Presenter\SalebotStageMappingPresenter;
+use App\Module\Salebot\Application\Listener\SalebotOutgoingListener;
+use App\Module\Salebot\Application\Service\SalebotClientService;
+use App\Module\Salebot\Application\Service\SalebotCounterpartyMetrics;
+use App\Module\Salebot\Application\Service\SalebotMessageService;
+use App\Module\Salebot\Application\Service\SalebotSettingsService;
+use App\Module\Salebot\Application\Service\SalebotStageMappingService;
+use App\Module\Salebot\Application\Service\SalebotWebhookService;
+use App\Module\Salebot\Domain\Repository\SalebotClientRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotEventRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotMessageRepositoryInterface;
+use App\Module\Salebot\Domain\Repository\SalebotStageMappingRepositoryInterface;
+use App\Module\Salebot\Domain\Service\SalebotClientInterface;
+use App\Module\Salebot\Domain\Service\SalebotClientServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotCounterpartyMetricsInterface;
+use App\Module\Salebot\Domain\Service\SalebotMessageServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotSettingsServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotStageMappingServiceInterface;
+use App\Module\Salebot\Domain\Service\SalebotWebhookServiceInterface;
+use App\Module\Salebot\Infrastructure\Client\SalebotApiClient;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotClientRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotEventRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotMessageRepository;
+use App\Module\Salebot\Infrastructure\Repository\CycleSalebotStageMappingRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
 use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
@@ -434,6 +545,10 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
+use App\Tests\Support\Helper\ImboxAmoConnectionStub;
+use App\Tests\Support\Helper\ImboxTalkSourceStub;
+use App\Tests\Support\Helper\UisClientStub;
+use App\Tests\Support\Helper\Bizon365Stub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
 use App\Module\Settings\Application\Service\DatabasePurgeService;
@@ -623,8 +738,10 @@ return [
     EmployeeServiceInterface::class => EmployeeService::class,
     PayrollServiceInterface::class => PayrollService::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
+    InvoiceItemRepositoryInterface::class => CycleInvoiceItemRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
     InvoiceServiceInterface::class => InvoiceService::class,
+    InvoiceItemServiceInterface::class => InvoiceItemService::class,
     InvoicePaymentLinkNotifier::class => static function (ContainerInterface $container): InvoicePaymentLinkNotifier {
         $baseUrl = getenv('APP_PUBLIC_BASE_URL');
 
@@ -785,6 +902,8 @@ return [
     DealStageServiceInterface::class => DealStageService::class,
     DealTypeServiceInterface::class => DealTypeService::class,
     DealTagServiceInterface::class => DealTagService::class,
+    DealItemServiceInterface::class => DealItemService::class,
+    DealItemRepositoryInterface::class => CycleDealItemRepository::class,
     DealBulkServiceInterface::class => DealBulkService::class,
     DealActivityServiceInterface::class => DealActivityService::class,
     DealCurrencyConverterInterface::class => DealCurrencyConverter::class,
@@ -910,6 +1029,107 @@ return [
     CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
     CrmSettingsServiceInterface::class => CrmSettingsService::class,
     CrmEventProcessorInterface::class => CrmEventProcessor::class,
+    // Модуль Bizon365: синхронизация вебинаров, зрителей и заказов.
+    Bizon365SettingsRepositoryInterface::class => CycleBizon365SettingsRepository::class,
+    Bizon365WebinarRepositoryInterface::class => CycleBizon365WebinarRepository::class,
+    Bizon365ViewerRepositoryInterface::class => CycleBizon365ViewerRepository::class,
+    Bizon365OrderRepositoryInterface::class => CycleBizon365OrderRepository::class,
+    Bizon365SettingsServiceInterface::class => Bizon365SettingsService::class,
+    Bizon365ClientInterface::class => static function (ContainerInterface $container): Bizon365ClientInterface {
+        if (Environment::isTest()) {
+            /** @var Bizon365ClientInterface $stub */
+            $stub = $container->get(Bizon365Stub::class);
+
+            return $stub;
+        }
+
+        return new Bizon365ApiClient(
+            $container->get(ClientInterface::class),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(Bizon365SettingsServiceInterface::class),
+        );
+    },
+    Bizon365SyncServiceInterface::class => Bizon365SyncService::class,
+    Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
+    Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
+    // Модуль Imbox: беседы и история сообщений.
+    ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
+    ImboxMessageRepositoryInterface::class => CycleImboxMessageRepository::class,
+    ImboxParticipantRepositoryInterface::class => CycleImboxParticipantRepository::class,
+    ImboxTalkSourceInterface::class => static function (ContainerInterface $container): ImboxTalkSourceInterface {
+        if (Environment::isTest()) {
+            /** @var ImboxTalkSourceInterface $stub */
+            $stub = $container->get(ImboxTalkSourceStub::class);
+
+            return $stub;
+        }
+
+        return $container->get(AmoImboxTalkSource::class);
+    },
+    ImboxServiceInterface::class => ImboxService::class,
+    ImboxSyncServiceInterface::class => ImboxSyncService::class,
+    // Модуль UIS: виртуальная АТС.
+    UisCallLogRepositoryInterface::class => CycleUisCallLogRepository::class,
+    UisSettingsRepositoryInterface::class => CycleUisSettingsRepository::class,
+    UisSettingsServiceInterface::class => UisSettingsService::class,
+    UisClientInterface::class => static function (ContainerInterface $container): UisClientInterface {
+        if (Environment::isTest()) {
+            /** @var UisClientInterface $stub */
+            $stub = $container->get(UisClientStub::class);
+
+            return $stub;
+        }
+
+        return new UisCallApiClient(
+            new CurlHttpClient(timeout: 10),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(UisSettingsServiceInterface::class),
+        );
+    },
+    UisCallServiceInterface::class => UisCallService::class,
+    UisCallMetricsInterface::class => UisCallMetrics::class,
+    // Модуль Salebot: двусторонняя интеграция с чат-ботом.
+    SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
+    SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,
+    SalebotEventRepositoryInterface::class => CycleSalebotEventRepository::class,
+    SalebotStageMappingRepositoryInterface::class => CycleSalebotStageMappingRepository::class,
+    SalebotSettingsServiceInterface::class => SalebotSettingsService::class,
+    SalebotClientInterface::class => SalebotApiClient::class,
+    SalebotClientServiceInterface::class => SalebotClientService::class,
+    SalebotMessageServiceInterface::class => SalebotMessageService::class,
+    SalebotStageMappingServiceInterface::class => SalebotStageMappingService::class,
+    SalebotWebhookServiceInterface::class => SalebotWebhookService::class,
+    SalebotCounterpartyMetricsInterface::class => SalebotCounterpartyMetrics::class,
+    // Одноразовая миграция из amoCRM: подключение по долгоживущему токену.
+    AmoCredentialRepositoryInterface::class => CycleAmoCredentialRepository::class,
+    AmoImportRunRepositoryInterface::class => CycleAmoImportRunRepository::class,
+    AmoCallRepositoryInterface::class => CycleAmoCallRepository::class,
+    AmoEntityMappingRepositoryInterface::class => CycleAmoEntityMappingRepository::class,
+    AmoEntityProductRepositoryInterface::class => CycleAmoEntityProductRepository::class,
+    AmoEventRepositoryInterface::class => CycleAmoEventRepository::class,
+    AmoPipelineMappingRepositoryInterface::class => CycleAmoPipelineMappingRepository::class,
+    AmoRawEntityRepositoryInterface::class => CycleAmoRawEntityRepository::class,
+    AmoUnsortedRepositoryInterface::class => CycleAmoUnsortedRepository::class,
+    AmoCustomerCatalogRepositoryInterface::class => CycleAmoCustomerCatalogRepository::class,
+    AmoCatalogElementRepositoryInterface::class => CycleAmoCatalogElementRepository::class,
+    AmoAccountGatewayInterface::class => AmoSdkAccountGateway::class,
+    AmoConnectionServiceInterface::class => static function (ContainerInterface $container): AmoConnectionServiceInterface {
+        $service = $container->get(AmoConnectionService::class);
+        if (Environment::isTest()) {
+            return new ImboxAmoConnectionStub($service);
+        }
+
+        return $service;
+    },
+    AmoReadApiFactoryInterface::class => AmoSdkReadApiFactory::class,
+    AmoExtractService::class => AmoExtractService::class,
+    AmoLoadService::class => AmoLoadService::class,
+    AmoRawStorageInterface::class => static function (): AmoRawStorageInterface {
+        $path = getenv('AMOCRM_RAW_STORAGE_PATH');
+        $default = '/app/runtime/amocrm-raw';
+
+        return new LocalAmoRawStorage($path === false || trim($path) === '' ? $default : $path);
+    },
     CrmProviderRegistry::class => static function (ContainerInterface $container): CrmProviderRegistry {
         /** @var \App\Module\Crm\Infrastructure\Provider\AmoCrmProvider $amo */
         $amo = $container->get(AmoCrmProvider::class);

@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Button, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
@@ -28,22 +28,28 @@ import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
   INVOICE_STATUS_THEMES,
+  type InvoiceItem,
   type InvoicePayment,
 } from '../../entities/invoice';
 import {
   useCancelInvoiceMutation,
   useDeleteInvoiceMutation,
+  useCreateInvoiceItemMutation,
+  useDeleteInvoiceItemMutation,
+  useInvoiceItemsQuery,
   useInvoicePaymentsQuery,
   useInvoiceQuery,
   useSendInvoiceMutation,
+  useUpdateInvoiceItemMutation,
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
+import { useAllProductsQuery } from '../../features/inventory/api/inventory-api';
 import { useGenerateDocumentMutation } from '../../features/documents/api/documents-api';
 import { ApiError } from '../../shared/api/http-client';
 import { formatDateRu } from '../../shared/lib/date';
-import { formatKopecks } from '../../shared/lib/money';
+import { asKopecks, formatKopecks } from '../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
@@ -89,9 +95,15 @@ export function InvoiceDetailPage() {
   const documentEnabled = useModuleEnabled('document');
   const counterpartyEnabled = useModuleEnabled('counterparty');
   const contractEnabled = useModuleEnabled('contract');
+  const inventoryEnabled = useModuleEnabled('inventory');
+  const productsQuery = useAllProductsQuery({ isActive: true }, inventoryEnabled);
 
   const invoiceQuery = useInvoiceQuery(id);
   const paymentsQuery = useInvoicePaymentsQuery(id);
+  const itemsQuery = useInvoiceItemsQuery(id);
+  const createItemMutation = useCreateInvoiceItemMutation(id ?? 0);
+  const updateItemMutation = useUpdateInvoiceItemMutation(id ?? 0);
+  const deleteItemMutation = useDeleteInvoiceItemMutation(id ?? 0);
   const deleteMutation = useDeleteInvoiceMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
@@ -102,6 +114,11 @@ export function InvoiceDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [paying, setPaying] = useState(false);
   const [activeTab, setActiveTab] = useState('payments');
+  const [itemProductId, setItemProductId] = useState('');
+  const [itemName, setItemName] = useState('');
+  const [itemQuantity, setItemQuantity] = useState('1');
+  const [itemPrice, setItemPrice] = useState('');
+  const [itemVat, setItemVat] = useState('');
   const pdfMutation = useDownloadPdfMutation();
   const generateDocument = useGenerateDocumentMutation();
 
@@ -109,6 +126,7 @@ export function InvoiceDetailPage() {
   const canViewHistory = useAuthStore((s) => s.grants.settings === true);
 
   const tabItems: TabsItemProps[] = [
+    { id: 'items', title: 'Позиции' },
     { id: 'payments', title: 'Платежи' },
     { id: 'attachments', title: 'Вложения' },
     ...(canViewHistory ? [{ id: 'history' as const, title: 'История' }] : []),
@@ -192,6 +210,139 @@ export function InvoiceDetailPage() {
       },
     );
   };
+
+
+  const itemColumns: TableColumnConfig<InvoiceItem>[] = [
+    { id: 'name', name: 'Наименование', template: (item) => item.name },
+    { id: 'quantity', name: 'Кол-во', align: 'end', template: (item) => `${item.quantity} ${item.unit}` },
+    { id: 'price', name: 'Цена', align: 'end', template: (item) => formatKopecks(item.price) },
+    {
+      id: 'vat',
+      name: 'НДС',
+      align: 'end',
+      template: (item) => (item.vatRate === null ? '—' : `${item.vatRate}% / ${formatKopecks(item.vatAmount)}`),
+    },
+    { id: 'amount', name: 'Сумма', align: 'end', template: (item) => formatKopecks(item.amount) },
+  ];
+
+  let itemsContent: React.ReactNode;
+  if (itemsQuery.isLoading) {
+    itemsContent = <SectionLoader />;
+  } else if (itemsQuery.isError) {
+    itemsContent = <ErrorState message={itemsQuery.error.message} onRetry={() => void itemsQuery.refetch()} />;
+  } else if (!itemsQuery.data || itemsQuery.data.length === 0) {
+    itemsContent = <EmptyState title="Позиций нет" description="Добавьте строки при создании счёта или из сделки" />;
+  } else {
+    itemsContent = (
+      <>
+        <div className={styles.actions} style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+          {inventoryEnabled ? (
+            <Select
+              value={itemProductId === '' ? [] : [itemProductId]}
+              onUpdate={(values) => {
+                const value = values[0] ?? '';
+                setItemProductId(value);
+                const product = productsQuery.data?.find((candidate) => String(candidate.id) === value);
+                if (product) {
+                  setItemName(product.name);
+                  setItemPrice(String(product.salePrice / 100));
+                  setItemVat(product.vatRate === null ? '' : String(product.vatRate));
+                }
+              }}
+              placeholder="Товар из справочника"
+              options={(productsQuery.data ?? []).map((product) => ({
+                value: String(product.id),
+                content: `${product.sku} · ${product.name}`,
+              }))}
+              width={240}
+              qa="invoice-item-product"
+            />
+          ) : null}
+          <TextInput value={itemName} onUpdate={setItemName} placeholder="Наименование" qa="invoice-item-name" />
+          <TextInput value={itemQuantity} onUpdate={setItemQuantity} placeholder="Кол-во" qa="invoice-item-quantity" />
+          <TextInput value={itemPrice} onUpdate={setItemPrice} placeholder="Цена, ₽" qa="invoice-item-price" />
+          <TextInput value={itemVat} onUpdate={setItemVat} placeholder="НДС, %" qa="invoice-item-vat" />
+          <Button
+            view="action"
+            loading={createItemMutation.isPending}
+            onClick={() => {
+              if (itemName.trim() === '' || itemPrice.trim() === '') {
+                notifyError('Заполните название и цену');
+                return;
+              }
+              createItemMutation.mutate(
+                {
+                  name: itemName.trim(),
+                  quantity: itemQuantity.trim() || '1',
+                  price: Math.round(Number(itemPrice) * 100),
+                  vatRate: itemVat.trim() === '' ? null : Number(itemVat),
+                  productId: itemProductId === '' ? null : Number(itemProductId),
+                  unit: 'шт',
+                },
+                {
+                  onSuccess: () => {
+                    setItemProductId('');
+                    setItemName('');
+                    setItemQuantity('1');
+                    setItemPrice('');
+                    setItemVat('');
+                    notifySuccess('Позиция добавлена');
+                  },
+                  onError: (error) => notifyError('Не удалось добавить позицию', error.message),
+                },
+              );
+            }}
+            qa="invoice-item-add"
+          >
+            <Plus width={16} height={16} />
+            Добавить
+          </Button>
+        </div>
+        <Table
+          columns={[
+            ...itemColumns,
+            {
+              id: 'actions',
+              name: '',
+              template: (item) => (
+                <div className={styles.actions}>
+                  <Button
+                    view="flat"
+                    size="s"
+                    onClick={() =>
+                      updateItemMutation.mutate({
+                        itemId: item.id,
+                        payload: { quantity: String(Number(item.quantity) + 1) },
+                      })
+                    }
+                  >
+                    +1
+                  </Button>
+                  <Button
+                    view="flat-danger"
+                    size="s"
+                    onClick={() => deleteItemMutation.mutate(item.id)}
+                    qa={`invoice-item-delete-${item.id}`}
+                  >
+                    <TrashBin width={14} height={14} />
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
+          data={itemsQuery.data}
+          getRowId={(item) => String(item.id)}
+          width="max"
+          qa="invoice-items-table"
+        />
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+          <Text variant="subheader-2">
+            Итого: {formatKopecks(asKopecks(itemsQuery.data.reduce((sum, item) => sum + item.amount, 0)))}
+          </Text>
+        </div>
+      </>
+    );
+  }
 
   let paymentsContent: React.ReactNode;
   if (paymentsQuery.isLoading) {
@@ -331,6 +482,7 @@ export function InvoiceDetailPage() {
             <AuditHistoryTab entityType="invoice" entityId={String(id)} />
           ) : null}
           {activeTab === 'attachments' ? <RoleAwareAttachmentsPanel entityType="invoice" entityId={id} /> : null}
+          {activeTab === 'items' ? itemsContent : null}
           {activeTab === 'payments' ? paymentsContent : null}
         </ContentCard>
       </div>

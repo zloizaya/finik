@@ -25,6 +25,10 @@ import type { PaginatedResponse } from '../../../shared/api/pagination';
 import type { PageParams } from '../../../shared/api/query-keys';
 import { qk } from '../../../shared/api/query-keys';
 import type {
+  AmoConnection,
+  AmoConnectionPayload,
+  AmoConnectionTestResult,
+  AmoImportRun,
   CrmEvent,
   CrmEventFilters,
   CrmProviderCode,
@@ -33,6 +37,62 @@ import type {
   UpdateCrmSettingsPayload,
 } from '../../../entities/crm';
 import { crmEventFromApi } from '../../../entities/crm';
+
+/** GET /crm/amocrm/connection — состояние подключения (admin). */
+export function useAmoConnectionQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.crmAmoConnection,
+    queryFn: () => apiRequest<AmoConnection>('/crm/amocrm/connection'),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** GET /crm/amocrm/import/runs — история extract/load-запусков. */
+export function useAmoImportRunsQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.crmAmoImportRuns,
+    queryFn: () => apiRequest<{ items: AmoImportRun[] }>('/crm/amocrm/import/runs'),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** PUT /crm/amocrm/connection — сохранить долгоживущий токен (admin). */
+export function useConnectAmoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AmoConnectionPayload) =>
+      apiRequest<AmoConnection>('/crm/amocrm/connection', { method: 'PUT', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+    },
+  });
+}
+
+/** POST /crm/amocrm/connection/test — проверить токен или сохранённое подключение. */
+export function useTestAmoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Partial<AmoConnectionPayload>) =>
+      apiRequest<AmoConnectionTestResult>('/crm/amocrm/connection/test', {
+        method: 'POST',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+    },
+  });
+}
+
+/** DELETE /crm/amocrm/connection — удалить сохранённый токен (admin). */
+export function useDisconnectAmoMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiRequest<{ configured: boolean; status: string }>('/crm/amocrm/connection', { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+    },
+  });
+}
 
 /** GET /crm/providers — провайдеры и их настройки (admin). */
 export function useCrmProvidersQuery(options: { enabled?: boolean } = {}) {

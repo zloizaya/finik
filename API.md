@@ -7538,3 +7538,111 @@ email), `422` (валидация, в т.ч. некорректный телеф
 - Сделки: у сделки появилось поле `contactId` (`POST/PATCH /deals`);
 - Документы: `sourceEntityType = "contact"`.
 - Вложения: `entityType = "contact"` (доверенности, паспорта и т.п.).
+
+### Строки сделки и счёта
+
+- `GET /deals/{id}/items` — позиции сделки;
+- `POST /deals/{id}/items` — добавить позицию (`Idempotency-Key`);
+- `PUT /deals/{id}/items` — заменить все позиции, тело `{"items":[...]}`;
+- `PATCH /deals/{id}/items/{itemId}`;
+- `DELETE /deals/{id}/items/{itemId}`;
+- `GET /invoices/{id}/items`;
+- `POST /invoices/{id}/items`;
+- `PUT /invoices/{id}/items`;
+- `PATCH /invoices/{id}/items/{itemId}`;
+- `DELETE /invoices/{id}/items/{itemId}`;
+- `POST /invoices/from-deal/{dealId}` — создать счёт с копированием позиций сделки.
+
+Позиция: `{id, dealId|invoiceId, productId, name, unit, quantity, price,
+amount, vatRate, vatAmount, sortOrder, source?, externalId?}`. `quantity` —
+decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки. НДС включён
+в `amount`; `vatAmount` рассчитывается как `amount × rate / (100 + rate)`.
+
+### Salebot
+
+Интеграция с Salebot.pro: настройки, публичный webhook, клиенты, сообщения,
+синхронизация и маппинг этапов.
+
+- `GET/PATCH /salebot/settings` — настройки (admin);
+- `POST /salebot/settings/test` — проверка API-ключа (admin);
+- `POST /salebot/settings/rotate-webhook` — новый webhook-токен (admin);
+- `POST /salebot/webhook/{token}` — публичный webhook Salebot;
+- `GET /salebot/clients?search=&unmatched=&page=&perPage=` — клиенты;
+- `GET /salebot/clients/{id}/messages` — история сообщений;
+- `POST /salebot/clients/{id}/send-message` — отправить сообщение
+  (`Idempotency-Key`);
+- `GET /salebot/counterparties/{id}` — Salebot-клиенты и сообщения контрагента;
+- `POST /salebot/sync/clients` — синхронизация клиентов;
+- `GET /salebot/stage-mappings` — маппинг этапов Salebot → Finik;
+- `PATCH/DELETE /salebot/stage-mappings/{id}` — изменить/удалить маппинг.
+
+Подробные форматы webhook и настройка Salebot — `docs/salebot-integration.md`.
+
+### Bizon365
+
+Интеграция вебинаров, зрителей и заказов Bizon365 API v2.
+
+- `GET /bizon365/settings` — настройки (admin);
+- `PATCH /bizon365/settings` — `{enabled, projectId, apiToken}` (admin,
+  `apiToken` write-only);
+- `POST /bizon365/settings/test` — проверка токена и список проектов (admin);
+- `POST /bizon365/sync/webinars` — синхронизировать вебинары;
+- `POST /bizon365/sync/webinars/{id}/viewers` — синхронизировать зрителей;
+- `POST /bizon365/sync/orders` — синхронизировать заказы (`from`, `to`,
+  `status`, `search`);
+- `POST /bizon365/sync/match` — сопоставить зрителей/заказы с CRM;
+- `GET /bizon365/sync/status` — статус и счётчики;
+- `GET /bizon365/webinars?type=&from=&to=&page=&perPage=` — вебинары;
+- `GET /bizon365/webinars/{id}/viewers` — зрители вебинара;
+- `GET /bizon365/orders?counterpartyId=&from=&to=` — заказы;
+- `GET /bizon365/counterparty/{id}` — активность контрагента в Bizon365.
+
+Заказы хранятся в копейках (`amountKopecks`), зрители — с
+`counterpartyId`/`contactId` после матчинга. Подробности —
+`docs/bizon365-integration.md`.
+
+### UIS
+
+Интеграция с виртуальной АТС UIS: журнал звонков, матчинг с CRM и
+исходящие звонки с внутреннего номера.
+
+- `GET /uis/settings` — настройки интеграции (admin);
+- `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
+  (admin, `accessToken` write-only);
+- `POST /uis/settings/test` — проверка подключения через `get.employees`
+  (admin, без звонка);
+- `GET /uis/call-logs?direction=&status=&counterpartyId=&dealId=&from=&to=&page=&perPage=`
+  — журнал звонков;
+- `GET /uis/me` — внутренний номер текущего сотрудника;
+- `POST /uis/callback` — `{toNumber, dealId?, counterpartyId?}`,
+  инициировать исходящий звонок;
+- `POST /uis/webhook/{secret}` — публичный webhook UIS.
+
+Звонок содержит `direction` (`in`/`out`), `status`
+(`ringing`/`answered`/`completed`/`missed`/`failed`), номера, время,
+длительность, `recordingUrl` и привязки к контрагенту/контакту/сделке.
+Подробности форматов — `docs/uis-integration.md`.
+
+## Imbox (диалоги)
+
+Read-only лента бесед и истории из amoCRM. Отправки сообщений нет.
+
+- `GET /imbox/conversations` — фильтры `status`, `channel`, `provider`,
+  `counterpartyId`, `contactId`, `dealId`, `responsibleUserId`, `isFavorite`,
+  `search`, `dateFrom`, `dateTo`, `sort`, пагинация;
+- `GET /imbox/conversations/{id}`;
+- `GET /imbox/conversations/poll?since={ISO8601}&limit={1..200}`;
+- `GET /imbox/conversations/recent?counterpartyId=|contactId=|dealId=&limit=`;
+- `GET /imbox/conversations/{id}/messages?beforeId=&limit=`;
+- `GET /imbox/conversations/{id}/participants`;
+- `PATCH /imbox/conversations/{id}/status` — `{"status":"open|closed|needs_reply|no_reply_needed"}`;
+- `POST /imbox/conversations/bulk-status` — `{"ids":[...],"status":"..."}`;
+- `PATCH /imbox/conversations/{id}/favorite` — `{"isFavorite":true}`;
+- `POST /imbox/conversations/{id}/read`;
+- `POST /imbox/conversations/{id}/link` — `{"entityType":"deal|contact|counterparty","entityId":123}`;
+- `DELETE /imbox/conversations/{id}/link/{entityType}`;
+- `POST /imbox/sync` — `{"full":true}` или `{"full":false,"since":"..."}`,
+  только admin.
+
+`isFavorite` — отдельный флаг. Видимость беседы наследуется от связанной
+сделки, контакта или контрагента. Подробнее — `docs/imbox.md`.

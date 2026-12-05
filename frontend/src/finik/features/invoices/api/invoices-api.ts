@@ -22,6 +22,7 @@ import { qk } from '../../../shared/api/query-keys';
 import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
 import {
   invoiceFromApi,
+  invoiceItemFromApi,
   invoicePaymentFromApi,
   type CreateInvoicePayload,
   type Invoice,
@@ -95,6 +96,19 @@ export function useInvoicePaymentsQuery(id: number | null) {
   });
 }
 
+
+/** GET /invoices/{id}/items */
+export function useInvoiceItemsQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.invoiceItems(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Record<string, unknown>[]>(`/invoices/${id}/items`);
+      return raw.map(invoiceItemFromApi);
+    },
+    enabled: id !== null,
+  });
+}
+
 /** POST /invoices */
 export function useCreateInvoiceMutation() {
   const queryClient = useQueryClient();
@@ -105,6 +119,58 @@ export function useCreateInvoiceMutation() {
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });
       void queryClient.invalidateQueries({ queryKey: ['contract-invoices'] });
+    },
+  });
+}
+
+
+
+/** POST /invoices/{id}/items */
+export function useCreateInvoiceItemMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/invoices/${id}/items`, { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInvoiceItems(queryClient, id),
+  });
+}
+
+/** PATCH /invoices/{id}/items/{itemId} */
+export function useUpdateInvoiceItemMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, payload }: { itemId: number; payload: Record<string, unknown> }) =>
+      apiRequest<Record<string, unknown>>(`/invoices/${id}/items/${itemId}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => invalidateInvoiceItems(queryClient, id),
+  });
+}
+
+/** DELETE /invoices/{id}/items/{itemId} */
+export function useDeleteInvoiceItemMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (itemId: number) => apiRequest<unknown>(`/invoices/${id}/items/${itemId}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateInvoiceItems(queryClient, id),
+  });
+}
+
+function invalidateInvoiceItems(client: ReturnType<typeof useQueryClient>, id: number): void {
+  void client.invalidateQueries({ queryKey: qk.invoiceItems(id) });
+  void client.invalidateQueries({ queryKey: qk.invoice(id) });
+  void client.invalidateQueries({ queryKey: ['invoices'] });
+}
+
+/** POST /invoices/from-deal/{dealId} — счёт с копированием строк сделки. */
+export function useCreateInvoiceFromDealMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (dealId: number) =>
+      apiRequest<Invoice>(`/invoices/from-deal/${dealId}`, { method: 'POST', body: {} }),
+    onSuccess: (invoice) => {
+      void queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });
+      void queryClient.invalidateQueries({ queryKey: ['contract-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: qk.deals });
     },
   });
 }

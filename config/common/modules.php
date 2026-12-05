@@ -99,6 +99,31 @@ return (static function (): array {
             'frontendFeatures' => ['crm'],
             'softDeps' => ['counterparty'],
         ]),
+
+        'salebot' => $module('salebot', 'Salebot', 'Двусторонняя интеграция с чат-ботом Salebot.', 'Продажи', false, ['salebot'], [
+            'backendModules' => ['Salebot'],
+            'frontendFeatures' => ['salebot'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
+        'imbox' => $module('imbox', 'Imbox', 'Единая лента диалогов из внешних каналов.', 'Коммуникации', false, ['imbox'], [
+            'backendModules' => ['Imbox'],
+            'frontendFeatures' => ['imbox'],
+            'sections' => ['nav', 'pages'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
+        'uis' => $module('uis', 'UIS', 'Виртуальная АТС: журнал звонков и click-to-call.', 'Продажи', false, ['uis'], [
+            'backendModules' => ['Uis'],
+            'frontendFeatures' => ['uis'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
+        'bizon365' => $module('bizon365', 'Bizon365', 'Синхронизация вебинаров, зрителей и заказов Bizon365.', 'Продажи', false, ['bizon365'], [
+            'backendModules' => ['Bizon365'],
+            'frontendFeatures' => ['bizon365'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
+        ]),
         'crm-automation' => $module('crm-automation', 'Автоматизация CRM', 'Триггеры, условия и действия для сделок и счетов.', 'Продажи', false, ['crm-automation'], [
             'backendModules' => ['CrmAutomation'],
             'frontendFeatures' => ['crm-automation'],

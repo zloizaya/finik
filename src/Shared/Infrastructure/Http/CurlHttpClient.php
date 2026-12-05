@@ -54,6 +54,7 @@ final class CurlHttpClient implements ClientInterface
         private readonly ?string $certPath = null,
         private readonly ?string $keyPath = null,
         private readonly ?string $caPath = null,
+        private readonly int $timeout = 30,
     ) {
     }
 
@@ -67,7 +68,7 @@ final class CurlHttpClient implements ClientInterface
         $options = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_TIMEOUT => $this->timeout,
             CURLOPT_CUSTOMREQUEST => $request->getMethod(),
             CURLOPT_HTTPHEADER => $this->buildHeaders($request),
             CURLOPT_SSL_VERIFYPEER => true,

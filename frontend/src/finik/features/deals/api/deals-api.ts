@@ -15,6 +15,7 @@ import {
   dealAutomationPreviewFromApi,
   dealCommentFromApi,
   dealFeedFromApi,
+  dealItemFromApi,
   dealFromApi,
   dealKanbanFromApi,
   dealPipelineFromApi,
@@ -25,6 +26,7 @@ import {
   type DealBulkResult,
   type DealCreatePayload,
   type DealImportResult,
+  type DealItem,
   type DealListFilters,
   type DealOneCImportResult,
   type DealPipeline,
@@ -98,6 +100,60 @@ export function useDealQuery(id: number | null) {
     queryFn: async () => dealFromApi(await apiRequest<DealApiRaw>(`/deals/${id}`)),
     enabled: id !== null,
   });
+}
+
+
+/** GET /deals/{id}/items */
+export function useDealItemsQuery(id: number | null, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.dealItems(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Record<string, unknown>[]>(`/deals/${id}/items`);
+      return raw.map(dealItemFromApi);
+    },
+    enabled: (options.enabled ?? true) && id !== null,
+  });
+}
+
+/** POST /deals/{id}/items */
+export function useCreateDealItemMutation(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<DealItem>) =>
+      dealItemFromApi(
+        await apiRequest<Record<string, unknown>>(`/deals/${id}/items`, { method: 'POST', body: payload }),
+      ),
+    onSuccess: () => invalidateDealItems(client, id),
+  });
+}
+
+/** PATCH /deals/{id}/items/{itemId} */
+export function useUpdateDealItemMutation(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ itemId, payload }: { itemId: number; payload: Partial<DealItem> }) =>
+      dealItemFromApi(
+        await apiRequest<Record<string, unknown>>(`/deals/${id}/items/${itemId}`, {
+          method: 'PATCH',
+          body: payload,
+        }),
+      ),
+    onSuccess: () => invalidateDealItems(client, id),
+  });
+}
+
+/** DELETE /deals/{id}/items/{itemId} */
+export function useDeleteDealItemMutation(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (itemId: number) => apiRequest<unknown>(`/deals/${id}/items/${itemId}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateDealItems(client, id),
+  });
+}
+
+function invalidateDealItems(client: ReturnType<typeof useQueryClient>, id: number): void {
+  void client.invalidateQueries({ queryKey: qk.dealItems(id) });
+  void client.invalidateQueries({ queryKey: qk.deal(id) });
 }
 
 /** GET /deals/kanban?pipelineId= */

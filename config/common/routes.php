@@ -42,6 +42,8 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
+use App\Module\Crm\Api\Controller\AmoConnectionController;
+use App\Module\Crm\Api\Controller\AmoImportController;
 use App\Module\Crm\Api\Controller\CrmController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationActionTypeController;
@@ -62,6 +64,7 @@ use App\Module\Deal\Api\Controller\DealHistoryController;
 use App\Module\Deal\Api\Controller\DealImportController;
 use App\Module\Deal\Api\Controller\DealKanbanController;
 use App\Module\Deal\Api\Controller\DealPaymentController;
+use App\Module\Deal\Api\Controller\DealItemController;
 use App\Module\Deal\Api\Controller\DealPipelineController;
 use App\Module\Deal\Api\Controller\DealStageController;
 use App\Module\Deal\Api\Controller\DealTagController;
@@ -96,9 +99,25 @@ use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
+use App\Module\Bizon365\Api\Controller\Bizon365ReportController;
+use App\Module\Bizon365\Api\Controller\Bizon365SettingsController;
+use App\Module\Imbox\Api\Controller\ImboxConversationController;
+use App\Module\Imbox\Api\Controller\ImboxMessageController;
+use App\Module\Imbox\Api\Controller\ImboxParticipantController;
+use App\Module\Imbox\Api\Controller\ImboxSyncController;
+use App\Module\Uis\Api\Controller\UisCallLogController;
+use App\Module\Uis\Api\Controller\UisSettingsController;
+use App\Module\Uis\Api\Controller\UisWebhookController;
+use App\Module\Bizon365\Api\Controller\Bizon365SyncController;
+use App\Module\Salebot\Api\Controller\SalebotClientController;
+use App\Module\Salebot\Api\Controller\SalebotSettingsController;
+use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
+use App\Module\Salebot\Api\Controller\SalebotWebhookController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
+use App\Module\Invoice\Api\Controller\InvoiceFromDealController;
+use App\Module\Invoice\Api\Controller\InvoiceItemController;
 use App\Module\Job\Api\Controller\JobController;
 use App\Module\LegalEntity\Api\Controller\LegalEntityController;
 use App\Module\Contact\Api\Controller\ContactCommentController;
@@ -1118,9 +1137,29 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([InvoiceController::class, 'create'])
         ->name('invoice/create'),
+    Route::post('/invoices/from-deal/{dealId}')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InvoiceFromDealController::class, 'create'])
+        ->name('invoice/from-deal'),
     Route::get('/invoices/payment-systems')
         ->action([InvoiceController::class, 'paymentSystems'])
         ->name('invoice/payment-systems'),
+    Route::get('/invoices/{id}/items')
+        ->action([InvoiceItemController::class, 'index'])
+        ->name('invoice-item/index'),
+    Route::post('/invoices/{id}/items')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InvoiceItemController::class, 'create'])
+        ->name('invoice-item/create'),
+    Route::put('/invoices/{id}/items')
+        ->action([InvoiceItemController::class, 'replace'])
+        ->name('invoice-item/replace'),
+    Route::patch('/invoices/{id}/items/{itemId}')
+        ->action([InvoiceItemController::class, 'update'])
+        ->name('invoice-item/update'),
+    Route::delete('/invoices/{id}/items/{itemId}')
+        ->action([InvoiceItemController::class, 'delete'])
+        ->name('invoice-item/delete'),
     Route::get('/invoices/{id}')
         ->action([InvoiceController::class, 'view'])
         ->name('invoice/view'),
@@ -1752,6 +1791,159 @@ return [
         ->action([BotSettingsController::class, 'update'])
         ->name('bot/settings/update'),
 
+
+    // --- Модуль Salebot: двусторонняя интеграция с чат-ботом ---
+    // Webhook публичный: доступ определяется токеном в URL.
+    Route::post('/salebot/webhook/{token}')
+        ->action([SalebotWebhookController::class, 'handle'])
+        ->name('salebot/webhook'),
+    // Настройки интеграции — admin (права из точных маршрутов).
+    Route::get('/salebot/settings')
+        ->action([SalebotSettingsController::class, 'show'])
+        ->name('salebot/settings'),
+    Route::patch('/salebot/settings')
+        ->action([SalebotSettingsController::class, 'update'])
+        ->name('salebot/settings/update'),
+    Route::post('/salebot/settings/test')
+        ->action([SalebotSettingsController::class, 'test'])
+        ->name('salebot/settings/test'),
+    Route::post('/salebot/settings/rotate-webhook')
+        ->action([SalebotSettingsController::class, 'rotateWebhook'])
+        ->name('salebot/settings/rotate-webhook'),
+    // Клиенты Salebot: список и история.
+    Route::get('/salebot/clients')
+        ->action([SalebotClientController::class, 'index'])
+        ->name('salebot/client/index'),
+    Route::get('/salebot/clients/{id}/messages')
+        ->action([SalebotClientController::class, 'messages'])
+        ->name('salebot/client/messages'),
+    Route::post('/salebot/clients/{id}/send-message')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SalebotClientController::class, 'send'])
+        ->name('salebot/client/send'),
+    Route::get('/salebot/counterparties/{id}')
+        ->action([SalebotClientController::class, 'counterparty'])
+        ->name('salebot/counterparty/view'),
+    Route::post('/salebot/sync/clients')
+        ->action([SalebotClientController::class, 'sync'])
+        ->name('salebot/sync/clients'),
+    Route::get('/salebot/stage-mappings')
+        ->action([SalebotStageMappingController::class, 'index'])
+        ->name('salebot/stage-mapping/index'),
+    Route::patch('/salebot/stage-mappings/{id}')
+        ->action([SalebotStageMappingController::class, 'update'])
+        ->name('salebot/stage-mapping/update'),
+    Route::delete('/salebot/stage-mappings/{id}')
+        ->action([SalebotStageMappingController::class, 'delete'])
+        ->name('salebot/stage-mapping/delete'),
+
+    // --- Модуль Imbox: беседы и история сообщений ---
+    // Только чтение из amoCRM: локальные статусы, избранное и связи.
+    Route::get('/imbox/conversations/poll')
+        ->action([ImboxConversationController::class, 'poll'])
+        ->name('imbox/conversation/poll'),
+    Route::get('/imbox/conversations/recent')
+        ->action([ImboxConversationController::class, 'recent'])
+        ->name('imbox/conversation/recent'),
+    Route::get('/imbox/conversations')
+        ->action([ImboxConversationController::class, 'index'])
+        ->name('imbox/conversation/index'),
+    Route::post('/imbox/sync')
+        ->action([ImboxSyncController::class, 'sync'])
+        ->name('imbox/sync'),
+    Route::post('/imbox/conversations/bulk-status')
+        ->action([ImboxConversationController::class, 'bulkStatus'])
+        ->name('imbox/conversation/bulk-status'),
+    Route::get('/imbox/conversations/{id}/messages')
+        ->action([ImboxMessageController::class, 'index'])
+        ->name('imbox/message/index'),
+    Route::get('/imbox/conversations/{id}/participants')
+        ->action([ImboxParticipantController::class, 'index'])
+        ->name('imbox/participant/index'),
+    Route::get('/imbox/conversations/{id}')
+        ->action([ImboxConversationController::class, 'view'])
+        ->name('imbox/conversation/view'),
+    Route::patch('/imbox/conversations/{id}/status')
+        ->action([ImboxConversationController::class, 'status'])
+        ->name('imbox/conversation/status'),
+    Route::patch('/imbox/conversations/{id}/favorite')
+        ->action([ImboxConversationController::class, 'favorite'])
+        ->name('imbox/conversation/favorite'),
+    Route::post('/imbox/conversations/{id}/read')
+        ->action([ImboxConversationController::class, 'read'])
+        ->name('imbox/conversation/read'),
+    Route::post('/imbox/conversations/{id}/link')
+        ->action([ImboxConversationController::class, 'link'])
+        ->name('imbox/conversation/link'),
+    Route::delete('/imbox/conversations/{id}/link/{entityType}')
+        ->action([ImboxConversationController::class, 'unlink'])
+        ->name('imbox/conversation/unlink'),
+
+    // --- Модуль UIS: виртуальная АТС ---
+    // Webhook публичный: доступ определяется секретом в URL.
+    Route::post('/uis/webhook/{secret}')
+        ->action([UisWebhookController::class, 'handle'])
+        ->name('uis/webhook'),
+    // Настройки интеграции и проверка подключения — admin.
+    Route::get('/uis/settings')
+        ->action([UisSettingsController::class, 'show'])
+        ->name('uis/settings'),
+    Route::patch('/uis/settings')
+        ->action([UisSettingsController::class, 'update'])
+        ->name('uis/settings/update'),
+    Route::post('/uis/settings/test')
+        ->action([UisSettingsController::class, 'test'])
+        ->name('uis/settings/test'),
+    // Журнал звонков и исходящие звонки — manager/accountant.
+    Route::get('/uis/call-logs')
+        ->action([UisCallLogController::class, 'index'])
+        ->name('uis/call-log/index'),
+    Route::get('/uis/me')
+        ->action([UisCallLogController::class, 'me'])
+        ->name('uis/me'),
+    Route::post('/uis/callback')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([UisCallLogController::class, 'callback'])
+        ->name('uis/callback'),
+
+    // --- Модуль Bizon365: вебинары, зрители и заказы ---
+    Route::get('/bizon365/settings')
+        ->action([Bizon365SettingsController::class, 'show'])
+        ->name('bizon365/settings/view'),
+    Route::patch('/bizon365/settings')
+        ->action([Bizon365SettingsController::class, 'update'])
+        ->name('bizon365/settings/update'),
+    Route::post('/bizon365/settings/test')
+        ->action([Bizon365SettingsController::class, 'test'])
+        ->name('bizon365/settings/test'),
+    Route::get('/bizon365/sync/status')
+        ->action([Bizon365SyncController::class, 'status'])
+        ->name('bizon365/sync/status'),
+    Route::post('/bizon365/sync/webinars')
+        ->action([Bizon365SyncController::class, 'webinars'])
+        ->name('bizon365/sync/webinars'),
+    Route::post('/bizon365/sync/webinars/{id}/viewers')
+        ->action([Bizon365SyncController::class, 'viewers'])
+        ->name('bizon365/sync/viewers'),
+    Route::post('/bizon365/sync/orders')
+        ->action([Bizon365SyncController::class, 'orders'])
+        ->name('bizon365/sync/orders'),
+    Route::post('/bizon365/sync/match')
+        ->action([Bizon365SyncController::class, 'match'])
+        ->name('bizon365/sync/match'),
+    Route::get('/bizon365/webinars')
+        ->action([Bizon365ReportController::class, 'webinars'])
+        ->name('bizon365/webinar/index'),
+    Route::get('/bizon365/webinars/{id}/viewers')
+        ->action([Bizon365ReportController::class, 'viewers'])
+        ->name('bizon365/webinar/viewers'),
+    Route::get('/bizon365/orders')
+        ->action([Bizon365ReportController::class, 'orders'])
+        ->name('bizon365/order/index'),
+    Route::get('/bizon365/counterparty/{id}')
+        ->action([Bizon365ReportController::class, 'counterparty'])
+        ->name('bizon365/counterparty/view'),
+
     // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
     // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.
     Route::post('/crm/webhook/{provider}/{secret}')
@@ -1770,6 +1962,22 @@ return [
     Route::get('/crm/webhook-url/{provider}')
         ->action([CrmController::class, 'webhookUrl'])
         ->name('crm/webhook-url'),
+    // Подключение к amoCRM по долгоживущему токену — admin.
+    Route::get('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'show'])
+        ->name('crm/amocrm/connection'),
+    Route::put('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'connect'])
+        ->name('crm/amocrm/connection/connect'),
+    Route::post('/crm/amocrm/connection/test')
+        ->action([AmoConnectionController::class, 'test'])
+        ->name('crm/amocrm/connection/test'),
+    Route::delete('/crm/amocrm/connection')
+        ->action([AmoConnectionController::class, 'disconnect'])
+        ->name('crm/amocrm/connection/disconnect'),
+    Route::get('/crm/amocrm/import/runs')
+        ->action([AmoImportController::class, 'runs'])
+        ->name('crm/amocrm/import/runs'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение
@@ -1962,6 +2170,22 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([DealController::class, 'create'])
         ->name('deal/create'),
+    Route::get('/deals/{id}/items')
+        ->action([DealItemController::class, 'index'])
+        ->name('deal-item/index'),
+    Route::post('/deals/{id}/items')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([DealItemController::class, 'create'])
+        ->name('deal-item/create'),
+    Route::put('/deals/{id}/items')
+        ->action([DealItemController::class, 'replace'])
+        ->name('deal-item/replace'),
+    Route::patch('/deals/{id}/items/{itemId}')
+        ->action([DealItemController::class, 'update'])
+        ->name('deal-item/update'),
+    Route::delete('/deals/{id}/items/{itemId}')
+        ->action([DealItemController::class, 'delete'])
+        ->name('deal-item/delete'),
     Route::get('/deals/{id}/feed')
         ->action([DealFeedController::class, 'index'])
         ->name('deal/feed'),

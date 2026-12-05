@@ -44,6 +44,9 @@ import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
 import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
+import { SalebotSettingsTab } from '../../features/salebot/ui/salebot-settings-tab';
+import { Bizon365SettingsTab } from '../../features/bizon365/ui/bizon365-settings-tab';
+import { UisSettingsTab } from '../../features/uis/ui/uis-settings-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -108,6 +111,9 @@ export type SettingsTab =
   | 'tasks'
   | 'onec'
   | 'dadata'
+  | 'salebot'
+  | 'bizon365'
+  | 'uis'
   | 'currency'
   | 'templates'
   | 'security';
@@ -121,6 +127,9 @@ const SETTINGS_TABS: SettingsTab[] = [
   'tasks',
   'onec',
   'dadata',
+  'salebot',
+  'bizon365',
+  'uis',
   'currency',
   'templates',
   'security',
@@ -133,6 +142,9 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
   tasks: 'task',
   onec: 'onec',
   dadata: 'dadata',
+  salebot: 'salebot',
+  bizon365: 'bizon365',
+  uis: 'uis',
   templates: 'document-template',
 };
 
@@ -145,6 +157,9 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   tasks: 'Задачи',
   onec: '1С',
   dadata: 'DaData',
+  salebot: 'Salebot',
+  bizon365: 'Bizon365',
+  uis: 'UIS Телефония',
   currency: 'Валюты',
   templates: 'Шаблоны документов',
   security: 'Безопасность',
@@ -220,6 +235,9 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}
       {currentTab === 'dadata' && <DaDataSettingsTab />}
+      {currentTab === 'salebot' && <SalebotSettingsTab />}
+      {currentTab === 'bizon365' && <Bizon365SettingsTab />}
+      {currentTab === 'uis' && <UisSettingsTab />}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
       {currentTab === 'security' && <SecuritySettingsTab />}

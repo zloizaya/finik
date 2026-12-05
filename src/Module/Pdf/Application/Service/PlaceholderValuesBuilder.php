@@ -27,6 +27,7 @@ use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Shared\Domain\Money\MoneyFormatter;
@@ -68,9 +69,12 @@ final readonly class PlaceholderValuesBuilder
     /** Прочерк для пустых значений — как в встроенных шаблонах. */
     private const EMPTY = '—';
 
+    public const INVOICE_ITEMS_SENTINEL = '@@FINIK_INVOICE_ITEMS@@';
+
     public function __construct(
         private ContractRepositoryInterface $contracts,
         private InvoiceRepositoryInterface $invoices,
+        private InvoiceItemRepositoryInterface $invoiceItems,
     ) {
     }
 
@@ -104,6 +108,7 @@ final readonly class PlaceholderValuesBuilder
             'amount.paid_raw' => MoneyFormatter::format($invoice->getPaidAmount(), $currency, false),
             'amount.outstanding' => MoneyFormatter::format($outstanding, $currency),
             'amount.outstanding_raw' => MoneyFormatter::format($outstanding, $currency, false),
+            'invoice.items_table' => self::INVOICE_ITEMS_SENTINEL,
         ];
 
         // У акта нет суммы оплаты и остатка — платёжная часть относится к счёту.
@@ -117,6 +122,50 @@ final readonly class PlaceholderValuesBuilder
         }
 
         return $values;
+    }
+
+    /**
+     * HTML-таблица позиций для PDF. Вставляется после конвертации DOCX→HTML,
+     * потому что плейсхолдеры шаблонизатора — плоские строки.
+     */
+    public function invoiceItemsTable(Invoice $invoice): string
+    {
+        $invoiceId = $invoice->getId();
+        if ($invoiceId === null) {
+            return '';
+        }
+
+        $items = $this->invoiceItems->findByInvoice($invoiceId);
+        if ($items === []) {
+            return '<p style="color:#666">Позиции не указаны.</p>';
+        }
+
+        $currency = $invoice->getCurrency();
+        $rows = '';
+        $index = 1;
+        foreach ($items as $item) {
+            $name = htmlspecialchars($item->getName(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $unit = htmlspecialchars($item->getUnit(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            $vatRate = $item->getVatRate();
+            $rows .= '<tr>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:center">' . $index++ . '</td>'
+                . '<td style="border:1px solid #999;padding:4px">' . $name . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . $item->getQuantity() . ' ' . $unit . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . MoneyFormatter::format($item->getPrice(), $currency) . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . ($vatRate === null ? '—' : $vatRate . '%') . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . MoneyFormatter::format($item->getAmount(), $currency) . '</td>'
+                . '</tr>';
+        }
+
+        return '<table style="width:100%;border-collapse:collapse;font-size:11px">'
+            . '<thead><tr>'
+            . '<th style="border:1px solid #999;padding:4px">№</th>'
+            . '<th style="border:1px solid #999;padding:4px">Наименование</th>'
+            . '<th style="border:1px solid #999;padding:4px">Кол-во</th>'
+            . '<th style="border:1px solid #999;padding:4px">Цена</th>'
+            . '<th style="border:1px solid #999;padding:4px">НДС</th>'
+            . '<th style="border:1px solid #999;padding:4px">Сумма</th>'
+            . '</tr></thead><tbody>' . $rows . '</tbody></table>';
     }
 
     /**

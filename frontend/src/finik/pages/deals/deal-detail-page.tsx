@@ -96,6 +96,7 @@ import { DealProgressSteps } from '../../features/deals/ui/deal-progress-steps';
 import { DealDocumentModal } from '../../features/deals/ui/deal-document-modal';
 import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
 import { DealHistoryTab } from '../../features/deals/ui/deal-history-tab';
+import { DealItemsTab } from '../../features/deals/ui/deal-items-tab';
 import { DealPaymentDialog } from '../../features/deals/ui/deal-payment-dialog';
 import { DealPaymentSummary } from '../../features/deals/ui/deal-payment-summary';
 import { DealCustomFieldsCard } from '../../features/deals/ui/deal-custom-fields-card';
@@ -107,7 +108,11 @@ import {
   legacyDealTaskTypeLabel,
 } from '../../features/deals/lib/deal-task-composer';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
+import { useCreateInvoiceFromDealMutation } from '../../features/invoices/api/invoices-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
+import { UisCallButton } from '../../features/uis/ui/uis-call-button';
+import { UisCallLogList } from '../../features/uis/ui/uis-call-log-list';
+import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import styles from '../../features/deals/ui/deal-detail.module.css';
 
 /** DATE_ATOM (`2026-11-01T10:00:00+00:00`) -> `01.11.2026 10:00`. */
@@ -118,7 +123,7 @@ function formatIsoDateTime(value: string): string {
   return time ? `${formatDateRu(date)} ${time}` : formatDateRu(date);
 }
 
-const DEAL_TAB_IDS = ['tasks', 'comments', 'documents', 'invoices', 'payments', 'history'] as const;
+const DEAL_TAB_IDS = ['tasks', 'comments', 'items', 'documents', 'invoices', 'payments', 'history'] as const;
 type DealTabId = (typeof DEAL_TAB_IDS)[number];
 
 function isDealTabId(value: string): value is DealTabId {
@@ -262,6 +267,9 @@ export function DealDetailPage() {
   const deleteMutation = useDeleteDealMutation();
   const commentMutation = useCreateDealCommentMutation();
   const docxMutation = useDownloadDealDocxMutation();
+  const createInvoiceFromDealMutation = useCreateInvoiceFromDealMutation();
+  const uisEnabled = useModuleEnabled('uis');
+  const imboxEnabled = useModuleEnabled('imbox');
 
   const [formOpen, setFormOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
@@ -579,6 +587,7 @@ export function DealDetailPage() {
   const tabItems: TabsItemProps[] = [
     ...(taskEnabled ? [{ id: 'tasks', title: <>Задачи {tabCount(feed?.counts.tasks ?? 0)}</> }] : []),
     { id: 'comments', title: <>Комментарии {tabCount(feed?.counts.comments ?? 0)}</> },
+    { id: 'items', title: 'Товары' },
     ...(documentEnabled ? [{ id: 'documents', title: <>Документы {tabCount(feed?.counts.documents ?? 0)}</> }] : []),
     ...(invoiceEnabled ? [{ id: 'invoices', title: <>Счета {tabCount(feed?.counts.invoices ?? 0)}</> }] : []),
     ...(invoiceEnabled
@@ -991,6 +1000,15 @@ export function DealDetailPage() {
         )}
       </>
     );
+  } else if (currentTab === 'items') {
+    tabContent = (
+      <DealItemsTab
+        dealId={deal.id}
+        currency={deal.currency}
+        dealAmount={deal.amount}
+        canManage={canManage}
+      />
+    );
   } else if (currentTab === 'invoices') {
     tabContent = (
       <>
@@ -999,6 +1017,23 @@ export function DealDetailPage() {
             <Button view="action" onClick={() => setInvoiceOpen(true)} qa="deal-invoice-create">
               <Plus width={16} height={16} />
               Создать счёт
+            </Button>
+            <Button
+              view="outlined-action"
+              loading={createInvoiceFromDealMutation.isPending}
+              onClick={() => {
+                void createInvoiceFromDealMutation
+                  .mutateAsync(deal.id)
+                  .then((invoice) => {
+                    notifySuccess('Счёт создан из сделки');
+                    navigateToInvoice(invoice.id);
+                  })
+                  .catch((error: unknown) => notifyError('Не удалось создать счёт', errorToMessage(error)));
+              }}
+              qa="deal-invoice-from-deal"
+            >
+              <Receipt width={16} height={16} />
+              Счёт из сделки
             </Button>
             <Button view="outlined" onClick={openPayment}>
               Принять оплату
@@ -1204,13 +1239,30 @@ export function DealDetailPage() {
                   ...(counterpartyEnabled && deal.counterparty?.email
                     ? [{ text: 'Написать', href: `mailto:${deal.counterparty.email}` }]
                     : []),
-                  ...(counterpartyEnabled && deal.counterparty?.phone
+                  ...(counterpartyEnabled && deal.counterparty?.phone && !uisEnabled
                     ? [{ text: 'Позвонить', href: `tel:${deal.counterparty.phone}` }]
                     : []),
                   ]}
                 />
               </span>
             </div>
+
+            {uisEnabled ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <UisCallButton
+                  toNumber={deal.counterparty?.phone}
+                  dealId={deal.id}
+                  counterpartyId={deal.counterpartyId}
+                  view="outlined-action"
+                  qa="deal-uis-call"
+                />
+                <UisCallLogList dealId={deal.id} title="Звонки" />
+              </div>
+            ) : null}
+
+            {imboxEnabled ? (
+              <ImboxRecentConversations dealId={deal.id} title="Диалоги" />
+            ) : null}
 
             {canManage && invoiceEnabled ? (
               <Button view="action" size="l" width="max" onClick={openPayment} qa="deal-accept-payment">

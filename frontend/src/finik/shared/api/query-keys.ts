@@ -149,6 +149,7 @@ export const qk = {
   invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; contractId?: number | null; overdue?: boolean; page?: number; perPage?: number }) =>
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
+  invoiceItems: (id: number) => ['invoice', id, 'items'] as const,
   invoicePayments: (id: number) => ['invoice-payments', id] as const,
   invoicePaymentSystems: ['invoice-payment-systems'] as const,
 
@@ -239,8 +240,39 @@ export const qk = {
 
   crmProviders: ['crm-providers'] as const,
   crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
+  crmAmoConnection: ['crm-amocrm-connection'] as const,
+  crmAmoImportRuns: ['crm-amocrm-import-runs'] as const,
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
+
+  uisSettings: ['uis', 'settings'] as const,
+  uisCalls: (filters: {
+    counterpartyId?: number | null;
+    dealId?: number | null;
+    direction?: string | null;
+    status?: string | null;
+    page?: number;
+    perPage?: number;
+  }) => ['uis', 'calls', filters] as const,
+  uisMe: ['uis', 'me'] as const,
+
+  bizon365Settings: ['bizon365', 'settings'] as const,
+  bizon365SyncStatus: ['bizon365', 'sync-status'] as const,
+  bizon365Webinars: (filters: { type?: string | null; page?: number; perPage?: number }) =>
+    ['bizon365', 'webinars', filters] as const,
+  bizon365Viewers: (id: number, page: number, perPage: number) =>
+    ['bizon365', 'webinar', id, 'viewers', page, perPage] as const,
+  bizon365Orders: (filters: { counterpartyId?: number | null; page?: number; perPage?: number }) =>
+    ['bizon365', 'orders', filters] as const,
+  bizon365Counterparty: (id: number) => ['bizon365', 'counterparty', id] as const,
+
+  salebotSettings: ['salebot', 'settings'] as const,
+  salebotClients: (filters: { search?: string; unmatched?: boolean | null; page?: number; perPage?: number }) =>
+    ['salebot', 'clients', filters] as const,
+  salebotClientMessages: (id: number, page: number, perPage: number) =>
+    ['salebot', 'client', id, 'messages', page, perPage] as const,
+  salebotCounterparty: (id: number) => ['salebot', 'counterparty', id] as const,
+  salebotStageMappings: ['salebot', 'stage-mappings'] as const,
 
   crmAutomationMeta: ['crm-automation', 'meta'] as const,
   crmAutomationActionTypes: ['crm-automation', 'action-types'] as const,
@@ -286,6 +318,7 @@ export const qk = {
   deal: (id: number) => ['deal', id] as const,
   dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
   dealFeed: (id: number) => ['deal', id, 'feed'] as const,
+  dealItems: (id: number) => ['deal', id, 'items'] as const,
   dealPostings: (id: number) => ['deal', id, 'postings'] as const,
   dealPayments: (id: number) => ['deal', id, 'payments'] as const,
   dealHistory: (id: number) => ['deal', id, 'history'] as const,
@@ -323,6 +356,13 @@ export const qk = {
   bankProviders: ['bank', 'providers'] as const,
   bankConnections: ['bank', 'connections'] as const,
   bankConnection: (id: number) => ['bank', 'connection', id] as const,
+
+  imboxConversations: (filters: object) => ['imbox', 'conversations', filters] as const,
+  imboxConversation: (id: number) => ['imbox', 'conversation', id] as const,
+  imboxMessages: (id: number) => ['imbox', 'conversation', id, 'messages'] as const,
+  imboxParticipants: (id: number) => ['imbox', 'conversation', id, 'participants'] as const,
+  imboxRecent: (params: object) => ['imbox', 'recent', params] as const,
+  imboxSync: ['imbox', 'sync'] as const,
 
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
 

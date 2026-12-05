@@ -637,6 +637,45 @@ export function dealFeedFromApi(raw: Record<string, unknown>): DealFeed {
   };
 }
 
+
+export interface DealItem {
+  id: number;
+  dealId: number;
+  productId: number | null;
+  name: string;
+  unit: string;
+  quantity: string;
+  price: Kopecks;
+  amount: Kopecks;
+  vatRate: number | null;
+  vatAmount: Kopecks;
+  sortOrder: number;
+  source: 'manual' | 'amocrm';
+  externalId: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export function dealItemFromApi(raw: Record<string, unknown>): DealItem {
+  return {
+    id: asNumber(raw.id),
+    dealId: asNumber(raw.dealId),
+    productId: raw.productId == null ? null : asNumber(raw.productId),
+    name: String(raw.name ?? ''),
+    unit: String(raw.unit ?? 'шт'),
+    quantity: String(raw.quantity ?? '0'),
+    price: asKopecks(asNumber(raw.price ?? 0)),
+    amount: asKopecks(asNumber(raw.amount ?? 0)),
+    vatRate: raw.vatRate == null ? null : asNumber(raw.vatRate),
+    vatAmount: asKopecks(asNumber(raw.vatAmount ?? 0)),
+    sortOrder: asNumber(raw.sortOrder ?? 0),
+    source: raw.source === 'amocrm' ? 'amocrm' : 'manual',
+    externalId: raw.externalId == null ? null : String(raw.externalId),
+    createdAt: String(raw.createdAt ?? ''),
+    updatedAt: raw.updatedAt == null ? null : String(raw.updatedAt),
+  };
+}
+
 export function dealAutomationPreviewFromApi(raw: Record<string, unknown>): DealAutomationPreview {
   return {
     items: Array.isArray(raw.items)

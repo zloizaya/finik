@@ -1,0 +1,71 @@
+.root {
+  display: grid;
+  gap: 16px;
+}
+
+.metrics {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.metric {
+  display: grid;
+  gap: 2px;
+}
+
+.clientBlock {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+}
+
+.clientHeader {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.messages {
+  display: grid;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.bubbleIn,
+.bubbleOut {
+  display: grid;
+  gap: 2px;
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+
+.bubbleIn {
+  justify-self: start;
+  background: var(--g-color-base-generic);
+}
+
+.bubbleOut {
+  justify-self: end;
+  background: var(--g-color-base-info-light);
+}
+
+.composer {
+  display: grid;
+  gap: 8px;
+}

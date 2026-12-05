@@ -63,6 +63,11 @@ interface CounterpartyRepositoryInterface
     public function findByEmail(?string $email): ?Counterparty;
 
     /**
+     * Поиск по телефону с нормализацией: сравниваются последние 10 цифр.
+     */
+    public function findByPhone(?string $phone): ?Counterparty;
+
+    /**
      * Проверка занятости e-mail (уникален). $exceptId исключает саму запись
      * при обновлении.
      */
