@@ -1,0 +1,620 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-5);
+  min-width: 0;
+}
+
+.sectionCard {
+  /*
+   * Внутри раздела используем более контрастный вторичный текст, чтобы
+   * подписи и описания проходили WCAG AA (Gravity secondary — 4.0:1).
+   */
+  --g-color-text-secondary: var(--g-color-text-complementary);
+  --g-color-text-hint: var(--g-color-text-complementary);
+  --g-color-text-danger: var(--g-color-text-danger-heavy);
+  overflow: hidden;
+}
+
+.sectionCard :global(.g-label) {
+  /* Семантика остаётся в фоне Label, а текст — контрастный primary. */
+  --_--text-color: var(--g-color-text-primary);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-5);
+  padding: var(--g-spacing-6);
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--g-spacing-3);
+  align-items: start;
+}
+
+.sectionHeading {
+  min-width: 0;
+}
+
+.stepNumber {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--g-color-base-generic);
+  color: var(--g-color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sectionDescription {
+  margin: var(--g-spacing-1) 0 0;
+  max-width: 86ch;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sectionAside {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+  min-height: 28px;
+  white-space: nowrap;
+}
+
+.sectionContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.sectionFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  padding-block-start: var(--g-spacing-4);
+  border-block-start: 1px solid var(--g-color-line-generic);
+}
+
+.footerNote {
+  margin-inline-end: auto;
+  max-width: 62ch;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Подключение amoCRM */
+
+.statusTrigger {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  cursor: help;
+}
+
+.statusTrigger:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.connectionMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+  margin: 0;
+}
+
+.metaItem {
+  min-width: 0;
+}
+
+.metaItem dt {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.metaItem dd {
+  margin: var(--g-spacing-1) 0 0;
+  color: var(--g-color-text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.metaError {
+  overflow-wrap: anywhere;
+}
+
+.metaFooter {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.connectionGrid,
+.oauthGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+  align-items: start;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.fieldLabel,
+.filterLabel {
+  color: var(--g-color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.fieldControl {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  min-width: 0;
+}
+
+.fieldControl > * {
+  min-width: 0;
+}
+
+.fieldHint {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.inputSuffix {
+  padding-inline-start: var(--g-spacing-1);
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.hintText {
+  max-width: 86ch;
+}
+
+.inlineLink {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.actionsRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.tooltipWrap {
+  display: inline-flex;
+}
+
+.tooltipWrap:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: var(--g-border-radius-s);
+}
+
+.operationMessage {
+  overflow-wrap: anywhere;
+}
+
+.successMessage {
+  color: color-mix(in srgb, var(--g-color-text-positive) 65%, var(--g-color-text-primary));
+}
+
+.dangerMessage {
+  color: color-mix(in srgb, var(--g-color-text-danger) 65%, var(--g-color-text-primary));
+}
+
+.warningMessage {
+  color: color-mix(in srgb, var(--g-color-text-warning) 60%, var(--g-color-text-primary));
+}
+
+.numericInput {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.oauthDisclosure {
+  margin-block-start: var(--g-spacing-1);
+  padding-block-start: var(--g-spacing-4);
+  border-block-start: 1px solid var(--g-color-line-generic);
+}
+
+.oauthSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  width: 100%;
+}
+
+.oauthBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  padding-block-start: var(--g-spacing-4);
+}
+
+/* Миграция */
+
+.commandsBox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.commandRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.commandText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.commandCode {
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow-x: auto;
+  border-radius: var(--g-border-radius-s);
+  background: var(--g-color-base-generic);
+  color: var(--g-color-text-primary);
+  font-family: var(--g-font-family-monospace);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.showMoreRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+/* Таблицы и карточки */
+
+.desktopOnly {
+  display: block;
+  min-width: 0;
+}
+
+.tableFrame {
+  overflow: hidden;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  min-width: 0;
+}
+
+.table :global(.g-table__cell) {
+  padding: 12px 16px;
+  border-block-end: 1px solid var(--g-color-line-generic);
+  vertical-align: middle;
+}
+
+.table :global(.g-table__cell:first-child) {
+  padding-inline-start: 20px;
+}
+
+.table :global(.g-table__cell:last-child) {
+  padding-inline-end: 20px;
+}
+
+.table :global(.g-table__head .g-table__cell) {
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  font-weight: 500;
+  line-height: var(--g-text-caption-1-line-height);
+}
+
+.table :global(.g-table__body .g-table__row) {
+  transition: background-color 120ms ease;
+}
+
+.table :global(.g-table__body .g-table__row:hover) {
+  background: var(--g-color-base-generic-hover);
+}
+
+.table :global(.g-table__body .g-table__row:focus-within) {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.countsCell {
+  font-family: var(--g-font-family-monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dangerText {
+  color: var(--g-color-text-danger);
+}
+
+.errorCell {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--g-color-text-danger);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.errorText {
+  color: var(--g-color-text-danger);
+  overflow-wrap: anywhere;
+}
+
+.amountCell {
+  color: var(--g-color-text-primary);
+  font-family: var(--g-font-family-monospace);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mutedValue {
+  color: var(--g-color-text-secondary);
+}
+
+.dealCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dealTitle,
+.dealSubtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dealTitle {
+  color: var(--g-color-text-primary);
+}
+
+.dealSubtitle {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+/* Значения по умолчанию */
+
+.defaultsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+  align-items: stretch;
+}
+
+.checkboxField {
+  justify-content: flex-start;
+}
+
+/* Форма и скелетоны */
+
+.formSkeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+}
+
+.skeletonField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+/* Фильтры журнала */
+
+.filterField {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 180px;
+  max-width: 240px;
+}
+
+/* Диалог секрета */
+
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  width: min(520px, 100%);
+  max-width: 100%;
+  --g-color-text-secondary: var(--g-color-text-complementary);
+  --g-color-text-hint: var(--g-color-text-complementary);
+  --g-color-text-danger: var(--g-color-text-danger-heavy);
+}
+
+.secretBox {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic);
+}
+
+.secretValue {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-family: var(--g-font-family-monospace);
+  font-size: var(--g-text-body-1-font-size);
+}
+
+.mono {
+  font-family: var(--g-font-family-monospace);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  .section {
+    padding: var(--g-spacing-5);
+  }
+
+  .desktopOnly {
+    display: none;
+  }
+
+  .connectionGrid,
+  .oauthGrid,
+  .defaultsGrid,
+  .formSkeleton {
+    grid-template-columns: 1fr;
+  }
+
+  .metaGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filterField {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    gap: var(--g-spacing-4);
+  }
+
+  .section {
+    gap: var(--g-spacing-4);
+    padding: var(--g-spacing-4);
+  }
+
+  .sectionHeader {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .sectionAside {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    padding-inline-start: 40px;
+  }
+
+  .sectionTitle {
+    font-size: 17px;
+  }
+
+  .metaGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .actionsRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actionsRow > * {
+    width: 100%;
+  }
+
+  .actionsRow :global(.g-button) {
+    width: 100%;
+  }
+
+  .tooltipWrap {
+    width: 100%;
+  }
+
+  .tooltipWrap :global(.g-button) {
+    width: 100%;
+  }
+
+  .commandRow {
+    align-items: flex-start;
+  }
+
+  .sectionFooter {
+    align-items: stretch;
+  }
+
+  .footerNote {
+    margin-inline-end: 0;
+  }
+
+  .sectionFooter :global(.g-button) {
+    width: 100%;
+  }
+
+  .oauthSummary {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table :global(.g-table__body .g-table__row) {
+    transition: none;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}

@@ -105,7 +105,7 @@ export interface AmoConnectionPayload {
 
 export const AMO_CONNECTION_STATUS_LABELS: Record<AmoConnectionStatus, string> = {
   connected: 'Подключено',
-  invalid: 'Токен недействителен',
+  invalid: 'Ошибка',
   disabled: 'Не подключено',
 };
 
@@ -152,6 +152,12 @@ export const AMO_IMPORT_STATUS_THEME: Record<
   completed: 'success',
   failed: 'danger',
   paused: 'normal',
+};
+
+export const AMO_IMPORT_PHASE_LABELS: Record<AmoImportRun['phase'], string> = {
+  extract: 'Выгрузка',
+  load: 'Загрузка',
+  verify: 'Проверка',
 };
 
 export const AMO_IMPORT_ENTITY_LABELS: Record<string, string> = {
@@ -234,3 +240,6 @@ export const CRM_EVENT_STATUS_THEME: Record<CrmEventStatus, 'success' | 'info' |
 
 /** Тип транзакции планового платежа по CRM-событию — всегда поступление. */
 export const CRM_DEFAULT_DIRECTION = 'in';
+
+/** Верхняя граница срока оплаты по умолчанию (совпадает с бэкендом). */
+export const CRM_MAX_DUE_DAYS = 3650;
