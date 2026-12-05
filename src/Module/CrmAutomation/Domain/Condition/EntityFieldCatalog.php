@@ -243,6 +243,8 @@ final class EntityFieldCatalog
             self::definition('description', 'Описание', self::TYPE_TEXT, self::STRING_OPERATORS),
             self::definition('amount', 'Сумма (копейки)', self::TYPE_MONEY, self::NUMERIC_OPERATORS, false),
             self::definition('bizon365.related_orders_total', 'Bizon365: сумма заказов (копейки)', self::TYPE_MONEY, self::NUMERIC_OPERATORS, false),
+            self::definition('uis.last_call_at', 'UIS: последний звонок', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
+            self::definition('uis.last_call_duration', 'UIS: длительность последнего звонка', self::TYPE_INTEGER, self::NUMERIC_OPERATORS),
             self::definition('currency', 'Валюта', self::TYPE_ENUM, self::ENUM_OPERATORS, false, ['RUB', 'USD', 'EUR', 'CNY']),
             self::definition('pipelineId', 'Воронка', self::TYPE_REFERENCE, self::ENUM_OPERATORS, false),
             self::definition('stageId', 'Этап', self::TYPE_REFERENCE, self::ENUM_OPERATORS, false),
@@ -361,6 +363,8 @@ final class EntityFieldCatalog
             self::definition('salebot.current_funnel_stage', 'Salebot: этап воронки', self::TYPE_STRING, self::STRING_OPERATORS),
             self::definition('bizon365.last_webinar_at', 'Bizon365: последний вебинар', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
             self::definition('bizon365.webinars_attended_count', 'Bizon365: посещений вебинаров', self::TYPE_INTEGER, self::NUMERIC_OPERATORS, false),
+            self::definition('uis.last_call_at', 'UIS: последний звонок', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
+            self::definition('uis.last_call_duration', 'UIS: длительность последнего звонка', self::TYPE_INTEGER, self::NUMERIC_OPERATORS),
             self::definition('createdAt', 'Создан', self::TYPE_DATETIME, self::NUMERIC_OPERATORS, false),
             self::definition('updatedAt', 'Обновлён', self::TYPE_DATETIME, self::NUMERIC_OPERATORS),
         ];

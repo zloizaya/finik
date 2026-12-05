@@ -110,6 +110,8 @@ import {
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { useCreateInvoiceFromDealMutation } from '../../features/invoices/api/invoices-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
+import { UisCallButton } from '../../features/uis/ui/uis-call-button';
+import { UisCallLogList } from '../../features/uis/ui/uis-call-log-list';
 import styles from '../../features/deals/ui/deal-detail.module.css';
 
 /** DATE_ATOM (`2026-11-01T10:00:00+00:00`) -> `01.11.2026 10:00`. */
@@ -265,6 +267,7 @@ export function DealDetailPage() {
   const commentMutation = useCreateDealCommentMutation();
   const docxMutation = useDownloadDealDocxMutation();
   const createInvoiceFromDealMutation = useCreateInvoiceFromDealMutation();
+  const uisEnabled = useModuleEnabled('uis');
 
   const [formOpen, setFormOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
@@ -1234,13 +1237,26 @@ export function DealDetailPage() {
                   ...(counterpartyEnabled && deal.counterparty?.email
                     ? [{ text: 'Написать', href: `mailto:${deal.counterparty.email}` }]
                     : []),
-                  ...(counterpartyEnabled && deal.counterparty?.phone
+                  ...(counterpartyEnabled && deal.counterparty?.phone && !uisEnabled
                     ? [{ text: 'Позвонить', href: `tel:${deal.counterparty.phone}` }]
                     : []),
                   ]}
                 />
               </span>
             </div>
+
+            {uisEnabled ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <UisCallButton
+                  toNumber={deal.counterparty?.phone}
+                  dealId={deal.id}
+                  counterpartyId={deal.counterpartyId}
+                  view="outlined-action"
+                  qa="deal-uis-call"
+                />
+                <UisCallLogList dealId={deal.id} title="Звонки" />
+              </div>
+            ) : null}
 
             {canManage && invoiceEnabled ? (
               <Button view="action" size="l" width="max" onClick={openPayment} qa="deal-accept-payment">

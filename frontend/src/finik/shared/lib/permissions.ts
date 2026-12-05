@@ -60,6 +60,8 @@ export const PERMISSIONS = {
   salebotSync: 'salebot/sync/clients',
   bizon365View: 'bizon365/webinar/index',
   bizon365Sync: 'bizon365/sync/webinars',
+  uisView: 'uis/call-log/index',
+  uisCallback: 'uis/callback',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

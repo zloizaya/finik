@@ -266,6 +266,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'bizon365/webinar/index',
     probe: () => apiRequest('/bizon365/webinars?perPage=1', probeOptions),
   },
+  uis: {
+    key: 'uis',
+    routeName: 'uis/call-log/index',
+    probe: () => apiRequest('/uis/call-logs?perPage=1', probeOptions),
+  },
   deals: {
     key: 'deals',
     routeName: 'deal/index',
@@ -374,6 +379,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   'crm-automation': 'crm-automation',
   salebot: 'salebot',
   bizon365: 'bizon365',
+  uis: 'uis',
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',

@@ -46,6 +46,7 @@ import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
 import { SalebotSettingsTab } from '../../features/salebot/ui/salebot-settings-tab';
 import { Bizon365SettingsTab } from '../../features/bizon365/ui/bizon365-settings-tab';
+import { UisSettingsTab } from '../../features/uis/ui/uis-settings-tab';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -112,6 +113,7 @@ export type SettingsTab =
   | 'dadata'
   | 'salebot'
   | 'bizon365'
+  | 'uis'
   | 'currency'
   | 'templates'
   | 'security';
@@ -127,6 +129,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'dadata',
   'salebot',
   'bizon365',
+  'uis',
   'currency',
   'templates',
   'security',
@@ -141,6 +144,7 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
   dadata: 'dadata',
   salebot: 'salebot',
   bizon365: 'bizon365',
+  uis: 'uis',
   templates: 'document-template',
 };
 
@@ -155,6 +159,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   dadata: 'DaData',
   salebot: 'Salebot',
   bizon365: 'Bizon365',
+  uis: 'UIS Телефония',
   currency: 'Валюты',
   templates: 'Шаблоны документов',
   security: 'Безопасность',
@@ -232,6 +237,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'dadata' && <DaDataSettingsTab />}
       {currentTab === 'salebot' && <SalebotSettingsTab />}
       {currentTab === 'bizon365' && <Bizon365SettingsTab />}
+      {currentTab === 'uis' && <UisSettingsTab />}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
       {currentTab === 'security' && <SecuritySettingsTab />}

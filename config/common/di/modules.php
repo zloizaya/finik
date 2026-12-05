@@ -429,6 +429,18 @@ use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365OrderRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365SettingsRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365ViewerRepository;
 use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365WebinarRepository;
+use App\Module\Uis\Application\Service\UisCallMetrics;
+use App\Module\Uis\Application\Service\UisCallService;
+use App\Module\Uis\Application\Service\UisCallServiceInterface;
+use App\Module\Uis\Application\Service\UisClientInterface;
+use App\Module\Uis\Application\Service\UisSettingsService;
+use App\Module\Uis\Application\Service\UisSettingsServiceInterface;
+use App\Module\Uis\Domain\Repository\UisCallLogRepositoryInterface;
+use App\Module\Uis\Domain\Repository\UisSettingsRepositoryInterface;
+use App\Module\Uis\Domain\Service\UisCallMetricsInterface;
+use App\Module\Uis\Infrastructure\Client\UisCallApiClient;
+use App\Module\Uis\Infrastructure\Repository\CycleUisCallLogRepository;
+use App\Module\Uis\Infrastructure\Repository\CycleUisSettingsRepository;
 use App\Module\Salebot\Api\Controller\SalebotClientController;
 use App\Module\Salebot\Api\Controller\SalebotSettingsController;
 use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
@@ -521,6 +533,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
+use App\Tests\Support\Helper\UisClientStub;
 use App\Tests\Support\Helper\Bizon365Stub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
@@ -1025,6 +1038,26 @@ return [
     Bizon365SyncServiceInterface::class => Bizon365SyncService::class,
     Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
     Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
+    // Модуль UIS: виртуальная АТС.
+    UisCallLogRepositoryInterface::class => CycleUisCallLogRepository::class,
+    UisSettingsRepositoryInterface::class => CycleUisSettingsRepository::class,
+    UisSettingsServiceInterface::class => UisSettingsService::class,
+    UisClientInterface::class => static function (ContainerInterface $container): UisClientInterface {
+        if (Environment::isTest()) {
+            /** @var UisClientInterface $stub */
+            $stub = $container->get(UisClientStub::class);
+
+            return $stub;
+        }
+
+        return new UisCallApiClient(
+            new CurlHttpClient(timeout: 10),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(UisSettingsServiceInterface::class),
+        );
+    },
+    UisCallServiceInterface::class => UisCallService::class,
+    UisCallMetricsInterface::class => UisCallMetrics::class,
     // Модуль Salebot: двусторонняя интеграция с чат-ботом.
     SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
     SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,

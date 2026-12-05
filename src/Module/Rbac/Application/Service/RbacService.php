@@ -92,6 +92,8 @@ final class RbacService implements RbacServiceInterface
                 'salebot/client/index',
                 'salebot/client/messages',
                 'salebot/counterparty/view',
+                'uis/call-log/index',
+                'uis/me',
                 'bank/providers/index',
                 'contract/index',
                 'contract/view',
@@ -245,6 +247,10 @@ final class RbacService implements RbacServiceInterface
                 'bizon365/sync/orders',
                 'bizon365/sync/match',
                 'bizon365/sync/status',
+                // UIS: журнал звонков и исходящие звонки с внутреннего номера.
+                'uis/call-log/index',
+                'uis/me',
+                'uis/callback',
                 // Контакты контрагента — часть карточки контрагента,
                 // доступной менеджеру; CRM-контакты он ведёт сам.
                 'counterparty/contacts',

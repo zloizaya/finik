@@ -7600,3 +7600,25 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 Заказы хранятся в копейках (`amountKopecks`), зрители — с
 `counterpartyId`/`contactId` после матчинга. Подробности —
 `docs/bizon365-integration.md`.
+
+### UIS
+
+Интеграция с виртуальной АТС UIS: журнал звонков, матчинг с CRM и
+исходящие звонки с внутреннего номера.
+
+- `GET /uis/settings` — настройки интеграции (admin);
+- `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
+  (admin, `accessToken` write-only);
+- `POST /uis/settings/test` — проверка подключения через `get.employees`
+  (admin, без звонка);
+- `GET /uis/call-logs?direction=&status=&counterpartyId=&dealId=&from=&to=&page=&perPage=`
+  — журнал звонков;
+- `GET /uis/me` — внутренний номер текущего сотрудника;
+- `POST /uis/callback` — `{toNumber, dealId?, counterpartyId?}`,
+  инициировать исходящий звонок;
+- `POST /uis/webhook/{secret}` — публичный webhook UIS.
+
+Звонок содержит `direction` (`in`/`out`), `status`
+(`ringing`/`answered`/`completed`/`missed`/`failed`), номера, время,
+длительность, `recordingUrl` и привязки к контрагенту/контакту/сделке.
+Подробности форматов — `docs/uis-integration.md`.

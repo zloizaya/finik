@@ -83,6 +83,7 @@ import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachm
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
 import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
 import { Bizon365CounterpartyTab } from '../../features/bizon365/ui/bizon365-counterparty-tab';
+import { UisCounterpartyCallsTab } from '../../features/uis/ui/uis-counterparty-calls-tab';
 import {
   CounterpartyContacts,
   CounterpartyEditDialog,
@@ -94,7 +95,7 @@ import type { Counterparty } from '../../entities/counterparty';
 import type { Transaction, TransactionType } from '../../entities/transaction';
 import styles from './counterparty-detail-page.module.css';
 
-type TabId = 'transactions' | 'contacts' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'salebot' | 'bizon365' | 'profitability' | 'attachments' | 'history';
+type TabId = 'transactions' | 'contacts' | 'contracts' | 'invoices' | 'debt' | 'crm' | 'salebot' | 'bizon365' | 'calls' | 'profitability' | 'attachments' | 'history';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'transactions', title: 'Операции' },
@@ -105,6 +106,7 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'crm', title: 'Сделки из CRM' },
   { id: 'salebot', title: 'Salebot' },
   { id: 'bizon365', title: 'Bizon365' },
+  { id: 'calls', title: 'Звонки' },
   { id: 'profitability', title: 'Рентабельность' },
   { id: 'attachments', title: 'Вложения' },
 ];
@@ -121,6 +123,7 @@ function isTabId(value: string): value is TabId {
     value === 'crm' ||
     value === 'salebot' ||
     value === 'bizon365' ||
+    value === 'calls' ||
     value === 'profitability' ||
     value === 'attachments' ||
     value === 'history'
@@ -233,6 +236,7 @@ export function CounterpartyDetailPage() {
   const crmEnabled = useModuleEnabled('crm');
   const salebotEnabled = useModuleEnabled('salebot');
   const bizon365Enabled = useModuleEnabled('bizon365');
+  const uisEnabled = useModuleEnabled('uis');
   const customFieldsQuery = useCustomFieldsQuery('counterparty', {
     enabled: counterpartyEnabled,
   });
@@ -308,6 +312,7 @@ export function CounterpartyDetailPage() {
     if (item.id === 'crm') return crmEnabled;
     if (item.id === 'salebot') return salebotEnabled;
     if (item.id === 'bizon365') return bizon365Enabled;
+    if (item.id === 'calls') return uisEnabled;
     return true;
   });
   const visibleTabs = canViewHistory ? [...tabItems, HISTORY_TAB_ITEM] : tabItems;
@@ -564,6 +569,12 @@ export function CounterpartyDetailPage() {
   } else if (currentTab === 'bizon365') {
     tabsContent = id !== null ? (
       <Bizon365CounterpartyTab counterpartyId={id} />
+    ) : (
+      <EmptyState title="Нет данных" description="Некорректный контрагент" />
+    );
+  } else if (currentTab === 'calls') {
+    tabsContent = id !== null ? (
+      <UisCounterpartyCallsTab counterpartyId={id} phone={null} />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

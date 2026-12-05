@@ -68,6 +68,7 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         // Webhook Salebot: доступ определяется токеном в URL
         // (проверку делает SalebotWebhookController).
         'salebot/webhook',
+        'uis/webhook',
     ];
 
     /**
