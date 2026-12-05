@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Label, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { ArrowLeft, ArrowRotateRight } from '@gravity-ui/icons';
 import {
+  useImboxAmoOAuthStatusQuery,
   useImboxBulkStatusMutation,
   useImboxConversationQuery,
   useImboxConversationsQuery,
@@ -33,6 +34,8 @@ import {
   useImboxStatusMutation,
   useImboxUnlinkMutation,
 } from '../../features/imbox/api/imbox-api';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { API_BASE } from '../../shared/config/env';
 import { useDealsQuery } from '../../features/deals/api/deals-api';
 import { useContactsQuery } from '../../features/contacts/api/contacts-api';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
@@ -225,6 +228,78 @@ function LinkEntityForm({ conversationId }: { conversationId: number }) {
         qa="imbox-link-submit"
       >
         Привязать
+      </Button>
+    </div>
+  );
+}
+
+function ImboxAmoOAuthNotice() {
+  const roles = useAuthStore((state) => state.roles);
+  const isAdmin = roles.includes('admin');
+  const oauthQuery = useImboxAmoOAuthStatusQuery({ enabled: isAdmin });
+
+  if (!isAdmin) return null;
+  if (oauthQuery.isLoading) return <SectionLoader />;
+  if (oauthQuery.isError || !oauthQuery.data) {
+    return (
+      <div className={`${styles.oauthNotice} ${styles.oauthWarning}`} data-qa="imbox-oauth-error">
+        <Text>
+          {oauthQuery.error
+            ? `Не удалось проверить OAuth amoCRM: ${errorToMessage(oauthQuery.error)}`
+            : 'Состояние OAuth amoCRM недоступно.'}
+        </Text>
+      </div>
+    );
+  }
+
+  const state = oauthQuery.data;
+
+  if (!state.configured) {
+    return (
+      <div className={`${styles.oauthNotice} ${styles.oauthWarning}`} data-qa="imbox-oauth-not-configured">
+        <div>
+          <Text variant="subheader-1">OAuth amoCRM не настроен</Text>
+          <Text color="secondary">
+            Задайте {state.missingConfiguration.join(', ')} и redirect URI, совпадающий с настройками
+            интеграции amoCRM. Без OAuth история чатов недоступна: долгоживущий токен не может
+            запросить scope external_chat_history.
+          </Text>
+        </div>
+      </div>
+    );
+  }
+
+  const connected = state.status === 'connected' && state.hasChatHistoryScope;
+  const startOAuth = (): void => {
+    // Полный переход нужен, чтобы браузер ушёл на amoCRM и вернулся на callback.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = `${API_BASE}${state.reauthUrl}`;
+  };
+
+  return (
+    <div
+      className={`${styles.oauthNotice} ${connected ? styles.oauthConnected : styles.oauthWarning}`}
+      data-qa="imbox-oauth-notice"
+    >
+      <div>
+        <Text variant="subheader-1">
+          {connected ? 'amoCRM OAuth подключён' : 'Нужна авторизация amoCRM для доступа к чатам'}
+        </Text>
+        <Text color="secondary">
+          {connected
+            ? `Scope external_chat_history выдан. Токен действует до ${
+                state.accessExpiresAt ? formatDateTimeRu(state.accessExpiresAt) : '—'
+              }.`
+            : 'Нажмите кнопку и разрешите доступ к истории внешних чатов. Если доступ уже выдавался, авторизуйтесь заново после изменения scope интеграции.'}
+        </Text>
+        {state.lastError ? <Text color="danger">{state.lastError}</Text> : null}
+      </div>
+      <Button
+        view={connected ? 'outlined' : 'action'}
+        onClick={startOAuth}
+        qa="imbox-oauth-start"
+      >
+        Авторизоваться в amoCRM для доступа к чатам
       </Button>
     </div>
   );
@@ -492,6 +567,8 @@ export function ImboxPage() {
           </>
         }
       />
+
+      <ImboxAmoOAuthNotice />
 
       <div className={styles.layout}>
         <div className={styles.column}>

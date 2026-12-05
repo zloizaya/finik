@@ -7626,7 +7626,14 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 ## Imbox (диалоги)
 
 Read-only лента бесед и истории из amoCRM. Отправки сообщений нет.
+История чатов читается по OAuth amoCRM со scope `external_chat_history`;
+долгоживущий токен миграции для этого не используется.
 
+- `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов);
+- `GET /imbox/amocrm/oauth/start` — старт OAuth (admin): 302 на amoCRM или
+  `{"authorizeUrl":"..."}` при `Accept: application/json`;
+- `GET /imbox/amocrm/oauth/callback` — публичный callback amoCRM с проверкой
+  одноразового `state`;
 - `GET /imbox/conversations` — фильтры `status`, `channel`, `provider`,
   `counterpartyId`, `contactId`, `dealId`, `responsibleUserId`, `isFavorite`,
   `search`, `dateFrom`, `dateTo`, `sort`, пагинация;
@@ -7642,7 +7649,9 @@ Read-only лента бесед и истории из amoCRM. Отправки 
 - `POST /imbox/conversations/{id}/link` — `{"entityType":"deal|contact|counterparty","entityId":123}`;
 - `DELETE /imbox/conversations/{id}/link/{entityType}`;
 - `POST /imbox/sync` — `{"full":true}` или `{"full":false,"since":"..."}`,
-  только admin.
+  только admin. При 401/403 от amoCRM или отсутствии scope
+  `external_chat_history` — 403 с `error_data.reauthUrl`; при ограничении
+  тарифа — 422 `amocrm_tariff_scope_unavailable`.
 
 `isFavorite` — отдельный флаг. Видимость беседы наследуется от связанной
 сделки, контакта или контрагента. Подробнее — `docs/imbox.md`.

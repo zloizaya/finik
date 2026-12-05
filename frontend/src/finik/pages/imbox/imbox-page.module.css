@@ -229,6 +229,33 @@
   font-size: 13px;
 }
 
+.oauthNotice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--g-color-line-generic);
+}
+
+.oauthNotice > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.oauthWarning {
+  background: var(--g-color-base-warning-light);
+  border-color: var(--g-color-line-warning);
+}
+
+.oauthConnected {
+  background: var(--g-color-base-positive-light);
+  border-color: var(--g-color-line-positive);
+}
+
 .cardSection {
   display: flex;
   flex-direction: column;

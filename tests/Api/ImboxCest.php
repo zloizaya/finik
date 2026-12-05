@@ -107,6 +107,42 @@ final class ImboxCest
         ]);
     }
 
+    public function oauthStatusIsAdminOnly(ApiTester $I): void
+    {
+        $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->sendGET('/imbox/amocrm/oauth/status');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'reauthUrl' => '/imbox/amocrm/oauth/start',
+            ],
+        ]);
+        $I->dontSeeResponseContains('clientSecret');
+
+        $this->loginAs($I, 'manager@finik.local', 'mng123');
+        $I->sendGET('/imbox/amocrm/oauth/status');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+    }
+
+    public function syncRequiresOAuthScopeForChatHistory(ApiTester $I): void
+    {
+        $this->loginAs($I, 'admin@finik.local', 'secret123');
+        ImboxAmoConnectionStub::configure(['accountId' => 42]);
+        ImboxTalkSourceStub::configure(['error' => 'scope']);
+
+        $I->sendPOST('/imbox/sync', ['full' => true]);
+
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->seeResponseContainsJson([
+            'error_data' => [
+                'code' => 'amocrm_scope_missing',
+                'scope' => 'external_chat_history',
+                'reauthUrl' => '/imbox/amocrm/oauth/start',
+            ],
+        ]);
+        $I->seeResponseContains('external_chat_history');
+    }
+
     public function localActionsAndIncrementalSync(ApiTester $I): void
     {
         $this->loginAs($I, 'admin@finik.local', 'secret123');

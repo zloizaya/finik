@@ -363,6 +363,7 @@ export const qk = {
   imboxParticipants: (id: number) => ['imbox', 'conversation', id, 'participants'] as const,
   imboxRecent: (params: object) => ['imbox', 'recent', params] as const,
   imboxSync: ['imbox', 'sync'] as const,
+  imboxAmoOAuthStatus: ['imbox', 'amocrm-oauth-status'] as const,
 
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
 

@@ -34,6 +34,7 @@ use App\Module\Imbox\Domain\Enum\ConversationStatus;
 use App\Module\Imbox\Domain\Enum\ImboxParticipantType;
 use App\Module\Imbox\Domain\Enum\ImboxProvider;
 use App\Module\Imbox\Domain\Enum\MessageDirection;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Exception\ImboxException;
 use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
@@ -49,7 +50,6 @@ use Throwable;
 
 use function count;
 use function is_array;
-use function str_contains;
 
 final readonly class ImboxSyncService implements ImboxSyncServiceInterface
 {
@@ -60,6 +60,7 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         private ImboxParticipantRepositoryInterface $participants,
         private AmoEntityMappingRepositoryInterface $mappings,
         private AmoConnectionServiceInterface $amoConnection,
+        private ImboxAmoOAuthServiceInterface $amoOAuth,
         private DealRepositoryInterface $deals,
         private ContactRepositoryInterface $contacts,
         private CounterpartyRepositoryInterface $counterparties,
@@ -70,25 +71,21 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
 
     public function sync(bool $full = false, ?DateTimeImmutable $since = null): ImboxSyncResult
     {
-        $state = $this->amoConnection->getState();
-        if (!$state->configured || $state->accountId === null) {
-            throw ImboxException::amocrmNotConfigured();
-        }
-
-        $accountId = (string) $state->accountId;
+        $accountId = $this->resolveAccountId();
         $talks = $this->source->fetchTalks($full ? null : $since);
         $result = new ImboxSyncResult();
-        $historyUnavailable = false;
 
         foreach ($talks as $talk) {
             try {
                 $result = $result->merge(
                     $this->database->transaction(
-                        function () use ($talk, $accountId, $full, &$historyUnavailable): ImboxSyncResult {
-                            return $this->syncTalk($talk, $accountId, $full, $historyUnavailable);
+                        function () use ($talk, $accountId, $full): ImboxSyncResult {
+                            return $this->syncTalk($talk, $accountId, $full);
                         },
                     ),
                 );
+            } catch (ImboxAmoOAuthException $exception) {
+                throw $exception;
             } catch (Throwable) {
                 $result = $result->merge(new ImboxSyncResult(errors: 1));
             }
@@ -103,11 +100,31 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         return $result;
     }
 
+    private function resolveAccountId(): string
+    {
+        $oauth = $this->amoOAuth->getStatus();
+        if ($oauth->accountId !== null) {
+            return $oauth->accountId;
+        }
+
+        // Совместимость с уже настроенной миграцией: accountId можно взять из
+        // долгоживущего подключения, но чтение чатов всё равно требует OAuth.
+        $legacy = $this->amoConnection->getState();
+        if ($legacy->configured && $legacy->accountId !== null) {
+            return (string) $legacy->accountId;
+        }
+
+        if (!$oauth->configured) {
+            throw ImboxAmoOAuthException::notConfigured($oauth->missingConfiguration);
+        }
+
+        throw ImboxAmoOAuthException::required('OAuth-токен ещё не получен.');
+    }
+
     private function syncTalk(
         ImboxTalkData $talk,
         string $accountId,
         bool $full,
-        bool &$historyUnavailable,
     ): ImboxSyncResult
     {
         $links = $this->resolveLinks($talk, $accountId);
@@ -159,21 +176,15 @@ final readonly class ImboxSyncService implements ImboxSyncServiceInterface
         $messageError = 0;
         $messageData = [];
 
-        if (!$historyUnavailable) {
-            try {
-                $messageData = $this->source->fetchMessages(
-                    $talk->externalId,
-                    $full ? null : $talk->updatedAt,
-                );
-            } catch (Throwable $exception) {
-                ++$messageError;
-                if (
-                    str_contains($exception->getMessage(), 'Invalid scope')
-                    || str_contains($exception->getMessage(), 'Forbidden')
-                ) {
-                    $historyUnavailable = true;
-                }
-            }
+        try {
+            $messageData = $this->source->fetchMessages(
+                $talk->externalId,
+                $full ? null : $talk->updatedAt,
+            );
+        } catch (ImboxAmoOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            ++$messageError;
         }
 
         foreach ($messageData as $data) {

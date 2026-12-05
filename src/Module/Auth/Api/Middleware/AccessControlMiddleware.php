@@ -54,6 +54,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         'external-approval/view',
         'external-approval/approve',
         'external-approval/reject',
+        // OAuth callback Imbox: браузер возвращается от amoCRM без Bearer,
+        // доступ защищён одноразовым state (проверка в сервисе).
+        'imbox/amocrm/oauth/callback',
         'webhook/telegram',
         'webhook/max',
         // Бот мессенджера: доступ определяется секретом в URL/заголовке,

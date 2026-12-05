@@ -1,0 +1,516 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Module\Imbox\Application\Service;
+
+use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
+use App\Module\Imbox\Domain\Entity\ImboxAmoOAuthToken;
+use App\Module\Imbox\Domain\Enum\AmoOAuthStatus;
+use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
+use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthAccessToken;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
+use App\Module\Imbox\Domain\ValueObject\AmoOAuthConnectionState;
+use App\Shared\Security\SecretBox;
+use DateTimeImmutable;
+use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestFactoryInterface;
+use Throwable;
+
+use function bin2hex;
+use function hash;
+use function hash_equals;
+use function in_array;
+use function is_array;
+use function is_numeric;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function mb_substr;
+use function parse_url;
+use function preg_split;
+use function random_bytes;
+use function rtrim;
+use function str_contains;
+use function strlen;
+use function strpos;
+use function strtolower;
+use function substr;
+use function time;
+use function trim;
+
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
+use const PHP_URL_HOST;
+
+/**
+ * OAuth 2.0-подключение Imbox к amoCRM.
+ *
+ * Access и refresh токены шифруются {@see SecretBox}. Долгоживущий токен
+ * миграции хранится отдельно в `crm_amocrm_credentials` и не затрагивается.
+ */
+final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterface
+{
+    private const STATE_TTL_MINUTES = 15;
+
+    private const DEFAULT_TOKEN_TTL_SECONDS = 86400;
+
+    private const REFRESH_SKEW_SECONDS = 60;
+
+    public function __construct(
+        private ImboxAmoOAuthTokenRepositoryInterface $tokens,
+        private AmoOAuthConfig $config,
+        private SecretBox $secretBox,
+        private ClientInterface $httpClient,
+        private RequestFactoryInterface $requestFactory,
+        private AmoAccountGatewayInterface $accountGateway,
+    ) {
+    }
+
+    public function getStatus(): AmoOAuthConnectionState
+    {
+        $token = $this->tokens->find();
+        $scopes = $token?->getScopes() ?? [];
+        $hasChatScope = in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true);
+        $status = $token?->getStatus() ?? AmoOAuthStatus::Disconnected;
+        $reauthRequired = $token === null
+            || !$token->hasAccessToken()
+            || !$hasChatScope
+            || $status === AmoOAuthStatus::Invalid;
+
+        return new AmoOAuthConnectionState(
+            configured: $this->config->isConfigured(),
+            missingConfiguration: $this->config->missingConfiguration(),
+            status: $status->value,
+            accountId: $token?->getAccountId(),
+            subdomain: $token?->getSubdomain(),
+            tokenMask: $token?->getTokenMask(),
+            scopes: $scopes,
+            hasChatHistoryScope: $hasChatScope,
+            accessExpiresAt: $token?->getAccessExpiresAt(),
+            lastError: $token?->getLastError(),
+            reauthRequired: $reauthRequired,
+        );
+    }
+
+    public function authorizeUrl(?int $userId = null): string
+    {
+        if (!$this->config->isConfigured()) {
+            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
+        }
+
+        $state = bin2hex(random_bytes(32));
+        $token = $this->tokens->find() ?? new ImboxAmoOAuthToken($userId);
+        $token->beginAuthorization(
+            hash('sha256', $state),
+            (new DateTimeImmutable())->modify('+' . self::STATE_TTL_MINUTES . ' minutes'),
+        );
+        $this->tokens->save($token);
+
+        return $this->config->authorizeUrl($state);
+    }
+
+    public function handleCallback(
+        string $state,
+        string $code,
+        ?string $referer = null,
+        ?string $error = null,
+    ): AmoOAuthConnectionState {
+        if (!$this->config->isConfigured()) {
+            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
+        }
+
+        $token = $this->tokens->find();
+        if ($token === null || !$this->isStateValid($token, $state)) {
+            throw ImboxAmoOAuthException::invalidState();
+        }
+
+        // state одноразовый: повторный callback с тем же state не пройдёт.
+        $token->clearAuthorizationState();
+        $this->tokens->save($token);
+
+        if ($error !== null && trim($error) !== '') {
+            $token->markInvalid('amoCRM отклонил авторизацию: ' . trim($error));
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::callbackFailed('amoCRM вернул ошибку: ' . trim($error) . '.');
+        }
+
+        $code = trim($code);
+        if ($code === '') {
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::callbackFailed('amoCRM не передал код авторизации.');
+        }
+
+        $domain = $this->resolveAccountDomain($referer, $token);
+        $payload = $this->requestToken($domain, [
+            'client_id' => $this->config->clientId,
+            'client_secret' => $this->config->clientSecret,
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'redirect_uri' => $this->config->redirectUri,
+        ]);
+
+        try {
+            $account = $this->accountGateway->getAccount($domain, $payload['access_token']);
+            $storeDomain = $this->refererDomain($referer) ?? $this->baseDomain($account->subdomain);
+            $token->storeTokens(
+                accountId: (string) $account->accountId,
+                subdomain: $storeDomain,
+                accessTokenEncrypted: $this->encrypt($payload['access_token']),
+                refreshTokenEncrypted: $this->encrypt($payload['refresh_token']),
+                tokenMask: $this->mask($payload['access_token']),
+                scopes: $payload['scopes'],
+                accessExpiresAt: $payload['expires_at'],
+            );
+        } catch (ImboxAmoOAuthException $exception) {
+            throw $exception;
+        } catch (Throwable $exception) {
+            $token->markInvalid('Не удалось проверить аккаунт amoCRM после OAuth: ' . $exception->getMessage());
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::callbackFailed('Не удалось определить аккаунт amoCRM.');
+        }
+
+        $this->tokens->save($token);
+
+        return $this->getStatus();
+    }
+
+    public function accessToken(): AmoOAuthAccessToken
+    {
+        if (!$this->config->isConfigured()) {
+            throw ImboxAmoOAuthException::notConfigured($this->config->missingConfiguration());
+        }
+
+        $token = $this->tokens->find();
+        if ($token === null || !$token->hasAccessToken() || $token->getSubdomain() === null) {
+            throw ImboxAmoOAuthException::required('OAuth-токен ещё не сохранён.');
+        }
+
+        if (!$token->hasScope(AmoOAuthConfig::CHAT_HISTORY_SCOPE)) {
+            throw ImboxAmoOAuthException::scopeMissing();
+        }
+
+        if ($token->isAccessExpired(new DateTimeImmutable(), self::REFRESH_SKEW_SECONDS)) {
+            if (!$token->hasRefreshToken()) {
+                $token->markInvalid('Access token истёк, refresh token отсутствует.');
+                $this->tokens->save($token);
+
+                throw ImboxAmoOAuthException::required('Access token истёк, нужен новый refresh token.');
+            }
+
+            $token = $this->refresh($token);
+        }
+
+        $accessToken = $this->decrypt($token->getAccessTokenEncrypted());
+        if ($accessToken === null) {
+            $token->markInvalid('Сохранённый access token не удалось расшифровать.');
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::required('Сохранённый access token повреждён.');
+        }
+
+        $subdomain = $token->getSubdomain();
+        if ($subdomain === null || trim($subdomain) === '') {
+            throw ImboxAmoOAuthException::required('Не сохранён домен аккаунта amoCRM.');
+        }
+
+        return new AmoOAuthAccessToken($subdomain, $accessToken, $token->getScopes());
+    }
+
+    public function markInvalid(string $error): void
+    {
+        $token = $this->tokens->find();
+        if ($token === null) {
+            return;
+        }
+
+        $token->markInvalid($error);
+        $this->tokens->save($token);
+    }
+
+    public function disconnect(): void
+    {
+        $token = $this->tokens->find();
+        if ($token !== null) {
+            $this->tokens->delete($token);
+        }
+    }
+
+    private function refresh(ImboxAmoOAuthToken $token): ImboxAmoOAuthToken
+    {
+        $refreshToken = $this->decrypt($token->getRefreshTokenEncrypted());
+        $domain = $token->getSubdomain();
+        if ($refreshToken === null || $domain === null) {
+            $token->markInvalid('Refresh token не удалось расшифровать.');
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::required('Refresh token повреждён.');
+        }
+
+        try {
+            $payload = $this->requestToken($domain, [
+                'client_id' => $this->config->clientId,
+                'client_secret' => $this->config->clientSecret,
+                'grant_type' => 'refresh_token',
+                'refresh_token' => $refreshToken,
+                'redirect_uri' => $this->config->redirectUri,
+            ]);
+        } catch (ImboxAmoOAuthException $exception) {
+            $token->markInvalid('amoCRM отклонил обновление OAuth-токена: ' . $exception->getMessage());
+            $this->tokens->save($token);
+
+            throw ImboxAmoOAuthException::required('Не удалось обновить OAuth-токен amoCRM.');
+        }
+
+        $token->refreshTokens(
+            accessTokenEncrypted: $this->encrypt($payload['access_token']),
+            refreshTokenEncrypted: $this->encrypt($payload['refresh_token']),
+            tokenMask: $this->mask($payload['access_token']),
+            scopes: $payload['scopes'],
+            accessExpiresAt: $payload['expires_at'],
+        );
+        $this->tokens->save($token);
+
+        return $token;
+    }
+
+    /**
+     * @param array<string, string> $params
+     * @return array{access_token: string, refresh_token: string, scopes: list<string>, expires_at: DateTimeImmutable}
+     */
+    private function requestToken(string $domain, array $params): array
+    {
+        $request = $this->requestFactory
+            ->createRequest('POST', $this->tokenUrl($domain))
+            ->withHeader('Content-Type', 'application/json')
+            ->withHeader('Accept', 'application/json');
+        $request->getBody()->write(json_encode(
+            $params,
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+        ));
+
+        try {
+            $response = $this->httpClient->sendRequest($request);
+        } catch (ClientExceptionInterface $exception) {
+            throw ImboxAmoOAuthException::unavailable($exception->getMessage());
+        }
+
+        $status = $response->getStatusCode();
+        $body = (string) $response->getBody();
+
+        if ($status < 200 || $status >= 300) {
+            $detail = $this->errorDetail($body);
+            if ($status === 400 || $status === 401 || $status === 403) {
+                throw ImboxAmoOAuthException::callbackFailed(
+                    'amoCRM отклонил OAuth-запрос (' . $status . ')' . ($detail === '' ? '.' : ': ' . $detail),
+                );
+            }
+
+            throw ImboxAmoOAuthException::unavailable('HTTP ' . $status . '.');
+        }
+
+        try {
+            $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw ImboxAmoOAuthException::unavailable('amoCRM вернул некорректный JSON.');
+        }
+
+        if (!is_array($decoded)) {
+            throw ImboxAmoOAuthException::unavailable('amoCRM вернул пустой ответ.');
+        }
+
+        $accessToken = $decoded['access_token'] ?? null;
+        $refreshToken = $decoded['refresh_token'] ?? null;
+        if (!is_string($accessToken) || trim($accessToken) === ''
+            || !is_string($refreshToken) || trim($refreshToken) === ''
+        ) {
+            throw ImboxAmoOAuthException::unavailable('amoCRM не вернул пару токенов.');
+        }
+
+        $expiresIn = is_numeric($decoded['expires_in'] ?? null)
+            ? (int) $decoded['expires_in']
+            : self::DEFAULT_TOKEN_TTL_SECONDS;
+        $serverTime = is_numeric($decoded['server_time'] ?? null)
+            ? (int) $decoded['server_time']
+            : time();
+        $expiresAt = (new DateTimeImmutable())->setTimestamp($serverTime + max(0, $expiresIn));
+
+        return [
+            'access_token' => $accessToken,
+            'refresh_token' => $refreshToken,
+            'scopes' => $this->scopesFromResponse($decoded['scope'] ?? null),
+            'expires_at' => $expiresAt,
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function scopesFromResponse(mixed $scope): array
+    {
+        if (is_string($scope)) {
+            $scope = preg_split('/[\s,]+/', trim($scope)) ?: [];
+        }
+        if (!is_array($scope)) {
+            return $this->config->scopes;
+        }
+
+        $scopes = [];
+        foreach ($scope as $item) {
+            if (is_string($item) && trim($item) !== '') {
+                $scopes[] = trim($item);
+            }
+        }
+
+        return $scopes === [] ? $this->config->scopes : $scopes;
+    }
+
+    private function isStateValid(ImboxAmoOAuthToken $token, string $state): bool
+    {
+        $state = trim($state);
+        $stateHash = $token->getStateHash();
+        $expiresAt = $token->getStateExpiresAt();
+        if ($state === '' || $stateHash === null || $expiresAt === null) {
+            return false;
+        }
+        if ($expiresAt < new DateTimeImmutable()) {
+            return false;
+        }
+
+        return hash_equals($stateHash, hash('sha256', $state));
+    }
+
+    private function resolveAccountDomain(?string $referer, ImboxAmoOAuthToken $token): string
+    {
+        $domain = $this->refererDomain($referer);
+        if ($domain !== null) {
+            return $domain;
+        }
+
+        $stored = $token->getSubdomain();
+        if ($stored !== null && trim($stored) !== '') {
+            return $this->baseDomain($stored);
+        }
+
+        // amoCRM обычно передаёт referer; www — безопасный fallback для обмена кода.
+        return 'www.amocrm.ru';
+    }
+
+    private function refererDomain(?string $referer): ?string
+    {
+        if ($referer === null) {
+            return null;
+        }
+
+        $referer = trim($referer);
+        if ($referer === '') {
+            return null;
+        }
+
+        $host = parse_url($referer, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') {
+            $host = $referer;
+        }
+
+        $host = strtolower(trim($host));
+        $host = rtrim($host, '/');
+        if (str_contains($host, '/')) {
+            $host = substr($host, 0, (int) strpos($host, '/'));
+        }
+        if ($host === '' || str_contains($host, ' ')) {
+            return null;
+        }
+
+        return $this->baseDomain($host);
+    }
+
+    private function baseDomain(string $domain): string
+    {
+        $domain = strtolower(trim($domain));
+        if (str_contains($domain, '.amocrm.')) {
+            return $domain;
+        }
+
+        return $domain . '.amocrm.ru';
+    }
+
+    private function tokenUrl(string $domain): string
+    {
+        return 'https://' . $this->baseDomain($domain) . '/oauth2/access_token';
+    }
+
+    private function errorDetail(string $body): string
+    {
+        try {
+            $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $decoded = null;
+        }
+
+        if (is_array($decoded)) {
+            foreach (['error_description', 'detail', 'title', 'message', 'error'] as $key) {
+                $value = $decoded[$key] ?? null;
+                if (is_string($value) && trim($value) !== '') {
+                    return mb_substr(trim($value), 0, 300);
+                }
+            }
+        }
+
+        return '';
+    }
+
+    private function encrypt(string $value): string
+    {
+        return $this->secretBox->encrypt(['v' => $value]);
+    }
+
+    private function decrypt(?string $encrypted): ?string
+    {
+        if ($encrypted === null || trim($encrypted) === '') {
+            return null;
+        }
+
+        try {
+            $values = $this->secretBox->decrypt($encrypted);
+        } catch (Throwable) {
+            return null;
+        }
+        $value = $values['v'] ?? null;
+
+        return is_string($value) && trim($value) !== '' ? $value : null;
+    }
+
+    private function mask(string $token): string
+    {
+        if (strlen($token) <= 16) {
+            return '••••';
+        }
+
+        return substr($token, 0, 6) . '…' . substr($token, -4);
+    }
+}
