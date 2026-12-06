@@ -7719,7 +7719,10 @@ Read-only лента бесед и истории из amoCRM. Отправки 
 История чатов читается по OAuth amoCRM со scope `external_chat_history`;
 долгоживущий токен миграции для этого не используется.
 
-- `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов);
+- `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов).
+  `scopes`/`hasChatHistoryScope`/`reauthRequired` считаются по фактическому
+  claim `scope` действующего JWT, а не по сохранённой строке БД; неизвестные
+  scope дают `reauthRequired: true`;
 - `GET /imbox/amocrm/oauth/start?returnUrl=...` — старт OAuth (admin): 302 на
   amoCRM или `{"authorizeUrl","callbackUri","frontendReturnUrl"}` при
   `Accept: application/json`; client ID/secret берутся из настроек CRM,

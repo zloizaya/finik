@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+- **Imbox: OAuth-статус по фактическим scope из JWT.** `GET /imbox/amocrm/oauth/status`
+  больше не доверяет сохранённым в БД scope: выданные права читаются из claim
+  `scope` действующего access-токена (резерв — ответ OAuth) при обмене кода,
+  refresh и проверке статуса. Если `external_chat_history` отсутствует или
+  список получить не удалось, токен помечается `invalid`, а `reauthRequired`
+  становится `true`. Ошибка **403 `Invalid scope`** от
+  `GET /api/v4/talks/{id}/messages` теперь сохраняется в подключении, убирает
+  `external_chat_history` из scope и больше не оставляет UI в состоянии
+  «подключено». Миграция не требуется.
 - **Сделки: фильтры «Только свежие» / «Только мои» и ограничение видимости
   для менеджеров.** `GET /deals` и `GET /deals/kanban` принимают `fresh=1`
   (обновлены за 30 дней), `updatedFrom=Y-m-d`, `mine=1`, `responsibleUserId`

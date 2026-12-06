@@ -54,17 +54,31 @@ Refresh выполняется автоматически, если access token
 ещё действителен. Refresh token одноразовый: после обновления сохраняется
 новая пара.
 
+**Фактические scope берутся из токена, а не из БД.** Access token amoCRM — JWT,
+в claim `scope` перечислены реально выданные права через пробел. При обмене
+кода, refresh и каждом `GET /imbox/amocrm/oauth/status` Finik разбирает payload
+действующего access-токена (резервный источник — `scope` из ответа OAuth) и
+обновляет строку `imbox_amocrm_oauth_tokens`. Запрошенные в authorize URL
+scope (`external_chat_history crm files notifications`) сами по себе не
+считаются выданными. Если реальный список получить не удалось, scope считается
+неизвестным: статус помечается `invalid`, `hasChatHistoryScope=false`,
+`reauthRequired=true`.
+
 Если OAuth-приложение не настроено, `GET /imbox/amocrm/oauth/status` вернёт
 `configured: false` и список незаполненных полей карточки подключения, а
 страница Imbox покажет администратору понятную ошибку.
 
-Если `POST /imbox/sync` получает от amoCRM **401/403** или в сохранённых
+Если `POST /imbox/sync` получает от amoCRM **401/403** или в фактических
 scope нет `external_chat_history`, API возвращает **403** с
 `error_data.code = amocrm_scope_missing`/`amocrm_oauth_required` и ссылкой
 `reauthUrl = /imbox/amocrm/oauth/start`. Для 401/403 нужно заново пройти
-OAuth-авторизацию. Если тариф amoCRM не включает историю внешних чатов,
-возвращается **422** `amocrm_tariff_scope_unavailable` — это ограничение
-тарифа, повторная авторизация не поможет.
+OAuth-авторизацию. Отдельно обрабатывается **403 `Invalid scope`** от
+`GET /api/v4/talks/{id}/messages`: подключение сразу помечается `invalid`,
+`external_chat_history` убирается из сохранённых scope, ошибка сохраняется в
+`last_error`, а статус в UI перестаёт показывать подключённый доступ. Если
+тариф amoCRM не включает историю внешних чатов, возвращается **422**
+`amocrm_tariff_scope_unavailable` — это ограничение тарифа, повторная
+авторизация не поможет.
 
 ## Синхронизация
 

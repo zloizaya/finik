@@ -72,5 +72,13 @@ interface ImboxAmoOAuthServiceInterface
      */
     public function markInvalid(string $error): void;
 
+    /**
+     * Помечает scope внешних чатов отсутствующим/отклонённым (403 Invalid scope).
+     *
+     * Сохраняет фактический список scope без `external_chat_history` и требует
+     * повторной авторизации.
+     */
+    public function markScopeMissing(string $error): void;
+
     public function disconnect(): void;
 }

@@ -30,6 +30,7 @@ use App\Module\Imbox\Domain\Entity\ImboxAmoOAuthToken;
 use App\Module\Imbox\Domain\Enum\AmoOAuthStatus;
 use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
+use App\Module\Imbox\Domain\Service\AmoAccessTokenScopeParser;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
 use App\Shared\Security\SecretBox;
 use App\Tests\Support\Helper\FakeAmoConnectionServiceForOAuth;
@@ -43,11 +44,14 @@ use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 
 use function array_shift;
+use function base64_encode;
 use function json_decode;
+use function json_encode;
 use function parse_str;
 use function parse_url;
 use function random_bytes;
-use function str_contains;
+use function rtrim;
+use function strtr;
 
 final class ImboxAmoOAuthServiceTest extends Unit
 {
@@ -60,10 +64,13 @@ final class ImboxAmoOAuthServiceTest extends Unit
     /** @var ArrayObject<int, RequestInterface> */
     private ArrayObject $requests;
 
+    private SecretBox $secretBox;
+
     protected function _before(): void
     {
         $this->tokens = new FakeImboxAmoOAuthTokenRepository();
         $this->requests = new ArrayObject();
+        $this->secretBox = new SecretBox(base64_encode(random_bytes(32)));
     }
 
     public function testAuthorizationUrlContainsExternalChatHistoryScopeAndState(): void
@@ -241,6 +248,105 @@ final class ImboxAmoOAuthServiceTest extends Unit
         }
     }
 
+    public function testCallbackUsesJwtScopesWhenResponseScopeIsMissing(): void
+    {
+        $accessToken = $this->jwt(['scope' => 'external_chat_history crm files']);
+        $service = $this->service([
+            [200, $this->tokenPayload(accessToken: $accessToken, scope: null)],
+        ]);
+
+        $state = $this->start($service);
+        $result = $service->handleCallback($state, 'authorization-code', 'https://company.amocrm.ru');
+
+        $this->assertSame('connected', $result->connection->status);
+        $this->assertTrue($result->connection->hasChatHistoryScope);
+        $this->assertFalse($result->connection->reauthRequired);
+        $this->assertSame(
+            ['external_chat_history', 'crm', 'files'],
+            $result->connection->scopes,
+        );
+        $this->assertSame(
+            ['external_chat_history', 'crm', 'files'],
+            $service->accessToken()->scopes,
+        );
+    }
+
+    public function testStatusUsesJwtScopesInsteadOfStaleDatabaseScopes(): void
+    {
+        $accessToken = $this->jwt([
+            'scope' => 'push_notifications files crm files_delete notifications',
+        ]);
+        $token = $this->storedToken($accessToken, [
+            'external_chat_history',
+            'crm',
+            'files',
+            'notifications',
+        ]);
+        $this->tokens->token = $token;
+
+        $status = $this->service([])->getStatus();
+
+        $this->assertFalse($status->hasChatHistoryScope);
+        $this->assertTrue($status->reauthRequired);
+        $this->assertSame('invalid', $status->status);
+        $this->assertSame(
+            ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+            $status->scopes,
+        );
+        $this->assertSame(
+            ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+            $token->getScopes(),
+        );
+        $this->assertSame(AmoOAuthStatus::Invalid, $token->getStatus());
+        $this->assertNotNull($token->getLastError());
+    }
+
+    public function testStatusRequiresReauthWhenJwtHasNoScopeClaim(): void
+    {
+        $token = $this->storedToken($this->jwt(['sub' => '42']), [
+            'external_chat_history',
+            'crm',
+        ]);
+        $this->tokens->token = $token;
+
+        $status = $this->service([])->getStatus();
+
+        $this->assertFalse($status->hasChatHistoryScope);
+        $this->assertTrue($status->reauthRequired);
+        $this->assertSame([], $status->scopes);
+        $this->assertSame([], $token->getScopes());
+        $this->assertSame(AmoOAuthStatus::Invalid, $token->getStatus());
+        $this->assertNotNull($token->getLastError());
+    }
+
+    public function testMarkScopeMissingPersistsInvalidStatusAndDropsChatScope(): void
+    {
+        $accessToken = $this->jwt([
+            'scope' => 'external_chat_history push_notifications files crm notifications',
+        ]);
+        $token = $this->storedToken($accessToken, [
+            'external_chat_history',
+            'push_notifications',
+            'files',
+            'crm',
+            'notifications',
+        ]);
+        $this->tokens->token = $token;
+
+        $service = $this->service([]);
+        $service->markScopeMissing('amoCRM отклонил OAuth scope (403 Invalid scope).');
+
+        $this->assertSame(AmoOAuthStatus::Invalid, $token->getStatus());
+        $this->assertSame('amoCRM отклонил OAuth scope (403 Invalid scope).', $token->getLastError());
+        $this->assertNotContains('external_chat_history', $token->getScopes());
+
+        $status = $service->getStatus();
+        $this->assertFalse($status->hasChatHistoryScope);
+        $this->assertTrue($status->reauthRequired);
+        $this->assertSame('invalid', $status->status);
+        $this->assertSame('amoCRM отклонил OAuth scope (403 Invalid scope).', $status->lastError);
+    }
+
     public function testInvalidStateIsRejectedWithoutHttpCall(): void
     {
         $service = $this->service([]);
@@ -290,11 +396,46 @@ final class ImboxAmoOAuthServiceTest extends Unit
             $this->tokens,
             $connection,
             new AmoOAuthConfig(),
-            new SecretBox(base64_encode(random_bytes(32))),
+            $this->secretBox,
             $this->http($responses),
             new HttpFactory(),
             new FakeAmoAccountGatewayForOAuth(),
+            new AmoAccessTokenScopeParser(),
         );
+    }
+
+    /**
+     * @param list<string> $scopes
+     */
+    private function storedToken(string $accessToken, array $scopes): ImboxAmoOAuthToken
+    {
+        $token = new ImboxAmoOAuthToken();
+        $token->storeTokens(
+            accountId: '42',
+            subdomain: 'company.amocrm.ru',
+            accessTokenEncrypted: $this->secretBox->encrypt(['v' => $accessToken]),
+            refreshTokenEncrypted: $this->secretBox->encrypt(['v' => self::REFRESH_TOKEN]),
+            tokenMask: '***',
+            scopes: $scopes,
+            accessExpiresAt: new \DateTimeImmutable('+1 day'),
+        );
+
+        return $token;
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     */
+    private function jwt(array $claims): string
+    {
+        return $this->base64Url('{"alg":"none","typ":"JWT"}')
+            . '.' . $this->base64Url((string) json_encode($claims))
+            . '.signature';
+    }
+
+    private function base64Url(string $value): string
+    {
+        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
     }
 
     private function start(ImboxAmoOAuthService $service, ?int $userId = null): string
@@ -322,8 +463,7 @@ final class ImboxAmoOAuthServiceTest extends Unit
             public function __construct(
                 private array $queue,
                 private ArrayObject $requests,
-            ) {
-            }
+            ) {}
 
             public function sendRequest(RequestInterface $request): ResponseInterface
             {
@@ -342,16 +482,20 @@ final class ImboxAmoOAuthServiceTest extends Unit
         string $accessToken = self::ACCESS_TOKEN,
         string $refreshToken = self::REFRESH_TOKEN,
         int $expiresIn = 86400,
-        string $scope = 'crm files notifications external_chat_history',
+        ?string $scope = 'crm files notifications external_chat_history',
     ): string {
-        return (string) json_encode([
+        $payload = [
             'token_type' => 'Bearer',
             'expires_in' => $expiresIn,
             'server_time' => time(),
             'access_token' => $accessToken,
             'refresh_token' => $refreshToken,
-            'scope' => $scope,
-        ]);
+        ];
+        if ($scope !== null) {
+            $payload['scope'] = $scope;
+        }
+
+        return (string) json_encode($payload);
     }
 
     /**
