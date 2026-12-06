@@ -6745,6 +6745,9 @@ CRM в ядро не тянется: каждый провайдер сам но
 | `PATCH` | `/crm/settings` | admin | Изменение настроек CRM |
 | `GET` | `/counterparties/{id}/crm-events` | accountant, manager | CRM-события контрагента (конверт `{items, total}`) |
 | `PUT` | `/crm/amocrm/connection/oauth` | admin | Сохранить OAuth `clientId`/`clientSecret` приложения amoCRM в карточке подключения (секрет шифруется, не возвращается) |
+| `GET` | `/crm/amocrm/import/runs` | admin | История extract/load-запусков миграции (последние 50) |
+| `POST` | `/crm/amocrm/import/extract` | admin | Выгрузить все поддерживаемые сущности amoCRM в сырой архив (аналог `crm:amocrm:extract` без аргументов) |
+| `POST` | `/crm/amocrm/import/load` | admin | Загрузить сохранённые данные в Finik (аналог `crm:amocrm:load` без аргументов) |
 
 ### Подключение amoCRM
 
@@ -6754,6 +6757,27 @@ CRM в ядро не тянется: каждый провайдер сам но
 пустой `clientSecret` сохраняет ранее записанный секрет. Эти же поля
 использует OAuth Imbox; redirect URI и URL возврата вычисляются из запроса,
 а не задаются в env.
+
+`POST /crm/amocrm/import/extract` и `POST /crm/amocrm/import/load` — admin-only
+синхронные запуски тех же сценариев, что и CLI без аргументов: extract берёт
+все поддерживаемые типы, load — основные (воронки, поля, компании, контакты,
+сделки, задачи, примечания, звонки, события, неразобранное, покупатели,
+каталоги и элементы каталогов). Тело запроса не требуется. Ответ:
+
+```json
+{
+  "phase": "load",
+  "startedAt": "2026-12-06T12:00:00+00:00",
+  "finishedAt": "2026-12-06T12:01:30+00:00",
+  "totals": { "extractedCount": 0, "loadedCount": 120, "skippedCount": 4, "failedCount": 0 },
+  "runs": [{ "id": 42, "phase": "load", "entityType": "leads", "status": "completed" }]
+}
+```
+
+Если amoCRM не подключён или API отклонил токен — `422`; если миграция
+прервана другой ошибкой — `500`. Лимит времени выполнения PHP на эндпоинте
+снят, но запрос остаётся синхронным: для больших аккаунтов предпочтительнее
+CLI-команды, чтобы не держать вкладку открытой.
 
 ### Webhook (`POST /crm/webhook/{provider}/{secret}`)
 

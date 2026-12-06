@@ -37,7 +37,9 @@ import {
 } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import {
+  ArrowDownToLine,
   ArrowRotateLeft,
+  ArrowUpFromLine,
   CloudArrowUpIn,
   Copy,
   EllipsisVertical,
@@ -64,6 +66,7 @@ import type {
   AmoConnection,
   AmoConnectionTestResult,
   AmoImportRun,
+  AmoImportSummary,
   CrmEvent,
   CrmEventFilters,
   CrmEventStatus,
@@ -95,7 +98,9 @@ import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import {
   useAmoConnectionQuery,
+  useAmoExtractMutation,
   useAmoImportRunsQuery,
+  useAmoLoadMutation,
   useConnectAmoMutation,
   useCrmEventsQuery,
   useCrmProvidersQuery,
@@ -177,6 +182,15 @@ function formatCrmDateTime(value: string): string {
 /** Для выгрузки показываем extracted, для загрузки — фактически загруженные записи. */
 function importRunProcessedCount(run: AmoImportRun): number {
   return run.phase === 'extract' ? run.extractedCount : run.loadedCount;
+}
+
+/** Короткий итог запуска миграции для inline-сообщения и toast'а. */
+function importSummaryMessage(summary: AmoImportSummary): string {
+  const { totals } = summary;
+  if (summary.phase === 'extract') {
+    return `Выгружено ${totals.extractedCount} записей, ошибок ${totals.failedCount}.`;
+  }
+  return `Загружено ${totals.loadedCount}, пропущено ${totals.skippedCount}, ошибок ${totals.failedCount}.`;
 }
 
 function connectionStatusHint(state: AmoConnection): string {
@@ -779,9 +793,82 @@ function AmoConnectionForm({ state }: { state: AmoConnection }) {
 
 function AmoImportRunsCard() {
   const runsQuery = useAmoImportRunsQuery();
+  const connectionQuery = useAmoConnectionQuery();
+  const extractMutation = useAmoExtractMutation();
+  const loadMutation = useAmoLoadMutation();
   const [showAllRuns, setShowAllRuns] = useState(false);
+  const [migrationMessage, setMigrationMessage] = useState<InlineMessage | null>(null);
   const runs = runsQuery.data?.items ?? [];
   const visibleRuns = showAllRuns ? runs : runs.slice(0, IMPORT_RUNS_PREVIEW_LIMIT);
+
+  const connection = connectionQuery.data;
+  const migrationBusy = extractMutation.isPending || loadMutation.isPending;
+
+  let extractDisabledReason: string | null = null;
+  if (migrationBusy) {
+    extractDisabledReason = 'Дождитесь завершения текущей операции';
+  } else if (connectionQuery.isLoading) {
+    extractDisabledReason = 'Проверяем подключение amoCRM';
+  } else if (connectionQuery.isError) {
+    extractDisabledReason = 'Не удалось получить состояние подключения amoCRM';
+  } else if (!connection || !connection.configured) {
+    extractDisabledReason = 'Сначала подключите amoCRM';
+  } else if (connection.status !== 'connected') {
+    extractDisabledReason = 'Проверьте подключение: токен amoCRM недействителен';
+  }
+
+  let loadDisabledReason: string | null = null;
+  if (migrationBusy) {
+    loadDisabledReason = 'Дождитесь завершения текущей операции';
+  } else if (connectionQuery.isLoading) {
+    loadDisabledReason = 'Проверяем подключение amoCRM';
+  } else if (connectionQuery.isError) {
+    loadDisabledReason = 'Не удалось получить состояние подключения amoCRM';
+  } else if (!connection || !connection.configured) {
+    loadDisabledReason = 'Сначала подключите amoCRM';
+  }
+
+  const runExtract = async () => {
+    if (extractDisabledReason !== null) return;
+    setMigrationMessage(null);
+
+    try {
+      const summary = await extractMutation.mutateAsync();
+      const message = importSummaryMessage(summary);
+      const hasErrors = summary.totals.failedCount > 0;
+      setMigrationMessage({ tone: hasErrors ? 'danger' : 'success', text: message });
+      if (hasErrors) {
+        notifyError('Выгрузка из amoCRM завершена с ошибками', message);
+      } else {
+        notifySuccess('Выгрузка из amoCRM завершена', message);
+      }
+    } catch (error) {
+      const message = errorToMessage(error);
+      setMigrationMessage({ tone: 'danger', text: `Не удалось выгрузить данные: ${message}` });
+      notifyError('Не удалось выгрузить данные из amoCRM', message);
+    }
+  };
+
+  const runLoad = async () => {
+    if (loadDisabledReason !== null) return;
+    setMigrationMessage(null);
+
+    try {
+      const summary = await loadMutation.mutateAsync();
+      const message = importSummaryMessage(summary);
+      const hasErrors = summary.totals.failedCount > 0;
+      setMigrationMessage({ tone: hasErrors ? 'danger' : 'success', text: message });
+      if (hasErrors) {
+        notifyError('Загрузка в Finik завершена с ошибками', message);
+      } else {
+        notifySuccess('Загрузка в Finik завершена', message);
+      }
+    } catch (error) {
+      const message = errorToMessage(error);
+      setMigrationMessage({ tone: 'danger', text: `Не удалось загрузить данные: ${message}` });
+      notifyError('Не удалось загрузить данные в Finik', message);
+    }
+  };
 
   const columns: TableColumnConfig<AmoImportRun>[] = [
     {
@@ -863,7 +950,7 @@ function AmoImportRunsCard() {
     content = (
       <EmptyState
         title="Запусков ещё не было"
-        description="Запустите выгрузку и загрузку командами выше — здесь появится прогресс по фазам, сущностям и ошибкам."
+        description="Запустите выгрузку и загрузку кнопками или командами выше — здесь появится прогресс по фазам, сущностям и ошибкам."
         action={
           <Button view="outlined" onClick={() => void runsQuery.refetch()}>
             <ArrowRotateLeft width={16} height={16} aria-hidden />
@@ -937,7 +1024,7 @@ function AmoImportRunsCard() {
     <IntegrationSection
       number={2}
       title="Миграция из amoCRM"
-      description="Однократный перенос данных. Запуски выполняются CLI-командами, чтобы не держать HTTP-запрос открытым."
+      description="Однократный перенос данных. Кнопки запускают те же команды без аргументов; длительный запуск идёт в одном HTTP-запросе — не закрывайте вкладку до завершения."
       aside={
         <Button
           view="outlined"
@@ -950,6 +1037,74 @@ function AmoImportRunsCard() {
         </Button>
       }
     >
+      <div className={styles.migrationActions}>
+        <Tooltip
+          content={extractDisabledReason ?? ''}
+          disabled={extractDisabledReason === null}
+          openDelay={200}
+        >
+          <span
+            className={styles.tooltipWrap}
+            tabIndex={extractDisabledReason !== null ? 0 : undefined}
+          >
+            <Button
+              view="action"
+              loading={extractMutation.isPending}
+              disabled={extractDisabledReason !== null}
+              onClick={() => void runExtract()}
+              qa="crm-amocrm-extract"
+            >
+              <ArrowDownToLine width={16} height={16} aria-hidden />
+              Извлечь из amoCRM
+            </Button>
+          </span>
+        </Tooltip>
+
+        <Tooltip
+          content={loadDisabledReason ?? ''}
+          disabled={loadDisabledReason === null}
+          openDelay={200}
+        >
+          <span
+            className={styles.tooltipWrap}
+            tabIndex={loadDisabledReason !== null ? 0 : undefined}
+          >
+            <Button
+              view="outlined"
+              loading={loadMutation.isPending}
+              disabled={loadDisabledReason !== null}
+              onClick={() => void runLoad()}
+              qa="crm-amocrm-load"
+            >
+              <ArrowUpFromLine width={16} height={16} aria-hidden />
+              Загрузить в Finik
+            </Button>
+          </span>
+        </Tooltip>
+      </div>
+
+      {migrationBusy ? (
+        <Text variant="body-1" color="secondary" role="status" aria-live="polite">
+          {extractMutation.isPending
+            ? 'Выгружаем данные из amoCRM…'
+            : 'Загружаем данные в Finik…'}
+        </Text>
+      ) : null}
+
+      {migrationMessage ? (
+        <Text
+          variant="body-1"
+          role="status"
+          aria-live="polite"
+          qa="crm-amocrm-migration-status"
+          className={`${styles.operationMessage} ${
+            migrationMessage.tone === 'success' ? styles.successMessage : styles.dangerMessage
+          }`}
+        >
+          {migrationMessage.text}
+        </Text>
+      ) : null}
+
       <div className={styles.commandsBox}>
         {MIGRATION_COMMANDS.map(({ command, description }) => (
           <div className={styles.commandRow} key={command}>

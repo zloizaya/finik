@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+- **CRM → Интеграция: запуск миграции из UI.** В блоке «Миграция из amoCRM»
+  добавлены кнопки «Извлечь из amoCRM» и «Загрузить в Finik» (admin-only):
+  `POST /crm/amocrm/import/extract` и `POST /crm/amocrm/import/load`
+  синхронно запускают те же сценарии, что CLI-команды без аргументов, и
+  возвращают `totals` (extracted/loaded/skipped/failed) + список `runs`.
+  После запуска история обновляется; при отсутствии подключения кнопки
+  заблокированы с подсказкой.
 - **Imbox (диалоги).** Read-only импорт бесед и истории сообщений из amoCRM:
   таблицы `imbox_conversations`, `imbox_messages`,
   `imbox_conversation_participants`, `POST /imbox/sync` (admin), фильтры,

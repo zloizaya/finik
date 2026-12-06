@@ -1993,6 +1993,12 @@ return [
     Route::get('/crm/amocrm/import/runs')
         ->action([AmoImportController::class, 'runs'])
         ->name('crm/amocrm/import/runs'),
+    Route::post('/crm/amocrm/import/extract')
+        ->action([AmoImportController::class, 'extract'])
+        ->name('crm/amocrm/import/extract'),
+    Route::post('/crm/amocrm/import/load')
+        ->action([AmoImportController::class, 'load'])
+        ->name('crm/amocrm/import/load'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение

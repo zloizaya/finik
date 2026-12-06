@@ -135,6 +135,20 @@ export interface AmoImportRun {
   createdAt: string;
 }
 
+/** Итог запуска миграции (`POST /crm/amocrm/import/extract|load`). */
+export interface AmoImportSummary {
+  phase: AmoImportRun['phase'];
+  startedAt: string;
+  finishedAt: string;
+  totals: {
+    extractedCount: number;
+    loadedCount: number;
+    skippedCount: number;
+    failedCount: number;
+  };
+  runs: AmoImportRun[];
+}
+
 export const AMO_IMPORT_STATUS_LABELS: Record<AmoImportRun['status'], string> = {
   pending: 'Ожидает',
   running: 'Выполняется',

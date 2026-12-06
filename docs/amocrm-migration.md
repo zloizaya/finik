@@ -27,6 +27,13 @@ make yii crm:amocrm:extract --entity=pipelines,companies,contacts,leads,tasks,no
 make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 ```
 
+Те же действия без аргументов доступны в `Настройки → CRM → Интеграция`:
+кнопки «Извлечь из amoCRM» и «Загрузить в Finik». Они вызывают admin-only
+эндпоинты `POST /crm/amocrm/import/extract` и `POST /crm/amocrm/import/load`
+(синхронно, по тем же умолчаниям, что и CLI). Выгрузка кнопкой берёт все
+поддерживаемые типы, загрузка — основные. Для больших аккаунтов надёжнее
+CLI: HTTP-запрос остаётся открытым до конца миграции.
+
 Полезные опции:
 
 - `--limit=5` — пилот на нескольких записях;

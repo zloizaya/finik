@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
     // интерактивное меню обновления Next.js — сборка висит и не доходит до старта.
     // Обновляем зависимости вручную через bun, без блокирующего промпта.
     agentUpgrade: false,
+    // Миграция amoCRM может идти дольше стандартных 30 секунд прокси Next.
+    // Не обрываем длинный запрос на своей стороне: PHP уже работает без
+    // max_execution_time, а браузер ждёт ответ до завершения операции.
+    proxyTimeout: 30 * 60 * 1000,
   },
   rewrites: async () => [
     { source: '/imbox/amocrm/oauth/callback', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/imbox/amocrm/oauth/callback` },

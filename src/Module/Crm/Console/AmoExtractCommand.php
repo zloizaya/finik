@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Crm\Console;
 
-use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoImportRunner;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -47,7 +47,7 @@ use function trim;
 )]
 final class AmoExtractCommand extends Command
 {
-    public function __construct(private readonly AmoExtractService $extractService)
+    public function __construct(private readonly AmoImportRunner $runner)
     {
         parent::__construct();
     }
@@ -74,22 +74,25 @@ final class AmoExtractCommand extends Command
         $limit = max(0, (int) $input->getOption('limit'));
         $sleepMs = max(0, (int) $input->getOption('sleep-ms'));
 
-        foreach ($types as $type) {
-            $output->writeln(sprintf('Выгрузка %s (%s)...', $type->label(), $type->value));
-
-            try {
-                $run = $this->extractService->extract($type, $limit, $sleepMs);
-            } catch (Throwable $exception) {
-                $output->writeln('<error>' . $exception->getMessage() . '</error>');
-
-                return Command::FAILURE;
+        try {
+            foreach ($this->runner->extractEach(
+                $types,
+                $limit,
+                $sleepMs,
+                static function (AmoImportEntityType $type) use ($output): void {
+                    $output->writeln(sprintf('Выгрузка %s (%s)...', $type->label(), $type->value));
+                },
+            ) as $run) {
+                $output->writeln(sprintf(
+                    '  готово: %d записей, run #%s',
+                    $run->getExtractedCount(),
+                    $run->getId() === null ? '?' : (string) $run->getId(),
+                ));
             }
+        } catch (Throwable $exception) {
+            $output->writeln('<error>' . $exception->getMessage() . '</error>');
 
-            $output->writeln(sprintf(
-                '  готово: %d записей, run #%s',
-                $run->getExtractedCount(),
-                $run->getId() === null ? '?' : (string) $run->getId(),
-            ));
+            return Command::FAILURE;
         }
 
         return Command::SUCCESS;

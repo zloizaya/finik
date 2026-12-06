@@ -373,6 +373,7 @@ use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
 use App\Module\Crm\Application\Service\AmoConnectionService;
 use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoImportRunner;
 use App\Module\Crm\Application\Service\AmoLoadService;
 use App\Module\Crm\Application\Service\CrmEventProcessor;
 use App\Module\Crm\Application\Service\CrmProviderRegistry;
@@ -1136,6 +1137,7 @@ return [
     },
     AmoReadApiFactoryInterface::class => AmoSdkReadApiFactory::class,
     AmoExtractService::class => AmoExtractService::class,
+    AmoImportRunner::class => AmoImportRunner::class,
     AmoLoadService::class => AmoLoadService::class,
     AmoRawStorageInterface::class => static function (): AmoRawStorageInterface {
         $path = getenv('AMOCRM_RAW_STORAGE_PATH');
