@@ -4,10 +4,21 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type UseQueryOptions,
+} from '@tanstack/react-query';
 import { apiDownload, apiRequest, apiUpload } from '../../../shared/api/http-client';
 import { qk } from '../../../shared/api/query-keys';
-import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import {
+  DEFAULT_PER_PAGE,
+  withPagination,
+  type PaginatedResponse,
+} from '../../../shared/api/pagination';
 import { auditLogFromApi } from '../../../entities/audit';
 import { dealPaymentsFromApi } from '../../../entities/deal-payment';
 import type { DealExportFilters } from '../../../entities/deal';
@@ -22,6 +33,7 @@ import {
   dealPostingFromApi,
   dealTagFromApi,
   dealTypeFromApi,
+  type Deal,
   type DealBulkPayload,
   type DealBulkResult,
   type DealCreatePayload,
@@ -36,6 +48,7 @@ import {
   type DealType,
   type DealUpdatePayload,
 } from '../../../entities/deal';
+import type { DealStagePage, DealStagePageState } from '../model/kanban-pages';
 
 interface DealApiRaw extends Record<string, unknown> {
   id: number;
@@ -156,26 +169,181 @@ function invalidateDealItems(client: ReturnType<typeof useQueryClient>, id: numb
   void client.invalidateQueries({ queryKey: qk.deal(id) });
 }
 
-/** GET /deals/kanban?pipelineId= */
+/** GET /deals/kanban?pipelineId=&includeDeals= */
 export function useDealKanbanQuery(
   pipelineId: number | null,
-  options: { enabled?: boolean; legalEntityId?: number | null } = {},
+  options: { enabled?: boolean; legalEntityId?: number | null; includeDeals?: boolean } = {},
 ) {
   const legalEntityId = options.legalEntityId ?? null;
+  const includeDeals = options.includeDeals ?? true;
   return useQuery({
-    queryKey: [...qk.dealKanban(pipelineId), legalEntityId],
+    queryKey: [...qk.dealKanban(pipelineId), legalEntityId, includeDeals],
     queryFn: async () =>
       dealKanbanFromApi(
         await apiRequest<Record<string, unknown>>('/deals/kanban', {
           params: {
             pipelineId: pipelineId ?? undefined,
             legalEntityId: legalEntityId ?? undefined,
+            includeDeals: includeDeals ? undefined : 'false',
           },
         }),
       ),
     enabled: options.enabled ?? true,
     placeholderData: (previous) => previous,
   });
+}
+
+async function fetchDealStagePage(
+  pipelineId: number,
+  stageId: number,
+  legalEntityId: number | null,
+  page: number,
+  perPage: number,
+): Promise<DealStagePage> {
+  const raw = await apiRequest<PaginatedResponse<DealApiRaw>>('/deals', {
+    params: {
+      pipelineId,
+      stageId,
+      legalEntityId: legalEntityId ?? undefined,
+      page,
+      perPage,
+    },
+  });
+
+  return { ...raw, items: raw.items.map((deal) => dealFromApi(deal)) };
+}
+
+export interface UseKanbanStagePagesOptions {
+  pipelineId: number | null;
+  stages: readonly DealStage[];
+  legalEntityId?: number | null;
+  enabled?: boolean;
+  perPage?: number;
+  initialPages?: number;
+}
+
+export interface UseKanbanStagePagesResult {
+  states: Record<number, DealStagePageState>;
+  loadMore: (stageId: number) => void;
+  retry: (stageId: number) => void;
+}
+
+/**
+ * Постадийные страницы kanban: первая страница по каждой видимой колонке,
+ * следующие — по требованию (скролл у конца списка).
+ *
+ * Метаданные колонок (totals/total) приходят из `/deals/kanban?includeDeals=false`,
+ * поэтому здесь грузятся только сами карточки. Ключи страниц входят в `qk.deals`,
+ * поэтому существующая инвалидация после drag&drop/mutation их подхватывает.
+ */
+export function useKanbanStagePages({
+  pipelineId,
+  stages,
+  legalEntityId = null,
+  enabled = true,
+  perPage = DEFAULT_PER_PAGE,
+  initialPages = 1,
+}: UseKanbanStagePagesOptions): UseKanbanStagePagesResult {
+  const scope = `${pipelineId ?? 0}:${legalEntityId ?? 'all'}`;
+  const [loaded, setLoaded] = useState<{ scope: string; pages: Record<number, number> }>({
+    scope,
+    pages: {},
+  });
+  const pages = useMemo(
+    () => (loaded.scope === scope ? loaded.pages : {}),
+    [loaded, scope],
+  );
+
+  const ranges = useMemo(() => {
+    const map = new Map<number, { start: number; count: number }>();
+    let offset = 0;
+    for (const stage of stages) {
+      const count = Math.max(1, pages[stage.id] ?? initialPages);
+      map.set(stage.id, { start: offset, count });
+      offset += count;
+    }
+    return map;
+  }, [initialPages, pages, stages]);
+
+  const queries = useMemo(() => {
+    if (!enabled || pipelineId === null) return [];
+
+    const definitions: UseQueryOptions<DealStagePage>[] = [];
+    for (const stage of stages) {
+      const count = Math.max(1, pages[stage.id] ?? initialPages);
+      for (let page = 1; page <= count; page += 1) {
+        definitions.push({
+          queryKey: qk.dealKanbanStagePage(pipelineId, legalEntityId, stage.id, page),
+          queryFn: () => fetchDealStagePage(pipelineId, stage.id, legalEntityId, page, perPage),
+          staleTime: 30_000,
+        });
+      }
+    }
+
+    return definitions;
+  }, [enabled, initialPages, legalEntityId, pages, perPage, pipelineId, stages]);
+
+  const results = useQueries({ queries });
+
+  const states = useMemo(() => {
+    const next: Record<number, DealStagePageState> = {};
+
+    for (const stage of stages) {
+      const range = ranges.get(stage.id);
+      const stageResults = range ? results.slice(range.start, range.start + range.count) : [];
+      const first = stageResults[0];
+      const seen = new Set<number>();
+      const deals: Deal[] = [];
+
+      for (const result of stageResults) {
+        for (const deal of result.data?.items ?? []) {
+          if (seen.has(deal.id)) continue;
+          seen.add(deal.id);
+          deals.push(deal);
+        }
+      }
+
+      const total = first?.data?.total ?? deals.length;
+      next[stage.id] = {
+        deals,
+        total,
+        hasMore: total > deals.length,
+        isLoading: first?.isLoading ?? false,
+        isLoadingMore: stageResults
+          .slice(1)
+          .some((result) => result.isFetching && result.data === undefined),
+        isError: stageResults.some((result) => result.isError),
+      };
+    }
+
+    return next;
+  }, [ranges, results, stages]);
+
+  const loadMore = useCallback(
+    (stageId: number) => {
+      setLoaded((previous) => {
+        const base = previous.scope === scope ? previous.pages : {};
+        return {
+          scope,
+          pages: { ...base, [stageId]: Math.max(1, base[stageId] ?? initialPages) + 1 },
+        };
+      });
+    },
+    [initialPages, scope],
+  );
+
+  const retry = useCallback(
+    (stageId: number) => {
+      const range = ranges.get(stageId);
+      if (!range) return;
+      for (let index = range.start; index < range.start + range.count; index += 1) {
+        void results[index]?.refetch();
+      }
+    },
+    [ranges, results],
+  );
+
+  return { states, loadMore, retry };
 }
 
 /** GET /deals/{id}/feed */

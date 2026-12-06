@@ -19,6 +19,7 @@ use App\Module\Deal\Domain\ValueObject\DealStageTotals;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\ValidatorInterface;
 
@@ -43,7 +44,8 @@ final readonly class DealKanbanController
     #[OA\Get(
         path: '/deals/kanban',
         summary: 'Канбан-доска сделок',
-        description: 'pipelineId по умолчанию — воронка is_default. Суммы — в минорных единицах валют.',
+        description: 'pipelineId по умолчанию — воронка is_default. Суммы — в минорных единицах валют. '
+            . 'includeDeals=false отдаёт только метаданные колонок (stage, totals, total) без массива сделок.',
         tags: ['Deal'],
         responses: [
             new OA\Response(response: 200, description: 'Канбан: pipeline, stages, totals'),
@@ -58,6 +60,7 @@ final readonly class DealKanbanController
         $result = $this->validator->validate($query, [
             'pipelineId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'includeDeals' => [new In(['true', 'false'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -73,7 +76,10 @@ final readonly class DealKanbanController
         $pipelineId = (int) $pipeline->getId();
         $stages = $this->stages->findByPipeline($pipelineId);
         $legalEntityId = isset($query['legalEntityId']) ? (int) $query['legalEntityId'] : null;
-        $deals = $this->deals->findByPipeline($pipelineId, $legalEntityId);
+        // includeDeals=false позволяет фронтенду загрузить только метаданные
+        // колонок и тянуть сделки постадийно через GET /deals?stageId=&page=.
+        $includeDeals = ($query['includeDeals'] ?? 'true') !== 'false';
+        $deals = $includeDeals ? $this->deals->findByPipeline($pipelineId, $legalEntityId) : [];
         $totals = $this->dealRepository->aggregateKanbanTotals($pipelineId, $legalEntityId);
 
         $dealsByStage = [];

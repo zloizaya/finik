@@ -99,6 +99,17 @@ final class DealKanbanCest
         Assert::assertSame($before['count'] + 1, $after['count']);
     }
 
+    public function includeDealsFalseReturnsMetadataOnly(ApiTester $I): void
+    {
+        $data = $this->kanbanData($I, null, ['includeDeals' => 'false']);
+        Assert::assertNotEmpty($data['stages']);
+        foreach ($data['stages'] as $column) {
+            Assert::assertSame([], $column['deals']);
+            Assert::assertIsInt($column['total']);
+            Assert::assertGreaterThanOrEqual(0, $column['total']);
+        }
+    }
+
     public function unknownPipelineReturnsNotFound(ApiTester $I): void
     {
         $I->sendGET('/deals/kanban', ['pipelineId' => 99_999_999]);
@@ -109,6 +120,8 @@ final class DealKanbanCest
     }
 
     /**
+     * @param array<string, string> $extraQuery
+     *
      * @return array{
      *     pipeline: array<string, mixed>,
      *     stages: list<array<string, mixed>>,
@@ -118,10 +131,14 @@ final class DealKanbanCest
      *     missingRates: list<string>
      * }
      */
-    private function kanbanData(ApiTester $I, ?int $pipelineId = null): array
+    private function kanbanData(ApiTester $I, ?int $pipelineId = null, array $extraQuery = []): array
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
-        $I->sendGET('/deals/kanban', $pipelineId === null ? [] : ['pipelineId' => $pipelineId]);
+        $query = $extraQuery;
+        if ($pipelineId !== null) {
+            $query['pipelineId'] = $pipelineId;
+        }
+        $I->sendGET('/deals/kanban', $query);
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $decoded = json_decode($I->grabResponse(), true);

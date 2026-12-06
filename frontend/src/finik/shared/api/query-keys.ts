@@ -317,6 +317,14 @@ export const qk = {
   dealList: (filters: object) => ['deals', 'list', filters] as const,
   deal: (id: number) => ['deal', id] as const,
   dealKanban: (pipelineId: number | null) => ['deals', 'kanban', pipelineId ?? 0] as const,
+  dealKanbanStagePagePrefix: (pipelineId: number | null, legalEntityId: number | null) =>
+    ['deals', 'kanban-stage', pipelineId ?? 0, legalEntityId ?? 0] as const,
+  dealKanbanStagePage: (
+    pipelineId: number | null,
+    legalEntityId: number | null,
+    stageId: number,
+    page: number,
+  ) => [...qk.dealKanbanStagePagePrefix(pipelineId, legalEntityId), stageId, page] as const,
   dealFeed: (id: number) => ['deal', id, 'feed'] as const,
   dealItems: (id: number) => ['deal', id, 'items'] as const,
   dealPostings: (id: number) => ['deal', id, 'postings'] as const,

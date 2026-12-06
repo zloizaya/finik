@@ -131,6 +131,28 @@ bun install && bun run dev                       # dev (порт 3000, треб�
   `useLegalEntityNameMap` (TanStack-дедупликация `GET /legal-entities`),
   для null/неизвестного — «—».
 
+## Сделки: kanban с виртуализацией
+
+Канбан (`features/deals/ui/kanban-board.tsx`) не грузит все сделки воронки.
+`GET /deals/kanban?includeDeals=false` отдаёт только метаданные колонок
+(`stage`, `totals`, `total`), а карточки — постадийные страницы
+`GET /deals?pipelineId=&stageId=&page=&perPage=50` (`useKanbanStagePages`).
+Первая страница каждой видимой колонки грузится сразу, следующие 50 —
+когда sentinel у конца списка попадает во viewport (`IntersectionObserver`,
+root — скролл-контейнер колонки; есть кнопка «Показать ещё» как fallback).
+
+`VirtualizedColumn` (`features/deals/ui/virtualized-column.tsx`) использует
+`@tanstack/react-virtual`: absolute-строки с `measureElement` (динамическая
+высота), `overscan: 6`, `gap/paddingStart/paddingEnd`. В DOM остаётся примерно
+10–20 карточек на колонку независимо от их общего числа. Ключи строк — id
+сделки, поэтому догрузка в конец не сбрасывает скролл.
+
+Drag&drop — прежний `@dnd-kit`: карточка `useDraggable` кладёт `deal` в
+`data`, `DragOverlay` рисует ghost. `rangeExtractor` держит активную строку
+в DOM при автоскролле. Optimistic move двигает карточки между кэшами
+постадийных страниц (`features/deals/model/kanban-pages.ts`), снимки кэша
+восстанавливаются при ошибке; после успеха инвалидируется `qk.deals`.
+
 ## Закупки: карточка партии
 
 Карточка (`#/procurement/batches/{id}`) скачивает PDF через

@@ -17,13 +17,7 @@ import {
   TextInput,
 } from '@gravity-ui/uikit';
 import { ArrowDownToLine, ArrowUpFromLine, CloudArrowUpIn, Magnifier, Plus } from '@gravity-ui/icons';
-import {
-  DEAL_STATUS_LABELS,
-  type Deal,
-  type DealKanban,
-  type DealStatus,
-  type DealStage,
-} from '../../entities/deal';
+import { DEAL_STATUS_LABELS, type Deal, type DealStatus } from '../../entities/deal';
 import { qk } from '../../shared/api/query-keys';
 import { errorToMessage } from '../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -45,8 +39,13 @@ import {
   useDealTypesQuery,
   useDealsQuery,
   useDeleteDealMutation,
+  useKanbanStagePages,
   useUpdateDealMutation,
 } from '../../features/deals/api/deals-api';
+import {
+  moveDealsBetweenStagePages,
+  restoreStagePageSnapshots,
+} from '../../features/deals/model/kanban-pages';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
@@ -69,37 +68,6 @@ const KanbanBoard = dynamic(
 );
 
 type SortKey = 'id' | 'title' | 'amount' | 'dueDate';
-
-/** Перенос выбранных сделок в целевую колонку для optimistic update. */
-function moveDealsOptimistically(
-  kanban: DealKanban,
-  ids: number[],
-  targetStage: DealStage,
-): DealKanban {
-  const idSet = new Set(ids);
-  const now = new Date().toISOString();
-  const moving: Deal[] = [];
-  for (const column of kanban.stages) {
-    for (const deal of column.deals) {
-      if (!idSet.has(deal.id)) continue;
-      moving.push({
-        ...deal,
-        stageId: targetStage.id,
-        stage: targetStage,
-        status: targetStage.group,
-        closedAt: targetStage.group === 'open' ? null : deal.closedAt ?? now,
-      });
-    }
-  }
-  return {
-    ...kanban,
-    stages: kanban.stages.map((column) => {
-      const remaining = column.deals.filter((deal) => !idSet.has(deal.id));
-      if (column.stage.id !== targetStage.id) return { ...column, deals: remaining };
-      return { ...column, deals: [...moving, ...remaining] };
-    }),
-  };
-}
 
 function compareDeals(key: SortKey, direction: 'asc' | 'desc') {
   const sign = direction === 'asc' ? 1 : -1;
@@ -224,6 +192,25 @@ export function DealsPage() {
   const kanbanQuery = useDealKanbanQuery(pipelineId, {
     enabled: view === 'kanban' && pipelineId !== null,
     legalEntityId,
+    // Метаданные колонок без массива сделок: карточки грузятся постадийно.
+    includeDeals: false,
+  });
+  const kanbanReady = kanbanQuery.data !== undefined && kanbanQuery.data.pipeline.id === pipelineId;
+  const kanbanStages = useMemo(() => {
+    if (!kanbanReady) return [];
+    return kanbanQuery.data.stages
+      .map((column) => column.stage)
+      .filter((stage) => {
+        if (stage.group === 'won') return showWonColumns;
+        if (stage.group === 'lost') return showLostColumns;
+        return true;
+      });
+  }, [kanbanReady, kanbanQuery.data, showLostColumns, showWonColumns]);
+  const stagePages = useKanbanStagePages({
+    pipelineId,
+    stages: kanbanStages,
+    legalEntityId,
+    enabled: view === 'kanban' && kanbanReady,
   });
   const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: view === 'table' });
   const taskCountsQuery = useDealTaskCountsQuery({ enabled: view === 'kanban' });
@@ -242,14 +229,14 @@ export function DealsPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selected.size]);
 
-  const toggleSelected = (id: number) => {
+  const toggleSelected = useCallback((id: number) => {
     setSelected((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   const sortedDeals = useMemo(() => {
     const items = tableQuery.data?.items ?? [];
@@ -280,16 +267,28 @@ export function DealsPage() {
     const target = kanban.stages.find((column) => column.stage.id === targetStageId)?.stage;
     if (!target) return;
 
+    const stageByDeal = new Map<number, number>();
+    for (const column of kanban.stages) {
+      for (const deal of stagePages.states[column.stage.id]?.deals ?? []) {
+        stageByDeal.set(deal.id, column.stage.id);
+      }
+    }
+
     const requested = selected.has(activeId) ? Array.from(selected) : [activeId];
     const ids = requested.filter((id) => {
-      const column = kanban.stages.find((item) => item.deals.some((deal) => deal.id === id));
-      return column !== undefined && column.stage.id !== targetStageId;
+      const stageId = stageByDeal.get(id);
+      if (stageId === undefined) return id === activeId;
+      return stageId !== targetStageId;
     });
     if (ids.length === 0) return;
 
-    const key = qk.dealKanban(pipelineId);
-    const previous = queryClient.getQueryData<DealKanban>(key);
-    queryClient.setQueryData<DealKanban>(key, (old) => (old ? moveDealsOptimistically(old, ids, target) : old));
+    const snapshots = moveDealsBetweenStagePages(
+      queryClient,
+      pipelineId,
+      legalEntityId,
+      ids,
+      target,
+    );
 
     try {
       if (ids.length === 1) {
@@ -305,7 +304,7 @@ export function DealsPage() {
       await queryClient.invalidateQueries({ queryKey: qk.deals });
       await queryClient.invalidateQueries({ queryKey: qk.dealPipelines });
     } catch (error) {
-      queryClient.setQueryData(key, previous);
+      restoreStagePageSnapshots(queryClient, snapshots);
       notifyError('Не удалось переместить сделку', errorToMessage(error));
     }
   };
@@ -407,16 +406,25 @@ export function DealsPage() {
           <EmptyState title="Нет данных канбана" />
         </div>
       );
+    } else if (!kanbanReady) {
+      content = (
+        <div className={styles.state}>
+          <SectionLoader label="Загрузка канбана" />
+        </div>
+      );
     } else {
       content = (
         <KanbanBoard
           kanban={kanbanQuery.data}
+          stageStates={stagePages.states}
           selected={selected}
           taskCounts={taskCountsQuery.data ?? {}}
           currencyCodes={currencyCodes}
           onToggle={toggleSelected}
           onOpen={navigateToDeal}
           onDragEnd={(activeId, targetStageId) => void handleDragEnd(activeId, targetStageId)}
+          onLoadMore={stagePages.loadMore}
+          onRetryStage={stagePages.retry}
           readOnly={!canManage}
           showWon={showWonColumns}
           showLost={showLostColumns}
@@ -679,7 +687,7 @@ export function DealsPage() {
         <span className={styles.toolbarSpacer} />
         {kanbanQuery.data ? (
           <Label size="xs" theme="normal">
-            {kanbanQuery.data.stages.reduce((sum, column) => sum + column.deals.length, 0)} сделок
+            {kanbanQuery.data.stages.reduce((sum, column) => sum + column.total, 0)} сделок
           </Label>
         ) : null}
       </div>

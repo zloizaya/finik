@@ -122,7 +122,32 @@ describe('dealKanbanFromApi', () => {
     expect(kanban.stages[0].totals[0].currency).toBe('JPY');
     expect(kanban.stages[0].totals[0].amount).toBe(1500);
     expect(kanban.stages[0].missingRates).toEqual(['KWD']);
+    expect(kanban.stages[0].total).toBe(1);
     expect(kanban.stages[0].deals[0].id).toBe(7);
+  });
+
+  it('prefers explicit column total when the deals page is not loaded', () => {
+    const kanban = dealKanbanFromApi({
+      pipeline: { id: 1, name: 'Продажи', isDefault: true, sortOrder: 0, dealsCount: 13000, stages: [] },
+      stages: [
+        {
+          stage: { id: 3, pipelineId: 1, name: 'Переговоры', sortOrder: 2, color: '#0f0', group: 'open' },
+          totals: [{ stageId: 3, currency: 'RUB', amount: 500000, count: 13000 }],
+          convertedTotal: 500000,
+          conversionComplete: true,
+          missingRates: [],
+          total: 13000,
+          deals: [],
+        },
+      ],
+      totals: [],
+      convertedTotal: 0,
+      conversionComplete: true,
+      missingRates: [],
+    });
+
+    expect(kanban.stages[0].total).toBe(13000);
+    expect(kanban.stages[0].deals).toEqual([]);
   });
 });
 
