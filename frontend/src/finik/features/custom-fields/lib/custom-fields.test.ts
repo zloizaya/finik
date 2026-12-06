@@ -8,9 +8,11 @@ import { describe, expect, it } from 'vitest';
 import type { CustomField } from '../../../entities/custom-field';
 import {
   buildCustomFieldPayload,
+  customFieldFallbackLabel,
   customFieldFormValueToApi,
   customFieldServerErrors,
   formatCustomFieldValue,
+  formatCustomFieldValueWithoutDefinition,
   initialCustomFieldFormValues,
   isCustomFieldCodeValid,
   withoutCustomFieldErrors,
@@ -133,5 +135,20 @@ describe('generic custom fields', () => {
       ),
     ).toBe('VIP');
     expect(formatCustomFieldValue(field(), '')).toBeNull();
+  });
+
+  it('builds readable labels and values when a definition is unavailable', () => {
+    expect(customFieldFallbackLabel('client_segment')).toBe('Client segment');
+    expect(customFieldFallbackLabel('AMO_FIELD_42')).toBe('Поле amoCRM #42');
+    expect(customFieldFallbackLabel('field_7')).toBe('Поле #7');
+    expect(customFieldFallbackLabel('')).toBe('Дополнительное поле');
+
+    expect(formatCustomFieldValueWithoutDefinition(' VIP ')).toBe('VIP');
+    expect(formatCustomFieldValueWithoutDefinition(0)).toBe('0');
+    expect(formatCustomFieldValueWithoutDefinition(false)).toBe('Нет');
+    expect(formatCustomFieldValueWithoutDefinition(['a', 1, false])).toBe('a, 1, Нет');
+    expect(formatCustomFieldValueWithoutDefinition('')).toBeNull();
+    expect(formatCustomFieldValueWithoutDefinition([])).toBeNull();
+    expect(formatCustomFieldValueWithoutDefinition(null)).toBeNull();
   });
 });

@@ -389,3 +389,64 @@ export function customFieldReferenceTargetLabel(
 ): string {
   return target ? CUSTOM_FIELD_REFERENCE_TARGET_LABELS[target] : 'Не выбрана';
 }
+
+/**
+ * Подпись для значения, у которого нет доступного определения (например,
+ * поле импортировано из amoCRM, а определение архивировано или недоступно).
+ * Код `client_segment` → «Client segment», `amo_field_42` → «Поле amoCRM #42».
+ */
+export function customFieldFallbackLabel(code: string): string {
+  const normalized = code.trim();
+  if (normalized === '') return 'Дополнительное поле';
+
+  const amoField = /^amo_field_(\d+)$/i.exec(normalized);
+  if (amoField !== null) return `Поле amoCRM #${amoField[1]}`;
+
+  const field = /^field_(\d+)$/i.exec(normalized);
+  if (field !== null) return `Поле #${field[1]}`;
+
+  if (/^\d+$/.test(normalized)) return `Поле #${normalized}`;
+
+  const words = normalized
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLocaleLowerCase('ru-RU');
+
+  if (words === '') return 'Дополнительное поле';
+  return words.charAt(0).toLocaleUpperCase('ru-RU') + words.slice(1);
+}
+
+/**
+ * Человекочитаемое значение без известного типа поля: строки, числа, массивы,
+ * boolean. Не угадываем деньги/даты — показываем данные как есть.
+ */
+export function formatCustomFieldValueWithoutDefinition(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    return text === '' ? null : text;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'Да' : 'Нет';
+  }
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => formatCustomFieldValueWithoutDefinition(item))
+      .filter((item): item is string => item !== null);
+    return items.length === 0 ? null : items.join(', ');
+  }
+  if (typeof value === 'object') {
+    if (Object.keys(value).length === 0) return null;
+    try {
+      return JSON.stringify(value) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}

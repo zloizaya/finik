@@ -431,3 +431,19 @@ Stage Summary:
 - DOM-проба headless Chrome + CDP: порядок блоков вкладки `toolbar @192 → карточка таблицы @240 → карточка каталога @496`, 0 видимых строк до раскрытия, 19 ключей после раскрытия «Счёт», +13 по «Договору», 17 в «Счёт-фактура» (включая `{{amount.vat}}`); в модалке 0 узлов `[data-qa^=document-template-placeholder]`, высота 274 px. Артефакт проб: ранняя «вспышка» вкладки на «Системные» — следствие синтетического `element.click()` по попапу `Select`, на настоящих событиях мыши не воспроизводится.
 - **Грабля `Disclosure`:** свёрнутое содержимое Gravity остаётся в DOM (`li` всех 4 видов есть, `getBoundingClientRect().height === 0`) — «свёрнутость» проверять по высоте/наличию в DOM, не по `textContent`; раскрывает клик по `button.g-disclosure__trigger` (клик по центру `section` не срабатывает).
 - Docs: `README.md` (возможности, env `DOCUMENT_TEMPLATE_STORAGE_PATH`, структура фронта, команды `recurring:*`/`counterparty:clear`, ссылки на TZ/worklog/RELEASE-CHECK), `API.md` (оглавление: «Пагинация»/«Соглашения»; §30 — расположение справочника), `CHANGELOG.md` (перенос справочника + общий `document-types.ts`), `TZ.md` (раздел про DocumentTemplate сверх ТЗ, L3 → реализован, чек-лист Postman), `AGENTS.md` (локально: фактические пути/хуки/entities вместо устаревших). Postman — раздел Document Templates уже полный.
+
+---
+Task ID: 33
+Agent: general-purpose (subagent)
+Task: Карточка контакта — показывать дополнительные поля после импорта amoCRM, даже если определения недоступны.
+
+Work Log:
+- Причина: `ContactSidebar` рендерил `CustomFieldsCard` только при наличии активных `show_in_card` определений; значения из `GET /contacts/{id}` без доступного определения (архив/нет прав/импорт без справочника) не попадали в UI.
+- `features/contacts/ui/contact-custom-fields.tsx` — отдельный компонент секции: грузит `/contact-custom-fields`, отделяет значения без определений, прокидывает loading/error/retry и рисует общий `CustomFieldsCard` с заголовком «Дополнительные поля».
+- `features/custom-fields/lib/custom-fields.ts` — `customFieldFallbackLabel` (`client_segment` → «Client segment», `amo_field_42` → «Поле amoCRM #42») и `formatCustomFieldValueWithoutDefinition` (строки, числа, boolean, массивы; без угадывания денег/дат).
+- `features/custom-fields/ui/custom-fields-card.tsx` — новые props `title`, `valuesWithoutDefinitions`, `loading`, `loadError`, `onRetry`; fallback-строки с `data-fallback`, ошибка справочника не скрывает значения, кнопка «Повторить».
+- `ContactSidebar` заменяет встроенную логику на `<ContactCustomFields contact={contact} />`; экспорт из `features/contacts/ui/index.ts`. API-контракты и сущности не менялись.
+
+Stage Summary:
+- Проверка: `bun run typecheck` — 0 ошибок; `bun run lint` — 0 ошибок; Vitest `custom-fields.test.ts`, `custom-fields-card.test.tsx`, `contact-custom-fields.test.tsx` — 13 тестов passed; полный `bun run test` — 48 файлов / 247 тестов passed. `bun run build` — OK в temp-копии `/tmp/opencode/finance-frontend-build` (node_modules через hardlink, живой `.next` не тронут).
+- Docs: `docs/frontend.md` (карточки и fallback), `CHANGELOG.md` (Unreleased). Изменения не закоммичены.

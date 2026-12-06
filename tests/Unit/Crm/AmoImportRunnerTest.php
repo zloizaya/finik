@@ -43,6 +43,7 @@ final class AmoImportRunnerTest extends Unit
         $this->assertSame([
             'pipelines',
             'custom_fields',
+            'tags',
             'companies',
             'contacts',
             'leads',

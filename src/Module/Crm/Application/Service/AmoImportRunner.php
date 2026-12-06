@@ -114,6 +114,7 @@ final readonly class AmoImportRunner
         return [
             AmoImportEntityType::PIPELINES,
             AmoImportEntityType::CUSTOM_FIELDS,
+            AmoImportEntityType::TAGS,
             AmoImportEntityType::COMPANIES,
             AmoImportEntityType::CONTACTS,
             AmoImportEntityType::LEADS,

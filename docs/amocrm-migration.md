@@ -68,6 +68,11 @@ CLI: HTTP-запрос остаётся открытым до конца миг�
 | Покупатели | Архив `crm_customers` (сырой JSON, имя) |
 | Каталоги | Архив `crm_catalogs` |
 | Элементы каталогов | Архив `crm_catalog_elements`; товарный каталог → `Inventory\Product` |
+| Теги | Справочник `deal_tags`; теги сделок связываются через `deal_tag_links` |
+
+Связи сделок загрузчик берёт из корня payload (`contacts`, `company`,
+`catalog_elements`) и при отсутствии — из `_embedded`; для компаний
+поддерживаются оба ключа — `company` и `companies`.
 
 Сверка: `make yii crm:amocrm:verify` (при расхождениях — `--fail-on-gap`).
 Связи сделок с товарами: `crm_amocrm_entity_products`, CSV —
@@ -77,7 +82,7 @@ CLI: HTTP-запрос остаётся открытым до конца миг�
 `make yii crm:amocrm:import-deal-items` (опция `--sync-amounts`).
 | Воронки и этапы | `deal_pipelines`, `deal_stages` + mapping-таблицы |
 | Дополнительные поля | Определения и значения; код выводится из `field_code`/id |
-| Пользователи, поля, теги | Сырой архив; mapping по мере загрузки |
+| Пользователи, поля | Сырой архив; mapping по мере загрузки |
 
 Суммы переводятся в целые копейки через `Money::fromRubles()`; `float` не
 используется. Исходные даты создания и авторство примечаний сохраняются.

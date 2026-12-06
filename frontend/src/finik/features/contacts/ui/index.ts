@@ -1,4 +1,5 @@
 export { ContactAvatar, ContactPerson, ContactStatusLabel, MutedDash } from './contact-display';
+export { ContactCustomFields } from './contact-custom-fields';
 export { ContactDeals } from './contact-deals';
 export { ContactFeed } from './contact-feed';
 export { ContactFormModal } from './contact-form-modal';
