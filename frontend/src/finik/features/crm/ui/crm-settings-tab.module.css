@@ -11,6 +11,8 @@
 }
 
 .tabs {
+  /* Неактивные вкладки Gravity используют secondary (≈4.0:1); для AA — complementary. */
+  --g-color-text-secondary: var(--g-color-text-complementary);
   margin-bottom: var(--g-spacing-1);
 }
 

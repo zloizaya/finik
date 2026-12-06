@@ -3,30 +3,54 @@
 # Собирается отдельно от dev-образа: Kaniko строит все стадии Dockerfile,
 # поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в production
 # pipeline. Все слои Alpine укладываются в лимит QRATOR/GitVerse Registry.
+#
+# BOOTSTRAP: PHP-расширения intl/gd/pgsql/zip берутся из последнего
+# опубликованного finikerp-app:latest (они собраны против того же PHP 8.4 ZTS).
+# Финальный образ строится на публичном FrankenPHP, поэтому старый код и слои
+# приложения из донора в него не попадают. TODO: отдельный finikerp-base.
 
 FROM composer/composer:2-bin AS composer
 
-FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS alpine-base
+FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS frankenphp-base
 
-RUN apk add --no-cache unzip
+# Донор скомпилированных расширений. Копируются только .so и ini.
+FROM gitverse.ru/zloizaya/finikerp-app:latest AS php-ext-donor
 
-RUN install-php-extensions \
-    opcache \
-    zip \
-    mbstring \
-    intl \
-    dom \
-    ctype \
-    curl \
-    phar \
-    openssl \
-    xml \
-    xmlwriter \
-    simplexml \
-    pdo \
-    pdo_pgsql \
-    pgsql \
-    gd
+FROM frankenphp-base AS alpine-base
+
+USER root
+
+# runtime-библиотеки для intl, gd, pgsql, zip (без сборки расширений)
+RUN apk add --no-cache \
+    freetype \
+    icu-data-full \
+    icu-libs \
+    libavif \
+    libjpeg-turbo \
+    libpng \
+    libpq \
+    libwebp \
+    libxpm \
+    libzip \
+    unzip
+
+COPY --from=php-ext-donor \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/gd.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/intl.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/opcache.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/pdo_pgsql.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/pgsql.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/zip.so \
+    /usr/local/lib/php/extensions/no-debug-zts-20240924/
+
+COPY --from=php-ext-donor \
+    /usr/local/etc/php/conf.d/docker-php-ext-gd.ini \
+    /usr/local/etc/php/conf.d/docker-php-ext-intl.ini \
+    /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini \
+    /usr/local/etc/php/conf.d/docker-php-ext-pdo_pgsql.ini \
+    /usr/local/etc/php/conf.d/docker-php-ext-pgsql.ini \
+    /usr/local/etc/php/conf.d/docker-php-ext-zip.ini \
+    /usr/local/etc/php/conf.d/
 
 ENV LC_ALL=C.UTF-8
 
@@ -40,10 +64,13 @@ COPY docker/ca/*.crt /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 
 FROM alpine-base AS prod-builder
+USER root
 # Composer запускается от root внутри контейнера. Без этого флага Composer
 # отключает плагины, и yiisoft/config не создаёт config/.merge-plan.php.
 ENV COMPOSER_ALLOW_SUPERUSER=1
 COPY --from=composer /composer /usr/bin/composer
+# В публичной базе есть демо-файл /app/public/index.php — очищаем /app.
+RUN rm -rf /app && mkdir -p /app
 COPY . /app
 
 # Устанавливаем зависимости, затем ПРИНУДИТЕЛЬНО пересобираем план слияния конфигураций.
@@ -59,16 +86,19 @@ RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --clas
     mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf /fontslarge/
 
 FROM alpine-base AS prod
+USER root
 ARG USER_ID=1000
 ARG GROUP_ID=1000
 ARG USER_NAME=appuser
 ARG GROUP_NAME=appuser
 ENV APP_ENV=prod
 RUN \
-	addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
-    adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
+	grep -q "^${GROUP_NAME}:" /etc/group || addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
+    grep -q "^${USER_NAME}:" /etc/passwd || adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+# Удаляем демо-код публичной базы перед копированием приложения.
+RUN rm -rf /app && mkdir -p /app
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor /app/vendor
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/src /app/src
