@@ -456,17 +456,33 @@ export function navigateToInvoice(id: number): void {
   window.location.hash = nextHash;
 }
 
-/** Builds the deals list hash with optional view/pipeline query string. */
-export function dealsHash(options: { view?: 'kanban' | 'table'; pipelineId?: number | null } = {}): string {
+/** Builds the deals list hash with optional view/pipeline/filter query string. */
+export function dealsHash(
+  options: {
+    view?: 'kanban' | 'table';
+    pipelineId?: number | null;
+    fresh?: boolean;
+    mine?: boolean;
+  } = {},
+): string {
   const params = new URLSearchParams();
   if (options.view) params.set('view', options.view);
   if (options.pipelineId) params.set('pipeline', String(options.pipelineId));
+  if (options.fresh) params.set('fresh', '1');
+  if (options.mine) params.set('mine', '1');
   const query = params.toString();
   return query ? `#/deals?${query}` : '#/deals';
 }
 
-/** Navigates to the deal list, optionally preserving view and pipeline in the URL. */
-export function navigateToDeals(options: { view?: 'kanban' | 'table'; pipelineId?: number | null } = {}): void {
+/** Navigates to the deal list, optionally preserving view, pipeline and filters in the URL. */
+export function navigateToDeals(
+  options: {
+    view?: 'kanban' | 'table';
+    pipelineId?: number | null;
+    fresh?: boolean;
+    mine?: boolean;
+  } = {},
+): void {
   if (typeof window === 'undefined') return;
   const nextHash = dealsHash(options);
   if (window.location.hash === nextHash) return;

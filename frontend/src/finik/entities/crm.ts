@@ -45,6 +45,8 @@ export interface CrmSettings {
   defaultDueDays: number;
   defaultWalletId: number | null;
   handleStageChanged: boolean;
+  /** Менеджеры видят только сделки, где они ответственные (admin-only). */
+  managersSeeOnlyOwnDeals: boolean;
   /** Присутствует только в ответе `PATCH` при `generateSecret: true`. */
   webhookSecret?: string;
 }
@@ -58,6 +60,7 @@ export interface UpdateCrmSettingsPayload {
   defaultDueDays?: number;
   defaultWalletId?: number | null;
   handleStageChanged?: boolean;
+  managersSeeOnlyOwnDeals?: boolean;
 }
 
 /** Базовый URL webhook'а (`GET /crm/webhook-url/{provider}`). */

@@ -35,6 +35,7 @@ enum SettingKey: string
     case DefaultCurrency = 'currency.default';
     case CrmDefaultCurrency = 'crm.default_currency';
     case CrmAutoLoseOverdueDays = 'crm.auto_lose_overdue_days';
+    case CrmManagersSeeOnlyOwnDeals = 'crm.managers_see_only_own_deals';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
     case PurchaseApprovalThreshold = 'purchase.approval_threshold';
@@ -56,6 +57,12 @@ enum SettingKey: string
 
     /** Через сколько дней после срока оплаты счёт считается просроченным для авто-провала. */
     public const DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS = 7;
+
+    /**
+     * Менеджеры видят только сделки, где они ответственные. По умолчанию
+     * выключено: менеджер видит все сделки. Admin видит все сделки всегда.
+     */
+    public const DEFAULT_CRM_MANAGERS_SEE_ONLY_OWN_DEALS = '0';
 
     /**
      * Безопасная доля выплаты дивидендов от свободного кэша (этап P4):
@@ -102,6 +109,7 @@ enum SettingKey: string
             self::DefaultCurrency => 'Валюта по умолчанию',
             self::CrmDefaultCurrency => 'Валюта CRM по умолчанию',
             self::CrmAutoLoseOverdueDays => 'Дней просрочки для авто-провала сделки',
+            self::CrmManagersSeeOnlyOwnDeals => 'Менеджеры видят только свои сделки',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
             self::PurchaseApprovalThreshold => 'Порог двухшагового согласования закупки',
@@ -117,7 +125,7 @@ enum SettingKey: string
             self::VatRate, self::BudgetWarningThreshold, self::CrmAutoLoseOverdueDays => self::TYPE_INT,
             self::PurchaseApprovalThreshold => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::CrmDefaultCurrency, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
+            self::DefaultCurrency, self::CrmDefaultCurrency, self::CrmManagersSeeOnlyOwnDeals, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
         };
     }
 
@@ -137,6 +145,7 @@ enum SettingKey: string
             self::DefaultCurrency => self::DEFAULT_CURRENCY,
             self::CrmDefaultCurrency => '',
             self::CrmAutoLoseOverdueDays => self::DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS,
+            self::CrmManagersSeeOnlyOwnDeals => self::DEFAULT_CRM_MANAGERS_SEE_ONLY_OWN_DEALS,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
             self::PurchaseApprovalThreshold => self::DEFAULT_PURCHASE_APPROVAL_THRESHOLD,

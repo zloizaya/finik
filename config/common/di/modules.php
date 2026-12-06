@@ -101,6 +101,7 @@ use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
 use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRepository;
 use App\Module\Deal\Application\Listener\DealPaymentListener;
+use App\Module\Deal\Application\Service\DealAccessService;
 use App\Module\Deal\Application\Service\DealActivityService;
 use App\Module\Deal\Application\Service\DealAutomationService;
 use App\Module\Deal\Application\Service\DealBulkService;
@@ -126,6 +127,7 @@ use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
 use App\Module\Deal\Application\Service\DealActivityServiceInterface;
+use App\Module\Deal\Domain\Service\DealAccessServiceInterface;
 use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
 use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
@@ -907,6 +909,7 @@ return [
     DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
     DealContactRepositoryInterface::class => CycleDealContactRepository::class,
     DealServiceInterface::class => DealService::class,
+    DealAccessServiceInterface::class => DealAccessService::class,
     DealCustomFieldServiceInterface::class => DealCustomFieldService::class,
     DealPaymentServiceInterface::class => DealPaymentService::class,
     DealPipelineServiceInterface::class => DealPipelineService::class,

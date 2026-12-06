@@ -8,6 +8,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Request\DealInput;
 use App\Module\Deal\Domain\Enum\DealStatus;
+use App\Module\Deal\Domain\Service\DealAccessServiceInterface;
 use App\Module\Deal\Domain\Service\DealExportServiceInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -29,6 +30,7 @@ final readonly class DealExportController
 {
     public function __construct(
         private DealExportServiceInterface $service,
+        private DealAccessServiceInterface $dealAccess,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private ResponseFactoryInterface $psrResponseFactory,
@@ -69,8 +71,14 @@ final readonly class DealExportController
             ? strtolower(trim((string) $query['format']))
             : DealExportServiceInterface::FORMAT_CSV;
 
+        $filters = DealInput::listFilters($query);
+        $restrictedId = $this->dealAccess->restrictedResponsibleId();
+        if ($restrictedId !== null) {
+            $filters['responsibleId'] = $restrictedId;
+        }
+
         try {
-            $contents = $this->service->export($format, DealInput::listFilters($query));
+            $contents = $this->service->export($format, $filters);
         } catch (\Throwable $exception) {
             return $this->errors->toResponse($exception);
         }

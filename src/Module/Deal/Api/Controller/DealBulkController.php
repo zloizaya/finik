@@ -8,6 +8,8 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Presenter\DealBulkResultPresenter;
 use App\Module\Deal\Api\Request\DealInput;
+use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\Deal\Domain\Service\DealAccessServiceInterface;
 use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use OpenApi\Attributes as OA;
@@ -38,6 +40,8 @@ final readonly class DealBulkController
 
     public function __construct(
         private DealBulkServiceInterface $service,
+        private DealAccessServiceInterface $dealAccess,
+        private DealRepositoryInterface $deals,
         private CurrentUserIdHolder $currentUser,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
@@ -75,6 +79,16 @@ final readonly class DealBulkController
 
         /** @var list<int> $ids */
         $ids = array_map(static fn(mixed $id): int => (int) $id, (array) $data['ids']);
+
+        $restrictedId = $this->dealAccess->restrictedResponsibleId();
+        if ($restrictedId !== null) {
+            foreach ($ids as $id) {
+                $deal = $this->deals->findWithDeleted($id);
+                if ($deal === null || $deal->getResponsibleId() !== $restrictedId) {
+                    return $this->responseFactory->notFound('Deal not found.');
+                }
+            }
+        }
 
         try {
             $resultData = $this->service->execute(

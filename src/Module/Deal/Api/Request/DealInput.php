@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\Deal\Api\Request;
 
 use App\Module\Deal\Domain\Enum\DealStatus;
+use DateTimeImmutable;
 
 use function array_key_exists;
 use function filter_var;
@@ -29,6 +30,9 @@ use function ucwords;
  */
 final class DealInput
 {
+    /** «Свежие» сделки: обновлены за последние N дней. */
+    public const FRESH_DAYS = 30;
+
     private const FILTER_KEYS = [
         'pipelineId',
         'stageId',
@@ -125,6 +129,25 @@ final class DealInput
         }
 
         return $filters;
+    }
+
+    /**
+     * Нижняя граница `updated_at` для фильтра свежести.
+     *
+     * Явный `updatedFrom` (Y-m-d) имеет приоритет; иначе `fresh=1`
+     * отсекает сделки, не обновлявшиеся FRESH_DAYS дней.
+     *
+     * @param array<array-key, mixed> $query
+     */
+    public static function updatedFrom(array $query): ?DateTimeImmutable
+    {
+        if (isset($query['updatedFrom']) && $query['updatedFrom'] !== '') {
+            return new DateTimeImmutable((string) $query['updatedFrom']);
+        }
+
+        return self::bool($query['fresh'] ?? null)
+            ? new DateTimeImmutable('-' . self::FRESH_DAYS . ' days')
+            : null;
     }
 
     /**

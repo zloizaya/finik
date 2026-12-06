@@ -53,11 +53,14 @@ export function moveDealsBetweenStagePages(
   legalEntityId: number | null,
   ids: readonly number[],
   targetStage: DealStage,
+  filters: { fresh?: boolean; mine?: boolean } = {},
 ): DealStagePageSnapshot[] {
   if (ids.length === 0) return [];
 
+  const fresh = filters.fresh ?? false;
+  const mine = filters.mine ?? false;
   const idSet = new Set(ids);
-  const prefix = qk.dealKanbanStagePagePrefix(pipelineId, legalEntityId);
+  const prefix = qk.dealKanbanStagePagePrefix(pipelineId, legalEntityId, fresh, mine);
   const entries = client.getQueriesData<DealStagePage>({ queryKey: prefix });
   const snapshots: DealStagePageSnapshot[] = [];
   const moving: Deal[] = [];
@@ -78,7 +81,7 @@ export function moveDealsBetweenStagePages(
     });
   }
 
-  const targetKey = qk.dealKanbanStagePage(pipelineId, legalEntityId, targetStage.id, 1);
+  const targetKey = qk.dealKanbanStagePage(pipelineId, legalEntityId, targetStage.id, 1, fresh, mine);
   const target = client.getQueryData<DealStagePage>(targetKey);
   if (target && moving.length > 0) {
     if (!snapshots.some(([key]) => sameKey(key, targetKey))) {

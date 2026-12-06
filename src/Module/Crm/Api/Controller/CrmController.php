@@ -33,6 +33,9 @@ use App\Module\Crm\Domain\Exception\CrmInvalidSettingException;
 use App\Module\Crm\Domain\Exception\CrmProviderNotFoundException;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
 use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Settings\Domain\Enum\SettingKey;
+use App\Module\Settings\Domain\Exception\SettingInvalidValueException;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
@@ -56,6 +59,7 @@ final readonly class CrmController
     public function __construct(
         private CrmProviderRegistry $providers,
         private CrmSettingsServiceInterface $settings,
+        private SettingsServiceInterface $generalSettings,
         private CrmEventRepositoryInterface $events,
         private CounterpartyRepositoryInterface $counterparties,
         private ValidatorInterface $validator,
@@ -150,7 +154,8 @@ final readonly class CrmController
         path: '/crm/settings',
         summary: 'Изменение настроек CRM',
         description: 'Меняются только переданные поля. `enabled`, `webhookSecret`, `generateSecret` '
-            . 'требуют `provider`. Пустой `webhookSecret` удаляет секрет.',
+            . 'требуют `provider`. Пустой `webhookSecret` удаляет секрет. '
+            . '`managersSeeOnlyOwnDeals` управляет видимостью чужих сделок для роли manager.',
         tags: ['Crm'],
         responses: [
             new OA\Response(response: 200, description: 'Настройки после изменения'),
@@ -173,6 +178,7 @@ final readonly class CrmController
             'defaultDueDays' => [new Integer(min: 0, max: CrmSettingsServiceInterface::MAX_DUE_DAYS, skipOnEmpty: true)],
             'defaultWalletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'handleStageChanged' => [new BooleanValue(skipOnEmpty: true)],
+            'managersSeeOnlyOwnDeals' => [new BooleanValue(skipOnEmpty: true)],
         ];
 
         $result = $this->validator->validate($data, $rules);
@@ -227,7 +233,16 @@ final readonly class CrmController
             if (array_key_exists('handleStageChanged', $data)) {
                 $this->settings->setStageChangeTrackingEnabled($this->toBool($data['handleStageChanged']));
             }
+
+            if (array_key_exists('managersSeeOnlyOwnDeals', $data)) {
+                $this->generalSettings->set(
+                    SettingKey::CrmManagersSeeOnlyOwnDeals->value,
+                    $this->toBool($data['managersSeeOnlyOwnDeals']) ? '1' : '0',
+                );
+            }
         } catch (CrmInvalidSettingException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (SettingInvalidValueException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (CrmProviderNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -294,6 +309,9 @@ final readonly class CrmController
             'defaultDueDays' => $this->settings->getDefaultDueDays(),
             'defaultWalletId' => $this->settings->getDefaultWalletId(),
             'handleStageChanged' => $this->settings->isStageChangeTrackingEnabled(),
+            'managersSeeOnlyOwnDeals' => (string) $this->generalSettings->get(
+                SettingKey::CrmManagersSeeOnlyOwnDeals->value,
+            ) === '1',
         ];
     }
 

@@ -9,7 +9,7 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки/загрузке данных */
 
 import { useEffect, useState } from 'react';
-import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { ContentCard, SectionLoader } from '../../../shared/ui';
@@ -25,14 +25,22 @@ export function CrmGeneralTab() {
 
   const [currency, setCurrency] = useState('');
   const [days, setDays] = useState('0');
+  const [managersOnly, setManagersOnly] = useState(false);
 
   const settings = settingsQuery.data ?? [];
   const currencySetting = settings.find((setting) => setting.key === 'crm.default_currency');
   const daysSetting = settings.find((setting) => setting.key === 'crm.auto_lose_overdue_days');
+  const managersOnlySetting = settings.find(
+    (setting) => setting.key === 'crm.managers_see_only_own_deals',
+  );
 
   const currencySettingValue =
     currencySetting === undefined ? undefined : String(currencySetting.value ?? '');
   const daysSettingValue = daysSetting === undefined ? undefined : String(daysSetting.value ?? '0');
+  const managersOnlySettingValue =
+    managersOnlySetting === undefined
+      ? undefined
+      : String(managersOnlySetting.value ?? '0') === '1';
 
   useEffect(() => {
     if (currencySettingValue !== undefined) setCurrency(currencySettingValue);
@@ -41,6 +49,10 @@ export function CrmGeneralTab() {
   useEffect(() => {
     if (daysSettingValue !== undefined) setDays(daysSettingValue);
   }, [daysSettingValue]);
+
+  useEffect(() => {
+    if (managersOnlySettingValue !== undefined) setManagersOnly(managersOnlySettingValue);
+  }, [managersOnlySettingValue]);
 
   const save = async () => {
     const parsedDays = Number.parseInt(days, 10);
@@ -54,6 +66,10 @@ export function CrmGeneralTab() {
         value: currency === '' ? defaultCurrencyCode(currenciesQuery.data) : currency,
       });
       await updateMutation.mutateAsync({ key: 'crm.auto_lose_overdue_days', value: parsedDays });
+      await updateMutation.mutateAsync({
+        key: 'crm.managers_see_only_own_deals',
+        value: managersOnly ? '1' : '0',
+      });
       notifySuccess('Настройки CRM сохранены');
     } catch (error) {
       notifyError('Не удалось сохранить настройки', errorToMessage(error));
@@ -102,6 +118,18 @@ export function CrmGeneralTab() {
             <Text className={styles.hint}>
               Сделка с просроченным счётом дольше этого срока будет переведена в «Провал» при включённой
               автоматизации и назначенной auto-lost стадии.
+            </Text>
+          </div>
+          <div>
+            <Checkbox
+              checked={managersOnly}
+              onUpdate={setManagersOnly}
+              content="Менеджеры видят только свои сделки"
+              qa="crm-managers-see-only-own-deals"
+            />
+            <Text className={styles.hint}>
+              Если включено, роль manager видит в списке, канбане и карточке только сделки, где она
+              ответственная. Admin всегда видит все сделки; на бухгалтерию настройка не влияет.
             </Text>
           </div>
         </div>

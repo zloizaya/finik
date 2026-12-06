@@ -39,7 +39,8 @@ interface DealRepositoryInterface
      *     status?: DealStatus,
      *     search?: string,
      *     createdFrom?: DateTimeImmutable,
-     *     createdTo?: DateTimeImmutable
+     *     createdTo?: DateTimeImmutable,
+     *     updatedFrom?: DateTimeImmutable
      * } $filters
      *
      * @return list<Deal>
@@ -63,12 +64,19 @@ interface DealRepositoryInterface
         ?string $search = null,
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
+        ?DateTimeImmutable $updatedFrom = null,
     ): PaginatedResult;
 
     /**
      * @return list<Deal>
      */
-    public function findByPipeline(int $pipelineId, bool $includeDeleted = false, ?int $legalEntityId = null): array;
+    public function findByPipeline(
+        int $pipelineId,
+        bool $includeDeleted = false,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?DateTimeImmutable $updatedFrom = null,
+    ): array;
 
     /**
      * @return list<Deal>
@@ -126,11 +134,17 @@ interface DealRepositoryInterface
 
     /**
      * Суммы и количество сделок для kanban-колонок, сгруппированные
-     * по стадии и валюте.
+     * по стадии и валюте. Фильтры должны совпадать с выборкой карточек,
+     * иначе счётчики колонок разойдутся с содержимым.
      *
      * @return list<DealStageTotals>
      */
-    public function aggregateKanbanTotals(int $pipelineId, ?int $legalEntityId = null): array;
+    public function aggregateKanbanTotals(
+        int $pipelineId,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?DateTimeImmutable $updatedFrom = null,
+    ): array;
 
     public function save(Deal $deal): void;
 

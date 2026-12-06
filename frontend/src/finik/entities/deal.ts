@@ -153,10 +153,18 @@ export interface DealListFilters {
   typeId?: number | null;
   tagId?: number | null;
   responsibleId?: number | null;
+  /** Alias of responsibleId, accepted by the API. */
+  responsibleUserId?: number | null;
   counterpartyId?: number | null;
   legalEntityId?: number | null;
   status?: DealStatus | null;
   search?: string;
+  /** Only deals updated within the last 30 days. */
+  fresh?: boolean;
+  /** Only deals where the current user is responsible. */
+  mine?: boolean;
+  /** Explicit lower bound for updated_at (Y-m-d). */
+  updatedFrom?: string | null;
   includeDeleted?: boolean;
   page?: number;
   perPage?: number;

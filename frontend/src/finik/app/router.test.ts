@@ -43,9 +43,12 @@ describe('deal routing helpers', () => {
     expect(hashSearchParams('#/deals').toString()).toBe('');
   });
 
-  it('builds the deals hash with the view and pipeline', () => {
+  it('builds the deals hash with the view, pipeline and filters', () => {
     expect(dealsHash()).toBe('#/deals');
     expect(dealsHash({ view: 'kanban', pipelineId: 3 })).toBe('#/deals?view=kanban&pipeline=3');
+    expect(dealsHash({ view: 'table', fresh: true, mine: true })).toBe(
+      '#/deals?view=table&fresh=1&mine=1',
+    );
   });
 });
 

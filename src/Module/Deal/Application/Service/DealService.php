@@ -495,6 +495,7 @@ final class DealService implements DealServiceInterface
         ?string $search = null,
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
+        ?DateTimeImmutable $updatedFrom = null,
     ): PaginatedResult {
         return $this->deals->findPage(
             $params,
@@ -508,12 +509,23 @@ final class DealService implements DealServiceInterface
             $search,
             $includeDeleted,
             $legalEntityId,
+            $updatedFrom,
         );
     }
 
-    public function findByPipeline(int $pipelineId, ?int $legalEntityId = null): array
-    {
-        return $this->deals->findByPipeline($pipelineId, false, $legalEntityId);
+    public function findByPipeline(
+        int $pipelineId,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?DateTimeImmutable $updatedFrom = null,
+    ): array {
+        return $this->deals->findByPipeline(
+            $pipelineId,
+            false,
+            $legalEntityId,
+            $responsibleId,
+            $updatedFrom,
+        );
     }
 
     private function requireDeal(int $id): Deal

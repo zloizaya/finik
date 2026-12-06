@@ -63,6 +63,7 @@ final class CrmCest
             'defaultDueDays' => 0,
             'defaultWalletId' => null,
             'handleStageChanged' => false,
+            'managersSeeOnlyOwnDeals' => false,
         ]);
 
         foreach ($this->scheduledPaymentIds as $id) {
@@ -295,10 +296,15 @@ final class CrmCest
             'webhookSecret' => $secret,
             'defaultDueDays' => 14,
             'handleStageChanged' => true,
+            'managersSeeOnlyOwnDeals' => true,
         ]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
-            'data' => ['defaultDueDays' => 14, 'handleStageChanged' => true],
+            'data' => [
+                'defaultDueDays' => 14,
+                'handleStageChanged' => true,
+                'managersSeeOnlyOwnDeals' => true,
+            ],
         ]);
         $state = $I->grabDataFromResponseByJsonPath('$.data.providers')[0];
         $amo = null;

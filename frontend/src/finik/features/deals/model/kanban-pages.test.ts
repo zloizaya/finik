@@ -74,4 +74,20 @@ describe('moveDealsBetweenStagePages', () => {
     expect(moved?.status).toBe('won');
     expect(moved?.closedAt).not.toBeNull();
   });
+
+  it('uses filtered stage-page keys when fresh/mine filters are active', () => {
+    const client = new QueryClient();
+    const sourceKey = qk.dealKanbanStagePage(1, null, 1, 1, true, true);
+    const targetKey = qk.dealKanbanStagePage(1, null, 2, 1, true, true);
+    client.setQueryData(sourceKey, page([makeDeal(8, 1)], 1));
+    client.setQueryData(targetKey, page([], 0));
+
+    moveDealsBetweenStagePages(client, 1, null, [8], makeStage(2), {
+      fresh: true,
+      mine: true,
+    });
+
+    expect(client.getQueryData<DealStagePage>(sourceKey)?.items).toEqual([]);
+    expect(client.getQueryData<DealStagePage>(targetKey)?.items.map((deal) => deal.id)).toEqual([8]);
+  });
 });

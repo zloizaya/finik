@@ -108,4 +108,31 @@ describe('useKanbanStagePages', () => {
     });
     expect(result.current.states[1]?.hasMore).toBe(false);
   });
+
+  it('passes fresh and mine filters to stage pages', async () => {
+    mockedApiRequest.mockClear();
+    mockedApiRequest.mockImplementation(async () => pageResponse(1));
+
+    const { result } = renderHook(
+      () =>
+        useKanbanStagePages({
+          pipelineId: 1,
+          stages: [stage],
+          enabled: true,
+          fresh: true,
+          mine: true,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.states[1]?.deals).toHaveLength(50);
+    });
+    expect(mockedApiRequest).toHaveBeenCalledWith(
+      '/deals',
+      expect.objectContaining({
+        params: expect.objectContaining({ fresh: '1', mine: '1', stageId: 1 }),
+      }),
+    );
+  });
 });

@@ -70,10 +70,14 @@ function dealQuery(filters: DealListFilters) {
     typeId: filters.typeId ?? undefined,
     tagId: filters.tagId ?? undefined,
     responsibleId: filters.responsibleId ?? undefined,
+    responsibleUserId: filters.responsibleUserId ?? undefined,
     counterpartyId: filters.counterpartyId ?? undefined,
     legalEntityId: filters.legalEntityId ?? undefined,
     status: filters.status ?? undefined,
     search: filters.search?.trim() ? filters.search.trim() : undefined,
+    fresh: filters.fresh ? '1' : undefined,
+    mine: filters.mine ? '1' : undefined,
+    updatedFrom: filters.updatedFrom ?? undefined,
     includeDeleted: filters.includeDeleted ? 'true' : undefined,
     sort: filters.sort ?? undefined,
   };
@@ -172,12 +176,20 @@ function invalidateDealItems(client: ReturnType<typeof useQueryClient>, id: numb
 /** GET /deals/kanban?pipelineId=&includeDeals= */
 export function useDealKanbanQuery(
   pipelineId: number | null,
-  options: { enabled?: boolean; legalEntityId?: number | null; includeDeals?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    legalEntityId?: number | null;
+    includeDeals?: boolean;
+    fresh?: boolean;
+    mine?: boolean;
+  } = {},
 ) {
   const legalEntityId = options.legalEntityId ?? null;
   const includeDeals = options.includeDeals ?? true;
+  const fresh = options.fresh ?? false;
+  const mine = options.mine ?? false;
   return useQuery({
-    queryKey: [...qk.dealKanban(pipelineId), legalEntityId, includeDeals],
+    queryKey: qk.dealKanban(pipelineId, legalEntityId, includeDeals, fresh, mine),
     queryFn: async () =>
       dealKanbanFromApi(
         await apiRequest<Record<string, unknown>>('/deals/kanban', {
@@ -185,6 +197,8 @@ export function useDealKanbanQuery(
             pipelineId: pipelineId ?? undefined,
             legalEntityId: legalEntityId ?? undefined,
             includeDeals: includeDeals ? undefined : 'false',
+            fresh: fresh ? '1' : undefined,
+            mine: mine ? '1' : undefined,
           },
         }),
       ),
@@ -199,6 +213,8 @@ async function fetchDealStagePage(
   legalEntityId: number | null,
   page: number,
   perPage: number,
+  fresh = false,
+  mine = false,
 ): Promise<DealStagePage> {
   const raw = await apiRequest<PaginatedResponse<DealApiRaw>>('/deals', {
     params: {
@@ -207,6 +223,8 @@ async function fetchDealStagePage(
       legalEntityId: legalEntityId ?? undefined,
       page,
       perPage,
+      fresh: fresh ? '1' : undefined,
+      mine: mine ? '1' : undefined,
     },
   });
 
@@ -220,6 +238,8 @@ export interface UseKanbanStagePagesOptions {
   enabled?: boolean;
   perPage?: number;
   initialPages?: number;
+  fresh?: boolean;
+  mine?: boolean;
 }
 
 export interface UseKanbanStagePagesResult {
@@ -243,8 +263,10 @@ export function useKanbanStagePages({
   enabled = true,
   perPage = DEFAULT_PER_PAGE,
   initialPages = 1,
+  fresh = false,
+  mine = false,
 }: UseKanbanStagePagesOptions): UseKanbanStagePagesResult {
-  const scope = `${pipelineId ?? 0}:${legalEntityId ?? 'all'}`;
+  const scope = `${pipelineId ?? 0}:${legalEntityId ?? 'all'}:${fresh ? 1 : 0}:${mine ? 1 : 0}`;
   const [loaded, setLoaded] = useState<{ scope: string; pages: Record<number, number> }>({
     scope,
     pages: {},
@@ -273,15 +295,16 @@ export function useKanbanStagePages({
       const count = Math.max(1, pages[stage.id] ?? initialPages);
       for (let page = 1; page <= count; page += 1) {
         definitions.push({
-          queryKey: qk.dealKanbanStagePage(pipelineId, legalEntityId, stage.id, page),
-          queryFn: () => fetchDealStagePage(pipelineId, stage.id, legalEntityId, page, perPage),
+          queryKey: qk.dealKanbanStagePage(pipelineId, legalEntityId, stage.id, page, fresh, mine),
+          queryFn: () =>
+            fetchDealStagePage(pipelineId, stage.id, legalEntityId, page, perPage, fresh, mine),
           staleTime: 30_000,
         });
       }
     }
 
     return definitions;
-  }, [enabled, initialPages, legalEntityId, pages, perPage, pipelineId, stages]);
+  }, [enabled, fresh, initialPages, legalEntityId, mine, pages, perPage, pipelineId, stages]);
 
   const results = useQueries({ queries });
 

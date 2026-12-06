@@ -90,6 +90,10 @@ export function DealsPage() {
   const showLostColumns = useDealsViewStore((s) => s.showLostColumns);
   const setShowWonColumns = useDealsViewStore((s) => s.setShowWonColumns);
   const setShowLostColumns = useDealsViewStore((s) => s.setShowLostColumns);
+  const freshOnly = useDealsViewStore((s) => s.freshOnly);
+  const onlyMine = useDealsViewStore((s) => s.onlyMine);
+  const setFreshOnly = useDealsViewStore((s) => s.setFreshOnly);
+  const setOnlyMine = useDealsViewStore((s) => s.setOnlyMine);
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -129,14 +133,18 @@ export function DealsPage() {
   }, [pipelines, storedPipelineId]);
   const pipelineId = currentPipeline?.id ?? null;
 
-  // URL query (?view=, ?pipeline=) is the source of truth on first render.
+  // URL query (?view=, ?pipeline=, ?fresh=, ?mine=) is the source of truth on first render.
   useEffect(() => {
     const params = hashSearchParams(window.location.hash);
     const urlView = params.get('view');
     const urlPipeline = Number(params.get('pipeline'));
+    const urlFresh = params.get('fresh');
+    const urlMine = params.get('mine');
     if (urlView === 'table' || urlView === 'kanban') setView(urlView);
     if (Number.isInteger(urlPipeline) && urlPipeline > 0) setStorePipelineId(urlPipeline);
-  }, [setStorePipelineId, setView]);
+    if (urlFresh !== null) setFreshOnly(urlFresh === '1' || urlFresh === 'true');
+    if (urlMine !== null) setOnlyMine(urlMine === '1' || urlMine === 'true');
+  }, [setFreshOnly, setOnlyMine, setStorePipelineId, setView]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -155,15 +163,25 @@ export function DealsPage() {
   }, [pipelineId, pipelines.length, setStorePipelineId, storedPipelineId]);
 
   const updateUrl = useCallback(
-    (nextView: DealsView, nextPipelineId: number | null) => {
-      navigateToDeals({ view: nextView, pipelineId: nextPipelineId });
+    (
+      nextView: DealsView,
+      nextPipelineId: number | null,
+      nextFresh: boolean,
+      nextMine: boolean,
+    ) => {
+      navigateToDeals({
+        view: nextView,
+        pipelineId: nextPipelineId,
+        fresh: nextFresh,
+        mine: nextMine,
+      });
     },
     [],
   );
 
   const handleView = (next: DealsView) => {
     setView(next);
-    updateUrl(next, pipelineId);
+    updateUrl(next, pipelineId, freshOnly, onlyMine);
   };
 
   const handlePipeline = (nextId: string) => {
@@ -172,7 +190,19 @@ export function DealsPage() {
     setStorePipelineId(parsed);
     setStageId('');
     setSelected(new Set());
-    updateUrl(view, parsed);
+    updateUrl(view, parsed, freshOnly, onlyMine);
+  };
+
+  const handleFreshOnly = (enabled: boolean) => {
+    setFreshOnly(enabled);
+    page.reset();
+    updateUrl(view, pipelineId, enabled, onlyMine);
+  };
+
+  const handleOnlyMine = (enabled: boolean) => {
+    setOnlyMine(enabled);
+    page.reset();
+    updateUrl(view, pipelineId, freshOnly, enabled);
   };
 
   const filters = useMemo(
@@ -183,15 +213,30 @@ export function DealsPage() {
       status: status === '' ? null : status,
       search,
       legalEntityId,
+      fresh: freshOnly,
+      mine: onlyMine,
       page: page.page,
       perPage: page.perPage,
     }),
-    [pipelineId, stageId, typeId, status, search, legalEntityId, page.page, page.perPage],
+    [
+      pipelineId,
+      stageId,
+      typeId,
+      status,
+      search,
+      legalEntityId,
+      freshOnly,
+      onlyMine,
+      page.page,
+      page.perPage,
+    ],
   );
 
   const kanbanQuery = useDealKanbanQuery(pipelineId, {
     enabled: view === 'kanban' && pipelineId !== null,
     legalEntityId,
+    fresh: freshOnly,
+    mine: onlyMine,
     // Метаданные колонок без массива сделок: карточки грузятся постадийно.
     includeDeals: false,
   });
@@ -210,6 +255,8 @@ export function DealsPage() {
     pipelineId,
     stages: kanbanStages,
     legalEntityId,
+    fresh: freshOnly,
+    mine: onlyMine,
     enabled: view === 'kanban' && kanbanReady,
   });
   const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: view === 'table' });
@@ -288,6 +335,7 @@ export function DealsPage() {
       legalEntityId,
       ids,
       target,
+      { fresh: freshOnly, mine: onlyMine },
     );
 
     try {
@@ -603,6 +651,21 @@ export function DealsPage() {
             aria-label="Поиск по сделкам"
             startContent={<Icon data={Magnifier} size={16} />}
             qa="deals-search"
+          />
+        </div>
+
+        <div className={styles.toolbarGroup} role="group" aria-label="Фильтры сделок">
+          <Checkbox
+            checked={freshOnly}
+            onUpdate={handleFreshOnly}
+            content="Только свежие (30 дней)"
+            qa="deals-toggle-fresh"
+          />
+          <Checkbox
+            checked={onlyMine}
+            onUpdate={handleOnlyMine}
+            content="Только мои"
+            qa="deals-toggle-mine"
           />
         </div>
 
