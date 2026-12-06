@@ -182,6 +182,7 @@ export const AMO_IMPORT_ENTITY_LABELS: Record<string, string> = {
   companies: 'Компании',
   contacts: 'Контакты',
   leads: 'Сделки',
+  lead_contacts: 'Связи сделок с контактами',
   tasks: 'Задачи',
   notes: 'Примечания',
   calls: 'Звонки',

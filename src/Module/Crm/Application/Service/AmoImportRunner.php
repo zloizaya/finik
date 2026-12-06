@@ -70,6 +70,15 @@ final readonly class AmoImportRunner
     }
 
     /**
+     * Дозагрузка только связей сделок с контактами (Entity Links API) для
+     * уже выгруженных сделок. Не перекачивает карточки целиком.
+     */
+    public function refreshLeadContacts(int $limit = 0, int $sleepMs = 200): AmoImportRun
+    {
+        return $this->extractService->refreshLeadContacts($limit, $sleepMs);
+    }
+
+    /**
      * @param list<AmoImportEntityType>|null $types null — основные типы, как `crm:amocrm:load` без `--entity`.
      * @param list<int> $excludeStatusIds
      * @param null|callable(AmoImportEntityType):void $onType

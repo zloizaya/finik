@@ -30,6 +30,7 @@ use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
 use App\Module\Deal\Domain\Entity\DealTag;
 use App\Tests\Support\Crm\FakeAmoEntityMappingRepository;
 use App\Tests\Support\Crm\FakeAmoEntityProductRepository;
+use App\Tests\Unit\Deal\Support\InMemoryDealContactRepository;
 use App\Tests\Unit\Deal\Support\InMemoryDealTagLinkRepository;
 use App\Tests\Unit\Deal\Support\InMemoryDealTagRepository;
 use Codeception\Test\Unit;
@@ -214,6 +215,76 @@ final class AmoLoadServicePayloadTest extends Unit
             89,
             $this->invoke($service, 'linkedEntityId', 'acc', $payload, 'contacts'),
         );
+    }
+
+    public function testDealContactsAreSyncedIdempotentlyAndMainContactIsResolved(): void
+    {
+        $mappings = new FakeAmoEntityMappingRepository();
+        $mappings->add(
+            'acc',
+            'contacts',
+            '601',
+            new AmoEntityMapping('acc', 'contact', 88, 'contacts', '601'),
+        );
+        $mappings->add(
+            'acc',
+            'contacts',
+            '602',
+            new AmoEntityMapping('acc', 'contact', 89, 'contacts', '602'),
+        );
+        $dealContacts = new InMemoryDealContactRepository();
+        $service = $this->makeService([
+            'payloadReader' => new AmoPayloadReader(),
+            'mappings' => $mappings,
+            'dealContacts' => $dealContacts,
+        ]);
+
+        $payload = [
+            'contacts' => [
+                ['id' => 601, 'is_main' => false],
+                ['id' => 602, 'is_main' => true],
+                ['id' => 603, 'is_main' => false],
+            ],
+        ];
+
+        $first = $this->invoke($service, 'syncDealContacts', 42, 'acc', $payload);
+        $this->assertSame(89, $first['mainContactId']);
+        $this->assertTrue($first['explicitMain']);
+        $this->assertSame([603], $first['unresolved']);
+        $this->assertSame([
+            ['contactId' => 88, 'isMain' => false],
+            ['contactId' => 89, 'isMain' => true],
+        ], $dealContacts->findByDeal(42));
+
+        $second = $this->invoke($service, 'syncDealContacts', 42, 'acc', $payload);
+        $this->assertSame(89, $second['mainContactId']);
+        $this->assertCount(2, $dealContacts->findByDeal(42));
+        $this->assertSame(2, $dealContacts->countAll());
+    }
+
+    public function testSingleDealContactLinkIsNotDuplicatedOnReRun(): void
+    {
+        $mappings = new FakeAmoEntityMappingRepository();
+        $mappings->add(
+            'acc',
+            'contacts',
+            '601',
+            new AmoEntityMapping('acc', 'contact', 88, 'contacts', '601'),
+        );
+        $dealContacts = new InMemoryDealContactRepository();
+        $service = $this->makeService([
+            'payloadReader' => new AmoPayloadReader(),
+            'mappings' => $mappings,
+            'dealContacts' => $dealContacts,
+        ]);
+
+        $payload = ['contacts' => [['id' => 601, 'is_main' => true]]];
+
+        $this->invoke($service, 'syncDealContacts', 42, 'acc', $payload);
+        $this->invoke($service, 'syncDealContacts', 42, 'acc', $payload);
+
+        $this->assertSame([['contactId' => 88, 'isMain' => true]], $dealContacts->findByDeal(42));
+        $this->assertSame(1, $dealContacts->countAll());
     }
 
     public function testDealProductsAreReadFromTopLevelCatalogElements(): void

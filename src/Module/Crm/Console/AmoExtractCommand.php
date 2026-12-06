@@ -65,16 +65,43 @@ final class AmoExtractCommand extends Command
                 )),
             )
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Максимум записей на тип (для пилота)', '0')
-            ->addOption('sleep-ms', null, InputOption::VALUE_REQUIRED, 'Пауза между страницами, мс', '200');
+            ->addOption('sleep-ms', null, InputOption::VALUE_REQUIRED, 'Пауза между запросами, мс', '200')
+            ->addOption(
+                'refresh-links',
+                null,
+                InputOption::VALUE_NONE,
+                'Только дозагрузить связи сделок с контактами (Entity Links API), без повторной выгрузки сделок',
+            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $types = $this->resolveTypes((string) ($input->getOption('entity') ?? ''));
+        $entityOption = (string) ($input->getOption('entity') ?? '');
+        $types = $this->resolveTypes($entityOption);
         $limit = max(0, (int) $input->getOption('limit'));
         $sleepMs = max(0, (int) $input->getOption('sleep-ms'));
 
         try {
+            if ((bool) $input->getOption('refresh-links')) {
+                if (trim($entityOption) === '') {
+                    $types = [AmoImportEntityType::LEADS];
+                }
+                if ($types !== [AmoImportEntityType::LEADS]) {
+                    throw new \InvalidArgumentException('--refresh-links поддерживает только --entity=leads.');
+                }
+
+                $output->writeln('Дозагрузка связей сделок с контактами (Entity Links API)...');
+                $run = $this->runner->refreshLeadContacts($limit, $sleepMs);
+                $output->writeln(sprintf(
+                    '  готово: %d сделок, ошибок: %d, run #%s',
+                    $run->getExtractedCount(),
+                    $run->getFailedCount(),
+                    $run->getId() === null ? '?' : (string) $run->getId(),
+                ));
+
+                return Command::SUCCESS;
+            }
+
             foreach ($this->runner->extractEach(
                 $types,
                 $limit,

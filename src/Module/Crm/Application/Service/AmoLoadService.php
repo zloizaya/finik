@@ -34,6 +34,7 @@ use App\Module\Deal\Domain\Entity\DealTag;
 use App\Module\Deal\Domain\Enum\DealStageGroup;
 use App\Module\Deal\Domain\Enum\DealStatus;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealContactRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
@@ -116,6 +117,7 @@ final readonly class AmoLoadService
         private DealStageRepositoryInterface $stages,
         private DealRepositoryInterface $deals,
         private DealTagRepositoryInterface $dealTags,
+        private DealContactRepositoryInterface $dealContacts,
         private DealCommentRepositoryInterface $dealComments,
         private TaskRepositoryInterface $tasks,
         private AmoCallRepositoryInterface $calls,
@@ -356,6 +358,16 @@ final readonly class AmoLoadService
         $dealId = $deal->getId();
         if ($dealId === null) {
             throw new \RuntimeException('Unsorted deal was saved without id.');
+        }
+
+        $contactSync = $this->syncDealContacts($dealId, $accountId, $payload);
+        $currentContactId = $deal->getContactId();
+        if ($contactSync['mainContactId'] !== null
+            && $currentContactId !== $contactSync['mainContactId']
+            && (($currentContactId ?? 0) < 1 || $contactSync['explicitMain'])
+        ) {
+            $deal->linkContact($contactSync['mainContactId']);
+            $this->deals->save($deal);
         }
 
         $this->syncDealTags($dealId, ['_embedded' => ['tags' => [['name' => 'amo:unsorted']]]]);
@@ -825,8 +837,13 @@ final readonly class AmoLoadService
                         $existing->linkCounterparty($counterpartyId);
                         $changed = true;
                     }
-                    $contactId = $this->linkedEntityId($accountId, $payload, 'contacts');
-                    if ($existing->getContactId() === null && $contactId !== null) {
+                    $contactSync = $this->syncDealContacts($existingId, $accountId, $payload);
+                    $contactId = $contactSync['mainContactId'];
+                    $currentContactId = $existing->getContactId();
+                    if ($contactId !== null
+                        && (($currentContactId ?? 0) < 1
+                            || ($contactSync['explicitMain'] && $currentContactId !== $contactId))
+                    ) {
                         $existing->linkContact($contactId);
                         $changed = true;
                     }
@@ -887,6 +904,16 @@ final readonly class AmoLoadService
         $dealId = $deal->getId();
         if ($dealId === null) {
             throw new \RuntimeException('Deal was saved without id.');
+        }
+
+        $contactSync = $this->syncDealContacts($dealId, $accountId, $payload);
+        $currentContactId = $deal->getContactId();
+        if ($contactSync['mainContactId'] !== null
+            && $currentContactId !== $contactSync['mainContactId']
+            && (($currentContactId ?? 0) < 1 || $contactSync['explicitMain'])
+        ) {
+            $deal->linkContact($contactSync['mainContactId']);
+            $this->deals->save($deal);
         }
 
         $closedAt = $this->dateFromTimestamp($payload['closed_at'] ?? null);
@@ -963,6 +990,51 @@ final readonly class AmoLoadService
         }
 
         return [$pipelineId, $stage];
+    }
+
+    /**
+     * Переносит все связи сделки с контактами в `deal_contacts`.
+     *
+     * Контакты, которые ещё не загружены (нет mapping), пропускаются: сделка
+     * не должна падать из-за неполного архива. Основной контакт возвращается
+     * отдельно, чтобы обновить legacy-поле `deals.contact_id`.
+     *
+     * @param array<string, mixed> $payload
+     * @return array{mainContactId: int|null, explicitMain: bool, unresolved: list<int>}
+     */
+    private function syncDealContacts(int $dealId, string $accountId, array $payload): array
+    {
+        $contacts = $this->payloadReader->contacts($payload);
+        if ($contacts === []) {
+            return ['mainContactId' => null, 'explicitMain' => false, 'unresolved' => []];
+        }
+
+        $links = [];
+        $unresolved = [];
+        $explicitMain = null;
+        foreach ($contacts as $contact) {
+            $mapping = $this->mappings->findByAmo($accountId, 'contacts', (string) $contact['id']);
+            $contactId = $mapping?->getFinikEntityId();
+            if ($contactId === null) {
+                $unresolved[] = $contact['id'];
+                continue;
+            }
+
+            if ($contact['is_main'] && $explicitMain === null) {
+                $explicitMain = $contactId;
+            }
+            $links[] = ['contactId' => $contactId, 'isMain' => $contact['is_main']];
+        }
+
+        if ($links === []) {
+            return ['mainContactId' => null, 'explicitMain' => false, 'unresolved' => $unresolved];
+        }
+
+        return [
+            'mainContactId' => $this->dealContacts->syncForDeal($dealId, $links),
+            'explicitMain' => $explicitMain !== null,
+            'unresolved' => $unresolved,
+        ];
     }
 
     /**

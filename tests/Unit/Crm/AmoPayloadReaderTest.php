@@ -122,6 +122,65 @@ final class AmoPayloadReaderTest extends Unit
         );
     }
 
+    public function testContactsExtractIdAndMainFlagFromLeadPayload(): void
+    {
+        $payload = [
+            'contacts' => [
+                ['id' => 601, 'name' => 'Иван', 'is_main' => true],
+                ['id' => '602', 'name' => 'Пётр', 'is_main' => false],
+                ['id' => 601, 'name' => 'Иван', 'is_main' => false],
+            ],
+        ];
+
+        $this->assertSame([
+            ['id' => 601, 'is_main' => true],
+            ['id' => 602, 'is_main' => false],
+        ], $this->reader->contacts($payload));
+    }
+
+    public function testContactsFallBackToEmbeddedAndDefaultMainToFalse(): void
+    {
+        $payload = [
+            '_embedded' => [
+                'contacts' => [
+                    ['id' => 701],
+                ],
+            ],
+        ];
+
+        $this->assertSame(
+            [['id' => 701, 'is_main' => false]],
+            $this->reader->contacts($payload),
+        );
+    }
+
+    public function testEntityContactLinksUseMetadataMainFlag(): void
+    {
+        $links = [
+            [
+                'entity_id' => 10,
+                'to_entity_id' => 601,
+                'to_entity_type' => 'contacts',
+                'metadata' => ['is_main' => true],
+            ],
+            [
+                'entity_id' => 10,
+                'to_entity_id' => 602,
+                'to_entity_type' => 'contacts',
+            ],
+            [
+                'entity_id' => 10,
+                'to_entity_id' => 20,
+                'to_entity_type' => 'companies',
+            ],
+        ];
+
+        $this->assertSame([
+            ['id' => 601, 'is_main' => true],
+            ['id' => 602, 'is_main' => false],
+        ], $this->reader->entityContactLinks($links));
+    }
+
     public function testLinksFallBackToEmbedded(): void
     {
         $payload = [

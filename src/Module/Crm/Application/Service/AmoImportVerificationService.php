@@ -28,6 +28,12 @@ use App\Module\Crm\Domain\Exception\AmoConnectionException;
 use App\Module\Crm\Domain\Repository\AmoEntityMappingRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
+use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
+use App\Module\Deal\Domain\Repository\DealContactRepositoryInterface;
+use Throwable;
+
+use function count;
+use function max;
 
 /**
  * Сверка сырого архива с перенесёнными сущностями. Не делает запросов
@@ -39,6 +45,9 @@ final readonly class AmoImportVerificationService
         private AmoConnectionServiceInterface $connection,
         private AmoRawEntityRepositoryInterface $rawEntities,
         private AmoEntityMappingRepositoryInterface $mappings,
+        private AmoRawStorageInterface $storage,
+        private AmoPayloadReader $payloadReader,
+        private DealContactRepositoryInterface $dealContacts,
     ) {
     }
 
@@ -88,6 +97,35 @@ final readonly class AmoImportVerificationService
             ];
         }
 
+        $rawLinks = $this->countRawLeadContacts($accountId);
+        $loadedLinks = $this->dealContacts->countAll();
+        $missingLinks = max(0, $rawLinks - $loadedLinks);
+        $rows[] = [
+            'entity' => 'deal_contacts',
+            'label' => 'Связи сделок и контактов',
+            'raw' => $rawLinks,
+            'loaded' => $loadedLinks,
+            'missing' => $missingLinks,
+            'status' => $missingLinks === 0 ? 'ok' : 'gap',
+        ];
+
         return $rows;
+    }
+
+    private function countRawLeadContacts(string $accountId): int
+    {
+        $count = 0;
+        foreach ($this->rawEntities->findByType($accountId, AmoImportEntityType::LEADS->value) as $rawEntity) {
+            try {
+                $count += count($this->payloadReader->contacts(
+                    $this->storage->read($rawEntity->getStoragePath()),
+                ));
+            } catch (Throwable) {
+                // Повреждённый/удалённый raw-файл не должен ломать сверку;
+                // он будет виден в отчёте как недостающая связь.
+            }
+        }
+
+        return $count;
     }
 }

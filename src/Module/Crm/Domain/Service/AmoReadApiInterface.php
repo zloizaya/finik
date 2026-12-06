@@ -57,6 +57,14 @@ interface AmoReadApiInterface
     public function fetchCatalogElements(int $catalogId, int $page, int $limit): AmoPage;
 
     /**
+     * Entity Links API (`/api/v4/{type}/{id}/links`). Для сделок здесь лежат
+     * привязки к контактам, если они не были запрошены через `with=contacts`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchEntityLinks(string $entityType, int $entityId): array;
+
+    /**
      * Справочники (пользователи, воронки, поля, теги) забираются целиком.
      *
      * @return list<array<string, mixed>>

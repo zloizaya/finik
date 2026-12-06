@@ -26,8 +26,16 @@ use function array_is_list;
 use function array_key_exists;
 use function array_unique;
 use function array_values;
+use function filter_var;
 use function is_array;
+use function is_bool;
+use function is_int;
+use function is_numeric;
+use function is_string;
 use function trim;
+
+use const FILTER_NULL_ON_FAILURE;
+use const FILTER_VALIDATE_BOOLEAN;
 
 /**
  * Читает вложенные сущности из сырого JSON amoCRM.
@@ -70,6 +78,78 @@ final class AmoPayloadReader
     }
 
     /**
+     * Контакты сделки: SDK отдаёт их в корне (`contacts`), Entity Links API —
+     * в `_embedded.links` (см. {@see entityContactLinks()}). Возвращаем только
+     * id и признак основного контакта, чтобы загрузчик не зависел от формата.
+     *
+     * @param array<string, mixed> $payload
+     * @return list<array{id: int, is_main: bool}>
+     */
+    public function contacts(array $payload): array
+    {
+        $contacts = [];
+        foreach ($this->items($payload, 'contacts') as $item) {
+            $id = $item['id'] ?? null;
+            if (!is_int($id) && !is_string($id)) {
+                continue;
+            }
+            $id = trim((string) $id);
+            if ($id === '' || !is_numeric($id)) {
+                continue;
+            }
+
+            $contactId = (int) $id;
+            $isMain = $this->boolValue($item['is_main'] ?? false);
+            if (isset($contacts[$contactId])) {
+                $isMain = $contacts[$contactId]['is_main'] || $isMain;
+            }
+            $contacts[$contactId] = ['id' => $contactId, 'is_main' => $isMain];
+        }
+
+        return array_values($contacts);
+    }
+
+    /**
+     * Ссылки из Entity Links API (`GET /api/v4/leads/{id}/links`):
+     * `to_entity_type = contacts`, `to_entity_id`, `metadata.is_main`.
+     *
+     * @param list<array<string, mixed>> $links
+     * @return list<array{id: int, is_main: bool}>
+     */
+    public function entityContactLinks(array $links): array
+    {
+        $contacts = [];
+        foreach ($links as $link) {
+            $toType = $link['to_entity_type'] ?? null;
+            if ($toType !== 'contacts') {
+                continue;
+            }
+
+            $toId = $link['to_entity_id'] ?? null;
+            if (!is_int($toId) && !is_string($toId)) {
+                continue;
+            }
+            $toId = trim((string) $toId);
+            if ($toId === '' || !is_numeric($toId)) {
+                continue;
+            }
+
+            $metadata = $link['metadata'] ?? null;
+            $isMain = $this->boolValue(
+                is_array($metadata) ? ($metadata['is_main'] ?? false) : ($link['is_main'] ?? false),
+            );
+
+            $contactId = (int) $toId;
+            if (isset($contacts[$contactId])) {
+                $isMain = $contacts[$contactId]['is_main'] || $isMain;
+            }
+            $contacts[$contactId] = ['id' => $contactId, 'is_main' => $isMain];
+        }
+
+        return array_values($contacts);
+    }
+
+    /**
      * @param array<string, mixed> $payload
      * @return list<array<string, mixed>>
      */
@@ -97,6 +177,15 @@ final class AmoPayloadReader
         }
 
         return array_values(array_unique($names));
+    }
+
+    private function boolValue(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
     }
 
     /**

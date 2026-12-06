@@ -34,6 +34,7 @@ use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
 use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
 use App\Module\Crm\Domain\Service\AmoReadApiInterface;
 use DateTimeImmutable;
+use RuntimeException;
 use Throwable;
 
 use function array_slice;
@@ -67,6 +68,7 @@ final readonly class AmoExtractService
         private AmoImportRunRepositoryInterface $runs,
         private AmoRawEntityRepositoryInterface $rawEntities,
         private AmoRawStorageInterface $storage,
+        private AmoPayloadReader $payloadReader,
     ) {}
 
     public function extract(AmoImportEntityType $type, int $limit = 0, int $sleepMs = 200): AmoImportRun
@@ -133,6 +135,89 @@ final readonly class AmoExtractService
 
                     ++$page;
                 }
+            }
+
+            $run->complete();
+            $this->runs->save($run);
+        } catch (Throwable $exception) {
+            $run->fail($exception->getMessage());
+            $this->runs->save($run);
+
+            throw $exception;
+        }
+
+        return $run;
+    }
+
+    /**
+     * Дозагрузка связей сделок с контактами для уже выгруженного архива.
+     *
+     * Сделки, выгруженные до появления `with=contacts`, не содержат контактов
+     * в payload. Повторно скачивать 58k сделок не нужно: Entity Links API
+     * отдаёт только связи по каждой уже сохранённой сделке. Результат
+     * дописывается в тот же raw-файл (`contacts` и `_embedded.contacts`),
+     * поэтому последующий `crm:amocrm:load --entity=leads` подхватит связи.
+     */
+    public function refreshLeadContacts(int $limit = 0, int $sleepMs = 200): AmoImportRun
+    {
+        $accountId = $this->connection->getState()->accountId;
+        if ($accountId === null) {
+            throw AmoConnectionException::notConfigured();
+        }
+
+        $run = new AmoImportRun(
+            AmoImportPhase::EXTRACT,
+            'lead_contacts',
+            ['limit' => $limit, 'sleep_ms' => $sleepMs, 'refresh_links' => true],
+        );
+        $this->runs->save($run);
+        $run->start();
+        $this->runs->save($run);
+
+        $api = $this->apiFactory->create();
+        $account = (string) $accountId;
+        $processed = 0;
+        $consecutiveFailures = 0;
+
+        try {
+            foreach ($this->rawEntities->findByType($account, AmoImportEntityType::LEADS->value, $limit) as $rawEntity) {
+                if ($processed > 0 && $sleepMs > 0) {
+                    usleep($sleepMs * 1000);
+                }
+
+                try {
+                    $payload = $this->storage->read($rawEntity->getStoragePath());
+                    $links = $api->fetchEntityLinks('leads', (int) $rawEntity->getAmoId());
+                    $contacts = $this->payloadReader->entityContactLinks($links);
+
+                    $payload['contacts'] = $contacts;
+                    if (!isset($payload['_embedded']) || !is_array($payload['_embedded'])) {
+                        $payload['_embedded'] = [];
+                    }
+                    $payload['_embedded']['contacts'] = $contacts;
+                    $payload['_embedded']['links'] = $links;
+
+                    $run->addExtracted($this->saveItems($account, AmoImportEntityType::LEADS, [$payload]));
+                    $consecutiveFailures = 0;
+                } catch (Throwable $exception) {
+                    $run->addFailed(1);
+                    $run->noteError($rawEntity->getAmoId() . ': ' . $exception->getMessage());
+                    $this->runs->save($run);
+
+                    // Не молотим 58k запросов при протухшем токене или
+                    // недоступном API: несколько ошибок подряд — стоп.
+                    if (++$consecutiveFailures >= 10) {
+                        throw new RuntimeException(
+                            'Слишком много ошибок подряд при дозагрузке связей: ' . $exception->getMessage(),
+                            0,
+                            $exception,
+                        );
+                    }
+                }
+
+                ++$processed;
+                $run->setCursor($rawEntity->getAmoId());
+                $this->runs->save($run);
             }
 
             $run->complete();

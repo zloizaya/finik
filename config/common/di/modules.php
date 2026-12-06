@@ -117,6 +117,7 @@ use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealContactRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
@@ -140,6 +141,7 @@ use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
 use App\Module\Deal\Infrastructure\Repository\CycleDealCommentRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealContactRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealItemRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealPipelineRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealRepository;
@@ -903,6 +905,7 @@ return [
     DealTagRepositoryInterface::class => CycleDealTagRepository::class,
     DealTagLinkRepositoryInterface::class => CycleDealTagLinkRepository::class,
     DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
+    DealContactRepositoryInterface::class => CycleDealContactRepository::class,
     DealServiceInterface::class => DealService::class,
     DealCustomFieldServiceInterface::class => DealCustomFieldService::class,
     DealPaymentServiceInterface::class => DealPaymentService::class,

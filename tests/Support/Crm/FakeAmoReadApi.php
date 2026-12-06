@@ -27,6 +27,9 @@ final class FakeAmoReadApi implements AmoReadApiInterface
     /** @var array<int, array<int, list<array<string, mixed>>>> */
     public array $talkMessages = [];
 
+    /** @var array<string, list<array<string, mixed>>> */
+    public array $entityLinks = [];
+
     /**
      * @param array<int, list<array<string, mixed>>> $pages
      */
@@ -75,6 +78,11 @@ final class FakeAmoReadApi implements AmoReadApiInterface
         $items = $this->pages[$catalogId][$page] ?? [];
 
         return new AmoPage($items, isset($this->pages[$catalogId][$page + 1]));
+    }
+
+    public function fetchEntityLinks(string $entityType, int $entityId): array
+    {
+        return $this->entityLinks[$entityType . ':' . $entityId] ?? [];
     }
 
     public function fetchReference(AmoImportEntityType $type): array

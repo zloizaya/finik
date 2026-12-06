@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Crm;
 
 use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoPayloadReader;
+use App\Module\Crm\Domain\Entity\AmoRawEntity;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Enum\AmoImportStatus;
 use App\Module\Crm\Infrastructure\Amo\LocalAmoRawStorage;
@@ -70,6 +72,7 @@ final class AmoExtractServiceTest extends Unit
             new FakeAmoImportRunRepository(),
             $this->raw,
             new LocalAmoRawStorage($this->storageDir),
+            new AmoPayloadReader(),
         );
     }
 
@@ -146,6 +149,39 @@ final class AmoExtractServiceTest extends Unit
         $this->assertArrayHasKey('101', $this->raw->entities);
         $this->assertArrayHasKey('103', $this->raw->entities);
         $this->assertSame(2, $this->api->lastPage);
+    }
+
+    public function testRefreshLeadContactsMergesEntityLinksIntoRawPayload(): void
+    {
+        $storage = new LocalAmoRawStorage($this->storageDir);
+        $path = $storage->write('42', 'leads', '101', ['id' => 101, 'name' => 'Сделка']);
+        $this->raw->save(new AmoRawEntity('42', 'leads', '101', $path, 'hash'));
+        $this->api->entityLinks['leads:101'] = [
+            [
+                'entity_id' => 101,
+                'to_entity_id' => 601,
+                'to_entity_type' => 'contacts',
+                'metadata' => ['is_main' => true],
+            ],
+            [
+                'entity_id' => 101,
+                'to_entity_id' => 602,
+                'to_entity_type' => 'contacts',
+                'metadata' => ['is_main' => false],
+            ],
+        ];
+
+        $run = $this->service->refreshLeadContacts(0, 0);
+
+        $this->assertSame(AmoImportStatus::COMPLETED, $run->getStatus());
+        $this->assertSame(1, $run->getExtractedCount());
+
+        $payload = $storage->read($path);
+        $this->assertSame([
+            ['id' => 601, 'is_main' => true],
+            ['id' => 602, 'is_main' => false],
+        ], $payload['contacts'] ?? null);
+        $this->assertSame($payload['contacts'], $payload['_embedded']['contacts'] ?? null);
     }
 
     private function removeDirectory(string $path): void

@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+- **amoCRM: связи сделок с контактами.** Выгрузка сделок запрашивает
+  `with=contacts,catalog_elements`; для старого raw-архива добавлена опция
+  `crm:amocrm:extract --refresh-links` (Entity Links API, без повторной
+  загрузки карточек). Новая таблица `deal_contacts` хранит все связи и
+  `is_main`, `deals.contact_id` остаётся основным контактом. `crm:amocrm:verify`
+  сравнивает raw-связи с локальными, добавлена диагностика
+  `crm:amocrm:verify-links`.
 - **Карточка контакта: дополнительные поля после импорта.** Значения
   `customFields` из `GET /contacts/{id}` больше не пропадают, если для них нет
   доступного определения в `/contact-custom-fields` (поле архивировано,
