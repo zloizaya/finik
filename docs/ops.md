@@ -219,12 +219,13 @@ runtime-контейнеры не монтируются: `/opt/finik:/app` и `
 Production backend собирается из `docker/Dockerfile.prod`; `docker/Dockerfile`
 остаётся dev-образом (Debian + Xdebug).
 
-> **Bootstrap-база.** Пока production-образ собирается поверх последнего
-> опубликованного `finikerp-app:latest` — в нём уже есть PHP 8.4 и все нужные
-> расширения, поэтому CI не запускает `install-php-extensions` (этот шаг
-> упирался в 30-минутный таймаут GitVerse). Старый `/app` очищается в каждой
-> стадии. TODO: вынести базу в отдельный образ `finikerp-base` и закрепить его
-> по digest, чтобы слои не накапливались от сборки к сборке.
+> **Bootstrap-база.** Пока production-образ собирается на публичном FrankenPHP
+> (digest закреплён), а готовые `intl`, `gd`, `pgsql` и `zip` копируются из
+> последнего опубликованного `finikerp-app:latest` — они собраны против того же
+> PHP 8.4 ZTS. Поэтому CI не запускает `install-php-extensions` (этот шаг
+> упирался в 30-минутный таймаут GitVerse), а старые слои приложения из донора
+> в финальный образ не попадают. TODO: вынести расширения в отдельный образ
+> `finikerp-base` и закрепить его по digest.
 
 1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
    `gitverse.ru/zloizaya/finikerp-app` и
