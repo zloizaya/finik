@@ -3,30 +3,20 @@
 # Собирается отдельно от dev-образа: Kaniko строит все стадии Dockerfile,
 # поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в production
 # pipeline. Все слои Alpine укладываются в лимит QRATOR/GitVerse Registry.
+#
+# BOOTSTRAP-БАЗА: пока используется последний опубликованный finikerp-app:latest
+# (FrankenPHP 1 + PHP 8.4 со всеми расширениями и системными пакетами), чтобы
+# CI не запускал тяжёлый install-php-extensions и не упирался в таймаут раннера.
+# Старый код приложения из базового образа удаляется в каждой стадии.
+# TODO: заменить на отдельный образ finikerp-base и закрепить его по digest.
 
 FROM composer/composer:2-bin AS composer
 
-FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS alpine-base
+FROM gitverse.ru/zloizaya/finikerp-app:latest AS alpine-base
+
+USER root
 
 RUN apk add --no-cache unzip
-
-RUN install-php-extensions \
-    opcache \
-    zip \
-    mbstring \
-    intl \
-    dom \
-    ctype \
-    curl \
-    phar \
-    openssl \
-    xml \
-    xmlwriter \
-    simplexml \
-    pdo \
-    pdo_pgsql \
-    pgsql \
-    gd
 
 ENV LC_ALL=C.UTF-8
 
@@ -40,10 +30,13 @@ COPY docker/ca/*.crt /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 
 FROM alpine-base AS prod-builder
+USER root
 # Composer запускается от root внутри контейнера. Без этого флага Composer
 # отключает плагины, и yiisoft/config не создаёт config/.merge-plan.php.
 ENV COMPOSER_ALLOW_SUPERUSER=1
 COPY --from=composer /composer /usr/bin/composer
+# Базовый образ содержит старый код приложения — очищаем /app перед сборкой.
+RUN rm -rf /app && mkdir -p /app
 COPY . /app
 
 # Устанавливаем зависимости, затем ПРИНУДИТЕЛЬНО пересобираем план слияния конфигураций.
@@ -59,16 +52,20 @@ RUN php /usr/bin/composer install --no-dev --no-progress --no-interaction --clas
     mv /app/vendor/mpdf/mpdf/ttfonts/Sun-ExtB.ttf /fontslarge/
 
 FROM alpine-base AS prod
+USER root
 ARG USER_ID=1000
 ARG GROUP_ID=1000
 ARG USER_NAME=appuser
 ARG GROUP_NAME=appuser
 ENV APP_ENV=prod
+# Пользователь уже есть в bootstrap-базе — создаём только если его нет.
 RUN \
-	addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
-    adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
+	grep -q "^${GROUP_NAME}:" /etc/group || addgroup -g ${GROUP_ID} ${GROUP_NAME}; \
+    grep -q "^${USER_NAME}:" /etc/passwd || adduser -D -u ${USER_ID} -G ${GROUP_NAME} ${USER_NAME}; \
 	setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp; \
 	chown -R ${USER_NAME}:${GROUP_NAME} /data/caddy /data/attachments /data/document-templates /data/imports && chown -R ${USER_NAME}:${GROUP_NAME} /config/caddy
+# Удаляем старый код и runtime из базового образа перед копированием нового.
+RUN rm -rf /app && mkdir -p /app
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/vendor /app/vendor
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/src /app/src
