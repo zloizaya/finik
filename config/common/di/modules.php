@@ -382,6 +382,7 @@ use App\Module\Crm\Application\Service\AmoLoadService;
 use App\Module\Crm\Application\Service\CrmEventProcessor;
 use App\Module\Crm\Application\Service\CrmProviderRegistry;
 use App\Module\Crm\Application\Service\CrmSettingsService;
+use App\Module\Crm\Application\Service\CrmUserMappingService;
 use App\Module\Crm\Domain\Repository\AmoCredentialRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoCallRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoCatalogElementRepositoryInterface;
@@ -394,12 +395,14 @@ use App\Module\Crm\Domain\Repository\AmoPipelineMappingRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoUnsortedRepositoryInterface;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
+use App\Module\Crm\Domain\Repository\CrmUserMappingRepositoryInterface;
 use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
 use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
 use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
 use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
+use App\Module\Crm\Domain\Service\CrmUserMappingServiceInterface;
 use App\Module\Crm\Infrastructure\Amo\AmoSdkAccountGateway;
 use App\Module\Crm\Infrastructure\Amo\AmoSdkReadApiFactory;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoCallRepository;
@@ -417,6 +420,7 @@ use App\Module\Crm\Infrastructure\Repository\CycleAmoCredentialRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
+use App\Module\Crm\Infrastructure\Repository\CycleCrmUserMappingRepository;
 use App\Module\Bizon365\Application\Service\Bizon365Metrics;
 use App\Module\Bizon365\Application\Service\Bizon365SettingsService;
 use App\Module\Bizon365\Application\Service\Bizon365SyncService;
@@ -1129,6 +1133,8 @@ return [
     AmoEventRepositoryInterface::class => CycleAmoEventRepository::class,
     AmoPipelineMappingRepositoryInterface::class => CycleAmoPipelineMappingRepository::class,
     AmoRawEntityRepositoryInterface::class => CycleAmoRawEntityRepository::class,
+    CrmUserMappingRepositoryInterface::class => CycleCrmUserMappingRepository::class,
+    CrmUserMappingServiceInterface::class => CrmUserMappingService::class,
     AmoUnsortedRepositoryInterface::class => CycleAmoUnsortedRepository::class,
     AmoCustomerCatalogRepositoryInterface::class => CycleAmoCustomerCatalogRepository::class,
     AmoCatalogElementRepositoryInterface::class => CycleAmoCatalogElementRepository::class,

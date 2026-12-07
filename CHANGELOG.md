@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+- **CRM: маппинг пользователей amoCRM → Finik и ответственный в сделках.**
+  Новая admin-вкладка `Настройки → CRM → Пользователи` сопоставляет
+  пользователей из сырого архива amoCRM с сотрудниками Finik
+  (`GET/PUT/DELETE /crm/amocrm/user-mappings`). При загрузке сделок
+  `crm:amocrm:load --entity=leads` проставляет `deals.responsible_id` по
+  непустому маппингу; без маппинга существующий ответственный не меняется.
+  Для уже загруженных сделок добавлена команда
+  `crm:amocrm:apply-user-mappings` (читает raw-сделки один раз, без полного
+  re-import). Миграция не требуется — таблица `crm_user_mappings` уже была.
 - **Imbox: OAuth-статус по фактическим scope из JWT.** `GET /imbox/amocrm/oauth/status`
   больше не доверяет сохранённым в БД scope: выданные права читаются из claim
   `scope` действующего access-токена (резерв — ответ OAuth) при обмене кода,

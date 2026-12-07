@@ -35,7 +35,10 @@ import type {
   CrmEventFilters,
   CrmProviderCode,
   CrmSettings,
+  CrmUserMappingItem,
+  CrmUserMappingsResponse,
   CrmWebhookUrl,
+  SaveCrmUserMappingPayload,
   UpdateCrmSettingsPayload,
 } from '../../../entities/crm';
 import { crmEventFromApi } from '../../../entities/crm';
@@ -78,6 +81,44 @@ export function useAmoLoadMutation() {
       apiRequest<AmoImportSummary>('/crm/amocrm/import/load', { method: 'POST' }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: qk.crmAmoImportRuns });
+    },
+  });
+}
+
+/** GET /crm/amocrm/user-mappings — пользователи amoCRM и сотрудники Finik (admin). */
+export function useCrmUserMappingsQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.crmUserMappings,
+    queryFn: () => apiRequest<CrmUserMappingsResponse>('/crm/amocrm/user-mappings'),
+    enabled: options.enabled ?? true,
+  });
+}
+
+/** PUT /crm/amocrm/user-mappings/{amoUserId} — сохранить или очистить маппинг. */
+export function useSaveCrmUserMappingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ amoUserId, finikUserId }: { amoUserId: number } & SaveCrmUserMappingPayload) =>
+      apiRequest<CrmUserMappingItem>(`/crm/amocrm/user-mappings/${amoUserId}`, {
+        method: 'PUT',
+        body: { finikUserId },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmUserMappings });
+    },
+  });
+}
+
+/** DELETE /crm/amocrm/user-mappings/{amoUserId} — удалить строку маппинга. */
+export function useDeleteCrmUserMappingMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (amoUserId: number) =>
+      apiRequest<{ deleted: boolean }>(`/crm/amocrm/user-mappings/${amoUserId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmUserMappings });
     },
   });
 }

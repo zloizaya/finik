@@ -45,6 +45,7 @@ use App\Module\Category\Api\Controller\CategoryController;
 use App\Module\Crm\Api\Controller\AmoConnectionController;
 use App\Module\Crm\Api\Controller\AmoImportController;
 use App\Module\Crm\Api\Controller\CrmController;
+use App\Module\Crm\Api\Controller\CrmUserMappingController;
 use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationActionTypeController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationDraftController;
@@ -1999,6 +2000,16 @@ return [
     Route::post('/crm/amocrm/import/load')
         ->action([AmoImportController::class, 'load'])
         ->name('crm/amocrm/import/load'),
+    // Маппинг пользователей amoCRM → Finik. Литеральный маршрут — до {amoUserId}.
+    Route::get('/crm/amocrm/user-mappings')
+        ->action([CrmUserMappingController::class, 'index'])
+        ->name('crm/amocrm/user-mappings'),
+    Route::put('/crm/amocrm/user-mappings/{amoUserId}')
+        ->action([CrmUserMappingController::class, 'update'])
+        ->name('crm/amocrm/user-mappings/update'),
+    Route::delete('/crm/amocrm/user-mappings/{amoUserId}')
+        ->action([CrmUserMappingController::class, 'delete'])
+        ->name('crm/amocrm/user-mappings/delete'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение

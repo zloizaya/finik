@@ -6749,6 +6749,9 @@ CRM в ядро не тянется: каждый провайдер сам но
 | `GET` | `/crm/amocrm/import/runs` | admin | История extract/load-запусков миграции (последние 50) |
 | `POST` | `/crm/amocrm/import/extract` | admin | Выгрузить все поддерживаемые сущности amoCRM в сырой архив (аналог `crm:amocrm:extract` без аргументов) |
 | `POST` | `/crm/amocrm/import/load` | admin | Загрузить сохранённые данные в Finik (аналог `crm:amocrm:load` без аргументов) |
+| `GET` | `/crm/amocrm/user-mappings` | admin | Пользователи amoCRM из сырого архива + сотрудники Finik для выбора |
+| `PUT` | `/crm/amocrm/user-mappings/{amoUserId}` | admin | Сохранить маппинг `{finikUserId}`; `null` очищает сотрудника, сохраняя строку |
+| `DELETE` | `/crm/amocrm/user-mappings/{amoUserId}` | admin | Удалить строку маппинга (404, если её нет) |
 
 ### Подключение amoCRM
 
@@ -6779,6 +6782,42 @@ CRM в ядро не тянется: каждый провайдер сам но
 прервана другой ошибкой — `500`. Лимит времени выполнения PHP на эндпоинте
 снят, но запрос остаётся синхронным: для больших аккаунтов предпочтительнее
 CLI-команды, чтобы не держать вкладку открытой.
+
+### Маппинг пользователей amoCRM → Finik
+
+`GET /crm/amocrm/user-mappings` читает пользователей только из сырого архива
+(`crm_amocrm_raw_entities`, тип `users`), в amoCRM не ходит и возвращает:
+
+```json
+{
+  "items": [
+    {
+      "amoUserId": 7001,
+      "amoName": "Мария Иванова",
+      "amoEmail": "maria@example.com",
+      "finikUserId": 7,
+      "finikUserName": "Петров Иван Сергеевич",
+      "finikUserEmail": "manager@finik.local",
+      "updatedAt": "2026-12-07T10:00:00+00:00"
+    }
+  ],
+  "users": [{ "id": 7, "email": "manager@finik.local", "name": "Петров Иван Сергеевич", "roles": ["manager"] }]
+}
+```
+
+Если архив пуст или amoCRM не подключён, `items` пустой, а `users` заполнен.
+`PUT /crm/amocrm/user-mappings/{amoUserId}` принимает
+`{"finikUserId": 7}`; `finikUserId: null` очищает сотрудника, но оставляет
+строку явного «не сопоставлен». Неизвестный `amoUserId` в архиве — `404`,
+несуществующий сотрудник Finik или неверный формат — `422`.
+`DELETE /crm/amocrm/user-mappings/{amoUserId}` удаляет строку и возвращает
+`{"deleted": true}`; повторный вызов — `404`.
+
+При загрузке сделок (`crm:amocrm:load --entity=leads`) и при повторном
+применении `crm:amocrm:apply-user-mappings` поле
+`deals.responsible_id` проставляется по маппингу, если у пользователя amoCRM
+есть непустое сопоставление. Если маппинга нет, существующий ответственный
+не меняется, а у новой сделки остаётся `null`: ручные назначения не затираются.
 
 ### Webhook (`POST /crm/webhook/{provider}/{secret}`)
 
