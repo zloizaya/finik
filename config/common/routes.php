@@ -1455,6 +1455,9 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'create'])
         ->name('employee/create'),
+    Route::put('/employees/{id}/user')
+        ->action([EmployeeController::class, 'updateUser'])
+        ->name('employee-user/update'),
     Route::get('/employees/{id}')
         ->action([EmployeeController::class, 'view'])
         ->name('employee/view'),

@@ -211,7 +211,7 @@ return (static function (): array {
             'backendModules' => ['FixedAsset'],
             'frontendFeatures' => ['fixed-assets'],
         ]),
-        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee'], [
+        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee', 'employee-user'], [
             'backendModules' => ['Payroll'],
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],

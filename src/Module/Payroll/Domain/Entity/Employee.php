@@ -74,6 +74,10 @@ class Employee
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
 
+    /** Системный пользователь (опциональная привязка). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $userId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -89,6 +93,7 @@ class Employee
         int $paymentDay = 10,
         EmployeeStatus $status = EmployeeStatus::ACTIVE,
         ?int $legalEntityId = null,
+        ?int $userId = null,
     ) {
         $this->fullName = self::assertName($fullName, 'Full name');
         $this->position = self::assertName($position, 'Position');
@@ -96,6 +101,7 @@ class Employee
         $this->currency = self::assertCurrency($currency);
         $this->status = $status->value;
         $this->legalEntityId = $legalEntityId;
+        $this->userId = $userId;
         $this->createdAt = new DateTimeImmutable();
         $this->changeSalary($salary);
         $this->changePaymentDay($paymentDay);
@@ -350,4 +356,13 @@ class Employee
         $this->departmentId = $departmentId;
     }
 
+    public function getUserId(): ?int
+    {
+        return $this->userId;
+    }
+
+    public function changeUser(?int $userId): void
+    {
+        $this->userId = $userId;
+    }
 }

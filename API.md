@@ -4154,7 +4154,13 @@ Idempotency-Replayed: true
 | `currency` | string (3 буквы) | валюта оклада, по умолчанию `currency.default` |
 | `paymentDay` | int 1..31 | день выплаты |
 | `status` | `active`\|`on_leave`\|`terminated` | состояние |
+| `userId` | int \| null | привязанный системный пользователь (не более одного на пользователя) |
+| `userName` | string \| null | ФИО пользователя (или email, если профиль не заполнен) |
+| `userEmail` | string \| null | email пользователя |
 | `createdAt`, `updatedAt` | datetime | |
+
+`userName`/`userEmail` вычисляются по `userId`; у непривязанного сотрудника —
+`null`. Привязка необязательна: не каждый сотрудник имеет учётную запись.
 
 `on_leave` (отпуск, больничный) — работающий сотрудник: начисления считаются.
 Увольнение — только через `POST /employees/{id}/terminate`; в `PATCH` статус
@@ -4171,6 +4177,20 @@ Idempotency-Replayed: true
 | `PATCH` | `/employees/{id}` | изменить (хотя бы одно поле) |
 | `DELETE` | `/employees/{id}` | удалить (`409`, если есть начисления) |
 | `POST` | `/employees/{id}/terminate` | уволить (тело: `{"terminationDate": "2026-09-30"}`, по умолчанию сегодня) |
+| `PUT` | `/employees/{id}/user` | привязать/отвязать системного пользователя, admin-only (тело: `{"userId": 5}` или `{"userId": null}`) |
+
+Привязка пользователя (`PUT /employees/{id}/user`):
+
+- `userId: null` отвязывает пользователя, в том числе у уволенного сотрудника;
+- уволенному сотруднику (`terminated`) назначить пользователя нельзя — `409`
+  с `error_data.code = EMPLOYEE_TERMINATED`;
+- один пользователь может быть привязан только к одному сотруднику: конфликт —
+  `409` с `error_data.code = EMPLOYEE_USER_ALREADY_MAPPED` и
+  `error_data.employee = {id, fullName}`;
+- несуществующий сотрудник или пользователь — `404`, некорректное тело
+  (нет `userId`, не целое положительное число и не `null`) — `422`;
+- при удалении пользователя привязка снимается автоматически
+  (`ON DELETE SET NULL`), сотрудник остаётся.
 
 ### 25.3. Начисление
 
@@ -6939,6 +6959,7 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `GET /reports/inventory-valuation` | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `employee/*`, `payroll/*` (кадры и ФОТ) | ✓ | ✓ | — |
+| `employee-user/update` (`PUT /employees/{id}/user`) | ✓ | — | — |
 | `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ | ✓ |

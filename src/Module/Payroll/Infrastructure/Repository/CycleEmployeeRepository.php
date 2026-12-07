@@ -59,6 +59,13 @@ final class CycleEmployeeRepository extends AbstractCycleRepository implements E
         return $employee instanceof Employee ? $employee : null;
     }
 
+    public function findByUserId(int $userId): ?Employee
+    {
+        $employee = $this->repository()->findOne(['userId' => $userId]);
+
+        return $employee instanceof Employee ? $employee : null;
+    }
+
     public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array
     {
         $select = $this->criteriaSelect($status, $search, null, $departmentId);

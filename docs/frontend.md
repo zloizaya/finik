@@ -460,6 +460,30 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - Инвалидация: `['absences']` (список + календарь) и `['absence-types']`
   после любой мутации, чтобы `usageCount` и цвета не устаревали.
 
+## Сотрудники: привязка системного пользователя
+
+- Поле `employees.user_id` (nullable) и API `PUT /employees/{id}/user`
+  (`{userId: number | null}`, admin-only). Список/карточка отдают `userId`,
+  `userName`, `userEmail`; у непривязанного — `null`.
+- `entities/employee.ts`: `userId: number | null`, `userName?`, `userEmail?`;
+  `employeeFromApi` нормализует отсутствующий `userId` в `null`.
+- `features/payroll/api/payroll-api.ts`: `useUpdateEmployeeUserMutation`
+  инвалидирует `qk.employees` (и `qk.payroll`).
+- `EmployeeFormModal` (существующий edit mode, отдельной страницы нет):
+  блок «Доступ в систему» только для admin и только в режиме редактирования.
+  Нет привязки — кнопка «Привязать сотрудника» раскрывает Gravity `Select`
+  пользователей; уже занятые другими сотрудниками пользователи задизейблены
+  (список берётся из `useAllEmployeesQuery`). Есть привязка — имя/email,
+  «Открыть профиль» (`UserViewModal` из `features/users/ui`), «Изменить
+  привязку» и «Отвязать». Уволенному сотруднику назначать нельзя (кнопки
+  привязки скрыты, показана подсказка), но «Открыть профиль» и «Отвязать»
+  доступны.
+- `GET /users` запрашивается через `useUsersQuery(enabled)` только когда
+  admin открыл edit-модалку: у не-admin и в режиме создания запрос выключен.
+- `EmployeesPage`: колонка «Пользователь» (`userName` или «—») и строка в
+  мобильной карточке рендерятся только для admin; остальные роли колонку не
+  видят.
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,

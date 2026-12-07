@@ -29,6 +29,7 @@ import {
   useTerminateEmployeeMutation,
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
+import { useAuthStore } from '../../features/auth/model/auth-store';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
@@ -120,6 +121,7 @@ function parseFilters(params: URLSearchParams): EmployeesFilters {
 
 /** Employees reference book (GET /employees). */
 export function EmployeesPage() {
+  const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
   const [filters, update] = useHashFilters(DEFAULT_FILTERS, parseFilters);
   const [searchDraft, setSearchDraft] = useState<string | null>(null);
   const searchInput = searchDraft ?? filters.q;
@@ -259,6 +261,21 @@ export function EmployeesPage() {
         <TwoLineCell primary={employee.fullName} secondary={employee.position} />
       ),
     },
+    ...(isAdmin
+      ? [
+          {
+            id: 'user',
+            name: 'Пользователь',
+            width: '14%',
+            template: (employee: Employee) =>
+              employee.userName ? (
+                <span title={employee.userEmail ?? undefined}>{employee.userName}</span>
+              ) : (
+                <span className={styles.muted}>—</span>
+              ),
+          } satisfies TableColumnConfig<Employee>,
+        ]
+      : []),
     {
       id: 'hireDate',
       name: () => (
@@ -348,7 +365,7 @@ export function EmployeesPage() {
 
   let content: React.ReactNode;
   if (employeesQuery.isLoading) {
-    content = <TableSkeleton rows={8} columns={7} label="Загрузка сотрудников" />;
+    content = <TableSkeleton rows={8} columns={isAdmin ? 8 : 7} label="Загрузка сотрудников" />;
   } else if (employeesQuery.isError) {
     content = (
       <ErrorState
@@ -412,6 +429,9 @@ export function EmployeesPage() {
               actions={actionsSwitcher(employee)}
             >
               <DataCardRow label="Приём">{formatDateRu(employee.hireDate)}</DataCardRow>
+              {isAdmin ? (
+                <DataCardRow label="Пользователь">{employee.userName ?? '—'}</DataCardRow>
+              ) : null}
               {employee.terminationDate ? (
                 <DataCardRow label="Увольнение">
                   {formatDateRu(employee.terminationDate)}
