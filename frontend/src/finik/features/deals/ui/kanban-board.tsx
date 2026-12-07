@@ -20,21 +20,29 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
-import { DEAL_STAGE_GROUPS, DEAL_STAGE_GROUP_LABELS, type DealKanban } from '../../../entities/deal';
+import { DEAL_STAGE_GROUPS, DEAL_STAGE_GROUP_LABELS, type Deal, type DealKanban } from '../../../entities/deal';
 import type { CurrencyCode } from '../../../entities/currency';
 import { BoardScroll } from '../../../shared/ui';
 import { KanbanColumn } from './kanban-column';
 import { formatDealAmount } from './deal-money';
+import type { DealStagePageState } from '../model/kanban-pages';
 import styles from './deals.module.css';
+
+interface DealDragData {
+  deal?: Deal;
+}
 
 export interface KanbanBoardProps {
   kanban: DealKanban;
+  stageStates: Record<number, DealStagePageState>;
   selected: ReadonlySet<number>;
   taskCounts: Record<number, number>;
   currencyCodes: CurrencyCode[] | undefined;
   onToggle: (id: number) => void;
   onOpen: (id: number) => void;
   onDragEnd: (activeId: number, stageId: number) => void;
+  onLoadMore: (stageId: number) => void;
+  onRetryStage: (stageId: number) => void;
   readOnly?: boolean;
   /** Closed «Успех» columns are hidden unless explicitly enabled. */
   showWon?: boolean;
@@ -45,17 +53,21 @@ export interface KanbanBoardProps {
 /** Канбан, сгруппированный в «В работе / Успех / Провал». */
 export function KanbanBoard({
   kanban,
+  stageStates,
   selected,
   taskCounts,
   currencyCodes,
   onToggle,
   onOpen,
   onDragEnd,
+  onLoadMore,
+  onRetryStage,
   readOnly = false,
   showWon = false,
   showLost = false,
 }: KanbanBoardProps) {
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [activeDeal, setActiveDeal] = useState<Deal | null>(null);
 
   const visibleGroups = DEAL_STAGE_GROUPS.filter((group) => {
     if (group === 'won') return showWon;
@@ -68,19 +80,23 @@ export function KanbanBoard({
     useSensor(KeyboardSensor, { coordinateGetter: defaultKeyboardCoordinateGetter }),
   );
 
-  const activeDeal = activeId === null
-    ? null
-    : kanban.stages.flatMap((column) => column.deals).find((deal) => deal.id === activeId) ?? null;
-
   const dragCount = activeId !== null && selected.has(activeId) ? selected.size : 1;
+  const totalDeals = kanban.stages.reduce((sum, column) => sum + column.total, 0);
+
+  const clearDrag = () => {
+    setActiveId(null);
+    setActiveDeal(null);
+  };
 
   const handleStart = (event: DragStartEvent) => {
+    const data = event.active.data.current as DealDragData | undefined;
     setActiveId(Number(event.active.id));
+    setActiveDeal(data?.deal ?? null);
   };
 
   const handleEnd = (event: DragEndEvent) => {
     const active = Number(event.active.id);
-    setActiveId(null);
+    clearDrag();
     if (!event.over) return;
     const overId = String(event.over.id);
     const match = /^stage-(\d+)$/.exec(overId);
@@ -96,18 +112,18 @@ export function KanbanBoard({
       collisionDetection={closestCorners}
       onDragStart={readOnly ? undefined : handleStart}
       onDragEnd={readOnly ? undefined : handleEnd}
-      onDragCancel={() => setActiveId(null)}
+      onDragCancel={clearDrag}
     >
       <BoardScroll
         qaPrefix="deals"
         step={316}
-        refreshKey={`${showWon}-${showLost}-${kanban.stages.length}-${kanban.stages.reduce((sum, column) => sum + column.deals.length, 0)}`}
+        refreshKey={`${showWon}-${showLost}-${kanban.stages.length}-${totalDeals}`}
       >
         <div className={styles.board} data-qa="deals-board">
           {visibleGroups.map((group) => {
             const columns = kanban.stages.filter((column) => column.stage.group === group);
             if (columns.length === 0) return null;
-            const count = columns.reduce((sum, column) => sum + column.deals.length, 0);
+            const count = columns.reduce((sum, column) => sum + column.total, 0);
             return (
               <section key={group} className={styles.group} aria-label={DEAL_STAGE_GROUP_LABELS[group]}>
                 <div className={styles.groupHeader}>
@@ -119,11 +135,15 @@ export function KanbanBoard({
                     <KanbanColumn
                       key={column.stage.id}
                       column={column}
+                      stageState={stageStates[column.stage.id]}
+                      activeId={activeId}
                       selected={selected}
                       taskCounts={taskCounts}
                       currencyCodes={currencyCodes}
                       onToggle={onToggle}
                       onOpen={onOpen}
+                      onLoadMore={() => onLoadMore(column.stage.id)}
+                      onRetry={() => onRetryStage(column.stage.id)}
                       readOnly={readOnly}
                     />
                   ))}

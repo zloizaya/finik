@@ -27,6 +27,30 @@ make yii crm:amocrm:extract --entity=pipelines,companies,contacts,leads,tasks,no
 make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 ```
 
+Сделки выгружаются с `with=contacts,catalog_elements`: SDK кладёт контакты
+в корень payload (`contacts`), REST API — в `_embedded.contacts`. Если архив
+сделок уже был выгружен старой версией (без контактов), не нужно скачивать
+58k карточек заново — дозагрузите только связи через Entity Links API:
+
+```bash
+make yii crm:amocrm:extract --refresh-links
+# затем обычная загрузка сделок:
+make yii crm:amocrm:load --entity=leads
+```
+
+`--refresh-links` читает уже сохранённые raw-сделки, запрашивает
+`GET /api/v4/leads/{id}/links` и дописывает `contacts` /
+`_embedded.contacts` (`id`, `is_main`) в тот же raw-файл. Это один запрос на
+сделку; для 58k сделок с паузой по умолчанию 200 мс это несколько часов.
+Опция поддерживает только `--entity=leads` (или запуск без `--entity`).
+
+Те же действия без аргументов доступны в `Настройки → CRM → Интеграция`:
+кнопки «Извлечь из amoCRM» и «Загрузить в Finik». Они вызывают admin-only
+эндпоинты `POST /crm/amocrm/import/extract` и `POST /crm/amocrm/import/load`
+(синхронно, по тем же умолчаниям, что и CLI). Выгрузка кнопкой берёт все
+поддерживаемые типы, загрузка — основные. Для больших аккаунтов надёжнее
+CLI: HTTP-запрос остаётся открытым до конца миграции.
+
 Полезные опции:
 
 - `--limit=5` — пилот на нескольких записях;
@@ -53,6 +77,7 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 | Компании | Контрагенты (+ теги в `counterparties.tags`) |
 | Контакты | Контакты, привязка к контрагенту |
 | Сделки | Сделки, воронка/этап, сумма в копейках, теги |
+| Связи сделки и контактов | `deal_contacts` (все контакты, `is_main`); `deals.contact_id` — основной контакт |
 | Задачи | Задачи с привязкой к сделке/контакту/контрагенту |
 | Примечания | Комментарии сделки; заметки контакта/контрагента |
 | Звонки | Метаданные в `crm_calls`; ссылка на запись сохраняется |
@@ -61,8 +86,22 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 | Покупатели | Архив `crm_customers` (сырой JSON, имя) |
 | Каталоги | Архив `crm_catalogs` |
 | Элементы каталогов | Архив `crm_catalog_elements`; товарный каталог → `Inventory\Product` |
+| Теги | Справочник `deal_tags`; теги сделок связываются через `deal_tag_links` |
 
-Сверка: `make yii crm:amocrm:verify` (при расхождениях — `--fail-on-gap`).
+Связи сделок загрузчик берёт из корня payload (`contacts`, `company`,
+`catalog_elements`) и при отсутствии — из `_embedded`; для компаний
+поддерживаются оба ключа — `company` и `companies`. Все контакты сделки
+пишутся в `deal_contacts` идемпотентно (уникальность `deal_id, contact_id`),
+основной контакт (`is_main`) дублируется в `deals.contact_id`. Миграция
+`deal_contacts` заодно переносит уже заполненные `deals.contact_id` как
+основные связи. Если контакт ещё не загружен и для него нет строки в
+`crm_entity_mappings`, связь пропускается: повторная загрузка контактов и
+сделок восстановит её.
+
+Сверка: `make yii crm:amocrm:verify` (при расхождениях — `--fail-on-gap`);
+команда сравнивает количество контактов в raw-сделках с числом строк
+`deal_contacts`. Диагностика пустых связей:
+`make yii crm:amocrm:verify-links` (опции `--limit`, `--only=deals|contacts|both`).
 Связи сделок с товарами: `crm_amocrm_entity_products`, CSV —
 `make yii crm:amocrm:export-product-links --output=product-links.csv`.
 
@@ -70,7 +109,7 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 `make yii crm:amocrm:import-deal-items` (опция `--sync-amounts`).
 | Воронки и этапы | `deal_pipelines`, `deal_stages` + mapping-таблицы |
 | Дополнительные поля | Определения и значения; код выводится из `field_code`/id |
-| Пользователи, поля, теги | Сырой архив; mapping по мере загрузки |
+| Пользователи, поля | Сырой архив; mapping по мере загрузки |
 
 Суммы переводятся в целые копейки через `Money::fromRubles()`; `float` не
 используется. Исходные даты создания и авторство примечаний сохраняются.
@@ -85,6 +124,12 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 ## Ограничения
 
 - API amoCRM не отдаёт удалённые записи и часть истории — их перенести нельзя.
+- Связь «сделка ↔ контакт» хранится на стороне сделки. Без
+  `with=contacts` в ответе сделки нет `contacts`/`_embedded.contacts`;
+  для старого архива используйте `crm:amocrm:extract --refresh-links`
+  (Entity Links API). В Entity Links основной контакт приходит в
+  `metadata.is_main`; если флага нет, основным считается первый загруженный
+  контакт сделки.
 - Файлы, покупатели, каталоги, товары, события и неразобранное пока
   выгружаются в сырой архив; загрузчики добавляются следующими этапами.
 - Записи звонков скачиваются только если amoCRM отдаёт доступную ссылку;
@@ -96,7 +141,9 @@ make yii crm:amocrm:load --entity=pipelines,companies,contacts,leads,tasks,notes
 ## Проверка
 
 ```bash
-make codecept -- run Unit --filter AmoExtractServiceTest
+make codecept -- run Unit --filter 'AmoExtractServiceTest|AmoPayloadReaderTest|AmoLoadServicePayloadTest'
+make yii crm:amocrm:verify
+make yii crm:amocrm:verify-links --limit=20
 make test -- Api AmoConnectionCest   # предварительно остановить app/frontend
 make psalm && make phpstan
 ```

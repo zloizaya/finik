@@ -1739,6 +1739,7 @@ Query-параметры:
 | `vat.rate` | int | `22` | Ставка НДС, % |
 | `currency.default` | string | `RUB` | Валюта по умолчанию (ISO-4217) |
 | `purchase.approval_threshold` | int | `100000000` | Порог суммы заявки на закупку в копейках, выше которого создаются два шага согласования; `0`/отрицательное через API не сохраняется |
+| `crm.managers_see_only_own_deals` | string | `0` | `1` — роль manager видит только сделки, где она ответственная; admin видит все. Допустимы только `0`/`1` |
 | `export.format` | string | `csv` | Формат экспорта (`csv` \| `json`) |
 | `dadata.enabled` | string | `0` | Включена ли интеграция DaData |
 | `dadata.api_key` | secret | — | API-ключ DaData (шифруется SecretBox) |
@@ -1790,7 +1791,7 @@ admin. Секреты никогда не возвращаются: только
 
 **Ответ `200`:** обновлённая настройка.
 
-**Ошибки:** `404` — неизвестный ключ; `422` — не передан `value`, неверный тип, невалидное значение (например, ставка ≤ 0, формат не `csv`/`json`, валюта не из 3 букв A–Z).
+**Ошибки:** `404` — неизвестный ключ; `422` — не передан `value`, неверный тип, невалидное значение (например, ставка ≤ 0, формат не `csv`/`json`, валюта не из 3 букв A–Z, `crm.managers_see_only_own_deals` не `0`/`1`).
 
 ### DELETE `/settings/{key}` — сбросить настройку к дефолту
 
@@ -6745,6 +6746,9 @@ CRM в ядро не тянется: каждый провайдер сам но
 | `PATCH` | `/crm/settings` | admin | Изменение настроек CRM |
 | `GET` | `/counterparties/{id}/crm-events` | accountant, manager | CRM-события контрагента (конверт `{items, total}`) |
 | `PUT` | `/crm/amocrm/connection/oauth` | admin | Сохранить OAuth `clientId`/`clientSecret` приложения amoCRM в карточке подключения (секрет шифруется, не возвращается) |
+| `GET` | `/crm/amocrm/import/runs` | admin | История extract/load-запусков миграции (последние 50) |
+| `POST` | `/crm/amocrm/import/extract` | admin | Выгрузить все поддерживаемые сущности amoCRM в сырой архив (аналог `crm:amocrm:extract` без аргументов) |
+| `POST` | `/crm/amocrm/import/load` | admin | Загрузить сохранённые данные в Finik (аналог `crm:amocrm:load` без аргументов) |
 
 ### Подключение amoCRM
 
@@ -6754,6 +6758,27 @@ CRM в ядро не тянется: каждый провайдер сам но
 пустой `clientSecret` сохраняет ранее записанный секрет. Эти же поля
 использует OAuth Imbox; redirect URI и URL возврата вычисляются из запроса,
 а не задаются в env.
+
+`POST /crm/amocrm/import/extract` и `POST /crm/amocrm/import/load` — admin-only
+синхронные запуски тех же сценариев, что и CLI без аргументов: extract берёт
+все поддерживаемые типы, load — основные (воронки, поля, компании, контакты,
+сделки, задачи, примечания, звонки, события, неразобранное, покупатели,
+каталоги и элементы каталогов). Тело запроса не требуется. Ответ:
+
+```json
+{
+  "phase": "load",
+  "startedAt": "2026-12-06T12:00:00+00:00",
+  "finishedAt": "2026-12-06T12:01:30+00:00",
+  "totals": { "extractedCount": 0, "loadedCount": 120, "skippedCount": 4, "failedCount": 0 },
+  "runs": [{ "id": 42, "phase": "load", "entityType": "leads", "status": "completed" }]
+}
+```
+
+Если amoCRM не подключён или API отклонил токен — `422`; если миграция
+прервана другой ошибкой — `500`. Лимит времени выполнения PHP на эндпоинте
+снят, но запрос остаётся синхронным: для больших аккаунтов предпочтительнее
+CLI-команды, чтобы не держать вкладку открытой.
 
 ### Webhook (`POST /crm/webhook/{provider}/{secret}`)
 
@@ -6821,14 +6846,16 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `crm.default_due_days` | `0` | Сдвиг срока платежа вперёд от «сегодня» (дней, `0..3650`) |
 | `crm.default_wallet_id` | — | Кошелёк платежа по умолчанию |
 | `crm.handle_stage_changed` | `false` | Обрабатывать `deal_stage_changed` |
+| `crm.managers_see_only_own_deals` | `false` | Менеджеры видят только сделки, где они ответственные (`SettingKey`, admin-only) |
 
 Поля запроса: `provider`, `enabled`, `webhookSecret`, `generateSecret`,
-`defaultDueDays` (`0..3650`), `defaultWalletId` (`≥ 1`), `handleStageChanged`.
+`defaultDueDays` (`0..3650`), `defaultWalletId` (`≥ 1`), `handleStageChanged`,
+`managersSeeOnlyOwnDeals` (boolean; хранится в общем `SettingKey`).
 Ответ — состояние провайдеров (`providers[]` с `code`/`displayName`/`enabled`/
 `webhookConfigured`/`instructions`/`path`) плюс `defaultDueDays`,
-`defaultWalletId`, `handleStageChanged`. Сгенерированный секрет возвращается в
-поле `webhookSecret` **один раз** (в обычном `GET /crm/providers` секрет не
-отдаётся).
+`defaultWalletId`, `handleStageChanged`, `managersSeeOnlyOwnDeals`.
+Сгенерированный секрет возвращается в поле `webhookSecret` **один раз**
+(в обычном `GET /crm/providers` секрет не отдаётся).
 
 ### Консоль
 
@@ -7321,6 +7348,59 @@ CRM-автоматизация адресует значения сделок и
 Включение модуля управляет маршрутами `deal-custom-field/*`,
 `contact-custom-field/*`, `counterparty-custom-field/*`; при отключении —
 `404 module_disabled`, данные остаются в БД.
+
+---
+
+## 45B. Deal — канбан сделок и постраничная загрузка
+
+`GET /deals/kanban?pipelineId=&legalEntityId=&includeDeals=` отдаёт воронку,
+колонки стадий, суммы по валютам и количество сделок. Без `pipelineId` берётся
+воронка `is_default`.
+
+| Параметр | Тип | Описание |
+|---|---|---|
+| `pipelineId` | integer | Воронка; по умолчанию — default |
+| `legalEntityId` | integer | Сделки юрлица + сделки без юрлица |
+| `includeDeals` | `true`/`false` | `false` — не сериализовать массив `deals` (обратная совместимость: по умолчанию `true`) |
+| `fresh` | `true`/`false`/`1`/`0` | Только сделки с `updated_at` за последние 30 дней |
+| `updatedFrom` | `Y-m-d` | Явная нижняя граница `updated_at` (приоритетнее `fresh`) |
+| `mine` | `true`/`false`/`1`/`0` | Только сделки текущего пользователя (`responsible_id`) |
+| `responsibleId` | integer | Ответственный (существующий фильтр) |
+| `responsibleUserId` | integer | Синоним `responsibleId` |
+
+Каждая колонка ответа содержит `stage`, `totals`, `convertedTotal`,
+`conversionComplete`, `missingRates`, `total` (всего сделок стадии, включая
+незагруженные страницы) и `deals`. Фильтры `fresh`/`updatedFrom`/`mine`/
+`responsibleId` применяются и к карточкам, и к суммам/счётчикам колонок.
+Фронтенд канбана запрашивает `includeDeals=false`, а карточки грузит постадийно:
+
+```
+GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=1
+```
+
+`GET /deals` — обычный постраничный контракт
+`{items, total, page, perPage, pages}`; фильтры `pipelineId`/`stageId`/`fresh`/
+`mine`/`responsibleUserId` применяются до пагинации, порядок стабильный
+(`id ASC`). `fresh=1` — строго `updated_at >= now() - 30 days` (сделка без
+`updated_at` в выборку не попадает); `updatedFrom` задаёт границу явно.
+Индексы `deals(pipeline_id, stage_id)` и `deals(responsible_id)` покрывают
+основные выборки; отдельный индекс по `updated_at` не добавлялся, потому что
+фильтр опциональный и в типовом канбане сужается воронкой/стадией.
+
+### Видимость сделок для менеджеров
+
+Настройка `crm.managers_see_only_own_deals` (admin, `GET/PATCH /settings/...`
+или `PATCH /crm/settings` `{"managersSeeOnlyOwnDeals": true}`) по умолчанию
+выключена. Когда она включена:
+
+- пользователь с ролью `manager` в `GET /deals`, `GET /deals/kanban` и
+  `GET /deals/export` видит только сделки, где `responsibleId` равен его id;
+  явные `mine`/`responsibleId`/`responsibleUserId` не расширяют область;
+- `GET/PATCH/DELETE /deals/{id}` для чужой сделки отвечают `404`, массовые
+  операции с чужими id — также `404`;
+- admin всегда видит все сделки; accountant и другие роли не ограничиваются.
+- `GET /crm/providers` и `PATCH /crm/settings` отражают настройку полем
+  `managersSeeOnlyOwnDeals`.
 
 ---
 

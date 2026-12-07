@@ -23,6 +23,7 @@ function makeColumn(id: number, name: string, group: DealStatus): DealKanbanColu
     convertedTotal: asKopecks(0),
     conversionComplete: true,
     missingRates: [],
+    total: 0,
     deals: [],
   };
 }
@@ -56,12 +57,15 @@ function renderBoard(props: { showWon?: boolean; showLost?: boolean } = {}) {
   return renderWithProviders(
     <KanbanBoard
       kanban={kanban}
+      stageStates={{}}
       selected={new Set<number>()}
       taskCounts={{}}
       currencyCodes={undefined}
       onToggle={vi.fn()}
       onOpen={vi.fn()}
       onDragEnd={vi.fn()}
+      onLoadMore={vi.fn()}
+      onRetryStage={vi.fn()}
       {...props}
     />,
   );

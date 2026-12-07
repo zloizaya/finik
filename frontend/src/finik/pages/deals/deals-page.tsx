@@ -17,13 +17,7 @@ import {
   TextInput,
 } from '@gravity-ui/uikit';
 import { ArrowDownToLine, ArrowUpFromLine, CloudArrowUpIn, Magnifier, Plus } from '@gravity-ui/icons';
-import {
-  DEAL_STATUS_LABELS,
-  type Deal,
-  type DealKanban,
-  type DealStatus,
-  type DealStage,
-} from '../../entities/deal';
+import { DEAL_STATUS_LABELS, type Deal, type DealStatus } from '../../entities/deal';
 import { qk } from '../../shared/api/query-keys';
 import { errorToMessage } from '../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
@@ -45,8 +39,13 @@ import {
   useDealTypesQuery,
   useDealsQuery,
   useDeleteDealMutation,
+  useKanbanStagePages,
   useUpdateDealMutation,
 } from '../../features/deals/api/deals-api';
+import {
+  moveDealsBetweenStagePages,
+  restoreStagePageSnapshots,
+} from '../../features/deals/model/kanban-pages';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
@@ -70,37 +69,6 @@ const KanbanBoard = dynamic(
 
 type SortKey = 'id' | 'title' | 'amount' | 'dueDate';
 
-/** Перенос выбранных сделок в целевую колонку для optimistic update. */
-function moveDealsOptimistically(
-  kanban: DealKanban,
-  ids: number[],
-  targetStage: DealStage,
-): DealKanban {
-  const idSet = new Set(ids);
-  const now = new Date().toISOString();
-  const moving: Deal[] = [];
-  for (const column of kanban.stages) {
-    for (const deal of column.deals) {
-      if (!idSet.has(deal.id)) continue;
-      moving.push({
-        ...deal,
-        stageId: targetStage.id,
-        stage: targetStage,
-        status: targetStage.group,
-        closedAt: targetStage.group === 'open' ? null : deal.closedAt ?? now,
-      });
-    }
-  }
-  return {
-    ...kanban,
-    stages: kanban.stages.map((column) => {
-      const remaining = column.deals.filter((deal) => !idSet.has(deal.id));
-      if (column.stage.id !== targetStage.id) return { ...column, deals: remaining };
-      return { ...column, deals: [...moving, ...remaining] };
-    }),
-  };
-}
-
 function compareDeals(key: SortKey, direction: 'asc' | 'desc') {
   const sign = direction === 'asc' ? 1 : -1;
   return (a: Deal, b: Deal): number => {
@@ -122,6 +90,10 @@ export function DealsPage() {
   const showLostColumns = useDealsViewStore((s) => s.showLostColumns);
   const setShowWonColumns = useDealsViewStore((s) => s.setShowWonColumns);
   const setShowLostColumns = useDealsViewStore((s) => s.setShowLostColumns);
+  const freshOnly = useDealsViewStore((s) => s.freshOnly);
+  const onlyMine = useDealsViewStore((s) => s.onlyMine);
+  const setFreshOnly = useDealsViewStore((s) => s.setFreshOnly);
+  const setOnlyMine = useDealsViewStore((s) => s.setOnlyMine);
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -161,14 +133,18 @@ export function DealsPage() {
   }, [pipelines, storedPipelineId]);
   const pipelineId = currentPipeline?.id ?? null;
 
-  // URL query (?view=, ?pipeline=) is the source of truth on first render.
+  // URL query (?view=, ?pipeline=, ?fresh=, ?mine=) is the source of truth on first render.
   useEffect(() => {
     const params = hashSearchParams(window.location.hash);
     const urlView = params.get('view');
     const urlPipeline = Number(params.get('pipeline'));
+    const urlFresh = params.get('fresh');
+    const urlMine = params.get('mine');
     if (urlView === 'table' || urlView === 'kanban') setView(urlView);
     if (Number.isInteger(urlPipeline) && urlPipeline > 0) setStorePipelineId(urlPipeline);
-  }, [setStorePipelineId, setView]);
+    if (urlFresh !== null) setFreshOnly(urlFresh === '1' || urlFresh === 'true');
+    if (urlMine !== null) setOnlyMine(urlMine === '1' || urlMine === 'true');
+  }, [setFreshOnly, setOnlyMine, setStorePipelineId, setView]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -187,15 +163,25 @@ export function DealsPage() {
   }, [pipelineId, pipelines.length, setStorePipelineId, storedPipelineId]);
 
   const updateUrl = useCallback(
-    (nextView: DealsView, nextPipelineId: number | null) => {
-      navigateToDeals({ view: nextView, pipelineId: nextPipelineId });
+    (
+      nextView: DealsView,
+      nextPipelineId: number | null,
+      nextFresh: boolean,
+      nextMine: boolean,
+    ) => {
+      navigateToDeals({
+        view: nextView,
+        pipelineId: nextPipelineId,
+        fresh: nextFresh,
+        mine: nextMine,
+      });
     },
     [],
   );
 
   const handleView = (next: DealsView) => {
     setView(next);
-    updateUrl(next, pipelineId);
+    updateUrl(next, pipelineId, freshOnly, onlyMine);
   };
 
   const handlePipeline = (nextId: string) => {
@@ -204,7 +190,19 @@ export function DealsPage() {
     setStorePipelineId(parsed);
     setStageId('');
     setSelected(new Set());
-    updateUrl(view, parsed);
+    updateUrl(view, parsed, freshOnly, onlyMine);
+  };
+
+  const handleFreshOnly = (enabled: boolean) => {
+    setFreshOnly(enabled);
+    page.reset();
+    updateUrl(view, pipelineId, enabled, onlyMine);
+  };
+
+  const handleOnlyMine = (enabled: boolean) => {
+    setOnlyMine(enabled);
+    page.reset();
+    updateUrl(view, pipelineId, freshOnly, enabled);
   };
 
   const filters = useMemo(
@@ -215,15 +213,51 @@ export function DealsPage() {
       status: status === '' ? null : status,
       search,
       legalEntityId,
+      fresh: freshOnly,
+      mine: onlyMine,
       page: page.page,
       perPage: page.perPage,
     }),
-    [pipelineId, stageId, typeId, status, search, legalEntityId, page.page, page.perPage],
+    [
+      pipelineId,
+      stageId,
+      typeId,
+      status,
+      search,
+      legalEntityId,
+      freshOnly,
+      onlyMine,
+      page.page,
+      page.perPage,
+    ],
   );
 
   const kanbanQuery = useDealKanbanQuery(pipelineId, {
     enabled: view === 'kanban' && pipelineId !== null,
     legalEntityId,
+    fresh: freshOnly,
+    mine: onlyMine,
+    // Метаданные колонок без массива сделок: карточки грузятся постадийно.
+    includeDeals: false,
+  });
+  const kanbanReady = kanbanQuery.data !== undefined && kanbanQuery.data.pipeline.id === pipelineId;
+  const kanbanStages = useMemo(() => {
+    if (!kanbanReady) return [];
+    return kanbanQuery.data.stages
+      .map((column) => column.stage)
+      .filter((stage) => {
+        if (stage.group === 'won') return showWonColumns;
+        if (stage.group === 'lost') return showLostColumns;
+        return true;
+      });
+  }, [kanbanReady, kanbanQuery.data, showLostColumns, showWonColumns]);
+  const stagePages = useKanbanStagePages({
+    pipelineId,
+    stages: kanbanStages,
+    legalEntityId,
+    fresh: freshOnly,
+    mine: onlyMine,
+    enabled: view === 'kanban' && kanbanReady,
   });
   const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: view === 'table' });
   const taskCountsQuery = useDealTaskCountsQuery({ enabled: view === 'kanban' });
@@ -242,14 +276,14 @@ export function DealsPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selected.size]);
 
-  const toggleSelected = (id: number) => {
+  const toggleSelected = useCallback((id: number) => {
     setSelected((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }, []);
 
   const sortedDeals = useMemo(() => {
     const items = tableQuery.data?.items ?? [];
@@ -280,16 +314,29 @@ export function DealsPage() {
     const target = kanban.stages.find((column) => column.stage.id === targetStageId)?.stage;
     if (!target) return;
 
+    const stageByDeal = new Map<number, number>();
+    for (const column of kanban.stages) {
+      for (const deal of stagePages.states[column.stage.id]?.deals ?? []) {
+        stageByDeal.set(deal.id, column.stage.id);
+      }
+    }
+
     const requested = selected.has(activeId) ? Array.from(selected) : [activeId];
     const ids = requested.filter((id) => {
-      const column = kanban.stages.find((item) => item.deals.some((deal) => deal.id === id));
-      return column !== undefined && column.stage.id !== targetStageId;
+      const stageId = stageByDeal.get(id);
+      if (stageId === undefined) return id === activeId;
+      return stageId !== targetStageId;
     });
     if (ids.length === 0) return;
 
-    const key = qk.dealKanban(pipelineId);
-    const previous = queryClient.getQueryData<DealKanban>(key);
-    queryClient.setQueryData<DealKanban>(key, (old) => (old ? moveDealsOptimistically(old, ids, target) : old));
+    const snapshots = moveDealsBetweenStagePages(
+      queryClient,
+      pipelineId,
+      legalEntityId,
+      ids,
+      target,
+      { fresh: freshOnly, mine: onlyMine },
+    );
 
     try {
       if (ids.length === 1) {
@@ -305,7 +352,7 @@ export function DealsPage() {
       await queryClient.invalidateQueries({ queryKey: qk.deals });
       await queryClient.invalidateQueries({ queryKey: qk.dealPipelines });
     } catch (error) {
-      queryClient.setQueryData(key, previous);
+      restoreStagePageSnapshots(queryClient, snapshots);
       notifyError('Не удалось переместить сделку', errorToMessage(error));
     }
   };
@@ -407,16 +454,25 @@ export function DealsPage() {
           <EmptyState title="Нет данных канбана" />
         </div>
       );
+    } else if (!kanbanReady) {
+      content = (
+        <div className={styles.state}>
+          <SectionLoader label="Загрузка канбана" />
+        </div>
+      );
     } else {
       content = (
         <KanbanBoard
           kanban={kanbanQuery.data}
+          stageStates={stagePages.states}
           selected={selected}
           taskCounts={taskCountsQuery.data ?? {}}
           currencyCodes={currencyCodes}
           onToggle={toggleSelected}
           onOpen={navigateToDeal}
           onDragEnd={(activeId, targetStageId) => void handleDragEnd(activeId, targetStageId)}
+          onLoadMore={stagePages.loadMore}
+          onRetryStage={stagePages.retry}
           readOnly={!canManage}
           showWon={showWonColumns}
           showLost={showLostColumns}
@@ -598,6 +654,21 @@ export function DealsPage() {
           />
         </div>
 
+        <div className={styles.toolbarGroup} role="group" aria-label="Фильтры сделок">
+          <Checkbox
+            checked={freshOnly}
+            onUpdate={handleFreshOnly}
+            content="Только свежие (30 дней)"
+            qa="deals-toggle-fresh"
+          />
+          <Checkbox
+            checked={onlyMine}
+            onUpdate={handleOnlyMine}
+            content="Только мои"
+            qa="deals-toggle-mine"
+          />
+        </div>
+
         {view === 'kanban' ? (
           <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
             <Checkbox
@@ -679,7 +750,7 @@ export function DealsPage() {
         <span className={styles.toolbarSpacer} />
         {kanbanQuery.data ? (
           <Label size="xs" theme="normal">
-            {kanbanQuery.data.stages.reduce((sum, column) => sum + column.deals.length, 0)} сделок
+            {kanbanQuery.data.stages.reduce((sum, column) => sum + column.total, 0)} сделок
           </Label>
         ) : null}
       </div>

@@ -146,4 +146,53 @@ final readonly class SettingsCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
+
+    public function crmManagerDealScopeSettingDefaultsToDisabledAndValidates(ApiTester $I): void
+    {
+        $I->sendGET('/settings/crm.managers_see_only_own_deals');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'key' => 'crm.managers_see_only_own_deals',
+                'label' => 'Менеджеры видят только свои сделки',
+                'type' => 'string',
+                'default' => '0',
+                'value' => '0',
+            ],
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/settings/crm.managers_see_only_own_deals', ['value' => '1']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['value' => '1']]);
+
+        $I->sendPATCH('/settings/crm.managers_see_only_own_deals', ['value' => 'true']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendDELETE('/settings/crm.managers_see_only_own_deals');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['value' => '0']]);
+
+        // Manager не имеет доступа к общим настройкам.
+        $I->sendPOST('/auth/tokens', ['email' => 'manager@finik.local', 'password' => 'mng123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $managerToken = (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+        $I->amBearerAuthenticated($managerToken);
+
+        $I->sendGET('/settings/crm.managers_see_only_own_deals');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendPATCH('/settings/crm.managers_see_only_own_deals', ['value' => '1']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->amBearerAuthenticated($this->loginAsAdmin($I));
+    }
+
+    private function loginAsAdmin(ApiTester $I): string
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+    }
 }

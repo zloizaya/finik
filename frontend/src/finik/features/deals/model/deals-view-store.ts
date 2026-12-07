@@ -17,10 +17,16 @@ interface DealsViewState {
   /** Closed stage groups are hidden on the board by default. */
   showWonColumns: boolean;
   showLostColumns: boolean;
+  /** Only deals updated within the last 30 days. */
+  freshOnly: boolean;
+  /** Only deals where the current user is responsible. */
+  onlyMine: boolean;
   setView: (view: DealsView) => void;
   setPipelineId: (pipelineId: number | null) => void;
   setShowWonColumns: (visible: boolean) => void;
   setShowLostColumns: (visible: boolean) => void;
+  setFreshOnly: (enabled: boolean) => void;
+  setOnlyMine: (enabled: boolean) => void;
 }
 
 interface PersistedDealsView {
@@ -28,6 +34,8 @@ interface PersistedDealsView {
   pipelineId: number | null;
   showWonColumns: boolean;
   showLostColumns: boolean;
+  freshOnly: boolean;
+  onlyMine: boolean;
 }
 
 const DEFAULT_PERSISTED: PersistedDealsView = {
@@ -35,6 +43,8 @@ const DEFAULT_PERSISTED: PersistedDealsView = {
   pipelineId: null,
   showWonColumns: false,
   showLostColumns: false,
+  freshOnly: false,
+  onlyMine: false,
 };
 
 function readPersisted(): PersistedDealsView {
@@ -57,6 +67,8 @@ function readPersisted(): PersistedDealsView {
       pipelineId,
       showWonColumns: data.showWonColumns === true,
       showLostColumns: data.showLostColumns === true,
+      freshOnly: data.freshOnly === true,
+      onlyMine: data.onlyMine === true,
     };
   } catch {
     return DEFAULT_PERSISTED;
@@ -69,6 +81,8 @@ function snapshot(state: DealsViewState): PersistedDealsView {
     pipelineId: state.pipelineId,
     showWonColumns: state.showWonColumns,
     showLostColumns: state.showLostColumns,
+    freshOnly: state.freshOnly,
+    onlyMine: state.onlyMine,
   };
 }
 
@@ -97,6 +111,14 @@ export const useDealsViewStore = create<DealsViewState>((set, get) => ({
   },
   setShowLostColumns: (showLostColumns) => {
     set({ showLostColumns });
+    persist(snapshot(get()));
+  },
+  setFreshOnly: (freshOnly) => {
+    set({ freshOnly });
+    persist(snapshot(get()));
+  },
+  setOnlyMine: (onlyMine) => {
+    set({ onlyMine });
     persist(snapshot(get()));
   },
 }));

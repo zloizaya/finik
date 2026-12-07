@@ -34,6 +34,7 @@ use App\Module\Deal\Domain\Entity\DealTag;
 use App\Module\Deal\Domain\Enum\DealStageGroup;
 use App\Module\Deal\Domain\Enum\DealStatus;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealContactRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
@@ -80,12 +81,17 @@ use Throwable;
 
 use function array_filter;
 use function array_map;
-use function in_array;
+use function array_merge;
+use function array_unique;
 use function array_values;
+use function in_array;
 use function is_array;
+use function is_float;
+use function is_int;
 use function is_numeric;
 use function is_string;
 use function mb_strtolower;
+use function mb_substr;
 use function preg_match;
 use function str_contains;
 use function trim;
@@ -104,12 +110,14 @@ final readonly class AmoLoadService
         private AmoEntityProductRepositoryInterface $entityProducts,
         private AmoPipelineMappingRepositoryInterface $pipelineMappings,
         private AmoRawStorageInterface $storage,
+        private AmoPayloadReader $payloadReader,
         private CounterpartyRepositoryInterface $counterparties,
         private ContactRepositoryInterface $contacts,
         private DealPipelineRepositoryInterface $pipelines,
         private DealStageRepositoryInterface $stages,
         private DealRepositoryInterface $deals,
         private DealTagRepositoryInterface $dealTags,
+        private DealContactRepositoryInterface $dealContacts,
         private DealCommentRepositoryInterface $dealComments,
         private TaskRepositoryInterface $tasks,
         private AmoCallRepositoryInterface $calls,
@@ -191,6 +199,7 @@ final readonly class AmoLoadService
         return match ($type) {
             AmoImportEntityType::PIPELINES => $this->loadPipeline($rawEntity, $accountId),
             AmoImportEntityType::CUSTOM_FIELDS => $this->loadCustomField($rawEntity),
+            AmoImportEntityType::TAGS => $this->loadTag($rawEntity),
             AmoImportEntityType::COMPANIES => $this->loadCompany($rawEntity, $accountId, $runId),
             AmoImportEntityType::CONTACTS => $this->loadContact($rawEntity, $accountId, $runId),
             AmoImportEntityType::LEADS => $this->loadDeal($rawEntity, $accountId, $runId),
@@ -338,10 +347,10 @@ final readonly class AmoLoadService
             stageId: $stageId,
             amount: 0,
             currency: 'RUB',
-            counterpartyId: $this->linkedEntityId($accountId, $payload, 'companies', 'counterparty'),
+            counterpartyId: $this->linkedEntityId($accountId, $payload, 'companies', ['company']),
             externalId: 'amocrm-unsorted:' . $amoId,
             status: DealStatus::Open,
-            contactId: $this->linkedEntityId($accountId, $payload, 'contacts', 'contact'),
+            contactId: $this->linkedEntityId($accountId, $payload, 'contacts'),
             createdAt: $createdAt,
         );
         $this->deals->save($deal);
@@ -349,6 +358,16 @@ final readonly class AmoLoadService
         $dealId = $deal->getId();
         if ($dealId === null) {
             throw new \RuntimeException('Unsorted deal was saved without id.');
+        }
+
+        $contactSync = $this->syncDealContacts($dealId, $accountId, $payload);
+        $currentContactId = $deal->getContactId();
+        if ($contactSync['mainContactId'] !== null
+            && $currentContactId !== $contactSync['mainContactId']
+            && (($currentContactId ?? 0) < 1 || $contactSync['explicitMain'])
+        ) {
+            $deal->linkContact($contactSync['mainContactId']);
+            $this->deals->save($deal);
         }
 
         $this->syncDealTags($dealId, ['_embedded' => ['tags' => [['name' => 'amo:unsorted']]]]);
@@ -455,15 +474,10 @@ final readonly class AmoLoadService
     private function unsortedTitle(array $payload, string $amoId): string
     {
         foreach (['contacts', 'companies'] as $type) {
-            $embedded = $payload['_embedded'][$type] ?? null;
-            if (is_array($embedded)) {
-                foreach ($embedded as $item) {
-                    if (is_array($item)) {
-                        $name = $this->stringValue($item['name'] ?? null);
-                        if ($name !== null) {
-                            return $name;
-                        }
-                    }
+            foreach ($this->payloadReader->items($payload, $type) as $item) {
+                $name = $this->stringValue($item['name'] ?? null);
+                if ($name !== null) {
+                    return $name;
                 }
             }
         }
@@ -818,10 +832,26 @@ final readonly class AmoLoadService
                         $existing->changeStatus($status);
                         $changed = true;
                     }
+                    $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', ['company']);
+                    if ($existing->getCounterpartyId() === null && $counterpartyId !== null) {
+                        $existing->linkCounterparty($counterpartyId);
+                        $changed = true;
+                    }
+                    $contactSync = $this->syncDealContacts($existingId, $accountId, $payload);
+                    $contactId = $contactSync['mainContactId'];
+                    $currentContactId = $existing->getContactId();
+                    if ($contactId !== null
+                        && (($currentContactId ?? 0) < 1
+                            || ($contactSync['explicitMain'] && $currentContactId !== $contactId))
+                    ) {
+                        $existing->linkContact($contactId);
+                        $changed = true;
+                    }
                     if ($changed) {
                         $this->deals->save($existing);
                     }
 
+                    $this->syncDealTags($existingId, $payload);
                     $this->saveCustomFieldValues(CustomFieldEntityType::Deal, $existingId, $payload);
                     $this->syncDealProducts($accountId, $amoId, $payload);
                 }
@@ -848,8 +878,8 @@ final readonly class AmoLoadService
             $currency = 'RUB';
         }
 
-        $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', 'counterparty');
-        $contactId = $this->linkedEntityId($accountId, $payload, 'contacts', 'contact');
+        $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', ['company']);
+        $contactId = $this->linkedEntityId($accountId, $payload, 'contacts');
         $status = match ($stage->getGroup()) {
             DealStageGroup::Won => DealStatus::Won,
             DealStageGroup::Lost => DealStatus::Lost,
@@ -874,6 +904,16 @@ final readonly class AmoLoadService
         $dealId = $deal->getId();
         if ($dealId === null) {
             throw new \RuntimeException('Deal was saved without id.');
+        }
+
+        $contactSync = $this->syncDealContacts($dealId, $accountId, $payload);
+        $currentContactId = $deal->getContactId();
+        if ($contactSync['mainContactId'] !== null
+            && $currentContactId !== $contactSync['mainContactId']
+            && (($currentContactId ?? 0) < 1 || $contactSync['explicitMain'])
+        ) {
+            $deal->linkContact($contactSync['mainContactId']);
+            $this->deals->save($deal);
         }
 
         $closedAt = $this->dateFromTimestamp($payload['closed_at'] ?? null);
@@ -953,25 +993,67 @@ final readonly class AmoLoadService
     }
 
     /**
+     * Переносит все связи сделки с контактами в `deal_contacts`.
+     *
+     * Контакты, которые ещё не загружены (нет mapping), пропускаются: сделка
+     * не должна падать из-за неполного архива. Основной контакт возвращается
+     * отдельно, чтобы обновить legacy-поле `deals.contact_id`.
+     *
+     * @param array<string, mixed> $payload
+     * @return array{mainContactId: int|null, explicitMain: bool, unresolved: list<int>}
+     */
+    private function syncDealContacts(int $dealId, string $accountId, array $payload): array
+    {
+        $contacts = $this->payloadReader->contacts($payload);
+        if ($contacts === []) {
+            return ['mainContactId' => null, 'explicitMain' => false, 'unresolved' => []];
+        }
+
+        $links = [];
+        $unresolved = [];
+        $explicitMain = null;
+        foreach ($contacts as $contact) {
+            $mapping = $this->mappings->findByAmo($accountId, 'contacts', (string) $contact['id']);
+            $contactId = $mapping?->getFinikEntityId();
+            if ($contactId === null) {
+                $unresolved[] = $contact['id'];
+                continue;
+            }
+
+            if ($contact['is_main'] && $explicitMain === null) {
+                $explicitMain = $contactId;
+            }
+            $links[] = ['contactId' => $contactId, 'isMain' => $contact['is_main']];
+        }
+
+        if ($links === []) {
+            return ['mainContactId' => null, 'explicitMain' => false, 'unresolved' => $unresolved];
+        }
+
+        return [
+            'mainContactId' => $this->dealContacts->syncForDeal($dealId, $links),
+            'explicitMain' => $explicitMain !== null,
+            'unresolved' => $unresolved,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $payload
      */
     private function syncDealTags(int $dealId, array $payload): void
     {
-        $tags = $payload['_embedded']['tags'] ?? null;
-        if (!is_array($tags)) {
-            return;
-        }
-
         $tagIds = [];
-        foreach ($tags as $tag) {
-            $name = is_array($tag) ? $this->stringValue($tag['name'] ?? null) : null;
-            if ($name === null) {
+        $seen = [];
+        foreach ($this->payloadReader->tags($payload) as $tag) {
+            $name = $this->tagName($tag['name'] ?? null);
+            if ($name === null || isset($seen[$name])) {
                 continue;
             }
+            $seen[$name] = true;
 
             $entity = $this->dealTags->findByName($name);
             if ($entity === null) {
-                $entity = new DealTag($name);
+                $entity = new DealTag($name, $this->tagColor($tag['color'] ?? null));
                 $this->dealTags->save($entity);
             }
             $tagId = $entity->getId();
@@ -980,9 +1062,17 @@ final readonly class AmoLoadService
             }
         }
 
-        if ($tagIds !== []) {
-            $this->dealTags->syncTags($dealId, $tagIds);
+        if ($tagIds === []) {
+            return;
         }
+
+        // Не удаляем теги, выставленные вручную в Finik: импорт только добавляет
+        // недостающие связи amoCRM.
+        $tagIds = array_values(array_unique(array_merge(
+            $this->dealTags->findTagIdsByDeal($dealId),
+            $tagIds,
+        )));
+        $this->dealTags->syncTags($dealId, $tagIds);
     }
 
     /**
@@ -990,15 +1080,7 @@ final readonly class AmoLoadService
      */
     private function syncDealProducts(string $accountId, string $amoEntityId, array $payload): void
     {
-        $items = $payload['_embedded']['catalog_elements'] ?? null;
-        if (!is_array($items)) {
-            return;
-        }
-
-        foreach ($items as $item) {
-            if (!is_array($item)) {
-                continue;
-            }
+        foreach ($this->payloadReader->items($payload, 'catalog_elements') as $item) {
             $productId = $item['id'] ?? null;
             if (!is_int($productId) && !is_string($productId)) {
                 continue;
@@ -1008,11 +1090,26 @@ final readonly class AmoLoadService
                 continue;
             }
 
-            $quantity = $item['quantity'] ?? null;
-            $quantity = is_int($quantity) || is_string($quantity) ? (string) $quantity : null;
+            $metadata = $item['metadata'] ?? null;
+            if (!is_array($metadata)) {
+                $metadata = [];
+            }
+            $quantity = $item['quantity'] ?? $metadata['quantity'] ?? null;
+            if (is_float($quantity)) {
+                $quantity = (string) $quantity;
+            } else {
+                $quantity = is_int($quantity) || is_string($quantity) ? trim((string) $quantity) : null;
+            }
+            if ($quantity === '') {
+                $quantity = null;
+            }
+
             $price = $this->customFieldValue($item, ['price', 'цена']);
             if ($price === null && isset($item['price']) && is_numeric($item['price'])) {
                 $price = (string) $item['price'];
+            }
+            if ($price === null && isset($metadata['price']) && is_numeric($metadata['price'])) {
+                $price = (string) $metadata['price'];
             }
             $priceKopecks = null;
             if ($price !== null) {
@@ -1052,22 +1149,28 @@ final readonly class AmoLoadService
 
     /**
      * @param array<string, mixed> $payload
+     * @param list<string> $aliases
      */
-    private function linkedEntityId(string $accountId, array $payload, string $amoType, string $finikType): ?int
-    {
-        $embedded = $payload['_embedded'][$amoType] ?? null;
-        if (!is_array($embedded) || $embedded === []) {
-            return null;
+    private function linkedEntityId(
+        string $accountId,
+        array $payload,
+        string $amoType,
+        array $aliases = [],
+    ): ?int {
+        foreach ($this->payloadReader->items($payload, $amoType, $aliases) as $item) {
+            $amoId = $item['id'] ?? null;
+            if (!is_numeric($amoId)) {
+                continue;
+            }
+
+            $mapping = $this->mappings->findByAmo($accountId, $amoType, (string) (int) $amoId);
+            $finikId = $mapping?->getFinikEntityId();
+            if ($finikId !== null) {
+                return $finikId;
+            }
         }
 
-        $first = reset($embedded);
-        if (!is_array($first) || !is_numeric($first['id'] ?? null)) {
-            return null;
-        }
-
-        return $this->mappings
-            ->findByAmo($accountId, $amoType, (string) (int) $first['id'])
-            ?->getFinikEntityId();
+        return null;
     }
 
     private function dateFromTimestamp(mixed $timestamp): ?DateTimeImmutable
@@ -1296,6 +1399,39 @@ final readonly class AmoLoadService
         return $options;
     }
 
+    /**
+     * Справочник тегов amoCRM переносится в общий каталог тегов сделок.
+     * Имя — ключ идемпотентности; цвет заполняется только у новых тегов,
+     * чтобы не перетирать ручные настройки.
+     */
+    private function loadTag(AmoRawEntity $rawEntity): bool
+    {
+        $payload = $this->storage->read($rawEntity->getStoragePath());
+        $name = $this->tagName($payload['name'] ?? null);
+        if ($name === null) {
+            return false;
+        }
+
+        $existing = $this->dealTags->findByName($name);
+        if ($existing !== null) {
+            $color = $this->tagColor($payload['color'] ?? null);
+            if ($existing->getColor() === null && $color !== null) {
+                $existing->changeColor($color);
+                $this->dealTags->save($existing);
+            }
+
+            return false;
+        }
+
+        $this->dealTags->save(new DealTag(
+            name: $name,
+            color: $this->tagColor($payload['color'] ?? null),
+            sortOrder: $this->dealTags->maxSortOrder() + 1,
+        ));
+
+        return true;
+    }
+
     private function loadCompany(AmoRawEntity $rawEntity, string $accountId, ?int $runId): bool
     {
         $payload = $this->storage->read($rawEntity->getStoragePath());
@@ -1306,7 +1442,7 @@ final readonly class AmoLoadService
         $ogrn = $this->customFieldValue($payload, ['OGRN', 'ОГРН']);
         $email = $this->customFieldValue($payload, ['EMAIL', 'Email', 'Почта']);
         $phone = $this->customFieldValue($payload, ['PHONE', 'Phone', 'Телефон']);
-        $tags = $this->tagNames($payload['_embedded']['tags'] ?? null);
+        $tags = $this->payloadReader->tagNames($payload);
 
         $mapping = $this->mappings->findByAmo($accountId, 'companies', $amoId);
         if ($mapping !== null) {
@@ -1392,13 +1528,25 @@ final readonly class AmoLoadService
         $email = $this->customFieldValue($payload, ['EMAIL', 'Email', 'Почта']);
         $phone = $this->customFieldValue($payload, ['PHONE', 'Phone', 'Телефон']);
         $phone = $phone === null ? null : (preg_replace('/[^0-9+]/', '', $phone) ?: null);
-        $tags = $this->tagNames($payload['_embedded']['tags'] ?? null);
-        $counterpartyId = $this->linkedCompanyId($payload, $accountId);
+        $tags = $this->payloadReader->tagNames($payload);
+        $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', ['company']);
 
         $mapping = $this->mappings->findByAmo($accountId, 'contacts', $amoId);
         if ($mapping !== null) {
             $contact = $this->contacts->findById($mapping->getFinikEntityId());
             if ($contact !== null) {
+                $changed = false;
+                if ($contact->getCounterpartyId() === null && $counterpartyId !== null) {
+                    $contact->linkCounterparty($counterpartyId);
+                    $changed = true;
+                }
+                if ($contact->getTags() === [] && $tags !== []) {
+                    $contact->changeTags($tags);
+                    $changed = true;
+                }
+                if ($changed) {
+                    $this->contacts->save($contact);
+                }
                 $contactId = $contact->getId();
                 if ($contactId !== null) {
                     $this->saveCustomFieldValues(CustomFieldEntityType::Contact, $contactId, $payload);
@@ -1460,30 +1608,6 @@ final readonly class AmoLoadService
         ));
 
         return $created;
-    }
-
-    private function linkedCompanyId(array $payload, string $accountId): ?int
-    {
-        $companies = $payload['_embedded']['companies'] ?? null;
-        if (!is_array($companies)) {
-            return null;
-        }
-
-        foreach ($companies as $company) {
-            if (!is_array($company)) {
-                continue;
-            }
-            $companyId = $company['id'] ?? null;
-            if (!is_numeric($companyId)) {
-                continue;
-            }
-            $mapping = $this->mappings->findByAmo($accountId, 'companies', (string) (int) $companyId);
-            if ($mapping !== null) {
-                return $mapping->getFinikEntityId();
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -1659,27 +1783,23 @@ final readonly class AmoLoadService
         return null;
     }
 
-    /**
-     * @return list<string>
-     */
-    private function tagNames(mixed $tags): array
+    private function tagName(mixed $value): ?string
     {
-        if (!is_array($tags)) {
-            return [];
+        $name = $this->stringValue($value);
+        if ($name === null) {
+            return null;
         }
 
-        $names = [];
-        foreach ($tags as $tag) {
-            if (!is_array($tag)) {
-                continue;
-            }
-            $name = $this->stringValue($tag['name'] ?? null);
-            if ($name !== null && $name !== '') {
-                $names[] = $name;
-            }
-        }
+        // Колонка deal_tags.name — varchar(64); длинные имена amoCRM
+        // обрезаем, чтобы загрузка не падала на ограничении БД.
+        return mb_substr($name, 0, 64);
+    }
 
-        return array_values(array_unique($names));
+    private function tagColor(mixed $value): ?string
+    {
+        $color = $this->stringValue($value);
+
+        return $color !== null && preg_match('/^#[0-9A-Fa-f]{6}$/', $color) === 1 ? $color : null;
     }
 
     /**

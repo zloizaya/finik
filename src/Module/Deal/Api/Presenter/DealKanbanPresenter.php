@@ -11,6 +11,7 @@ use App\Module\Deal\Domain\Entity\DealStage;
 use App\Module\Deal\Domain\ValueObject\DealStageTotals;
 
 use function array_map;
+use function array_sum;
 use function is_array;
 
 /**
@@ -64,6 +65,11 @@ final readonly class DealKanbanPresenter implements PresenterInterface
                 'convertedTotal' => $stageConversion['total'],
                 'conversionComplete' => $stageConversion['complete'],
                 'missingRates' => $stageConversion['missingRates'],
+                // total — количество всех сделок стадии (не только загруженной страницы).
+                'total' => array_sum(array_map(
+                    static fn(DealStageTotals $item): int => $item->count,
+                    $stageTotals,
+                )),
                 'deals' => array_map(
                     $this->dealPresenter->present(...),
                     $dealsByStage[$stageId] ?? [],

@@ -15,6 +15,8 @@ describe('useDealsViewStore', () => {
       pipelineId: null,
       showWonColumns: false,
       showLostColumns: false,
+      freshOnly: false,
+      onlyMine: false,
     });
   });
 
@@ -23,6 +25,8 @@ describe('useDealsViewStore', () => {
     expect(useDealsViewStore.getState().pipelineId).toBeNull();
     expect(useDealsViewStore.getState().showWonColumns).toBe(false);
     expect(useDealsViewStore.getState().showLostColumns).toBe(false);
+    expect(useDealsViewStore.getState().freshOnly).toBe(false);
+    expect(useDealsViewStore.getState().onlyMine).toBe(false);
   });
 
   it('persists view and pipeline to localStorage', () => {
@@ -36,6 +40,8 @@ describe('useDealsViewStore', () => {
       pipelineId: 3,
       showWonColumns: false,
       showLostColumns: false,
+      freshOnly: false,
+      onlyMine: false,
     });
     expect(useDealsViewStore.getState().view).toBe('table');
     expect(useDealsViewStore.getState().pipelineId).toBe(3);
@@ -52,6 +58,24 @@ describe('useDealsViewStore', () => {
       pipelineId: null,
       showWonColumns: true,
       showLostColumns: true,
+      freshOnly: false,
+      onlyMine: false,
+    });
+  });
+
+  it('persists deal freshness and ownership filters', () => {
+    useDealsViewStore.getState().setFreshOnly(true);
+    useDealsViewStore.getState().setOnlyMine(true);
+
+    expect(useDealsViewStore.getState().freshOnly).toBe(true);
+    expect(useDealsViewStore.getState().onlyMine).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(DEALS_VIEW_STORAGE_KEY) ?? '{}')).toEqual({
+      view: 'kanban',
+      pipelineId: null,
+      showWonColumns: false,
+      showLostColumns: false,
+      freshOnly: true,
+      onlyMine: true,
     });
   });
 
@@ -63,6 +87,8 @@ describe('useDealsViewStore', () => {
         pipelineId: 4,
         showWonColumns: true,
         showLostColumns: false,
+        freshOnly: true,
+        onlyMine: true,
       }),
     );
 
@@ -72,6 +98,8 @@ describe('useDealsViewStore', () => {
     expect(freshStore.getState().showWonColumns).toBe(true);
     expect(freshStore.getState().showLostColumns).toBe(false);
     expect(freshStore.getState().pipelineId).toBe(4);
+    expect(freshStore.getState().freshOnly).toBe(true);
+    expect(freshStore.getState().onlyMine).toBe(true);
   });
 
   it('resets pipeline to null and keeps the current view', () => {
@@ -84,6 +112,8 @@ describe('useDealsViewStore', () => {
       pipelineId: null,
       showWonColumns: false,
       showLostColumns: false,
+      freshOnly: false,
+      onlyMine: false,
     });
   });
 });

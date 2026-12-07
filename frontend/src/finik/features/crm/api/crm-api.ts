@@ -29,6 +29,7 @@ import type {
   AmoConnectionPayload,
   AmoConnectionTestResult,
   AmoImportRun,
+  AmoImportSummary,
   AmoOAuthAppPayload,
   CrmEvent,
   CrmEventFilters,
@@ -54,6 +55,30 @@ export function useAmoImportRunsQuery(options: { enabled?: boolean } = {}) {
     queryKey: qk.crmAmoImportRuns,
     queryFn: () => apiRequest<{ items: AmoImportRun[] }>('/crm/amocrm/import/runs'),
     enabled: options.enabled ?? true,
+  });
+}
+
+/** POST /crm/amocrm/import/extract — выгрузить все поддерживаемые сущности (admin). */
+export function useAmoExtractMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<AmoImportSummary>('/crm/amocrm/import/extract', { method: 'POST' }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoImportRuns });
+    },
+  });
+}
+
+/** POST /crm/amocrm/import/load — загрузить сохранённые данные в Finik (admin). */
+export function useAmoLoadMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<AmoImportSummary>('/crm/amocrm/import/load', { method: 'POST' }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.crmAmoImportRuns });
+    },
   });
 }
 

@@ -43,6 +43,9 @@ export function DealCard({ deal, selected, taskCount, currencyCodes, onToggle, o
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: deal.id,
     disabled: readOnly,
+    // Board shows DragOverlay from this payload: kanban больше не держит все
+    // сделки в памяти, карточки живут в постадийных страницах.
+    data: { deal },
   });
 
   return (

@@ -106,6 +106,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         ?string $search = null,
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
+        ?DateTimeImmutable $updatedFrom = null,
     ): PaginatedResult {
         $select = $this->criteriaSelect(
             [
@@ -118,6 +119,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
                 'status' => $status,
                 'search' => $search,
                 'legalEntityId' => $legalEntityId,
+                'updatedFrom' => $updatedFrom,
             ],
             $includeDeleted,
         );
@@ -132,20 +134,25 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         return $this->paginate($select, ['id' => 'ASC'], $params);
     }
 
-    public function findByPipeline(int $pipelineId, bool $includeDeleted = false, ?int $legalEntityId = null): array
-    {
-        $select = $this->repository()
-            ->select()
-            ->where('pipeline_id', $pipelineId);
+    public function findByPipeline(
+        int $pipelineId,
+        bool $includeDeleted = false,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?DateTimeImmutable $updatedFrom = null,
+    ): array {
+        $select = $this->criteriaSelect(
+            [
+                'pipelineId' => $pipelineId,
+                'legalEntityId' => $legalEntityId,
+                'responsibleId' => $responsibleId,
+                'updatedFrom' => $updatedFrom,
+            ],
+            $includeDeleted,
+        );
 
-        if (!$includeDeleted) {
-            $select->andWhere('deleted_at', null);
-        }
-
-        if ($legalEntityId !== null) {
-            $select->andWhere(static function (QueryBuilder $q) use ($legalEntityId): void {
-                $q->where('legal_entity_id', $legalEntityId)->orWhere('legal_entity_id', null);
-            });
+        if ($select === null) {
+            return [];
         }
 
         /** @var list<Deal> $deals */
@@ -315,8 +322,12 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         return $result;
     }
 
-    public function aggregateKanbanTotals(int $pipelineId, ?int $legalEntityId = null): array
-    {
+    public function aggregateKanbanTotals(
+        int $pipelineId,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?DateTimeImmutable $updatedFrom = null,
+    ): array {
         $sql = 'SELECT stage_id, currency, SUM(amount)::bigint AS amount, COUNT(*)::int AS count '
             . 'FROM deals '
             . 'WHERE pipeline_id = :pipelineId AND deleted_at IS NULL ';
@@ -324,6 +335,14 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         if ($legalEntityId !== null) {
             $sql .= 'AND (legal_entity_id = :legalEntityId OR legal_entity_id IS NULL) ';
             $params['legalEntityId'] = $legalEntityId;
+        }
+        if ($responsibleId !== null) {
+            $sql .= 'AND responsible_id = :responsibleId ';
+            $params['responsibleId'] = $responsibleId;
+        }
+        if ($updatedFrom !== null) {
+            $sql .= 'AND updated_at >= :updatedFrom ';
+            $params['updatedFrom'] = $updatedFrom->format('Y-m-d H:i:s');
         }
         $sql .= 'GROUP BY stage_id, currency ORDER BY stage_id ASC, currency ASC';
 
@@ -372,7 +391,8 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
      *     status?: DealStatus|null,
      *     search?: string|null,
      *     createdFrom?: DateTimeImmutable|null,
-     *     createdTo?: DateTimeImmutable|null
+     *     createdTo?: DateTimeImmutable|null,
+     *     updatedFrom?: DateTimeImmutable|null
      * } $filters
      *
      * @return Select<Deal>|null
@@ -441,6 +461,11 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         $createdTo = $filters['createdTo'] ?? null;
         if ($createdTo instanceof DateTimeImmutable) {
             $select->andWhere('created_at', '<=', $createdTo->setTime(23, 59, 59));
+        }
+
+        $updatedFrom = $filters['updatedFrom'] ?? null;
+        if ($updatedFrom instanceof DateTimeImmutable) {
+            $select->andWhere('updated_at', '>=', $updatedFrom);
         }
 
         $search = isset($filters['search']) ? trim($filters['search']) : '';

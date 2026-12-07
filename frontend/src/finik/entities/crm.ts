@@ -45,6 +45,8 @@ export interface CrmSettings {
   defaultDueDays: number;
   defaultWalletId: number | null;
   handleStageChanged: boolean;
+  /** Менеджеры видят только сделки, где они ответственные (admin-only). */
+  managersSeeOnlyOwnDeals: boolean;
   /** Присутствует только в ответе `PATCH` при `generateSecret: true`. */
   webhookSecret?: string;
 }
@@ -58,6 +60,7 @@ export interface UpdateCrmSettingsPayload {
   defaultDueDays?: number;
   defaultWalletId?: number | null;
   handleStageChanged?: boolean;
+  managersSeeOnlyOwnDeals?: boolean;
 }
 
 /** Базовый URL webhook'а (`GET /crm/webhook-url/{provider}`). */
@@ -135,6 +138,20 @@ export interface AmoImportRun {
   createdAt: string;
 }
 
+/** Итог запуска миграции (`POST /crm/amocrm/import/extract|load`). */
+export interface AmoImportSummary {
+  phase: AmoImportRun['phase'];
+  startedAt: string;
+  finishedAt: string;
+  totals: {
+    extractedCount: number;
+    loadedCount: number;
+    skippedCount: number;
+    failedCount: number;
+  };
+  runs: AmoImportRun[];
+}
+
 export const AMO_IMPORT_STATUS_LABELS: Record<AmoImportRun['status'], string> = {
   pending: 'Ожидает',
   running: 'Выполняется',
@@ -168,6 +185,7 @@ export const AMO_IMPORT_ENTITY_LABELS: Record<string, string> = {
   companies: 'Компании',
   contacts: 'Контакты',
   leads: 'Сделки',
+  lead_contacts: 'Связи сделок с контактами',
   tasks: 'Задачи',
   notes: 'Примечания',
   calls: 'Звонки',

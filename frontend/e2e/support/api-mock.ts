@@ -2298,10 +2298,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           ],
         },
         stages: [
-          { stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' }, totals: [{ stageId: 1, currency: 'RUB', amount: 150000, count: 1 }], convertedTotal: 150000, conversionComplete: true, missingRates: [], deals: [deal] },
-          { stage: { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
-          { stage: { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
-          { stage: { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], deals: [] },
+          { stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' }, totals: [{ stageId: 1, currency: 'RUB', amount: 150000, count: 1 }], convertedTotal: 150000, conversionComplete: true, missingRates: [], total: 1, deals: [deal] },
+          { stage: { id: 2, pipelineId: 1, name: 'Переговоры', sortOrder: 1, color: '#ffcc00', group: 'open' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], total: 0, deals: [] },
+          { stage: { id: 3, pipelineId: 1, name: 'Успех', sortOrder: 2, color: '#2ecc71', group: 'won' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], total: 0, deals: [] },
+          { stage: { id: 4, pipelineId: 1, name: 'Провал', sortOrder: 3, color: '#e74c3c', group: 'lost' }, totals: [], convertedTotal: 0, conversionComplete: true, missingRates: [], total: 0, deals: [] },
         ],
         totals: [{ stageId: 1, currency: 'RUB', amount: 150000, count: 1 }],
         convertedTotal: 150000,
@@ -2310,6 +2310,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       });
     }
     if (method === 'GET' && pathname === '/deals') {
+      const stageId = url.searchParams.get('stageId');
+      if (stageId !== null && stageId !== '1') {
+        return ok(route, { items: [], total: 0, page: 1, perPage: 50, pages: 0 });
+      }
       return ok(route, LIST([
         {
           id: 1,

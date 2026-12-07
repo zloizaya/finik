@@ -32,6 +32,7 @@ use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 
 use function array_map;
+use function in_array;
 use function is_numeric;
 use function preg_match;
 use function strtoupper;
@@ -315,6 +316,10 @@ final class SettingsService implements SettingsServiceInterface
         if ($key === SettingKey::OneCWebhookUrl && (string) $value !== ''
             && preg_match('#^https?://#i', (string) $value) !== 1) {
             throw SettingInvalidValueException::forKey($key->value, 'must be an empty string or an http(s) URL');
+        }
+
+        if ($key === SettingKey::CrmManagersSeeOnlyOwnDeals && !in_array((string) $value, ['0', '1'], true)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be "0" or "1"');
         }
     }
 

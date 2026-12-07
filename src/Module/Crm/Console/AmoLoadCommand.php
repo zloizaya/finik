@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Crm\Console;
 
-use App\Module\Crm\Application\Service\AmoLoadService;
+use App\Module\Crm\Application\Service\AmoImportRunner;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -37,7 +37,7 @@ use Throwable;
 )]
 final class AmoLoadCommand extends Command
 {
-    public function __construct(private readonly AmoLoadService $loader)
+    public function __construct(private readonly AmoImportRunner $runner)
     {
         parent::__construct();
     }
@@ -70,21 +70,7 @@ final class AmoLoadCommand extends Command
                 $types[] = $type;
             }
         } else {
-            $types = [
-                AmoImportEntityType::PIPELINES,
-                AmoImportEntityType::CUSTOM_FIELDS,
-                AmoImportEntityType::COMPANIES,
-                AmoImportEntityType::CONTACTS,
-                AmoImportEntityType::LEADS,
-                AmoImportEntityType::TASKS,
-                AmoImportEntityType::NOTES,
-                AmoImportEntityType::CALLS,
-                AmoImportEntityType::EVENTS,
-                AmoImportEntityType::UNSORTED,
-                AmoImportEntityType::CUSTOMERS,
-                AmoImportEntityType::CATALOGS,
-                AmoImportEntityType::CATALOG_ELEMENTS,
-            ];
+            $types = AmoImportRunner::loadTypes();
         }
 
         $limit = max(0, (int) $input->getOption('limit'));
@@ -100,11 +86,17 @@ final class AmoLoadCommand extends Command
         }
 
         try {
-            foreach ($types as $type) {
-                $run = $this->loader->load($type, $limit, $excludeStatusIds);
+            foreach ($this->runner->loadEach(
+                $types,
+                $limit,
+                $excludeStatusIds,
+                static function (AmoImportEntityType $type) use ($output): void {
+                    $output->writeln(sprintf('Загрузка %s (%s)...', $type->label(), $type->value));
+                },
+            ) as $run) {
                 $output->writeln(sprintf(
                     '<info>%s</info>: loaded=%d skipped=%d failed=%d',
-                    $type->label(),
+                    AmoImportEntityType::from($run->getEntityType())->label(),
                     $run->getLoadedCount(),
                     $run->getSkippedCount(),
                     $run->getFailedCount(),

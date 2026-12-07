@@ -9,16 +9,13 @@ import { Card, Flex, Icon, Label, Text } from '@gravity-ui/uikit';
 import { ArrowRight, Envelope, Handset, OfficeBadge, Person } from '@gravity-ui/icons';
 import type { Contact } from '../../../entities/contact';
 import { formatPhone } from '../../../entities/contact';
-import { isCustomFieldVisible, type CustomField } from '../../../entities/custom-field';
 import type { User } from '../../../entities/user';
 import { formatDateRu, formatDateTimeRu } from '../../../shared/lib/date';
 import { navigateToCounterparty } from '../../../app/router';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
-import { useCustomFieldsQuery } from '../../custom-fields/api/custom-fields-api';
-import { useCustomReferenceData } from '../../custom-fields/lib/use-custom-reference-data';
-import { CustomFieldsCard } from '../../custom-fields/ui/custom-fields-card';
+import { ContactCustomFields } from './contact-custom-fields';
 import styles from './contacts.module.css';
 
 const EMPTY = (
@@ -68,19 +65,7 @@ function InfoItem({
 export function ContactSidebar({ contact }: { contact: Contact }) {
   const counterpartyId = contact.counterpartyId;
   const counterpartyEnabled = useModuleEnabled('counterparty');
-  const contactEnabled = useModuleEnabled('contact');
   const phone = formatPhone(contact.phone);
-
-  const customFieldsQuery = useCustomFieldsQuery('contact', { enabled: contactEnabled });
-  const customCardFields = useMemo<CustomField[]>(
-    () =>
-      (customFieldsQuery.data ?? []).filter((field) => isCustomFieldVisible(field, 'card')),
-    [customFieldsQuery.data],
-  );
-  const customReferenceData = useCustomReferenceData(
-    customCardFields,
-    contact.customFields,
-  );
 
   const canReadUsers = useAuthStore((state) => state.grants.users === true);
   const users = useUsersQuery(canReadUsers);
@@ -172,15 +157,7 @@ export function ContactSidebar({ contact }: { contact: Contact }) {
           />
         ) : null}
       </div>
-      {customCardFields.length > 0 ? (
-        <CustomFieldsCard
-          entityType="contact"
-          fields={customCardFields}
-          values={contact.customFields ?? {}}
-          referenceData={customReferenceData}
-          currency="RUB"
-        />
-      ) : null}
+      <ContactCustomFields contact={contact} />
       {contact.notes ? <p className={styles.notes}>{contact.notes}</p> : null}
     </Card>
   );

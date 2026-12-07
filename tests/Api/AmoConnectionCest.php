@@ -132,10 +132,46 @@ final class AmoConnectionCest
         $I->seeResponseContainsJson(['data' => ['items' => []]]);
     }
 
+    public function extractRequiresConnection(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated($this->loginAsAdmin($I));
+
+        $I->sendPOST('/crm/amocrm/import/extract');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContains('amoCRM ещё не подключён');
+    }
+
+    public function loadRequiresConnection(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated($this->loginAsAdmin($I));
+
+        $I->sendPOST('/crm/amocrm/import/load');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContains('amoCRM ещё не подключён');
+    }
+
+    public function importLaunchRequiresAdmin(ApiTester $I): void
+    {
+        $I->amBearerAuthenticated($this->loginAsManager($I));
+
+        $I->sendPOST('/crm/amocrm/import/load');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+    }
+
     private function loginAsAdmin(ApiTester $I): string
     {
+        return $this->login($I, 'admin@finik.local', 'secret123');
+    }
+
+    private function loginAsManager(ApiTester $I): string
+    {
+        return $this->login($I, 'manager@finik.local', 'mng123');
+    }
+
+    private function login(ApiTester $I, string $email, string $password): string
+    {
         $I->haveHttpHeader('Content-Type', 'application/json');
-        $I->sendPOST('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->sendPOST('/auth/tokens', ['email' => $email, 'password' => $password]);
         $I->seeResponseCodeIs(HttpCode::OK);
 
         return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');

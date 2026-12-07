@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Crm\Console;
 
-use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoImportRunner;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -47,7 +47,7 @@ use function trim;
 )]
 final class AmoExtractCommand extends Command
 {
-    public function __construct(private readonly AmoExtractService $extractService)
+    public function __construct(private readonly AmoImportRunner $runner)
     {
         parent::__construct();
     }
@@ -65,31 +65,61 @@ final class AmoExtractCommand extends Command
                 )),
             )
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'Максимум записей на тип (для пилота)', '0')
-            ->addOption('sleep-ms', null, InputOption::VALUE_REQUIRED, 'Пауза между страницами, мс', '200');
+            ->addOption('sleep-ms', null, InputOption::VALUE_REQUIRED, 'Пауза между запросами, мс', '200')
+            ->addOption(
+                'refresh-links',
+                null,
+                InputOption::VALUE_NONE,
+                'Только дозагрузить связи сделок с контактами (Entity Links API), без повторной выгрузки сделок',
+            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $types = $this->resolveTypes((string) ($input->getOption('entity') ?? ''));
+        $entityOption = (string) ($input->getOption('entity') ?? '');
+        $types = $this->resolveTypes($entityOption);
         $limit = max(0, (int) $input->getOption('limit'));
         $sleepMs = max(0, (int) $input->getOption('sleep-ms'));
 
-        foreach ($types as $type) {
-            $output->writeln(sprintf('Выгрузка %s (%s)...', $type->label(), $type->value));
+        try {
+            if ((bool) $input->getOption('refresh-links')) {
+                if (trim($entityOption) === '') {
+                    $types = [AmoImportEntityType::LEADS];
+                }
+                if ($types !== [AmoImportEntityType::LEADS]) {
+                    throw new \InvalidArgumentException('--refresh-links поддерживает только --entity=leads.');
+                }
 
-            try {
-                $run = $this->extractService->extract($type, $limit, $sleepMs);
-            } catch (Throwable $exception) {
-                $output->writeln('<error>' . $exception->getMessage() . '</error>');
+                $output->writeln('Дозагрузка связей сделок с контактами (Entity Links API)...');
+                $run = $this->runner->refreshLeadContacts($limit, $sleepMs);
+                $output->writeln(sprintf(
+                    '  готово: %d сделок, ошибок: %d, run #%s',
+                    $run->getExtractedCount(),
+                    $run->getFailedCount(),
+                    $run->getId() === null ? '?' : (string) $run->getId(),
+                ));
 
-                return Command::FAILURE;
+                return Command::SUCCESS;
             }
 
-            $output->writeln(sprintf(
-                '  готово: %d записей, run #%s',
-                $run->getExtractedCount(),
-                $run->getId() === null ? '?' : (string) $run->getId(),
-            ));
+            foreach ($this->runner->extractEach(
+                $types,
+                $limit,
+                $sleepMs,
+                static function (AmoImportEntityType $type) use ($output): void {
+                    $output->writeln(sprintf('Выгрузка %s (%s)...', $type->label(), $type->value));
+                },
+            ) as $run) {
+                $output->writeln(sprintf(
+                    '  готово: %d записей, run #%s',
+                    $run->getExtractedCount(),
+                    $run->getId() === null ? '?' : (string) $run->getId(),
+                ));
+            }
+        } catch (Throwable $exception) {
+            $output->writeln('<error>' . $exception->getMessage() . '</error>');
+
+            return Command::FAILURE;
         }
 
         return Command::SUCCESS;

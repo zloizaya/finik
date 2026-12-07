@@ -9,6 +9,7 @@ use App\Module\Deal\Api\DealApiExceptionMapper;
 use App\Module\Deal\Api\Presenter\DealPresenter;
 use App\Module\Deal\Api\Request\DealInput;
 use App\Module\Deal\Domain\Enum\DealStatus;
+use App\Module\Deal\Domain\Service\DealAccessServiceInterface;
 use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -93,6 +94,7 @@ final readonly class DealController
 
     public function __construct(
         private DealServiceInterface $service,
+        private DealAccessServiceInterface $dealAccess,
         private DealAutomationServiceInterface $automationService,
         private SettingsServiceInterface $settings,
         private RbacServiceInterface $rbacService,
@@ -106,7 +108,9 @@ final readonly class DealController
     #[OA\Get(
         path: '/deals',
         summary: 'Список сделок',
-        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}.',
+        description: 'Постраничный ответ: data = {items, total, page, perPage, pages}. '
+            . 'Фильтры: pipelineId, stageId, typeId, tagId, responsibleId/responsibleUserId, '
+            . 'fresh=1 (updated_at за 30 дней), updatedFrom=Y-m-d, mine=1 (текущий пользователь).',
         tags: ['Deal'],
         responses: [
             new OA\Response(response: 200, description: 'Страница сделок'),
@@ -124,12 +128,16 @@ final readonly class DealController
             'typeId' => [new Integer(min: 1, skipOnEmpty: true)],
             'tagId' => [new Integer(min: 1, skipOnEmpty: true)],
             'responsibleId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'responsibleUserId' => [new Integer(min: 1, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'status' => [new In(DealStatus::values(), skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
+            'fresh' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'mine' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
+            'updatedFrom' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -137,6 +145,7 @@ final readonly class DealController
         }
 
         $status = isset($query['status']) ? DealStatus::tryFrom((string) $query['status']) : null;
+        $responsibleId = $this->resolveResponsibleId($query);
 
         $page = $this->service->findPage(
             PaginationParams::fromQuery($query),
@@ -144,12 +153,13 @@ final readonly class DealController
             isset($query['stageId']) ? (int) $query['stageId'] : null,
             isset($query['typeId']) ? (int) $query['typeId'] : null,
             isset($query['tagId']) ? (int) $query['tagId'] : null,
-            isset($query['responsibleId']) ? (int) $query['responsibleId'] : null,
+            $responsibleId,
             isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
             $status,
             isset($query['search']) ? (string) $query['search'] : null,
             ($query['includeDeleted'] ?? 'false') === 'true',
             isset($query['legalEntityId']) ? (int) $query['legalEntityId'] : null,
+            DealInput::updatedFrom($query),
         );
 
         return $this->responseFactory->paginated($page, $this->presenter);
@@ -249,6 +259,9 @@ final readonly class DealController
     {
         try {
             $deal = $this->service->findById($id);
+            if (!$this->dealAccess->canAccess($deal)) {
+                return $this->responseFactory->notFound('Deal not found.');
+            }
         } catch (\Throwable $exception) {
             return $this->errors->toResponse($exception);
         }
@@ -336,6 +349,11 @@ final readonly class DealController
         $payload = $this->typedPayload(DealInput::only($data, self::UPDATE_FIELDS));
 
         try {
+            $existing = $this->service->findById($id);
+            if (!$this->dealAccess->canAccess($existing)) {
+                return $this->responseFactory->notFound('Deal not found.');
+            }
+
             $deal = $this->service->update($id, $payload, $this->currentUser->get());
         } catch (\Throwable $exception) {
             return $this->errors->toResponse($exception);
@@ -359,6 +377,11 @@ final readonly class DealController
     public function delete(#[RouteArgument] int $id): ResponseInterface
     {
         try {
+            $existing = $this->service->findById($id);
+            if (!$this->dealAccess->canAccess($existing)) {
+                return $this->responseFactory->notFound('Deal not found.');
+            }
+
             $this->service->delete($id, $this->currentUser->get());
         } catch (\Throwable $exception) {
             return $this->errors->toResponse($exception);
@@ -412,6 +435,30 @@ final readonly class DealController
             'items' => $items,
             'total' => count($items),
         ]);
+    }
+
+    /**
+     * Ответственный из query: `mine` важнее явного id, а настройка
+     * «менеджеры видят только свои сделки» важнее обоих.
+     *
+     * @param array<array-key, mixed> $query
+     */
+    private function resolveResponsibleId(array $query): ?int
+    {
+        $restrictedId = $this->dealAccess->restrictedResponsibleId();
+        if ($restrictedId !== null) {
+            return $restrictedId;
+        }
+
+        if (DealInput::bool($query['mine'] ?? null)) {
+            return $this->currentUser->get();
+        }
+
+        if (isset($query['responsibleUserId'])) {
+            return (int) $query['responsibleUserId'];
+        }
+
+        return isset($query['responsibleId']) ? (int) $query['responsibleId'] : null;
     }
 
     /**

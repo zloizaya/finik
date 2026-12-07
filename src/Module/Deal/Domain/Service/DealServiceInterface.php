@@ -90,7 +90,8 @@ interface DealServiceInterface
      *     status?: DealStatus,
      *     search?: string,
      *     createdFrom?: \DateTimeImmutable,
-     *     createdTo?: \DateTimeImmutable
+     *     createdTo?: \DateTimeImmutable,
+     *     updatedFrom?: \DateTimeImmutable
      * } $filters
      *
      * @return list<Deal>
@@ -112,6 +113,7 @@ interface DealServiceInterface
         ?string $search = null,
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
+        ?\DateTimeImmutable $updatedFrom = null,
     ): PaginatedResult;
 
     /**
@@ -119,5 +121,10 @@ interface DealServiceInterface
      *
      * @return list<Deal>
      */
-    public function findByPipeline(int $pipelineId, ?int $legalEntityId = null): array;
+    public function findByPipeline(
+        int $pipelineId,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?\DateTimeImmutable $updatedFrom = null,
+    ): array;
 }

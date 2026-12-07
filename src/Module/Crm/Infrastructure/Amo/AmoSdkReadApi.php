@@ -24,8 +24,11 @@ namespace App\Module\Crm\Infrastructure\Amo;
 
 use AmoCRM\Client\AmoCRMApiClient;
 use AmoCRM\Client\LongLivedAccessToken;
+use AmoCRM\Collections\Leads\LeadsCollection;
 use AmoCRM\Exceptions\AmoCRMApiNoContentException;
 use AmoCRM\Filters\PagesFilter;
+use AmoCRM\Models\ContactModel;
+use AmoCRM\Models\LeadModel;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Service\AmoReadApiInterface;
 use App\Module\Crm\Domain\ValueObject\AmoPage;
@@ -76,7 +79,7 @@ final class AmoSdkReadApi implements AmoReadApiInterface
             $collection = match ($type) {
                 AmoImportEntityType::COMPANIES => $this->client->companies()->get($filter),
                 AmoImportEntityType::CONTACTS => $this->client->contacts()->get($filter),
-                AmoImportEntityType::LEADS => $this->client->leads()->get($filter, ['catalog_elements']),
+                AmoImportEntityType::LEADS => $this->client->leads()->get($filter, ['catalog_elements', 'contacts']),
                 AmoImportEntityType::TASKS => $this->client->tasks()->get($filter),
                 AmoImportEntityType::EVENTS => $this->client->events()->get($filter),
                 AmoImportEntityType::UNSORTED => $this->client->unsorted()->get($filter),
@@ -93,7 +96,9 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         }
 
         /** @var list<array<string, mixed>> $items */
-        $items = array_values($collection->toArray());
+        $items = $type === AmoImportEntityType::LEADS && $collection instanceof LeadsCollection
+            ? $this->leadItemsWithContacts($collection)
+            : array_values($collection->toArray());
 
         return new AmoPage($items, count($items) >= $limit);
     }
@@ -197,6 +202,78 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         $items = array_values($collection->toArray());
 
         return new AmoPage($items, count($items) >= $limit);
+    }
+
+    /**
+     * `LeadModel::toArray()` вызывает `ContactModel::toArray()`, который теряет
+     * `is_main`. Для миграции важен именно признак основного контакта, поэтому
+     * заменяем вложенные контакты на `ContactModel::toLeadApi()` (id + is_main).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function leadItemsWithContacts(LeadsCollection $collection): array
+    {
+        $items = [];
+        foreach ($collection as $lead) {
+            if (!$lead instanceof LeadModel) {
+                continue;
+            }
+
+            /** @var array<string, mixed> $item */
+            $item = $lead->toArray();
+            $contacts = $lead->getContacts();
+            if ($contacts !== null) {
+                $contactLinks = [];
+                foreach ($contacts as $contact) {
+                    if ($contact instanceof ContactModel) {
+                        $contactLinks[] = $contact->toLeadApi();
+                    }
+                }
+                $item['contacts'] = $contactLinks;
+            }
+
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * Entity Links API: связи конкретной сущности. Для сделки контакты лежат
+     * здесь, а не в самой карточке, если extract не запросил `with=contacts`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchEntityLinks(string $entityType, int $entityId): array
+    {
+        if (!in_array($entityType, ['leads', 'contacts', 'companies', 'customers'], true)) {
+            throw new RuntimeException('Links are not supported for entity type: ' . $entityType);
+        }
+
+        try {
+            /** @psalm-suppress MixedAssignment */
+            $response = $this->client->getRequest()->get(
+                'api/v4/' . $entityType . '/' . $entityId . '/links',
+            );
+        } catch (AmoCRMApiNoContentException) {
+            return [];
+        }
+
+        /** @psalm-suppress MixedArrayAccess */
+        $rawLinks = $response['_embedded']['links'] ?? [];
+        if (!is_array($rawLinks)) {
+            return [];
+        }
+
+        $links = [];
+        foreach ($rawLinks as $link) {
+            if (is_array($link)) {
+                /** @var array<string, mixed> $link */
+                $links[] = $link;
+            }
+        }
+
+        return $links;
     }
 
     public function fetchReference(AmoImportEntityType $type): array

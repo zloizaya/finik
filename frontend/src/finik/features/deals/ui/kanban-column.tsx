@@ -9,23 +9,43 @@
 import { useDroppable } from '@dnd-kit/core';
 import type { DealKanbanColumn } from '../../../entities/deal';
 import type { CurrencyCode } from '../../../entities/currency';
+import type { DealStagePageState } from '../model/kanban-pages';
 import { formatDealAmount } from './deal-money';
-import { DealCard } from './deal-card';
+import { VirtualizedColumn } from './virtualized-column';
 import styles from './deals.module.css';
 
 export interface KanbanColumnProps {
   column: DealKanbanColumn;
+  stageState: DealStagePageState | undefined;
+  activeId?: number | null;
   selected: ReadonlySet<number>;
   taskCounts: Record<number, number>;
   currencyCodes: CurrencyCode[] | undefined;
   onToggle: (id: number) => void;
   onOpen: (id: number) => void;
+  onLoadMore: () => void;
+  onRetry: () => void;
   readOnly?: boolean;
 }
 
-/** Колонка kanban: цвет стадии, суммы по валютам и количество сделок. */
-export function KanbanColumn({ column, selected, taskCounts, currencyCodes, onToggle, onOpen, readOnly = false }: KanbanColumnProps) {
+/** Колонка kanban: цвет стадии, суммы по валютам и виртуализированный список сделок. */
+export function KanbanColumn({
+  column,
+  stageState,
+  activeId = null,
+  selected,
+  taskCounts,
+  currencyCodes,
+  onToggle,
+  onOpen,
+  onLoadMore,
+  onRetry,
+  readOnly = false,
+}: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id: `stage-${column.stage.id}` });
+
+  const deals = stageState?.deals ?? column.deals;
+  const total = Math.max(column.total, stageState?.total ?? 0, deals.length);
 
   return (
     <section
@@ -40,7 +60,7 @@ export function KanbanColumn({ column, selected, taskCounts, currencyCodes, onTo
       >
         <div className={styles.columnTitleRow}>
           <span className={styles.columnTitle}>{column.stage.name}</span>
-          <span className={styles.columnCount}>{column.deals.length}</span>
+          <span className={styles.columnCount}>{total}</span>
         </div>
         <div className={styles.columnTotals}>
           {column.totals.length === 0 ? (
@@ -60,24 +80,24 @@ export function KanbanColumn({ column, selected, taskCounts, currencyCodes, onTo
         </div>
       </header>
 
-      <div className={styles.columnBody}>
-        {column.deals.length === 0 ? (
-          <div className={styles.emptyColumn}>Перетащите сделку сюда</div>
-        ) : (
-          column.deals.map((deal) => (
-            <DealCard
-              key={deal.id}
-              deal={deal}
-              selected={selected.has(deal.id)}
-              taskCount={taskCounts[deal.id] ?? 0}
-              currencyCodes={currencyCodes}
-              onToggle={onToggle}
-              onOpen={onOpen}
-              readOnly={readOnly}
-            />
-          ))
-        )}
-      </div>
+      <VirtualizedColumn
+        stageId={column.stage.id}
+        deals={deals}
+        activeId={activeId}
+        total={total}
+        hasMore={stageState?.hasMore ?? false}
+        isLoading={stageState?.isLoading ?? false}
+        isLoadingMore={stageState?.isLoadingMore ?? false}
+        isError={stageState?.isError ?? false}
+        selected={selected}
+        taskCounts={taskCounts}
+        currencyCodes={currencyCodes}
+        onToggle={onToggle}
+        onOpen={onOpen}
+        onLoadMore={onLoadMore}
+        onRetry={onRetry}
+        readOnly={readOnly}
+      />
     </section>
   );
 }

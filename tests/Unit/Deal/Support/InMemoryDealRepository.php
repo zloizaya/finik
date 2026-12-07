@@ -84,6 +84,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         ?string $search = null,
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
+        ?\DateTimeImmutable $updatedFrom = null,
     ): PaginatedResult {
         $items = $this->findAll([
             'pipelineId' => $pipelineId,
@@ -94,6 +95,8 @@ final class InMemoryDealRepository implements DealRepositoryInterface
             'counterpartyId' => $counterpartyId,
             'status' => $status,
             'search' => $search,
+            'legalEntityId' => $legalEntityId,
+            'updatedFrom' => $updatedFrom,
         ], $includeDeleted);
 
         return new PaginatedResult(
@@ -104,9 +107,19 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         );
     }
 
-    public function findByPipeline(int $pipelineId, bool $includeDeleted = false, ?int $legalEntityId = null): array
-    {
-        return $this->findAll(['pipelineId' => $pipelineId], $includeDeleted);
+    public function findByPipeline(
+        int $pipelineId,
+        bool $includeDeleted = false,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?\DateTimeImmutable $updatedFrom = null,
+    ): array {
+        return $this->findAll([
+            'pipelineId' => $pipelineId,
+            'legalEntityId' => $legalEntityId,
+            'responsibleId' => $responsibleId,
+            'updatedFrom' => $updatedFrom,
+        ], $includeDeleted);
     }
 
     public function findByStage(int $stageId, bool $includeDeleted = false): array
@@ -216,11 +229,23 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         return $result;
     }
 
-    public function aggregateKanbanTotals(int $pipelineId, ?int $legalEntityId = null): array
-    {
+    public function aggregateKanbanTotals(
+        int $pipelineId,
+        ?int $legalEntityId = null,
+        ?int $responsibleId = null,
+        ?\DateTimeImmutable $updatedFrom = null,
+    ): array {
         $groups = [];
         foreach ($this->items as $deal) {
             if ($deal->isDeleted() || $deal->getPipelineId() !== $pipelineId) {
+                continue;
+            }
+            if ($responsibleId !== null && $deal->getResponsibleId() !== $responsibleId) {
+                continue;
+            }
+            if ($updatedFrom !== null
+                && ($deal->getUpdatedAt() === null || $deal->getUpdatedAt() < $updatedFrom)
+            ) {
                 continue;
             }
             $key = $deal->getStageId() . ':' . $deal->getCurrency();
@@ -303,6 +328,13 @@ final class InMemoryDealRepository implements DealRepositoryInterface
 
         $createdTo = $filters['createdTo'] ?? null;
         if ($createdTo instanceof \DateTimeImmutable && $deal->getCreatedAt() > $createdTo->setTime(23, 59, 59)) {
+            return false;
+        }
+
+        $updatedFrom = $filters['updatedFrom'] ?? null;
+        if ($updatedFrom instanceof \DateTimeImmutable
+            && ($deal->getUpdatedAt() === null || $deal->getUpdatedAt() < $updatedFrom)
+        ) {
             return false;
         }
 

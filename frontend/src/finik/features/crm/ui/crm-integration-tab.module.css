@@ -287,6 +287,13 @@
 
 /* Миграция */
 
+.migrationActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
 .commandsBox {
   display: flex;
   flex-direction: column;
@@ -567,16 +574,19 @@
     grid-template-columns: 1fr;
   }
 
-  .actionsRow {
+  .actionsRow,
+  .migrationActions {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .actionsRow > * {
+  .actionsRow > *,
+  .migrationActions > * {
     width: 100%;
   }
 
-  .actionsRow :global(.g-button) {
+  .actionsRow :global(.g-button),
+  .migrationActions :global(.g-button) {
     width: 100%;
   }
 

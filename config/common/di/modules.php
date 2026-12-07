@@ -101,6 +101,7 @@ use App\Module\Currency\Infrastructure\Cbr\CbrRatesClientInterface;
 use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRateRepository;
 use App\Module\Currency\Infrastructure\Repository\CycleCurrencyRepository;
 use App\Module\Deal\Application\Listener\DealPaymentListener;
+use App\Module\Deal\Application\Service\DealAccessService;
 use App\Module\Deal\Application\Service\DealActivityService;
 use App\Module\Deal\Application\Service\DealAutomationService;
 use App\Module\Deal\Application\Service\DealBulkService;
@@ -117,6 +118,7 @@ use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
 use App\Module\Deal\Domain\Repository\DealCommentRepositoryInterface;
+use App\Module\Deal\Domain\Repository\DealContactRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
@@ -125,6 +127,7 @@ use App\Module\Deal\Domain\Repository\DealTagLinkRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTagRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
 use App\Module\Deal\Application\Service\DealActivityServiceInterface;
+use App\Module\Deal\Domain\Service\DealAccessServiceInterface;
 use App\Module\Deal\Domain\Service\DealAutomationServiceInterface;
 use App\Module\Deal\Domain\Service\DealBulkServiceInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
@@ -140,6 +143,7 @@ use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
 use App\Module\Deal\Infrastructure\Repository\CycleDealCommentRepository;
+use App\Module\Deal\Infrastructure\Repository\CycleDealContactRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealItemRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealPipelineRepository;
 use App\Module\Deal\Infrastructure\Repository\CycleDealRepository;
@@ -373,6 +377,7 @@ use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
 use App\Module\Crm\Application\Service\AmoConnectionService;
 use App\Module\Crm\Application\Service\AmoExtractService;
+use App\Module\Crm\Application\Service\AmoImportRunner;
 use App\Module\Crm\Application\Service\AmoLoadService;
 use App\Module\Crm\Application\Service\CrmEventProcessor;
 use App\Module\Crm\Application\Service\CrmProviderRegistry;
@@ -902,7 +907,9 @@ return [
     DealTagRepositoryInterface::class => CycleDealTagRepository::class,
     DealTagLinkRepositoryInterface::class => CycleDealTagLinkRepository::class,
     DealCommentRepositoryInterface::class => CycleDealCommentRepository::class,
+    DealContactRepositoryInterface::class => CycleDealContactRepository::class,
     DealServiceInterface::class => DealService::class,
+    DealAccessServiceInterface::class => DealAccessService::class,
     DealCustomFieldServiceInterface::class => DealCustomFieldService::class,
     DealPaymentServiceInterface::class => DealPaymentService::class,
     DealPipelineServiceInterface::class => DealPipelineService::class,
@@ -1136,6 +1143,7 @@ return [
     },
     AmoReadApiFactoryInterface::class => AmoSdkReadApiFactory::class,
     AmoExtractService::class => AmoExtractService::class,
+    AmoImportRunner::class => AmoImportRunner::class,
     AmoLoadService::class => AmoLoadService::class,
     AmoRawStorageInterface::class => static function (): AmoRawStorageInterface {
         $path = getenv('AMOCRM_RAW_STORAGE_PATH');

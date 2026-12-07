@@ -131,6 +131,36 @@ bun install && bun run dev                       # dev (порт 3000, треб�
   `useLegalEntityNameMap` (TanStack-дедупликация `GET /legal-entities`),
   для null/неизвестного — «—».
 
+## Сделки: kanban с виртуализацией
+
+Канбан (`features/deals/ui/kanban-board.tsx`) не грузит все сделки воронки.
+`GET /deals/kanban?includeDeals=false` отдаёт только метаданные колонок
+(`stage`, `totals`, `total`), а карточки — постадийные страницы
+`GET /deals?pipelineId=&stageId=&page=&perPage=50` (`useKanbanStagePages`).
+Первая страница каждой видимой колонки грузится сразу, следующие 50 —
+когда sentinel у конца списка попадает во viewport (`IntersectionObserver`,
+root — скролл-контейнер колонки; есть кнопка «Показать ещё» как fallback).
+
+`VirtualizedColumn` (`features/deals/ui/virtualized-column.tsx`) использует
+`@tanstack/react-virtual`: absolute-строки с `measureElement` (динамическая
+высота), `overscan: 6`, `gap/paddingStart/paddingEnd`. В DOM остаётся примерно
+10–20 карточек на колонку независимо от их общего числа. Ключи строк — id
+сделки, поэтому догрузка в конец не сбрасывает скролл.
+
+Drag&drop — прежний `@dnd-kit`: карточка `useDraggable` кладёт `deal` в
+`data`, `DragOverlay` рисует ghost. `rangeExtractor` держит активную строку
+в DOM при автоскролле. Optimistic move двигает карточки между кэшами
+постадийных страниц (`features/deals/model/kanban-pages.ts`), снимки кэша
+восстанавливаются при ошибке; после успеха инвалидируется `qk.deals`.
+
+Фильтры «Только свежие» (`fresh=1`, `updated_at` за 30 дней) и «Только мои»
+(`mine=1`, `responsible_id` текущего пользователя) вынесены в общий toolbar
+страницы и работают одинаково для таблицы и канбана. Состояние хранится в
+`useDealsViewStore` (localStorage `finik.deals.view`) и дублируется в hash
+(`#/deals?view=…&fresh=1&mine=1`). Фильтры входят в query-key канбана,
+префикс постадийных страниц и optimistic-move, поэтому смена фильтра
+сбрасывает накопленные страницы и не смешивает выборки.
+
 ## Закупки: карточка партии
 
 Карточка (`#/procurement/batches/{id}`) скачивает PDF через
@@ -328,11 +358,16 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   отправляются заполненные/изменённые поля, а отсутствующее новое обязательное
   поле не блокирует несвязанное сохранение. Серверные `422
   customFields.<code>` мапятся на контролы.
-- Карточки: сайдбар контакта (`ContactSidebar`) и страница контрагента
-  (`CustomFieldsCard`) показывают только активные `show_in_card` поля, пустые
-  необязательные скрыты, обязательные показывают «Не заполнено».
-  `GET /contacts` и `GET /counterparties` значений не отдают; `customFields`
-  приходит только из детальной карточки, поэтому N+1 нет.
+- Карточки: сайдбар контакта (`ContactSidebar` → `ContactCustomFields`) и
+  страница контрагента (`CustomFieldsCard`) показывают активные `show_in_card`
+  поля; пустые необязательные скрыты, обязательные показывают «Не заполнено».
+  Значения из `GET /contacts/{id}` без доступного определения (например, после
+  импорта amoCRM, если поле архивировано или справочник недоступен роли)
+  показываются с подписью из code (`client_segment` → «Client segment»,
+  `amo_field_42` → «Поле amoCRM #42») и значением без угадывания типа;
+  загрузка/ошибка определений не скрывает такие значения, у ошибки есть
+  «Повторить». `GET /contacts` и `GET /counterparties` значений не отдают;
+  `customFields` приходит только из детальной карточки, поэтому N+1 нет.
 - Инвалидация: `qk.customFields(entityType)` + корневые ключи сущности
   (`contacts`/`contact`, `counterparties`/`counterparty`, `deals`/`deal`);
   дополнительно `qk.crmAutomationMeta`, где активные поля сделки и

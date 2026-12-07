@@ -133,6 +133,8 @@ export interface DealKanbanColumn {
   convertedTotal: Kopecks;
   conversionComplete: boolean;
   missingRates: string[];
+  /** Всего сделок в стадии (не только загруженная страница). */
+  total: number;
   deals: Deal[];
 }
 
@@ -151,10 +153,18 @@ export interface DealListFilters {
   typeId?: number | null;
   tagId?: number | null;
   responsibleId?: number | null;
+  /** Alias of responsibleId, accepted by the API. */
+  responsibleUserId?: number | null;
   counterpartyId?: number | null;
   legalEntityId?: number | null;
   status?: DealStatus | null;
   search?: string;
+  /** Only deals updated within the last 30 days. */
+  fresh?: boolean;
+  /** Only deals where the current user is responsible. */
+  mine?: boolean;
+  /** Explicit lower bound for updated_at (Y-m-d). */
+  updatedFrom?: string | null;
   includeDeleted?: boolean;
   page?: number;
   perPage?: number;
@@ -517,17 +527,23 @@ export function dealKanbanFromApi(raw: Record<string, unknown>): DealKanban {
     stages: Array.isArray(raw.stages)
       ? raw.stages.map((column) => {
           const data = column as Record<string, unknown>;
+          const totals = Array.isArray(data.totals)
+            ? data.totals.map((total) => dealStageTotalFromApi(total as Record<string, unknown>))
+            : [];
+          const deals = Array.isArray(data.deals)
+            ? data.deals.map((deal) => dealFromApi(deal as Record<string, unknown>))
+            : [];
           return {
             stage: dealStageFromApi(data.stage as Record<string, unknown>),
-            totals: Array.isArray(data.totals)
-              ? data.totals.map((total) => dealStageTotalFromApi(total as Record<string, unknown>))
-              : [],
+            totals,
             convertedTotal: asKopecks(asNumber(data.convertedTotal ?? 0)),
             conversionComplete: Boolean(data.conversionComplete),
             missingRates: Array.isArray(data.missingRates) ? data.missingRates.map(String) : [],
-            deals: Array.isArray(data.deals)
-              ? data.deals.map((deal) => dealFromApi(deal as Record<string, unknown>))
-              : [],
+            // Старый бэкенд не присылал total: считаем по totals/загруженным сделкам.
+            total: data.total === undefined
+              ? (totals.length > 0 ? totals.reduce((sum, total) => sum + total.count, 0) : deals.length)
+              : asNumber(data.total),
+            deals,
           };
         })
       : [],
