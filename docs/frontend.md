@@ -427,6 +427,39 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - E2E: `frontend/e2e/task-types.spec.ts` — задача сделки с типом и бейджем,
   project/contact композеры, read-only настройки manager.
 
+## Отсутствия (Absence)
+
+- Роут `#/absences`, пункт «Персонал → Отсутствия» после «Сотрудники»;
+  модуль `absence` (`frontendFeatures: ['absences']`), секция `absences`
+  в `auth-store`/`shared/lib/rbac.ts`.
+- Файлы: `entities/absence.ts`, `features/absences/api/absences-api.ts`,
+  `model/absence-calendar.ts` (date-fns: диапазоны месяца/недели, индекс
+  `userId:date`, русские заголовки) и `ui/*`. Страница-обёртка —
+  `pages/absences/absences-page.tsx`.
+- Календарь: `GET /absences/calendar` отдаёт **каждый день** записи в
+  диапазоне; матрица «сотрудники × дни» строится по индексу, блоки
+  окрашиваются `color` типа, соседние дни одного absence не скругляются
+  (`continuesLeft/Right`). Месяц — все дни месяца, неделя — 7 колонок с
+  понедельника (`weekStartsOn: 1`). На `<=767px` матрица заменяется списком
+  карточек (`useMediaQuery(MEDIA_MOBILE)`).
+- Клик по пустой ячейке открывает создание с этим сотрудником/датой, клик по
+  блоку — редактирование. `AbsenceFormModal` шлёт `POST/PATCH /absences`,
+  даты включительно; `startDate > endDate` блокируется на клиенте. При `409`
+  `ABSENCE_OVERLAP` `http-client` разбирает нестандартный конверт
+  `{error:{code,message,conflict}}` в `ApiError.details`, модалка показывает
+  конфликтующие тип и даты.
+- Права: `canManageAbsences` (admin/manager или `absence/create|update|delete`)
+  показывает кнопки; accountant (`absence/index|calendar|employees`) видит
+  календарь и модалку только для чтения. Фильтры — `typeId`/`userId` на
+  клиенте (API календаря принимает только `from`/`to`).
+- «Настройки → Отсутствия» — только admin (`canViewAbsenceSettings`);
+  таблица типов с цветом, кодом, порядком, `usageCount`, активностью,
+  стрелками reorder (`POST /absence-types/reorder`). Используемый тип нельзя
+  удалить (`409`): `ConfirmDialog` переключается в режим «Архивировать»
+  (`PATCH isActive=false`).
+- Инвалидация: `['absences']` (список + календарь) и `['absence-types']`
+  после любой мутации, чтобы `usageCount` и цвета не устаревали.
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,

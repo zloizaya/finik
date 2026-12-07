@@ -195,6 +195,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'payroll/index',
     probe: () => apiRequest('/payroll?perPage=1', probeOptions),
   },
+  absences: {
+    key: 'absences',
+    routeName: 'absence/index',
+    probe: () => apiRequest('/absences?from=2000-01-01&to=2000-01-01', probeOptions),
+  },
   products: {
     key: 'products',
     routeName: 'product/index',
@@ -391,6 +396,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   'fixed-assets': 'fixed-asset',
   employees: 'payroll',
   payroll: 'payroll',
+  absences: 'absence',
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',

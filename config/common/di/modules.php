@@ -21,6 +21,14 @@ declare(strict_types=1);
  */
 
 use App\Environment;
+use App\Module\Absence\Application\Service\AbsenceService;
+use App\Module\Absence\Application\Service\AbsenceTypeService;
+use App\Module\Absence\Domain\Repository\AbsenceRepositoryInterface;
+use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
+use App\Module\Absence\Domain\Service\AbsenceServiceInterface;
+use App\Module\Absence\Domain\Service\AbsenceTypeServiceInterface;
+use App\Module\Absence\Infrastructure\Repository\CycleAbsenceRepository;
+use App\Module\Absence\Infrastructure\Repository\CycleAbsenceTypeRepository;
 use App\Module\Accounting\Application\Listener\DealAccountingListener;
 use App\Module\Accounting\Application\Listener\InvoiceAccountingListener;
 use App\Module\Accounting\Application\Service\AccountingPeriodService;
@@ -665,6 +673,10 @@ use Yiisoft\View\View;
 
 return [
     CurrentUserIdHolder::class => CurrentUserIdHolder::class,
+    AbsenceRepositoryInterface::class => CycleAbsenceRepository::class,
+    AbsenceTypeRepositoryInterface::class => CycleAbsenceTypeRepository::class,
+    AbsenceServiceInterface::class => AbsenceService::class,
+    AbsenceTypeServiceInterface::class => AbsenceTypeService::class,
     AuditRepositoryInterface::class => CycleAuditRepository::class,
     AuditServiceInterface::class => AuditService::class,
     WalletRepositoryInterface::class => CycleWalletRepository::class,

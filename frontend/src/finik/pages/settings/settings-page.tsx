@@ -34,7 +34,7 @@ import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal'
 import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
 import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
 import { useAuthStore } from '../../features/auth/model/auth-store';
-import { canViewSettings, canViewTaskSettings } from '../../shared/lib/permissions';
+import { canViewSettings, canViewTaskSettings, canViewAbsenceSettings } from '../../shared/lib/permissions';
 import { isModuleEnabled, type ModuleKey } from '../../entities/module';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
@@ -42,6 +42,7 @@ import { DocumentTemplatesTab } from '../../features/document-template/ui/docume
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
 import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
 import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
+import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
 import { SalebotSettingsTab } from '../../features/salebot/ui/salebot-settings-tab';
@@ -109,6 +110,7 @@ export type SettingsTab =
   | 'bots'
   | 'crm'
   | 'tasks'
+  | 'absences'
   | 'onec'
   | 'dadata'
   | 'salebot'
@@ -125,6 +127,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'bots',
   'crm',
   'tasks',
+  'absences',
   'onec',
   'dadata',
   'salebot',
@@ -140,6 +143,7 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
   bots: 'bot',
   crm: 'crm',
   tasks: 'task',
+  absences: 'absence',
   onec: 'onec',
   dadata: 'dadata',
   salebot: 'salebot',
@@ -155,6 +159,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   bots: 'Мессенджеры',
   crm: 'CRM',
   tasks: 'Задачи',
+  absences: 'Отсутствия',
   onec: '1С',
   dadata: 'DaData',
   salebot: 'Salebot',
@@ -183,6 +188,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
 
   const fullSettings = canViewSettings({ roles, permissions });
   const taskSettings = canViewTaskSettings({ roles, permissions });
+  const absenceSettings = canViewAbsenceSettings({ roles, permissions });
 
   const visibleTabs = useMemo(
     () => {
@@ -191,11 +197,15 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         return moduleKey === undefined || isModuleEnabled(modules, moduleKey);
       };
 
-      if (fullSettings) return SETTINGS_TABS.filter(moduleVisible);
+      if (fullSettings) {
+        return SETTINGS_TABS.filter(
+          (tab) => moduleVisible(tab) && (tab !== 'absences' || absenceSettings),
+        );
+      }
       // Узкий доступ: manager/accountant открывают только read-only «Задачи».
       return taskSettings && moduleVisible('tasks') ? (['tasks'] as SettingsTab[]) : [];
     },
-    [fullSettings, modules, taskSettings],
+    [absenceSettings, fullSettings, modules, taskSettings],
   );
 
   useEffect(() => {
@@ -233,6 +243,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'bots' && <BotSettingsTab />}
       {currentTab === 'crm' && <CrmSettingsTab />}
       {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
+      {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}
       {currentTab === 'dadata' && <DaDataSettingsTab />}
       {currentTab === 'salebot' && <SalebotSettingsTab />}

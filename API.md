@@ -58,6 +58,7 @@ REST API для системы управленческого финансово
 - [DocumentFlow — документооборот](#44-documentflow--документооборот)
 - [Task — задачи и канбан](#45-task--задачи-и-канбан)
 - [Fund — фонды и распределение средств](#46-fund--фонды-и-распределение-средств)
+- [Absence — отсутствия сотрудников](#47-absence--отсутствия-сотрудников)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -7532,6 +7533,92 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 ### Консоль
 
 `make yii db:seed` создаёт 3 демо-фонда и распределения идемпотентно (повторный запуск не дублирует).
+
+---
+
+## 47. Absence — отсутствия сотрудников
+
+Учёт отпусков, больничных и других отсутствий. Даты — **включительно** (`startDate..endDate`), сотрудник — пользователь Finik (`absences.user_id → users.id`, `ON DELETE CASCADE`), тип — справочник `absence_types` (`ON DELETE RESTRICT`). Удаление записи мягкое (`deleted_at`): календарь, списки и проверки пересечений удалённые строки игнорируют.
+
+### Типы отсутствий
+
+`absence_types`: `id`, `name` (до 128), `code` (`^[a-z][a-z0-9_]{0,31}$`, уникален), `color` (`#RRGGBB`), `isActive`, `sortOrder`, `usageCount`, `createdAt`, `updatedAt`. Миграция идемпотентно создаёт базовые типы `vacation` («Отпуск», `#4CAF50`), `sick_leave` («Больничный», `#F44336`), `other` («Иное», `#9E9E9E`); `db:seed` досоздаёт недостающие.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/absence-types?active=true` | `absence-type/index` |
+| POST | `/absence-types` (201) | `absence-type/create` |
+| PATCH | `/absence-types/{id}` | `absence-type/update` |
+| DELETE | `/absence-types/{id}` | `absence-type/delete` |
+| POST | `/absence-types/reorder` | `absence-type/reorder` |
+
+`reorder` принимает порядок id (`[3,1,2]`) или пары `[{id, sortOrder}]` (также `{items:[…]}`/`{ids:[…]}`). Дубликат `code` — `409`. Удаление используемого типа — `409` с телом:
+
+```json
+{"error": {"code": "ABSENCE_TYPE_IN_USE", "message": "…", "usageCount": 3}}
+```
+
+`usageCount` учитывает и мягко удалённые отсутствия: внешний ключ `RESTRICT` не позволит удалить тип, пока существует хотя бы одна строка. Вместо удаления UI предлагает архивирование (`isActive=false`).
+
+### Отсутствия
+
+Поля: `id`, `userId`, `userName`, `typeId`, `typeName`, `color`, `startDate`, `endDate`, `comment`, `createdByUserId`, `createdByName`, `createdAt`, `updatedAt`, `deletedAt`.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/absences?from=&to=&userId=&typeId=` | `absence/index` |
+| GET | `/absences/calendar?from=&to=` | `absence/calendar` |
+| GET | `/absences/employees` | `absence/employees` |
+| POST | `/absences` (201) | `absence/create` |
+| PATCH | `/absences/{id}` | `absence/update` |
+| DELETE | `/absences/{id}` (soft delete) | `absence/delete` |
+
+`from`/`to` — фильтр пересечения периода. `GET /absences/employees` возвращает `{userId,id,name,email}` и нужен ролям без admin-only `GET /users`.
+
+Пересечение периода того же сотрудника (включая совпадение одного дня) — `409`:
+
+```json
+{
+  "error": {
+    "code": "ABSENCE_OVERLAP",
+    "message": "Период пересекается с отсутствием «Отпуск» с 10.12.2026 по 12.12.2026.",
+    "conflict": {
+      "id": 7, "userId": 2, "typeId": 1, "typeName": "Отпуск",
+      "startDate": "2026-12-10", "endDate": "2026-12-12"
+    }
+  }
+}
+```
+
+При `PATCH` сама запись исключается из проверки; соседние даты (`end + 1 день`) конфликтом не считаются. `startDate > endDate` — `422`.
+
+### Календарь
+
+`GET /absences/calendar?from=2026-12-01&to=2026-12-31` возвращает:
+
+```json
+{
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "employees": [{"userId": 1, "name": "Абрамов Алексей Викторович"}],
+  "days": [
+    {"date": "2026-12-10", "userId": 1, "absenceId": 7, "typeId": 1,
+     "color": "#4CAF50", "isStart": true, "isEnd": false}
+  ]
+}
+```
+
+`days` содержит **каждый день** каждой записи в запрошенном диапазоне. `isStart`/`isEnd` отмечают фактические границы отсутствия (запись может начинаться до `from`). `employees` — все сотрудники, чтобы в месячной сетке были строки и для тех, у кого нет отсутствий.
+
+### RBAC
+
+- `admin` — все операции `absence/*` и `absence-type/*`.
+- `manager` — все `absence/*` (создание/изменение/удаление для **любого** сотрудника) и чтение `absence-type/index`.
+- `accountant` — только `absence/index`, `absence/calendar`, `absence/employees`, `absence-type/index`; мутации — `403`.
+
+### Консоль
+
+`db:seed` идемпотентно создаёт базовые типы отсутствий; в production справочник создаётся миграцией.
 
 ---
 

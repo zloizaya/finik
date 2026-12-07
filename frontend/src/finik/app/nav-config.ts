@@ -228,6 +228,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     icon: Person,
     groupId: 'staff',
   },
+  {
+    route: 'absences',
+    section: 'absences',
+    title: 'Отсутствия',
+    icon: Calendar,
+    groupId: 'staff',
+  },
   { route: 'payroll', section: 'payroll', title: 'Зарплата', icon: Briefcase, groupId: 'staff' },
 
   {
@@ -338,6 +345,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   'fixed-assets': 'fixed-asset',
   employees: 'payroll',
   payroll: 'payroll',
+  absences: 'absence',
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',

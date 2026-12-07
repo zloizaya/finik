@@ -64,6 +64,14 @@ export const PERMISSIONS = {
   uisCallback: 'uis/callback',
   imboxView: 'imbox/conversation/index',
   imboxManage: 'imbox/conversation/status',
+  absenceCreate: 'absence/create',
+  absenceUpdate: 'absence/update',
+  absenceDelete: 'absence/delete',
+  absenceTypeRead: 'absence-type/index',
+  absenceTypeCreate: 'absence-type/create',
+  absenceTypeUpdate: 'absence-type/update',
+  absenceTypeDelete: 'absence-type/delete',
+  absenceTypeReorder: 'absence-type/reorder',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -143,4 +151,27 @@ export function canManageTask(
   if (hasRole(subject, 'admin') || hasRole(subject, 'manager')) return true;
   if (userId === null) return false;
   return task.authorId === userId || task.assigneeId === userId;
+}
+
+/**
+ * Отсутствия: manager ведёт записи любых сотрудников, accountant — только
+ * читает. Fallback по роли нужен для старых ответов `/auth/me`.
+ */
+export function canManageAbsences(subject: PermissionSubject | null | undefined): boolean {
+  return (
+    hasRole(subject, 'admin') ||
+    hasRole(subject, 'manager') ||
+    hasPermission(subject, PERMISSIONS.absenceCreate) ||
+    hasPermission(subject, PERMISSIONS.absenceUpdate) ||
+    hasPermission(subject, PERMISSIONS.absenceDelete)
+  );
+}
+
+/**
+ * Вкладка «Настройки → Отсутствия» (справочник типов) видна только
+ * администратору: manager/accountant читают типы из календаря, но не
+ * управляют справочником.
+ */
+export function canViewAbsenceSettings(subject: PermissionSubject | null | undefined): boolean {
+  return hasRole(subject, 'admin');
 }

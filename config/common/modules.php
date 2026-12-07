@@ -216,6 +216,11 @@ return (static function (): array {
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],
         ]),
+        'absence' => $module('absence', 'Отсутствия', 'Отпуска, больничные и календарь отсутствий сотрудников.', 'Персонал', false, ['absence', 'absence-type'], [
+            'backendModules' => ['Absence'],
+            'frontendFeatures' => ['absences'],
+            'sections' => ['nav', 'pages', 'settings'],
+        ]),
         'inventory' => $module('inventory', 'Склад', 'Товары, склады, остатки и закупки.', 'Склад', false, ['stock', 'warehouse', 'product', 'purchase-request', 'purchase-batch'], [
             'backendModules' => ['Inventory'],
             'frontendFeatures' => ['inventory'],
