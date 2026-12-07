@@ -13,12 +13,16 @@ use RuntimeException;
 
 final class FakeAmoConnection implements AmoConnectionServiceInterface
 {
+    public function __construct(private readonly ?int $accountId = 42)
+    {
+    }
+
     public function getState(): AmoConnectionState
     {
         return new AmoConnectionState(
-            true,
+            $this->accountId !== null,
             AmoConnectionStatus::Connected,
-            42,
+            $this->accountId,
             'test',
             'tok***',
             null,

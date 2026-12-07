@@ -165,7 +165,15 @@ class ImboxAmoOAuthToken
             return [];
         }
 
-        return array_values(array_filter($parts, static fn (string $scope): bool => $scope !== ''));
+        return array_values(array_filter($parts, static fn(string $scope): bool => $scope !== ''));
+    }
+
+    /**
+     * Есть ли сохранённый фактический список scope (в отличие от «неизвестно»).
+     */
+    public function hasKnownScopes(): bool
+    {
+        return $this->scopes !== null;
     }
 
     public function hasScope(string $scope): bool
@@ -269,7 +277,7 @@ class ImboxAmoOAuthToken
     }
 
     /**
-     * @param list<string> $scopes
+     * @param list<string>|null $scopes null — фактические scope определить не удалось
      */
     public function storeTokens(
         string $accountId,
@@ -277,7 +285,7 @@ class ImboxAmoOAuthToken
         string $accessTokenEncrypted,
         string $refreshTokenEncrypted,
         string $tokenMask,
-        array $scopes,
+        ?array $scopes,
         DateTimeImmutable $accessExpiresAt,
         ?string $redirectUri = null,
     ): void {
@@ -289,7 +297,7 @@ class ImboxAmoOAuthToken
         $this->accessTokenEncrypted = $accessTokenEncrypted;
         $this->refreshTokenEncrypted = $refreshTokenEncrypted;
         $this->tokenMask = $tokenMask;
-        $this->scopes = implode(' ', $scopes);
+        $this->scopes = $this->encodeScopes($scopes);
         $this->accessExpiresAt = $accessExpiresAt;
         $this->status = AmoOAuthStatus::Connected->value;
         $this->lastError = null;
@@ -297,22 +305,46 @@ class ImboxAmoOAuthToken
     }
 
     /**
-     * @param list<string> $scopes
+     * @param list<string>|null $scopes null — фактические scope определить не удалось
      */
     public function refreshTokens(
         string $accessTokenEncrypted,
         string $refreshTokenEncrypted,
         string $tokenMask,
-        array $scopes,
+        ?array $scopes,
         DateTimeImmutable $accessExpiresAt,
     ): void {
         $this->accessTokenEncrypted = $accessTokenEncrypted;
         $this->refreshTokenEncrypted = $refreshTokenEncrypted;
         $this->tokenMask = $tokenMask;
-        $this->scopes = implode(' ', $scopes);
+        $this->scopes = $this->encodeScopes($scopes);
         $this->accessExpiresAt = $accessExpiresAt;
         $this->status = AmoOAuthStatus::Connected->value;
         $this->lastError = null;
+    }
+
+    /**
+     * Заменяет сохранённые scope фактическими, не меняя статус подключения.
+     *
+     * @param list<string>|null $scopes
+     */
+    public function setActualScopes(?array $scopes): void
+    {
+        $this->scopes = $this->encodeScopes($scopes);
+    }
+
+    /**
+     * Помечает подключение непригодным: нужного scope нет или его не удалось
+     * подтвердить по действующему access-токену.
+     *
+     * @param list<string>|null $scopes null — список неизвестен
+     */
+    public function markScopeMissing(string $error, ?array $scopes = null): void
+    {
+        $this->scopes = $this->encodeScopes($scopes);
+        $this->status = AmoOAuthStatus::Invalid->value;
+        $this->lastError = $error;
+        $this->clearAuthorizationState();
     }
 
     public function clearAuthorizationState(): void
@@ -335,5 +367,13 @@ class ImboxAmoOAuthToken
         $this->status = AmoOAuthStatus::Disconnected->value;
         $this->lastError = null;
         $this->clearAuthorizationState();
+    }
+
+    /**
+     * @param list<string>|null $scopes
+     */
+    private function encodeScopes(?array $scopes): ?string
+    {
+        return $scopes === null ? null : implode(' ', $scopes);
     }
 }

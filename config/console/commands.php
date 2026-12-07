@@ -34,6 +34,7 @@ use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
 use App\Module\Crm\Console\AmoExtractCommand;
 use App\Module\Crm\Console\AmoLoadCommand;
+use App\Module\Crm\Console\ApplyUserMappingsCommand;
 use App\Module\Crm\Console\AmoDealItemsImportCommand;
 use App\Module\Crm\Console\AmoProductLinksExportCommand;
 use App\Module\Crm\Console\AmoVerifyCommand;
@@ -135,6 +136,7 @@ return [
     // Интеграция с CRM (P2)
     'crm:amocrm:extract' => AmoExtractCommand::class,
     'crm:amocrm:load' => AmoLoadCommand::class,
+    'crm:amocrm:apply-user-mappings' => ApplyUserMappingsCommand::class,
     'crm:amocrm:verify' => AmoVerifyCommand::class,
     'crm:amocrm:verify-links' => AmoVerifyLinksCommand::class,
     'crm:amocrm:export-product-links' => AmoProductLinksExportCommand::class,

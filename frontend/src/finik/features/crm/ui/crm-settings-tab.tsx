@@ -26,6 +26,7 @@ import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
 import { CrmGeneralTab } from './crm-general-tab';
 import { CrmIntegrationTab } from './crm-integration-tab';
+import { CrmUserMappingsTab } from './crm-user-mappings-tab';
 import { CrmPipelinesTab } from './crm-pipelines-tab';
 import { CrmDealTypesTab } from './crm-deal-types-tab';
 import { CrmCustomFieldsTab } from '../../custom-fields/ui/crm-custom-fields-tab';
@@ -34,11 +35,12 @@ import { CrmCurrenciesTab } from './crm-currencies-tab';
 import { CrmOneCTab } from './crm-onec-tab';
 import styles from './crm-settings-tab.module.css';
 
-type CrmTab = 'general' | 'integration' | 'pipelines' | 'types' | 'fields' | 'tags' | 'currencies' | 'onec';
+type CrmTab = 'general' | 'integration' | 'users' | 'pipelines' | 'types' | 'fields' | 'tags' | 'currencies' | 'onec';
 
 const BASE_TABS: TabsItemProps[] = [
   { id: 'general', title: 'Основные' },
   { id: 'integration', title: 'Интеграция' },
+  { id: 'users', title: 'Пользователи' },
   { id: 'pipelines', title: 'Воронки и стадии' },
   { id: 'types', title: 'Типы' },
   { id: 'tags', title: 'Теги' },
@@ -93,6 +95,7 @@ export function CrmSettingsTab() {
       />
       {currentTab === 'general' ? <CrmGeneralTab /> : null}
       {currentTab === 'integration' ? <CrmIntegrationTab /> : null}
+      {currentTab === 'users' ? <CrmUserMappingsTab /> : null}
       {currentTab === 'pipelines' ? <CrmPipelinesTab /> : null}
       {currentTab === 'types' ? <CrmDealTypesTab /> : null}
       {currentTab === 'fields' && fieldsEnabled ? <CrmCustomFieldsTab /> : null}

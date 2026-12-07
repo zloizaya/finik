@@ -7,10 +7,13 @@ namespace App\Tests\Support\Crm;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Service\AmoReadApiInterface;
 use App\Module\Crm\Domain\ValueObject\AmoPage;
+use Throwable;
 
 final class FakeAmoReadApi implements AmoReadApiInterface
 {
     public int $lastPage = 0;
+
+    public ?Throwable $talkMessagesError = null;
 
     /** @var list<array<string, mixed>> */
     public array $reference = [];
@@ -68,6 +71,10 @@ final class FakeAmoReadApi implements AmoReadApiInterface
         ?int $fromTimestamp = null,
         ?int $toTimestamp = null,
     ): AmoPage {
+        if ($this->talkMessagesError !== null) {
+            throw $this->talkMessagesError;
+        }
+
         $items = $this->talkMessages[$talkId][$page] ?? [];
 
         return new AmoPage($items, isset($this->talkMessages[$talkId][$page + 1]));

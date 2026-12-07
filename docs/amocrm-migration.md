@@ -109,10 +109,38 @@ CLI: HTTP-запрос остаётся открытым до конца миг�
 `make yii crm:amocrm:import-deal-items` (опция `--sync-amounts`).
 | Воронки и этапы | `deal_pipelines`, `deal_stages` + mapping-таблицы |
 | Дополнительные поля | Определения и значения; код выводится из `field_code`/id |
-| Пользователи, поля | Сырой архив; mapping по мере загрузки |
+| Пользователи, поля | Сырой архив; пользователи — `crm_user_mappings` (вкладка «Пользователи») |
 
 Суммы переводятся в целые копейки через `Money::fromRubles()`; `float` не
 используется. Исходные даты создания и авторство примечаний сохраняются.
+
+## Пользователи и ответственные в сделках
+
+Пользователи amoCRM переносятся в сырой архив (`users`), а их сопоставление
+с сотрудниками Finik настраивается в `Настройки → CRM → Пользователи`.
+Вкладка читает только архив и не обращается к amoCRM: если пользователи ещё
+не выгружены, показывается пустой список и подсказка запустить extract.
+
+Маппинг хранится в `crm_user_mappings` (`account_id`, `amo_user_id`,
+`finik_user_id`, имя/email из архива) и уникален по паре
+`(account_id, amo_user_id)`. `finik_user_id = null` — явное «не сопоставлен».
+
+При загрузке сделок (`crm:amocrm:load --entity=leads`) загрузчик читает
+`responsible_user_id` из raw-сделки и, если для пользователя есть непустой
+маппинг, проставляет `deals.responsible_id` при создании и обновлении сделки.
+Если маппинга нет, ответственный не меняется (ручное назначение не
+затирается), а у новой сделки остаётся `null`.
+
+Чтобы применить маппинг к уже загруженным сделкам без полного re-import:
+
+```bash
+make yii crm:amocrm:apply-user-mappings
+```
+
+Команда один раз проходит по raw-сделкам, находит сделки через
+`crm_entity_mappings` и обновляет только отличающихся ответственных.
+Повторный запуск идемпотентен. Альтернатива — обычная
+`make yii crm:amocrm:load --entity=leads` (она также обновит ответственных).
 
 Загрузчик создаёт определения дополнительных полей из справочника amoCRM.
 Код поля детерминирован: `field_code` приводится к нижнему регистру, при
@@ -141,10 +169,11 @@ CLI: HTTP-запрос остаётся открытым до конца миг�
 ## Проверка
 
 ```bash
-make codecept -- run Unit --filter 'AmoExtractServiceTest|AmoPayloadReaderTest|AmoLoadServicePayloadTest'
+make codecept -- run Unit --filter 'AmoExtractServiceTest|AmoPayloadReaderTest|AmoLoadServicePayloadTest|CrmUserMappingServiceTest'
 make yii crm:amocrm:verify
 make yii crm:amocrm:verify-links --limit=20
 make test -- Api AmoConnectionCest   # предварительно остановить app/frontend
+make test -- Api CrmUserMappingCest
 make psalm && make phpstan
 ```
 

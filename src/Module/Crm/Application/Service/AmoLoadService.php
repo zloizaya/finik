@@ -75,6 +75,7 @@ use App\Module\Crm\Domain\Repository\AmoImportRunRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoPipelineMappingRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoUnsortedRepositoryInterface;
+use App\Module\Crm\Domain\Repository\CrmUserMappingRepositoryInterface;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
 use Throwable;
@@ -128,6 +129,7 @@ final readonly class AmoLoadService
         private ProductRepositoryInterface $products,
         private ModuleService $modules,
         private CustomFieldServiceInterface $customFields,
+        private CrmUserMappingRepositoryInterface $userMappings,
     ) {
     }
 
@@ -188,6 +190,71 @@ final readonly class AmoLoadService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Повторно применяет маппинг пользователей к уже загруженным сделкам,
+     * не выполняя полный re-import. Читает raw-сделки один раз.
+     *
+     * @return array{processed: int, mapped: int, updated: int}
+     */
+    public function applyUserMappings(): array
+    {
+        $state = $this->connection->getState();
+        if (!$state->configured || $state->accountId === null) {
+            throw AmoConnectionException::notConfigured();
+        }
+
+        $accountId = (string) $state->accountId;
+        $mappedUsers = [];
+        foreach ($this->userMappings->findByAccount($accountId) as $userMapping) {
+            $finikUserId = $userMapping->getFinikUserId();
+            if ($finikUserId !== null) {
+                $mappedUsers[$userMapping->getAmoUserId()] = $finikUserId;
+            }
+        }
+
+        $processed = 0;
+        $mapped = 0;
+        $updated = 0;
+
+        foreach ($this->rawEntities->findByType($accountId, AmoImportEntityType::LEADS->value) as $rawEntity) {
+            ++$processed;
+
+            try {
+                $payload = $this->storage->read($rawEntity->getStoragePath());
+            } catch (Throwable) {
+                continue;
+            }
+
+            $amoResponsibleId = $payload['responsible_user_id'] ?? null;
+            if (!is_numeric($amoResponsibleId)) {
+                continue;
+            }
+
+            $finikUserId = $mappedUsers[(int) $amoResponsibleId] ?? null;
+            if ($finikUserId === null) {
+                continue;
+            }
+            ++$mapped;
+
+            $entityMapping = $this->mappings->findByAmo($accountId, 'leads', $rawEntity->getAmoId());
+            $dealId = $entityMapping?->getFinikEntityId();
+            if ($dealId === null) {
+                continue;
+            }
+
+            $deal = $this->deals->findById($dealId);
+            if ($deal === null || $deal->getResponsibleId() === $finikUserId) {
+                continue;
+            }
+
+            $deal->changeResponsible($finikUserId);
+            $this->deals->save($deal);
+            ++$updated;
+        }
+
+        return ['processed' => $processed, 'mapped' => $mapped, 'updated' => $updated];
     }
 
     private function loadOne(
@@ -832,6 +899,11 @@ final readonly class AmoLoadService
                         $existing->changeStatus($status);
                         $changed = true;
                     }
+                    $responsibleId = $this->resolveResponsibleId($accountId, $payload);
+                    if ($responsibleId !== null && $existing->getResponsibleId() !== $responsibleId) {
+                        $existing->changeResponsible($responsibleId);
+                        $changed = true;
+                    }
                     $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', ['company']);
                     if ($existing->getCounterpartyId() === null && $counterpartyId !== null) {
                         $existing->linkCounterparty($counterpartyId);
@@ -880,6 +952,7 @@ final readonly class AmoLoadService
 
         $counterpartyId = $this->linkedEntityId($accountId, $payload, 'companies', ['company']);
         $contactId = $this->linkedEntityId($accountId, $payload, 'contacts');
+        $responsibleId = $this->resolveResponsibleId($accountId, $payload);
         $status = match ($stage->getGroup()) {
             DealStageGroup::Won => DealStatus::Won,
             DealStageGroup::Lost => DealStatus::Lost,
@@ -898,6 +971,7 @@ final readonly class AmoLoadService
             status: $status,
             contactId: $contactId,
             createdAt: $createdAt,
+            responsibleId: $responsibleId,
         );
         $this->deals->save($deal);
 
@@ -937,6 +1011,24 @@ final readonly class AmoLoadService
         $this->mappings->save($entityMapping);
 
         return true;
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    private function resolveResponsibleId(string $accountId, array $payload): ?int
+    {
+        $amoUserId = $payload['responsible_user_id'] ?? null;
+        if (!is_numeric($amoUserId)) {
+            return null;
+        }
+
+        $amoUserId = (int) $amoUserId;
+        if ($amoUserId < 1) {
+            return null;
+        }
+
+        return $this->userMappings->findMappedFinikUserId($accountId, $amoUserId);
     }
 
     /**

@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+- **CRM: маппинг пользователей amoCRM → Finik и ответственный в сделках.**
+  Новая admin-вкладка `Настройки → CRM → Пользователи` сопоставляет
+  пользователей из сырого архива amoCRM с сотрудниками Finik
+  (`GET/PUT/DELETE /crm/amocrm/user-mappings`). При загрузке сделок
+  `crm:amocrm:load --entity=leads` проставляет `deals.responsible_id` по
+  непустому маппингу; без маппинга существующий ответственный не меняется.
+  Для уже загруженных сделок добавлена команда
+  `crm:amocrm:apply-user-mappings` (читает raw-сделки один раз, без полного
+  re-import). Миграция не требуется — таблица `crm_user_mappings` уже была.
+- **Imbox: OAuth-статус по фактическим scope из JWT.** `GET /imbox/amocrm/oauth/status`
+  больше не доверяет сохранённым в БД scope: выданные права читаются из claim
+  `scope` действующего access-токена (резерв — ответ OAuth) при обмене кода,
+  refresh и проверке статуса. Если `external_chat_history` отсутствует или
+  список получить не удалось, токен помечается `invalid`, а `reauthRequired`
+  становится `true`. Ошибка **403 `Invalid scope`** от
+  `GET /api/v4/talks/{id}/messages` теперь сохраняется в подключении, убирает
+  `external_chat_history` из scope и больше не оставляет UI в состоянии
+  «подключено». Миграция не требуется.
 - **Сделки: фильтры «Только свежие» / «Только мои» и ограничение видимости
   для менеджеров.** `GET /deals` и `GET /deals/kanban` принимают `fresh=1`
   (обновлены за 30 дней), `updatedFrom=Y-m-d`, `mine=1`, `responsibleUserId`

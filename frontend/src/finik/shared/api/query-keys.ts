@@ -242,6 +242,7 @@ export const qk = {
   crmWebhookUrl: (provider: CrmProviderCode) => ['crm-webhook-url', provider] as const,
   crmAmoConnection: ['crm-amocrm-connection'] as const,
   crmAmoImportRuns: ['crm-amocrm-import-runs'] as const,
+  crmUserMappings: ['crm-amocrm-user-mappings'] as const,
   crmEvents: (filters: CrmEventFilters & PageParams) => ['crm-events', filters] as const,
   counterpartyCrmEvents: (id: number) => ['counterparty-crm-events', id] as const,
 

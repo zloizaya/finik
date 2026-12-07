@@ -152,6 +152,37 @@ export interface AmoImportSummary {
   runs: AmoImportRun[];
 }
 
+/** Пользователь amoCRM и его сопоставление с сотрудником Finik. */
+export interface CrmUserMappingItem {
+  amoUserId: number;
+  amoName: string | null;
+  amoEmail: string | null;
+  finikUserId: number | null;
+  finikUserName: string | null;
+  finikUserEmail: string | null;
+  /** ISO 8601; null — строки маппинга ещё нет. */
+  updatedAt: string | null;
+}
+
+/** Сотрудник Finik для выбора в маппинге. */
+export interface CrmUserMappingFinikUser {
+  id: number;
+  email: string;
+  name: string;
+  roles: string[];
+}
+
+/** Тело `GET /crm/amocrm/user-mappings`. */
+export interface CrmUserMappingsResponse {
+  items: CrmUserMappingItem[];
+  users: CrmUserMappingFinikUser[];
+}
+
+/** Тело `PUT /crm/amocrm/user-mappings/{amoUserId}`. */
+export interface SaveCrmUserMappingPayload {
+  finikUserId: number | null;
+}
+
 export const AMO_IMPORT_STATUS_LABELS: Record<AmoImportRun['status'], string> = {
   pending: 'Ожидает',
   running: 'Выполняется',

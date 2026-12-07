@@ -29,6 +29,7 @@ use App\Module\Imbox\Domain\Entity\ImboxAmoOAuthToken;
 use App\Module\Imbox\Domain\Enum\AmoOAuthStatus;
 use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
+use App\Module\Imbox\Domain\Service\AmoAccessTokenScopeParser;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthAccessToken;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthCallbackResult;
 use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
@@ -40,6 +41,8 @@ use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Throwable;
 
+use function array_filter;
+use function array_values;
 use function bin2hex;
 use function hash;
 use function hash_equals;
@@ -83,6 +86,12 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
     private const REFRESH_SKEW_SECONDS = 60;
 
+    private const SCOPE_UNKNOWN_ERROR = 'Не удалось определить фактические scope OAuth-токена amoCRM. Авторизуйте интеграцию заново.';
+
+    private const SCOPE_MISSING_ERROR = 'OAuth-токен amoCRM не содержит scope external_chat_history. Авторизуйте интеграцию заново и разрешите доступ к истории чатов.';
+
+    private const SCOPE_REJECTED_ERROR = 'amoCRM отклонил OAuth scope external_chat_history (403 Invalid scope). Авторизуйте интеграцию заново.';
+
     public function __construct(
         private ImboxAmoOAuthTokenRepositoryInterface $tokens,
         private AmoConnectionServiceInterface $connection,
@@ -91,8 +100,8 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         private ClientInterface $httpClient,
         private RequestFactoryInterface $requestFactory,
         private AmoAccountGatewayInterface $accountGateway,
-    ) {
-    }
+        private AmoAccessTokenScopeParser $scopeParser,
+    ) {}
 
     public function getStatus(): AmoOAuthConnectionState
     {
@@ -100,7 +109,26 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         $configured = $credentials !== null;
         $token = $this->tokens->find();
         $scopes = $token?->getScopes() ?? [];
-        $hasChatScope = in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true);
+        $scopeVerified = false;
+
+        if ($token !== null
+            && $token->hasAccessToken()
+            && $token->getStatus() !== AmoOAuthStatus::Invalid
+        ) {
+            $accessToken = $this->decrypt($token->getAccessTokenEncrypted());
+            $actualScopes = $accessToken === null ? null : $this->resolveActualScopes($token, $accessToken);
+
+            if ($actualScopes === null) {
+                $scopes = [];
+                $this->applyScopeState($token, null);
+            } else {
+                $scopes = $actualScopes;
+                $scopeVerified = true;
+                $this->applyScopeState($token, $actualScopes);
+            }
+        }
+
+        $hasChatScope = $scopeVerified && in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true);
         $status = $token?->getStatus() ?? AmoOAuthStatus::Disconnected;
         $reauthRequired = !$configured
             || $token === null
@@ -207,6 +235,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
                 accessExpiresAt: $payload['expires_at'],
                 redirectUri: $redirectUri,
             );
+            $this->applyScopeState($token, $payload['scopes']);
         } catch (ImboxAmoOAuthException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -230,19 +259,8 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             throw ImboxAmoOAuthException::required('OAuth-токен ещё не сохранён.');
         }
 
-        if (!$token->hasScope(AmoOAuthConfig::CHAT_HISTORY_SCOPE)) {
-            throw ImboxAmoOAuthException::scopeMissing();
-        }
-
-        if ($token->isAccessExpired(new DateTimeImmutable(), self::REFRESH_SKEW_SECONDS)) {
-            if (!$token->hasRefreshToken()) {
-                $token->markInvalid('Access token истёк, refresh token отсутствует.');
-                $this->tokens->save($token);
-
-                throw ImboxAmoOAuthException::required('Access token истёк, нужен новый refresh token.');
-            }
-
-            $token = $this->refresh($token);
+        if ($token->getStatus() === AmoOAuthStatus::Invalid) {
+            throw $this->invalidTokenException($token);
         }
 
         $accessToken = $this->decrypt($token->getAccessTokenEncrypted());
@@ -253,12 +271,38 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             throw ImboxAmoOAuthException::required('Сохранённый access token повреждён.');
         }
 
+        $scopes = $this->resolveActualScopes($token, $accessToken);
+        $this->applyScopeState($token, $scopes);
+        $scopes = $this->assertScopes($scopes);
+
+        if ($token->isAccessExpired(new DateTimeImmutable(), self::REFRESH_SKEW_SECONDS)) {
+            if (!$token->hasRefreshToken()) {
+                $token->markInvalid('Access token истёк, refresh token отсутствует.');
+                $this->tokens->save($token);
+
+                throw ImboxAmoOAuthException::required('Access token истёк, нужен новый refresh token.');
+            }
+
+            $token = $this->refresh($token);
+            $accessToken = $this->decrypt($token->getAccessTokenEncrypted());
+            if ($accessToken === null) {
+                $token->markInvalid('Сохранённый access token не удалось расшифровать.');
+                $this->tokens->save($token);
+
+                throw ImboxAmoOAuthException::required('Сохранённый access token повреждён.');
+            }
+
+            $scopes = $this->resolveActualScopes($token, $accessToken);
+            $this->applyScopeState($token, $scopes);
+            $scopes = $this->assertScopes($scopes);
+        }
+
         $subdomain = $token->getSubdomain();
         if ($subdomain === null || trim($subdomain) === '') {
             throw ImboxAmoOAuthException::required('Не сохранён домен аккаунта amoCRM.');
         }
 
-        return new AmoOAuthAccessToken($subdomain, $accessToken, $token->getScopes());
+        return new AmoOAuthAccessToken($subdomain, $accessToken, $scopes);
     }
 
     public function markInvalid(string $error): void
@@ -269,6 +313,29 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         }
 
         $token->markInvalid($error);
+        $this->tokens->save($token);
+    }
+
+    public function markScopeMissing(string $error): void
+    {
+        $token = $this->tokens->find();
+        if ($token === null) {
+            return;
+        }
+
+        $scopes = null;
+        if ($token->hasAccessToken()) {
+            $accessToken = $this->decrypt($token->getAccessTokenEncrypted());
+            $actualScopes = $accessToken === null ? null : $this->scopeParser->parse($accessToken);
+            if ($actualScopes !== null) {
+                $scopes = array_values(array_filter(
+                    $actualScopes,
+                    static fn(string $scope): bool => $scope !== AmoOAuthConfig::CHAT_HISTORY_SCOPE,
+                ));
+            }
+        }
+
+        $token->markScopeMissing($error, $scopes);
         $this->tokens->save($token);
     }
 
@@ -319,6 +386,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             scopes: $payload['scopes'],
             accessExpiresAt: $payload['expires_at'],
         );
+        $this->applyScopeState($token, $payload['scopes']);
         $this->tokens->save($token);
 
         return $token;
@@ -326,7 +394,7 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
 
     /**
      * @param array<string, string> $params
-     * @return array{access_token: string, refresh_token: string, scopes: list<string>, expires_at: DateTimeImmutable}
+     * @return array{access_token: string, refresh_token: string, scopes: list<string>|null, expires_at: DateTimeImmutable}
      */
     private function requestToken(string $domain, array $params): array
     {
@@ -388,21 +456,24 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
         return [
             'access_token' => $accessToken,
             'refresh_token' => $refreshToken,
-            'scopes' => $this->scopesFromResponse($decoded['scope'] ?? null),
+            // Фактические права берём из JWT; ответ OAuth — резервный источник.
+            // Запрошенные при авторизации scope (config) сюда не подставляем.
+            'scopes' => $this->scopeParser->parse($accessToken)
+                ?? $this->scopesFromResponse($decoded['scope'] ?? null),
             'expires_at' => $expiresAt,
         ];
     }
 
     /**
-     * @return list<string>
+     * @return list<string>|null null — amoCRM не вернул список выданных scope
      */
-    private function scopesFromResponse(mixed $scope): array
+    private function scopesFromResponse(mixed $scope): ?array
     {
         if (is_string($scope)) {
             $scope = preg_split('/[\s,]+/', trim($scope)) ?: [];
         }
         if (!is_array($scope)) {
-            return $this->config->scopes;
+            return null;
         }
 
         $scopes = [];
@@ -412,7 +483,94 @@ final readonly class ImboxAmoOAuthService implements ImboxAmoOAuthServiceInterfa
             }
         }
 
-        return $scopes === [] ? $this->config->scopes : $scopes;
+        return $scopes === [] ? null : $scopes;
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    private function resolveActualScopes(ImboxAmoOAuthToken $token, string $accessToken): ?array
+    {
+        $scopes = $this->scopeParser->parse($accessToken);
+        if ($scopes !== null) {
+            return $scopes;
+        }
+
+        // JWT без claim `scope` считаем неопределённым: подставлять сюда
+        // сохранённые ранее scope нельзя, иначе устаревшая строка снова
+        // «подтвердит» external_chat_history.
+        if ($this->scopeParser->isJwt($accessToken)) {
+            return null;
+        }
+
+        // Opaque-токен: используем список из фактического ответа OAuth.
+        return $token->hasKnownScopes() ? $token->getScopes() : null;
+    }
+
+    /**
+     * @param list<string>|null $scopes
+     */
+    private function applyScopeState(ImboxAmoOAuthToken $token, ?array $scopes): void
+    {
+        if ($scopes !== null && in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true)) {
+            if ($token->getScopes() !== $scopes) {
+                $token->setActualScopes($scopes);
+                $this->tokens->save($token);
+            }
+
+            return;
+        }
+
+        $error = $scopes === null ? self::SCOPE_UNKNOWN_ERROR : self::SCOPE_MISSING_ERROR;
+        if ($token->getScopes() === ($scopes ?? [])
+            && $token->getStatus() === AmoOAuthStatus::Invalid
+            && $token->getLastError() === $error
+        ) {
+            return;
+        }
+
+        $token->markScopeMissing($error, $scopes);
+        $this->tokens->save($token);
+    }
+
+    /**
+     * @param list<string>|null $scopes
+     * @return list<string>
+     */
+    private function assertScopes(?array $scopes): array
+    {
+        if ($scopes === null) {
+            throw ImboxAmoOAuthException::required(
+                'Не удалось определить фактические scope OAuth-токена amoCRM.',
+            );
+        }
+
+        if (!in_array(AmoOAuthConfig::CHAT_HISTORY_SCOPE, $scopes, true)) {
+            throw ImboxAmoOAuthException::scopeMissing();
+        }
+
+        return $scopes;
+    }
+
+    private function invalidTokenException(ImboxAmoOAuthToken $token): ImboxAmoOAuthException
+    {
+        $error = $token->getLastError() ?? '';
+        if ($error === self::SCOPE_UNKNOWN_ERROR) {
+            return ImboxAmoOAuthException::required(
+                'Не удалось подтвердить scope внешних чатов в OAuth-токене amoCRM.',
+            );
+        }
+
+        if ($error === self::SCOPE_MISSING_ERROR
+            || $error === self::SCOPE_REJECTED_ERROR
+            || str_contains(strtolower($error), 'scope')
+        ) {
+            return ImboxAmoOAuthException::scopeMissing();
+        }
+
+        return ImboxAmoOAuthException::required(
+            $error !== '' ? $error : 'OAuth-токен помечен недействительным.',
+        );
     }
 
     private function isStateValid(ImboxAmoOAuthToken $token, string $state): bool

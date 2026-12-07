@@ -23,7 +23,6 @@ declare(strict_types=1);
 namespace App\Module\Imbox\Infrastructure\Amo;
 
 use AmoCRM\Exceptions\AmoCRMApiException;
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
 use App\Module\Imbox\Domain\Enum\ImboxChannel;
@@ -52,8 +51,7 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
     public function __construct(
         private ImboxAmoReadApiFactoryInterface $apiFactory,
         private ImboxAmoOAuthServiceInterface $oauth,
-    ) {
-    }
+    ) {}
 
     public function fetchTalks(?DateTimeImmutable $since = null): array
     {
@@ -127,7 +125,7 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
 
         usort(
             $messages,
-            static fn (ImboxMessageData $left, ImboxMessageData $right): int =>
+            static fn(ImboxMessageData $left, ImboxMessageData $right): int =>
                 $left->createdAt <=> $right->createdAt,
         );
 
@@ -152,6 +150,13 @@ final readonly class AmoImboxTalkSource implements ImboxTalkSourceInterface
                 return ImboxAmoOAuthException::tariffUnavailable();
             }
             if (str_contains($text, 'scope') || str_contains($text, 'chat') || str_contains($text, 'доступ')) {
+                // 403 Invalid scope означает, что сохранённый scope устарел или
+                // отозван: сохраняем это состояние, чтобы статус в UI не врал.
+                $this->oauth->markScopeMissing(
+                    'amoCRM отклонил OAuth scope external_chat_history (403 Invalid scope). '
+                    . 'Авторизуйте интеграцию заново.',
+                );
+
                 return ImboxAmoOAuthException::scopeMissing();
             }
 
