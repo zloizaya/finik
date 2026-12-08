@@ -41,7 +41,7 @@ use Yiisoft\Rbac\Role;
 use Yiisoft\Router\Route;
 use Yiisoft\Router\RouteCollectionInterface;
 
-use function array_diff;
+use function array_diff_key;
 use function array_keys;
 use function array_merge;
 use function array_unique;
@@ -461,7 +461,11 @@ final class RbacService implements RbacServiceInterface
 
         /** @var array<string, array{name: string, description: string, permissions: list<string>, walletIds: list<int>, budgetIds: list<int>, userCount: int, system: bool}> $custom */
         $custom = [];
-        foreach (array_diff(array_keys($this->itemsStorage->getRoles()), $seen) as $name) {
+        // `$seen` — карта «имя роли => true», поэтому сравниваем ключи, а не
+        // значения: иначе каждый системный roleName остаётся в diff и
+        // возвращается вторым (как кастомный) — дубли на /rbac.
+        $customRoleNames = array_keys(array_diff_key($this->itemsStorage->getRoles(), $seen));
+        foreach ($customRoleNames as $name) {
             $role = $this->manager->getRole($name);
             if ($role !== null) {
                 $custom[$name] = $this->formatRole($role);

@@ -18,11 +18,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Checkbox, Dialog, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Dialog, Text, TextInput } from '@gravity-ui/uikit';
 import type { RbacModuleMetadata, Role } from '../../../entities/rbac';
 import type { CreateRolePayload, UpdateRolePayload } from '../../../entities/rbac';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
@@ -75,6 +75,8 @@ export function RoleFormModal({
   onSubmit,
 }: RoleFormModalProps) {
   const isCreate = mode === 'create';
+  const [permissionSearch, setPermissionSearch] = useState('');
+  const [activeModuleKey, setActiveModuleKey] = useState<string | null>(null);
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const budgetsQuery = useBudgetsQuery();
 
@@ -122,8 +124,47 @@ export function RoleFormModal({
       });
   }, [modules, permissionModules, permissions]);
 
+  const walletPermissions = useMemo(
+    () => permissions.filter((permission) => permission.startsWith('wallet/')),
+    [permissions],
+  );
+
+  const normalizedSearch = permissionSearch.trim().toLocaleLowerCase('ru');
+  const visiblePermissionGroups = useMemo(() => {
+    return permissionGroups
+      .filter((group) => activeModuleKey === null || group.key === activeModuleKey)
+      .map((group) => {
+        if (normalizedSearch === '') return group;
+
+        const moduleMatches =
+          group.title.toLocaleLowerCase('ru').includes(normalizedSearch) ||
+          group.key.toLocaleLowerCase('ru').includes(normalizedSearch);
+        const items = moduleMatches
+          ? group.items
+          : group.items.filter((permission) =>
+              permission.toLocaleLowerCase('ru').includes(normalizedSearch),
+            );
+
+        return { ...group, items };
+      })
+      .filter((group) => group.items.length > 0);
+  }, [activeModuleKey, normalizedSearch, permissionGroups]);
+
+  const selectedWalletPermissions = walletPermissions.filter((permission) =>
+    selectedPermissions.includes(permission),
+  );
+  const allWalletPermissionsSelected =
+    walletPermissions.length > 0 && selectedWalletPermissions.length === walletPermissions.length;
+  const hasSelectedWalletScope = selectedWalletIds.length > 0;
+  const hasWalletPermission =
+    walletPermissions.length > 0
+      ? selectedWalletPermissions.length > 0
+      : selectedPermissions.some((permission) => permission.startsWith('wallet/'));
+
   useEffect(() => {
     if (!open) return;
+    setPermissionSearch('');
+    setActiveModuleKey(null);
     if (isCreate) {
       reset({ name: '', description: '', permissions: [], walletIds: [], budgetIds: [] });
     } else if (role) {
@@ -142,6 +183,22 @@ export function RoleFormModal({
       ? selectedPermissions.filter((item) => item !== permission)
       : [...selectedPermissions, permission];
     setValue('permissions', next, { shouldValidate: true });
+  };
+
+  const setPermissionsSelection = (items: string[], selected: boolean) => {
+    const next = selected
+      ? [...selectedPermissions, ...items.filter((item) => !selectedPermissions.includes(item))]
+      : selectedPermissions.filter((item) => !items.includes(item));
+    setValue('permissions', next, { shouldValidate: true });
+  };
+
+  const togglePermissionGroup = (items: string[]) => {
+    setPermissionsSelection(items, !items.every((item) => selectedPermissions.includes(item)));
+  };
+
+  const resetPermissionFilters = () => {
+    setPermissionSearch('');
+    setActiveModuleKey(null);
   };
 
   const toggleId = (field: 'walletIds' | 'budgetIds', id: number) => {
@@ -206,36 +263,144 @@ export function RoleFormModal({
                 <Text color="secondary">Список прав пуст — выполните синхронизацию прав.</Text>
               ) : (
                 <>
-                  <Text color="secondary">Выбрано: {selectedPermissions.length} из {permissions.length}</Text>
-                  <div className={styles.permissionGroups}>
-                    {permissionGroups.map((group) => (
-                      <section key={group.key} className={styles.permissionGroup}>
-                        <div className={styles.permissionGroupHeader}>
-                          <Text variant="subheader-3">{group.title}</Text>
-                          <Text variant="caption-1" color="secondary">
+                  <div className={styles.permissionFilters}>
+                    <TextInput
+                      placeholder="Поиск по праву или модулю"
+                      value={permissionSearch}
+                      onUpdate={setPermissionSearch}
+                      hasClear
+                      qa="role-permission-search"
+                    />
+                    <div className={styles.moduleChips} role="group" aria-label="Фильтр прав по модулям">
+                      <Button
+                        size="s"
+                        view={activeModuleKey === null ? 'action' : 'outlined'}
+                        selected={activeModuleKey === null}
+                        onClick={() => setActiveModuleKey(null)}
+                        qa="role-module-all"
+                      >
+                        Все · {permissions.length}
+                      </Button>
+                      {permissionGroups.map((group) => {
+                        const active = activeModuleKey === group.key;
+                        return (
+                          <Button
+                            key={group.key}
+                            size="s"
+                            view={active ? 'action' : 'outlined'}
+                            selected={active}
+                            onClick={() => setActiveModuleKey(active ? null : group.key)}
+                            qa={`role-module-${group.key}`}
+                          >
+                            {group.key === '__other' ? group.title : `${group.title} (${group.key})`}
+                            {' · '}
                             {group.items.length}
-                          </Text>
-                        </div>
-                        <div className={styles.permissionGrid}>
-                          {group.items.map((permission) => (
-                            <Checkbox
-                              key={permission}
-                              checked={selectedPermissions.includes(permission)}
-                              onUpdate={() => togglePermission(permission)}
-                              content={permission}
-                              qa={`role-permission-${permission}`}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    ))}
+                          </Button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  <div className={styles.permissionToolbar}>
+                    <Text color="secondary">
+                      Выбрано: {selectedPermissions.length} из {permissions.length}
+                    </Text>
+                    {walletPermissions.length > 0 ? (
+                      <Checkbox
+                        checked={allWalletPermissionsSelected}
+                        indeterminate={selectedWalletPermissions.length > 0 && !allWalletPermissionsSelected}
+                        onUpdate={() =>
+                          setPermissionsSelection(walletPermissions, !allWalletPermissionsSelected)
+                        }
+                        content="Доступ к кошелькам"
+                        qa="role-wallet-access-toggle"
+                      />
+                    ) : null}
+                  </div>
+
+                  {visiblePermissionGroups.length === 0 ? (
+                    <div className={styles.permissionEmpty}>
+                      <Text color="secondary">Права не найдены.</Text>
+                      <Button
+                        size="s"
+                        view="outlined"
+                        onClick={resetPermissionFilters}
+                        qa="role-permission-reset"
+                      >
+                        Сбросить фильтры
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className={styles.permissionGroups}>
+                      {visiblePermissionGroups.map((group) => {
+                        const selectedInGroup = group.items.filter((permission) =>
+                          selectedPermissions.includes(permission),
+                        ).length;
+                        const allGroupSelected = selectedInGroup === group.items.length;
+                        return (
+                          <section key={group.key} className={styles.permissionGroup}>
+                            <div className={styles.permissionGroupHeader}>
+                              <div className={styles.permissionGroupTitle}>
+                                <Text variant="subheader-3">{group.title}</Text>
+                                {group.key !== '__other' ? (
+                                  <Text variant="code-2" color="secondary">
+                                    {group.key}
+                                  </Text>
+                                ) : null}
+                              </div>
+                              <div className={styles.permissionGroupActions}>
+                                <Text variant="caption-1" color="secondary">
+                                  {selectedInGroup} / {group.items.length}
+                                </Text>
+                                <Button
+                                  size="s"
+                                  view="flat"
+                                  onClick={() => togglePermissionGroup(group.items)}
+                                  qa={`role-group-toggle-${group.key}`}
+                                >
+                                  {allGroupSelected ? 'Снять все' : 'Выбрать все'}
+                                </Button>
+                              </div>
+                            </div>
+                            <div className={styles.permissionGrid}>
+                              {group.items.map((permission) => (
+                                <Checkbox
+                                  key={permission}
+                                  checked={selectedPermissions.includes(permission)}
+                                  onUpdate={() => togglePermission(permission)}
+                                  content={permission}
+                                  qa={`role-permission-${permission}`}
+                                />
+                              ))}
+                            </div>
+                          </section>
+                        );
+                      })}
+                    </div>
+                  )}
                 </>
               )}
             </div>
 
             <div className={styles.permissionsBlock}>
               <Text variant="subheader-3">Кошельки</Text>
+              <Text color="secondary">
+                Эти галочки только ограничивают, какие счета доступны роли. Сам доступ выдаётся
+                правами <Text variant="code-2">wallet/*</Text> в блоке «Права» — минимум{' '}
+                <Text variant="code-2">wallet/index</Text>. Без права на счета роль не увидит их,
+                даже если счета отмечены здесь.
+              </Text>
+              {hasSelectedWalletScope && !hasWalletPermission ? (
+                <div className={styles.walletAccessWarning} role="alert" data-qa="role-wallet-access-warning">
+                  <Text color="warning">
+                    Кошельки выбраны, но доступ к счетам не выдан: отметьте{' '}
+                    <Text variant="code-2" color="warning">
+                      wallet/index
+                    </Text>{' '}
+                    в блоке «Права» (или включите «Доступ к кошелькам»).
+                  </Text>
+                </div>
+              ) : null}
               <Text color="secondary">
                 {selectedWalletIds.length === 0
                   ? 'Не ограничен: доступ ко всем кошелькам.'

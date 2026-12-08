@@ -26,8 +26,13 @@ use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 use PHPUnit\Framework\Assert;
 
+use function array_keys;
+use function array_unique;
 use function bin2hex;
+use function count;
+use function implode;
 use function random_bytes;
+use function sprintf;
 
 final readonly class RbacCest
 {
@@ -44,6 +49,39 @@ final readonly class RbacCest
                 ['name' => 'manager', 'description' => 'Access to wallets, transactions, budgets and categories.'],
             ],
         ]);
+    }
+
+    public function indexListsEachRoleNameExactlyOnce(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/rbac/roles', [
+            'name' => 'unique-check',
+            'description' => 'Regression: system roles must not be duplicated.',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendGET('/rbac/roles');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $names = $I->grabDataFromResponseByJsonPath('$.data[*].name');
+        Assert::assertIsArray($names);
+        Assert::assertSame(
+            count($names),
+            count(array_unique($names)),
+            'Role names must be unique, got: ' . implode(', ', $names),
+        );
+
+        foreach (['admin', 'accountant', 'manager', 'buyer', 'unique-check'] as $roleName) {
+            Assert::assertSame(
+                1,
+                count(array_keys($names, $roleName, true)),
+                sprintf('Role "%s" must be listed exactly once.', $roleName),
+            );
+        }
+
+        $I->sendDELETE('/rbac/roles/unique-check');
+        $I->seeResponseCodeIs(HttpCode::OK);
     }
 
     public function viewRoleWithPermissions(ApiTester $I): void
