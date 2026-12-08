@@ -12,15 +12,21 @@ use App\Module\Absence\Domain\Exception\AbsenceOverlapException;
 use App\Module\Absence\Domain\Exception\AbsenceTypeInUseException;
 use App\Module\Absence\Domain\Repository\AbsenceRepositoryInterface;
 use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
-use App\Module\Auth\Domain\Entity\User;
-use App\Tests\Unit\Auth\Stub\InMemoryUserRepository;
+use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Enum\EmployeeStatus;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Shared\Api\Pagination\PaginatedResult;
+use App\Shared\Api\Pagination\PaginationParams;
 use App\Tests\Unit\Auth\Stub\NoopAuditService;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
+use InvalidArgumentException;
 use ReflectionProperty;
 
 use function array_column;
 use function array_filter;
+use function array_keys;
+use function array_slice;
 use function array_values;
 use function count;
 
@@ -55,7 +61,7 @@ final class AbsenceServiceTest extends Unit
 
         $other = $service->create($this->payload(2, 1, '2026-01-10', '2026-01-12'));
 
-        self::assertSame(2, $other->getUserId());
+        self::assertSame(2, $other->getEmployeeId());
     }
 
     public function testUpdateDoesNotConflictWithItselfButConflictsWithAnotherAbsence(): void
@@ -103,9 +109,85 @@ final class AbsenceServiceTest extends Unit
             array_column($calendar['days'], 'date'),
         );
         self::assertSame((int) $absence->getId(), $calendar['days'][0]['absenceId']);
+        self::assertSame(1, $calendar['days'][0]['employeeId']);
         self::assertTrue($calendar['days'][0]['isStart']);
         self::assertTrue($calendar['days'][2]['isEnd']);
         self::assertCount(2, $calendar['employees']);
+        self::assertSame(
+            [
+                'employeeId' => 1,
+                'fullName' => 'Иванов Иван Иванович',
+                'position' => 'Бухгалтер',
+                'status' => 'active',
+            ],
+            $calendar['employees'][0],
+        );
+    }
+
+    public function testEmployeeWithoutSystemUserCanHaveAbsence(): void
+    {
+        $service = $this->service();
+
+        // В фейковом справочнике у сотрудников нет employees.user_id вовсе:
+        // отсутствие всё равно создаётся и резолвится по employeeId.
+        $absence = $service->create($this->payload(2, 1, '2026-02-01', '2026-02-03'));
+
+        self::assertSame(2, $absence->getEmployeeId());
+        self::assertSame(
+            ['employeeId' => 2, 'fullName' => 'Петров Пётр Петрович', 'position' => 'Менеджер', 'status' => 'active'],
+            $service->employees()[1],
+        );
+    }
+
+    public function testTerminatedEmployeeCanHaveHistoricalAbsence(): void
+    {
+        $employees = new FakeEmployeeRepository([
+            $this->employee(1, 'Иванов Иван Иванович', EmployeeStatus::TERMINATED),
+        ]);
+        $service = $this->service(employees: $employees);
+
+        $absence = $service->create($this->payload(1, 1, '2025-12-01', '2025-12-05'));
+
+        self::assertSame(1, $absence->getEmployeeId());
+        self::assertSame('terminated', $service->employees()[0]['status']);
+    }
+
+    public function testUnknownEmployeeIsRejected(): void
+    {
+        $service = $this->service();
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Employee 404 not found.');
+
+        $service->create($this->payload(404, 1, '2026-01-10', '2026-01-12'));
+    }
+
+    public function testChangingEmployeeRevalidatesIt(): void
+    {
+        $service = $this->service();
+        $absence = $service->create($this->payload(1, 1, '2026-01-10', '2026-01-12'));
+
+        $updated = $service->update((int) $absence->getId(), ['employeeId' => 2]);
+        self::assertSame(2, $updated->getEmployeeId());
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Employee 404 not found.');
+        $service->update((int) $absence->getId(), ['employeeId' => 404]);
+    }
+
+    public function testEmployeesDirectoryIsSortedByFullNameAndIncludesStatuses(): void
+    {
+        $employees = new FakeEmployeeRepository([
+            $this->employee(2, 'Яковлев Яков Яковлевич', EmployeeStatus::ON_LEAVE),
+            $this->employee(1, 'Абрамов Алексей Викторович'),
+        ]);
+        $service = $this->service(employees: $employees);
+
+        $directory = $service->employees();
+
+        self::assertSame([1, 2], array_column($directory, 'employeeId'));
+        self::assertSame(['active', 'on_leave'], array_column($directory, 'status'));
+        self::assertSame('Абрамов Алексей Викторович', $directory[0]['fullName']);
     }
 
     public function testInactiveTypeCannotBeUsedForNewAbsence(): void
@@ -114,7 +196,7 @@ final class AbsenceServiceTest extends Unit
         $typeRepository = new FakeAbsenceTypeRepository([1 => $inactive]);
         $service = $this->service(new FakeAbsenceRepository(), $typeRepository);
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $service->create($this->payload(1, 1, '2026-01-10', '2026-01-12'));
     }
 
@@ -145,29 +227,49 @@ final class AbsenceServiceTest extends Unit
     private function service(
         ?FakeAbsenceRepository $absences = null,
         ?FakeAbsenceTypeRepository $types = null,
+        ?FakeEmployeeRepository $employees = null,
     ): AbsenceService {
-        $users = new InMemoryUserRepository();
-        $users->save(new User('first@example.com', 'hash'));
-        $users->save(new User('second@example.com', 'hash'));
-
         return new AbsenceService(
             $absences ?? new FakeAbsenceRepository(),
             $types ?? new FakeAbsenceTypeRepository([
                 1 => new AbsenceType('Отпуск', 'vacation', '#4CAF50'),
                 2 => new AbsenceType('Иное', 'other', '#9E9E9E'),
             ]),
-            $users,
+            $employees ?? new FakeEmployeeRepository([
+                $this->employee(1, 'Иванов Иван Иванович', EmployeeStatus::ACTIVE, 'Бухгалтер'),
+                $this->employee(2, 'Петров Пётр Петрович', EmployeeStatus::ACTIVE, 'Менеджер'),
+            ]),
             new NoopAuditService(),
         );
     }
 
+    private function employee(
+        int $id,
+        string $fullName,
+        EmployeeStatus $status = EmployeeStatus::ACTIVE,
+        string $position = 'Специалист',
+    ): Employee {
+        $employee = new Employee(
+            $fullName,
+            $position,
+            new DateTimeImmutable('2024-01-01'),
+            100_000,
+            'RUB',
+            10,
+            $status,
+        );
+        (new ReflectionProperty(Employee::class, 'id'))->setValue($employee, $id);
+
+        return $employee;
+    }
+
     /**
-     * @return array{userId: int, typeId: int, startDate: string, endDate: string, comment: string}
+     * @return array{employeeId: int, typeId: int, startDate: string, endDate: string, comment: string}
      */
-    private function payload(int $userId, int $typeId, string $from, string $to): array
+    private function payload(int $employeeId, int $typeId, string $from, string $to): array
     {
         return [
-            'userId' => $userId,
+            'employeeId' => $employeeId,
             'typeId' => $typeId,
             'startDate' => $from,
             'endDate' => $to,
@@ -191,13 +293,13 @@ final class FakeAbsenceRepository implements AbsenceRepositoryInterface
     }
 
     public function findOverlapping(
-        int $userId,
+        int $employeeId,
         DateTimeImmutable $startDate,
         DateTimeImmutable $endDate,
         ?int $exceptId = null,
     ): ?Absence {
         foreach ($this->items as $id => $absence) {
-            if ($absence->isDeleted() || $absence->getUserId() !== $userId) {
+            if ($absence->isDeleted() || $absence->getEmployeeId() !== $employeeId) {
                 continue;
             }
             if ($exceptId !== null && $id === $exceptId) {
@@ -236,6 +338,99 @@ final class FakeAbsenceRepository implements AbsenceRepositoryInterface
         }
 
         $this->items[(int) $absence->getId()] = $absence;
+    }
+}
+
+final class FakeEmployeeRepository implements EmployeeRepositoryInterface
+{
+    /**
+     * @param list<Employee> $items
+     */
+    public function __construct(
+        public array $items = [],
+    ) {}
+
+    public function findById(int $id): ?Employee
+    {
+        foreach ($this->items as $employee) {
+            if ($employee->getId() === $id) {
+                return $employee;
+            }
+        }
+
+        return null;
+    }
+
+    public function findByUserId(int $userId): ?Employee
+    {
+        foreach ($this->items as $employee) {
+            if ($employee->getUserId() === $userId) {
+                return $employee;
+            }
+        }
+
+        return null;
+    }
+
+    public function findAll(?string $status = null, ?string $search = null, ?int $departmentId = null): array
+    {
+        $result = array_values(array_filter(
+            $this->items,
+            static fn(Employee $employee): bool => $status === null || $employee->getStatus() === $status,
+        ));
+
+        return $result;
+    }
+
+    public function findPage(
+        PaginationParams $params,
+        ?string $status = null,
+        ?string $search = null,
+        ?array $legalEntityFilter = null,
+        ?int $departmentId = null,
+        ?string $sort = null,
+        string $order = 'asc',
+    ): PaginatedResult {
+        $items = $this->findAll($status, $search, $departmentId);
+
+        return new PaginatedResult(
+            array_slice($items, $params->offset(), $params->perPage),
+            count($items),
+            $params->page,
+            $params->perPage,
+        );
+    }
+
+    public function findWorkingDuring(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): array
+    {
+        return array_values(array_filter(
+            $this->items,
+            static fn(Employee $employee): bool => $employee->worksDuring($periodStart, $periodEnd),
+        ));
+    }
+
+    public function save(Employee $employee): void
+    {
+        if ($employee->getId() === null) {
+            $id = $this->items === [] ? 1 : max(array_keys($this->items)) + 1;
+            (new ReflectionProperty(Employee::class, 'id'))->setValue($employee, $id);
+        }
+
+        $this->items[] = $employee;
+    }
+
+    public function delete(Employee $employee): void
+    {
+        foreach ($this->items as $index => $item) {
+            if ($item === $employee) {
+                unset($this->items[$index]);
+            }
+        }
+    }
+
+    public function deleteAll(): void
+    {
+        $this->items = [];
     }
 }
 

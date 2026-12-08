@@ -7559,7 +7559,9 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 
 ## 47. Absence — отсутствия сотрудников
 
-Учёт отпусков, больничных и других отсутствий. Даты — **включительно** (`startDate..endDate`), сотрудник — пользователь Finik (`absences.user_id → users.id`, `ON DELETE CASCADE`), тип — справочник `absence_types` (`ON DELETE RESTRICT`). Удаление записи мягкое (`deleted_at`): календарь, списки и проверки пересечений удалённые строки игнорируют.
+Учёт отпусков, больничных и других отсутствий. Даты — **включительно** (`startDate..endDate`), сотрудник — карточка `employees` (`absences.employee_id → employees.id`, `ON DELETE CASCADE ON UPDATE CASCADE`), тип — справочник `absence_types` (`ON DELETE RESTRICT`). Системный пользователь у сотрудника опционален (`employees.user_id`, nullable), поэтому отсутствия заводятся и для сотрудников без учётной записи; уволенные сотрудники доступны для исторических записей. Удаление записи мягкое (`deleted_at`): календарь, списки и проверки пересечений удалённые строки игнорируют.
+
+Переход с `absences.user_id` на `employee_id` выполняет отдельная миграция: `employee_id` заполняется через `employees.user_id`. Если хотя бы одна запись не находит сотрудника, миграция останавливается до изменения схемы и перечисляет id записей — такие данные нельзя удалять молча.
 
 ### Типы отсутствий
 
@@ -7583,18 +7585,18 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 
 ### Отсутствия
 
-Поля: `id`, `userId`, `userName`, `typeId`, `typeName`, `color`, `startDate`, `endDate`, `comment`, `createdByUserId`, `createdByName`, `createdAt`, `updatedAt`, `deletedAt`.
+Поля: `id`, `employeeId`, `employeeName`, `typeId`, `typeName`, `color`, `startDate`, `endDate`, `comment`, `createdByUserId`, `createdByName`, `createdAt`, `updatedAt`, `deletedAt`. `createdByUserId` по-прежнему указывает на системного пользователя, создавшего запись.
 
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/absences?from=&to=&userId=&typeId=` | `absence/index` |
+| GET | `/absences?from=&to=&employeeId=&typeId=` | `absence/index` |
 | GET | `/absences/calendar?from=&to=` | `absence/calendar` |
 | GET | `/absences/employees` | `absence/employees` |
 | POST | `/absences` (201) | `absence/create` |
 | PATCH | `/absences/{id}` | `absence/update` |
 | DELETE | `/absences/{id}` (soft delete) | `absence/delete` |
 
-`from`/`to` — фильтр пересечения периода. `GET /absences/employees` возвращает `{userId,id,name,email}` и нужен ролям без admin-only `GET /users`.
+`from`/`to` — фильтр пересечения периода. Тело `POST`/`PATCH` принимает `employeeId` (алиас `employee_id`); `userId` больше не является subject-полем. `GET /absences/employees` возвращает `{employeeId, fullName, position, status}` — всех сотрудников `employees`, включая тех, у кого нет системного пользователя (admin-only `GET /users` не нужен).
 
 Пересечение периода того же сотрудника (включая совпадение одного дня) — `409`:
 
@@ -7604,14 +7606,15 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
     "code": "ABSENCE_OVERLAP",
     "message": "Период пересекается с отсутствием «Отпуск» с 10.12.2026 по 12.12.2026.",
     "conflict": {
-      "id": 7, "userId": 2, "typeId": 1, "typeName": "Отпуск",
+      "id": 7, "employeeId": 2, "employeeName": "Кузнецов Дмитрий Игоревич",
+      "typeId": 1, "typeName": "Отпуск",
       "startDate": "2026-12-10", "endDate": "2026-12-12"
     }
   }
 }
 ```
 
-При `PATCH` сама запись исключается из проверки; соседние даты (`end + 1 день`) конфликтом не считаются. `startDate > endDate` — `422`.
+При `PATCH` сама запись исключается из проверки; соседние даты (`end + 1 день`) конфликтом не считаются. `startDate > endDate` и несуществующий `employeeId` — `422` (`Employee <id> not found.`).
 
 ### Календарь
 
@@ -7621,9 +7624,12 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 {
   "from": "2026-12-01",
   "to": "2026-12-31",
-  "employees": [{"userId": 1, "name": "Абрамов Алексей Викторович"}],
+  "employees": [
+    {"employeeId": 1, "fullName": "Смирнова Анна Сергеевна",
+     "position": "Главный бухгалтер", "status": "active"}
+  ],
   "days": [
-    {"date": "2026-12-10", "userId": 1, "absenceId": 7, "typeId": 1,
+    {"date": "2026-12-10", "employeeId": 1, "absenceId": 7, "typeId": 1,
      "color": "#4CAF50", "isStart": true, "isEnd": false}
   ]
 }

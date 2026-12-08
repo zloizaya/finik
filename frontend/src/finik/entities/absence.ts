@@ -20,8 +20,8 @@ export interface AbsenceType {
 /** Отсутствие сотрудника; даты включительно (`GET /absences`). */
 export interface Absence {
   id: number;
-  userId: number;
-  userName: string | null;
+  employeeId: number;
+  employeeName: string | null;
   typeId: number;
   typeName: string | null;
   color: string;
@@ -37,15 +37,16 @@ export interface Absence {
 
 /** Сотрудник для фильтров и календаря (`GET /absences/employees`). */
 export interface AbsenceEmployee {
-  userId: number;
-  name: string;
-  email: string;
+  employeeId: number;
+  fullName: string;
+  position: string;
+  status: string;
 }
 
 /** Один день отсутствия в календаре. */
 export interface AbsenceCalendarDay {
   date: string;
-  userId: number;
+  employeeId: number;
   absenceId: number;
   typeId: number;
   color: string;
@@ -57,19 +58,19 @@ export interface AbsenceCalendarDay {
 export interface AbsenceCalendar {
   from: string;
   to: string;
-  employees: Array<{ userId: number; name: string }>;
+  employees: AbsenceEmployee[];
   days: AbsenceCalendarDay[];
 }
 
 export interface AbsenceFilters {
   from?: string;
   to?: string;
-  userId?: number | null;
+  employeeId?: number | null;
   typeId?: number | null;
 }
 
 export interface AbsencePayload {
-  userId: number;
+  employeeId: number;
   typeId: number;
   startDate: string;
   endDate: string;
@@ -87,7 +88,8 @@ export interface AbsenceTypePayload {
 /** Конфликт из 409 `ABSENCE_OVERLAP`. */
 export interface AbsenceOverlapConflict {
   id: number;
-  userId: number;
+  employeeId: number;
+  employeeName: string | null;
   typeId: number;
   typeName: string;
   startDate: string;
@@ -113,7 +115,7 @@ export function absenceFromApi(raw: Absence): Absence {
     ...raw,
     startDate: raw.startDate.slice(0, 10),
     endDate: raw.endDate.slice(0, 10),
-    userName: raw.userName ?? null,
+    employeeName: raw.employeeName ?? null,
     typeName: raw.typeName ?? null,
     color: raw.color || ABSENCE_TYPE_DEFAULT_COLOR,
     comment: raw.comment ?? null,
@@ -128,10 +130,10 @@ export function absenceOverlapConflictFromApi(raw: unknown): AbsenceOverlapConfl
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const data = raw as Record<string, unknown>;
   const id = Number(data.id);
-  const userId = Number(data.userId);
+  const employeeId = Number(data.employeeId);
   const typeId = Number(data.typeId);
 
-  if (!Number.isInteger(id) || !Number.isInteger(userId) || !Number.isInteger(typeId)) {
+  if (!Number.isInteger(id) || !Number.isInteger(employeeId) || !Number.isInteger(typeId)) {
     return null;
   }
   if (typeof data.startDate !== 'string' || typeof data.endDate !== 'string') {
@@ -140,7 +142,8 @@ export function absenceOverlapConflictFromApi(raw: unknown): AbsenceOverlapConfl
 
   return {
     id,
-    userId,
+    employeeId,
+    employeeName: typeof data.employeeName === 'string' ? data.employeeName : null,
     typeId,
     typeName: typeof data.typeName === 'string' ? data.typeName : 'Отсутствие',
     startDate: data.startDate.slice(0, 10),

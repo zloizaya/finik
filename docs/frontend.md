@@ -434,23 +434,29 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   в `auth-store`/`shared/lib/rbac.ts`.
 - Файлы: `entities/absence.ts`, `features/absences/api/absences-api.ts`,
   `model/absence-calendar.ts` (date-fns: диапазоны месяца/недели, индекс
-  `userId:date`, русские заголовки) и `ui/*`. Страница-обёртка —
+  `employeeId:date`, русские заголовки) и `ui/*`. Страница-обёртка —
   `pages/absences/absences-page.tsx`.
+- Subject отсутствия — сотрудник (`Absence.employeeId`/`employeeName`,
+  `AbsencePayload.employeeId`), а не системный пользователь. Справочник для
+  фильтров, формы и строк календаря — `GET /absences/employees`
+  (`{employeeId, fullName, position, status}` из таблицы `employees`), поэтому
+  доступны и сотрудники без учётной записи; `GET /users` страница не вызывает.
 - Календарь: `GET /absences/calendar` отдаёт **каждый день** записи в
-  диапазоне; матрица «сотрудники × дни» строится по индексу, блоки
+  диапазоне; матрица «сотрудники × дни» строится по индексу `employeeId:date`, блоки
   окрашиваются `color` типа, соседние дни одного absence не скругляются
   (`continuesLeft/Right`). Месяц — все дни месяца, неделя — 7 колонок с
   понедельника (`weekStartsOn: 1`). На `<=767px` матрица заменяется списком
-  карточек (`useMediaQuery(MEDIA_MOBILE)`).
+  карточек (`useMediaQuery(MEDIA_MOBILE)`); строки и мобильные карточки
+  подписаны `employeeName`.
 - Клик по пустой ячейке открывает создание с этим сотрудником/датой, клик по
   блоку — редактирование. `AbsenceFormModal` шлёт `POST/PATCH /absences`,
   даты включительно; `startDate > endDate` блокируется на клиенте. При `409`
   `ABSENCE_OVERLAP` `http-client` разбирает нестандартный конверт
   `{error:{code,message,conflict}}` в `ApiError.details`, модалка показывает
-  конфликтующие тип и даты.
+  конфликтующие сотрудника, тип и даты.
 - Права: `canManageAbsences` (admin/manager или `absence/create|update|delete`)
   показывает кнопки; accountant (`absence/index|calendar|employees`) видит
-  календарь и модалку только для чтения. Фильтры — `typeId`/`userId` на
+  календарь и модалку только для чтения. Фильтры — `typeId`/`employeeId` на
   клиенте (API календаря принимает только `from`/`to`).
 - «Настройки → Отсутствия» — только admin (`canViewAbsenceSettings`);
   таблица типов с цветом, кодом, порядком, `usageCount`, активностью,

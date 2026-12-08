@@ -92,7 +92,7 @@ CRM:
 
 - Сделки: `pipelineId`, `stageId`, `dealTypeId`, `dealTagId`, `dealCustomFieldId`, `dealId`, `dealItemId`, `dealCommentId`.
 - Контакты: `contactId`, `contactCommentId`, `contactCustomFieldId`, `counterpartyCustomFieldId`.
-- Отсутствия: `absenceTypeId`, `absenceId`, `finikUserId` (пользователь Finik для `userId`).
+- Отсутствия: `absenceTypeId`, `absenceId`, `employeeId` (сотрудник для `employeeId`); `finikUserId` остаётся для user-мэппинга Payroll/CRM.
 - Учёт: `accountingAccountId`, `accountingEntryId`, `accountingPeriodId`, `accountingRuleId`.
 - Закупки: `purchaseRequestId`, `purchaseBatchId`.
 - Задачи: `taskId`, `taskTypeId`.
@@ -115,10 +115,10 @@ CRM:
 
 Папка **Absence**:
 
-- `Absences`: список (фильтры `from`, `to`, `userId`, `typeId`), календарь, сотрудники для календаря, CRUD. Пересечение отсутствий возвращает `409`; удаление мягкое.
+- `Absences`: список (фильтры `from`, `to`, `employeeId`, `typeId`), календарь, сотрудники для календаря, CRUD. Subject — `employeeId` (алиас `employee_id`), справочник `/absences/employees` отдаёт всех сотрудников, включая без системного пользователя. Пересечение отсутствий возвращает `409`; удаление мягкое.
 - `Absence Types`: справочник типов, `active=true`, reorder, CRUD. Мутации типов — admin-only; удаление используемого типа — `409 ABSENCE_TYPE_IN_USE` с `usageCount`.
 
-Сначала создайте тип (`{{absenceTypeId}}`), затем отсутствие. В демо-теле используются декабрьские даты, поэтому список и календарь по умолчанию запрашивают декабрь 2026.
+Сначала создайте тип (`{{absenceTypeId}}`) и сотрудника (`{{employeeId}}`, demo = 1), затем отсутствие. В демо-теле используются декабрьские даты, поэтому список и календарь по умолчанию запрашивают декабрь 2026.
 
 ### Привязка сотрудника к пользователю
 

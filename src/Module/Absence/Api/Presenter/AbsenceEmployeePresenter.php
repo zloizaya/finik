@@ -11,8 +11,9 @@ use function is_array;
 /**
  * Сотрудник для календаря/фильтров отсутствий.
  *
- * `GET /users` доступен только администратору, поэтому модуль отдаёт
- * собственный справочник сотрудников через `GET /absences/employees`.
+ * Источник — Payroll-справочник `employees` (`GET /absences/employees`),
+ * поэтому сотрудник без системного пользователя тоже доступен. Admin-only
+ * `GET /users` не используется.
  *
  * @implements PresenterInterface<mixed>
  */
@@ -24,13 +25,11 @@ final readonly class AbsenceEmployeePresenter implements PresenterInterface
             return [];
         }
 
-        $userId = (int) ($value['userId'] ?? 0);
-
         return [
-            'userId' => $userId,
-            'id' => $userId,
-            'name' => (string) ($value['name'] ?? ''),
-            'email' => (string) ($value['email'] ?? ''),
+            'employeeId' => (int) ($value['employeeId'] ?? 0),
+            'fullName' => (string) ($value['fullName'] ?? ''),
+            'position' => (string) ($value['position'] ?? ''),
+            'status' => (string) ($value['status'] ?? ''),
         ];
     }
 }

@@ -2524,9 +2524,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/absences/employees') {
       return ok(route, [
-        { userId: 1, id: 1, name: 'Абрамов Алексей Викторович', email: 'admin@finik.local' },
-        { userId: 2, id: 2, name: 'Борисов Борис Борисович', email: 'manager@finik.local' },
-        { userId: 3, id: 3, name: 'Волков Виктор Владимирович', email: 'accountant@finik.local' },
+        { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
+        { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
+        { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
       ]);
     }
     if (method === 'GET' && pathname === '/absences/calendar') {

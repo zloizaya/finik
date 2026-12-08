@@ -15,9 +15,10 @@ use function trim;
 /**
  * Отсутствие сотрудника на период (даты включительно).
  *
- * В домене хранятся только числовые идентификаторы пользователей: модуль
- * Absence не зависит от Auth/User-сущности, имена резолвятся презентером
- * через контракт репозитория пользователей.
+ * В домене хранится только числовой идентификатор сотрудника: модуль Absence
+ * не зависит от сущности Payroll/Employee, имя резолвится презентером через
+ * контракт репозитория сотрудников. Системный пользователь не обязателен —
+ * сотрудник может существовать без учётной записи.
  *
  * Удаление мягкое (`deleted_at`): все читающие запросы и проверки пересечений
  * игнорируют удалённые строки.
@@ -29,7 +30,7 @@ class Absence
     private ?int $id = null;
 
     #[Column(type: 'integer')]
-    private int $userId;
+    private int $employeeId;
 
     #[Column(type: 'integer')]
     private int $typeId;
@@ -56,21 +57,21 @@ class Absence
     private ?DateTimeImmutable $deletedAt = null;
 
     public function __construct(
-        int $userId,
+        int $employeeId,
         int $typeId,
         DateTimeImmutable $startDate,
         DateTimeImmutable $endDate,
         ?string $comment = null,
         ?int $createdByUserId = null,
     ) {
-        if ($userId < 1) {
-            throw new InvalidArgumentException('Absence user id must be positive.');
+        if ($employeeId < 1) {
+            throw new InvalidArgumentException('Absence employee id must be positive.');
         }
         if ($typeId < 1) {
             throw new InvalidArgumentException('Absence type id must be positive.');
         }
 
-        $this->userId = $userId;
+        $this->employeeId = $employeeId;
         $this->typeId = $typeId;
         $this->startDate = self::normalizeDate($startDate);
         $this->endDate = self::normalizeDate($endDate);
@@ -85,9 +86,9 @@ class Absence
         return $this->id;
     }
 
-    public function getUserId(): int
+    public function getEmployeeId(): int
     {
-        return $this->userId;
+        return $this->employeeId;
     }
 
     public function getTypeId(): int
@@ -135,13 +136,13 @@ class Absence
         return $this->deletedAt !== null;
     }
 
-    public function changeUser(int $userId): void
+    public function changeEmployee(int $employeeId): void
     {
-        if ($userId < 1) {
-            throw new InvalidArgumentException('Absence user id must be positive.');
+        if ($employeeId < 1) {
+            throw new InvalidArgumentException('Absence employee id must be positive.');
         }
 
-        $this->userId = $userId;
+        $this->employeeId = $employeeId;
         $this->touch();
     }
 

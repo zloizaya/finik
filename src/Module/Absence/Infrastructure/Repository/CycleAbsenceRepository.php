@@ -35,7 +35,7 @@ final class CycleAbsenceRepository extends AbstractCycleRepository implements Ab
     }
 
     public function findOverlapping(
-        int $userId,
+        int $employeeId,
         DateTimeImmutable $startDate,
         DateTimeImmutable $endDate,
         ?int $exceptId = null,
@@ -43,7 +43,7 @@ final class CycleAbsenceRepository extends AbstractCycleRepository implements Ab
         $select = $this->repository()
             ->select()
             ->where('deleted_at', null)
-            ->andWhere('user_id', $userId)
+            ->andWhere('employee_id', $employeeId)
             ->andWhere('start_date', '<=', $endDate->format('Y-m-d'))
             ->andWhere('end_date', '>=', $startDate->format('Y-m-d'))
             ->orderBy('start_date', 'ASC')
@@ -74,9 +74,9 @@ final class CycleAbsenceRepository extends AbstractCycleRepository implements Ab
             $select->andWhere('start_date', '<=', $to->format('Y-m-d'));
         }
 
-        $userId = $filters['userId'] ?? null;
-        if ($userId !== null) {
-            $select->andWhere('user_id', $userId);
+        $employeeId = $filters['employeeId'] ?? null;
+        if ($employeeId !== null) {
+            $select->andWhere('employee_id', $employeeId);
         }
 
         $typeId = $filters['typeId'] ?? null;

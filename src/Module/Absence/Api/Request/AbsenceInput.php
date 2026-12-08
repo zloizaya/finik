@@ -18,7 +18,7 @@ use function is_string;
  * Нормализация и правила валидации тела запроса Absence API.
  *
  * Фронтенд присылает camelCase; для совместимости с ручными вызовами
- * поддерживаются snake_case-алиасы (`user_id`, `start_date`, …).
+ * поддерживаются snake_case-алиасы (`employee_id`, `type_id`, `start_date`, …).
  */
 final class AbsenceInput
 {
@@ -29,14 +29,21 @@ final class AbsenceInput
     public static function normalize(array $input): array
     {
         $aliases = [
-            'user_id' => 'userId',
+            'employee_id' => 'employeeId',
             'type_id' => 'typeId',
             'start_date' => 'startDate',
             'end_date' => 'endDate',
         ];
+        // Старое subject-поле Absence больше не принимается: иначе PATCH
+        // с одним userId молча завершался бы успехом, ничего не изменив.
+        $ignored = ['userId' => true, 'user_id' => true];
 
         $result = [];
         foreach ($input as $key => $value) {
+            if (is_string($key) && isset($ignored[$key])) {
+                continue;
+            }
+
             $normalized = is_string($key) ? ($aliases[$key] ?? $key) : $key;
             $result[$normalized] = $value;
         }
@@ -50,7 +57,7 @@ final class AbsenceInput
     public static function createRules(): array
     {
         return [
-            'userId' => [new Required(), new Integer(min: 1)],
+            'employeeId' => [new Required(), new Integer(min: 1)],
             'typeId' => [new Required(), new Integer(min: 1)],
             'startDate' => [new Required(), new Date(format: 'php:Y-m-d')],
             'endDate' => [new Required(), new Date(format: 'php:Y-m-d')],
@@ -67,8 +74,8 @@ final class AbsenceInput
     public static function updateRules(array $data): array
     {
         $rules = [];
-        if (array_key_exists('userId', $data)) {
-            $rules['userId'] = [new Integer(min: 1)];
+        if (array_key_exists('employeeId', $data)) {
+            $rules['employeeId'] = [new Integer(min: 1)];
         }
         if (array_key_exists('typeId', $data)) {
             $rules['typeId'] = [new Integer(min: 1)];
@@ -88,12 +95,12 @@ final class AbsenceInput
 
     /**
      * @param array<array-key, mixed> $data
-     * @return array{userId: int, typeId: int, startDate: string, endDate: string, comment?: string|null}
+     * @return array{employeeId: int, typeId: int, startDate: string, endDate: string, comment?: string|null}
      */
     public static function createPayload(array $data): array
     {
         $result = [
-            'userId' => (int) $data['userId'],
+            'employeeId' => (int) $data['employeeId'],
             'typeId' => (int) $data['typeId'],
             'startDate' => (string) $data['startDate'],
             'endDate' => (string) $data['endDate'],
@@ -109,14 +116,14 @@ final class AbsenceInput
 
     /**
      * @param array<array-key, mixed> $data
-     * @return array{userId?: int, typeId?: int, startDate?: string, endDate?: string, comment?: string|null}
+     * @return array{employeeId?: int, typeId?: int, startDate?: string, endDate?: string, comment?: string|null}
      */
     public static function updatePayload(array $data): array
     {
         $result = [];
 
-        if (array_key_exists('userId', $data) && $data['userId'] !== null) {
-            $result['userId'] = (int) $data['userId'];
+        if (array_key_exists('employeeId', $data) && $data['employeeId'] !== null) {
+            $result['employeeId'] = (int) $data['employeeId'];
         }
         if (array_key_exists('typeId', $data) && $data['typeId'] !== null) {
             $result['typeId'] = (int) $data['typeId'];

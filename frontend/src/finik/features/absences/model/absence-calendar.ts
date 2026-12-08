@@ -72,17 +72,17 @@ export function nextDate(date: string): string {
 }
 
 /** Ключ ячейки «сотрудник + день». */
-export function calendarDayKey(userId: number, date: string): string {
-  return `${userId}:${date}`;
+export function calendarDayKey(employeeId: number, date: string): string {
+  return `${employeeId}:${date}`;
 }
 
-/** Индекс дней календаря по ключу `userId:date`. */
+/** Индекс дней календаря по ключу `employeeId:date`. */
 export function buildCalendarDayIndex(
   days: readonly AbsenceCalendarDay[],
 ): Map<string, AbsenceCalendarDay> {
   const index = new Map<string, AbsenceCalendarDay>();
   for (const day of days) {
-    index.set(calendarDayKey(day.userId, day.date), day);
+    index.set(calendarDayKey(day.employeeId, day.date), day);
   }
   return index;
 }

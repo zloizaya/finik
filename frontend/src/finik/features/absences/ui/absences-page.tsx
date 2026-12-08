@@ -48,7 +48,7 @@ export function AbsencesPage() {
   const [view, setView] = useState<AbsenceView>('month');
   const [anchor, setAnchor] = useState<string>(() => today());
   const [typeId, setTypeId] = useState<number | null>(null);
-  const [userId, setUserId] = useState<number | null>(null);
+  const [employeeId, setEmployeeId] = useState<number | null>(null);
   const [modal, setModal] = useState<ModalState>(CLOSED_MODAL);
   const [deleting, setDeleting] = useState<Absence | null>(null);
 
@@ -58,7 +58,7 @@ export function AbsencesPage() {
   const employeesQuery = useAbsenceEmployeesQuery();
   const calendarQuery = useAbsenceCalendarQuery(range.from, range.to);
   const absencesQuery = useAbsencesQuery(
-    { from: range.from, to: range.to, userId, typeId },
+    { from: range.from, to: range.to, employeeId, typeId },
     true,
   );
   const deleteMutation = useDeleteAbsenceMutation();
@@ -82,7 +82,7 @@ export function AbsencesPage() {
       open: true,
       absence: null,
       defaults: defaults ?? {
-        userId: userId ?? employees[0]?.userId ?? 0,
+        employeeId: employeeId ?? employees[0]?.employeeId ?? 0,
         date: today(),
       },
     });
@@ -101,7 +101,7 @@ export function AbsencesPage() {
   const resetPeriod = () => setAnchor(today());
   const resetFilters = () => {
     setTypeId(null);
-    setUserId(null);
+    setEmployeeId(null);
   };
 
   const confirmDelete = async () => {
@@ -138,7 +138,7 @@ export function AbsencesPage() {
     content = (
       <EmptyState
         title="Сотрудников пока нет"
-        description="Отсутствия привязываются к пользователям системы. Создайте пользователей в разделе «Пользователи»."
+        description="Отсутствия привязываются к карточкам сотрудников. Создайте сотрудников в разделе «Сотрудники»."
       />
     );
   } else if (isMobile) {
@@ -168,7 +168,7 @@ export function AbsencesPage() {
                 <div className={styles.mobileCardTitle}>
                   <Text variant="subheader-2">{absence.typeName ?? 'Отсутствие'}</Text>
                   <Text variant="caption-2" color="secondary">
-                    {absence.userName ?? `Сотрудник #${absence.userId}`}
+                    {absence.employeeName ?? `Сотрудник #${absence.employeeId}`}
                   </Text>
                 </div>
                 <Label size="xs" theme="normal">
@@ -199,10 +199,10 @@ export function AbsencesPage() {
           to={range.to}
           view={view}
           typeId={typeId}
-          userId={userId}
+          employeeId={employeeId}
           typeNames={typeNames}
           canCreate={canCreate}
-          onCreate={(employeeId, date) => openCreate({ userId: employeeId, date })}
+          onCreate={(selectedEmployeeId, date) => openCreate({ employeeId: selectedEmployeeId, date })}
           onEdit={openEdit}
         />
       </ContentCard>
@@ -260,9 +260,9 @@ export function AbsencesPage() {
         types={types}
         employees={employees}
         typeId={typeId}
-        userId={userId}
+        employeeId={employeeId}
         onTypeChange={setTypeId}
-        onUserChange={setUserId}
+        onEmployeeChange={setEmployeeId}
         onReset={resetFilters}
       />
 
@@ -288,7 +288,7 @@ export function AbsencesPage() {
         title="Удалить отсутствие?"
         message={
           <>
-            {deleting?.userName ?? 'Сотрудник'}: {deleting ? formatDateRu(deleting.startDate) : ''}
+            {deleting?.employeeName ?? 'Сотрудник'}: {deleting ? formatDateRu(deleting.startDate) : ''}
             {deleting && deleting.endDate !== deleting.startDate
               ? ` — ${formatDateRu(deleting.endDate)}`
               : ''}

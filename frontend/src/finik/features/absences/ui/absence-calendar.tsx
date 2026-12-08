@@ -28,10 +28,10 @@ export interface AbsenceCalendarProps {
   to: string;
   view: 'month' | 'week';
   typeId: number | null;
-  userId: number | null;
+  employeeId: number | null;
   typeNames: Record<number, string>;
   canCreate: boolean;
-  onCreate: (userId: number, date: string) => void;
+  onCreate: (employeeId: number, date: string) => void;
   onEdit: (absenceId: number) => void;
 }
 
@@ -42,7 +42,7 @@ export function AbsenceCalendarView({
   to,
   view,
   typeId,
-  userId,
+  employeeId,
   typeNames,
   canCreate,
   onCreate,
@@ -50,8 +50,8 @@ export function AbsenceCalendarView({
 }: AbsenceCalendarProps) {
   const days = useMemo(() => rangeDays(from, to), [from, to]);
   const employees = useMemo(
-    () => calendar.employees.filter((employee) => userId === null || employee.userId === userId),
-    [calendar.employees, userId],
+    () => calendar.employees.filter((employee) => employeeId === null || employee.employeeId === employeeId),
+    [calendar.employees, employeeId],
   );
   const index = useMemo(() => buildCalendarDayIndex(calendar.days), [calendar.days]);
   const today = todayApiDate();
@@ -82,17 +82,17 @@ export function AbsenceCalendarView({
         ))}
 
         {employees.map((employee) => (
-          <div key={employee.userId} className={styles.calendarRow} role="row" style={{ display: 'contents' }}>
+          <div key={employee.employeeId} className={styles.calendarRow} role="row" style={{ display: 'contents' }}>
             <div className={styles.employeeCell} role="rowheader">
-              <Text variant="body-2" ellipsis title={employee.name}>
-                {employee.name}
+              <Text variant="body-2" ellipsis title={employee.fullName}>
+                {employee.fullName}
               </Text>
             </div>
             {days.map((date) => {
-              const day = index.get(calendarDayKey(employee.userId, date));
+              const day = index.get(calendarDayKey(employee.employeeId, date));
               const visible = day !== undefined && (typeId === null || day.typeId === typeId);
-              const previous = index.get(calendarDayKey(employee.userId, previousDate(date)));
-              const next = index.get(calendarDayKey(employee.userId, nextDate(date)));
+              const previous = index.get(calendarDayKey(employee.employeeId, previousDate(date)));
+              const next = index.get(calendarDayKey(employee.employeeId, nextDate(date)));
               const continuesLeft = visible && previous?.absenceId === day.absenceId;
               const continuesRight = visible && next?.absenceId === day.absenceId;
               const typeName = day ? (typeNames[day.typeId] ?? 'Отсутствие') : '';
@@ -109,8 +109,8 @@ export function AbsenceCalendarView({
                       key={date}
                       className={`${cellClass} ${styles.filteredCell}`}
                       title="Отсутствие скрыто фильтром типа"
-                      aria-label={`${employee.name}: отсутствие скрыто фильтром, ${date}`}
-                      data-qa={`absence-filtered-${employee.userId}-${date}`}
+                      aria-label={`${employee.fullName}: отсутствие скрыто фильтром, ${date}`}
+                      data-qa={`absence-filtered-${employee.employeeId}-${date}`}
                     >
                       <span className={styles.filteredDot} aria-hidden />
                     </div>
@@ -122,9 +122,9 @@ export function AbsenceCalendarView({
                     key={date}
                     type="button"
                     className={`${cellClass} ${styles.emptyCell}`}
-                    onClick={() => onCreate(employee.userId, date)}
-                    aria-label={`Добавить отсутствие: ${employee.name}, ${date}`}
-                    data-qa={`absence-add-${employee.userId}-${date}`}
+                    onClick={() => onCreate(employee.employeeId, date)}
+                    aria-label={`Добавить отсутствие: ${employee.fullName}, ${date}`}
+                    data-qa={`absence-add-${employee.employeeId}-${date}`}
                   />
                 ) : (
                   <div key={date} className={`${cellClass} ${styles.emptyCell}`} aria-hidden />
@@ -137,8 +137,8 @@ export function AbsenceCalendarView({
                   type="button"
                   className={`${cellClass} ${styles.absenceCell} ${continuesLeft ? styles.continuesLeft : ''} ${continuesRight ? styles.continuesRight : ''}`}
                   onClick={() => onEdit(day.absenceId)}
-                  title={`${typeName}: ${day.date}`}
-                  aria-label={`${employee.name}: ${typeName}, ${date}`}
+                  title={`${employee.fullName}: ${typeName}, ${day.date}`}
+                  aria-label={`${employee.fullName}: ${typeName}, ${date}`}
                   data-qa={`absence-block-${day.absenceId}-${date}`}
                 >
                   <span className={styles.absenceBlock} style={{ backgroundColor: day.color }} aria-hidden />

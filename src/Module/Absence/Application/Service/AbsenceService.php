@@ -14,19 +14,16 @@ use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
 use App\Module\Absence\Domain\Service\AbsenceServiceInterface;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
-use App\Module\Auth\Domain\Entity\User;
-use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-use function array_filter;
 use function array_key_exists;
-use function array_map;
 use function ctype_digit;
-use function implode;
 use function is_int;
 use function is_string;
 use function sprintf;
+use function strcmp;
 use function trim;
 use function usort;
 
@@ -37,7 +34,7 @@ final readonly class AbsenceService implements AbsenceServiceInterface
     public function __construct(
         private AbsenceRepositoryInterface $absences,
         private AbsenceTypeRepositoryInterface $types,
-        private UserRepositoryInterface $users,
+        private EmployeeRepositoryInterface $employees,
         private AuditServiceInterface $audit,
     ) {}
 
@@ -46,7 +43,7 @@ final readonly class AbsenceService implements AbsenceServiceInterface
         return $this->absences->findAll([
             'from' => $this->dateOrNull($filters['from'] ?? null),
             'to' => $this->dateOrNull($filters['to'] ?? null),
-            'userId' => $filters['userId'] ?? null,
+            'employeeId' => $filters['employeeId'] ?? null,
             'typeId' => $filters['typeId'] ?? null,
         ]);
     }
@@ -82,7 +79,7 @@ final readonly class AbsenceService implements AbsenceServiceInterface
                 $date = $cursor->format('Y-m-d');
                 $days[] = [
                     'date' => $date,
-                    'userId' => $absence->getUserId(),
+                    'employeeId' => $absence->getEmployeeId(),
                     'absenceId' => $absenceId,
                     'typeId' => $absence->getTypeId(),
                     'color' => $type?->getColor() ?? AbsenceType::DEFAULT_COLOR,
@@ -95,20 +92,14 @@ final readonly class AbsenceService implements AbsenceServiceInterface
 
         usort(
             $days,
-            static fn(array $a, array $b): int => [$a['date'], $a['userId'], $a['absenceId']]
-                <=> [$b['date'], $b['userId'], $b['absenceId']],
+            static fn(array $a, array $b): int => [$a['date'], $a['employeeId'], $a['absenceId']]
+                <=> [$b['date'], $b['employeeId'], $b['absenceId']],
         );
 
         return [
             'from' => $fromDate->format('Y-m-d'),
             'to' => $toDate->format('Y-m-d'),
-            'employees' => array_map(
-                static fn(array $employee): array => [
-                    'userId' => $employee['userId'],
-                    'name' => $employee['name'],
-                ],
-                $this->employees(),
-            ),
+            'employees' => $this->employees(),
             'days' => $days,
         ];
     }
@@ -116,27 +107,34 @@ final readonly class AbsenceService implements AbsenceServiceInterface
     public function employees(): array
     {
         $employees = [];
-        foreach ($this->users->findAll() as $user) {
-            $id = $user->getId();
+        foreach ($this->employees->findAll(null, null, null) as $employee) {
+            $id = $employee->getId();
             if ($id === null) {
                 continue;
             }
 
             $employees[] = [
-                'userId' => $id,
-                'name' => self::formatName($user),
-                'email' => $user->getEmail(),
+                'employeeId' => $id,
+                'fullName' => $employee->getFullName(),
+                'position' => $employee->getPosition(),
+                'status' => $employee->getStatus(),
             ];
         }
+
+        usort(
+            $employees,
+            static fn(array $a, array $b): int => strcmp((string) $a['fullName'], (string) $b['fullName'])
+                ?: ((int) $a['employeeId'] <=> (int) $b['employeeId']),
+        );
 
         return $employees;
     }
 
     public function create(array $data, ?int $actorId = null): Absence
     {
-        $userId = $this->positiveInt($data['userId'] ?? null, 'userId');
+        $employeeId = $this->positiveInt($data['employeeId'] ?? null, 'employeeId');
         $typeId = $this->positiveInt($data['typeId'] ?? null, 'typeId');
-        $this->assertUser($userId);
+        $this->assertEmployee($employeeId);
         $type = $this->types->findById($typeId) ?? throw AbsenceTypeNotFoundException::forId($typeId);
         if (!$type->isActive()) {
             throw new InvalidArgumentException('Absence type is inactive.');
@@ -145,13 +143,13 @@ final readonly class AbsenceService implements AbsenceServiceInterface
         $startDate = $this->date($data['startDate'] ?? '');
         $endDate = $this->date($data['endDate'] ?? '');
 
-        $conflict = $this->absences->findOverlapping($userId, $startDate, $endDate);
+        $conflict = $this->absences->findOverlapping($employeeId, $startDate, $endDate);
         if ($conflict !== null) {
             throw AbsenceOverlapException::forAbsence($conflict, $this->typeName($conflict));
         }
 
         $absence = new Absence(
-            $userId,
+            $employeeId,
             $type->getId() ?? $typeId,
             $startDate,
             $endDate,
@@ -164,7 +162,7 @@ final readonly class AbsenceService implements AbsenceServiceInterface
             (string) $absence->getId(),
             AuditAction::Create,
             $actorId,
-            ['userId' => $absence->getUserId(), 'typeId' => $absence->getTypeId()],
+            ['employeeId' => $absence->getEmployeeId(), 'typeId' => $absence->getTypeId()],
         );
 
         return $absence;
@@ -175,10 +173,10 @@ final readonly class AbsenceService implements AbsenceServiceInterface
         $absence = $this->findById($id);
         $before = $this->snapshot($absence);
 
-        if (array_key_exists('userId', $data)) {
-            $userId = $this->positiveInt($data['userId'], 'userId');
-            $this->assertUser($userId);
-            $absence->changeUser($userId);
+        if (array_key_exists('employeeId', $data)) {
+            $employeeId = $this->positiveInt($data['employeeId'], 'employeeId');
+            $this->assertEmployee($employeeId);
+            $absence->changeEmployee($employeeId);
         }
         if (array_key_exists('typeId', $data)) {
             $typeId = $this->positiveInt($data['typeId'], 'typeId');
@@ -204,7 +202,7 @@ final readonly class AbsenceService implements AbsenceServiceInterface
         }
 
         $conflict = $this->absences->findOverlapping(
-            $absence->getUserId(),
+            $absence->getEmployeeId(),
             $absence->getStartDate(),
             $absence->getEndDate(),
             $id,
@@ -251,10 +249,10 @@ final readonly class AbsenceService implements AbsenceServiceInterface
         return $this->types->findById($absence->getTypeId())?->getName() ?? 'Отсутствие';
     }
 
-    private function assertUser(int $userId): void
+    private function assertEmployee(int $employeeId): void
     {
-        if ($this->users->findById($userId) === null) {
-            throw new InvalidArgumentException(sprintf('User %d not found.', $userId));
+        if ($this->employees->findById($employeeId) === null) {
+            throw new InvalidArgumentException(sprintf('Employee %d not found.', $employeeId));
         }
     }
 
@@ -311,22 +309,11 @@ final readonly class AbsenceService implements AbsenceServiceInterface
     private function snapshot(Absence $absence): array
     {
         return [
-            'userId' => $absence->getUserId(),
+            'employeeId' => $absence->getEmployeeId(),
             'typeId' => $absence->getTypeId(),
             'startDate' => $absence->getStartDate()->format('Y-m-d'),
             'endDate' => $absence->getEndDate()->format('Y-m-d'),
             'comment' => $absence->getComment(),
         ];
-    }
-
-    private static function formatName(User $user): string
-    {
-        $parts = array_filter(
-            [$user->getLastName(), $user->getFirstName(), $user->getMiddleName()],
-            static fn(?string $part): bool => $part !== null && trim($part) !== '',
-        );
-        $name = trim(implode(' ', $parts));
-
-        return $name !== '' ? $name : $user->getEmail();
     }
 }

@@ -16,7 +16,7 @@ interface AbsenceRepositoryInterface
      * Даты включительно; `$exceptId` исключает саму запись при обновлении.
      */
     public function findOverlapping(
-        int $userId,
+        int $employeeId,
         DateTimeImmutable $startDate,
         DateTimeImmutable $endDate,
         ?int $exceptId = null,
@@ -25,7 +25,7 @@ interface AbsenceRepositoryInterface
     /**
      * Пересекающиеся с периодом отсутствия. Удалённые строки не возвращаются.
      *
-     * @param array{from?: DateTimeImmutable|null, to?: DateTimeImmutable|null, userId?: int|null, typeId?: int|null} $filters
+     * @param array{from?: DateTimeImmutable|null, to?: DateTimeImmutable|null, employeeId?: int|null, typeId?: int|null} $filters
      * @return list<Absence>
      */
     public function findAll(array $filters = []): array;

@@ -10,19 +10,24 @@ use App\Module\Absence\Domain\Entity\AbsenceType;
 use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 
 use function array_filter;
 use function implode;
 use function trim;
 
 /**
- * Отсутствие для API. Имена сотрудников и типов резолвятся аддитивно,
- * чтобы карточка не зависела от admin-only `GET /users`.
+ * Отсутствие для API. Имя сотрудника резолвится через Payroll-справочник
+ * (`GET /absences/employees`), тип — через справочник отсутствий; admin-only
+ * `GET /users` не требуется.
  *
  * @implements PresenterInterface<Absence>
  */
 final class AbsencePresenter implements PresenterInterface
 {
+    /** @var array<int, string>|null */
+    private ?array $employeeNames = null;
+
     /** @var array<int, string>|null */
     private ?array $userNames = null;
 
@@ -31,6 +36,7 @@ final class AbsencePresenter implements PresenterInterface
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
+        private readonly EmployeeRepositoryInterface $employees,
         private readonly AbsenceTypeRepositoryInterface $absenceTypes,
     ) {}
 
@@ -44,8 +50,8 @@ final class AbsencePresenter implements PresenterInterface
 
         return [
             'id' => $value->getId(),
-            'userId' => $value->getUserId(),
-            'userName' => $this->userName($value->getUserId()),
+            'employeeId' => $value->getEmployeeId(),
+            'employeeName' => $this->employeeName($value->getEmployeeId()),
             'typeId' => $value->getTypeId(),
             'typeName' => $type['name'] ?? null,
             'color' => $type['color'] ?? AbsenceType::DEFAULT_COLOR,
@@ -58,6 +64,13 @@ final class AbsencePresenter implements PresenterInterface
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
             'deletedAt' => $value->getDeletedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    private function employeeName(int $employeeId): ?string
+    {
+        $names = $this->employeeNames ?? $this->loadEmployeeNames();
+
+        return $names[$employeeId] ?? null;
     }
 
     private function userName(?int $userId): ?string
@@ -101,6 +114,24 @@ final class AbsencePresenter implements PresenterInterface
         $this->types = $types;
 
         return $types;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function loadEmployeeNames(): array
+    {
+        $names = [];
+        foreach ($this->employees->findAll(null, null, null) as $employee) {
+            $id = $employee->getId();
+            if ($id !== null) {
+                $names[$id] = $employee->getFullName();
+            }
+        }
+
+        $this->employeeNames = $names;
+
+        return $names;
     }
 
     /**

@@ -220,6 +220,7 @@ return (static function (): array {
             'backendModules' => ['Absence'],
             'frontendFeatures' => ['absences'],
             'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['payroll'],
         ]),
         'inventory' => $module('inventory', 'Склад', 'Товары, склады, остатки и закупки.', 'Склад', false, ['stock', 'warehouse', 'product', 'purchase-request', 'purchase-batch'], [
             'backendModules' => ['Inventory'],

@@ -113,8 +113,9 @@
     },
     {
       "key": "employeeId",
-      "value": "",
-      "type": "string"
+      "value": "1",
+      "type": "string",
+      "description": "id сотрудника (Employees → Create employee)"
     },
     {
       "key": "payrollPaymentId",
@@ -23608,7 +23609,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/absences?from=2026-12-01&to=2026-12-31&userId={{finikUserId}}&typeId={{absenceTypeId}}",
+                  "raw": "{{baseUrl}}/absences?from=2026-12-01&to=2026-12-31&employeeId={{employeeId}}&typeId={{absenceTypeId}}",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -23666,7 +23667,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"userId\": {{finikUserId}}, \"typeId\": {{absenceTypeId}}, \"startDate\": \"2026-12-14\", \"endDate\": \"2026-12-18\", \"comment\": \"Отпуск (Postman demo)\"}",
+                  "raw": "{\"employeeId\": {{employeeId}}, \"typeId\": {{absenceTypeId}}, \"startDate\": \"2026-12-14\", \"endDate\": \"2026-12-18\", \"comment\": \"Отпуск (Postman demo)\"}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -23888,7 +23889,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"userId\": {{finikUserId}}, \"startDate\": \"2026-12-14\", \"endDate\": \"2026-12-18\"}",
+                  "raw": "{\"employeeId\": {{employeeId}}, \"startDate\": \"2026-12-14\", \"endDate\": \"2026-12-18\"}",
                   "options": {
                     "raw": {
                       "language": "json"

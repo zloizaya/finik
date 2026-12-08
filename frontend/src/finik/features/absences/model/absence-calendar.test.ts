@@ -41,7 +41,7 @@ describe('absence calendar model', () => {
   it('indexes calendar days by employee and date', () => {
     const day: AbsenceCalendarDay = {
       date: '2026-12-10',
-      userId: 2,
+      employeeId: 2,
       absenceId: 7,
       typeId: 1,
       color: '#4CAF50',

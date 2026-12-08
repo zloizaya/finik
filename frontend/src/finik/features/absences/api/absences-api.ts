@@ -42,7 +42,7 @@ export function useAbsencesQuery(filters: AbsenceFilters, enabled = true) {
         params: {
           from: filters.from,
           to: filters.to,
-          userId: filters.userId,
+          employeeId: filters.employeeId,
           typeId: filters.typeId,
         },
       });

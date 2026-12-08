@@ -15,6 +15,7 @@ use App\Module\Absence\Domain\Exception\AbsenceTypeNotFoundException;
 use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
 use App\Module\Absence\Domain\Service\AbsenceServiceInterface;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Shared\CurrentUser\CurrentUserIdHolder;
 use InvalidArgumentException;
 use OpenApi\Attributes as OA;
@@ -28,7 +29,6 @@ use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
-use function array_map;
 use function is_array;
 use function is_string;
 
@@ -37,6 +37,7 @@ final readonly class AbsenceController
     public function __construct(
         private AbsenceServiceInterface $service,
         private UserRepositoryInterface $users,
+        private EmployeeRepositoryInterface $employees,
         private AbsenceTypeRepositoryInterface $absenceTypes,
         private AbsenceEmployeePresenter $employeePresenter,
         private CurrentUserIdHolder $currentUser,
@@ -53,7 +54,7 @@ final readonly class AbsenceController
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'to', in: 'query', schema: new OA\Schema(type: 'string', format: 'date')),
-            new OA\Parameter(name: 'userId', in: 'query', schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(name: 'employeeId', in: 'query', schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'typeId', in: 'query', schema: new OA\Schema(type: 'integer')),
         ],
         responses: [
@@ -68,7 +69,7 @@ final readonly class AbsenceController
         $result = $this->validator->validate($query, [
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
-            'userId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
             'typeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
@@ -78,7 +79,7 @@ final readonly class AbsenceController
         $filters = [
             'from' => $this->stringOrNull($query['from'] ?? null),
             'to' => $this->stringOrNull($query['to'] ?? null),
-            'userId' => $this->intOrNull($query['userId'] ?? null),
+            'employeeId' => $this->intOrNull($query['employeeId'] ?? null),
             'typeId' => $this->intOrNull($query['typeId'] ?? null),
         ];
 
@@ -127,21 +128,13 @@ final readonly class AbsenceController
             return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        $calendar['employees'] = array_map(
-            fn(array $employee): array => [
-                'userId' => $employee['userId'],
-                'name' => $employee['name'],
-            ],
-            $calendar['employees'],
-        );
-
         return $this->responseFactory->success($calendar);
     }
 
     #[OA\Get(
         path: '/absences/employees',
         summary: 'Сотрудники для календаря отсутствий',
-        description: 'Доступно ролям, у которых нет admin-only `GET /users`.',
+        description: 'Справочник `employees`, включая сотрудников без системного пользователя. Admin-only `GET /users` не требуется.',
         tags: ['Absence'],
         responses: [
             new OA\Response(response: 200, description: 'Список сотрудников'),
@@ -274,7 +267,7 @@ final readonly class AbsenceController
     {
         // Презентер кэширует справочники в рамках запроса; создаём его здесь,
         // а не держим в контейнере FrankenPHP-воркера.
-        return new AbsencePresenter($this->users, $this->absenceTypes);
+        return new AbsencePresenter($this->users, $this->employees, $this->absenceTypes);
     }
 
     private function overlapResponse(AbsenceOverlapException $exception): ResponseInterface
@@ -288,7 +281,8 @@ final readonly class AbsenceController
                     'message' => $exception->getMessage(),
                     'conflict' => [
                         'id' => $conflict->getId(),
-                        'userId' => $conflict->getUserId(),
+                        'employeeId' => $conflict->getEmployeeId(),
+                        'employeeName' => $this->employees->findById($conflict->getEmployeeId())?->getFullName(),
                         'typeId' => $conflict->getTypeId(),
                         'typeName' => $exception->getTypeName(),
                         'startDate' => $conflict->getStartDate()->format('Y-m-d'),

@@ -29,7 +29,7 @@ import {
 import styles from './absences.module.css';
 
 export interface AbsenceFormDefaults {
-  userId: number;
+  employeeId: number;
   date: string;
 }
 
@@ -67,7 +67,7 @@ export function AbsenceFormModal({
   const createMutation = useCreateAbsenceMutation();
   const updateMutation = useUpdateAbsenceMutation();
 
-  const [userId, setUserId] = useState<number | null>(null);
+  const [employeeId, setEmployeeId] = useState<number | null>(null);
   const [typeId, setTypeId] = useState<number | null>(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -80,20 +80,21 @@ export function AbsenceFormModal({
     return types.filter((type) => type.isActive || type.id === absence.typeId);
   }, [absence, types]);
 
-  const initialUserId = absence?.userId ?? defaults?.userId ?? employees[0]?.userId ?? null;
+  const initialEmployeeId =
+    absence?.employeeId ?? defaults?.employeeId ?? employees[0]?.employeeId ?? null;
   const initialTypeId = absence?.typeId ?? selectableTypes[0]?.id ?? null;
   const initialDate = absence?.startDate ?? defaults?.date ?? today();
 
   useEffect(() => {
     if (!open) return;
-    setUserId(initialUserId);
+    setEmployeeId(initialEmployeeId);
     setTypeId(initialTypeId);
     setStartDate(absence?.startDate ?? initialDate);
     setEndDate(absence?.endDate ?? initialDate);
     setComment(absence?.comment ?? '');
     setConflict(null);
     setFormError(null);
-  }, [open, absence, initialUserId, initialTypeId, initialDate]);
+  }, [open, absence, initialEmployeeId, initialTypeId, initialDate]);
 
   const saving = createMutation.isPending || updateMutation.isPending;
 
@@ -101,7 +102,7 @@ export function AbsenceFormModal({
     setFormError(null);
     setConflict(null);
 
-    if (userId === null || typeId === null) {
+    if (employeeId === null || typeId === null) {
       setFormError('Выберите сотрудника и тип отсутствия.');
       return;
     }
@@ -115,7 +116,7 @@ export function AbsenceFormModal({
     }
 
     const payload = {
-      userId,
+      employeeId,
       typeId,
       startDate,
       endDate,
@@ -156,17 +157,17 @@ export function AbsenceFormModal({
             </Text>
             <Select
               width="max"
-              value={userId === null ? [] : [String(userId)]}
+              value={employeeId === null ? [] : [String(employeeId)]}
               onUpdate={(values) => {
                 const value = values[0];
-                setUserId(value === undefined ? null : Number(value));
+                setEmployeeId(value === undefined ? null : Number(value));
               }}
               disabled={!canEdit}
-              qa="absence-user"
+              qa="absence-employee"
             >
               {employees.map((employee) => (
-                <Select.Option key={employee.userId} value={String(employee.userId)}>
-                  {employee.name}
+                <Select.Option key={employee.employeeId} value={String(employee.employeeId)}>
+                  {employee.fullName}
                 </Select.Option>
               ))}
             </Select>
@@ -242,8 +243,9 @@ export function AbsenceFormModal({
           <div className={styles.conflictBox} role="alert" data-qa="absence-overlap">
             <Text variant="subheader-2">Пересечение с другим отсутствием</Text>
             <Text>
-              {conflict.typeName}: {formatDateRu(conflict.startDate)} — {formatDateRu(conflict.endDate)}.
-              Выберите другие даты или сначала измените существующую запись.
+              {conflict.employeeName ?? 'Сотрудник'}: {conflict.typeName},{' '}
+              {formatDateRu(conflict.startDate)} — {formatDateRu(conflict.endDate)}. Выберите другие
+              даты или сначала измените существующую запись.
             </Text>
           </div>
         ) : null}

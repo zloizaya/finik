@@ -16,9 +16,9 @@ export interface AbsenceFiltersProps {
   types: AbsenceType[];
   employees: AbsenceEmployee[];
   typeId: number | null;
-  userId: number | null;
+  employeeId: number | null;
   onTypeChange: (typeId: number | null) => void;
-  onUserChange: (userId: number | null) => void;
+  onEmployeeChange: (employeeId: number | null) => void;
   onReset: () => void;
 }
 
@@ -27,12 +27,12 @@ export function AbsenceFilters({
   types,
   employees,
   typeId,
-  userId,
+  employeeId,
   onTypeChange,
-  onUserChange,
+  onEmployeeChange,
   onReset,
 }: AbsenceFiltersProps) {
-  const hasFilters = typeId !== null || userId !== null;
+  const hasFilters = typeId !== null || employeeId !== null;
 
   return (
     <FilterBar>
@@ -57,16 +57,19 @@ export function AbsenceFilters({
         <Select
           size="m"
           width="max"
-          value={[userId === null ? 'all' : String(userId)]}
+          value={[employeeId === null ? 'all' : String(employeeId)]}
           onUpdate={(values) => {
             const value = values[0];
-            onUserChange(value === undefined || value === 'all' ? null : Number(value));
+            onEmployeeChange(value === undefined || value === 'all' ? null : Number(value));
           }}
           options={[
             { value: 'all', content: 'Все сотрудники' },
-            ...employees.map((employee) => ({ value: String(employee.userId), content: employee.name })),
+            ...employees.map((employee) => ({
+              value: String(employee.employeeId),
+              content: employee.fullName,
+            })),
           ]}
-          qa="absence-filter-user"
+          qa="absence-filter-employee"
         />
       </div>
 

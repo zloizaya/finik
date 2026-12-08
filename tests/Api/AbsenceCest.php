@@ -51,7 +51,7 @@ final class AbsenceCest
         $typeId = $this->typeIdByCode($I, 'vacation');
 
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-01-10',
             'endDate' => '2036-01-12',
@@ -60,20 +60,21 @@ final class AbsenceCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $I->seeResponseContainsJson([
             'data' => [
-                'userId' => 2,
+                'employeeId' => 2,
                 'typeId' => $typeId,
                 'startDate' => '2036-01-10',
                 'endDate' => '2036-01-12',
                 'comment' => 'Плановый отпуск',
-                'userName' => 'Борисов Борис Борисович',
+                // У сотрудника №2 нет системного пользователя — отсутствие всё равно создаётся.
+                'employeeName' => 'Кузнецов Дмитрий Игоревич',
             ],
         ]);
         $absenceId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
         $this->absenceIds[] = $absenceId;
 
-        $I->sendGET('/absences?from=2036-01-01&to=2036-01-31&userId=2');
+        $I->sendGET('/absences?from=2036-01-01&to=2036-01-31&employeeId=2');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['id' => $absenceId, 'userId' => 2]]]);
+        $I->seeResponseContainsJson(['data' => [['id' => $absenceId, 'employeeId' => 2]]]);
 
         $I->sendPATCH('/absences/' . $absenceId, [
             'endDate' => '2036-01-14',
@@ -86,13 +87,13 @@ final class AbsenceCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $this->absenceIds = [];
 
-        $I->sendGET('/absences?from=2036-01-01&to=2036-01-31&userId=2');
+        $I->sendGET('/absences?from=2036-01-01&to=2036-01-31&employeeId=2');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->dontSeeResponseJsonMatchesJsonPath('$.data[?(@.id == ' . $absenceId . ')]');
 
         // После soft delete тот же период снова свободен.
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-01-10',
             'endDate' => '2036-01-12',
@@ -107,7 +108,7 @@ final class AbsenceCest
         $typeId = $this->typeIdByCode($I, 'vacation');
 
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-02-10',
             'endDate' => '2036-02-12',
@@ -117,7 +118,7 @@ final class AbsenceCest
         $this->absenceIds[] = $absenceId;
 
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-02-12',
             'endDate' => '2036-02-13',
@@ -128,7 +129,8 @@ final class AbsenceCest
                 'code' => 'ABSENCE_OVERLAP',
                 'conflict' => [
                     'id' => $absenceId,
-                    'userId' => 2,
+                    'employeeId' => 2,
+                    'employeeName' => 'Кузнецов Дмитрий Игоревич',
                     'typeId' => $typeId,
                     'typeName' => 'Отпуск',
                     'startDate' => '2036-02-10',
@@ -139,7 +141,7 @@ final class AbsenceCest
 
         // Соседние даты не считаются пересечением.
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-02-13',
             'endDate' => '2036-02-14',
@@ -149,7 +151,7 @@ final class AbsenceCest
 
         // Другой сотрудник может отсутствовать в те же даты.
         $I->sendPOST('/absences', [
-            'userId' => 3,
+            'employeeId' => 3,
             'typeId' => $typeId,
             'startDate' => '2036-02-10',
             'endDate' => '2036-02-12',
@@ -164,7 +166,7 @@ final class AbsenceCest
         $typeId = $this->typeIdByCode($I, 'vacation');
 
         $I->sendPOST('/absences', [
-            'userId' => 1,
+            'employeeId' => 1,
             'typeId' => $typeId,
             'startDate' => '2036-03-10',
             'endDate' => '2036-03-09',
@@ -172,7 +174,7 @@ final class AbsenceCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
 
         $I->sendPOST('/absences', [
-            'userId' => 1,
+            'employeeId' => 1,
             'typeId' => 999_999,
             'startDate' => '2036-03-10',
             'endDate' => '2036-03-11',
@@ -186,6 +188,53 @@ final class AbsenceCest
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
     }
 
+    public function employeeAliasUnknownEmployeeAndLegacyUserIdValidation(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $typeId = $this->typeIdByCode($I, 'vacation');
+
+        // snake_case-алиас employee_id принимается.
+        $I->sendPOST('/absences', [
+            'employee_id' => 1,
+            'typeId' => $typeId,
+            'startDate' => '2036-07-01',
+            'endDate' => '2036-07-02',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => ['employeeId' => 1, 'employeeName' => 'Смирнова Анна Сергеевна'],
+        ]);
+        $absenceId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+        $this->absenceIds[] = $absenceId;
+
+        // Старый userId больше не является subject-полем: сотрудник обязателен.
+        $I->sendPOST('/absences', [
+            'userId' => 1,
+            'typeId' => $typeId,
+            'startDate' => '2036-07-03',
+            'endDate' => '2036-07-04',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Несуществующий сотрудник — 422, а не 404/500.
+        $I->sendPOST('/absences', [
+            'employeeId' => 999_999,
+            'typeId' => $typeId,
+            'startDate' => '2036-07-03',
+            'endDate' => '2036-07-04',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['error_message' => 'Employee 999999 not found.']);
+
+        // PATCH тоже валидирует сотрудника.
+        $I->sendPATCH('/absences/' . $absenceId, ['employeeId' => 999_999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // PATCH с одним legacy userId не должен молча завершаться 200.
+        $I->sendPATCH('/absences/' . $absenceId, ['userId' => 1]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
     public function managerCanManageAnyEmployeeButAccountantIsReadOnly(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
@@ -193,7 +242,7 @@ final class AbsenceCest
         $this->loginAs($I, 'manager@finik.local', 'mng123');
         $typeId = $this->typeIdByCode($I, 'sick_leave');
         $I->sendPOST('/absences', [
-            'userId' => 3,
+            'employeeId' => 3,
             'typeId' => $typeId,
             'startDate' => '2036-04-01',
             'endDate' => '2036-04-02',
@@ -216,7 +265,7 @@ final class AbsenceCest
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $I->sendPOST('/absences', [
-            'userId' => 3,
+            'employeeId' => 3,
             'typeId' => $typeId,
             'startDate' => '2036-04-05',
             'endDate' => '2036-04-06',
@@ -242,7 +291,7 @@ final class AbsenceCest
         $typeId = $this->typeIdByCode($I, 'vacation');
 
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeId,
             'startDate' => '2036-05-10',
             'endDate' => '2036-05-12',
@@ -253,13 +302,29 @@ final class AbsenceCest
 
         $I->sendGET('/absences/employees');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => [['userId' => 1, 'email' => 'admin@finik.local']]]);
+        $directory = json_decode($I->grabResponse(), true);
+        $employees = is_array($directory) && is_array($directory['data'] ?? null) ? $directory['data'] : [];
+
+        // Справочник отдаёт employees, а не users: у всех демо-сотрудников нет
+        // системного пользователя, но они доступны для выбора.
+        $byId = [];
+        foreach ($employees as $employee) {
+            $byId[(int) ($employee['employeeId'] ?? 0)] = $employee;
+            Assert::assertArrayNotHasKey('userId', $employee);
+            Assert::assertArrayNotHasKey('email', $employee);
+        }
+        Assert::assertArrayHasKey(2, $byId);
+        Assert::assertSame('Кузнецов Дмитрий Игоревич', $byId[2]['fullName']);
+        Assert::assertSame('Менеджер по продажам', $byId[2]['position']);
+        Assert::assertSame('active', $byId[2]['status']);
 
         $I->sendGET('/absences/calendar?from=2036-05-01&to=2036-05-31');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseJsonMatchesJsonPath('$.data.from');
         $I->seeResponseJsonMatchesJsonPath('$.data.to');
-        $I->seeResponseJsonMatchesJsonPath('$.data.employees[0].userId');
+        $I->seeResponseJsonMatchesJsonPath('$.data.employees[0].employeeId');
+        $I->seeResponseJsonMatchesJsonPath('$.data.employees[0].fullName');
+        $I->seeResponseJsonMatchesJsonPath('$.data.days[0].employeeId');
         $I->seeResponseJsonMatchesJsonPath('$.data.days[0].absenceId');
 
         $decoded = json_decode($I->grabResponse(), true);
@@ -273,8 +338,17 @@ final class AbsenceCest
             ['2036-05-10', '2036-05-11', '2036-05-12'],
             array_map(static fn(array $day): string => (string) $day['date'], $own),
         );
+        Assert::assertSame(2, $own[0]['employeeId'] ?? null);
         Assert::assertTrue((bool) ($own[0]['isStart'] ?? false));
         Assert::assertTrue((bool) ($own[2]['isEnd'] ?? false));
+
+        $calendarEmployees = is_array($decoded) && is_array($decoded['data']['employees'] ?? null)
+            ? $decoded['data']['employees']
+            : [];
+        Assert::assertContains(2, array_map(
+            static fn(array $employee): int => (int) ($employee['employeeId'] ?? 0),
+            $calendarEmployees,
+        ));
     }
 
     public function typeCrudReorderAndUsedTypeConflict(ApiTester $I): void
@@ -320,7 +394,7 @@ final class AbsenceCest
 
         // Используемый тип: 409 + usageCount, но архивирование доступно.
         $I->sendPOST('/absences', [
-            'userId' => 2,
+            'employeeId' => 2,
             'typeId' => $typeB,
             'startDate' => '2036-06-01',
             'endDate' => '2036-06-02',
