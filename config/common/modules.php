@@ -211,10 +211,16 @@ return (static function (): array {
             'backendModules' => ['FixedAsset'],
             'frontendFeatures' => ['fixed-assets'],
         ]),
-        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee'], [
+        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee', 'employee-user'], [
             'backendModules' => ['Payroll'],
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],
+        ]),
+        'absence' => $module('absence', 'Отсутствия', 'Отпуска, больничные и календарь отсутствий сотрудников.', 'Персонал', false, ['absence', 'absence-type'], [
+            'backendModules' => ['Absence'],
+            'frontendFeatures' => ['absences'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['payroll'],
         ]),
         'inventory' => $module('inventory', 'Склад', 'Товары, склады, остатки и закупки.', 'Склад', false, ['stock', 'warehouse', 'product', 'purchase-request', 'purchase-batch'], [
             'backendModules' => ['Inventory'],

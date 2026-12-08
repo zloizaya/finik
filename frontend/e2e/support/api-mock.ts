@@ -360,6 +360,9 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   if (pathname === '/currency/codes') return false;
   // Типы задач: чтение — всем рабочим ролям, мутации — только admin.
   if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
+  // Отсутствия: accountant только читает; справочник типов меняет admin.
+  if (pathname.startsWith('/absences') && method !== 'GET' && role === 'accountant') return true;
+  if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/crm/automation')) {
     if (role === 'admin') return false;
     if (role === 'accountant') return true;
@@ -380,6 +383,10 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   admin: [],
   manager: [
     'task-type/index',
+    'absence/create',
+    'absence/update',
+    'absence/delete',
+    'absence-type/index',
     'product/create',
     'purchase-request/create',
     'purchase-request/update',
@@ -2504,6 +2511,30 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, []);
     }
     if (method === 'GET' && pathname === '/accounting/periods') {
+      return ok(route, []);
+    }
+
+    // Отсутствия (read-only mock для навигации/календаря)
+    if (method === 'GET' && pathname === '/absence-types') {
+      return ok(route, [
+        { id: 1, name: 'Отпуск', code: 'vacation', color: '#4CAF50', isActive: true, sortOrder: 10, usageCount: 0 },
+        { id: 2, name: 'Больничный', code: 'sick_leave', color: '#F44336', isActive: true, sortOrder: 20, usageCount: 0 },
+        { id: 3, name: 'Иное', code: 'other', color: '#9E9E9E', isActive: true, sortOrder: 30, usageCount: 0 },
+      ]);
+    }
+    if (method === 'GET' && pathname === '/absences/employees') {
+      return ok(route, [
+        { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
+        { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
+        { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
+      ]);
+    }
+    if (method === 'GET' && pathname === '/absences/calendar') {
+      const from = url.searchParams.get('from') ?? '2026-12-01';
+      const to = url.searchParams.get('to') ?? '2026-12-31';
+      return ok(route, { from, to, employees: [], days: [] });
+    }
+    if (method === 'GET' && pathname === '/absences') {
       return ok(route, []);
     }
 

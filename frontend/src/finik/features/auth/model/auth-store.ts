@@ -71,6 +71,7 @@ export type SectionKey =
   | 'fixed-assets'
   | 'employees'
   | 'payroll'
+  | 'absences'
   | 'products'
   | 'warehouses'
   | 'stock'
@@ -145,6 +146,7 @@ const emptyGrants: Grants = {
   'fixed-assets': undefined,
   employees: undefined,
   payroll: undefined,
+  absences: undefined,
   products: undefined,
   warehouses: undefined,
   stock: undefined,

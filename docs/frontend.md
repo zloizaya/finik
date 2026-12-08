@@ -427,6 +427,69 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - E2E: `frontend/e2e/task-types.spec.ts` — задача сделки с типом и бейджем,
   project/contact композеры, read-only настройки manager.
 
+## Отсутствия (Absence)
+
+- Роут `#/absences`, пункт «Персонал → Отсутствия» после «Сотрудники»;
+  модуль `absence` (`frontendFeatures: ['absences']`), секция `absences`
+  в `auth-store`/`shared/lib/rbac.ts`.
+- Файлы: `entities/absence.ts`, `features/absences/api/absences-api.ts`,
+  `model/absence-calendar.ts` (date-fns: диапазоны месяца/недели, индекс
+  `employeeId:date`, русские заголовки) и `ui/*`. Страница-обёртка —
+  `pages/absences/absences-page.tsx`.
+- Subject отсутствия — сотрудник (`Absence.employeeId`/`employeeName`,
+  `AbsencePayload.employeeId`), а не системный пользователь. Справочник для
+  фильтров, формы и строк календаря — `GET /absences/employees`
+  (`{employeeId, fullName, position, status}` из таблицы `employees`), поэтому
+  доступны и сотрудники без учётной записи; `GET /users` страница не вызывает.
+- Календарь: `GET /absences/calendar` отдаёт **каждый день** записи в
+  диапазоне; матрица «сотрудники × дни» строится по индексу `employeeId:date`, блоки
+  окрашиваются `color` типа, соседние дни одного absence не скругляются
+  (`continuesLeft/Right`). Месяц — все дни месяца, неделя — 7 колонок с
+  понедельника (`weekStartsOn: 1`). На `<=767px` матрица заменяется списком
+  карточек (`useMediaQuery(MEDIA_MOBILE)`); строки и мобильные карточки
+  подписаны `employeeName`.
+- Клик по пустой ячейке открывает создание с этим сотрудником/датой, клик по
+  блоку — редактирование. `AbsenceFormModal` шлёт `POST/PATCH /absences`,
+  даты включительно; `startDate > endDate` блокируется на клиенте. При `409`
+  `ABSENCE_OVERLAP` `http-client` разбирает нестандартный конверт
+  `{error:{code,message,conflict}}` в `ApiError.details`, модалка показывает
+  конфликтующие сотрудника, тип и даты.
+- Права: `canManageAbsences` (admin/manager или `absence/create|update|delete`)
+  показывает кнопки; accountant (`absence/index|calendar|employees`) видит
+  календарь и модалку только для чтения. Фильтры — `typeId`/`employeeId` на
+  клиенте (API календаря принимает только `from`/`to`).
+- «Настройки → Отсутствия» — только admin (`canViewAbsenceSettings`);
+  таблица типов с цветом, кодом, порядком, `usageCount`, активностью,
+  стрелками reorder (`POST /absence-types/reorder`). Используемый тип нельзя
+  удалить (`409`): `ConfirmDialog` переключается в режим «Архивировать»
+  (`PATCH isActive=false`).
+- Инвалидация: `['absences']` (список + календарь) и `['absence-types']`
+  после любой мутации, чтобы `usageCount` и цвета не устаревали.
+
+## Сотрудники: привязка системного пользователя
+
+- Поле `employees.user_id` (nullable) и API `PUT /employees/{id}/user`
+  (`{userId: number | null}`, admin-only). Список/карточка отдают `userId`,
+  `userName`, `userEmail`; у непривязанного — `null`.
+- `entities/employee.ts`: `userId: number | null`, `userName?`, `userEmail?`;
+  `employeeFromApi` нормализует отсутствующий `userId` в `null`.
+- `features/payroll/api/payroll-api.ts`: `useUpdateEmployeeUserMutation`
+  инвалидирует `qk.employees` (и `qk.payroll`).
+- `EmployeeFormModal` (существующий edit mode, отдельной страницы нет):
+  блок «Доступ в систему» только для admin и только в режиме редактирования.
+  Нет привязки — кнопка «Привязать сотрудника» раскрывает Gravity `Select`
+  пользователей; уже занятые другими сотрудниками пользователи задизейблены
+  (список берётся из `useAllEmployeesQuery`). Есть привязка — имя/email,
+  «Открыть профиль» (`UserViewModal` из `features/users/ui`), «Изменить
+  привязку» и «Отвязать». Уволенному сотруднику назначать нельзя (кнопки
+  привязки скрыты, показана подсказка), но «Открыть профиль» и «Отвязать»
+  доступны.
+- `GET /users` запрашивается через `useUsersQuery(enabled)` только когда
+  admin открыл edit-модалку: у не-admin и в режиме создания запрос выключен.
+- `EmployeesPage`: колонка «Пользователь» (`userName` или «—») и строка в
+  мобильной карточке рендерятся только для admin; остальные роли колонку не
+  видят.
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,

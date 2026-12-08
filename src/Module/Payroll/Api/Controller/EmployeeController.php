@@ -24,10 +24,14 @@ namespace App\Module\Payroll\Api\Controller;
 
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Exception\UserNotFoundException;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Payroll\Api\Presenter\EmployeePresenter;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
+use App\Module\Payroll\Domain\Exception\EmployeeTerminatedException;
+use App\Module\Payroll\Domain\Exception\EmployeeUserAlreadyMappedException;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -46,9 +50,11 @@ use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
+use Yiisoft\Validator\Result;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function is_int;
 
 final readonly class EmployeeController
 {
@@ -60,6 +66,7 @@ final readonly class EmployeeController
         private EmployeeServiceInterface $service,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private UserRepositoryInterface $userRepository,
     ) {
     }
 
@@ -108,7 +115,10 @@ final readonly class EmployeeController
             self::stringOrNull($query, 'order') ?? 'asc',
         );
 
-        return $this->responseFactory->paginated($page, new EmployeePresenter());
+        return $this->responseFactory->paginated(
+            $page,
+            new EmployeePresenter(userRepository: $this->userRepository),
+        );
     }
 
     #[OA\Post(
@@ -171,7 +181,7 @@ final readonly class EmployeeController
         }
 
         return $this->responseFactory
-            ->success($employee, new EmployeePresenter())
+            ->success($employee, new EmployeePresenter(userRepository: $this->userRepository))
             ->withStatus(Status::CREATED);
     }
 
@@ -193,7 +203,7 @@ final readonly class EmployeeController
             return $this->responseFactory->notFound(EmployeeNotFoundException::forId($id)->getMessage());
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter());
+        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
     }
 
     #[OA\Patch(
@@ -284,7 +294,63 @@ final readonly class EmployeeController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter());
+        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
+    }
+
+    #[OA\Put(
+        path: '/employees/{id}/user',
+        summary: 'Привязать системного пользователя',
+        description: 'Admin-only. `userId = null` отвязывает пользователя; уволенному сотруднику назначить пользователя нельзя (409).',
+        tags: ['Payroll'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'userId', type: 'integer', nullable: true, description: 'ID пользователя или null, чтобы отвязать'),
+            ]),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Привязка обновлена'),
+            new OA\Response(response: 404, description: 'Сотрудник или пользователь не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Сотрудник уволен или пользователь уже привязан к другому сотруднику', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректное тело запроса', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function updateUser(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        $data = $this->body($request);
+
+        if (!array_key_exists('userId', $data)) {
+            return $this->invalidUserId();
+        }
+
+        $rawUserId = $data['userId'];
+        $userId = null;
+
+        if ($rawUserId !== null) {
+            if (!is_int($rawUserId) || $rawUserId < 1) {
+                return $this->invalidUserId();
+            }
+
+            $userId = $rawUserId;
+        }
+
+        try {
+            $employee = $this->service->assignUser($id, $userId);
+        } catch (EmployeeNotFoundException|UserNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (EmployeeTerminatedException|EmployeeUserAlreadyMappedException $e) {
+            return $this->responseFactory->fail(
+                $e->getMessage(),
+                $e->toErrorData(),
+                httpCode: Status::CONFLICT,
+            );
+        }
+
+        return $this->responseFactory->success(
+            $employee,
+            new EmployeePresenter(userRepository: $this->userRepository),
+        );
     }
 
     #[OA\Post(
@@ -330,7 +396,7 @@ final readonly class EmployeeController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter());
+        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
     }
 
     #[OA\Delete(
@@ -356,6 +422,14 @@ final readonly class EmployeeController
         }
 
         return $this->responseFactory->success();
+    }
+
+    private function invalidUserId(): ResponseInterface
+    {
+        $result = new Result();
+        $result->addError('User ID must be a positive integer or null.', valuePath: ['userId']);
+
+        return $this->responseFactory->failValidation($result);
     }
 
     /**

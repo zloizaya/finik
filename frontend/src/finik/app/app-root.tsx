@@ -91,6 +91,7 @@ import { ProcurementPage } from '../pages/procurement/procurement-page';
 import { PurchaseBatchDetailPage } from '../pages/procurement/purchase-batch-detail-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
+import { AbsencesPage } from '../pages/absences/absences-page';
 import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
 import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-page';
 import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
@@ -216,6 +217,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'fixed-asset': 'fixed-asset',
   employees: 'payroll',
   payroll: 'payroll',
+  absences: 'absence',
   products: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
@@ -286,6 +288,7 @@ const ROUTE_SECTION: Record<
   'fixed-asset': 'fixed-assets',
   employees: 'employees',
   payroll: 'payroll',
+  absences: 'absences',
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
@@ -357,6 +360,7 @@ const ROUTE_PAGE: Record<
   'fixed-asset': () => <FixedAssetDetailPage />,
   employees: () => <EmployeesPage />,
   payroll: () => <PayrollPage />,
+  absences: () => <AbsencesPage />,
   products: () => <ProductsPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,

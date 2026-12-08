@@ -58,6 +58,7 @@ REST API для системы управленческого финансово
 - [DocumentFlow — документооборот](#44-documentflow--документооборот)
 - [Task — задачи и канбан](#45-task--задачи-и-канбан)
 - [Fund — фонды и распределение средств](#46-fund--фонды-и-распределение-средств)
+- [Absence — отсутствия сотрудников](#47-absence--отсутствия-сотрудников)
 - [Приложение: таблица доступа по ролям](#приложение-таблица-доступа-по-ролям)
 
 ---
@@ -4153,7 +4154,13 @@ Idempotency-Replayed: true
 | `currency` | string (3 буквы) | валюта оклада, по умолчанию `currency.default` |
 | `paymentDay` | int 1..31 | день выплаты |
 | `status` | `active`\|`on_leave`\|`terminated` | состояние |
+| `userId` | int \| null | привязанный системный пользователь (не более одного на пользователя) |
+| `userName` | string \| null | ФИО пользователя (или email, если профиль не заполнен) |
+| `userEmail` | string \| null | email пользователя |
 | `createdAt`, `updatedAt` | datetime | |
+
+`userName`/`userEmail` вычисляются по `userId`; у непривязанного сотрудника —
+`null`. Привязка необязательна: не каждый сотрудник имеет учётную запись.
 
 `on_leave` (отпуск, больничный) — работающий сотрудник: начисления считаются.
 Увольнение — только через `POST /employees/{id}/terminate`; в `PATCH` статус
@@ -4170,6 +4177,20 @@ Idempotency-Replayed: true
 | `PATCH` | `/employees/{id}` | изменить (хотя бы одно поле) |
 | `DELETE` | `/employees/{id}` | удалить (`409`, если есть начисления) |
 | `POST` | `/employees/{id}/terminate` | уволить (тело: `{"terminationDate": "2026-09-30"}`, по умолчанию сегодня) |
+| `PUT` | `/employees/{id}/user` | привязать/отвязать системного пользователя, admin-only (тело: `{"userId": 5}` или `{"userId": null}`) |
+
+Привязка пользователя (`PUT /employees/{id}/user`):
+
+- `userId: null` отвязывает пользователя, в том числе у уволенного сотрудника;
+- уволенному сотруднику (`terminated`) назначить пользователя нельзя — `409`
+  с `error_data.code = EMPLOYEE_TERMINATED`;
+- один пользователь может быть привязан только к одному сотруднику: конфликт —
+  `409` с `error_data.code = EMPLOYEE_USER_ALREADY_MAPPED` и
+  `error_data.employee = {id, fullName}`;
+- несуществующий сотрудник или пользователь — `404`, некорректное тело
+  (нет `userId`, не целое положительное число и не `null`) — `422`;
+- при удалении пользователя привязка снимается автоматически
+  (`ON DELETE SET NULL`), сотрудник остаётся.
 
 ### 25.3. Начисление
 
@@ -6938,6 +6959,7 @@ Bitrix24 присылает `event: ONCRMDEALUPDATE` и `data.FIELDS`
 | `GET /reports/inventory-valuation` | ✓ | — | ✓ |
 | `report/*` | ✓ | ✓ | — |
 | `employee/*`, `payroll/*` (кадры и ФОТ) | ✓ | ✓ | — |
+| `employee-user/update` (`PUT /employees/{id}/user`) | ✓ | — | — |
 | `import/*` (импорт операций из CSV/XLSX) | ✓ | — | ✓ |
 | `report/customer-profitability` (`GET /reports/customer-profitability`) | ✓ | ✓ | ✓ |
 | `report/customer-cohorts` (`GET /reports/customer-cohorts`) | ✓ | ✓ | ✓ |
@@ -7532,6 +7554,98 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 ### Консоль
 
 `make yii db:seed` создаёт 3 демо-фонда и распределения идемпотентно (повторный запуск не дублирует).
+
+---
+
+## 47. Absence — отсутствия сотрудников
+
+Учёт отпусков, больничных и других отсутствий. Даты — **включительно** (`startDate..endDate`), сотрудник — карточка `employees` (`absences.employee_id → employees.id`, `ON DELETE CASCADE ON UPDATE CASCADE`), тип — справочник `absence_types` (`ON DELETE RESTRICT`). Системный пользователь у сотрудника опционален (`employees.user_id`, nullable), поэтому отсутствия заводятся и для сотрудников без учётной записи; уволенные сотрудники доступны для исторических записей. Удаление записи мягкое (`deleted_at`): календарь, списки и проверки пересечений удалённые строки игнорируют.
+
+Переход с `absences.user_id` на `employee_id` выполняет отдельная миграция: `employee_id` заполняется через `employees.user_id`. Если хотя бы одна запись не находит сотрудника, миграция останавливается до изменения схемы и перечисляет id записей — такие данные нельзя удалять молча.
+
+### Типы отсутствий
+
+`absence_types`: `id`, `name` (до 128), `code` (`^[a-z][a-z0-9_]{0,31}$`, уникален), `color` (`#RRGGBB`), `isActive`, `sortOrder`, `usageCount`, `createdAt`, `updatedAt`. Миграция идемпотентно создаёт базовые типы `vacation` («Отпуск», `#4CAF50`), `sick_leave` («Больничный», `#F44336`), `other` («Иное», `#9E9E9E`); `db:seed` досоздаёт недостающие.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/absence-types?active=true` | `absence-type/index` |
+| POST | `/absence-types` (201) | `absence-type/create` |
+| PATCH | `/absence-types/{id}` | `absence-type/update` |
+| DELETE | `/absence-types/{id}` | `absence-type/delete` |
+| POST | `/absence-types/reorder` | `absence-type/reorder` |
+
+`reorder` принимает порядок id (`[3,1,2]`) или пары `[{id, sortOrder}]` (также `{items:[…]}`/`{ids:[…]}`). Дубликат `code` — `409`. Удаление используемого типа — `409` с телом:
+
+```json
+{"error": {"code": "ABSENCE_TYPE_IN_USE", "message": "…", "usageCount": 3}}
+```
+
+`usageCount` учитывает и мягко удалённые отсутствия: внешний ключ `RESTRICT` не позволит удалить тип, пока существует хотя бы одна строка. Вместо удаления UI предлагает архивирование (`isActive=false`).
+
+### Отсутствия
+
+Поля: `id`, `employeeId`, `employeeName`, `typeId`, `typeName`, `color`, `startDate`, `endDate`, `comment`, `createdByUserId`, `createdByName`, `createdAt`, `updatedAt`, `deletedAt`. `createdByUserId` по-прежнему указывает на системного пользователя, создавшего запись.
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/absences?from=&to=&employeeId=&typeId=` | `absence/index` |
+| GET | `/absences/calendar?from=&to=` | `absence/calendar` |
+| GET | `/absences/employees` | `absence/employees` |
+| POST | `/absences` (201) | `absence/create` |
+| PATCH | `/absences/{id}` | `absence/update` |
+| DELETE | `/absences/{id}` (soft delete) | `absence/delete` |
+
+`from`/`to` — фильтр пересечения периода. Тело `POST`/`PATCH` принимает `employeeId` (алиас `employee_id`); `userId` больше не является subject-полем. `GET /absences/employees` возвращает `{employeeId, fullName, position, status}` — всех сотрудников `employees`, включая тех, у кого нет системного пользователя (admin-only `GET /users` не нужен).
+
+Пересечение периода того же сотрудника (включая совпадение одного дня) — `409`:
+
+```json
+{
+  "error": {
+    "code": "ABSENCE_OVERLAP",
+    "message": "Период пересекается с отсутствием «Отпуск» с 10.12.2026 по 12.12.2026.",
+    "conflict": {
+      "id": 7, "employeeId": 2, "employeeName": "Кузнецов Дмитрий Игоревич",
+      "typeId": 1, "typeName": "Отпуск",
+      "startDate": "2026-12-10", "endDate": "2026-12-12"
+    }
+  }
+}
+```
+
+При `PATCH` сама запись исключается из проверки; соседние даты (`end + 1 день`) конфликтом не считаются. `startDate > endDate` и несуществующий `employeeId` — `422` (`Employee <id> not found.`).
+
+### Календарь
+
+`GET /absences/calendar?from=2026-12-01&to=2026-12-31` возвращает:
+
+```json
+{
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "employees": [
+    {"employeeId": 1, "fullName": "Смирнова Анна Сергеевна",
+     "position": "Главный бухгалтер", "status": "active"}
+  ],
+  "days": [
+    {"date": "2026-12-10", "employeeId": 1, "absenceId": 7, "typeId": 1,
+     "color": "#4CAF50", "isStart": true, "isEnd": false}
+  ]
+}
+```
+
+`days` содержит **каждый день** каждой записи в запрошенном диапазоне. `isStart`/`isEnd` отмечают фактические границы отсутствия (запись может начинаться до `from`). `employees` — все сотрудники, чтобы в месячной сетке были строки и для тех, у кого нет отсутствий.
+
+### RBAC
+
+- `admin` — все операции `absence/*` и `absence-type/*`.
+- `manager` — все `absence/*` (создание/изменение/удаление для **любого** сотрудника) и чтение `absence-type/index`.
+- `accountant` — только `absence/index`, `absence/calendar`, `absence/employees`, `absence-type/index`; мутации — `403`.
+
+### Консоль
+
+`db:seed` идемпотентно создаёт базовые типы отсутствий; в production справочник создаётся миграцией.
 
 ---
 

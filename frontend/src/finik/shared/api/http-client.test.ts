@@ -17,7 +17,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from './http-client';
+import { apiRequest, ApiError } from './http-client';
 
 function mockJsonResponse(payload: unknown): void {
   vi.stubGlobal(
@@ -60,5 +60,39 @@ describe('apiRequest unsafe-integer guard', () => {
 
     await apiRequest('/anything');
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('parses a custom 409 error envelope with conflict details', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 409,
+        json: async () => ({
+          error: {
+            code: 'ABSENCE_OVERLAP',
+            message: 'Период пересекается',
+            conflict: { id: 7, userId: 2, startDate: '2026-01-10', endDate: '2026-01-12' },
+          },
+        }),
+      }),
+    );
+
+    try {
+      await apiRequest('/absences');
+      expect.unreachable('request must fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiError);
+      const apiError = error as ApiError;
+      expect(apiError.status).toBe(409);
+      expect(apiError.message).toBe('Период пересекается');
+      expect(apiError.details['code']).toBe('ABSENCE_OVERLAP');
+      expect(apiError.details['conflict']).toEqual({
+        id: 7,
+        userId: 2,
+        startDate: '2026-01-10',
+        endDate: '2026-01-12',
+      });
+    }
   });
 });

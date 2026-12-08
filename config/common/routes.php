@@ -21,6 +21,8 @@ declare(strict_types=1);
  */
 
 use App\Api;
+use App\Module\Absence\Api\Controller\AbsenceController;
+use App\Module\Absence\Api\Controller\AbsenceTypeController;
 use App\Module\Assistant\Api\Controller\AssistantController;
 use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
@@ -548,6 +550,44 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([AssistantController::class, 'ask'])
         ->name('assistant/ask'),
+
+    Route::get('/absences')
+        ->action([AbsenceController::class, 'index'])
+        ->name('absence/index'),
+    Route::get('/absences/calendar')
+        ->action([AbsenceController::class, 'calendar'])
+        ->name('absence/calendar'),
+    Route::get('/absences/employees')
+        ->action([AbsenceController::class, 'employees'])
+        ->name('absence/employees'),
+    Route::post('/absences')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AbsenceController::class, 'create'])
+        ->name('absence/create'),
+    Route::patch('/absences/{id}')
+        ->action([AbsenceController::class, 'update'])
+        ->name('absence/update'),
+    Route::delete('/absences/{id}')
+        ->action([AbsenceController::class, 'delete'])
+        ->name('absence/delete'),
+
+    Route::get('/absence-types')
+        ->action([AbsenceTypeController::class, 'index'])
+        ->name('absence-type/index'),
+    Route::post('/absence-types/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AbsenceTypeController::class, 'reorder'])
+        ->name('absence-type/reorder'),
+    Route::post('/absence-types')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([AbsenceTypeController::class, 'create'])
+        ->name('absence-type/create'),
+    Route::patch('/absence-types/{id}')
+        ->action([AbsenceTypeController::class, 'update'])
+        ->name('absence-type/update'),
+    Route::delete('/absence-types/{id}')
+        ->action([AbsenceTypeController::class, 'delete'])
+        ->name('absence-type/delete'),
 
     Route::get('/task-types')
         ->action([TaskTypeController::class, 'index'])
@@ -1415,6 +1455,9 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'create'])
         ->name('employee/create'),
+    Route::put('/employees/{id}/user')
+        ->action([EmployeeController::class, 'updateUser'])
+        ->name('employee-user/update'),
     Route::get('/employees/{id}')
         ->action([EmployeeController::class, 'view'])
         ->name('employee/view'),

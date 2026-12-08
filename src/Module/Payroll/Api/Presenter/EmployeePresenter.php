@@ -23,8 +23,13 @@ declare(strict_types=1);
 namespace App\Module\Payroll\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Auth\Domain\Entity\User;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
+
+use function implode;
+use function trim;
 
 /**
  * @implements PresenterInterface<Employee>
@@ -33,6 +38,7 @@ final readonly class EmployeePresenter implements PresenterInterface
 {
     public function __construct(
         private ?DepartmentRepositoryInterface $departmentRepository = null,
+        private ?UserRepositoryInterface $userRepository = null,
     ) {
     }
 
@@ -41,6 +47,9 @@ final readonly class EmployeePresenter implements PresenterInterface
         if (!$value instanceof Employee) {
             return [];
         }
+
+        $userId = $value->getUserId();
+        $user = $userId === null ? null : $this->userRepository?->findById($userId);
 
         return [
             'id' => $value->getId(),
@@ -54,9 +63,24 @@ final readonly class EmployeePresenter implements PresenterInterface
             'legalEntityId' => $value->getLegalEntityId(),
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
+            'userId' => $userId,
+            'userName' => $user === null ? null : $this->userDisplayName($user),
+            'userEmail' => $user?->getEmail(),
             'status' => $value->getStatus(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    private function userDisplayName(User $user): string
+    {
+        $parts = [];
+        foreach ([$user->getLastName(), $user->getFirstName(), $user->getMiddleName()] as $part) {
+            if ($part !== null && trim($part) !== '') {
+                $parts[] = trim($part);
+            }
+        }
+
+        return $parts === [] ? $user->getEmail() : implode(' ', $parts);
     }
 }

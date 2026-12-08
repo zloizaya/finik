@@ -73,5 +73,15 @@ interface EmployeeServiceInterface
 
     public function terminate(int $id, DateTimeImmutable $terminationDate): Employee;
 
+    /**
+     * Привязать системного пользователя к сотруднику (null — отвязать).
+     *
+     * @throws EmployeeNotFoundException сотрудник не найден (404)
+     * @throws \App\Module\Auth\Domain\Exception\UserNotFoundException пользователь не найден (404)
+     * @throws \App\Module\Payroll\Domain\Exception\EmployeeTerminatedException уволенному нельзя назначить пользователя (409)
+     * @throws \App\Module\Payroll\Domain\Exception\EmployeeUserAlreadyMappedException пользователь уже привязан к другому сотруднику (409)
+     */
+    public function assignUser(int $employeeId, ?int $userId): Employee;
+
     public function delete(int $id): void;
 }

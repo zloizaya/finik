@@ -24,6 +24,9 @@ namespace App\Console;
 
 use App\Console\Seed\DemoDataSeeder;
 use App\Environment;
+use App\Module\Absence\Domain\Entity\AbsenceType;
+use App\Module\Absence\Domain\Repository\AbsenceTypeRepositoryInterface;
+use App\Module\Absence\Domain\ValueObject\AbsenceTypeDefaults;
 use App\Module\Accounting\Domain\Entity\Account;
 use App\Module\Accounting\Domain\Entity\AccountingRule;
 use App\Module\Accounting\Domain\Enum\AccountingEventType;
@@ -126,6 +129,7 @@ final class SeedCommand extends Command
         private readonly DealCommentRepositoryInterface $dealCommentRepository,
         private readonly DealCustomFieldServiceInterface $dealCustomFieldService,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
+        private readonly AbsenceTypeRepositoryInterface $absenceTypeRepository,
         private readonly DemoDataSeeder $demoDataSeeder,
     ) {
         parent::__construct();
@@ -207,6 +211,7 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed deal stages: %d created', $this->seedDealStages()));
         $output->writeln(\sprintf('Seed deal types: %d created', $this->seedDealTypes()));
         $output->writeln(\sprintf('Seed task types: %d created', $this->seedTaskTypes()));
+        $output->writeln(\sprintf('Seed absence types: %d created', $this->seedAbsenceTypes()));
         $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
         $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
         $output->writeln(\sprintf('Seed deal comments: %d created', $this->seedDealComments()));
@@ -1173,6 +1178,26 @@ final class SeedCommand extends Command
 
             $this->taskTypeRepository->save(new TaskType(
                 $definition['name'],
+                $definition['color'],
+                $definition['sortOrder'],
+            ));
+            $created++;
+        }
+
+        return $created;
+    }
+
+    private function seedAbsenceTypes(): int
+    {
+        $created = 0;
+        foreach (AbsenceTypeDefaults::definitions() as $definition) {
+            if ($this->absenceTypeRepository->findByCode($definition['code']) !== null) {
+                continue;
+            }
+
+            $this->absenceTypeRepository->save(new AbsenceType(
+                $definition['name'],
+                $definition['code'],
                 $definition['color'],
                 $definition['sortOrder'],
             ));

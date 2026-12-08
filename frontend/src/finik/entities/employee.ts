@@ -50,6 +50,10 @@ export interface Employee {
   createdAt: string;
   updatedAt: string | null;
   departmentId?: number | null;
+  /** Привязанный системный пользователь (GET /employees), null — не привязан. */
+  userId: number | null;
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
 interface RawEmployee {
@@ -64,6 +68,9 @@ interface RawEmployee {
   status: string;
   createdAt: string;
   updatedAt: string | null;
+  userId?: number | null;
+  userName?: string | null;
+  userEmail?: string | null;
 }
 
 export function employeeFromApi(raw: RawEmployee): Employee {
@@ -71,6 +78,7 @@ export function employeeFromApi(raw: RawEmployee): Employee {
     ...raw,
     salary: asKopecks(raw.salary),
     status: raw.status as EmployeeStatus,
+    userId: raw.userId ?? null,
   };
 }
 

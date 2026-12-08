@@ -20,6 +20,7 @@ import type { ReportMethod } from '../../entities/report';
 import type { TransactionFilters } from '@/finik/entities/transaction-filters';
 import type { RecurringRuleFilters } from '@/finik/entities/recurring';
 import type { AuditFilters } from '@/finik/entities/audit';
+import type { AbsenceFilters } from '@/finik/entities/absence';
 import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
 import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
@@ -395,4 +396,10 @@ export const qk = {
   auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
   auditLog: (id: number) => ['audit', 'log', id] as const,
   auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,
+
+  absences: (filters: AbsenceFilters) => ['absences', filters] as const,
+  absenceCalendar: (from: string, to: string) => ['absences', 'calendar', from, to] as const,
+  absenceEmployees: ['absences', 'employees'] as const,
+  absenceTypes: (onlyActive: boolean) => ['absence-types', { onlyActive }] as const,
+  absenceTypesAll: ['absence-types'] as const,
 };

@@ -78,6 +78,7 @@ export type RouteName =
   | 'fixed-assets'
   | 'fixed-asset'
   | 'employees'
+  | 'absences'
   | 'payroll'
   | 'products'
   | 'warehouses'
@@ -144,6 +145,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
+  absences: 'absences',
   payroll: 'payroll',
   products: 'products',
   warehouses: 'warehouses',

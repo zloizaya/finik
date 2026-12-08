@@ -202,6 +202,12 @@ final class RbacService implements RbacServiceInterface
                 'contact-custom-field/index',
                 'counterparty-custom-field/index',
                 'task-type/index',
+                // Отсутствия: бухгалтерия видит календарь и справочник типов,
+                // но не создаёт/не редактирует отсутствия и типы.
+                'absence/index',
+                'absence/calendar',
+                'absence/employees',
+                'absence-type/index',
                 'currency/index',
                 'currency/codes',
                 // Курсы валют остаются доступны бухгалтерии; CRUD самого
@@ -232,7 +238,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
             'routes' => [
                 'bank/providers/index',
                 'counterparty/index',
@@ -330,6 +336,9 @@ final class RbacService implements RbacServiceInterface
                 'deal-document/docx',
                 'deal-accounting/index',
                 'task-type/index',
+                // Менеджер ведёт отсутствия любых сотрудников (префикс
+                // `absence` выше), но справочник типов только читает.
+                'absence-type/index',
                 'currency/index',
                 'currency/codes',
                 'onec/export-deals',

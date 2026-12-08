@@ -95,6 +95,25 @@ function toApiError(status: number, failed: Extract<ApiEnvelope<unknown>, { stat
   return new ApiError(status, humanMessage({}, fallback), payload as Record<string, string[]>);
 }
 
+/**
+ * Некоторые доменные ошибки (409 отсутствий) имеют собственный конверт
+ * `{error: {code, message, …}}` вместо стандартного `{status: failed}`.
+ * Разбираем его в ApiError.details, чтобы UI мог показать конфликт.
+ */
+function structuredError(status: number, payload: unknown): ApiError | null {
+  if (payload === null || typeof payload !== 'object') return null;
+  const error = (payload as { error?: unknown }).error;
+  if (error === null || typeof error !== 'object' || Array.isArray(error)) return null;
+
+  const details = error as Record<string, unknown>;
+  if (typeof details.code !== 'string') return null;
+  const message = typeof details.message === 'string'
+    ? details.message
+    : `Ошибка запроса (${details.code}).`;
+
+  return new ApiError(status, message, {}, details);
+}
+
 /** Fired when the API answers 401: session is cleared, user must re-login. */
 export const UNAUTHORIZED_EVENT = 'finik:unauthorized';
 /** Fired when the API answers 403 on a data request mid-session. */
@@ -212,12 +231,19 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
 
-  let envelope: ApiEnvelope<T>;
+  let payload: unknown;
   try {
-    envelope = (await response.json()) as ApiEnvelope<T>;
+    payload = await response.json();
   } catch {
     throw new ApiError(response.status, `Некорректный ответ сервера (HTTP ${response.status}).`);
   }
+
+  if (!response.ok) {
+    const structured = structuredError(response.status, payload);
+    if (structured !== null) throw structured;
+  }
+
+  const envelope = payload as ApiEnvelope<T>;
 
   if (!response.ok || envelope.status === 'failed') {
     const failed = envelope as Extract<ApiEnvelope<T>, { status: 'failed' }>;

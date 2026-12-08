@@ -30,6 +30,9 @@ interface EmployeeRepositoryInterface
 {
     public function findById(int $id): ?Employee;
 
+    /** Сотрудник, привязанный к системному пользователю (не более одного). */
+    public function findByUserId(int $userId): ?Employee;
+
     /**
      * @return list<Employee>
      */

@@ -91,6 +91,16 @@ export function useUpdateEmployeeMutation() {
   });
 }
 
+/** PUT /employees/{id}/user — привязка системного пользователя (admin-only). */
+export function useUpdateEmployeeUserMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, userId }: { id: number; userId: number | null }) =>
+      apiRequest<Employee>(`/employees/${id}/user`, { method: 'PUT', body: { userId } }),
+    onSuccess: () => invalidatePayroll(queryClient),
+  });
+}
+
 /** DELETE /employees/{id} */
 export function useDeleteEmployeeMutation() {
   const queryClient = useQueryClient();

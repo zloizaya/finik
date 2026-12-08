@@ -24,6 +24,8 @@ namespace App\Module\Payroll\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Auth\Domain\Exception\UserNotFoundException;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
@@ -32,16 +34,20 @@ use App\Module\Payroll\Domain\Entity\Employee;
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
+use App\Module\Payroll\Domain\Exception\EmployeeTerminatedException;
+use App\Module\Payroll\Domain\Exception\EmployeeUserAlreadyMappedException;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\Exception\StatementException\ConstrainException;
 use DateTimeImmutable;
 
 use function array_key_exists;
 use function is_string;
+use function str_contains;
 
 final class EmployeeService implements EmployeeServiceInterface
 {
@@ -53,6 +59,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly SettingsServiceInterface $settingsService,
         private readonly AuditServiceInterface $auditService,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
+        private readonly UserRepositoryInterface $userRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -186,6 +193,56 @@ final class EmployeeService implements EmployeeServiceInterface
                 'status' => ['from' => $employee->getStatus(), 'to' => EmployeeStatus::TERMINATED->value],
                 'terminationDate' => $terminationDate->format('Y-m-d'),
             ],
+        );
+
+        return $employee;
+    }
+
+    public function assignUser(int $employeeId, ?int $userId): Employee
+    {
+        $employee = $this->findOrFail($employeeId);
+        $previousUserId = $employee->getUserId();
+
+        if ($userId !== null) {
+            if ($this->userRepository->findById($userId) === null) {
+                throw UserNotFoundException::forId($userId);
+            }
+
+            if ($employee->isTerminated()) {
+                throw EmployeeTerminatedException::forEmployee($employee);
+            }
+
+            $conflict = $this->employeeRepository->findByUserId($userId);
+
+            if ($conflict !== null && $conflict->getId() !== $employee->getId()) {
+                throw EmployeeUserAlreadyMappedException::forEmployee($conflict);
+            }
+        }
+
+        $employee->changeUser($userId);
+
+        try {
+            $this->employeeRepository->save($employee);
+        } catch (ConstrainException $exception) {
+            // Гонка двух параллельных назначений: частичный уникальный индекс
+            // `employees_user_id_unique` отклонил запись после успешной проверки.
+            if ($userId !== null && str_contains($exception->getMessage(), 'employees_user_id_unique')) {
+                $conflict = $this->employeeRepository->findByUserId($userId);
+
+                if ($conflict !== null) {
+                    throw EmployeeUserAlreadyMappedException::forEmployee($conflict);
+                }
+            }
+
+            throw $exception;
+        }
+
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $employee->getId(),
+            AuditAction::Update,
+            null,
+            ['userId' => ['from' => $previousUserId, 'to' => $userId]],
         );
 
         return $employee;
