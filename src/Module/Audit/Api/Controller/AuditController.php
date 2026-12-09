@@ -26,6 +26,7 @@ use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Audit\Api\Presenter\AuditLogPresenter;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
@@ -43,6 +44,7 @@ final readonly class AuditController
         private AuditServiceInterface $auditService,
         private ResponseFactory $responseFactory,
         private ValidatorInterface $validator,
+        private UserRepositoryInterface $users,
     ) {
     }
 
@@ -55,9 +57,11 @@ final readonly class AuditController
             new OA\Parameter(name: 'entityType', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Тип сущности (wallet, transaction, …)'),
             new OA\Parameter(name: 'entityId', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Id сущности'),
             new OA\Parameter(name: 'userId', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Id пользователя'),
-            new OA\Parameter(name: 'action', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['create', 'update', 'delete', 'restore']), description: 'Действие'),
+            new OA\Parameter(name: 'action', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['create', 'update', 'delete', 'restore', 'approve', 'reject']), description: 'Действие'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата начала (Y-m-d)'),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата конца (Y-m-d)'),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['createdAt', 'user'], default: 'createdAt'), description: 'Поле сортировки'),
+            new OA\Parameter(name: 'order', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'], default: 'desc'), description: 'Направление сортировки'),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
         ],
@@ -77,6 +81,8 @@ final readonly class AuditController
             'action' => [new In(['create', 'update', 'delete', 'restore', 'approve', 'reject'], skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'sort' => [new In(['createdAt', 'user'], skipOnEmpty: true)],
+            'order' => [new In(['asc', 'desc'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -90,13 +96,15 @@ final readonly class AuditController
             'action' => isset($query['action']) ? (string) $query['action'] : null,
             'from' => isset($query['from']) ? (string) $query['from'] : null,
             'to' => isset($query['to']) ? (string) $query['to'] : null,
+            'sort' => isset($query['sort']) ? (string) $query['sort'] : null,
+            'order' => isset($query['order']) ? (string) $query['order'] : null,
         ], static fn(?string $value): bool => $value !== null && $value !== '');
 
         $logs = $this->auditService->historyPage(PaginationParams::fromQuery($query), $filters);
 
         return $this->responseFactory->paginated(
             $logs,
-            new AuditLogPresenter(),
+            new AuditLogPresenter($this->users),
         );
     }
 
@@ -122,7 +130,7 @@ final readonly class AuditController
             return $this->responseFactory->notFound('Audit log not found.');
         }
 
-        return $this->responseFactory->success($log, new AuditLogPresenter());
+        return $this->responseFactory->success($log, new AuditLogPresenter($this->users));
     }
 
     #[OA\Get(
@@ -145,7 +153,7 @@ final readonly class AuditController
 
         return $this->responseFactory->success(
             $logs,
-            new CollectionPresenter(new AuditLogPresenter()),
+            new CollectionPresenter(new AuditLogPresenter($this->users)),
         );
     }
 }

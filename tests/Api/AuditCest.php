@@ -54,9 +54,87 @@ final readonly class AuditCest
         ]);
         $I->seeResponseJsonMatchesJsonPath('$.data.items[0].id');
         $I->seeResponseJsonMatchesJsonPath('$.data.items[0].userId');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].userName');
+        $I->seeResponseJsonMatchesJsonPath('$.data.items[0].userEmail');
         $I->seeResponseJsonMatchesJsonPath('$.data.items[0].createdAt');
 
         $this->deleteWallet($I, $walletId);
+    }
+
+    public function listResolvesAuthorNameAndEmail(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+
+        $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&action=create');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $userId = (string) ($I->grabDataFromResponseByJsonPath('$.data.userId')[0] ?? '');
+        $I->sendGET('/audit?entityType=wallet&entityId=' . $walletId . '&action=create');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'items' => [
+                    [
+                        'userId' => $userId,
+                        'userName' => 'Абрамов Алексей Викторович',
+                        'userEmail' => 'admin@finik.local',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function listSortsByCreatedAt(ApiTester $I): void
+    {
+        $firstId = $this->createWallet($I);
+        $secondId = $this->createWallet($I);
+
+        $I->sendGET('/audit?entityType=wallet&action=create&sort=createdAt&order=asc&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $ascending = $this->walletCreateIds($I, [$firstId, $secondId]);
+        $I->assertSame([$firstId, $secondId], $ascending);
+
+        $I->sendGET('/audit?entityType=wallet&action=create&sort=createdAt&order=desc&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $descending = $this->walletCreateIds($I, [$firstId, $secondId]);
+        $I->assertSame([$secondId, $firstId], $descending);
+
+        $this->deleteWallet($I, $firstId);
+        $this->deleteWallet($I, $secondId);
+    }
+
+    public function listSortsByUserAndKeepsAuthorFields(ApiTester $I): void
+    {
+        $walletId = $this->createWallet($I);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $userId = (string) ($I->grabDataFromResponseByJsonPath('$.data.userId')[0] ?? '');
+
+        $I->sendGET(
+            '/audit?entityType=wallet&action=create&userId=' . $userId . '&sort=user&order=asc&perPage=200',
+        );
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $rows = $this->pageItems($I);
+        $I->assertNotEmpty($rows);
+        foreach ($rows as $row) {
+            $I->assertSame($userId, $row['userId']);
+            $I->assertSame('admin@finik.local', $row['userEmail']);
+            $I->assertNotEmpty($row['userName']);
+        }
+
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function listRejectsInvalidSortAndOrder(ApiTester $I): void
+    {
+        $I->sendGET('/audit?sort=name');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/audit?order=up');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
     public function updateLogsDiffOfChangedFields(ApiTester $I): void
@@ -256,6 +334,31 @@ final readonly class AuditCest
     private function deleteWallet(ApiTester $I, int $walletId): void
     {
         $I->sendDELETE('/wallets/' . $walletId);
+    }
+
+    /**
+     * Id кошельков из текущей страницы журнала в порядке ответа.
+     *
+     * @param list<int> $walletIds
+     * @return list<int>
+     */
+    private function walletCreateIds(ApiTester $I, array $walletIds): array
+    {
+        $expected = [];
+        foreach ($walletIds as $walletId) {
+            $expected[(string) $walletId] = true;
+        }
+
+        $result = [];
+        foreach ($this->pageItems($I) as $row) {
+            $entityId = (string) ($row['entityId'] ?? '');
+            if (!isset($expected[$entityId])) {
+                continue;
+            }
+            $result[] = (int) $entityId;
+        }
+
+        return $result;
     }
 
     /**

@@ -135,6 +135,10 @@ Query-параметры (опциональны, применяются вме�
 | `page` | integer | `1` | Номер страницы, с 1 |
 | `perPage` | integer | `50` | Размер страницы, `1..200` |
 
+`GET /audit` дополнительно принимает `sort=createdAt|user` и `order=asc|desc`
+(по умолчанию `createdAt desc`). В каждой записи журнала есть `userName` и
+`userEmail` автора (`null` для системных записей и удалённых пользователей).
+
 ```json
 {
   "status": "success",

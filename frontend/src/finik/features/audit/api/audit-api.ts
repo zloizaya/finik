@@ -24,7 +24,7 @@ import { auditLogFromApi, type AuditFilters } from '../../../entities/audit';
 
 export type AuditLogPageQuery = AuditFilters & { page?: number; perPage?: number };
 
-/** GET /audit?entityType=&entityId=&userId=&from=&to=&action=&page=&perPage= */
+/** GET /audit?entityType=&entityId=&userId=&from=&to=&action=&sort=&order=&page=&perPage= */
 export function useAuditLogsQuery(filters: AuditLogPageQuery) {
   return useQuery({
     queryKey: qk.auditLogs(filters),
@@ -40,6 +40,8 @@ export function useAuditLogsQuery(filters: AuditLogPageQuery) {
               action: filters.action ?? null,
               from: filters.from ?? null,
               to: filters.to ?? null,
+              sort: filters.sort ?? null,
+              order: filters.order ?? null,
             },
             filters.page,
             filters.perPage ?? MAX_PER_PAGE,

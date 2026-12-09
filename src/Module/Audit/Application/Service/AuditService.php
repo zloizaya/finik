@@ -72,8 +72,8 @@ final class AuditService implements AuditServiceInterface
     }
 
     /**
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string} $filters
-     * @return array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable}
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string, sort?: string, order?: string} $filters
+     * @return array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable, sort?: string, order?: string}
      */
     private function toCriteria(array $filters): array
     {
@@ -96,6 +96,12 @@ final class AuditService implements AuditServiceInterface
         }
         if (array_key_exists('to', $filters) && $filters['to'] !== '') {
             $criteria['to'] = new DateTimeImmutable($filters['to']);
+        }
+        if (array_key_exists('sort', $filters) && $filters['sort'] !== '') {
+            $criteria['sort'] = $filters['sort'];
+        }
+        if (array_key_exists('order', $filters) && $filters['order'] !== '') {
+            $criteria['order'] = $filters['order'];
         }
 
         return $criteria;

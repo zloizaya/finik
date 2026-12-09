@@ -24,26 +24,77 @@ namespace App\Module\Audit\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Audit\Domain\Entity\AuditLog;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+
+use function array_filter;
+use function array_key_exists;
+use function ctype_digit;
+use function implode;
+use function trim;
 
 /**
  * @implements PresenterInterface<AuditLog>
  */
-final readonly class AuditLogPresenter implements PresenterInterface
+final class AuditLogPresenter implements PresenterInterface
 {
+    /** @var array<string, array{name: ?string, email: ?string}> */
+    private array $userCache = [];
+
+    public function __construct(private readonly UserRepositoryInterface $users)
+    {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof AuditLog) {
             return [];
         }
 
+        $userId = $value->getUserId();
+        $user = $this->user($userId);
+
         return [
             'id' => $value->getId(),
             'entityType' => $value->getEntityType(),
             'entityId' => $value->getEntityId(),
             'action' => $value->getAction(),
-            'userId' => $value->getUserId(),
+            'userId' => $userId,
+            'userName' => $user['name'],
+            'userEmail' => $user['email'],
             'changes' => $value->getChanges(),
             'createdAt' => $value->getCreatedAt()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * ФИО автора или email; null для системных записей и удалённых пользователей.
+     *
+     * @return array{name: ?string, email: ?string}
+     */
+    private function user(?string $userId): array
+    {
+        if ($userId === null || $userId === '' || !ctype_digit($userId)) {
+            return ['name' => null, 'email' => null];
+        }
+
+        if (array_key_exists($userId, $this->userCache)) {
+            return $this->userCache[$userId];
+        }
+
+        $user = $this->users->findById((int) $userId);
+        if ($user === null) {
+            return $this->userCache[$userId] = ['name' => null, 'email' => null];
+        }
+
+        $name = trim(implode(' ', array_filter([
+            $user->getLastName(),
+            $user->getFirstName(),
+            $user->getMiddleName(),
+        ], static fn (?string $part): bool => $part !== null && trim($part) !== '')));
+
+        return $this->userCache[$userId] = [
+            'name' => $name === '' ? $user->getEmail() : $name,
+            'email' => $user->getEmail(),
         ];
     }
 }
