@@ -19,22 +19,20 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Select, Table, TextInput } from '@gravity-ui/uikit';
-import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { EllipsisVertical, Pencil, PersonXmark, Persons, Plus, TrashBin } from '@gravity-ui/icons';
+import { Button, Select, Table, TextInput } from '@gravity-ui/uikit';
+import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { Persons, Plus } from '@gravity-ui/icons';
 import {
   useAllEmployeesQuery,
-  useDeleteEmployeeMutation,
   useEmployeesQuery,
-  useTerminateEmployeeMutation,
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
 import { useAuthStore } from '../../features/auth/model/auth-store';
-import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
+import { navigateToEmployee } from '../../app/router';
 import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
-import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { isInteractiveRowClick } from '../../shared/lib/table';
 import {
   ContentCard,
   DataPagination,
@@ -51,7 +49,6 @@ import {
   SortableHeader,
   StatusLabel,
   TableSkeleton,
-  TwoLineCell,
 } from '../../shared/ui/data-table';
 import tableStyles from '../../shared/ui/data-table.module.css';
 import { EMPLOYEE_STATUS_LABEL, type Employee, type EmployeeStatus } from '../../entities/employee';
@@ -100,6 +97,18 @@ const STATUS_OPTIONS = [
   { value: 'terminated', content: 'Уволен' },
 ];
 
+function EmployeeCell({ employee }: { employee: Employee }) {
+  return (
+    <span className={styles.employeeCell}>
+      <span className={styles.employeeName}>{employee.fullName}</span>
+      <span className={styles.employeeMeta}>{employee.position}</span>
+      {employee.departmentName ? (
+        <span className={styles.employeeMeta}>{employee.departmentName}</span>
+      ) : null}
+    </span>
+  );
+}
+
 function parseFilters(params: URLSearchParams): EmployeesFilters {
   const status = params.get('status');
   const sortRaw = params.get('sort') ?? DEFAULT_FILTERS.sort;
@@ -127,12 +136,7 @@ export function EmployeesPage() {
   const searchInput = searchDraft ?? filters.q;
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const [editing, setEditing] = useState<Employee | null>(null);
-  const [terminating, setTerminating] = useState<Employee | null>(null);
-  const [deleting, setDeleting] = useState<Employee | null>(null);
 
-  const deleteMutation = useDeleteEmployeeMutation();
-  const terminateMutation = useTerminateEmployeeMutation();
   const employeesQuery = useEmployeesQuery(
     {
       search: filters.q || undefined,
@@ -174,76 +178,6 @@ export function EmployeesPage() {
   const activeFilterCount = (filters.q !== '' ? 1 : 0) + (filters.status !== 'all' ? 1 : 0);
   const isFiltered = activeFilterCount > 0;
 
-  const runTerminate = (employee: Employee): void => {
-    terminateMutation
-      .mutateAsync({ id: employee.id })
-      .then(() => {
-        notifySuccess('Сотрудник уволен', employee.fullName);
-        setTerminating(null);
-      })
-      .catch((error: unknown) =>
-        notifyError(
-          'Не удалось уволить сотрудника',
-          error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
-        ),
-      );
-  };
-
-  const runDelete = (employee: Employee): void => {
-    deleteMutation
-      .mutateAsync(employee.id)
-      .then(() => {
-        notifySuccess('Сотрудник удалён', employee.fullName);
-        setDeleting(null);
-      })
-      .catch((error: unknown) =>
-        notifyError(
-          'Не удалось удалить сотрудника',
-          error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
-        ),
-      );
-  };
-
-  const rowActions = (employee: Employee): DropdownMenuItem[] => {
-    const items: DropdownMenuItem[] = [];
-    if (employee.status !== 'terminated') {
-      items.push(
-        {
-          action: () => setEditing(employee),
-          text: 'Изменить',
-          iconStart: <Pencil width={16} height={16} />,
-        },
-        {
-          action: () => setTerminating(employee),
-          text: 'Уволить',
-          theme: 'danger',
-          iconStart: <PersonXmark width={16} height={16} />,
-        },
-      );
-    }
-    items.push({
-      action: () => setDeleting(employee),
-      text: 'Удалить',
-      theme: 'danger',
-      iconStart: <TrashBin width={16} height={16} />,
-    });
-    return items;
-  };
-
-  const actionsSwitcher = (employee: Employee) => (
-    <DropdownMenu
-      items={rowActions(employee)}
-      size="s"
-      switcher={
-        <Button view="flat" size="s" aria-label={`Действия с сотрудником «${employee.fullName}»`}>
-          <Button.Icon>
-            <EllipsisVertical width={16} height={16} aria-hidden />
-          </Button.Icon>
-        </Button>
-      }
-    />
-  );
-
   const columns: TableColumnConfig<Employee>[] = [
     {
       id: 'fullName',
@@ -256,9 +190,15 @@ export function EmployeesPage() {
           onSort={changeSort}
         />
       ),
-      width: '30%',
+      width: '32%',
       template: (employee) => (
-        <TwoLineCell primary={employee.fullName} secondary={employee.position} />
+        <a
+          href={`#/employees/${employee.id}`}
+          className={styles.rowLink}
+          aria-label={`Открыть карточку сотрудника «${employee.fullName}»`}
+        >
+          <EmployeeCell employee={employee} />
+        </a>
       ),
     },
     ...(isAdmin
@@ -353,19 +293,11 @@ export function EmployeesPage() {
         </StatusLabel>
       ),
     },
-    {
-      id: 'actions',
-      name: '',
-      template: actionsSwitcher,
-      width: 60,
-      align: 'end',
-      sticky: 'end',
-    },
   ];
 
   let content: React.ReactNode;
   if (employeesQuery.isLoading) {
-    content = <TableSkeleton rows={8} columns={isAdmin ? 8 : 7} label="Загрузка сотрудников" />;
+    content = <TableSkeleton rows={8} columns={isAdmin ? 7 : 6} label="Загрузка сотрудников" />;
   } else if (employeesQuery.isError) {
     content = (
       <ErrorState
@@ -413,21 +345,34 @@ export function EmployeesPage() {
             className={tableStyles.table}
             qa="employees-table"
             aria-label="Сотрудники"
+            onRowClick={(employee, _index, event) => {
+              if (!isInteractiveRowClick(event)) {
+                navigateToEmployee(employee.id);
+              }
+            }}
           />
         </div>
         <DataCardList label="Сотрудники" busy={employeesQuery.isFetching}>
           {employeesQuery.data.items.map((employee) => (
             <DataCard
               key={employee.id}
-              title={employee.fullName}
+              title={
+                <a
+                  href={`#/employees/${employee.id}`}
+                  className={styles.cardTitleLink}
+                  aria-label={`Открыть карточку сотрудника «${employee.fullName}»`}
+                >
+                  {employee.fullName}
+                </a>
+              }
               subtitle={employee.position}
               badge={
                 <StatusLabel theme={STATUS_THEMES[employee.status]}>
                   {EMPLOYEE_STATUS_LABEL[employee.status]}
                 </StatusLabel>
               }
-              actions={actionsSwitcher(employee)}
             >
+              <DataCardRow label="Подразделение">{employee.departmentName ?? '—'}</DataCardRow>
               <DataCardRow label="Приём">{formatDateRu(employee.hireDate)}</DataCardRow>
               {isAdmin ? (
                 <DataCardRow label="Пользователь">{employee.userName ?? '—'}</DataCardRow>
@@ -555,43 +500,6 @@ export function EmployeesPage() {
       </ContentCard>
 
       <EmployeeFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
-      <EmployeeFormModal
-        open={editing !== null}
-        employee={editing}
-        onClose={() => setEditing(null)}
-      />
-
-      <ConfirmDialog
-        open={terminating !== null}
-        title="Уволить сотрудника?"
-        message={
-          <>
-            Сотрудник <b>{terminating?.fullName}</b> будет уволен на текущую дату. Действие
-            необратимо: начисления за закрытые периоды останутся в истории.
-          </>
-        }
-        confirmLabel="Уволить"
-        danger
-        loading={terminateMutation.isPending}
-        onConfirm={() => terminating && void runTerminate(terminating)}
-        onClose={() => setTerminating(null)}
-      />
-
-      <ConfirmDialog
-        open={deleting !== null}
-        title="Удалить сотрудника?"
-        message={
-          <>
-            Карточка <b>{deleting?.fullName}</b> будет удалена. Если есть начисления, удаление
-            будет отклонено.
-          </>
-        }
-        confirmLabel="Удалить"
-        danger
-        loading={deleteMutation.isPending}
-        onConfirm={() => deleting && void runDelete(deleting)}
-        onClose={() => setDeleting(null)}
-      />
     </div>
   );
 }

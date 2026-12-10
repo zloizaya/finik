@@ -39,6 +39,18 @@ export interface Employee {
   id: number;
   fullName: string;
   position: string;
+  /** Контактный телефон в формате +7XXXXXXXXXX. */
+  phone: string | null;
+  email: string | null;
+  /** Y-m-d */
+  birthDate: string | null;
+  managerId: number | null;
+  managerName?: string | null;
+  employmentType: string | null;
+  schedule: string | null;
+  /** Y-m-d */
+  probationEndDate: string | null;
+  address: string | null;
   /** Y-m-d */
   hireDate: string;
   /** Y-m-d, null — работает */
@@ -50,6 +62,7 @@ export interface Employee {
   createdAt: string;
   updatedAt: string | null;
   departmentId?: number | null;
+  departmentName?: string | null;
   /** Привязанный системный пользователь (GET /employees), null — не привязан. */
   userId: number | null;
   userName?: string | null;
@@ -60,6 +73,15 @@ interface RawEmployee {
   id: number;
   fullName: string;
   position: string;
+  phone?: string | null;
+  email?: string | null;
+  birthDate?: string | null;
+  managerId?: number | null;
+  managerName?: string | null;
+  employmentType?: string | null;
+  schedule?: string | null;
+  probationEndDate?: string | null;
+  address?: string | null;
   hireDate: string;
   terminationDate: string | null;
   salary: number;
@@ -68,6 +90,8 @@ interface RawEmployee {
   status: string;
   createdAt: string;
   updatedAt: string | null;
+  departmentId?: number | null;
+  departmentName?: string | null;
   userId?: number | null;
   userName?: string | null;
   userEmail?: string | null;
@@ -76,6 +100,16 @@ interface RawEmployee {
 export function employeeFromApi(raw: RawEmployee): Employee {
   return {
     ...raw,
+    phone: raw.phone ?? null,
+    email: raw.email ?? null,
+    birthDate: raw.birthDate ?? null,
+    managerId: raw.managerId ?? null,
+    managerName: raw.managerName ?? null,
+    employmentType: raw.employmentType ?? null,
+    schedule: raw.schedule ?? null,
+    probationEndDate: raw.probationEndDate ?? null,
+    address: raw.address ?? null,
+    departmentName: raw.departmentName ?? null,
     salary: asKopecks(raw.salary),
     status: raw.status as EmployeeStatus,
     userId: raw.userId ?? null,
@@ -100,6 +134,16 @@ export interface CreateEmployeePayload {
   paymentDay?: number;
   status?: 'active' | 'on_leave';
   departmentId?: number | null;
+  phone?: string | null;
+  email?: string | null;
+  /** Y-m-d */
+  birthDate?: string | null;
+  managerId?: number | null;
+  employmentType?: string | null;
+  schedule?: string | null;
+  /** Y-m-d */
+  probationEndDate?: string | null;
+  address?: string | null;
 }
 
 /** PayrollPayment entity (GET /payroll). */

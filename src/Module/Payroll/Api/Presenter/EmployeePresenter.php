@@ -27,6 +27,7 @@ use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 
 use function implode;
 use function trim;
@@ -39,6 +40,7 @@ final readonly class EmployeePresenter implements PresenterInterface
     public function __construct(
         private ?DepartmentRepositoryInterface $departmentRepository = null,
         private ?UserRepositoryInterface $userRepository = null,
+        private ?EmployeeRepositoryInterface $employeeRepository = null,
     ) {
     }
 
@@ -50,11 +52,23 @@ final readonly class EmployeePresenter implements PresenterInterface
 
         $userId = $value->getUserId();
         $user = $userId === null ? null : $this->userRepository?->findById($userId);
+        $managerId = $value->getManagerId();
 
         return [
             'id' => $value->getId(),
             'fullName' => $value->getFullName(),
             'position' => $value->getPosition(),
+            'phone' => $value->getPhone(),
+            'email' => $value->getEmail(),
+            'birthDate' => $value->getBirthDate()?->format('Y-m-d'),
+            'managerId' => $managerId,
+            'managerName' => $managerId === null
+                ? null
+                : $this->employeeRepository?->findById($managerId)?->getFullName(),
+            'employmentType' => $value->getEmploymentType(),
+            'schedule' => $value->getSchedule(),
+            'probationEndDate' => $value->getProbationEndDate()?->format('Y-m-d'),
+            'address' => $value->getAddress(),
             'hireDate' => $value->getHireDate()->format('Y-m-d'),
             'terminationDate' => $value->getTerminationDate()?->format('Y-m-d'),
             'salary' => $value->getSalary(),

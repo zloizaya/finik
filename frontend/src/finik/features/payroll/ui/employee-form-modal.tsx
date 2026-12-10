@@ -21,7 +21,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { z } from 'zod';
 import { Button, Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
@@ -42,31 +41,11 @@ import { UserViewModal } from '../../users/ui/user-view-modal';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import type { Employee } from '../../../entities/employee';
 import type { User } from '../../../entities/user';
+import {
+  buildEmployeeFormSchema,
+  type EmployeeFormValues,
+} from '../lib/employee-form-schema';
 import styles from './employee-form-modal.module.css';
-
-const schema = z.object({
-  fullName: z.string().trim().min(1, 'Введите ФИО').max(255, 'Не больше 255 символов'),
-  position: z.string().trim().min(1, 'Введите должность').max(255, 'Не больше 255 символов'),
-  hireDate: z.string().min(1, 'Укажите дату приёма'),
-  salary: z
-    .string()
-    .refine((value) => {
-      const parsed = parseRublesInput(value);
-      return parsed !== null && parsed > 0;
-    }, 'Укажите оклад больше нуля'),
-  currency: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z]{3}$/, 'Трёхбуквенный код валюты'),
-  paymentDay: z.string().refine(
-    (value) => value.trim() === '' || (Number(value) >= 1 && Number(value) <= 31),
-    'День выплаты — от 1 до 31',
-  ),
-  status: z.enum(['active', 'on_leave']),
-  departmentId: z.string(),
-});
-
-type EmployeeFormValues = z.infer<typeof schema>;
 
 function fromEmployee(employee?: Employee | null): EmployeeFormValues {
   return {
@@ -78,7 +57,20 @@ function fromEmployee(employee?: Employee | null): EmployeeFormValues {
     paymentDay: employee ? String(employee.paymentDay) : '',
     status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
     departmentId: employee?.departmentId ? String(employee.departmentId) : '',
+    phone: employee?.phone ?? '',
+    email: employee?.email ?? '',
+    birthDate: employee?.birthDate ?? '',
+    managerId: employee?.managerId ? String(employee.managerId) : '',
+    employmentType: employee?.employmentType ?? '',
+    schedule: employee?.schedule ?? '',
+    probationEndDate: employee?.probationEndDate ?? '',
+    address: employee?.address ?? '',
   };
+}
+
+function optionalText(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
 }
 
 export interface EmployeeFormModalProps {
@@ -102,15 +94,17 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const updateMutation = useUpdateEmployeeMutation();
   const updateUserMutation = useUpdateEmployeeUserMutation();
   const usersQuery = useUsersQuery(canManageUser);
-  const employeesQuery = useAllEmployeesQuery(canManageUser);
+  const employeesQuery = useAllEmployeesQuery(open);
   const [mappedUserId, setMappedUserId] = useState<number | null>(employee?.userId ?? null);
   const [assigningUser, setAssigningUser] = useState(false);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
 
+  const schema = useMemo(() => buildEmployeeFormSchema(employee?.id), [employee?.id]);
   const form = useForm<EmployeeFormValues>({
     resolver: standardSchemaResolver(schema),
     defaultValues: fromEmployee(employee),
   });
+  const saving = createMutation.isPending || updateMutation.isPending;
 
   useEffect(() => {
     if (open) {
@@ -163,6 +157,33 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
     [usersQuery.data, mappedUserIds, mappedUserId],
   );
 
+  const managerOptions = useMemo(() => {
+    const options = [
+      { value: '', content: 'Без руководителя' },
+      ...(employeesQuery.data ?? [])
+        .filter((item) => item.id !== employee?.id)
+        .map((item) => ({
+          value: String(item.id),
+          content: item.position
+            ? `${item.fullName} — ${item.position}`
+            : item.fullName,
+        })),
+    ];
+
+    // Текущий руководитель может не попасть в первые 200 сотрудников.
+    if (
+      employee?.managerId &&
+      !options.some((option) => option.value === String(employee.managerId))
+    ) {
+      options.push({
+        value: String(employee.managerId),
+        content: employee.managerName ?? `Сотрудник #${employee.managerId}`,
+      });
+    }
+
+    return options;
+  }, [employeesQuery.data, employee?.id, employee?.managerId, employee?.managerName]);
+
   const changeUser = (userId: number | null): void => {
     if (!employee) return;
 
@@ -185,6 +206,8 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   };
 
   const submit = form.handleSubmit(async (values) => {
+    if (saving) return;
+
     const payload = {
       fullName: values.fullName,
       position: values.position,
@@ -192,8 +215,16 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       salary: parseRublesInput(values.salary) ?? 0,
       currency: values.currency.toUpperCase(),
       paymentDay: values.paymentDay.trim() === '' ? 1 : Number(values.paymentDay),
-      status: values.status,
+      status: isTerminated ? undefined : values.status,
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
+      phone: optionalText(values.phone),
+      email: optionalText(values.email),
+      birthDate: optionalText(values.birthDate),
+      managerId: values.managerId === '' ? null : Number(values.managerId),
+      employmentType: optionalText(values.employmentType),
+      schedule: optionalText(values.schedule),
+      probationEndDate: optionalText(values.probationEndDate),
+      address: optionalText(values.address),
     };
 
     try {
@@ -233,20 +264,20 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
         <form onSubmit={submit} noValidate aria-label="Форма сотрудника">
           <div className={styles.stack}>
             <TextInput
-              label="ФИО"
+              label="ФИО *"
               placeholder="Иванов Иван Иванович"
               {...textProps('fullName')}
               qa="employee-name-input"
             />
             <div className={styles.grid}>
               <TextInput
-                label="Должность"
+                label="Должность *"
                 placeholder="Менеджер по продажам"
                 {...textProps('position')}
                 qa="employee-position-input"
               />
               <div className={styles.field}>
-                <span className={styles.label}>Дата приёма</span>
+                <span className={styles.label}>Дата приёма *</span>
                 <DatePicker
                   format={UI_DATE_FORMAT}
                   value={fromApiDate(form.watch('hireDate'))}
@@ -259,9 +290,122 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
                 />
               </div>
             </div>
+
+            <span className={styles.sectionTitle}>Личные данные</span>
+            <div className={styles.grid}>
+              <TextInput
+                label="Телефон"
+                placeholder="+7XXXXXXXXXX"
+                value={form.watch('phone')}
+                onUpdate={(value) => form.setValue('phone', value, { shouldValidate: true })}
+                validationState={form.formState.errors.phone ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.phone?.message}
+                qa="employee-phone-input"
+              />
+              <TextInput
+                label="Email"
+                placeholder="name@example.com"
+                value={form.watch('email')}
+                onUpdate={(value) => form.setValue('email', value, { shouldValidate: true })}
+                validationState={form.formState.errors.email ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.email?.message}
+                qa="employee-email-input"
+              />
+            </div>
             <div className={styles.grid}>
               <div className={styles.field}>
-                <span className={styles.label}>Оклад</span>
+                <span className={styles.label}>Дата рождения</span>
+                <div data-qa="employee-birth-date">
+                  <DatePicker
+                    format={UI_DATE_FORMAT}
+                    value={fromApiDate(form.watch('birthDate'))}
+                    onUpdate={(value) => {
+                      form.setValue('birthDate', value ? toApiDate(value) : '', {
+                        shouldValidate: true,
+                      });
+                    }}
+                    className={styles.dateControl}
+                  />
+                </div>
+                {form.formState.errors.birthDate?.message ? (
+                  <span className={styles.error}>{form.formState.errors.birthDate.message}</span>
+                ) : null}
+              </div>
+              <div className={styles.field}>
+                <Select
+                  label="Руководитель"
+                  width="max"
+                  value={[form.watch('managerId')]}
+                  options={managerOptions}
+                  onUpdate={(values) =>
+                    form.setValue('managerId', values[0] ?? '', { shouldValidate: true })
+                  }
+                  loading={employeesQuery.isLoading}
+                  filterable
+                  qa="employee-manager-select"
+                />
+                {form.formState.errors.managerId?.message ? (
+                  <span className={styles.error}>{form.formState.errors.managerId.message}</span>
+                ) : null}
+              </div>
+            </div>
+            <TextInput
+              label="Адрес"
+              placeholder="Город, улица, дом"
+              value={form.watch('address')}
+              onUpdate={(value) => form.setValue('address', value, { shouldValidate: true })}
+              validationState={form.formState.errors.address ? 'invalid' : undefined}
+              errorMessage={form.formState.errors.address?.message}
+              qa="employee-address-input"
+            />
+
+            <span className={styles.sectionTitle}>Условия работы</span>
+            <div className={styles.grid}>
+              <TextInput
+                label="Тип занятости"
+                placeholder="Полная"
+                value={form.watch('employmentType')}
+                onUpdate={(value) =>
+                  form.setValue('employmentType', value, { shouldValidate: true })
+                }
+                validationState={form.formState.errors.employmentType ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.employmentType?.message}
+                qa="employee-employment-type-input"
+              />
+              <TextInput
+                label="График"
+                placeholder="5/2"
+                value={form.watch('schedule')}
+                onUpdate={(value) => form.setValue('schedule', value, { shouldValidate: true })}
+                validationState={form.formState.errors.schedule ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.schedule?.message}
+                qa="employee-schedule-input"
+              />
+            </div>
+            <div className={styles.field}>
+              <span className={styles.label}>Окончание испытательного срока</span>
+              <div data-qa="employee-probation-end-date">
+                <DatePicker
+                  format={UI_DATE_FORMAT}
+                  value={fromApiDate(form.watch('probationEndDate'))}
+                  onUpdate={(value) => {
+                    form.setValue('probationEndDate', value ? toApiDate(value) : '', {
+                      shouldValidate: true,
+                    });
+                  }}
+                  className={styles.dateControl}
+                />
+              </div>
+              {form.formState.errors.probationEndDate?.message ? (
+                <span className={styles.error}>
+                  {form.formState.errors.probationEndDate.message}
+                </span>
+              ) : null}
+            </div>
+
+            <div className={styles.grid}>
+              <div className={styles.field}>
+                <span className={styles.label}>Оклад *</span>
                 <MoneyInput
                   value={form.watch('salary')}
                   onUpdate={(value) => form.setValue('salary', value, { shouldValidate: true })}
@@ -289,21 +433,28 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
               />
             </div>
             <div className={styles.field}>
-              <Select
-                label="Статус"
-                width="max"
-                value={[form.watch('status')]}
-                options={[
-                  { value: 'active', content: 'Работает' },
-                  { value: 'on_leave', content: 'В отпуске' },
-                ]}
-                onUpdate={(value) =>
-                  form.setValue('status', (value[0] ?? 'active') as 'active' | 'on_leave', {
-                    shouldValidate: true,
-                  })
-                }
-                qa="employee-status-select"
-              />
+              {isTerminated ? (
+                <>
+                  <span className={styles.label}>Статус</span>
+                  <Text color="secondary">Уволен</Text>
+                </>
+              ) : (
+                <Select
+                  label="Статус"
+                  width="max"
+                  value={[form.watch('status')]}
+                  options={[
+                    { value: 'active', content: 'Работает' },
+                    { value: 'on_leave', content: 'В отпуске' },
+                  ]}
+                  onUpdate={(value) =>
+                    form.setValue('status', (value[0] ?? 'active') as 'active' | 'on_leave', {
+                      shouldValidate: true,
+                    })
+                  }
+                  qa="employee-status-select"
+                />
+              )}
             </div>
             <div className={styles.field}>
               <DepartmentSelect
@@ -416,8 +567,8 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
         onClickButtonApply={() => void submit()}
         textButtonCancel="Отмена"
         textButtonApply={isEdit ? 'Сохранить' : 'Добавить'}
-        loading={form.formState.isSubmitting}
-        propsButtonApply={{ view: 'action', qa: 'employee-submit' }}
+        loading={saving}
+        propsButtonApply={{ view: 'action', qa: 'employee-submit', disabled: saving }}
       />
       </Dialog>
       <UserViewModal

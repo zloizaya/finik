@@ -55,6 +55,11 @@ interface EmployeeServiceInterface
      */
     public function findOrFail(int $id): Employee;
 
+    /**
+     * @param array<string, mixed> $profile дополнительные поля карточки
+     *        (phone, email, birthDate, managerId, employmentType, schedule,
+     *        probationEndDate, address)
+     */
     public function create(
         string $fullName,
         string $position,
@@ -63,8 +68,9 @@ interface EmployeeServiceInterface
         ?string $currency,
         ?int $paymentDay,
         ?int $legalEntityId = null,
-            ?int $departmentId = null,
-): Employee;
+        ?int $departmentId = null,
+        array $profile = [],
+    ): Employee;
 
     /**
      * @param array<string, mixed> $fields

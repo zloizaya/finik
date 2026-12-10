@@ -30,6 +30,10 @@ use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
+use function filter_var;
+use function mb_strlen;
+use function trim;
+
 #[Entity(table: 'employees')]
 #[CreatedAt(field: 'createdAt', column: 'created_at')]
 #[UpdatedAt(field: 'updatedAt', column: 'updated_at')]
@@ -43,6 +47,34 @@ class Employee
 
     #[Column(type: 'string(255)')]
     private string $position;
+
+    /** Контактный телефон в формате +7XXXXXXXXXX. */
+    #[Column(type: 'string(32)', nullable: true)]
+    private ?string $phone = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $email = null;
+
+    #[Column(type: 'date', nullable: true)]
+    private ?DateTimeImmutable $birthDate = null;
+
+    /** Руководитель — другой сотрудник. */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $managerId = null;
+
+    /** Характер занятости (полная, частичная, договор). */
+    #[Column(type: 'string(32)', nullable: true)]
+    private ?string $employmentType = null;
+
+    /** График работы. */
+    #[Column(type: 'string(64)', nullable: true)]
+    private ?string $schedule = null;
+
+    #[Column(type: 'date', nullable: true)]
+    private ?DateTimeImmutable $probationEndDate = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $address = null;
 
     #[Column(type: 'date')]
     private DateTimeImmutable $hireDate;
@@ -118,6 +150,51 @@ class Employee
         return $value;
     }
 
+    public static function assertPhone(?string $phone): ?string
+    {
+        $phone = $phone === null ? null : trim($phone);
+
+        if ($phone === null || $phone === '') {
+            return null;
+        }
+
+        if (preg_match('/^\+7\d{10}$/', $phone) !== 1) {
+            throw new InvalidArgumentException('Phone must match +7XXXXXXXXXX.');
+        }
+
+        return $phone;
+    }
+
+    public static function assertEmail(?string $email): ?string
+    {
+        $email = $email === null ? null : trim($email);
+
+        if ($email === null || $email === '') {
+            return null;
+        }
+
+        if (mb_strlen($email) > 255 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('Email is invalid.');
+        }
+
+        return $email;
+    }
+
+    public static function assertOptionalText(?string $value, string $field, int $maxLength): ?string
+    {
+        $value = $value === null ? null : trim($value);
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (mb_strlen($value) > $maxLength) {
+            throw new InvalidArgumentException($field . ' must not exceed ' . $maxLength . ' characters.');
+        }
+
+        return $value;
+    }
+
     public static function assertCurrency(string $currency): string
     {
         $currency = strtoupper(trim($currency));
@@ -149,6 +226,94 @@ class Employee
     public function getPosition(): string
     {
         return $this->position;
+    }
+
+    public function getPhone(): ?string
+    {
+        return $this->phone;
+    }
+
+    public function changePhone(?string $phone): void
+    {
+        $this->phone = self::assertPhone($phone);
+    }
+
+    public function getEmail(): ?string
+    {
+        return $this->email;
+    }
+
+    public function changeEmail(?string $email): void
+    {
+        $this->email = self::assertEmail($email);
+    }
+
+    public function getBirthDate(): ?DateTimeImmutable
+    {
+        return $this->birthDate;
+    }
+
+    public function changeBirthDate(?DateTimeImmutable $birthDate): void
+    {
+        if ($birthDate !== null && $birthDate >= new DateTimeImmutable('today')) {
+            throw new InvalidArgumentException('Birth date must be in the past.');
+        }
+
+        $this->birthDate = $birthDate;
+    }
+
+    public function getManagerId(): ?int
+    {
+        return $this->managerId;
+    }
+
+    public function changeManagerId(?int $managerId): void
+    {
+        if ($managerId !== null && $managerId <= 0) {
+            throw new InvalidArgumentException('Manager ID must be a positive integer.');
+        }
+
+        $this->managerId = $managerId;
+    }
+
+    public function getEmploymentType(): ?string
+    {
+        return $this->employmentType;
+    }
+
+    public function changeEmploymentType(?string $employmentType): void
+    {
+        $this->employmentType = self::assertOptionalText($employmentType, 'Employment type', 32);
+    }
+
+    public function getSchedule(): ?string
+    {
+        return $this->schedule;
+    }
+
+    public function changeSchedule(?string $schedule): void
+    {
+        $this->schedule = self::assertOptionalText($schedule, 'Schedule', 64);
+    }
+
+    public function getProbationEndDate(): ?DateTimeImmutable
+    {
+        return $this->probationEndDate;
+    }
+
+    public function changeProbationEndDate(?DateTimeImmutable $probationEndDate): void
+    {
+        $this->probationEndDate = $probationEndDate;
+    }
+
+    public function getAddress(): ?string
+    {
+        return $this->address;
+    }
+
+    public function changeAddress(?string $address): void
+    {
+        $this->address = self::assertOptionalText($address, 'Address', 255);
     }
 
     public function getHireDate(): DateTimeImmutable

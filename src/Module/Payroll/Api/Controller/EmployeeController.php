@@ -27,11 +27,13 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
+use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Payroll\Api\Presenter\EmployeePresenter;
 use App\Module\Payroll\Domain\Exception\EmployeeHasPaymentsException;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
 use App\Module\Payroll\Domain\Exception\EmployeeTerminatedException;
 use App\Module\Payroll\Domain\Exception\EmployeeUserAlreadyMappedException;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -44,6 +46,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\Date\Date;
+use Yiisoft\Validator\Rule\Email;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
@@ -67,6 +70,8 @@ final readonly class EmployeeController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private UserRepositoryInterface $userRepository,
+        private DepartmentRepositoryInterface $departmentRepository,
+        private EmployeeRepositoryInterface $employeeRepository,
     ) {
     }
 
@@ -117,7 +122,7 @@ final readonly class EmployeeController
 
         return $this->responseFactory->paginated(
             $page,
-            new EmployeePresenter(userRepository: $this->userRepository),
+            $this->presenter(),
         );
     }
 
@@ -135,6 +140,14 @@ final readonly class EmployeeController
                 new OA\Property(property: 'currency', type: 'string', example: 'RUB'),
                 new OA\Property(property: 'paymentDay', type: 'integer', example: 10),
                 new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица'),
+                new OA\Property(property: 'phone', type: 'string', nullable: true, example: '+79990000000'),
+                new OA\Property(property: 'email', type: 'string', nullable: true, example: 'ivanov@example.com'),
+                new OA\Property(property: 'birthDate', type: 'string', format: 'date', nullable: true),
+                new OA\Property(property: 'managerId', type: 'integer', nullable: true, description: 'ID руководителя (другого сотрудника)'),
+                new OA\Property(property: 'employmentType', type: 'string', nullable: true, example: 'full-time'),
+                new OA\Property(property: 'schedule', type: 'string', nullable: true, example: '5/2'),
+                new OA\Property(property: 'probationEndDate', type: 'string', format: 'date', nullable: true),
+                new OA\Property(property: 'address', type: 'string', nullable: true),
             ]),
         ),
         responses: [
@@ -155,6 +168,14 @@ final readonly class EmployeeController
             'paymentDay' => [new Integer(min: 1, max: 31, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'phone' => [new StringValue(skipOnEmpty: true), new Regex('/^\+7\d{10}$/', skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+            'email' => [new StringValue(skipOnEmpty: true), new Email(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'birthDate' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'managerId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'employmentType' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+            'schedule' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
+            'probationEndDate' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'address' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -171,6 +192,7 @@ final readonly class EmployeeController
                 isset($data['paymentDay']) ? (int) $data['paymentDay'] : null,
                 isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
                 isset($data['departmentId']) && $data['departmentId'] !== '' ? (int) $data['departmentId'] : null,
+                self::profileFields($data),
             );
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -181,7 +203,7 @@ final readonly class EmployeeController
         }
 
         return $this->responseFactory
-            ->success($employee, new EmployeePresenter(userRepository: $this->userRepository))
+            ->success($employee, $this->presenter())
             ->withStatus(Status::CREATED);
     }
 
@@ -203,7 +225,7 @@ final readonly class EmployeeController
             return $this->responseFactory->notFound(EmployeeNotFoundException::forId($id)->getMessage());
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
+        return $this->responseFactory->success($employee, $this->presenter());
     }
 
     #[OA\Patch(
@@ -223,6 +245,14 @@ final readonly class EmployeeController
                 new OA\Property(property: 'hireDate', type: 'string', format: 'date'),
                 new OA\Property(property: 'status', type: 'string', enum: ['active', 'on_leave']),
                 new OA\Property(property: 'legalEntityId', type: 'integer', nullable: true, description: 'ID юрлица (null — снять привязку)'),
+                new OA\Property(property: 'phone', type: 'string', nullable: true, description: '+7XXXXXXXXXX или null'),
+                new OA\Property(property: 'email', type: 'string', nullable: true),
+                new OA\Property(property: 'birthDate', type: 'string', format: 'date', nullable: true),
+                new OA\Property(property: 'managerId', type: 'integer', nullable: true, description: 'ID руководителя или null'),
+                new OA\Property(property: 'employmentType', type: 'string', nullable: true),
+                new OA\Property(property: 'schedule', type: 'string', nullable: true),
+                new OA\Property(property: 'probationEndDate', type: 'string', format: 'date', nullable: true),
+                new OA\Property(property: 'address', type: 'string', nullable: true),
             ]),
         ),
         responses: [
@@ -266,6 +296,55 @@ final readonly class EmployeeController
             $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
         }
 
+        if (array_key_exists('phone', $data)) {
+            $rules['phone'] = [
+                new StringValue(skipOnEmpty: true),
+                new Regex('/^\+7\d{10}$/', skipOnEmpty: true),
+                new Length(max: 32, skipOnEmpty: true),
+            ];
+        }
+
+        if (array_key_exists('email', $data)) {
+            $rules['email'] = [
+                new StringValue(skipOnEmpty: true),
+                new Email(skipOnEmpty: true),
+                new Length(max: 255, skipOnEmpty: true),
+            ];
+        }
+
+        if (array_key_exists('birthDate', $data)) {
+            $rules['birthDate'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('managerId', $data)) {
+            $rules['managerId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('employmentType', $data)) {
+            $rules['employmentType'] = [
+                new StringValue(skipOnEmpty: true),
+                new Length(max: 32, skipOnEmpty: true),
+            ];
+        }
+
+        if (array_key_exists('schedule', $data)) {
+            $rules['schedule'] = [
+                new StringValue(skipOnEmpty: true),
+                new Length(max: 64, skipOnEmpty: true),
+            ];
+        }
+
+        if (array_key_exists('probationEndDate', $data)) {
+            $rules['probationEndDate'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('address', $data)) {
+            $rules['address'] = [
+                new StringValue(skipOnEmpty: true),
+                new Length(max: 255, skipOnEmpty: true),
+            ];
+        }
+
         if ($rules === []) {
             return $this->responseFactory->fail(
                 'No fields to update.',
@@ -294,7 +373,7 @@ final readonly class EmployeeController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
+        return $this->responseFactory->success($employee, $this->presenter());
     }
 
     #[OA\Put(
@@ -349,7 +428,7 @@ final readonly class EmployeeController
 
         return $this->responseFactory->success(
             $employee,
-            new EmployeePresenter(userRepository: $this->userRepository),
+            $this->presenter(),
         );
     }
 
@@ -396,7 +475,7 @@ final readonly class EmployeeController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($employee, new EmployeePresenter(userRepository: $this->userRepository));
+        return $this->responseFactory->success($employee, $this->presenter());
     }
 
     #[OA\Delete(
@@ -424,6 +503,15 @@ final readonly class EmployeeController
         return $this->responseFactory->success();
     }
 
+    private function presenter(): EmployeePresenter
+    {
+        return new EmployeePresenter(
+            departmentRepository: $this->departmentRepository,
+            userRepository: $this->userRepository,
+            employeeRepository: $this->employeeRepository,
+        );
+    }
+
     private function invalidUserId(): ResponseInterface
     {
         $result = new Result();
@@ -441,6 +529,31 @@ final readonly class EmployeeController
         $data = $request->getParsedBody();
 
         return $data;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     * @return array<string, mixed>
+     */
+    private static function profileFields(array $data): array
+    {
+        $fields = [];
+        foreach ([
+            'phone',
+            'email',
+            'birthDate',
+            'managerId',
+            'employmentType',
+            'schedule',
+            'probationEndDate',
+            'address',
+        ] as $key) {
+            if (array_key_exists($key, $data)) {
+                $fields[$key] = $data[$key];
+            }
+        }
+
+        return $fields;
     }
 
     /**
