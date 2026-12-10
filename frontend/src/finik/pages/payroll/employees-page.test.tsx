@@ -66,6 +66,14 @@ const EMPLOYEE: Employee = {
   userEmail: 'petrov@example.com',
 };
 
+const EMPLOYEE_2: Employee = {
+  ...EMPLOYEE,
+  id: 8,
+  fullName: 'Сидоров Сидор Сидорович',
+  position: 'Аналитик',
+  hireDate: '2025-02-02',
+};
+
 function queryResult() {
   return {
     data: { items: [EMPLOYEE], total: 1, page: 1, perPage: 20, pages: 1 },
@@ -123,5 +131,25 @@ describe('EmployeesPage user column', () => {
     fireEvent.click(screen.getAllByText('01.01.2025')[0]);
 
     expect(mocks.navigateToEmployee).toHaveBeenCalledWith(7);
+  });
+
+  it('opens the clicked row, not the last row', () => {
+    mocks.useEmployeesQuery.mockReturnValue({
+      ...queryResult(),
+      data: {
+        items: [EMPLOYEE, EMPLOYEE_2],
+        total: 2,
+        page: 1,
+        perPage: 20,
+        pages: 1,
+      },
+    });
+
+    renderWithProviders(<EmployeesPage />);
+
+    fireEvent.click(screen.getAllByText('02.02.2025')[0]);
+
+    expect(mocks.navigateToEmployee).toHaveBeenCalledWith(8);
+    expect(mocks.navigateToEmployee).not.toHaveBeenCalledWith(7);
   });
 });
