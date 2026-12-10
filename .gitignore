@@ -39,3 +39,4 @@ plan.md
 # Персистентный кэш opcache тестового прогона (tests/php-conf.d).
 /var/
 /tz/
+/data/
