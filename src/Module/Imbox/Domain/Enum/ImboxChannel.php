@@ -38,11 +38,11 @@ enum ImboxChannel: string
 
         return match ($normalized) {
             'telegram', 'tg' => self::TELEGRAM,
-            'whatsapp', 'wa', 'wazzup' => self::WHATSAPP,
+            'whatsapp', 'wa', 'wazzup', 'com.wazzup24.wz', 'wazzup24.wz' => self::WHATSAPP,
             'viber' => self::VIBER,
             'website', 'site', 'web' => self::WEBSITE,
             'amocrm', 'amo', 'kommo' => self::AMOCRM,
-            'max', 'maxbot' => self::MAX,
+            'max', 'maxbot', 'ru.mobilon.services', 'mobilon.services', 'ru.mobilon.max' => self::MAX,
             default => self::OTHER,
         };
     }
