@@ -78,6 +78,7 @@ export type RouteName =
   | 'fixed-assets'
   | 'fixed-asset'
   | 'employees'
+  | 'employee'
   | 'absences'
   | 'payroll'
   | 'products'
@@ -263,6 +264,14 @@ function fixedAssetIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of an employee card (`#/employees/123`). */
+export function employeeIdFromPath(path: string): number | null {
+  const match = /^employees\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** Parses the numeric id of a purchase request (`#/purchase-requests/123`). */
 export function purchaseRequestIdFromPath(path: string): number | null {
   const match = /^purchase-requests\/(\d+)$/.exec(path);
@@ -317,6 +326,7 @@ function parseHash(hash: string): RouteName {
   if (purchaseRequestEditIdFromPath(raw) !== null) return 'purchase-request-edit';
   if (purchaseRequestIdFromPath(raw) !== null) return 'purchase-request';
   if (procurementBatchIdFromPath(raw) !== null) return 'procurement-batch';
+  if (employeeIdFromPath(raw) !== null) return 'employee';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
 
@@ -523,6 +533,14 @@ export function navigateToFixedAsset(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to the employee card (`#/employees/{id}`). */
+export function navigateToEmployee(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/employees/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to a purchase request detail page (`#/purchase-requests/{id}`). */
 export function navigateToPurchaseRequest(id: number): void {
   if (typeof window === 'undefined') return;
@@ -634,6 +652,12 @@ export function currentProjectId(): number | null {
 export function currentFixedAssetId(): number | null {
   if (typeof window === 'undefined') return null;
   return fixedAssetIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads the id of the currently open employee card (`#/employees/{id}`). */
+export function currentEmployeeId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return employeeIdFromPath(hashPath(window.location.hash));
 }
 
 /** Reads the id of the currently open purchase request (`#/purchase-requests/{id}`). */

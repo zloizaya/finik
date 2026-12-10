@@ -25,6 +25,12 @@
   width: 100%;
 }
 
+.error {
+  color: var(--g-color-text-danger);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .sectionTitle {
   font-size: 13px;
   font-weight: 500;

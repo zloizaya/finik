@@ -194,6 +194,76 @@ final readonly class PayrollCest
         $this->purgeEmployee($I, $id);
     }
 
+    public function employeeProfileFieldsAndManager(ApiTester $I): void
+    {
+        $managerId = $this->makeEmployee($I, ['fullName' => 'Петров Пётр Петрович']);
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Иванов Иван Иванович',
+            'phone' => '+79991234567',
+            'email' => 'ivanov@example.com',
+            'birthDate' => '1990-05-01',
+            'managerId' => $managerId,
+            'employmentType' => 'full-time',
+            'schedule' => '5/2',
+            'probationEndDate' => '2026-01-31',
+            'address' => 'Москва, ул. Тверская, 1',
+        ]);
+
+        $I->sendGET("/employees/{$employeeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'phone' => '+79991234567',
+            'email' => 'ivanov@example.com',
+            'birthDate' => '1990-05-01',
+            'managerId' => $managerId,
+            'managerName' => 'Петров Пётр Петрович',
+            'employmentType' => 'full-time',
+            'schedule' => '5/2',
+            'probationEndDate' => '2026-01-31',
+            'address' => 'Москва, ул. Тверская, 1',
+        ]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/employees/{$employeeId}", [
+            'phone' => null,
+            'managerId' => null,
+            'email' => 'ivanov-new@example.com',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'phone' => null,
+            'managerId' => null,
+            'managerName' => null,
+            'email' => 'ivanov-new@example.com',
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+        $this->purgeEmployee($I, $managerId);
+    }
+
+    public function employeeProfileValidationFails(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Валидация Профиля']);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH("/employees/{$employeeId}", ['phone' => '8 999 123-45-67']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH("/employees/{$employeeId}", ['email' => 'not-an-email']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH("/employees/{$employeeId}", ['birthDate' => '2999-01-01']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH("/employees/{$employeeId}", ['managerId' => $employeeId]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH("/employees/{$employeeId}", ['managerId' => 999999999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     public function terminateEmployee(ApiTester $I): void
     {
         $id = $this->makeEmployee($I, ['fullName' => 'Уволенный Сотрудник']);

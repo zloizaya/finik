@@ -1,0 +1,493 @@
+'use client';
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { Avatar, Button, DropdownMenu, Label, Text, Tooltip } from '@gravity-ui/uikit';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
+import { ArrowLeft, EllipsisVertical, Pencil, PersonXmark, TrashBin } from '@gravity-ui/icons';
+import { currentEmployeeId, navigate } from '../../app/router';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { useAuditLogsQuery } from '../../features/audit/api/audit-api';
+import { summarizeChanges } from '../../features/audit/model/audit-descriptions';
+import {
+  useDeleteEmployeeMutation,
+  useEmployeeQuery,
+  useTerminateEmployeeMutation,
+} from '../../features/payroll/api/payroll-api';
+import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
+import {
+  AUDIT_ACTION_LABELS,
+  AUDIT_ACTION_THEMES,
+} from '../../entities/audit';
+import { EMPLOYEE_STATUS_LABEL, type EmployeeStatus } from '../../entities/employee';
+import { formatDateRu, formatDateTimeRu } from '../../shared/lib/date';
+import { formatKopecks } from '../../shared/lib/money';
+import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { ConfirmDialog, ContentCard, ErrorState } from '../../shared/ui';
+import { StatusLabel, TableSkeleton } from '../../shared/ui/data-table';
+import styles from './employee-detail-page.module.css';
+
+const STATUS_THEMES: Record<EmployeeStatus, 'success' | 'info' | 'unknown'> = {
+  active: 'success',
+  on_leave: 'info',
+  terminated: 'unknown',
+};
+
+const PERMISSION_DENIED = 'Недостаточно прав';
+
+function MutedDash() {
+  return <span className={styles.muted}>—</span>;
+}
+
+function optional(value: string | null | undefined): ReactNode {
+  return value !== null && value !== undefined && value.trim() !== '' ? value : <MutedDash />;
+}
+
+function optionalDate(value: string | null | undefined): ReactNode {
+  return value ? formatDateRu(value) : <MutedDash />;
+}
+
+function initials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
+}
+
+function Field({
+  label,
+  children,
+  align = 'start',
+  monospace = false,
+}: {
+  label: string;
+  children: ReactNode;
+  align?: 'start' | 'end';
+  monospace?: boolean;
+}) {
+  const valueClass = [
+    styles.fieldValue,
+    align === 'end' ? styles.fieldValueEnd : '',
+    monospace ? styles.monospace : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <div className={styles.field}>
+      <span className={styles.fieldLabel}>{label}</span>
+      <span className={valueClass}>{children}</span>
+    </div>
+  );
+}
+
+function SectionCard({
+  title,
+  children,
+  className,
+  qa,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+  qa?: string;
+}) {
+  return (
+    <ContentCard className={[styles.card, className].filter(Boolean).join(' ')} ariaLabel={title}>
+      <Text variant="subheader-2" as="h2" className={styles.sectionTitle} qa={qa}>
+        {title}
+      </Text>
+      {children}
+    </ContentCard>
+  );
+}
+
+/** Карточка сотрудника (`#/employees/{id}`). */
+export function EmployeeDetailPage() {
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    const onHashChange = () => setTick((value) => value + 1);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  const id = currentEmployeeId();
+
+  if (id === null) {
+    return (
+      <div className={styles.page} data-qa="employee-detail-page">
+        <ErrorState
+          message="Некорректный идентификатор сотрудника"
+          onRetry={() => navigate('employees')}
+        />
+      </div>
+    );
+  }
+
+  return <EmployeeDetailContent key={id} id={id} />;
+}
+
+function EmployeeDetailContent({ id }: { id: number }) {
+  const employeeQuery = useEmployeeQuery(id);
+  const deleteMutation = useDeleteEmployeeMutation();
+  const terminateMutation = useTerminateEmployeeMutation();
+  const canEdit = usePermission(PERMISSIONS.employeeUpdate);
+  const canTerminate = usePermission(PERMISSIONS.employeeTerminate);
+  const canDelete = usePermission(PERMISSIONS.employeeDelete);
+  const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
+
+  const [editing, setEditing] = useState(false);
+  const [terminating, setTerminating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const employee = employeeQuery.data;
+  const fullName = employee?.fullName;
+
+  const auditQuery = useAuditLogsQuery(
+    {
+      entityType: 'employee',
+      entityId: String(id),
+      perPage: 10,
+    },
+    isAdmin,
+  );
+
+  useEffect(() => {
+    if (!fullName) return;
+    const previous = document.title;
+    document.title = `${fullName} — Finik`;
+
+    return () => {
+      document.title = previous;
+    };
+  }, [fullName]);
+
+  if (employeeQuery.isLoading) {
+    return (
+      <div className={styles.page} data-qa="employee-detail-page">
+        <BackLink />
+        <TableSkeleton rows={8} columns={2} label="Загрузка карточки сотрудника" />
+      </div>
+    );
+  }
+
+  if (employeeQuery.isError || !employee) {
+    return (
+      <div className={styles.page} data-qa="employee-detail-page">
+        <BackLink />
+        <ErrorState
+          message={
+            employeeQuery.error?.message ??
+            'Не удалось загрузить карточку сотрудника. Проверьте соединение и повторите попытку.'
+          }
+          onRetry={() => void employeeQuery.refetch()}
+        />
+        <div>
+          <Button view="outlined" onClick={() => navigate('employees')}>
+            К сотрудникам
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const terminated = employee.status === 'terminated';
+
+  const handleTerminate = (): void => {
+    terminateMutation.mutate(
+      { id: employee.id },
+      {
+        onSuccess: () => {
+          setTerminating(false);
+          notifySuccess('Сотрудник уволен', employee.fullName);
+        },
+        onError: (error) => {
+          notifyError(
+            'Не удалось уволить сотрудника',
+            error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
+          );
+        },
+      },
+    );
+  };
+
+  const handleDelete = (): void => {
+    deleteMutation.mutate(employee.id, {
+      onSuccess: () => {
+        setDeleting(false);
+        notifySuccess('Сотрудник удалён', employee.fullName);
+        navigate('employees');
+      },
+      onError: (error) => {
+        notifyError(
+          'Не удалось удалить сотрудника',
+          error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
+        );
+      },
+    });
+  };
+
+  const menuItems: DropdownMenuItem[] = [
+    {
+      action: () => setDeleting(true),
+      text: 'Удалить',
+      theme: 'danger',
+      iconStart: <TrashBin width={16} height={16} aria-hidden />,
+      disabled: !canDelete,
+    },
+  ];
+
+  return (
+    <div className={styles.page} data-qa="employee-detail-page">
+      <BackLink />
+
+      <header className={styles.header}>
+        <div className={styles.identity}>
+          <Avatar size="xl" theme="brand" text={initials(employee.fullName)} />
+          <div className={styles.identityText}>
+            <div className={styles.nameRow}>
+              <h1 className={styles.name}>{employee.fullName}</h1>
+              <StatusLabel theme={STATUS_THEMES[employee.status]}>
+                {EMPLOYEE_STATUS_LABEL[employee.status]}
+              </StatusLabel>
+            </div>
+            <p className={styles.subtitle}>
+              {employee.position}
+              {employee.departmentName ? ` · ${employee.departmentName}` : ''}
+            </p>
+            {terminated && employee.terminationDate ? (
+              <p className={styles.termination}>
+                Уволен {formatDateRu(employee.terminationDate)}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className={styles.headerActions}>
+          <Tooltip content={canEdit ? undefined : PERMISSION_DENIED} disabled={canEdit}>
+            <span className={styles.tooltipAnchor}>
+              <Button
+                view="outlined"
+                disabled={!canEdit}
+                onClick={() => setEditing(true)}
+                qa="employee-edit-button"
+              >
+                <Button.Icon>
+                  <Pencil width={16} height={16} aria-hidden />
+                </Button.Icon>
+                Изменить
+              </Button>
+            </span>
+          </Tooltip>
+
+          {terminated ? null : (
+            <Tooltip content={canTerminate ? undefined : PERMISSION_DENIED} disabled={canTerminate}>
+              <span className={styles.tooltipAnchor}>
+                <Button
+                  view="outlined-danger"
+                  disabled={!canTerminate}
+                  onClick={() => setTerminating(true)}
+                  qa="employee-terminate-button"
+                >
+                  <Button.Icon>
+                    <PersonXmark width={16} height={16} aria-hidden />
+                  </Button.Icon>
+                  Уволить
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+
+          <Tooltip content={canDelete ? undefined : PERMISSION_DENIED} disabled={canDelete}>
+            <span className={styles.tooltipAnchor}>
+              <DropdownMenu
+                items={menuItems}
+                switcher={
+                  <Button
+                    view="outlined"
+                    disabled={!canDelete}
+                    aria-label="Действия с сотрудником"
+                    qa="employee-actions-menu"
+                  >
+                    <Button.Icon>
+                      <EllipsisVertical width={16} height={16} aria-hidden />
+                    </Button.Icon>
+                  </Button>
+                }
+              />
+            </span>
+          </Tooltip>
+        </div>
+      </header>
+
+      <div className={styles.cards}>
+        <SectionCard title="Личные данные" qa="employee-personal-card">
+          <div className={styles.fieldsGrid}>
+            <Field label="ФИО">{employee.fullName}</Field>
+            <Field label="Дата рождения">{optionalDate(employee.birthDate)}</Field>
+            <Field label="Телефон">{optional(employee.phone)}</Field>
+            <Field label="Email">{optional(employee.email)}</Field>
+            <Field label="Адрес">{optional(employee.address)}</Field>
+          </div>
+        </SectionCard>
+
+        <SectionCard title="Работа" qa="employee-work-card">
+          <div className={styles.fieldsGrid}>
+            <Field label="Должность">{employee.position}</Field>
+            <Field label="Подразделение">{optional(employee.departmentName)}</Field>
+            <Field label="Руководитель">{optional(employee.managerName)}</Field>
+            <Field label="Дата приёма">{formatDateRu(employee.hireDate)}</Field>
+            <Field label="Испытательный срок">
+              {optionalDate(employee.probationEndDate)}
+            </Field>
+            <Field label="Тип занятости">{optional(employee.employmentType)}</Field>
+            <Field label="График">{optional(employee.schedule)}</Field>
+            <Field label="Статус">
+              <StatusLabel theme={STATUS_THEMES[employee.status]}>
+                {EMPLOYEE_STATUS_LABEL[employee.status]}
+              </StatusLabel>
+            </Field>
+            {terminated ? (
+              <Field label="Дата увольнения">
+                {optionalDate(employee.terminationDate)}
+              </Field>
+            ) : null}
+          </div>
+        </SectionCard>
+
+        <SectionCard title="Оплата труда" qa="employee-payroll-card">
+          <div className={styles.payRows}>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>Оклад</span>
+              <span className={`${styles.payValue} ${styles.monospace}`}>
+                {formatKopecks(employee.salary, employee.currency)}
+              </span>
+            </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>Валюта</span>
+              <span className={styles.payValue}>{employee.currency}</span>
+            </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>День выплаты</span>
+              <span className={styles.payValue}>{employee.paymentDay}</span>
+            </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>Периодичность</span>
+              <span className={styles.payValue}>Ежемесячно</span>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard title="История" className={styles.historyCard} qa="employee-history-card">
+          {!isAdmin ? (
+            <Text color="secondary" qa="employee-history-restricted">
+              История изменений доступна только администратору.
+            </Text>
+          ) : auditQuery.isLoading ? (
+            <TableSkeleton rows={4} columns={3} label="Загрузка истории сотрудника" />
+          ) : auditQuery.isError ? (
+            <div className={styles.historyState}>
+              <Text color="danger">
+                {auditQuery.error instanceof Error
+                  ? auditQuery.error.message
+                  : 'Не удалось загрузить историю.'}
+              </Text>
+              <Button view="outlined" size="s" onClick={() => void auditQuery.refetch()}>
+                Повторить
+              </Button>
+            </div>
+          ) : !auditQuery.data || auditQuery.data.items.length === 0 ? (
+            <Text color="secondary">Изменений пока нет</Text>
+          ) : (
+            <ul className={styles.historyList} aria-label="История изменений сотрудника">
+              {auditQuery.data.items.map((log) => (
+                <li key={log.id} className={styles.historyItem}>
+                  <div className={styles.historyHead}>
+                    <Label size="xs" theme={AUDIT_ACTION_THEMES[log.action]}>
+                      {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                    </Label>
+                    <time dateTime={log.createdAt.replace(' ', 'T')}>
+                      {formatDateTimeRu(log.createdAt)}
+                    </time>
+                  </div>
+                  <span className={styles.historySummary}>{summarizeChanges(log)}</span>
+                  <span className={styles.historyUser}>
+                    {log.userName?.trim() || (log.userId ? `Пользователь #${log.userId}` : 'Система')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SectionCard>
+      </div>
+
+      <EmployeeFormModal
+        open={editing}
+        employee={employee}
+        onClose={() => setEditing(false)}
+      />
+
+      <ConfirmDialog
+        open={terminating}
+        title="Уволить сотрудника?"
+        message={
+          <>
+            Сотрудник <b>{employee.fullName}</b> будет уволен на текущую дату. Действие
+            необратимо: начисления за закрытые периоды останутся в истории.
+          </>
+        }
+        confirmLabel="Уволить"
+        danger
+        loading={terminateMutation.isPending}
+        onConfirm={handleTerminate}
+        onClose={() => setTerminating(false)}
+      />
+
+      <ConfirmDialog
+        open={deleting}
+        title="Удалить сотрудника?"
+        message={
+          <>
+            Карточка <b>{employee.fullName}</b> будет удалена. Если есть начисления, удаление
+            будет отклонено.
+          </>
+        }
+        confirmLabel="Удалить"
+        danger
+        loading={deleteMutation.isPending}
+        onConfirm={handleDelete}
+        onClose={() => setDeleting(false)}
+      />
+    </div>
+  );
+}
+
+function BackLink() {
+  return (
+    <div>
+      <Button view="flat" onClick={() => navigate('employees')} aria-label="Назад к сотрудникам">
+        <Button.Icon>
+          <ArrowLeft width={16} height={16} aria-hidden />
+        </Button.Icon>
+        К сотрудникам
+      </Button>
+    </div>
+  );
+}

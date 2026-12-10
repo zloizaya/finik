@@ -56,6 +56,18 @@ export function useEmployeesQuery(
   });
 }
 
+/** GET /employees/{id} — карточка сотрудника. */
+export function useEmployeeQuery(id: number | null) {
+  return useQuery({
+    queryKey: qk.employee(id ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof employeeFromApi>[0]>(`/employees/${id}`);
+      return employeeFromApi(raw);
+    },
+    enabled: id !== null,
+  });
+}
+
 /** Справочник сотрудников для выпадающих списков. */
 export function useAllEmployeesQuery(enabled = true) {
   return useQuery({
@@ -224,5 +236,7 @@ function cleanFilters(filters: object): Record<string, string | number | boolean
 
 function invalidatePayroll(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.employees });
+  void queryClient.invalidateQueries({ queryKey: qk.employeeRoot });
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
+  void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
 }

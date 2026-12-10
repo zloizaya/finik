@@ -75,6 +75,17 @@ function employee(overrides: Partial<Employee> = {}): Employee {
     id: 7,
     fullName: 'Иванов Иван Иванович',
     position: 'Менеджер',
+    phone: null,
+    email: null,
+    birthDate: null,
+    managerId: null,
+    managerName: null,
+    employmentType: null,
+    schedule: null,
+    probationEndDate: null,
+    address: null,
+    departmentId: null,
+    departmentName: null,
     hireDate: '2025-01-01',
     terminationDate: null,
     salary: asKopecks(1000000),
@@ -186,6 +197,26 @@ describe('EmployeeFormModal user mapping', () => {
     expect(screen.queryByRole('button', { name: 'Изменить привязку' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Отвязать' })).toBeInTheDocument();
     expect(screen.getByText(/Сотрудник уволен/)).toBeInTheDocument();
+  });
+
+  it('shows validation errors under optional fields', async () => {
+    renderWithProviders(
+      <EmployeeFormModal open employee={employee()} onClose={vi.fn()} />,
+    );
+
+    const phone = document.querySelector<HTMLInputElement>('[data-qa="employee-phone-input"] input');
+    const email = document.querySelector<HTMLInputElement>('[data-qa="employee-email-input"] input');
+    expect(phone).not.toBeNull();
+    expect(email).not.toBeNull();
+
+    fireEvent.change(phone as HTMLInputElement, { target: { value: '8 999 123-45-67' } });
+    fireEvent.change(email as HTMLInputElement, { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Телефон в формате +7XXXXXXXXXX')).toBeInTheDocument();
+      expect(screen.getByText('Некорректный email')).toBeInTheDocument();
+    });
   });
 
   it('hides the mapping and does not query users for non-admin or create mode', () => {

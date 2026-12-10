@@ -6,9 +6,11 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  currentEmployeeId,
   currentProjectId,
   dealIdFromPath,
   dealsHash,
+  employeeIdFromPath,
   hashPath,
   hashSearchParams,
   procurementBatchIdFromPath,
@@ -66,6 +68,18 @@ describe('CRM automation routing helpers', () => {
     expect(automationRuleIdFromPath('crm/automation/rules/new')).toBeNull();
     expect(isAutomationRuleNewPath('crm/automation/rules/new')).toBe(true);
     expect(isAutomationRuleNewPath('crm/automation/rules/12')).toBe(false);
+  });
+});
+
+describe('employee routing helpers', () => {
+  it('parses employee card ids and reads them from the hash', () => {
+    expect(employeeIdFromPath('employees/12')).toBe(12);
+    expect(employeeIdFromPath('employees/0')).toBeNull();
+    expect(employeeIdFromPath('employees/abc')).toBeNull();
+    expect(employeeIdFromPath('employees')).toBeNull();
+
+    window.history.replaceState(null, '', '#/employees/12');
+    expect(currentEmployeeId()).toBe(12);
   });
 });
 

@@ -1,0 +1,203 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.identityText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.name {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.termination {
+  margin: 0;
+  color: var(--g-color-text-danger);
+  font-size: 13px;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.tooltipAnchor {
+  display: inline-flex;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--g-spacing-4);
+}
+
+.card {
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.sectionTitle {
+  margin-bottom: var(--g-spacing-3);
+}
+
+.fieldsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3) var(--g-spacing-4);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.fieldValue {
+  overflow-wrap: anywhere;
+}
+
+.fieldValueEnd {
+  text-align: end;
+}
+
+.monospace {
+  font-family: var(--g-font-family-monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+}
+
+.payRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.payRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.payValue {
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.historyCard {
+  grid-column: 1 / -1;
+}
+
+.historyState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+}
+
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.historyItem:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.historyHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.historySummary {
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.historyUser {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 1023px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+
+  .fieldsGrid {
+    grid-template-columns: 1fr;
+  }
+}

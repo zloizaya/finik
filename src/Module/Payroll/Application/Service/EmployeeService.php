@@ -44,10 +44,12 @@ use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use Cycle\Database\Exception\StatementException\ConstrainException;
 use DateTimeImmutable;
+use InvalidArgumentException;
 
 use function array_key_exists;
 use function is_string;
 use function str_contains;
+use function trim;
 
 final class EmployeeService implements EmployeeServiceInterface
 {
@@ -95,6 +97,7 @@ final class EmployeeService implements EmployeeServiceInterface
         ?int $paymentDay,
         ?int $legalEntityId = null,
         ?int $departmentId = null,
+        array $profile = [],
     ): Employee {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -112,6 +115,7 @@ final class EmployeeService implements EmployeeServiceInterface
             legalEntityId: $legalEntityId,
         );
         $employee->changeDepartment($departmentId);
+        $this->applyProfile($employee, $profile);
 
         $this->employeeRepository->save($employee);
         $this->auditService->log(
@@ -165,6 +169,8 @@ final class EmployeeService implements EmployeeServiceInterface
 
             $employee->changeLegalEntity($legalEntityId);
         }
+
+        $this->applyProfile($employee, $fields);
 
         $this->employeeRepository->save($employee);
         $this->auditService->log(
@@ -269,6 +275,93 @@ final class EmployeeService implements EmployeeServiceInterface
         }
 
         return $employee;
+    }
+
+    /**
+     * Личные данные и условия работы. Отсутствующий ключ оставляет поле как есть,
+     * `null`/пустая строка очищают необязательное значение.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function applyProfile(Employee $employee, array $fields): void
+    {
+        if (array_key_exists('phone', $fields)) {
+            $employee->changePhone(self::nullableString($fields['phone']));
+        }
+
+        if (array_key_exists('email', $fields)) {
+            $employee->changeEmail(self::nullableString($fields['email']));
+        }
+
+        if (array_key_exists('birthDate', $fields)) {
+            $employee->changeBirthDate(self::nullableDate($fields['birthDate']));
+        }
+
+        if (array_key_exists('managerId', $fields)) {
+            $managerId = self::nullableInt($fields['managerId']);
+            $this->assertManager($managerId, $employee->getId());
+            $employee->changeManagerId($managerId);
+        }
+
+        if (array_key_exists('employmentType', $fields)) {
+            $employee->changeEmploymentType(self::nullableString($fields['employmentType']));
+        }
+
+        if (array_key_exists('schedule', $fields)) {
+            $employee->changeSchedule(self::nullableString($fields['schedule']));
+        }
+
+        if (array_key_exists('probationEndDate', $fields)) {
+            $employee->changeProbationEndDate(self::nullableDate($fields['probationEndDate']));
+        }
+
+        if (array_key_exists('address', $fields)) {
+            $employee->changeAddress(self::nullableString($fields['address']));
+        }
+    }
+
+    private function assertManager(?int $managerId, ?int $employeeId): void
+    {
+        if ($managerId === null) {
+            return;
+        }
+
+        if ($employeeId !== null && $managerId === $employeeId) {
+            throw new InvalidArgumentException('Employee cannot be their own manager.');
+        }
+
+        if ($this->employeeRepository->findById($managerId) === null) {
+            throw new InvalidArgumentException('Manager not found.');
+        }
+    }
+
+    private static function nullableString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    private static function nullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    private static function nullableDate(mixed $value): ?DateTimeImmutable
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return self::date($value);
     }
 
     /**

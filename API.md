@@ -4152,12 +4152,23 @@ Idempotency-Replayed: true
 | `id` | int | идентификатор |
 | `fullName` | string (≤ 255) | ФИО |
 | `position` | string (≤ 255) | должность |
+| `phone` | string (≤ 32) \| null | телефон в формате `+7XXXXXXXXXX` |
+| `email` | string (≤ 255) \| null | email |
+| `birthDate` | date \| null | дата рождения (строго в прошлом) |
+| `managerId` | int \| null | руководитель — другой сотрудник (`employees.id`) |
+| `managerName` | string \| null | ФИО руководителя |
+| `employmentType` | string (≤ 32) \| null | тип занятости |
+| `schedule` | string (≤ 64) \| null | график работы |
+| `probationEndDate` | date \| null | окончание испытательного срока |
+| `address` | string (≤ 255) \| null | адрес |
 | `hireDate` | date `Y-m-d` | дата приёма |
 | `terminationDate` | date \| null | дата увольнения |
 | `salary` | int > 0 | оклад в месяц, копейки |
 | `currency` | string (3 буквы) | валюта оклада, по умолчанию `currency.default` |
 | `paymentDay` | int 1..31 | день выплаты |
 | `status` | `active`\|`on_leave`\|`terminated` | состояние |
+| `departmentId` | int \| null | подразделение |
+| `departmentName` | string \| null | название подразделения |
 | `userId` | int \| null | привязанный системный пользователь (не более одного на пользователя) |
 | `userName` | string \| null | ФИО пользователя (или email, если профиль не заполнен) |
 | `userEmail` | string \| null | email пользователя |
@@ -4165,6 +4176,10 @@ Idempotency-Replayed: true
 
 `userName`/`userEmail` вычисляются по `userId`; у непривязанного сотрудника —
 `null`. Привязка необязательна: не каждый сотрудник имеет учётную запись.
+Расширенные поля карточки необязательны и обратносовместимы: в `POST`/`PATCH`
+они принимают значение или `null` (очистка). `phone` — только `+7XXXXXXXXXX`,
+`birthDate` — строго в прошлом, `managerId` — существующий сотрудник, не сам
+сотрудник; несуществующий руководитель и нарушение форматов дают `422`.
 
 `on_leave` (отпуск, больничный) — работающий сотрудник: начисления считаются.
 Увольнение — только через `POST /employees/{id}/terminate`; в `PATCH` статус

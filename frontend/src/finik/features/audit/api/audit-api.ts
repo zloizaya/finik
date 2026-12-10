@@ -25,7 +25,7 @@ import { auditLogFromApi, type AuditFilters } from '../../../entities/audit';
 export type AuditLogPageQuery = AuditFilters & { page?: number; perPage?: number };
 
 /** GET /audit?entityType=&entityId=&userId=&from=&to=&action=&sort=&order=&page=&perPage= */
-export function useAuditLogsQuery(filters: AuditLogPageQuery) {
+export function useAuditLogsQuery(filters: AuditLogPageQuery, enabled = true) {
   return useQuery({
     queryKey: qk.auditLogs(filters),
     queryFn: async () => {
@@ -50,6 +50,7 @@ export function useAuditLogsQuery(filters: AuditLogPageQuery) {
       );
       return { ...raw, items: raw.items.map(auditLogFromApi) };
     },
+    enabled,
     placeholderData: (previous) => previous,
   });
 }

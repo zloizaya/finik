@@ -475,7 +475,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   `employeeFromApi` нормализует отсутствующий `userId` в `null`.
 - `features/payroll/api/payroll-api.ts`: `useUpdateEmployeeUserMutation`
   инвалидирует `qk.employees` (и `qk.payroll`).
-- `EmployeeFormModal` (существующий edit mode, отдельной страницы нет):
+- `EmployeeFormModal` (create/edit; используется из списка и карточки):
   блок «Доступ в систему» только для admin и только в режиме редактирования.
   Нет привязки — кнопка «Привязать сотрудника» раскрывает Gravity `Select`
   пользователей; уже занятые другими сотрудниками пользователи задизейблены
@@ -489,6 +489,48 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - `EmployeesPage`: колонка «Пользователь» (`userName` или «—») и строка в
   мобильной карточке рендерятся только для admin; остальные роли колонку не
   видят.
+
+## Сотрудники: список и карточка
+
+- Список (`#/employees`) больше не содержит меню действий: первая ячейка —
+  растянутая `a` на всю строку (`::after` + `inset: 0`), плюс `Table.onRowClick`
+  с `isInteractiveRowClick`; у ссылки есть `aria-label` и видимый focus.
+  Мобильная карточка ведёт в карточку ссылкой в заголовке. Под должностью
+  muted-строкой показано подразделение (`departmentName`), отдельной колонки
+  нет. Поиск, фильтр статуса, сортировка, пагинация и admin-колонка
+  «Пользователь» сохранены.
+- Карточка сотрудника — hash-маршрут `#/employees/{id}`
+  (`employeeIdFromPath`, `currentEmployeeId`, `navigateToEmployee`), модуль
+  `payroll`, секция `employees`; внешняя ссылка `/employees/{id}` —
+  тонкий Next.js redirect на hash. Заголовок: инициалы, ФИО, должность и
+  подразделение, семантический статус, дата увольнения (если уволен).
+  Действия «Изменить», «Уволить» (danger-outline, `ConfirmDialog`) и
+  «Удалить» в меню «…» (тоже с подтверждением); без права (`employee/update`,
+  `employee/terminate`, `employee/delete`) кнопка disabled и обёрнута в
+  `Tooltip` с «Недостаточно прав». Уволенному «Уволить» не показывается,
+  статус в форме не редактируется.
+- Секции карточки: «Личные данные» (ФИО, дата рождения, телефон, email,
+  адрес), «Работа» (должность, подразделение, руководитель, приём,
+  испытательный срок, занятость, график, статус), «Оплата труда» (оклад
+  моноширинно справа, валюта, день выплаты, периодичность «Ежемесячно») и
+  «История». Отсутствующие значения — muted «—». Desktop — две колонки,
+  mobile — одна. Загрузка — skeleton, ошибка — `ErrorState` с повтором.
+- История использует `useAuditLogsQuery({entityType:'employee',
+  entityId:String(id), perPage:10})` и доступна только admin: для остальных
+  ролей запрос выключен (`enabled=false`) и показана muted-подпись, чтобы не
+  ловить 403 и не уводить на `#/forbidden`. Пустое состояние —
+  «Изменений пока нет».
+- `entities/employee.ts` расширен полями `phone`, `email`, `birthDate`,
+  `managerId`, `managerName`, `employmentType`, `schedule`,
+  `probationEndDate`, `address`, `departmentName`; `employeeFromApi`
+  нормализует отсутствующие значения в `null`. `useEmployeeQuery(id)` и
+  `qk.employee` инвалидируются после save/terminate/delete вместе со списком.
+- Форма (`EmployeeFormModal`) добавляет телефон, email, дату рождения,
+  руководителя (Select из `useAllEmployeesQuery`, без текущего сотрудника),
+  занятость, график, испытательный срок и адрес. Валидация: email, телефон
+  `+7XXXXXXXXXX`, дата рождения в прошлом, руководитель не сам сотрудник;
+  обязательные поля помечены `*`, ошибки — под полями, сохранение блокируется
+  на время запроса. Список руководителей ограничен первыми 200 сотрудниками.
 
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
