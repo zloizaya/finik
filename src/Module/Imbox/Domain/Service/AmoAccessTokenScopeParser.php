@@ -42,9 +42,10 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Извлекает фактические scope из JWT access-токена amoCRM.
  *
- * amoCRM кладёт выданные права в claim `scope` (через пробел). Значения в
- * ответе OAuth и в БД могут не совпадать с действующим токеном, поэтому
- * доступ к истории чатов проверяется по payload самого токена.
+ * amoCRM кладёт выданные права в claim `scopes` (массив) или `scope`
+ * (строка через пробел). Значения в ответе OAuth и в БД могут не совпадать
+ * с действующим токеном, поэтому доступ к истории чатов проверяется по
+ * payload самого токена.
  */
 final readonly class AmoAccessTokenScopeParser
 {
@@ -86,7 +87,7 @@ final readonly class AmoAccessTokenScopeParser
             return null;
         }
 
-        return $this->normalize($claims['scope'] ?? null);
+        return $this->normalize($claims['scopes'] ?? $claims['scope'] ?? null);
     }
 
     private function decodeSegment(string $segment): ?string

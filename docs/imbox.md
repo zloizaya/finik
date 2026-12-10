@@ -55,10 +55,11 @@ Refresh выполняется автоматически, если access token
 новая пара.
 
 **Фактические scope берутся из токена, а не из БД.** Access token amoCRM — JWT,
-в claim `scope` перечислены реально выданные права через пробел. При обмене
-кода, refresh и каждом `GET /imbox/amocrm/oauth/status` Finik разбирает payload
-действующего access-токена (резервный источник — `scope` из ответа OAuth) и
-обновляет строку `imbox_amocrm_oauth_tokens`. Запрошенные в authorize URL
+в claim `scopes` перечислены реально выданные права массивом; поддерживается и
+старый claim `scope` со строкой через пробел. При обмене кода, refresh и каждом
+`GET /imbox/amocrm/oauth/status` Finik разбирает payload действующего
+access-токена (резервный источник — `scope` из ответа OAuth) и обновляет строку
+`imbox_amocrm_oauth_tokens`. Запрошенные в authorize URL
 scope (`external_chat_history crm files notifications`) сами по себе не
 считаются выданными. Если реальный список получить не удалось, scope считается
 неизвестным: статус помечается `invalid`, `hasChatHistoryScope=false`,
