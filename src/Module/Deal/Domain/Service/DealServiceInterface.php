@@ -87,6 +87,7 @@ interface DealServiceInterface
      *     tagId?: int,
      *     responsibleId?: int,
      *     counterpartyId?: int,
+     *     contactId?: int,
      *     status?: DealStatus,
      *     search?: string,
      *     createdFrom?: \DateTimeImmutable,
@@ -114,6 +115,7 @@ interface DealServiceInterface
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
         ?\DateTimeImmutable $updatedFrom = null,
+        ?int $contactId = null,
     ): PaginatedResult;
 
     /**

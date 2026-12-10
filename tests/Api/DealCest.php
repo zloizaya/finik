@@ -27,6 +27,8 @@ use App\Tests\Support\DealApiTrait;
 use Codeception\Util\HttpCode;
 
 use function bin2hex;
+use function is_array;
+use function json_decode;
 use function random_bytes;
 
 /**
@@ -41,6 +43,9 @@ final class DealCest
 
     /** @var list<int> */
     private array $counterpartyIds = [];
+
+    /** @var list<int> */
+    private array $contactIds = [];
 
     /** @var list<int> */
     private array $customFieldIds = [];
@@ -64,6 +69,11 @@ final class DealCest
             $I->sendDELETE('/counterparties/' . $id);
         }
         $this->counterpartyIds = [];
+
+        foreach ($this->contactIds as $id) {
+            $I->sendDELETE('/contacts/' . $id);
+        }
+        $this->contactIds = [];
     }
 
     public function createDealWithAllFields(ApiTester $I): void
@@ -180,6 +190,67 @@ final class DealCest
 
         // Фильтр по несуществующей воронке даёт пустую страницу, не ошибку.
         $I->sendGET('/deals', ['search' => $prefix, 'pipelineId' => 99_999_999]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['total' => 0, 'items' => []]]);
+    }
+
+    public function listDealsFiltersByContact(ApiTester $I): void
+    {
+        $pipeline = $this->defaultDealPipeline($I);
+        $suffix = bin2hex(random_bytes(4));
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/contacts', ['fullName' => 'Контакт сделки ' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $contactId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+        $this->contactIds[] = $contactId;
+
+        $first = $this->createDeal($I, [
+            'title' => 'Сделка контакта ' . $suffix . ' первая',
+            'stageId' => $pipeline['stages']['Новый лид'],
+            'amount' => 100,
+            'contactId' => $contactId,
+        ]);
+        $second = $this->createDeal($I, [
+            'title' => 'Сделка контакта ' . $suffix . ' вторая',
+            'stageId' => $pipeline['stages']['Новый лид'],
+            'amount' => 200,
+            'contactId' => $contactId,
+        ]);
+        $other = $this->createDeal($I, [
+            'title' => 'Сделка без контакта ' . $suffix,
+            'stageId' => $pipeline['stages']['Новый лид'],
+            'amount' => 300,
+        ]);
+        $this->dealIds[] = $first;
+        $this->dealIds[] = $second;
+        $this->dealIds[] = $other;
+
+        // total считается после фильтра, а не по всей выборке.
+        $I->sendGET('/deals', ['contactId' => $contactId, 'page' => 1, 'perPage' => 1]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['total' => 2, 'page' => 1, 'perPage' => 1, 'pages' => 2],
+        ]);
+
+        $I->sendGET('/deals', ['contactId' => $contactId, 'perPage' => 50]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $decoded = json_decode($I->grabResponse(), true);
+        $items = is_array($decoded) && is_array($decoded['data']['items'] ?? null)
+            ? $decoded['data']['items']
+            : [];
+        $I->assertCount(2, $items);
+        foreach ($items as $item) {
+            $I->assertSame($contactId, (int) ($item['contactId'] ?? 0));
+        }
+
+        // Лента контакта считает тот же deals.contact_id.
+        $I->sendGET('/contacts/' . $contactId . '/feed');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['counts' => ['deals' => 2]]]);
+
+        // Несуществующий контакт даёт пустую страницу, не ошибку.
+        $I->sendGET('/deals', ['contactId' => 99_999_999]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 0, 'items' => []]]);
     }

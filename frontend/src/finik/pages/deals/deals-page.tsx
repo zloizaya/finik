@@ -69,6 +69,15 @@ const KanbanBoard = dynamic(
 
 type SortKey = 'id' | 'title' | 'amount' | 'dueDate';
 
+/** Reads `?contactId=` from the current hash; invalid or missing values are ignored. */
+function contactIdFromHash(): number | null {
+  if (typeof window === 'undefined') return null;
+  const raw = hashSearchParams(window.location.hash).get('contactId');
+  if (raw === null || raw.trim() === '') return null;
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function compareDeals(key: SortKey, direction: 'asc' | 'desc') {
   const sign = direction === 'asc' ? 1 : -1;
   return (a: Deal, b: Deal): number => {
@@ -94,6 +103,10 @@ export function DealsPage() {
   const onlyMine = useDealsViewStore((s) => s.onlyMine);
   const setFreshOnly = useDealsViewStore((s) => s.setFreshOnly);
   const setOnlyMine = useDealsViewStore((s) => s.setOnlyMine);
+
+  // Контактный фильтр живёт только в URL и не попадает в persisted store.
+  const [contactId, setContactId] = useState<number | null>(contactIdFromHash);
+  const effectiveView: DealsView = contactId !== null ? 'table' : view;
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -133,7 +146,7 @@ export function DealsPage() {
   }, [pipelines, storedPipelineId]);
   const pipelineId = currentPipeline?.id ?? null;
 
-  // URL query (?view=, ?pipeline=, ?fresh=, ?mine=) is the source of truth on first render.
+  // URL query (?view=, ?pipeline=, ?fresh=, ?mine=, ?contactId=) is the source of truth on first render.
   useEffect(() => {
     const params = hashSearchParams(window.location.hash);
     const urlView = params.get('view');
@@ -144,6 +157,11 @@ export function DealsPage() {
     if (Number.isInteger(urlPipeline) && urlPipeline > 0) setStorePipelineId(urlPipeline);
     if (urlFresh !== null) setFreshOnly(urlFresh === '1' || urlFresh === 'true');
     if (urlMine !== null) setOnlyMine(urlMine === '1' || urlMine === 'true');
+
+    // Фильтр контакта всегда открывается таблицей: канбан его не поддерживает.
+    if (contactIdFromHash() !== null) {
+      setView('table');
+    }
   }, [setFreshOnly, setOnlyMine, setStorePipelineId, setView]);
 
   useEffect(() => {
@@ -154,6 +172,17 @@ export function DealsPage() {
   useEffect(() => {
     resetPage();
   }, [search, resetPage]);
+
+  useEffect(() => {
+    resetPage();
+  }, [contactId, resetPage]);
+
+  // Keep the URL-only contact filter in sync with browser back/forward.
+  useEffect(() => {
+    const onHashChange = () => setContactId(contactIdFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Persist the resolved pipeline when the stored one no longer exists.
   useEffect(() => {
@@ -168,10 +197,13 @@ export function DealsPage() {
       nextPipelineId: number | null,
       nextFresh: boolean,
       nextMine: boolean,
+      nextContactId: number | null,
     ) => {
       navigateToDeals({
-        view: nextView,
+        // Контактный фильтр поддерживает только таблицу.
+        view: nextContactId !== null ? 'table' : nextView,
         pipelineId: nextPipelineId,
+        contactId: nextContactId,
         fresh: nextFresh,
         mine: nextMine,
       });
@@ -180,8 +212,9 @@ export function DealsPage() {
   );
 
   const handleView = (next: DealsView) => {
+    if (next === 'kanban' && contactId !== null) return;
     setView(next);
-    updateUrl(next, pipelineId, freshOnly, onlyMine);
+    updateUrl(next, pipelineId, freshOnly, onlyMine, contactId);
   };
 
   const handlePipeline = (nextId: string) => {
@@ -190,19 +223,26 @@ export function DealsPage() {
     setStorePipelineId(parsed);
     setStageId('');
     setSelected(new Set());
-    updateUrl(view, parsed, freshOnly, onlyMine);
+    updateUrl(effectiveView, parsed, freshOnly, onlyMine, contactId);
   };
 
   const handleFreshOnly = (enabled: boolean) => {
     setFreshOnly(enabled);
     page.reset();
-    updateUrl(view, pipelineId, enabled, onlyMine);
+    updateUrl(effectiveView, pipelineId, enabled, onlyMine, contactId);
   };
 
   const handleOnlyMine = (enabled: boolean) => {
     setOnlyMine(enabled);
     page.reset();
-    updateUrl(view, pipelineId, freshOnly, enabled);
+    updateUrl(effectiveView, pipelineId, freshOnly, enabled, contactId);
+  };
+
+  const resetContactFilter = () => {
+    setContactId(null);
+    setView('table');
+    page.reset();
+    updateUrl('table', pipelineId, freshOnly, onlyMine, null);
   };
 
   const filters = useMemo(
@@ -213,6 +253,7 @@ export function DealsPage() {
       status: status === '' ? null : status,
       search,
       legalEntityId,
+      contactId,
       fresh: freshOnly,
       mine: onlyMine,
       page: page.page,
@@ -225,6 +266,7 @@ export function DealsPage() {
       status,
       search,
       legalEntityId,
+      contactId,
       freshOnly,
       onlyMine,
       page.page,
@@ -233,7 +275,7 @@ export function DealsPage() {
   );
 
   const kanbanQuery = useDealKanbanQuery(pipelineId, {
-    enabled: view === 'kanban' && pipelineId !== null,
+    enabled: effectiveView === 'kanban' && contactId === null && pipelineId !== null,
     legalEntityId,
     fresh: freshOnly,
     mine: onlyMine,
@@ -257,10 +299,10 @@ export function DealsPage() {
     legalEntityId,
     fresh: freshOnly,
     mine: onlyMine,
-    enabled: view === 'kanban' && kanbanReady,
+    enabled: effectiveView === 'kanban' && contactId === null && kanbanReady,
   });
-  const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: view === 'table' });
-  const taskCountsQuery = useDealTaskCountsQuery({ enabled: view === 'kanban' });
+  const tableQuery = useDealsQuery({ ...filters, legalEntityId }, { enabled: effectiveView === 'table' });
+  const taskCountsQuery = useDealTaskCountsQuery({ enabled: effectiveView === 'kanban' && contactId === null });
   const updateMutation = useUpdateDealMutation();
   const bulkMutation = useDealBulkMutation();
   const deleteMutation = useDeleteDealMutation();
@@ -435,7 +477,7 @@ export function DealsPage() {
         />
       </div>
     );
-  } else if (view === 'kanban') {
+  } else if (effectiveView === 'kanban') {
     if (kanbanQuery.isLoading) {
       content = (
         <div className={styles.state}>
@@ -607,25 +649,43 @@ export function DealsPage() {
         </div>
       </header>
 
-      <div className={styles.toolbar}>
-        <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
+      {contactId !== null ? (
+        <div className={styles.contactFilter} data-qa="deals-contact-filter">
+          <Label size="s" theme="info">
+            Сделки контакта #{contactId}
+          </Label>
           <Button
-            view={view === 'kanban' ? 'action' : 'outlined'}
-            size="m"
-            onClick={() => handleView('kanban')}
-            qa="deals-view-kanban"
+            view="flat"
+            size="s"
+            onClick={resetContactFilter}
+            qa="deals-contact-filter-reset"
           >
-            Канбан
-          </Button>
-          <Button
-            view={view === 'table' ? 'action' : 'outlined'}
-            size="m"
-            onClick={() => handleView('table')}
-            qa="deals-view-table"
-          >
-            Таблица
+            Сбросить
           </Button>
         </div>
+      ) : null}
+
+      <div className={styles.toolbar}>
+        {contactId === null ? (
+          <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
+            <Button
+              view={effectiveView === 'kanban' ? 'action' : 'outlined'}
+              size="m"
+              onClick={() => handleView('kanban')}
+              qa="deals-view-kanban"
+            >
+              Канбан
+            </Button>
+            <Button
+              view={effectiveView === 'table' ? 'action' : 'outlined'}
+              size="m"
+              onClick={() => handleView('table')}
+              qa="deals-view-table"
+            >
+              Таблица
+            </Button>
+          </div>
+        ) : null}
 
         {pipelines.length > 1 ? (
           <div className={styles.toolbarGroup}>
@@ -669,7 +729,7 @@ export function DealsPage() {
           />
         </div>
 
-        {view === 'kanban' ? (
+        {effectiveView === 'kanban' ? (
           <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
             <Checkbox
               checked={showWonColumns}
@@ -686,7 +746,7 @@ export function DealsPage() {
           </div>
         ) : null}
 
-        {view === 'table' ? (
+        {effectiveView === 'table' ? (
           <>
             <div className={styles.toolbarGroup}>
               <Select
@@ -748,7 +808,7 @@ export function DealsPage() {
           </>
         ) : null}
         <span className={styles.toolbarSpacer} />
-        {kanbanQuery.data ? (
+        {effectiveView === 'kanban' && contactId === null && kanbanQuery.data ? (
           <Label size="xs" theme="normal">
             {kanbanQuery.data.stages.reduce((sum, column) => sum + column.total, 0)} сделок
           </Label>

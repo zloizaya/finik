@@ -85,6 +85,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
         ?\DateTimeImmutable $updatedFrom = null,
+        ?int $contactId = null,
     ): PaginatedResult {
         $items = $this->findAll([
             'pipelineId' => $pipelineId,
@@ -97,6 +98,7 @@ final class InMemoryDealRepository implements DealRepositoryInterface
             'search' => $search,
             'legalEntityId' => $legalEntityId,
             'updatedFrom' => $updatedFrom,
+            'contactId' => $contactId,
         ], $includeDeleted);
 
         return new PaginatedResult(
@@ -315,6 +317,9 @@ final class InMemoryDealRepository implements DealRepositoryInterface
             return false;
         }
         if (($filters['counterpartyId'] ?? null) !== null && $deal->getCounterpartyId() !== (int) $filters['counterpartyId']) {
+            return false;
+        }
+        if (($filters['contactId'] ?? null) !== null && $deal->getContactId() !== (int) $filters['contactId']) {
             return false;
         }
         if (($filters['status'] ?? null) instanceof DealStatus && $deal->getStatus() !== $filters['status']) {

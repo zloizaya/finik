@@ -496,6 +496,7 @@ final class DealService implements DealServiceInterface
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
         ?DateTimeImmutable $updatedFrom = null,
+        ?int $contactId = null,
     ): PaginatedResult {
         return $this->deals->findPage(
             $params,
@@ -510,6 +511,7 @@ final class DealService implements DealServiceInterface
             $includeDeleted,
             $legalEntityId,
             $updatedFrom,
+            $contactId,
         );
     }
 

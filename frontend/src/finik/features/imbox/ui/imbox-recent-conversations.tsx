@@ -19,7 +19,7 @@
  */
 
 import { Button, Text } from '@gravity-ui/uikit';
-import { navigate } from '../../../app/router';
+import { navigate, navigateToImboxConversation } from '../../../app/router';
 import { useImboxRecentConversationsQuery } from '../api/imbox-api';
 import { formatDateTimeRu } from '../../../shared/lib/date';
 import { EmptyState, SectionLoader } from '../../../shared/ui';
@@ -67,7 +67,7 @@ export function ImboxRecentConversations({
             key={conversation.id}
             type="button"
             className={styles.row}
-            onClick={() => navigate('imbox')}
+            onClick={() => navigateToImboxConversation(conversation.id)}
           >
             <span className={styles.main}>
               <span className={styles.title}>

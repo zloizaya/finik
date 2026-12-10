@@ -15,7 +15,7 @@ import {
   useDeleteContactMutation,
   usePatchContactMutation,
 } from '../../features/contacts/api/contacts-api';
-import { ContactDeals, ContactFeed, ContactFormModal, ContactHeader, ContactSidebar } from '../../features/contacts/ui';
+import { ContactFeed, ContactFormModal, ContactHeader, ContactSidebar } from '../../features/contacts/ui';
 import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import styles from '../../features/contacts/ui/contacts.module.css';
@@ -92,7 +92,6 @@ export function ContactDetailPage() {
         <ContactFeed contactId={contact.id} />
         <div className={styles.sidebarColumn}>
           <ContactSidebar contact={contact} />
-          <ContactDeals contactId={contact.id} />
           {imboxEnabled ? (
             <ImboxRecentConversations contactId={contact.id} title="Диалоги" />
           ) : null}

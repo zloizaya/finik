@@ -156,6 +156,8 @@ export interface DealListFilters {
   /** Alias of responsibleId, accepted by the API. */
   responsibleUserId?: number | null;
   counterpartyId?: number | null;
+  /** Основной контакт сделки (`deals.contact_id`). */
+  contactId?: number | null;
   legalEntityId?: number | null;
   status?: DealStatus | null;
   search?: string;

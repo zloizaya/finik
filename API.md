@@ -7459,9 +7459,12 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 ```
 
 `GET /deals` — обычный постраничный контракт
-`{items, total, page, perPage, pages}`; фильтры `pipelineId`/`stageId`/`fresh`/
-`mine`/`responsibleUserId` применяются до пагинации, порядок стабильный
-(`id ASC`). `fresh=1` — строго `updated_at >= now() - 30 days` (сделка без
+`{items, total, page, perPage, pages}`; фильтры `pipelineId`/`stageId`/`contactId`/
+`fresh`/`mine`/`responsibleUserId` применяются до пагинации, порядок стабильный
+(`id ASC`). `contactId` фильтрует по основному контакту сделки
+(`deals.contact_id`) — это тот же набор, который считает
+`GET /contacts/{id}/feed` в `counts.deals`. `fresh=1` — строго
+`updated_at >= now() - 30 days` (сделка без
 `updated_at` в выборку не попадает); `updatedFrom` задаёт границу явно.
 Индексы `deals(pipeline_id, stage_id)` и `deals(responsible_id)` покрывают
 основные выборки; отдельный индекс по `updated_at` не добавлялся, потому что

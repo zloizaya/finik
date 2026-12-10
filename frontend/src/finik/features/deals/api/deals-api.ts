@@ -72,6 +72,7 @@ function dealQuery(filters: DealListFilters) {
     responsibleId: filters.responsibleId ?? undefined,
     responsibleUserId: filters.responsibleUserId ?? undefined,
     counterpartyId: filters.counterpartyId ?? undefined,
+    contactId: filters.contactId ?? undefined,
     legalEntityId: filters.legalEntityId ?? undefined,
     status: filters.status ?? undefined,
     search: filters.search?.trim() ? filters.search.trim() : undefined,

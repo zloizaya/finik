@@ -27,6 +27,7 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { dealsHash } from '../../../app/router';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
 import {
@@ -166,8 +167,11 @@ export function ContactFeed({ contactId }: { contactId: number }) {
           </div>
         ) : null}
         {dealEnabled ? (
-          <div
-            className={`${styles.kpiCard} ${dealCount > 0 ? styles.kpiCardDeals : styles.kpiCardMuted}`}
+          <a
+            className={`${styles.kpiCard} ${styles.kpiCardLink} ${dealCount > 0 ? styles.kpiCardDeals : styles.kpiCardMuted}`}
+            href={dealsHash({ view: 'table', contactId })}
+            aria-label={`Сделки: ${dealCount}. Открыть список сделок контакта`}
+            data-qa="contact-feed-deals-link"
           >
             <span className={styles.kpiLabel}>Сделки</span>
             <span
@@ -176,7 +180,7 @@ export function ContactFeed({ contactId }: { contactId: number }) {
             >
               {dealCount}
             </span>
-          </div>
+          </a>
         ) : null}
         {documentEnabled ? (
           <div

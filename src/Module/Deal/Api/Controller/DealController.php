@@ -110,6 +110,7 @@ final readonly class DealController
         summary: 'Список сделок',
         description: 'Постраничный ответ: data = {items, total, page, perPage, pages}. '
             . 'Фильтры: pipelineId, stageId, typeId, tagId, responsibleId/responsibleUserId, '
+            . 'contactId (основной контакт сделки, deals.contact_id), '
             . 'fresh=1 (updated_at за 30 дней), updatedFrom=Y-m-d, mine=1 (текущий пользователь).',
         tags: ['Deal'],
         responses: [
@@ -160,6 +161,7 @@ final readonly class DealController
             ($query['includeDeleted'] ?? 'false') === 'true',
             isset($query['legalEntityId']) ? (int) $query['legalEntityId'] : null,
             DealInput::updatedFrom($query),
+            isset($query['contactId']) ? (int) $query['contactId'] : null,
         );
 
         return $this->responseFactory->paginated($page, $this->presenter);

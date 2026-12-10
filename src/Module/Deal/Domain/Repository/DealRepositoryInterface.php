@@ -35,6 +35,7 @@ interface DealRepositoryInterface
      *     tagId?: int,
      *     responsibleId?: int,
      *     counterpartyId?: int,
+     *     contactId?: int,
      *     legalEntityId?: int,
      *     status?: DealStatus,
      *     search?: string,
@@ -65,6 +66,7 @@ interface DealRepositoryInterface
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
         ?DateTimeImmutable $updatedFrom = null,
+        ?int $contactId = null,
     ): PaginatedResult;
 
     /**
