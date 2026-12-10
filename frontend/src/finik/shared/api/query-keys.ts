@@ -393,6 +393,7 @@ export const qk = {
   importsAll: ['imports'] as const,
   importSession: (id: number) => ['import', id] as const,
 
+  auditRoot: ['audit'] as const,
   auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
   auditLog: (id: number) => ['audit', 'log', id] as const,
   auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,

@@ -7,6 +7,7 @@
  */
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button, Icon, Label, Popover } from '@gravity-ui/uikit';
 import { ArrowChevronDown, ArrowDown, ArrowUp, ArrowUpArrowDown } from '@gravity-ui/icons';
 import { FilterBar } from './shared-ui';
@@ -31,8 +32,18 @@ export function SortableHeader({
 }) {
   const active = sort === field;
   const direction = active ? (order === 'asc' ? 'по возрастанию' : 'по убыванию') : 'не задана';
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // ARIA-сортировка belongs to the column header cell, not to the button.
+  useEffect(() => {
+    const header = buttonRef.current?.closest('th');
+    if (!header) return;
+    header.setAttribute('aria-sort', active ? (order === 'asc' ? 'ascending' : 'descending') : 'none');
+  }, [active, order]);
+
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={align === 'end' ? `${styles.sortButton} ${styles.sortButtonEnd}` : styles.sortButton}
       onClick={() => onSort(field)}

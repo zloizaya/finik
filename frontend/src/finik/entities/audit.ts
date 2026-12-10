@@ -18,6 +18,10 @@
 
 export type AuditAction = 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
 
+/** Поле сортировки списка `GET /audit`. */
+export type AuditSort = 'createdAt' | 'user';
+export type AuditOrder = 'asc' | 'desc';
+
 /** Diff of a single field: `{field: {old, new}}` from GET /audit. */
 export interface AuditChange {
   old: unknown;
@@ -42,8 +46,10 @@ export interface AuditLog {
   changes: Record<string, unknown>;
   /** 'Y-m-d H:i:s' (как отдаёт бэкенд). */
   createdAt: string;
-  /** Расширение `/deals/{id}/history`: ФИО автора без запроса `/users`. */
+  /** ФИО автора (из `GET /audit`; null для системных записей/удалённых пользователей). */
   userName?: string | null;
+  /** Email автора — вторичная строка в журнале. */
+  userEmail?: string | null;
   /** Расширение `/deals/{id}/history`: роли автора на момент чтения. */
   userRoles?: string[];
   /** Расширение `/deals/{id}/history`: подписи справочных id в `changes`. */
@@ -57,6 +63,8 @@ export interface AuditFilters {
   action?: AuditAction | null;
   from?: string | null;
   to?: string | null;
+  sort?: AuditSort | null;
+  order?: AuditOrder | null;
 }
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
@@ -86,6 +94,7 @@ export function auditLogFromApi(raw: {
   changes: Record<string, unknown>;
   createdAt: string;
   userName?: string | null;
+  userEmail?: string | null;
   userRoles?: string[];
   labels?: AuditLabels;
 }): AuditLog {
@@ -98,6 +107,7 @@ export function auditLogFromApi(raw: {
     changes: raw.changes ?? {},
     createdAt: raw.createdAt,
     userName: raw.userName ?? null,
+    userEmail: raw.userEmail ?? null,
     userRoles: raw.userRoles ?? [],
     labels: raw.labels ?? {},
   };

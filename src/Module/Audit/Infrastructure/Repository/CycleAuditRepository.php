@@ -47,7 +47,9 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
     public function findList(array $criteria = []): array
     {
         $select = $this->baseSelect($criteria);
-        $select->orderBy('created_at', 'DESC')->orderBy('id', 'DESC');
+        foreach ($this->orderBy($criteria) as $column => $direction) {
+            $select->orderBy($column, $direction);
+        }
 
         /** @var list<AuditLog> $logs */
         $logs = iterator_to_array($select, false);
@@ -59,7 +61,7 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
     {
         return $this->paginate(
             $this->baseSelect($criteria),
-            ['created_at' => 'DESC', 'id' => 'DESC'],
+            $this->orderBy($criteria),
             $params,
         );
     }
@@ -80,7 +82,7 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
     }
 
     /**
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable} $criteria
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable, sort?: string, order?: string} $criteria
      * @return Select<AuditLog>
      */
     private function baseSelect(array $criteria): Select
@@ -108,6 +110,31 @@ final class CycleAuditRepository extends AbstractCycleRepository implements Audi
         }
 
         return $select;
+    }
+
+    /**
+     * Порядок строк журнала. `user` сортирует по `user_id`: колонка исторически
+     * строковая, а ФИО для отображения добавляет presenter без join-а.
+     *
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable, sort?: string, order?: string} $criteria
+     * @return array<non-empty-string, 'ASC'|'DESC'>
+     */
+    private function orderBy(array $criteria): array
+    {
+        $direction = ($criteria['order'] ?? 'desc') === 'asc' ? 'ASC' : 'DESC';
+
+        if (($criteria['sort'] ?? 'createdAt') === 'user') {
+            return [
+                'user_id' => $direction,
+                'created_at' => 'DESC',
+                'id' => 'DESC',
+            ];
+        }
+
+        return [
+            'created_at' => $direction,
+            'id' => $direction,
+        ];
     }
 
     public function save(AuditLog $log): void

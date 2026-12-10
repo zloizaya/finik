@@ -26,7 +26,7 @@ export function AuditPage() {
     <div className={styles.page}>
       <PageHeader
         title="Аудит"
-        subtitle="Журнал изменений: кто, что и когда менял в системе"
+        subtitle="Кто и что менял в системе: события по дням, фильтры и детали изменений"
       />
       <AuditTab />
     </div>

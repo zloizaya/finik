@@ -42,7 +42,7 @@ interface AuditServiceInterface
     ): void;
 
     /**
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string} $filters
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string, sort?: string, order?: string} $filters
      * @return list<AuditLog>
      */
     public function historyList(array $filters = []): array;
@@ -50,8 +50,10 @@ interface AuditServiceInterface
     /**
      * Постраничный журнал аудита с теми же фильтрами, что и historyList().
      *
+     * `sort` — `createdAt` (по умолчанию) или `user`; `order` — `asc`/`desc`.
+     *
      * @param PaginationParams $params
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string} $filters
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: string, to?: string, sort?: string, order?: string} $filters
      * @return PaginatedResult<AuditLog>
      */
     public function historyPage(PaginationParams $params, array $filters = []): PaginatedResult;

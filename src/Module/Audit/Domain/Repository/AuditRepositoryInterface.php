@@ -32,14 +32,14 @@ interface AuditRepositoryInterface
     public function findById(int $id): ?AuditLog;
 
     /**
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable} $criteria
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable, sort?: string, order?: string} $criteria
      * @return list<AuditLog>
      */
     public function findList(array $criteria = []): array;
 
     /**
      * @param PaginationParams $params
-     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable} $criteria
+     * @param array{entityType?: string, entityId?: string, userId?: string, action?: string, from?: DateTimeImmutable, to?: DateTimeImmutable, sort?: string, order?: string} $criteria
      * @return PaginatedResult<AuditLog>
      */
     public function findPage(PaginationParams $params, array $criteria = []): PaginatedResult;
