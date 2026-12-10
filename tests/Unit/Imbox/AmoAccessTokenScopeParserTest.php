@@ -56,6 +56,31 @@ final class AmoAccessTokenScopeParserTest extends Unit
         );
     }
 
+    public function testParsesScopesArrayClaimFromJwt(): void
+    {
+        $token = $this->jwt([
+            'scopes' => ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+        ]);
+
+        $this->assertSame(
+            ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+            (new AmoAccessTokenScopeParser())->parse($token),
+        );
+    }
+
+    public function testPrefersScopesArrayOverScopeString(): void
+    {
+        $token = $this->jwt([
+            'scopes' => ['crm', 'files'],
+            'scope' => 'notifications',
+        ]);
+
+        $this->assertSame(
+            ['crm', 'files'],
+            (new AmoAccessTokenScopeParser())->parse($token),
+        );
+    }
+
     public function testReturnsNullForOpaqueToken(): void
     {
         $this->assertNull((new AmoAccessTokenScopeParser())->parse('opaque-access-token'));

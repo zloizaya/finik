@@ -301,6 +301,35 @@ final class ImboxAmoOAuthServiceTest extends Unit
         $this->assertNotNull($token->getLastError());
     }
 
+    public function testStatusReadsScopesArrayClaimFromJwt(): void
+    {
+        $accessToken = $this->jwt([
+            'scopes' => ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+        ]);
+        $token = $this->storedToken($accessToken, [
+            'external_chat_history',
+            'crm',
+            'files',
+        ]);
+        $this->tokens->token = $token;
+
+        $status = $this->service([])->getStatus();
+
+        $this->assertFalse($status->hasChatHistoryScope);
+        $this->assertTrue($status->reauthRequired);
+        $this->assertSame('invalid', $status->status);
+        $this->assertSame(
+            ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+            $status->scopes,
+        );
+        $this->assertSame(
+            ['push_notifications', 'files', 'crm', 'files_delete', 'notifications'],
+            $token->getScopes(),
+        );
+        $this->assertSame(AmoOAuthStatus::Invalid, $token->getStatus());
+        $this->assertNotNull($token->getLastError());
+    }
+
     public function testStatusRequiresReauthWhenJwtHasNoScopeClaim(): void
     {
         $token = $this->storedToken($this->jwt(['sub' => '42']), [
