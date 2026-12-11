@@ -1,0 +1,35 @@
+{
+    "schema": 1,
+    "modules": {
+        "bizon365": {
+            "package": "finik/module-bizon365",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "1d9d4c643e40e60c264d67dd23ed7bcc4e32a68338918a8dfd28d9483fffb919"
+        },
+        "crm": {
+            "package": "finik/module-crm",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "898f858b04c67f9d2b11895d2cd80f9e06b81ae926ecca5bfb94d75c4a6bacd5"
+        },
+        "imbox": {
+            "package": "finik/module-imbox",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "cf19b10abba43d19ecd2fb627bf911fed76e2305b21dd101c1d85bad52eb74f4"
+        },
+        "salebot": {
+            "package": "finik/module-salebot",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "3ef183df676a26b8f45e2a5ab065904419a3e180ce9f000a455b45b2fcee730a"
+        },
+        "uis": {
+            "package": "finik/module-uis",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "6af96946001b0df9ecee518759605bffbe05cb7ddac2ea6588f0041d129281ae"
+        }
+    }
+}

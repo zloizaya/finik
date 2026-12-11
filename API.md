@@ -430,11 +430,26 @@ Query-параметры (опциональны, применяются вме�
       "enabled": true,
       "core": false,
       "softDeps": [],
-      "hardDeps": []
+      "hardDeps": [],
+      "package": {
+        "name": "finik/module-imbox",
+        "version": "0.1.0",
+        "ref": "abc1234",
+        "frontendPackage": "@finik/feature-imbox",
+        "frontendPath": "packages/feature-imbox",
+        "migrations": "modules/backend/imbox/migrations",
+        "slots": ["deal-detail", "contact-detail"]
+      }
     }
   ]
 }
 ```
+
+Поле `package` присутствует только у модулей, установленных как build-time
+Composer-пакет; у ядра и модулей из `config/modules/core.php` оно равно `null`.
+`PATCH /modules/{key}` меняет только runtime-состояние: маршруты и разделы
+скрываются, но код пакета не удаляется. Установка или удаление пакета требуют
+сборки нового образа и повторного деплоя; данные в БД сохраняются.
 
 ### PATCH `/modules/{key}` — включить/отключить модуль
 
@@ -6744,7 +6759,9 @@ secret`, `unknown payment or status`, `status transition not allowed`).
 
 ## 43. Crm — интеграция с amoCRM / Битрикс24
 
-Модуль `src/Module/Crm/`. Внешняя CRM присылает событие сделки на webhook;
+Ядро `modules/backend/crm/` (`finik/module-crm`), драйверы — пакеты
+`modules/backend/crm-amocrm/` и `modules/backend/crm-bitrix24/`.
+Внешняя CRM присылает событие сделки на webhook;
 Finik создаёт плановый платёж (`ScheduledPayment`, направление `in`),
 отменяет его при проигрыше сделки или (опционально) обновляет по смене
 стадии. Журнал событий — таблица `crm_events` (миграции
@@ -7459,9 +7476,12 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 ```
 
 `GET /deals` — обычный постраничный контракт
-`{items, total, page, perPage, pages}`; фильтры `pipelineId`/`stageId`/`fresh`/
-`mine`/`responsibleUserId` применяются до пагинации, порядок стабильный
-(`id ASC`). `fresh=1` — строго `updated_at >= now() - 30 days` (сделка без
+`{items, total, page, perPage, pages}`; фильтры `pipelineId`/`stageId`/`contactId`/
+`fresh`/`mine`/`responsibleUserId` применяются до пагинации, порядок стабильный
+(`id ASC`). `contactId` фильтрует по основному контакту сделки
+(`deals.contact_id`) — это тот же набор, который считает
+`GET /contacts/{id}/feed` в `counts.deals`. `fresh=1` — строго
+`updated_at >= now() - 30 days` (сделка без
 `updated_at` в выборку не попадает); `updatedFrom` задаёт границу явно.
 Индексы `deals(pipeline_id, stage_id)` и `deals(responsible_id)` покрывают
 основные выборки; отдельный индекс по `updated_at` не добавлялся, потому что
@@ -7868,9 +7888,12 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 Интеграция с виртуальной АТС UIS: журнал звонков, матчинг с CRM и
 исходящие звонки с внутреннего номера.
 
-- `GET /uis/settings` — настройки интеграции (admin);
+- `GET /uis/settings` — настройки интеграции (admin). Содержит
+  `webhookConfigured` и `webhookError`; если `APP_MASTER_KEY` не задан,
+  webhook-URL не генерируется, но настройки открываются без 500;
 - `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
-  (admin, `accessToken` write-only);
+  (admin, `accessToken` write-only). Без `APP_MASTER_KEY` сохранение токена
+  возвращает 422 с пояснением;
 - `POST /uis/settings/test` — проверка подключения через `get.employees`
   (admin, без звонка);
 - `GET /uis/call-logs?direction=&status=&counterpartyId=&dealId=&from=&to=&page=&perPage=`

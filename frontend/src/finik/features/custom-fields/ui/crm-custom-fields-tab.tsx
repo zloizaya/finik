@@ -40,7 +40,7 @@ import {
   useUpdateCustomFieldMutation,
 } from '../api/custom-fields-api';
 import { CustomFieldFormModal } from './custom-field-form-modal';
-import styles from '../../crm/ui/crm-dictionaries.module.css';
+import styles from '../../../shared/ui/crm-dictionaries.module.css';
 
 const ENTITY_ORDER: CustomFieldEntityType[] = ['deal', 'contact', 'counterparty'];
 

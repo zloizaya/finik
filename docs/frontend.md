@@ -7,7 +7,8 @@ Bun. SPA с hash-роутингом; единственный серверный
 ## Структура
 ```
 frontend/src/finik/
-  app/                # AppRoot, AppShell, AppNavbar, nav-config, stores
+  app/                # AppRoot, AppShell, AppNavbar, nav-config, stores,
+                      # module-slot.tsx и module-exports.generated.ts
   pages/              # страницы по разделам
   features/<name>/    # api/*, ui/*, model/* — по фиче
   entities/<name>.ts  # типы + fromApi-мапперы
@@ -17,6 +18,10 @@ frontend/src/finik/
     ui/               # общие компоненты (DataPagination, ReportWarnings, …)
   router.tsx          # RouteName, PATH_TO_ROUTE
   auth-store.ts       # sessionActive, roles, grants, SectionKey
+
+frontend/packages/<name>/  # Bun-workspace пакеты модулей (feature-uis, feature-crm,
+                      # feature-crm-automation, feature-bizon365, feature-imbox,
+                      # feature-salebot)
 ```
 
 ## Сборка и запуск
@@ -28,6 +33,104 @@ bun install && bun run dev                       # dev (порт 3000, треб�
 встраивает отладочный оверлей (`devtools-indicator`), которого нет в production.
 В `docker-compose.yaml` сервис `frontend`: `oven/bun:1`, production-сборка,
 порт `${FRONTEND_PORT:-80}:3000`, deps в volume `frontend_node_modules`.
+
+## Frontend-пакеты модулей
+
+Модульные frontend-пакеты живут в `frontend/packages/<name>` и подключены как
+Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspace:*`).
+Пакеты: `@finik/feature-uis` (`frontend/packages/feature-uis`) — настройки UIS,
+журнал звонков, click-to-call и типы/хуки `/uis/*`; `@finik/feature-crm`
+(`frontend/packages/feature-crm`) — настройки CRM, справочники (воронки,
+стадии, типы, теги, валюты), пользовательские сопоставления, 1С и вкладка
+«Сделки из CRM» карточки контрагента; `@finik/feature-crm-automation`
+(`frontend/packages/feature-crm-automation`) — список правил автоматизации,
+конструктор правила, журнал срабатываний и dry-run; `@finik/feature-bizon365`
+(`frontend/packages/feature-bizon365`) — настройки Bizon365, вкладка
+контрагента и страница вебинаров; `@finik/feature-imbox`
+(`frontend/packages/feature-imbox`) — лента диалогов Imbox и блок последних
+диалогов в карточках контакта, контрагента и сделки; `@finik/feature-salebot`
+(`frontend/packages/feature-salebot`) — настройки Salebot, вкладка
+контрагента и страница клиентов. Пакеты отдают исходники TypeScript/TSX через
+`exports`, отдельной сборки нет;
+`next.config.ts` перечисляет их в `transpilePackages`, чтобы Turbopack
+компилировал пакеты, а не считал их готовым `node_modules`-кодом. Общие части
+ядра пакеты импортируют по алиасу `@/finik/...`, поэтому `shared`/`entities` не
+дублируются. `entities/crm.ts` остаётся в ядре: это общий контракт типов и
+мапперов, который импортируют и core (`shared/api/query-keys.ts`), и пакет.
+Общий CSS справочников CRM (`shared/ui/crm-dictionaries.module.css`) тоже
+остаётся в ядре, потому что его использует core-вкладка дополнительных полей.
+
+Ядро не импортирует пакеты напрямую. `bin/finik-modules` генерирует
+`frontend/src/finik/app/module-exports.generated.ts`:
+
+```ts
+import * as module_bizon365 from "@finik/feature-bizon365";
+import * as module_crm from "@finik/feature-crm";
+import * as module_crm_automation from "@finik/feature-crm-automation";
+import * as module_imbox from "@finik/feature-imbox";
+import * as module_salebot from "@finik/feature-salebot";
+import * as module_uis from "@finik/feature-uis";
+
+export const MODULE_EXPORTS = {
+  "bizon365": module_bizon365,
+  "crm": module_crm,
+  "crm-automation": module_crm_automation,
+  "imbox": module_imbox,
+  "salebot": module_salebot,
+  "uis": module_uis,
+};
+```
+
+В реестр попадают модули с `frontendPath`: и установленные Composer-пакеты
+(`extra.finik-module`), и core-модули (`config/modules/core.php`, например
+`crm-automation`). Core-модули не добавляются в `modules.generated.ts`,
+`modules.lock.json` и манифесты пакетов — для них `frontendPackage`/
+`frontendPath` задаются прямо в реестре core. Если по
+указанному `frontendPath` нет `frontend/package.json` (пакет не установлен),
+импорт пропускается; если таких модулей нет, генерируется
+`export const MODULE_EXPORTS = {};`, и ядро собирается без импорта
+отсутствующего пакета. Страницы используют `ModuleSlot`:
+
+```tsx
+<ModuleSlot
+  module="uis"
+  exportName="UisCallButton"
+  props={{ toNumber, dealId, counterpartyId, qa: 'deal-uis-call' }}
+/>
+<ModuleSlot module="crm" exportName="CrmSettingsTab" />
+<ModuleSlot
+  module="crm"
+  exportName="CounterpartyCrmEventsTab"
+  props={{ counterpartyId: id }}
+/>
+<ModuleSlot module="salebot" exportName="SalebotSettingsTab" />
+<ModuleSlot
+  module="salebot"
+  exportName="SalebotCounterpartyTab"
+  props={{ counterpartyId: id }}
+/>
+<ModuleSlot module="salebot" exportName="SalebotClientsPage" />
+<ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />
+<ModuleSlot module="imbox" exportName="ImboxPage" />
+<ModuleSlot
+  module="imbox"
+  exportName="ImboxRecentConversations"
+  props={{ dealId: deal.id, title: 'Диалоги' }}
+/>
+<ModuleSlot module="crm-automation" exportName="CrmAutomationPage" />
+<ModuleSlot
+  key="crm-automation-rule"
+  module="crm-automation"
+  exportName="CrmAutomationRuleEditorPage"
+/>
+```
+
+`ModuleSlot` ищет `MODULE_EXPORTS[module][exportName]` и рендерит компонент с
+пропсами; для отсутствующего модуля/экспорта возвращает `null` или `fallback`.
+Это build-time packaging, не Module Federation: пакет попадает в сборку на
+этапе `next build`, runtime-загрузки чанков нет. Пропсы слота намеренно
+нетипизированы на уровне ядра (`Record<string, unknown>`) — контракт экспорта
+принадлежит пакету, а ядро знает только ключ модуля и имя экспорта.
 
 ## Прокси и аутентификация
 - Same-origin путь `/finik-api/*` через `rewrites()` в `next.config.ts` на
@@ -299,8 +402,9 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   `crm-automation`, модуль `crm-automation`; manager видит список, журнал,
   dry-run и ручной запуск, admin дополнительно создаёт/меняет/удаляет,
   активирует, дублирует и меняет приоритет.
-- Конструктор `pages/crm-automation/crm-automation-rule-editor-page.tsx` и
-  `features/crm-automation/ui/*`: `ConditionBuilder` (рекурсивные AND/OR-группы до 5 уровней, `field_ref`,
+- Конструктор
+  `packages/feature-crm-automation/src/pages/crm-automation-rule-editor-page.tsx` и
+  `packages/feature-crm-automation/src/ui/*`: `ConditionBuilder` (рекурсивные AND/OR-группы до 5 уровней, `field_ref`,
   `between`, `changed_*`, деньги в рублях ↔ копейки), `ActionList`/`ActionCard`
   (DnD, `SchemaForm` по `paramsSchema`, `BranchEditor`, `DelayEditor`,
   `run_rule`-автокомплит, JSON-фолбэк для неизвестных схем), `DryRunPanel`.
@@ -571,6 +675,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 ## Vitest
 - `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
   `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
+  Тесты ищутся и в `src/`, и в `packages/**`.
 - Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer) — `src/test/setup.ts`.
 - Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
 - jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).

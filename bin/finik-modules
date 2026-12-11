@@ -1,0 +1,240 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use App\Module\Module\Application\Service\ModuleManifestGenerator;
+use App\Module\Module\Application\Service\ModuleManifestLoader;
+use App\Module\Module\Application\Service\ModulePackageManager;
+use App\Module\Module\Application\Service\ModulePackageOperationOptions;
+use App\Module\Module\Infrastructure\Process\SymfonyProcessCommandRunner;
+
+$root = dirname(__DIR__);
+$autoload = $root . '/vendor/autoload.php';
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Не найден vendor/autoload.php. Выполните composer install.\n");
+    exit(1);
+}
+
+require $autoload;
+
+$command = $argv[1] ?? 'help';
+
+try {
+    $coreModulesFile = $root . '/config/modules/core.php';
+    if (!is_file($coreModulesFile)) {
+        throw new RuntimeException('Не найден ' . $coreModulesFile);
+    }
+    /** @var array<string, array<string, mixed>> $coreModules */
+    $coreModules = require $coreModulesFile;
+
+    $coreCommandsFile = $root . '/config/console/commands.core.php';
+    /** @var array<string, class-string> $coreCommands */
+    $coreCommands = is_file($coreCommandsFile) ? require $coreCommandsFile : [];
+    if (!is_array($coreCommands)) {
+        throw new RuntimeException('Файл ' . $coreCommandsFile . ' должен возвращать массив');
+    }
+
+    $generator = new ModuleManifestGenerator(
+        $root,
+        new ModuleManifestLoader($root),
+        $coreModules,
+        $coreCommands,
+    );
+
+    switch ($command) {
+        case 'install':
+        case 'remove':
+            $target = $argv[2] ?? '';
+            if ($target === '' || str_starts_with($target, '--')) {
+                throw new RuntimeException('Укажите ключ модуля или Composer-имя пакета');
+            }
+
+            $options = packageOptions(array_slice($argv, 3));
+            $manager = new ModulePackageManager(
+                $root,
+                new ModuleManifestLoader($root),
+                $generator,
+                new SymfonyProcessCommandRunner(),
+                $coreModules,
+            );
+
+            if ($options->dryRun && in_array('--json', $argv, true)) {
+                $plan = $command === 'install' ? $manager->installPlan($target) : $manager->removePlan($target);
+                fwrite(STDOUT, json_encode(
+                    $plan,
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+                ) . "\n");
+                exit(0);
+            }
+
+            $logger = static function (string $message): void {
+                fwrite(STDOUT, $message . "\n");
+            };
+            $result = $command === 'install'
+                ? $manager->install($target, $options, $logger)
+                : $manager->remove($target, $options, $logger);
+
+            if ($options->dryRun) {
+                fwrite(STDOUT, "Dry-run завершён, файлы не изменялись.\n");
+                exit(0);
+            }
+
+            fwrite(STDOUT, sprintf(
+                "%s: %s (%s)%s%s\n",
+                $result['operation'] === 'install' ? 'Установлено' : 'Удалено',
+                $result['key'],
+                $result['package'],
+                $result['built'] ? ', образ ' . $result['tag'] : '',
+                $result['deployed'] ? ', задеплоено' : '',
+            ));
+            exit(0);
+
+        case 'generate':
+            foreach ($generator->generate() as $path => $content) {
+                $absolute = $root . '/' . $path;
+                if (!is_dir(dirname($absolute)) && !mkdir(dirname($absolute), 0775, true) && !is_dir(dirname($absolute))) {
+                    throw new RuntimeException('Не удалось создать директорию ' . dirname($absolute));
+                }
+                if (file_put_contents($absolute, $content) === false) {
+                    throw new RuntimeException('Не удалось записать ' . $absolute);
+                }
+                fwrite(STDOUT, "written {$path}\n");
+            }
+            exit(0);
+
+        case 'check':
+            $errors = $generator->check();
+            if ($errors === []) {
+                fwrite(STDOUT, "Модульные артефакты актуальны.\n");
+                exit(0);
+            }
+            foreach ($errors as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
+        case 'plan':
+            foreach ($generator->plan() as $line) {
+                fwrite(STDOUT, $line . "\n");
+            }
+            exit(0);
+
+        case 'status':
+            $status = $generator->status();
+            if (in_array('--json', $argv, true)) {
+                fwrite(STDOUT, json_encode(
+                    $status,
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+                ) . "\n");
+                exit($status['current'] ? 0 : 1);
+            }
+
+            if ($status['packages'] === []) {
+                fwrite(STDOUT, "Пакетов с манифестом extra.finik-module нет.\n");
+            } else {
+                foreach ($status['packages'] as $package) {
+                    fwrite(STDOUT, sprintf(
+                        "%s\t%s %s\t%s\tcommands=%d\t%s\n",
+                        $package['key'],
+                        $package['package'],
+                        $package['version'],
+                        $package['ref'] !== '' ? $package['ref'] : '-',
+                        $package['commands'],
+                        $package['migrations'],
+                    ));
+                }
+            }
+
+            if ($status['artifacts'] === []) {
+                fwrite(STDOUT, "Модульные артефакты актуальны.\n");
+                exit(0);
+            }
+
+            fwrite(STDERR, "Модульные артефакты устарели:\n");
+            foreach ($status['artifacts'] as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
+        case 'doctor':
+            $doctor = $generator->doctor();
+            if (in_array('--json', $argv, true)) {
+                fwrite(STDOUT, json_encode(
+                    $doctor,
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+                ) . "\n");
+                exit($doctor['ok'] ? 0 : 1);
+            }
+
+            fwrite(STDOUT, sprintf("Пакетов: %d\n", $doctor['packages']));
+            if ($doctor['ok']) {
+                fwrite(STDOUT, "Проверки подключения пакетов пройдены.\n");
+                exit(0);
+            }
+
+            foreach ($doctor['errors'] as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
+        default:
+            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan|status|doctor|install|remove>\n");
+            fwrite(STDOUT, "  install <key|package> [--dry-run] [--build] [--deploy] [--tag=TAG] [--host=HOST] [--ssh-key=KEY] [--ssh-user=USER] [--remote-dir=DIR] [--compose=FILE] [--app-image=NAME] [--frontend-image=NAME] [--health-url=URL] [--json]\n");
+            fwrite(STDOUT, "  remove  <key|package> [--dry-run] [--build] [--deploy] [--keep-sources] [--tag=TAG] [--host=HOST] [--ssh-key=KEY] [--ssh-user=USER] [--remote-dir=DIR] [--compose=FILE] [--app-image=NAME] [--frontend-image=NAME] [--health-url=URL] [--json]\n");
+            exit($command === 'help' || $command === '--help' ? 0 : 1);
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Ошибка: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+
+/**
+ * @param list<string> $arguments
+ */
+function packageOptions(array $arguments): ModulePackageOperationOptions
+{
+    $values = [];
+    foreach ($arguments as $argument) {
+        if (!str_starts_with($argument, '--')) {
+            continue;
+        }
+        $pair = explode('=', substr($argument, 2), 2);
+        $values[$pair[0]] = $pair[1] ?? true;
+    }
+
+    return new ModulePackageOperationOptions(
+        dryRun: isset($values['dry-run']),
+        build: isset($values['build']),
+        deploy: isset($values['deploy']),
+        keepSources: isset($values['keep-sources']),
+        tag: is_string($values['tag'] ?? null) ? $values['tag'] : '',
+        host: is_string($values['host'] ?? null) ? $values['host'] : '',
+        sshKey: is_string($values['ssh-key'] ?? null) ? $values['ssh-key'] : '',
+        sshUser: is_string($values['ssh-user'] ?? null) ? $values['ssh-user'] : 'root',
+        remoteDir: is_string($values['remote-dir'] ?? null) ? $values['remote-dir'] : '',
+        compose: is_string($values['compose'] ?? null) ? $values['compose'] : 'docker-compose.prod.yaml',
+        appImage: is_string($values['app-image'] ?? null) ? $values['app-image'] : 'finik-app',
+        frontendImage: is_string($values['frontend-image'] ?? null) ? $values['frontend-image'] : 'finik-frontend',
+        healthUrl: is_string($values['health-url'] ?? null) ? $values['health-url'] : 'http://127.0.0.1:8080/health',
+    );
+}

@@ -26,7 +26,7 @@ use App\Module\Crm\Domain\Enum\CrmEventType;
 use App\Module\Crm\Domain\Enum\CrmProvider;
 use App\Module\Crm\Domain\Exception\CrmInvalidWebhookException;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
-use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
+use App\Module\CrmBitrix24\Infrastructure\Provider\Bitrix24Provider;
 use Codeception\Test\Unit;
 use HttpSoft\Message\ServerRequest;
 

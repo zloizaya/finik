@@ -18,6 +18,7 @@ import {
   purchaseRequestIdFromPath,
   automationRuleIdFromPath,
   isAutomationRuleNewPath,
+  navigateToImboxConversation,
 } from './router';
 
 afterEach(() => {
@@ -51,6 +52,9 @@ describe('deal routing helpers', () => {
     expect(dealsHash({ view: 'table', fresh: true, mine: true })).toBe(
       '#/deals?view=table&fresh=1&mine=1',
     );
+    expect(dealsHash({ view: 'table', contactId: 68255 })).toBe(
+      '#/deals?view=table&contactId=68255',
+    );
   });
 });
 
@@ -68,6 +72,14 @@ describe('CRM automation routing helpers', () => {
     expect(automationRuleIdFromPath('crm/automation/rules/new')).toBeNull();
     expect(isAutomationRuleNewPath('crm/automation/rules/new')).toBe(true);
     expect(isAutomationRuleNewPath('crm/automation/rules/12')).toBe(false);
+  });
+});
+
+describe('Imbox routing helpers', () => {
+  it('opens the exact conversation from the hash', () => {
+    window.history.replaceState(null, '', '#/contacts/68255');
+    navigateToImboxConversation(42);
+    expect(window.location.hash).toBe('#/imbox?conversation=42');
   });
 });
 

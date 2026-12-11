@@ -1,0 +1,39 @@
+{
+    "name": "finik/module-crm-amocrm",
+    "type": "library",
+    "version": "0.1.0",
+    "description": "CRM: интеграция с amoCRM — подключение, импорт и маппинг пользователей для Finik.",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "php": "^8.2",
+        "ext-zlib": "*",
+        "finik/module-crm": "^0.1",
+        "amocrm/amocrm-api-library": "^1.17",
+        "cycle/annotated": "^4.2",
+        "cycle/entity-behavior": "^1.0",
+        "cycle/orm": "^2.18",
+        "psr/container": "^2.0",
+        "psr/log": "^3.0.2",
+        "symfony/console": "^7.4.6 || ^8.0.6",
+        "yiisoft/error-handler": "^4.3.2",
+        "yiisoft/http": "^1.3",
+        "yiisoft/router": "^4.0.2",
+        "yiisoft/validator": "^2.5.1",
+        "zircote/swagger-php": "^4.11"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Module\\Crm\\": "src/"
+        }
+    },
+    "extra": {
+        "config-plugin-options": {
+            "source-directory": "config"
+        },
+        "config-plugin": {
+            "di": "di.php",
+            "routes": "routes.php",
+            "params-console": "params-console.php"
+        }
+    }
+}

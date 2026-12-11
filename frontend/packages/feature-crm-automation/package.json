@@ -1,0 +1,20 @@
+{
+  "name": "@finik/feature-crm-automation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CRM automation frontend package for Finik (rules, editor, logs, dry run).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@gravity-ui/icons": "^2.22.0",
+    "@gravity-ui/uikit": "^7.49.0",
+    "@tanstack/react-query": "^5.103.2",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  }
+}

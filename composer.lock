@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "88c09f0a6aeaeab7b278725336d5105b",
+    "content-hash": "585f9403db859536f8c28767bf91c243",
     "packages": [
         {
             "name": "alexkart/curl-builder",
@@ -116,8 +116,7 @@
                 "issues": "https://github.com/amocrm/amocrm-api-php/issues",
                 "source": "https://github.com/amocrm/amocrm-api-php/tree/1.17.0"
             },
-            "time": "2026-07-01T00:57:51+00:00",
-            "published-time": "2026-07-01T01:00:29+00:00"
+            "time": "2026-07-01T00:57:51+00:00"
         },
         {
             "name": "amocrm/oauth2-amocrm",
@@ -172,8 +171,7 @@
                 "issues": "https://github.com/amocrm/amocrm-oauth-client/issues",
                 "source": "https://github.com/amocrm/amocrm-oauth-client/tree/3.0.0"
             },
-            "time": "2025-03-11T13:03:06+00:00",
-            "published-time": "2025-03-11T13:03:49+00:00"
+            "time": "2025-03-11T13:03:06+00:00"
         },
         {
             "name": "brick/math",
@@ -233,8 +231,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-09-12T10:28:18+00:00",
-            "published-time": "2026-09-12T12:23:30+00:00"
+            "time": "2026-09-12T10:28:18+00:00"
         },
         {
             "name": "carbonphp/carbon-doctrine-types",
@@ -308,8 +305,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-09-06T14:11:38+00:00",
-            "published-time": "2026-09-06T14:15:00+00:00"
+            "time": "2026-09-06T14:11:38+00:00"
         },
         {
             "name": "cebe/markdown",
@@ -1427,8 +1423,494 @@
                 "issues": "https://github.com/php-fig/http-message-util/issues",
                 "source": "https://github.com/php-fig/http-message-util/tree/1.1.5"
             },
-            "time": "2020-11-24T22:02:12+00:00",
-            "published-time": "2020-11-24T22:02:59+00:00"
+            "time": "2020-11-24T22:02:12+00:00"
+        },
+        {
+            "name": "finik/module-bizon365",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/bizon365",
+                "reference": "598f89fdd6df07226b6ee0d5b403bd1d241c88a5"
+            },
+            "require": {
+                "cycle/annotated": "^4.2",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/event-dispatcher": "^1.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php"
+                },
+                "finik-module": {
+                    "key": "bizon365",
+                    "title": "Bizon365",
+                    "description": "Синхронизация вебинаров, зрителей и заказов Bizon365.",
+                    "group": "Продажи",
+                    "core": false,
+                    "backendModule": "Bizon365",
+                    "frontendPackage": "@finik/feature-bizon365",
+                    "frontendFeatures": [
+                        "bizon365"
+                    ],
+                    "routePrefixes": [
+                        "bizon365"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages",
+                        "settings"
+                    ],
+                    "softDeps": [
+                        "counterparty",
+                        "contact",
+                        "deal",
+                        "crm-automation"
+                    ],
+                    "migrations": "migrations"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Bizon365\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Bizon365: синхронизация вебинаров, зрителей и заказов для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-crm",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/crm",
+                "reference": "1db43a5609fe724feddf70967585d6b0f9a486eb"
+            },
+            "require": {
+                "cycle/annotated": "^4.2",
+                "cycle/entity-behavior": "^1.0",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/http-message": "^2.0",
+                "psr/log": "^3.0.2",
+                "symfony/console": "^7.4.6 || ^8.0.6",
+                "yiisoft/error-handler": "^4.3.2",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "yiisoft/validator": "^2.5.1",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php",
+                    "events": "events.php"
+                },
+                "finik-module": {
+                    "key": "crm",
+                    "title": "CRM",
+                    "description": "События и коммуникации с клиентами.",
+                    "group": "Продажи",
+                    "core": false,
+                    "backendModule": "Crm",
+                    "frontendPackage": "@finik/feature-crm",
+                    "frontendFeatures": [
+                        "crm"
+                    ],
+                    "routePrefixes": [
+                        "crm"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages",
+                        "settings"
+                    ],
+                    "softDeps": [
+                        "counterparty"
+                    ],
+                    "migrations": "migrations",
+                    "commands": {
+                        "crm:webhook:generate": "App\\Module\\Crm\\Console\\CrmWebhookGenerateCommand",
+                        "crm:event:replay": "App\\Module\\Crm\\Console\\CrmEventReplayCommand"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Crm\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "CRM: события и коммуникации с клиентами, интеграция с amoCRM и Битрикс24 для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-crm-amocrm",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/crm-amocrm",
+                "reference": "9c3b2bc2cb086d934ce084ed60a1df56d22de7da"
+            },
+            "require": {
+                "amocrm/amocrm-api-library": "^1.17",
+                "cycle/annotated": "^4.2",
+                "cycle/entity-behavior": "^1.0",
+                "cycle/orm": "^2.18",
+                "ext-zlib": "*",
+                "finik/module-crm": "^0.1",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/log": "^3.0.2",
+                "symfony/console": "^7.4.6 || ^8.0.6",
+                "yiisoft/error-handler": "^4.3.2",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "yiisoft/validator": "^2.5.1",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php",
+                    "params-console": "params-console.php"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Crm\\": "src/"
+                }
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "CRM: интеграция с amoCRM — подключение, импорт и маппинг пользователей для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-crm-bitrix24",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/crm-bitrix24",
+                "reference": "3d3d9bb94dfab0b8bc05d80f507a9ff38856d723"
+            },
+            "require": {
+                "finik/module-crm": "^0.1",
+                "php": "^8.2"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\CrmBitrix24\\": "src/"
+                }
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Битрикс24: драйвер CRM-провайдера (webhook-события сделок) для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-imbox",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/imbox",
+                "reference": "3f88568f5946948a23fdb418211a620c3b0a6873"
+            },
+            "require": {
+                "amocrm/amocrm-api-library": "^1.17",
+                "cycle/annotated": "^4.2",
+                "cycle/database": "^2.23",
+                "cycle/entity-behavior": "^1.0",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "finik/module-crm": "^0.1",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/event-dispatcher": "^1.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "symfony/console": "^7.4.6 || ^8.0.6",
+                "yiisoft/error-handler": "^4.3.2",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "yiisoft/validator": "^2.5.1",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php"
+                },
+                "finik-module": {
+                    "key": "imbox",
+                    "title": "Imbox",
+                    "description": "Единая лента диалогов из внешних каналов.",
+                    "group": "Коммуникации",
+                    "core": false,
+                    "backendModule": "Imbox",
+                    "frontendPackage": "@finik/feature-imbox",
+                    "frontendPath": "packages/feature-imbox",
+                    "frontendFeatures": [
+                        "imbox"
+                    ],
+                    "routePrefixes": [
+                        "imbox"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages"
+                    ],
+                    "softDeps": [
+                        "counterparty",
+                        "contact",
+                        "deal",
+                        "crm-automation"
+                    ],
+                    "migrations": "migrations",
+                    "commands": {
+                        "imbox:import-chats": "App\\Module\\Imbox\\Console\\ImboxImportChatsCommand"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Imbox\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Imbox: единая лента диалогов из внешних каналов для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-salebot",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/salebot",
+                "reference": "9ca3e47be0e5151058b445af51de67edcdfb20e3"
+            },
+            "require": {
+                "cycle/annotated": "^4.2",
+                "cycle/database": "^2.23",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/event-dispatcher": "^1.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "psr/log": "^3.0.2",
+                "symfony/console": "^7.4.6 || ^8.0.6",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php",
+                    "events": "events.php"
+                },
+                "finik-module": {
+                    "key": "salebot",
+                    "title": "Salebot",
+                    "description": "Двусторонняя интеграция с чат-ботом Salebot.",
+                    "group": "Продажи",
+                    "core": false,
+                    "backendModule": "Salebot",
+                    "frontendPackage": "@finik/feature-salebot",
+                    "frontendFeatures": [
+                        "salebot"
+                    ],
+                    "routePrefixes": [
+                        "salebot"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages",
+                        "settings"
+                    ],
+                    "softDeps": [
+                        "counterparty",
+                        "contact",
+                        "deal",
+                        "crm-automation"
+                    ],
+                    "migrations": "migrations",
+                    "commands": {
+                        "salebot:sync-clients": "App\\Module\\Salebot\\Console\\SalebotSyncClientsCommand"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Salebot\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "Salebot (двусторонняя интеграция с чат-ботом) для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-uis",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/uis",
+                "reference": "090ce06a621dd6f40c781e48048fd4f9b664a08e"
+            },
+            "require": {
+                "cycle/annotated": "^4.2",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/event-dispatcher": "^1.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.1",
+                "psr/http-message": "^2.0",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php",
+                    "events": "events.php"
+                },
+                "finik-module": {
+                    "key": "uis",
+                    "title": "UIS",
+                    "description": "Виртуальная АТС: журнал звонков и click-to-call.",
+                    "group": "Продажи",
+                    "core": false,
+                    "backendModule": "Uis",
+                    "frontendPackage": "@finik/feature-uis",
+                    "frontendFeatures": [
+                        "uis"
+                    ],
+                    "routePrefixes": [
+                        "uis"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages",
+                        "settings"
+                    ],
+                    "softDeps": [
+                        "counterparty",
+                        "contact",
+                        "deal",
+                        "crm-automation"
+                    ],
+                    "migrations": "migrations"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Uis\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "UIS (виртуальная АТС): журнал звонков и click-to-call для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "guzzlehttp/guzzle",
@@ -1883,8 +2365,7 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2022-04-19T19:34:17+00:00",
-            "published-time": "2022-04-19T19:35:14+00:00"
+            "time": "2022-04-19T19:34:17+00:00"
         },
         {
             "name": "lcobucci/jwt",
@@ -1957,8 +2438,7 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-11-19T21:02:34+00:00",
-            "published-time": "2026-11-19T21:06:03+00:00"
+            "time": "2026-11-19T21:02:34+00:00"
         },
         {
             "name": "league/oauth2-client",
@@ -2024,8 +2504,7 @@
                 "issues": "https://github.com/thephpleague/oauth2-client/issues",
                 "source": "https://github.com/thephpleague/oauth2-client/tree/2.9.1"
             },
-            "time": "2026-09-16T13:14:31+00:00",
-            "published-time": "2026-09-16T13:15:51+00:00"
+            "time": "2026-09-16T13:14:31+00:00"
         },
         {
             "name": "maennchen/zipstream-php",
@@ -2550,8 +3029,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-02T10:25:43+00:00",
-            "published-time": "2026-12-02T10:36:48+00:00"
+            "time": "2026-12-02T10:25:43+00:00"
         },
         {
             "name": "nette/php-generator",
@@ -3776,8 +4254,7 @@
                 "issues": "https://github.com/ramsey/collection/issues",
                 "source": "https://github.com/ramsey/collection/tree/2.1.1"
             },
-            "time": "2025-03-22T05:38:12+00:00",
-            "published-time": "2025-03-22T05:39:22+00:00"
+            "time": "2025-03-22T05:38:12+00:00"
         },
         {
             "name": "ramsey/uuid",
@@ -3854,8 +4331,7 @@
                 "issues": "https://github.com/ramsey/uuid/issues",
                 "source": "https://github.com/ramsey/uuid/tree/4.10.0"
             },
-            "time": "2026-11-14T23:23:20+00:00",
-            "published-time": "2026-11-14T23:35:39+00:00"
+            "time": "2026-11-14T23:23:20+00:00"
         },
         {
             "name": "setasign/fpdi",
@@ -4711,8 +5187,7 @@
             "support": {
                 "source": "https://github.com/stella-maris-solutions/clock/tree/0.1.7"
             },
-            "time": "2022-11-25T16:15:06+00:00",
-            "published-time": "2022-11-25T16:23:37+00:00"
+            "time": "2022-11-25T16:15:06+00:00"
         },
         {
             "name": "swagger-api/swagger-ui",
@@ -4850,8 +5325,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-12T14:32:11+00:00",
-            "published-time": "2026-11-28T12:13:22+00:00"
+            "time": "2026-10-12T14:32:11+00:00"
         },
         {
             "name": "symfony/console",
@@ -5098,8 +5572,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-07-26T10:22:28+00:00",
-            "published-time": "2026-08-30T21:39:35+00:00"
+            "time": "2026-07-26T10:22:28+00:00"
         },
         {
             "name": "symfony/event-dispatcher",
@@ -6172,8 +6645,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-08-07T13:08:13+00:00",
-            "published-time": "2026-08-24T11:45:15+00:00"
+            "time": "2026-08-07T13:08:13+00:00"
         },
         {
             "name": "symfony/service-contracts",
@@ -6443,8 +6915,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T16:43:41+00:00",
-            "published-time": "2026-11-25T09:29:38+00:00"
+            "time": "2026-11-24T16:43:41+00:00"
         },
         {
             "name": "symfony/translation-contracts",
@@ -6526,8 +6997,7 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-10-03T08:17:19+00:00",
-            "published-time": "2026-11-04T11:25:31+00:00"
+            "time": "2026-10-03T08:17:19+00:00"
         },
         {
             "name": "symfony/yaml",
@@ -18764,5 +19234,5 @@
     "platform-dev": {
         "ext-zlib": "*"
     },
-    "plugin-api-version": "2.11.0"
+    "plugin-api-version": "2.6.0"
 }

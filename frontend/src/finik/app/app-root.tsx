@@ -21,6 +21,7 @@
 // Должен выполняться до импорта страниц: Zod v4 не должен зондировать eval.
 import '../shared/lib/zod-jitless';
 
+import { ModuleSlot } from './module-slot';
 import { useEffect, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Loader } from '@gravity-ui/uikit';
@@ -127,43 +128,6 @@ const OwnerDashboardPage = dynamic(
       (module) => module.OwnerDashboardPage,
     ),
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
-);
-
-const CrmAutomationPage = dynamic(
-  () =>
-    import('../pages/crm-automation/crm-automation-page').then(
-      (module) => module.CrmAutomationPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка автоматизации" /> },
-);
-
-const CrmAutomationRuleEditorPage = dynamic(
-  () =>
-    import('../pages/crm-automation/crm-automation-rule-editor-page').then(
-      (module) => module.CrmAutomationRuleEditorPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
-);
-
-const SalebotClientsPage = dynamic(
-  () =>
-    import('../pages/salebot/salebot-clients-page').then(
-      (module) => module.SalebotClientsPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка клиентов Salebot" /> },
-);
-
-const Bizon365WebinarsPage = dynamic(
-  () =>
-    import('../pages/bizon365/bizon365-webinars-page').then(
-      (module) => module.Bizon365WebinarsPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка вебинаров Bizon365" /> },
-);
-
-const ImboxPage = dynamic(
-  () => import('../pages/imbox/imbox-page').then((module) => module.ImboxPage),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка диалогов" /> },
 );
 
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
@@ -348,12 +312,24 @@ const ROUTE_PAGE: Record<
   invoice: () => <InvoiceDetailPage />,
   deals: () => <DealsPage />,
   deal: () => <DealDetailPage />,
-  'crm-automation': () => <CrmAutomationPage />,
-  'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
-  'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
-  'salebot-clients': () => <SalebotClientsPage />,
-  'bizon365-webinars': () => <Bizon365WebinarsPage />,
-  imbox: () => <ImboxPage />,
+  'crm-automation': () => <ModuleSlot module="crm-automation" exportName="CrmAutomationPage" />,
+  'crm-automation-new': () => (
+    <ModuleSlot
+      key="crm-automation-new"
+      module="crm-automation"
+      exportName="CrmAutomationRuleEditorPage"
+    />
+  ),
+  'crm-automation-rule': () => (
+    <ModuleSlot
+      key="crm-automation-rule"
+      module="crm-automation"
+      exportName="CrmAutomationRuleEditorPage"
+    />
+  ),
+  'salebot-clients': () => <ModuleSlot module="salebot" exportName="SalebotClientsPage" />,
+  'bizon365-webinars': () => <ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />,
+  imbox: () => <ModuleSlot module="imbox" exportName="ImboxPage" />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,

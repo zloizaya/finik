@@ -1,6 +1,11 @@
 # Модули: реестр и runtime-переключатели
 
-Реестр модулей — `config/common/modules.php`. Каждый модуль описан массивом:
+Реестр модулей — `config/common/modules.php`. Он собирается из двух частей:
+
+- `config/modules/core.php` — ядро и модули, которые пока живут в основном репозитории; файл редактируется вручную;
+- `config/modules/generated.php` — модули установленных пакетов; генерируется командой `bin/finik-modules generate` и вручную не редактируется.
+
+Каждый модуль описан массивом:
 
 ```php
 'counterparty' => [
@@ -24,6 +29,249 @@
 - `routeNames` — точные имена маршрутов, если префикса недостаточно.
 - `hardDeps` — модуль нельзя отключить, пока зависимый модуль включён. `softDeps` — только информационная связь.
 - Неизвестные маршруты считаются разрешёнными: middleware не ломает существующие эндпоинты.
+
+## Build-time пакеты
+
+Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены пять
+модульных пакетов:
+
+- `modules/backend/crm` (`finik/module-crm`) — CRM: события и коммуникации с
+  клиентами;
+- `modules/backend/imbox` (`finik/module-imbox`) — единая лента диалогов из
+  внешних каналов;
+- `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
+- `modules/backend/bizon365` (`finik/module-bizon365`) — вебинары, зрители и
+  заказы Bizon365;
+- `modules/backend/salebot` (`finik/module-salebot`) — интеграция с чат-ботом
+  Salebot.
+
+Отдельно вынесены provider-пакеты, которые не являются самостоятельными
+модулями:
+
+- `modules/backend/crm-amocrm` (`finik/module-crm-amocrm`) — подключение,
+  импорт и маппинг пользователей amoCRM;
+- `modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`) — webhook-драйвер
+  Битрикс24.
+
+Исходники лежат в `modules/backend/<key>/src`, миграции — в
+`modules/backend/<key>/migrations`, конфигурация — в
+`modules/backend/<key>/config`. Namespace `App\Module\<Module>` сохранён,
+поэтому импорты в остальном коде не меняются.
+
+Frontend-часть модуля может поставляться отдельным Bun-workspace-пакетом в
+`frontend/packages/<name>`. Пакет подключается в `frontend/package.json`
+(`workspaces: ["packages/*"]`, зависимость `workspace:*`), а Next собирает его
+TypeScript/TSX-исходники через `transpilePackages`. Импорты общих частей ядра
+из пакета идут через алиас `@/finik/...`; копировать `shared`/`entities` в
+пакет не нужно. Сейчас вынесены шесть frontend-пакетов:
+
+- `@finik/feature-uis` (`packages/feature-uis`) — настройки UIS, журнал
+  звонков и click-to-call;
+- `@finik/feature-crm` (`packages/feature-crm`) — настройки CRM, справочники
+  и вкладка «Сделки из CRM» карточки контрагента;
+- `@finik/feature-crm-automation` (`packages/feature-crm-automation`) — список
+  правил автоматизации, конструктор правила, журнал срабатываний и dry-run;
+- `@finik/feature-bizon365` (`packages/feature-bizon365`) — настройки
+  Bizon365, вкладка контрагента и страница вебинаров;
+- `@finik/feature-imbox` (`packages/feature-imbox`) — лента диалогов Imbox и
+  блок последних диалогов в карточках;
+- `@finik/feature-salebot` (`packages/feature-salebot`) — настройки Salebot,
+  вкладка контрагента и страница клиентов.
+
+Установленные Composer-манифесты `crm`, `imbox`, `uis`, `bizon365` и `salebot`
+объявляют `frontendPath`. Для core-модуля `crm-automation`
+`frontendPackage`/`frontendPath` заданы прямо в `config/modules/core.php`:
+он попадает в `module-exports.generated.ts`, но не в манифесты пакетов,
+`modules.generated.ts` и `modules.lock.json`. `entities/crm.ts`,
+`entities/crm-automation.ts`, `entities/bizon365.ts`, `entities/imbox.ts` и
+`entities/salebot.ts` остаются в ядре как общие контракты типов и мапперов.
+
+Ядро не импортирует frontend-пакеты напрямую. Страницы используют
+`ModuleSlot` (`frontend/src/finik/app/module-slot.tsx`), который ищет именованный
+экспорт в сгенерированном реестре `MODULE_EXPORTS`. В реестр попадают модули
+с непустым `frontendPath`, для которых установлен `frontend/package.json`; если
+пакет не установлен или поле не задано, его импорт в реестр не попадает (а при
+отсутствии таких пакетов реестр пуст), и слот рендерит `null`/`fallback`. Это
+build-time packaging без Module Federation и без runtime-загрузки чанков.
+
+Пакет объявляет манифест и config-plugin в `composer.json`:
+
+```json
+{
+  "name": "finik/module-uis",
+  "type": "library",
+  "version": "0.1.0",
+  "autoload": {
+    "psr-4": {
+      "App\\Module\\Uis\\": "src/"
+    },
+    "classmap": ["migrations/"]
+  },
+  "extra": {
+    "config-plugin-options": {
+      "source-directory": "config"
+    },
+    "config-plugin": {
+      "di": "di.php",
+      "routes": "routes.php",
+      "events": "events.php"
+    },
+    "finik-module": {
+      "key": "uis",
+      "title": "UIS",
+      "description": "Виртуальная АТС: журнал звонков и click-to-call.",
+      "group": "Продажи",
+      "core": false,
+      "backendModule": "Uis",
+      "frontendPackage": "@finik/feature-uis",
+      "frontendPath": "packages/feature-uis",
+      "frontendFeatures": ["uis"],
+      "routePrefixes": ["uis"],
+      "sections": ["nav", "pages", "settings"],
+      "softDeps": ["counterparty", "contact", "deal", "crm-automation"],
+      "migrations": "migrations"
+    }
+  }
+}
+```
+
+`extra.config-plugin` добавляет файлы пакета в корневые группы `di`,
+`routes` и `events`; после изменения состава пакетов нужен
+`composer yii-config-rebuild`. Миграции пакета подключаются через Composer
+`classmap` (namespace `App\Module\Uis\Migration`), потому что имена файлов
+содержат timestamp и не совпадают с именем класса.
+
+Пакет подключён path-репозиторием Composer с `symlink: true`; локальные
+правки сразу видны приложению, а `vendor/finik/module-<key>` — симлинк на
+`modules/backend/<key>`. Один и тот же `composer.json` находится по двум путям,
+поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
+
+Пакеты Salebot, CRM и Imbox также объявляют `commands` в манифесте:
+`salebot:sync-clients`, `crm:webhook:generate`, `crm:event:replay` и
+`imbox:import-chats` попадают в `config/console/commands.generated.php` и
+регистрируются без правки `config/console/commands.core.php`. Команды
+`crm:amocrm:*` объявлены в `modules/backend/crm-amocrm/config/params-console.php`
+и подключаются через `extra.config-plugin` группы `params-console`.
+
+Provider-пакеты `crm-amocrm` и `crm-bitrix24` не объявляют
+`extra.finik-module`: `crm-amocrm` добавляет `config/di.php`, маршруты и
+`params-console`, а `crm-bitrix24` — только `config/di.php` через
+`extra.config-plugin`. Поэтому они не попадают в реестр
+модулей, `modules.lock.json` и сгенерированные артефакты, а
+`CrmProviderRegistry` собирает `AmoCrmProvider` и `Bitrix24Provider` через
+`TagReference::to('crm-provider')`. Namespace `App\Module\Crm` у
+`crm-amocrm` сохранён, поэтому PSR-4 префикс `App\Module\Crm\` собирается из
+двух пакетов; дубликатов классов нет.
+
+Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
+`backendModule`, `frontendPackage`, `frontendPath`, `frontendFeatures`,
+`routePrefixes`, `routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`,
+`commands`, `migrations`, `backendPath`. `frontendPath` — путь к
+Bun-workspace-пакету относительно `frontend/` (например,
+`packages/feature-uis`, `packages/feature-crm`,
+`packages/feature-crm-automation`, `packages/feature-bizon365`,
+`packages/feature-imbox` или `packages/feature-salebot`); без него пакет не
+попадает в импорты `module-exports.generated.ts`. Для core-модулей те же поля
+задаются в `config/modules/core.php`; отсутствующий по пути `package.json`
+означает, что пакет не установлен, и его импорт в реестр не попадает.
+Манифесты ищутся в `modules/backend/*/composer.json` (локальная разработка) и
+`vendor/finik/*/composer.json` (установленный пакет). Генератор отклоняет
+повторяющиеся ключи модулей, префиксы маршрутов и имена консольных команд,
+которые уже заняты ядром или другим пакетом.
+
+Генератор собирает build-time артефакты:
+
+```bash
+php bin/finik-modules generate
+php bin/finik-modules check
+php bin/finik-modules plan
+php bin/finik-modules status
+php bin/finik-modules status --json
+php bin/finik-modules doctor
+php bin/finik-modules doctor --json
+```
+
+`doctor` — read-only проверка подключения пакетов: наличие Composer
+path-репозитория и `require`, frontend workspace-зависимости, совпадение имени
+frontend-пакета и актуальность сгенерированных артефактов. Завершается с кодом
+1, если найдены расхождения; `--json` выдаёт структурированный результат.
+
+`status` — read-only: показывает найденные пакеты с манифестом
+`extra.finik-module` (ключ, Composer-пакет, версию, ревизию, число команд,
+каталог миграций) и проверяет актуальность сгенерированных артефактов.
+`--json` выводит тот же отчёт машинно-читаемо. При расхождении артефактов
+команда завершается с кодом 1. `plan` показывает только манифесты, без
+проверки файлов.
+
+Установка и удаление пакетов выполняются оркестратором:
+
+```bash
+php bin/finik-modules install <ключ|composer-пакет> [флаги]
+php bin/finik-modules remove  <ключ|composer-пакет> [флаги]
+```
+
+`install` добавляет path-репозиторий и `require` в корневой `composer.json`,
+frontend-зависимость `workspace:*` в `frontend/package.json`, обновляет
+`composer.lock`/`bun.lock`, перегенерирует build-time артефакты и при
+необходимости собирает образы. `remove` выполняет обратные изменения и по
+умолчанию удаляет исходники пакета (`modules/backend/<key>` и
+`frontend/<frontendPath>`); `--keep-sources` оставляет их на диске. Если
+исходники были удалены обычным `remove`, `install` восстановит их из `git HEAD`
+(каталог пакета и frontend-пакет), поэтому исходники должны быть закоммичены.
+Данные в БД не удаляются ни в одном режиме.
+
+| Флаг | Назначение |
+|---|---|
+| `--dry-run` | показать шаги без изменения файлов и запуска команд |
+| `--build` | собрать backend- и frontend-образы после изменений |
+| `--deploy` | доставить образы на хост и перезапустить compose-сервисы |
+| `--keep-sources` | при `remove` не удалять исходники пакета |
+| `--tag=TAG` | тег образов; позволяет деплоить заранее собранные образы без `--build` |
+| `--host=HOST` | хост деплоя |
+| `--ssh-key=PATH` | приватный SSH-ключ (без passphrase) |
+| `--ssh-user=USER` | SSH-пользователь, по умолчанию `root` |
+| `--remote-dir=DIR` | каталог compose-файла на хосте |
+| `--compose=FILE` | имя compose-файла, по умолчанию `docker-compose.prod.yaml` |
+| `--app-image=NAME` | имя backend-образа, по умолчанию `finik-app` |
+| `--frontend-image=NAME` | имя frontend-образа, по умолчанию `finik-frontend` |
+| `--health-url=URL` | URL проверки после деплоя, по умолчанию `http://127.0.0.1:8080/health` |
+| `--json` | машинно-читаемый план для `--dry-run` |
+
+Перед изменениями оркестратор проверяет, что пакет не относится к ядру и что
+frontend-пакет существует и совпадает по имени. `composer.json`,
+`composer.lock`, `frontend/package.json` и `frontend/bun.lock` резервируются и
+восстанавливаются при ошибке. Деплой использует `docker save`/`scp`/
+`docker load`, генерирует override с `pull_policy: never` для сервисов
+`app`, `frontend` и `migrate`, применяет миграции и проверяет health URL.
+Удаление исходников происходит до необязательной сборки: при сбое сборки
+исходники можно восстановить из git.
+
+| Артефакт | Назначение |
+|---|---|
+| `config/modules/generated.php` | модули пакетов для реестра |
+| `config/migrations.generated.php` | относительные каталоги миграций пакетов |
+| `config/console/commands.generated.php` | команды пакетов |
+| `frontend/src/finik/modules.generated.ts` | установленные frontend-пакеты, пути, слоты и префиксы |
+| `frontend/src/finik/app/module-exports.generated.ts` | импорты frontend-пакетов с `frontendPath` (включая core-модули) и карта `MODULE_EXPORTS` |
+| `frontend/transpile-packages.generated.json` | список `transpilePackages` для Next.js |
+| `modules.lock.json` | зафиксированные версии, ref и хеши манифестов |
+
+`config/common/params.php` добавляет каталоги из
+`config/migrations.generated.php` к путям миграций Cycle. Генератор
+детерминирован: `check` сравнивает результат с файлами на диске и завершается
+с ошибкой при расхождении. Workflow `modules-ci` запускает `check` до сборки
+образов, проверяет backend и frontend, а также прогоняет наборы модулей
+`core`, `core+uis` и `core+all` (отсутствующие пакеты пропускаются).
+
+Таблица `module_installations` хранит сведения об установленных пакетах:
+`module_key`, `package_name`, `version`, `ref`, `enabled`, `manifest_hash`,
+`installed_at`, `last_deployed_at`, `updated_at`. Она дополняет
+`module_states`, но не заменяет её: `module_states` по-прежнему управляет
+runtime-доступностью.
+
+Важно: `module:enable`/`module:disable` не устанавливают и не удаляют код.
+Пакет попадает в образ на этапе сборки, а удаляется из образа пересборкой без
+пакета. База данных и таблицы при выключении сохраняются.
 
 ## Состояние
 
@@ -88,6 +336,7 @@ make yii CLI_ARGS='module:doctor'
 - `ModuleRoute` в `app-root.tsx` при выключенном модуле перенаправляет на первый доступный маршрут (обычно дашборд) через `replaceRoute`, чтобы закрытый URL не оставался в истории.
 - Карта модулей из `/auth/me` применяется до `probeAllSections`: RBAC-пробы выключенных модулей не отправляются.
 - В настройках есть вкладка «Модули» с таблицей модулей: поиск по названию/коду/описанию, фильтры по группе и статусу, сортировка, пагинация и групповые заголовки. Состояние фильтров хранится в hash-адресе (`#/settings?tab=modules&q=...&group=...&status=...`). На узких экранах таблица заменяется карточками. Ядро отключить нельзя; отключение остальных модулей подтверждается диалогом.
+- Для модулей из build-time пакетов карточка и диалог «Подробнее» показывают метаданные `package` из `GET /modules`: имя и версию Composer-пакета, ревизию, frontend-пакет и каталог, путь миграций и слоты. Там же есть пояснение: переключатель скрывает маршруты и разделы, но не удаляет код; установка или удаление пакета выполняются сборкой нового образа и повторным деплоем, данные в БД сохраняются.
 
 ## Пилот «Контрагенты»
 

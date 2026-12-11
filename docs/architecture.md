@@ -5,7 +5,16 @@
 - Домен не зависит от инфраструктуры; инфраструктура реализует контракты домена.
 - Общая база репозиториев — `src/Shared/Infrastructure/Repository/AbstractCycleRepository`
   (`persist()`, `deleteEntity()`, `repository()` возвращает `Select\Repository`).
-- DI-привязки контрактов к реализациям — `config/common/di/modules.php`.
+- DI-привязки контрактов к реализациям — `config/common/di/modules.php`;
+  вынесенные модули добавляют свои привязки через `extra.config-plugin`
+  (`modules/backend/<Имя>/config/di.php`).
+- Расширяемые наборы однотипных реализаций собираются DI-тегами
+  (`TagReference::to(...)`), а не перечислением классов в фабрике. Например,
+  CRM-провайдеры помечаются тегом `crm-provider`: `AmoCrmProvider` —
+  в `finik/module-crm-amocrm`, `Bitrix24Provider` — в
+  `finik/module-crm-bitrix24`, а `CrmProviderRegistry` получает оба через
+  `TagReference`. Ядро `finik/module-crm` хранит только общие CRM-контракты и
+  те сущности/репозитории amoCRM, которые нужны Imbox.
 
 ## Структура модуля
 ```
@@ -32,12 +41,33 @@ src/Module/<Имя>/
   Migration/         # Cycle-миграции модуля (см. docs/ops.md)
 ```
 
+Модуль, вынесенный в build-time пакет, повторяет ту же раскладку внутри
+`modules/backend/<Имя>/`:
+
+```
+modules/backend/uis/
+  src/               # Domain/Application/Infrastructure/Api/Console
+  migrations/        # Cycle-миграции пакета
+  config/            # di.php, routes.php, events.php
+  composer.json      # extra.finik-module + extra.config-plugin
+```
+
+Namespace пакета остаётся `App\Module\<Имя>`; Composer подключает его через
+path-репозиторий, а `extra.config-plugin` добавляет DI, маршруты и слушатели
+в корневые группы. Cycle находит сущности пакетов через
+`@root/modules/backend` в `entity-paths`, Swagger обходит их `Api`-каталоги, а
+миграции попадают в `config/migrations.generated.php`. Примеры —
+`modules/backend/uis` (`finik/module-uis`) и `modules/backend/imbox`
+(`finik/module-imbox`), см. `docs/modules.md`.
+
 ## API-слой
 - Базовые презентеры и фабрика ответов — `src/Api/Shared/`
   (`ResponseFactory`: `success()`, `fail()`, `notFound()`, `failValidation()`;
   для списков — `CollectionPresenter(new ItemPresenter())`).
 - Маршруты — `config/common/routes.php`:
   `Route::get('/wallets/{id}')->action([WalletController::class, 'view'])->name('wallet/view')`.
+  Маршруты вынесенного модуля лежат в `modules/backend/<Имя>/config/routes.php`
+  и попадают в общую группу через `extra.config-plugin`.
 - Параметры пути (`{id}`) внедрять **только** через `#[RouteArgument] int $id`.
 - Валидация — `ValidatorInterface` с правилами в контроллере.
 - JSON-тело — `getParsedBody()` (уже распарсено RequestBodyParser).
@@ -96,11 +126,32 @@ src/Module/<Имя>/
 | Categorization | Автокатегоризация операций |
 | Bot | Telegram/MAX боты |
 | Crm | amoCRM/Битрикс24 webhooks |
+| Imbox | Лента диалогов из внешних каналов |
 | PaymentRequest | Заявки на оплату, светофор, маршруты |
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
 | CrmAutomation | Правила «когда → если → тогда», 18 действий, dry-run, журнал и webhook-доставки |
 | Deal | CRM-сделки, воронки, стадии, теги, типы и пользовательские поля |
+
+### Build-time пакеты модулей
+
+Реестр `config/common/modules.php` собирается из `config/modules/core.php`
+(ручной список) и `config/modules/generated.php` (модули установленных
+пакетов). Пакет объявляет `extra.finik-module` в `composer.json`; генератор
+`bin/finik-modules` собирает реестр, каталоги миграций, карту консольных
+команд, frontend-манифест, `transpilePackages` и `modules.lock.json`.
+
+Пакет — это build-time единица. `module:enable`/`module:disable` управляют
+только runtime-доступностью в `module_states`; код пакета появляется в образе
+при сборке и исчезает из образа при пересборке без пакета. Таблица
+`module_installations` фиксирует установленные пакеты и хеши манифестов.
+Подробности — в `docs/modules.md`.
+
+Опциональные интеграции не должны требовать своих классов в ядре. Пример —
+метрики CRM-автоматизации: Salebot, Bizon365 и UIS регистрируют адаптеры через
+DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получает только
+нейтральный реестр. Если пакет не установлен, его метрики просто отсутствуют и
+автоматизация продолжает работать.
 
 ## Модули: интеграции (архитектурные решения)
 

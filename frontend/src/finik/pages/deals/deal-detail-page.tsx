@@ -110,9 +110,7 @@ import {
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
 import { useCreateInvoiceFromDealMutation } from '../../features/invoices/api/invoices-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
-import { UisCallButton } from '../../features/uis/ui/uis-call-button';
-import { UisCallLogList } from '../../features/uis/ui/uis-call-log-list';
-import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
+import { ModuleSlot } from '../../app/module-slot';
 import styles from '../../features/deals/ui/deal-detail.module.css';
 
 /** DATE_ATOM (`2026-11-01T10:00:00+00:00`) -> `01.11.2026 10:00`. */
@@ -1249,19 +1247,31 @@ export function DealDetailPage() {
 
             {uisEnabled ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <UisCallButton
-                  toNumber={deal.counterparty?.phone}
-                  dealId={deal.id}
-                  counterpartyId={deal.counterpartyId}
-                  view="outlined-action"
-                  qa="deal-uis-call"
+                <ModuleSlot
+                  module="uis"
+                  exportName="UisCallButton"
+                  props={{
+                    toNumber: deal.counterparty?.phone,
+                    dealId: deal.id,
+                    counterpartyId: deal.counterpartyId,
+                    view: 'outlined-action',
+                    qa: 'deal-uis-call',
+                  }}
                 />
-                <UisCallLogList dealId={deal.id} title="Звонки" />
+                <ModuleSlot
+                  module="uis"
+                  exportName="UisCallLogList"
+                  props={{ dealId: deal.id, title: 'Звонки' }}
+                />
               </div>
             ) : null}
 
             {imboxEnabled ? (
-              <ImboxRecentConversations dealId={deal.id} title="Диалоги" />
+              <ModuleSlot
+                module="imbox"
+                exportName="ImboxRecentConversations"
+                props={{ dealId: deal.id, title: 'Диалоги' }}
+              />
             ) : null}
 
             {canManage && invoiceEnabled ? (

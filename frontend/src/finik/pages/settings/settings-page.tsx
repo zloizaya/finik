@@ -40,14 +40,11 @@ import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab'
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
-import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
 import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
-import { SalebotSettingsTab } from '../../features/salebot/ui/salebot-settings-tab';
-import { Bizon365SettingsTab } from '../../features/bizon365/ui/bizon365-settings-tab';
-import { UisSettingsTab } from '../../features/uis/ui/uis-settings-tab';
+import { ModuleSlot } from '../../app/module-slot';
 import styles from './settings-page.module.css';
 
 /** Plain display of the value: no money formatting — settings are raw ints/strings. */
@@ -241,14 +238,16 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'modules' && <ModulesSettingsTab />}
       {currentTab === 'bank' && <BankConnectionsTab />}
       {currentTab === 'bots' && <BotSettingsTab />}
-      {currentTab === 'crm' && <CrmSettingsTab />}
+      {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
       {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
       {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}
       {currentTab === 'dadata' && <DaDataSettingsTab />}
-      {currentTab === 'salebot' && <SalebotSettingsTab />}
-      {currentTab === 'bizon365' && <Bizon365SettingsTab />}
-      {currentTab === 'uis' && <UisSettingsTab />}
+      {currentTab === 'salebot' && <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />}
+      {currentTab === 'bizon365' && (
+        <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+      )}
+      {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
       {currentTab === 'security' && <SecuritySettingsTab />}

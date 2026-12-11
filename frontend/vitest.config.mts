@@ -11,13 +11,16 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    include: [
+      'src/**/*.{test,spec}.{ts,tsx}',
+      'packages/**/*.{test,spec}.{ts,tsx}',
+    ],
     // Gravity UI тянет .css из ESM-сборки: в Node-инлайне такой импорт падает
     // «Unknown file extension ".css"» — прогоняем пакеты через Vite
     server: { deps: { inline: [/@gravity-ui/] } },
     coverage: {
       provider: 'v8',
-      include: ['src/finik/**'],
+      include: ['src/finik/**', 'packages/*/src/**'],
       reporter: ['text-summary', 'html'],
       reportsDirectory: './coverage',
     },

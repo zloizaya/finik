@@ -107,6 +107,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         bool $includeDeleted = false,
         ?int $legalEntityId = null,
         ?DateTimeImmutable $updatedFrom = null,
+        ?int $contactId = null,
     ): PaginatedResult {
         $select = $this->criteriaSelect(
             [
@@ -120,6 +121,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
                 'search' => $search,
                 'legalEntityId' => $legalEntityId,
                 'updatedFrom' => $updatedFrom,
+                'contactId' => $contactId,
             ],
             $includeDeleted,
         );
@@ -388,6 +390,7 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
      *     responsibleId?: int|null,
      *     counterpartyId?: int|null,
      *     legalEntityId?: int|null,
+     *     contactId?: int|null,
      *     status?: DealStatus|null,
      *     search?: string|null,
      *     createdFrom?: DateTimeImmutable|null,
@@ -439,6 +442,13 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         $counterpartyId = $filters['counterpartyId'] ?? null;
         if ($counterpartyId !== null) {
             $select->andWhere('counterparty_id', $counterpartyId);
+        }
+
+        // Основной контакт сделки — тот же `deals.contact_id`, который считает
+        // лента контакта (`findByContactId`); `deal_contacts` здесь не участвует.
+        $contactId = $filters['contactId'] ?? null;
+        if ($contactId !== null) {
+            $select->andWhere('contact_id', $contactId);
         }
 
         $legalEntityId = $filters['legalEntityId'] ?? null;

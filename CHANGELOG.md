@@ -5,8 +5,207 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Оркестратор установки и удаления build-time пакетов.**
+  `bin/finik-modules install|remove <ключ|composer-пакет>` обновляет корневой
+  `composer.json`/`composer.lock`, frontend workspace-зависимость и
+  `bun.lock`, перегенерирует артефакты, при необходимости собирает образы и
+  деплоит их по SSH. Поддерживаются `--dry-run`, `--build`, `--deploy`,
+  `--keep-sources`, `--tag`, `--host`, `--ssh-key`, `--ssh-user`,
+  `--remote-dir`, `--compose`, `--app-image`, `--frontend-image`,
+  `--health-url` и `--json`. Манифесты резервируются и восстанавливаются при
+  ошибке; данные БД не удаляются. Если исходники пакета были удалены обычным
+  `remove`, `install` восстанавливает их из `git HEAD`.
+- **Метаданные build-time пакетов в реестре модулей и настройках.** `GET /modules`
+  теперь возвращает необязательный объект `package` (имя и версия Composer-пакета,
+  ревизия, frontend-пакет и каталог, путь миграций, слоты). Вкладка «Модули»
+  показывает эти данные в карточке и диалоге «Подробнее» и поясняет разницу между
+  runtime-переключателем и установкой/удалением пакета через пересборку образа.
+  Для core-модулей поле `package` равно `null`; API и данные не меняются.
+- **Read-only проверка подключения build-time пакетов.** `bin/finik-modules doctor`
+  (и `doctor --json`) проверяет Composer path-репозиторий и `require`, наличие
+  frontend workspace-пакета и зависимость в `frontend/package.json`, а также
+  актуальность сгенерированных артефактов. Команда ничего не меняет и завершается
+  с кодом 1 при расхождениях.
+- **Read-only статус build-time пакетов.** `bin/finik-modules status`
+  (и `status --json`) показывает установленные пакеты с манифестом
+  `extra.finik-module`: ключ, Composer-пакет, версию, ревизию, число команд,
+  каталог миграций, а также актуальность сгенерированных артефактов.
+  Команда ничего не устанавливает и не меняет; при устаревших артефактах
+  завершается с кодом 1.
+
+### Changed
+
+- **Imbox: backend-модуль вынесен в Composer-пакет `finik/module-imbox`.**
+  Исходники перенесены в `modules/backend/imbox/src`, миграции — в
+  `modules/backend/imbox/migrations`, DI-привязки и маршруты — в
+  `modules/backend/imbox/config`. Namespace `App\Module\Imbox` сохранён,
+  маршруты `/imbox/*` (порядок, методы, имена и middleware) и команда
+  `imbox:import-chats` не изменились; команда регистрируется из манифеста
+  пакета. Cycle находит сущности через `@root/modules/backend`, Swagger
+  обходит `Api`-каталог пакета, миграции учитываются в `/ready`, а
+  `frontendPackage`/`frontendPath` переехали из `config/modules/core.php`
+  в манифест пакета. Реестр модулей, миграций, команд и frontend-артефакты
+  перегенерированы; API-контракты, права и поведение не изменились.
+
+- **Frontend: Imbox вынесен в build-time пакет `@finik/feature-imbox`.**
+  Лента диалогов Imbox и блок последних диалогов перенесены в Bun-workspace
+  `frontend/packages/feature-imbox`. Ядро больше не импортирует
+  `features/imbox` и `pages/imbox` статически: маршрут `imbox` рендерит
+  `ImboxPage` через `ModuleSlot`, а карточки контакта, контрагента и сделки —
+  `ImboxRecentConversations` с прежними пропсами. Модуль `imbox` объявляет
+  `frontendPackage`/`frontendPath` в манифесте (после backend-экстракции —
+  `finik/module-imbox`), поэтому пакет попадает в
+  `module-exports.generated.ts`. API-контракты, права, маршруты и поведение не
+  изменились.
+
+- **Frontend: CRM Automation вынесена в build-time пакет
+  `@finik/feature-crm-automation`.** Список правил, конструктор правила,
+  журнал срабатываний и dry-run перенесены в Bun-workspace
+  `frontend/packages/feature-crm-automation`. Ядро больше не импортирует
+  `features/crm-automation` и `pages/crm-automation` статически: маршруты
+  `crm-automation`, `crm-automation-new` и `crm-automation-rule` рендерят
+  `CrmAutomationPage`/`CrmAutomationRuleEditorPage` через `ModuleSlot` с
+  сохранением key-контекста редактора. Core-модуль `crm-automation` объявляет
+  `frontendPackage`/`frontendPath` в `config/modules/core.php`, поэтому пакет
+  попадает в `module-exports.generated.ts`, не становясь Composer-пакетом и
+  записью `modules.lock.json`. Генератор также пропускает импорт frontend-пакета,
+  если по `frontendPath` нет `package.json` (пакет не установлен). API-контракты,
+  права, маршруты и поведение не изменились.
+
+- **Frontend: Bizon365 вынесен в build-time пакет `@finik/feature-bizon365`.**
+  Настройки Bizon365, вкладка контрагента и страница вебинаров перенесены в
+  Bun-workspace `frontend/packages/feature-bizon365`. Ядро больше не импортирует
+  `features/bizon365` и `pages/bizon365` статически: настройки и карточка
+  контрагента используют `ModuleSlot` (`Bizon365SettingsTab`,
+  `Bizon365CounterpartyTab`), а маршрут `bizon365-webinars` рендерит
+  `Bizon365WebinarsPage` из сгенерированного реестра. Манифест
+  `finik/module-bizon365` объявляет `frontendPath:
+  "packages/feature-bizon365"`, поэтому пакет попадает в
+  `module-exports.generated.ts` вместе с остальными модулями. API-контракты,
+  права, маршруты и поведение не изменились.
+
+- **Frontend: Salebot вынесен в build-time пакет `@finik/feature-salebot`.**
+  Настройки Salebot, вкладка контрагента и страница клиентов перенесены в
+  Bun-workspace `frontend/packages/feature-salebot`. Ядро больше не импортирует
+  `features/salebot` и `pages/salebot` статически: настройки и карточка
+  контрагента используют `ModuleSlot` (`SalebotSettingsTab`,
+  `SalebotCounterpartyTab`), а маршрут `salebot-clients` рендерит
+  `SalebotClientsPage` из сгенерированного реестра. Манифест
+  `finik/module-salebot` объявляет `frontendPath: "packages/feature-salebot"`,
+  поэтому пакет попадает в `module-exports.generated.ts` вместе с остальными
+  модулями. API-контракты, права, маршруты и поведение не изменились.
+
+- **Frontend: CRM вынесен в build-time пакет `@finik/feature-crm`.** Настройки
+  CRM, справочники (воронки, стадии, типы, теги, валюты), пользовательские
+  сопоставления, 1С и вкладка «Сделки из CRM» карточки контрагента перенесены
+  в Bun-workspace `frontend/packages/feature-crm`. Ядро больше не импортирует
+  `features/crm` статически: настройки и карточка контрагента используют
+  `ModuleSlot` (`CrmSettingsTab`, `CounterpartyCrmEventsTab`), а реестр
+  `module-exports.generated.ts` импортирует пакет благодаря `frontendPath` в
+  манифесте `finik/module-crm`. `entities/crm.ts` остаётся в ядре как общий
+  контракт типов и мапперов; общий CSS справочников вынесен в `shared/ui`.
+  API-контракты, права и поведение не изменились.
+
+- **Frontend: первый build-time пакет UIS и слоты модулей.** UIS-фронтенд
+  (настройки, журнал звонков, click-to-call, типы и хуки `/uis/*`) перенесён в
+  Bun-workspace `frontend/packages/feature-uis` (`@finik/feature-uis`).
+  `frontend/package.json` получил `workspaces: ["packages/*"]` и зависимость
+  `workspace:*`, а Next собирает исходники пакета через `transpilePackages`.
+  Ядро больше не импортирует пакет статически: настройки, карточка сделки и
+  вкладка «Звонки» контрагента используют `ModuleSlot`, который читает
+  сгенерированный `frontend/src/finik/app/module-exports.generated.ts`.
+  Генератор `bin/finik-modules` добавляет в реестр только манифесты с
+  `frontendPath`; если таких пакетов нет, реестр пуст и слоты ничего не
+  рендерят. Пропсы, права, API-контракты и поведение UIS не изменились.
+
+- **CRM: интеграция amoCRM вынесена в отдельный Composer-пакет.** Исходники
+  подключения, импорта, пользовательского маппинга, Amo-контроллеров,
+  сервисов, сущностей и репозиториев перенесены в
+  `modules/backend/crm-amocrm` (`finik/module-crm-amocrm`, namespace
+  `App\Module\Crm` сохранён). Пакет добавляет 11 маршрутов `/crm/amocrm/*`
+  и семь команд `crm:amocrm:*` через `extra.config-plugin`; контракты и
+  репозитории, нужные Imbox, остались в `finik/module-crm`. `AmoCrmProvider`
+  регистрируется DI-тегом `crm-provider` из пакета. Миграции пока остаются в
+  `finik/module-crm`, чтобы сохранить их порядок.
+
+- **CRM: драйвер Битрикс24 вынесен в отдельный Composer-пакет, реестр
+  провайдеров собирается через DI-тег.** `Bitrix24Provider` перенесён в
+  `modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`, namespace
+  `App\Module\CrmBitrix24`); `AmoCrmProvider` перенесён в
+  `finik/module-crm-amocrm`. Оба драйвера регистрируются DI-тегом `crm-provider`, а
+  `CrmProviderRegistry` получает их через `TagReference`, поэтому новый
+  CRM-провайдер подключается своим `extra.config-plugin` без правки реестра.
+  Пакет не объявляет `extra.finik-module`, не входит в реестр модулей и не
+  меняет сгенерированные артефакты; коды провайдеров (`amocrm`, `bitrix24`),
+  маршруты webhook'ов и поведение нормализации не изменились.
+
+- **CRM: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
+  `modules/backend/crm/src`, 12 миграций — в
+  `modules/backend/crm/migrations`, DI-привязки, маршруты и события — в
+  `modules/backend/crm/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Crm` сохранён, поведение маршрутов (`crm/*` и
+  `GET /counterparties/{id}/crm-events`), DI-привязок (включая
+  `AmoReadApiFactoryInterface` для Imbox) и обработки webhook не изменились.
+  Две общие команды `crm:webhook:generate` и `crm:event:replay` объявлены в
+  манифесте пакета и попадают в `config/console/commands.generated.php`;
+  `crm-automation` остаётся в ядре.
+  Пакет `finik/module-crm` подключён path-репозиторием Composer с symlink;
+  реестр модулей, миграций и фронтенд-артефакты генерируются из
+  `extra.finik-module`.
+
+- **Bizon365: backend-модуль вынесен в Composer-пакет.** Исходники перенесены
+  в `modules/backend/bizon365/src`, миграция — в
+  `modules/backend/bizon365/migrations`, DI-привязки и маршруты — в
+  `modules/backend/bizon365/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Bizon365` сохранён, поведение маршрутов (`bizon365/*`)
+  и DI-тег `crm-automation-metrics` не изменились. Пакет
+  `finik/module-bizon365` подключён path-репозиторием Composer с symlink;
+  реестр модулей, миграций и фронтенд-артефакты генерируются из
+  `extra.finik-module`.
+
+- **Salebot: backend-модуль вынесен в Composer-пакет.** Исходники перенесены
+  в `modules/backend/salebot/src`, миграция — в
+  `modules/backend/salebot/migrations`, DI-привязки, маршруты и слушатель — в
+  `modules/backend/salebot/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Salebot` сохранён, поведение маршрутов (`salebot/*`,
+  включая `Idempotency-Key` у `POST /salebot/clients/{id}/send-message`) и
+  подписка на `BusinessEvent` не изменились. Команда `salebot:sync-clients`
+  теперь объявлена в манифесте пакета и попадает в
+  `config/console/commands.generated.php`. Пакет `finik/module-salebot`
+  подключён path-репозиторием Composer с symlink; реестр модулей, миграций и
+  фронтенд-артефакты генерируются из `extra.finik-module`.
+
+- **UIS: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
+  `modules/backend/uis/src`, миграция — в `modules/backend/uis/migrations`,
+  DI-привязки, маршруты и слушатель — в `modules/backend/uis/config` и
+  подключаются через `extra.config-plugin`. Namespace `App\Module\Uis`
+  сохранён, поведение маршрутов (`uis/*`, включая `Idempotency-Key` у
+  `POST /uis/callback`) и подписка на `BusinessEvent` не изменились. Cycle
+  находит сущности пакета через `@root/modules/backend`, Swagger обходит
+  `Api`-каталоги пакета, а миграция учитывается в `/ready`. Пакет
+  `finik/module-uis` подключён path-репозиторием Composer с symlink; реестр
+  модулей, миграций и фронтенд-артефакты теперь генерируются из
+  `extra.finik-module`. Production-образ копирует `/app/modules`, иначе
+  symlink-пакет из `vendor` остаётся без исходников.
+
 ### Fixed
 
+- **UIS: настройки без `APP_MASTER_KEY`.** `GET /uis/settings` больше не
+  падает с 500, если мастер-ключ не задан: webhook-URL не генерируется,
+  ответ содержит `webhookConfigured=false` и `webhookError`, а вкладка
+  настроек показывает предупреждение. Сохранение access-токена без ключа
+  возвращает 422 с пояснением вместо необработанного исключения.
+- **Frontend Docker-сборка с workspace-пакетами.** `frontend/Dockerfile`
+  копирует каталог `packages` до `bun install --frozen-lockfile`, иначе
+  Docker-сборка падала на отсутствующих workspace-пакетах
+  `@finik/feature-*`, хотя они перечислены в `bun.lock`.
+- **Карточка контакта: сделки и диалоги.** Счётчик «Сделки» в ленте контакта
+  стал ссылкой на `#/deals?view=table&contactId={id}` (таблица с фильтром по
+  основному контакту сделки); пустой правый блок «Сделки» убран. Клик по
+  диалогу в блоке «Диалоги» открывает именно это обращение
+  (`#/imbox?conversation={id}`), а не общий список Imbox.
 - **Imbox: OAuth scope из claim `scopes`.** Парсер access-токена amoCRM теперь
   читает фактически выданные права из claim `scopes` (массив), сохраняя
   поддержку старого claim `scope` (строка через пробел). Это убирает ложную
@@ -14,6 +213,31 @@
   показывает точную причину: в токене отсутствует `external_chat_history`.
 
 ### Added
+
+- **CRM-автоматизация: опциональные метрики интеграций.** Провайдеры метрик
+  Salebot, Bizon365 и UIS больше не внедряются напрямую в
+  `CrmAutomationEntityGateway`. Добавлен нейтральный контракт
+  `CrmAutomationMetricsProviderInterface` и реестр с DI-тегом
+  `crm-automation-metrics`; каждый модуль регистрирует свой адаптер, а шлюз
+  объединяет уже префиксованные ключи снимка. Если интеграция не установлена,
+  автоматизация продолжает работать без её метрик.
+
+- **Модули: build-time пакеты и генератор артефактов.** Добавлены манифест
+  `extra.finik-module`, загрузчик и генератор `bin/finik-modules`
+  (`generate|check|plan`), build-time артефакты реестра, миграций, команд,
+  frontend-пакетов и `modules.lock.json`, таблица `module_installations` и
+  разделение реестра на `core.php` + `generated.php`. Runtime-переключатели
+  `module_states` сохранены; установка и удаление кода выполняются пересборкой
+  образа, а не `PATCH /modules/{key}`. Добавлен CI-workflow `modules-ci` с
+  проверкой артефактов, backend/frontend и наборами модулей `core`,
+  `core+uis`, `core+all`.
+
+- **Сделки: фильтр по контакту.** `GET /deals` принимает `contactId` и
+  фильтрует по `deals.contact_id` (как `GET /contacts/{id}/feed`), сохраняя
+  постраничный `total`. В SPA фильтр передаётся в URL
+  (`#/deals?view=table&contactId={id}`), принудительно включает таблицу и
+  показывает сбрасываемый баннер «Сделки контакта #N»; в persisted
+  `deals-view-store` контакт не сохраняется.
 
 - **Imbox: импорт исторических чатов из CSV.** Добавлена консольная команда
   `imbox:import-chats`, которая загружает выгрузку чатов amoCRM в

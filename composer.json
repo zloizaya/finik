@@ -47,6 +47,13 @@
         "cycle/entity-behavior": "^1.0",
         "cycle/orm": "^2.18",
         "cycle/schema-builder": "^2.11",
+        "finik/module-bizon365": "^0.1",
+        "finik/module-crm": "^0.1",
+        "finik/module-crm-amocrm": "^0.1",
+        "finik/module-crm-bitrix24": "^0.1",
+        "finik/module-imbox": "^0.1",
+        "finik/module-salebot": "^0.1",
+        "finik/module-uis": "^0.1",
         "guzzlehttp/psr7": "^2.13",
         "httpsoft/http-message": "^1.1.6",
         "mpdf/mpdf": "^8.2",
@@ -144,6 +151,55 @@
         }
     },
     "repositories": {
+        "finik-module-bizon365": {
+            "type": "path",
+            "url": "modules/backend/bizon365",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-crm": {
+            "type": "path",
+            "url": "modules/backend/crm",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-crm-amocrm": {
+            "type": "path",
+            "url": "modules/backend/crm-amocrm",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-crm-bitrix24": {
+            "type": "path",
+            "url": "modules/backend/crm-bitrix24",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-imbox": {
+            "type": "path",
+            "url": "modules/backend/imbox",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-salebot": {
+            "type": "path",
+            "url": "modules/backend/salebot",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-uis": {
+            "type": "path",
+            "url": "modules/backend/uis",
+            "options": {
+                "symlink": true
+            }
+        },
         "yii3-skill": {
             "type": "vcs",
             "url": "https://github.com/yii3/skill"

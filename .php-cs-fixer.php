@@ -12,6 +12,7 @@ $root = __DIR__;
 $finder = (new Finder())
     ->in([
         $root . '/config',
+        $root . '/modules/backend',
         $root . '/src',
         $root . '/tests',
     ])

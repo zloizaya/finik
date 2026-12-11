@@ -46,6 +46,7 @@ final readonly class ModuleDefinition
         public array $sections = [],
         public array $softDeps = [],
         public array $hardDeps = [],
+        public ?ModulePackageDefinition $package = null,
     ) {
     }
 
@@ -54,6 +55,10 @@ final readonly class ModuleDefinition
      */
     public static function fromArray(array $data): self
     {
+        $package = $data['package'] ?? null;
+        /** @var array<string, mixed>|null $package */
+        $package = is_array($package) ? $package : null;
+
         return new self(
             key: (string) $data['key'],
             title: (string) $data['title'],
@@ -67,6 +72,7 @@ final readonly class ModuleDefinition
             sections: self::stringList($data['sections'] ?? []),
             softDeps: self::stringList($data['softDeps'] ?? []),
             hardDeps: self::stringList($data['hardDeps'] ?? []),
+            package: $package === null ? null : ModulePackageDefinition::fromArray($package),
         );
     }
 
@@ -84,6 +90,7 @@ final readonly class ModuleDefinition
             'core' => $this->core,
             'softDeps' => $this->softDeps,
             'hardDeps' => $this->hardDeps,
+            'package' => $this->package?->toArray(),
         ];
     }
 

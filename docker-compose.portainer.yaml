@@ -2,6 +2,9 @@ services:
   app:
     image: ${IMAGE:-gitverse.ru/zloizaya/finikerp-app}:${IMAGE_TAG:-latest}
     pull_policy: always
+    env_file:
+      - path: ./.env
+        required: false
     environment:
       APP_ENV: prod
       APP_DEBUG: "false"
@@ -53,6 +56,9 @@ services:
   migrate:
     image: ${IMAGE:-gitverse.ru/zloizaya/finikerp-app}:${IMAGE_TAG:-latest}
     pull_policy: always
+    env_file:
+      - path: ./.env
+        required: false
     environment:
       APP_ENV: prod
       APP_DEBUG: "false"

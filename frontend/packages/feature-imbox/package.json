@@ -1,0 +1,17 @@
+{
+  "name": "@finik/feature-imbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Imbox frontend package for Finik (dialogue feed, recent conversations).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@gravity-ui/icons": "^2.22.0",
+    "@gravity-ui/uikit": "^7.49.0",
+    "@tanstack/react-query": "^5.103.2",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  }
+}

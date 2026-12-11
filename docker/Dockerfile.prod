@@ -105,6 +105,10 @@ COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/src /app/src
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/config /app/config
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/public /app/public
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/resources /app/resources
+# Path-репозитории Composer (finik/module-*) — это симлинки из vendor
+# в /app/modules. Каталог обязателен в финальном образе, иначе autoload
+# не найдёт классы пакета, хотя сам симлинк скопирован вместе с vendor.
+COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/modules /app/modules
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/migrations /app/migrations
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/yii /app/yii
 COPY --from=prod-builder --chown=${USER_NAME}:${GROUP_NAME} /app/worker.php /app/worker.php

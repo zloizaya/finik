@@ -80,11 +80,7 @@ import { useCustomReferenceData } from '../../features/custom-fields/lib/use-cus
 import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-card';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
-import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
-import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
-import { Bizon365CounterpartyTab } from '../../features/bizon365/ui/bizon365-counterparty-tab';
-import { UisCounterpartyCallsTab } from '../../features/uis/ui/uis-counterparty-calls-tab';
-import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
+import { ModuleSlot } from '../../app/module-slot';
 import {
   CounterpartyContacts,
   CounterpartyEditDialog,
@@ -561,31 +557,51 @@ export function CounterpartyDetailPage() {
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
   } else if (currentTab === 'crm') {
     tabsContent = id !== null ? (
-      <CounterpartyCrmEventsTab counterpartyId={id} />
+      <ModuleSlot
+        module="crm"
+        exportName="CounterpartyCrmEventsTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (currentTab === 'salebot') {
     tabsContent = id !== null ? (
-      <SalebotCounterpartyTab counterpartyId={id} />
+      <ModuleSlot
+        module="salebot"
+        exportName="SalebotCounterpartyTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (currentTab === 'bizon365') {
     tabsContent = id !== null ? (
-      <Bizon365CounterpartyTab counterpartyId={id} />
+      <ModuleSlot
+        module="bizon365"
+        exportName="Bizon365CounterpartyTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (currentTab === 'imbox') {
     tabsContent = id !== null ? (
-      <ImboxRecentConversations counterpartyId={id} title="Диалоги" limit={10} />
+      <ModuleSlot
+        module="imbox"
+        exportName="ImboxRecentConversations"
+        props={{ counterpartyId: id, title: 'Диалоги', limit: 10 }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (currentTab === 'calls') {
     tabsContent = id !== null ? (
-      <UisCounterpartyCallsTab counterpartyId={id} phone={null} />
+      <ModuleSlot
+        module="uis"
+        exportName="UisCounterpartyCallsTab"
+        props={{ counterpartyId: id, phone: null }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

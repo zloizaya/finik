@@ -473,6 +473,7 @@ export function dealsHash(
   options: {
     view?: 'kanban' | 'table';
     pipelineId?: number | null;
+    contactId?: number | null;
     fresh?: boolean;
     mine?: boolean;
   } = {},
@@ -480,6 +481,7 @@ export function dealsHash(
   const params = new URLSearchParams();
   if (options.view) params.set('view', options.view);
   if (options.pipelineId) params.set('pipeline', String(options.pipelineId));
+  if (options.contactId) params.set('contactId', String(options.contactId));
   if (options.fresh) params.set('fresh', '1');
   if (options.mine) params.set('mine', '1');
   const query = params.toString();
@@ -491,6 +493,7 @@ export function navigateToDeals(
   options: {
     view?: 'kanban' | 'table';
     pipelineId?: number | null;
+    contactId?: number | null;
     fresh?: boolean;
     mine?: boolean;
   } = {},
@@ -505,6 +508,14 @@ export function navigateToDeals(
 export function navigateToDeal(id: number): void {
   if (typeof window === 'undefined') return;
   const nextHash = `#/deals/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Opens the exact Imbox conversation (`#/imbox?conversation={id}`). */
+export function navigateToImboxConversation(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/imbox?conversation=${id}`;
   if (window.location.hash === nextHash) return;
   window.location.hash = nextHash;
 }
