@@ -7,6 +7,17 @@
 
 ### Changed
 
+- **CRM: драйвер Битрикс24 вынесен в отдельный Composer-пакет, реестр
+  провайдеров собирается через DI-тег.** `Bitrix24Provider` перенесён в
+  `modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`, namespace
+  `App\Module\CrmBitrix24`); `AmoCrmProvider` пока остаётся в
+  `finik/module-crm`. Оба драйвера регистрируются DI-тегом `crm-provider`, а
+  `CrmProviderRegistry` получает их через `TagReference`, поэтому новый
+  CRM-провайдер подключается своим `extra.config-plugin` без правки реестра.
+  Пакет не объявляет `extra.finik-module`, не входит в реестр модулей и не
+  меняет сгенерированные артефакты; коды провайдеров (`amocrm`, `bitrix24`),
+  маршруты webhook'ов и поведение нормализации не изменились.
+
 - **CRM: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
   `modules/backend/crm/src`, 12 миграций — в
   `modules/backend/crm/migrations`, DI-привязки, маршруты и события — в

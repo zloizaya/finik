@@ -37,7 +37,10 @@ final class CrmProviderRegistry
     /** @var array<string, CrmProviderInterface> */
     private array $providers = [];
 
-    public function __construct(CrmProviderInterface ...$providers)
+    /**
+     * @param list<CrmProviderInterface> $providers
+     */
+    public function __construct(array $providers = [])
     {
         foreach ($providers as $provider) {
             $this->providers[$provider->getCode()] = $provider;

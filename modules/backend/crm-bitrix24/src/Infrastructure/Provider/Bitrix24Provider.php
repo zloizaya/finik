@@ -20,12 +20,13 @@ declare(strict_types=1);
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace App\Module\Crm\Infrastructure\Provider;
+namespace App\Module\CrmBitrix24\Infrastructure\Provider;
 
 use App\Module\Crm\Domain\Enum\CrmEventType;
 use App\Module\Crm\Domain\Enum\CrmProvider;
 use App\Module\Crm\Domain\Exception\CrmInvalidWebhookException;
 use App\Module\Crm\Domain\ValueObject\CrmWebhookEvent;
+use App\Module\Crm\Infrastructure\Provider\AbstractCrmProvider;
 
 use function strtoupper;
 

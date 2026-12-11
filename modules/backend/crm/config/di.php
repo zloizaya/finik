@@ -52,7 +52,6 @@ use App\Module\Crm\Infrastructure\Amo\AmoSdkAccountGateway;
 use App\Module\Crm\Infrastructure\Amo\AmoSdkReadApiFactory;
 use App\Module\Crm\Infrastructure\Amo\LocalAmoRawStorage;
 use App\Module\Crm\Infrastructure\Provider\AmoCrmProvider;
-use App\Module\Crm\Infrastructure\Provider\Bitrix24Provider;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoCallRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoCatalogElementRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoCredentialRepository;
@@ -69,6 +68,7 @@ use App\Module\Crm\Infrastructure\Repository\CycleCrmUserMappingRepository;
 use App\Shared\Amo\Domain\Service\AmoReadApiFactoryInterface;
 use App\Tests\Support\Helper\ImboxAmoConnectionStub;
 use Psr\Container\ContainerInterface;
+use Yiisoft\Di\Reference\TagReference;
 
 return [
     // Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2).
@@ -109,12 +109,11 @@ return [
 
         return new LocalAmoRawStorage($path === false || trim($path) === '' ? $default : $path);
     },
-    CrmProviderRegistry::class => static function (ContainerInterface $container): CrmProviderRegistry {
-        /** @var AmoCrmProvider $amo */
-        $amo = $container->get(AmoCrmProvider::class);
-        /** @var Bitrix24Provider $bitrix */
-        $bitrix = $container->get(Bitrix24Provider::class);
-
-        return new CrmProviderRegistry($amo, $bitrix);
-    },
+    AmoCrmProvider::class => [
+        'class' => AmoCrmProvider::class,
+        'tags' => ['crm-provider'],
+    ],
+    CrmProviderRegistry::class => [
+        '__construct()' => [TagReference::to('crm-provider')],
+    ],
 ];

@@ -1,0 +1,24 @@
+{
+    "name": "finik/module-crm-bitrix24",
+    "type": "library",
+    "version": "0.1.0",
+    "description": "Битрикс24: драйвер CRM-провайдера (webhook-события сделок) для Finik.",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "php": "^8.2",
+        "finik/module-crm": "^0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Module\\CrmBitrix24\\": "src/"
+        }
+    },
+    "extra": {
+        "config-plugin-options": {
+            "source-directory": "config"
+        },
+        "config-plugin": {
+            "di": "di.php"
+        }
+    }
+}

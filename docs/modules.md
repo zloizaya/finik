@@ -105,6 +105,15 @@
 `config/console/commands.generated.php` и регистрируются без правки
 `config/console/commands.core.php`.
 
+Отдельно от модулей вынесена provider-библиотека
+`modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`, namespace
+`App\Module\CrmBitrix24`). У неё нет манифеста `extra.finik-module`: пакет
+только добавляет `config/di.php` через `extra.config-plugin` и регистрирует
+`Bitrix24Provider` в DI-теге `crm-provider`. Поэтому он не попадает в реестр
+модулей, `modules.lock.json` и сгенерированные артефакты. `AmoCrmProvider`
+пока остаётся в `finik/module-crm`; `CrmProviderRegistry` собирает оба
+драйвера через `TagReference::to('crm-provider')`.
+
 Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
 `backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,
 `routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`, `commands`,

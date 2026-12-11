@@ -8,6 +8,12 @@
 - DI-привязки контрактов к реализациям — `config/common/di/modules.php`;
   вынесенные модули добавляют свои привязки через `extra.config-plugin`
   (`modules/backend/<Имя>/config/di.php`).
+- Расширяемые наборы однотипных реализаций собираются DI-тегами
+  (`TagReference::to(...)`), а не перечислением классов в фабрике. Например,
+  CRM-провайдеры помечаются тегом `crm-provider`: `AmoCrmProvider` —
+  в `finik/module-crm`, `Bitrix24Provider` — в
+  `finik/module-crm-bitrix24`, а `CrmProviderRegistry` получает оба через
+  `TagReference`.
 
 ## Структура модуля
 ```
