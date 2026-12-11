@@ -22,6 +22,8 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@finik/feature-bizon365": "workspace:*",
     "@finik/feature-crm": "workspace:*",
+    "@finik/feature-crm-automation": "workspace:*",
+    "@finik/feature-imbox": "workspace:*",
     "@finik/feature-salebot": "workspace:*",
     "@finik/feature-uis": "workspace:*",
     "@gravity-ui/charts": "^1.59.1",

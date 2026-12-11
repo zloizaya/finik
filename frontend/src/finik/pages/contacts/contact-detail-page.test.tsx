@@ -27,8 +27,14 @@ vi.mock('../../features/contacts/ui', () => ({
   ContactSidebar: () => <div data-qa="contact-sidebar" />,
 }));
 
-vi.mock('../../features/imbox/ui/imbox-recent-conversations', () => ({
-  ImboxRecentConversations: () => <div data-qa="imbox-recent" />,
+vi.mock('../../app/module-exports.generated', () => ({
+  MODULE_EXPORTS: {
+    imbox: {
+      ImboxRecentConversations: ({ contactId }: { contactId?: number }) => (
+        <div data-qa="imbox-recent" data-contact-id={contactId} />
+      ),
+    },
+  },
 }));
 
 vi.mock('../../features/modules/ui/module-gate', () => ({
@@ -59,7 +65,9 @@ describe('ContactDetailPage', () => {
 
     expect(document.querySelector('[data-qa="contact-feed"]')).not.toBeNull();
     expect(document.querySelector('[data-qa="contact-sidebar"]')).not.toBeNull();
-    expect(document.querySelector('[data-qa="imbox-recent"]')).not.toBeNull();
+    const imboxRecent = document.querySelector('[data-qa="imbox-recent"]');
+    expect(imboxRecent).not.toBeNull();
+    expect(imboxRecent?.getAttribute('data-contact-id')).toBe('68255');
     expect(document.querySelector('[data-qa="contact-deals"]')).toBeNull();
     expect(screen.queryByText('Сделки')).toBeNull();
   });

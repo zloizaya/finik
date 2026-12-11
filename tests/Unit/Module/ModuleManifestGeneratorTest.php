@@ -109,6 +109,9 @@ final class ModuleManifestGeneratorTest extends Unit
 
     public function testGeneratesFrontendModuleExportsOnlyForPackagesWithFrontendPath(): void
     {
+        mkdir($this->root . '/frontend/packages/feature-uis', 0775, true);
+        file_put_contents($this->root . '/frontend/packages/feature-uis/package.json', '{}');
+
         $uis = $this->root . '/modules/backend/uis';
         mkdir($uis, 0775, true);
         file_put_contents($uis . '/composer.json', json_encode([
@@ -149,6 +152,58 @@ final class ModuleManifestGeneratorTest extends Unit
             '"frontendPath": "packages/feature-uis"',
             $files['frontend/src/finik/modules.generated.ts'],
         );
+    }
+
+    public function testCoreModulesContributeFrontendExportsWithoutPackageManifests(): void
+    {
+        file_put_contents(
+            $this->root . '/config/modules/core.php',
+            "<?php\nreturn [\n"
+            . "    'crm-automation' => [\n"
+            . "        'routePrefixes' => ['crm-automation'],\n"
+            . "        'frontendPackage' => '@finik/feature-crm-automation',\n"
+            . "        'frontendPath' => 'packages/feature-crm-automation',\n"
+            . "    ],\n"
+            . "    'imbox' => [\n"
+            . "        'routePrefixes' => ['imbox'],\n"
+            . "        'frontendPackage' => '@finik/feature-imbox',\n"
+            . "        'frontendPath' => 'packages/feature-imbox',\n"
+            . "    ],\n"
+            . "    'missing' => [\n"
+            . "        'frontendPackage' => '@finik/feature-missing',\n"
+            . "        'frontendPath' => 'packages/feature-missing',\n"
+            . "    ],\n"
+            . "];\n",
+        );
+
+        mkdir($this->root . '/frontend/packages/feature-imbox', 0775, true);
+        file_put_contents($this->root . '/frontend/packages/feature-imbox/package.json', '{}');
+
+        $files = $this->generator()->generate();
+        $registry = $files['frontend/src/finik/app/module-exports.generated.ts'];
+
+        self::assertStringContainsString('import * as module_imbox from "@finik/feature-imbox";', $registry);
+        self::assertStringContainsString('"imbox": module_imbox', $registry);
+        self::assertStringNotContainsString('feature-crm-automation', $registry);
+        self::assertStringNotContainsString('feature-missing', $registry);
+        self::assertStringNotContainsString('"key": "imbox"', $files['frontend/src/finik/modules.generated.ts']);
+        self::assertStringNotContainsString('"imbox"', $files['modules.lock.json']);
+    }
+
+    public function testRejectsCoreFrontendPathWithoutFrontendPackage(): void
+    {
+        file_put_contents(
+            $this->root . '/config/modules/core.php',
+            "<?php\nreturn [\n"
+            . "    'imbox' => [\n"
+            . "        'frontendPath' => 'packages/feature-imbox',\n"
+            . "    ],\n"
+            . "];\n",
+        );
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('config/modules/core.php');
+        $this->generator()->generate();
     }
 
     public function testRejectsFrontendPathWithoutFrontendPackage(): void

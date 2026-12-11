@@ -7,6 +7,31 @@
 
 ### Changed
 
+- **Frontend: Imbox вынесен в build-time пакет `@finik/feature-imbox`.**
+  Лента диалогов Imbox и блок последних диалогов перенесены в Bun-workspace
+  `frontend/packages/feature-imbox`. Ядро больше не импортирует
+  `features/imbox` и `pages/imbox` статически: маршрут `imbox` рендерит
+  `ImboxPage` через `ModuleSlot`, а карточки контакта, контрагента и сделки —
+  `ImboxRecentConversations` с прежними пропсами. Core-модуль `imbox` объявляет
+  `frontendPackage`/`frontendPath` в `config/modules/core.php`, поэтому пакет
+  попадает в `module-exports.generated.ts`, не становясь Composer-пакетом и
+  записью `modules.lock.json`. API-контракты, права, маршруты и поведение не
+  изменились.
+
+- **Frontend: CRM Automation вынесена в build-time пакет
+  `@finik/feature-crm-automation`.** Список правил, конструктор правила,
+  журнал срабатываний и dry-run перенесены в Bun-workspace
+  `frontend/packages/feature-crm-automation`. Ядро больше не импортирует
+  `features/crm-automation` и `pages/crm-automation` статически: маршруты
+  `crm-automation`, `crm-automation-new` и `crm-automation-rule` рендерят
+  `CrmAutomationPage`/`CrmAutomationRuleEditorPage` через `ModuleSlot` с
+  сохранением key-контекста редактора. Core-модуль `crm-automation` объявляет
+  `frontendPackage`/`frontendPath` в `config/modules/core.php`, поэтому пакет
+  попадает в `module-exports.generated.ts`, не становясь Composer-пакетом и
+  записью `modules.lock.json`. Генератор также пропускает импорт frontend-пакета,
+  если по `frontendPath` нет `package.json` (пакет не установлен). API-контракты,
+  права, маршруты и поведение не изменились.
+
 - **Frontend: Bizon365 вынесен в build-time пакет `@finik/feature-bizon365`.**
   Настройки Bizon365, вкладка контрагента и страница вебинаров перенесены в
   Bun-workspace `frontend/packages/feature-bizon365`. Ядро больше не импортирует

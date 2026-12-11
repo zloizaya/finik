@@ -16,7 +16,7 @@ import {
   usePatchContactMutation,
 } from '../../features/contacts/api/contacts-api';
 import { ContactFeed, ContactFormModal, ContactHeader, ContactSidebar } from '../../features/contacts/ui';
-import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
+import { ModuleSlot } from '../../app/module-slot';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
 import styles from '../../features/contacts/ui/contacts.module.css';
 
@@ -93,7 +93,11 @@ export function ContactDetailPage() {
         <div className={styles.sidebarColumn}>
           <ContactSidebar contact={contact} />
           {imboxEnabled ? (
-            <ImboxRecentConversations contactId={contact.id} title="Диалоги" />
+            <ModuleSlot
+              module="imbox"
+              exportName="ImboxRecentConversations"
+              props={{ contactId: contact.id, title: 'Диалоги' }}
+            />
           ) : null}
         </div>
       </div>

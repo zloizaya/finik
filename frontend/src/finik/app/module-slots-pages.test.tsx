@@ -82,6 +82,35 @@ vi.mock('./module-exports.generated', () => ({
       ),
       Bizon365WebinarsPage: () => <div data-qa="slot-bizon365-webinars-page" />,
     },
+    imbox: {
+      ImboxPage: () => <div data-qa="slot-imbox-page" />,
+      ImboxRecentConversations: ({
+        contactId,
+        counterpartyId,
+        dealId,
+        title,
+        limit,
+      }: {
+        contactId?: number;
+        counterpartyId?: number;
+        dealId?: number;
+        title?: string;
+        limit?: number;
+      }) => (
+        <div
+          data-qa="slot-imbox-recent"
+          data-contact-id={contactId}
+          data-counterparty-id={counterpartyId}
+          data-deal-id={dealId}
+          data-title={title}
+          data-limit={limit}
+        />
+      ),
+    },
+    'crm-automation': {
+      CrmAutomationPage: () => <div data-qa="slot-crm-automation-page" />,
+      CrmAutomationRuleEditorPage: () => <div data-qa="slot-crm-automation-rule-editor" />,
+    },
   },
 }));
 
@@ -164,9 +193,6 @@ vi.mock('../features/tasks/ui/task-type-badge', () => ({ TaskTypeBadge: () => nu
 vi.mock('../features/tasks/ui/task-type-select', () => ({ TaskTypeSelect: () => null }));
 vi.mock('../features/invoices/ui/invoice-form-modal', () => ({ InvoiceFormModal: () => null }));
 vi.mock('../features/invoices/ui/invoice-payment-modal', () => ({ InvoicePaymentModal: () => null }));
-vi.mock('../features/imbox/ui/imbox-recent-conversations', () => ({
-  ImboxRecentConversations: () => null,
-}));
 
 vi.mock('../features/counterparties/api/counterparties-api', () => ({
   useCounterpartyQuery: mocks.useCounterpartyQuery,
@@ -301,12 +327,21 @@ describe('module slots on core pages', () => {
       sessionActive: true,
       roles: ['admin'],
       permissions: [],
-      modules: { bizon365: true, crm: true, salebot: true, uis: true },
+      modules: {
+        bizon365: true,
+        crm: true,
+        'crm-automation': true,
+        imbox: true,
+        salebot: true,
+        uis: true,
+      },
       grants: {
         ...useAuthStore.getState().grants,
         settings: true,
         salebot: true,
         bizon365: true,
+        imbox: true,
+        'crm-automation': true,
       },
     });
 
@@ -434,6 +469,74 @@ describe('module slots on core pages', () => {
 
     await waitFor(() => {
       expect(document.querySelector('[data-qa="slot-bizon365-webinars-page"]')).not.toBeNull();
+    });
+  });
+
+  it('renders the Imbox page slot on its route', async () => {
+    window.history.replaceState(null, '', '#/imbox');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-qa="slot-imbox-page"]')).not.toBeNull();
+    });
+  });
+
+  it('renders the Imbox recent conversations slot with the counterparty id', () => {
+    window.history.replaceState(null, '', '#/counterparties/7');
+
+    renderWithProviders(<CounterpartyDetailPage />);
+    fireEvent.click(screen.getByText('Диалоги'));
+
+    const slot = document.querySelector('[data-qa="slot-imbox-recent"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute('data-counterparty-id')).toBe('7');
+    expect(slot?.getAttribute('data-title')).toBe('Диалоги');
+    expect(slot?.getAttribute('data-limit')).toBe('10');
+  });
+
+  it('renders the Imbox recent conversations slot with the deal id', () => {
+    window.history.replaceState(null, '', '#/deals/42');
+
+    renderWithProviders(<DealDetailPage />);
+
+    const slot = document.querySelector('[data-qa="slot-imbox-recent"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute('data-deal-id')).toBe('42');
+    expect(slot?.getAttribute('data-title')).toBe('Диалоги');
+  });
+
+  it('renders the CRM automation page slot on its route', async () => {
+    window.history.replaceState(null, '', '#/crm/automation');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-qa="slot-crm-automation-page"]')).not.toBeNull();
+    });
+  });
+
+  it('renders the CRM automation rule editor slot on the new rule route', async () => {
+    window.history.replaceState(null, '', '#/crm/automation/rules/new');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-qa="slot-crm-automation-rule-editor"]'),
+      ).not.toBeNull();
+    });
+  });
+
+  it('renders the CRM automation rule editor slot on the existing rule route', async () => {
+    window.history.replaceState(null, '', '#/crm/automation/rules/12');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-qa="slot-crm-automation-rule-editor"]'),
+      ).not.toBeNull();
     });
   });
 });

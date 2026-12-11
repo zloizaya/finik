@@ -61,28 +61,36 @@ Frontend-часть модуля может поставляться отдел�
 (`workspaces: ["packages/*"]`, зависимость `workspace:*`), а Next собирает его
 TypeScript/TSX-исходники через `transpilePackages`. Импорты общих частей ядра
 из пакета идут через алиас `@/finik/...`; копировать `shared`/`entities` в
-пакет не нужно. Сейчас вынесены четыре frontend-пакета:
+пакет не нужно. Сейчас вынесены шесть frontend-пакетов:
 
 - `@finik/feature-uis` (`packages/feature-uis`) — настройки UIS, журнал
   звонков и click-to-call;
 - `@finik/feature-crm` (`packages/feature-crm`) — настройки CRM, справочники
   и вкладка «Сделки из CRM» карточки контрагента;
+- `@finik/feature-crm-automation` (`packages/feature-crm-automation`) — список
+  правил автоматизации, конструктор правила, журнал срабатываний и dry-run;
 - `@finik/feature-bizon365` (`packages/feature-bizon365`) — настройки
   Bizon365, вкладка контрагента и страница вебинаров;
+- `@finik/feature-imbox` (`packages/feature-imbox`) — лента диалогов Imbox и
+  блок последних диалогов в карточках;
 - `@finik/feature-salebot` (`packages/feature-salebot`) — настройки Salebot,
   вкладка контрагента и страница клиентов.
 
-Манифесты всех четырёх модулей объявляют `frontendPath`, поэтому они попадают
-в `module-exports.generated.ts`. `entities/crm.ts`, `entities/bizon365.ts` и
+Установленные Composer-манифесты `crm`, `uis`, `bizon365` и `salebot`
+объявляют `frontendPath`. Для core-модулей `imbox` и `crm-automation`
+`frontendPackage`/`frontendPath` заданы прямо в `config/modules/core.php`:
+они попадают в `module-exports.generated.ts`, но не в манифесты пакетов,
+`modules.generated.ts` и `modules.lock.json`. `entities/crm.ts`,
+`entities/crm-automation.ts`, `entities/bizon365.ts`, `entities/imbox.ts` и
 `entities/salebot.ts` остаются в ядре как общие контракты типов и мапперов.
 
 Ядро не импортирует frontend-пакеты напрямую. Страницы используют
 `ModuleSlot` (`frontend/src/finik/app/module-slot.tsx`), который ищет именованный
-экспорт в сгенерированном реестре `MODULE_EXPORTS`. В реестр попадают только
-модули с непустым `frontendPath`; если пакет не установлен или поле не задано,
-его импорт в реестр не попадает (а при отсутствии таких пакетов реестр пуст),
-и слот рендерит `null`/`fallback`. Это build-time packaging без Module
-Federation и без runtime-загрузки чанков.
+экспорт в сгенерированном реестре `MODULE_EXPORTS`. В реестр попадают модули
+с непустым `frontendPath`, для которых установлен `frontend/package.json`; если
+пакет не установлен или поле не задано, его импорт в реестр не попадает (а при
+отсутствии таких пакетов реестр пуст), и слот рендерит `null`/`fallback`. Это
+build-time packaging без Module Federation и без runtime-загрузки чанков.
 
 Пакет объявляет манифест и config-plugin в `composer.json`:
 
@@ -159,8 +167,11 @@ Provider-пакеты `crm-amocrm` и `crm-bitrix24` не объявляют
 `commands`, `migrations`, `backendPath`. `frontendPath` — путь к
 Bun-workspace-пакету относительно `frontend/` (например,
 `packages/feature-uis`, `packages/feature-crm`,
-`packages/feature-bizon365` или `packages/feature-salebot`); без него пакет не
-попадает в импорты `module-exports.generated.ts`.
+`packages/feature-crm-automation`, `packages/feature-bizon365`,
+`packages/feature-imbox` или `packages/feature-salebot`); без него пакет не
+попадает в импорты `module-exports.generated.ts`. Для core-модулей те же поля
+задаются в `config/modules/core.php`; отсутствующий по пути `package.json`
+означает, что пакет не установлен, и его импорт в реестр не попадает.
 Манифесты ищутся в `modules/backend/*/composer.json` (локальная разработка) и
 `vendor/finik/*/composer.json` (установленный пакет). Генератор отклоняет
 повторяющиеся ключи модулей, префиксы маршрутов и имена консольных команд,
@@ -180,7 +191,7 @@ php bin/finik-modules plan
 | `config/migrations.generated.php` | относительные каталоги миграций пакетов |
 | `config/console/commands.generated.php` | команды пакетов |
 | `frontend/src/finik/modules.generated.ts` | установленные frontend-пакеты, пути, слоты и префиксы |
-| `frontend/src/finik/app/module-exports.generated.ts` | импорты frontend-пакетов с `frontendPath` и карта `MODULE_EXPORTS` |
+| `frontend/src/finik/app/module-exports.generated.ts` | импорты frontend-пакетов с `frontendPath` (включая core-модули) и карта `MODULE_EXPORTS` |
 | `frontend/transpile-packages.generated.json` | список `transpilePackages` для Next.js |
 | `modules.lock.json` | зафиксированные версии, ref и хеши манифестов |
 

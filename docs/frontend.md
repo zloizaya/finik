@@ -19,8 +19,9 @@ frontend/src/finik/
   router.tsx          # RouteName, PATH_TO_ROUTE
   auth-store.ts       # sessionActive, roles, grants, SectionKey
 
-frontend/packages/<name>/  # Bun-workspace пакеты модулей
-                      # (feature-uis, feature-crm, feature-bizon365, feature-salebot)
+frontend/packages/<name>/  # Bun-workspace пакеты модулей (feature-uis, feature-crm,
+                      # feature-crm-automation, feature-bizon365, feature-imbox,
+                      # feature-salebot)
 ```
 
 ## Сборка и запуск
@@ -41,9 +42,13 @@ Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspac
 журнал звонков, click-to-call и типы/хуки `/uis/*`; `@finik/feature-crm`
 (`frontend/packages/feature-crm`) — настройки CRM, справочники (воронки,
 стадии, типы, теги, валюты), пользовательские сопоставления, 1С и вкладка
-«Сделки из CRM» карточки контрагента; `@finik/feature-bizon365`
+«Сделки из CRM» карточки контрагента; `@finik/feature-crm-automation`
+(`frontend/packages/feature-crm-automation`) — список правил автоматизации,
+конструктор правила, журнал срабатываний и dry-run; `@finik/feature-bizon365`
 (`frontend/packages/feature-bizon365`) — настройки Bizon365, вкладка
-контрагента и страница вебинаров; `@finik/feature-salebot`
+контрагента и страница вебинаров; `@finik/feature-imbox`
+(`frontend/packages/feature-imbox`) — лента диалогов Imbox и блок последних
+диалогов в карточках контакта, контрагента и сделки; `@finik/feature-salebot`
 (`frontend/packages/feature-salebot`) — настройки Salebot, вкладка
 контрагента и страница клиентов. Пакеты отдают исходники TypeScript/TSX через
 `exports`, отдельной сборки нет;
@@ -61,21 +66,30 @@ Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspac
 ```ts
 import * as module_bizon365 from "@finik/feature-bizon365";
 import * as module_crm from "@finik/feature-crm";
+import * as module_crm_automation from "@finik/feature-crm-automation";
+import * as module_imbox from "@finik/feature-imbox";
 import * as module_salebot from "@finik/feature-salebot";
 import * as module_uis from "@finik/feature-uis";
 
 export const MODULE_EXPORTS = {
   "bizon365": module_bizon365,
   "crm": module_crm,
+  "crm-automation": module_crm_automation,
+  "imbox": module_imbox,
   "salebot": module_salebot,
   "uis": module_uis,
 };
 ```
 
-В реестр попадают только модули с `frontendPath` в `extra.finik-module`.
-Если таких пакетов нет, генерируется `export const MODULE_EXPORTS = {};`, и
-ядро собирается без импорта отсутствующего пакета. Страницы используют
-`ModuleSlot`:
+В реестр попадают модули с `frontendPath`: и установленные Composer-пакеты
+(`extra.finik-module`), и core-модули (`config/modules/core.php`, например
+`imbox` и `crm-automation`). Core-модули не добавляются в
+`modules.generated.ts`, `modules.lock.json` и манифесты пакетов — для них
+`frontendPackage`/`frontendPath` задаются прямо в реестре core. Если по
+указанному `frontendPath` нет `frontend/package.json` (пакет не установлен),
+импорт пропускается; если таких модулей нет, генерируется
+`export const MODULE_EXPORTS = {};`, и ядро собирается без импорта
+отсутствующего пакета. Страницы используют `ModuleSlot`:
 
 ```tsx
 <ModuleSlot
@@ -97,6 +111,18 @@ export const MODULE_EXPORTS = {
 />
 <ModuleSlot module="salebot" exportName="SalebotClientsPage" />
 <ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />
+<ModuleSlot module="imbox" exportName="ImboxPage" />
+<ModuleSlot
+  module="imbox"
+  exportName="ImboxRecentConversations"
+  props={{ dealId: deal.id, title: 'Диалоги' }}
+/>
+<ModuleSlot module="crm-automation" exportName="CrmAutomationPage" />
+<ModuleSlot
+  key="crm-automation-rule"
+  module="crm-automation"
+  exportName="CrmAutomationRuleEditorPage"
+/>
 ```
 
 `ModuleSlot` ищет `MODULE_EXPORTS[module][exportName]` и рендерит компонент с
@@ -376,8 +402,9 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   `crm-automation`, модуль `crm-automation`; manager видит список, журнал,
   dry-run и ручной запуск, admin дополнительно создаёт/меняет/удаляет,
   активирует, дублирует и меняет приоритет.
-- Конструктор `pages/crm-automation/crm-automation-rule-editor-page.tsx` и
-  `features/crm-automation/ui/*`: `ConditionBuilder` (рекурсивные AND/OR-группы до 5 уровней, `field_ref`,
+- Конструктор
+  `packages/feature-crm-automation/src/pages/crm-automation-rule-editor-page.tsx` и
+  `packages/feature-crm-automation/src/ui/*`: `ConditionBuilder` (рекурсивные AND/OR-группы до 5 уровней, `field_ref`,
   `between`, `changed_*`, деньги в рублях ↔ копейки), `ActionList`/`ActionCard`
   (DnD, `SchemaForm` по `paramsSchema`, `BranchEditor`, `DelayEditor`,
   `run_rule`-автокомплит, JSON-фолбэк для неизвестных схем), `DryRunPanel`.

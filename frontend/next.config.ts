@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   transpilePackages: [
     '@finik/feature-bizon365',
     '@finik/feature-crm',
+    '@finik/feature-crm-automation',
+    '@finik/feature-imbox',
     '@finik/feature-salebot',
     '@finik/feature-uis',
   ],

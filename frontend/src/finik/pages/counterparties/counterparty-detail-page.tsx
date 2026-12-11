@@ -81,7 +81,6 @@ import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
 import { ModuleSlot } from '../../app/module-slot';
-import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import {
   CounterpartyContacts,
   CounterpartyEditDialog,
@@ -588,7 +587,11 @@ export function CounterpartyDetailPage() {
     );
   } else if (currentTab === 'imbox') {
     tabsContent = id !== null ? (
-      <ImboxRecentConversations counterpartyId={id} title="Диалоги" limit={10} />
+      <ModuleSlot
+        module="imbox"
+        exportName="ImboxRecentConversations"
+        props={{ counterpartyId: id, title: 'Диалоги', limit: 10 }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

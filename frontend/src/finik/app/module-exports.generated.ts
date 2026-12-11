@@ -2,12 +2,16 @@
 
 import * as module_bizon365 from "@finik/feature-bizon365";
 import * as module_crm from "@finik/feature-crm";
+import * as module_crm_automation from "@finik/feature-crm-automation";
+import * as module_imbox from "@finik/feature-imbox";
 import * as module_salebot from "@finik/feature-salebot";
 import * as module_uis from "@finik/feature-uis";
 
 export const MODULE_EXPORTS = {
   "bizon365": module_bizon365,
   "crm": module_crm,
+  "crm-automation": module_crm_automation,
+  "imbox": module_imbox,
   "salebot": module_salebot,
   "uis": module_uis,
 };

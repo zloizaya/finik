@@ -130,27 +130,6 @@ const OwnerDashboardPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
 );
 
-const CrmAutomationPage = dynamic(
-  () =>
-    import('../pages/crm-automation/crm-automation-page').then(
-      (module) => module.CrmAutomationPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка автоматизации" /> },
-);
-
-const CrmAutomationRuleEditorPage = dynamic(
-  () =>
-    import('../pages/crm-automation/crm-automation-rule-editor-page').then(
-      (module) => module.CrmAutomationRuleEditorPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
-);
-
-const ImboxPage = dynamic(
-  () => import('../pages/imbox/imbox-page').then((module) => module.ImboxPage),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка диалогов" /> },
-);
-
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
@@ -333,12 +312,24 @@ const ROUTE_PAGE: Record<
   invoice: () => <InvoiceDetailPage />,
   deals: () => <DealsPage />,
   deal: () => <DealDetailPage />,
-  'crm-automation': () => <CrmAutomationPage />,
-  'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
-  'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
+  'crm-automation': () => <ModuleSlot module="crm-automation" exportName="CrmAutomationPage" />,
+  'crm-automation-new': () => (
+    <ModuleSlot
+      key="crm-automation-new"
+      module="crm-automation"
+      exportName="CrmAutomationRuleEditorPage"
+    />
+  ),
+  'crm-automation-rule': () => (
+    <ModuleSlot
+      key="crm-automation-rule"
+      module="crm-automation"
+      exportName="CrmAutomationRuleEditorPage"
+    />
+  ),
   'salebot-clients': () => <ModuleSlot module="salebot" exportName="SalebotClientsPage" />,
   'bizon365-webinars': () => <ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />,
-  imbox: () => <ImboxPage />,
+  imbox: () => <ModuleSlot module="imbox" exportName="ImboxPage" />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,
   accounting: () => <AccountingPage />,

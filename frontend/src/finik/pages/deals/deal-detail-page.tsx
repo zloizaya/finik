@@ -111,7 +111,6 @@ import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal'
 import { useCreateInvoiceFromDealMutation } from '../../features/invoices/api/invoices-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { ModuleSlot } from '../../app/module-slot';
-import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import styles from '../../features/deals/ui/deal-detail.module.css';
 
 /** DATE_ATOM (`2026-11-01T10:00:00+00:00`) -> `01.11.2026 10:00`. */
@@ -1268,7 +1267,11 @@ export function DealDetailPage() {
             ) : null}
 
             {imboxEnabled ? (
-              <ImboxRecentConversations dealId={deal.id} title="Диалоги" />
+              <ModuleSlot
+                module="imbox"
+                exportName="ImboxRecentConversations"
+                props={{ dealId: deal.id, title: 'Диалоги' }}
+              />
             ) : null}
 
             {canManage && invoiceEnabled ? (

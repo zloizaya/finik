@@ -87,7 +87,9 @@ final readonly class ModuleManifestGenerator
                         $manifest->frontendPath,
                     ));
                 }
-                $frontendModuleImports[$manifest->key] = $manifest->frontendPackage;
+                if ($this->frontendPackageExists($manifest->frontendPath)) {
+                    $frontendModuleImports[$manifest->key] = $manifest->frontendPackage;
+                }
             }
 
             $frontendModules[] = [
@@ -107,6 +109,29 @@ final readonly class ModuleManifestGenerator
                 'ref' => $manifest->packageRef,
                 'hash' => $manifest->manifestHash(),
             ];
+        }
+
+        // Ядро тоже может поставлять frontend-пакеты (Imbox, CRM Automation).
+        // Такие модули не являются Composer-пакетами, поэтому попадают только
+        // в реестр импортов, но не в modules.generated.ts и modules.lock.json.
+        foreach ($this->coreModules as $key => $definition) {
+            $frontendPath = trim((string) ($definition['frontendPath'] ?? ''), '/');
+            if ($frontendPath === '') {
+                continue;
+            }
+
+            $frontendPackage = trim((string) ($definition['frontendPackage'] ?? ''));
+            if ($frontendPackage === '') {
+                throw new RuntimeException(sprintf(
+                    'Модуль "%s" из config/modules/core.php объявляет frontendPath "%s" без frontendPackage',
+                    $key,
+                    $frontendPath,
+                ));
+            }
+
+            if ($this->frontendPackageExists($frontendPath)) {
+                $frontendModuleImports[$key] = $frontendPackage;
+            }
         }
 
         sort($migrations);
@@ -298,9 +323,10 @@ final readonly class ModuleManifestGenerator
     /**
      * Build-time namespace registry for frontend module packages.
      *
-     * Только модули с frontendPath попадают в импорты: если пакет не установлен
-     * или не имеет frontend-части, сгенерированный объект остаётся пустым и
-     * ядро собирается без статической зависимости от пакета.
+     * В импорты попадают модули (пакетные и core) с frontendPath, для которых
+     * реально установлен Bun-workspace-пакет. Если пакет отсутствует или не
+     * имеет frontend-части, сгенерированный объект остаётся пустым и ядро
+     * собирается без статической зависимости от пакета.
      *
      * @param array<string, string> $packages module key => package name
      */
@@ -335,6 +361,18 @@ final readonly class ModuleManifestGenerator
             . "export const MODULE_EXPORTS = {\n"
             . implode("\n", $entries) . "\n"
             . "};\n";
+    }
+
+    /**
+     * Bun-workspace-пакет считается установленным, только если по указанному
+     * в манифесте пути есть package.json. Так отсутствующий frontend-пакет
+     * не ломает сборку ядра статическим импортом.
+     */
+    private function frontendPackageExists(string $frontendPath): bool
+    {
+        return is_file(
+            $this->projectRoot . '/frontend/' . trim($frontendPath, '/') . '/package.json',
+        );
     }
 
     private function jsonFile(mixed $data): string
