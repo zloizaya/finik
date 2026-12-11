@@ -11,9 +11,10 @@
 - Расширяемые наборы однотипных реализаций собираются DI-тегами
   (`TagReference::to(...)`), а не перечислением классов в фабрике. Например,
   CRM-провайдеры помечаются тегом `crm-provider`: `AmoCrmProvider` —
-  в `finik/module-crm`, `Bitrix24Provider` — в
+  в `finik/module-crm-amocrm`, `Bitrix24Provider` — в
   `finik/module-crm-bitrix24`, а `CrmProviderRegistry` получает оба через
-  `TagReference`.
+  `TagReference`. Ядро `finik/module-crm` хранит только общие CRM-контракты и
+  те сущности/репозитории amoCRM, которые нужны Imbox.
 
 ## Структура модуля
 ```

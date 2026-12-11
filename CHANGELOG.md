@@ -7,11 +7,21 @@
 
 ### Changed
 
+- **CRM: интеграция amoCRM вынесена в отдельный Composer-пакет.** Исходники
+  подключения, импорта, пользовательского маппинга, Amo-контроллеров,
+  сервисов, сущностей и репозиториев перенесены в
+  `modules/backend/crm-amocrm` (`finik/module-crm-amocrm`, namespace
+  `App\Module\Crm` сохранён). Пакет добавляет 11 маршрутов `/crm/amocrm/*`
+  и семь команд `crm:amocrm:*` через `extra.config-plugin`; контракты и
+  репозитории, нужные Imbox, остались в `finik/module-crm`. `AmoCrmProvider`
+  регистрируется DI-тегом `crm-provider` из пакета. Миграции пока остаются в
+  `finik/module-crm`, чтобы сохранить их порядок.
+
 - **CRM: драйвер Битрикс24 вынесен в отдельный Composer-пакет, реестр
   провайдеров собирается через DI-тег.** `Bitrix24Provider` перенесён в
   `modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`, namespace
-  `App\Module\CrmBitrix24`); `AmoCrmProvider` пока остаётся в
-  `finik/module-crm`. Оба драйвера регистрируются DI-тегом `crm-provider`, а
+  `App\Module\CrmBitrix24`); `AmoCrmProvider` перенесён в
+  `finik/module-crm-amocrm`. Оба драйвера регистрируются DI-тегом `crm-provider`, а
   `CrmProviderRegistry` получает их через `TagReference`, поэтому новый
   CRM-провайдер подключается своим `extra.config-plugin` без правки реестра.
   Пакет не объявляет `extra.finik-module`, не входит в реестр модулей и не
@@ -25,8 +35,9 @@
   Namespace `App\Module\Crm` сохранён, поведение маршрутов (`crm/*` и
   `GET /counterparties/{id}/crm-events`), DI-привязок (включая
   `AmoReadApiFactoryInterface` для Imbox) и обработки webhook не изменились.
-  Девять команд `crm:*` теперь объявлены в манифесте пакета и попадают в
-  `config/console/commands.generated.php`; `crm-automation` остаётся в ядре.
+  Две общие команды `crm:webhook:generate` и `crm:event:replay` объявлены в
+  манифесте пакета и попадают в `config/console/commands.generated.php`;
+  `crm-automation` остаётся в ядре.
   Пакет `finik/module-crm` подключён path-репозиторием Composer с symlink;
   реестр модулей, миграций и фронтенд-артефакты генерируются из
   `extra.finik-module`.

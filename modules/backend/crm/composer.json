@@ -6,8 +6,6 @@
     "license": "AGPL-3.0-or-later",
     "require": {
         "php": "^8.2",
-        "ext-zlib": "*",
-        "amocrm/amocrm-api-library": "^1.17",
         "cycle/annotated": "^4.2",
         "cycle/entity-behavior": "^1.0",
         "cycle/migrations": "^4.2",
@@ -63,13 +61,6 @@
             ],
             "migrations": "migrations",
             "commands": {
-                "crm:amocrm:extract": "App\\Module\\Crm\\Console\\AmoExtractCommand",
-                "crm:amocrm:load": "App\\Module\\Crm\\Console\\AmoLoadCommand",
-                "crm:amocrm:apply-user-mappings": "App\\Module\\Crm\\Console\\ApplyUserMappingsCommand",
-                "crm:amocrm:verify": "App\\Module\\Crm\\Console\\AmoVerifyCommand",
-                "crm:amocrm:verify-links": "App\\Module\\Crm\\Console\\AmoVerifyLinksCommand",
-                "crm:amocrm:export-product-links": "App\\Module\\Crm\\Console\\AmoProductLinksExportCommand",
-                "crm:amocrm:import-deal-items": "App\\Module\\Crm\\Console\\AmoDealItemsImportCommand",
                 "crm:webhook:generate": "App\\Module\\Crm\\Console\\CrmWebhookGenerateCommand",
                 "crm:event:replay": "App\\Module\\Crm\\Console\\CrmEventReplayCommand"
             }

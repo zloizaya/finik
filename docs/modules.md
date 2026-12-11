@@ -33,15 +33,23 @@
 ## Build-time пакеты
 
 Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены четыре
-пакета:
+модульных пакета:
 
 - `modules/backend/crm` (`finik/module-crm`) — CRM: события и коммуникации с
-  клиентами, интеграция с amoCRM и Битрикс24;
+  клиентами;
 - `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
 - `modules/backend/bizon365` (`finik/module-bizon365`) — вебинары, зрители и
   заказы Bizon365;
 - `modules/backend/salebot` (`finik/module-salebot`) — интеграция с чат-ботом
   Salebot.
+
+Отдельно вынесены provider-пакеты, которые не являются самостоятельными
+модулями:
+
+- `modules/backend/crm-amocrm` (`finik/module-crm-amocrm`) — подключение,
+  импорт и маппинг пользователей amoCRM;
+- `modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`) — webhook-драйвер
+  Битрикс24.
 
 Исходники лежат в `modules/backend/<key>/src`, миграции — в
 `modules/backend/<key>/migrations`, конфигурация — в
@@ -100,19 +108,21 @@
 поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
 
 Пакеты Salebot и CRM также объявляют `commands` в манифесте:
-`salebot:sync-clients` и девять команд `crm:*` (`crm:amocrm:*`,
-`crm:webhook:generate`, `crm:event:replay`) попадают в
+`salebot:sync-clients`, `crm:webhook:generate` и `crm:event:replay` попадают в
 `config/console/commands.generated.php` и регистрируются без правки
-`config/console/commands.core.php`.
+`config/console/commands.core.php`. Команды `crm:amocrm:*` объявлены в
+`modules/backend/crm-amocrm/config/params-console.php` и подключаются через
+`extra.config-plugin` группы `params-console`.
 
-Отдельно от модулей вынесена provider-библиотека
-`modules/backend/crm-bitrix24` (`finik/module-crm-bitrix24`, namespace
-`App\Module\CrmBitrix24`). У неё нет манифеста `extra.finik-module`: пакет
-только добавляет `config/di.php` через `extra.config-plugin` и регистрирует
-`Bitrix24Provider` в DI-теге `crm-provider`. Поэтому он не попадает в реестр
-модулей, `modules.lock.json` и сгенерированные артефакты. `AmoCrmProvider`
-пока остаётся в `finik/module-crm`; `CrmProviderRegistry` собирает оба
-драйвера через `TagReference::to('crm-provider')`.
+Provider-пакеты `crm-amocrm` и `crm-bitrix24` не объявляют
+`extra.finik-module`: `crm-amocrm` добавляет `config/di.php`, маршруты и
+`params-console`, а `crm-bitrix24` — только `config/di.php` через
+`extra.config-plugin`. Поэтому они не попадают в реестр
+модулей, `modules.lock.json` и сгенерированные артефакты, а
+`CrmProviderRegistry` собирает `AmoCrmProvider` и `Bitrix24Provider` через
+`TagReference::to('crm-provider')`. Namespace `App\Module\Crm` у
+`crm-amocrm` сохранён, поэтому PSR-4 префикс `App\Module\Crm\` собирается из
+двух пакетов; дубликатов классов нет.
 
 Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
 `backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,

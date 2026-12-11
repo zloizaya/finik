@@ -49,6 +49,7 @@
         "cycle/schema-builder": "^2.11",
         "finik/module-bizon365": "^0.1",
         "finik/module-crm": "^0.1",
+        "finik/module-crm-amocrm": "^0.1",
         "finik/module-crm-bitrix24": "^0.1",
         "finik/module-salebot": "^0.1",
         "finik/module-uis": "^0.1",
@@ -159,6 +160,13 @@
         "finik-module-crm": {
             "type": "path",
             "url": "modules/backend/crm",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-crm-amocrm": {
+            "type": "path",
+            "url": "modules/backend/crm-amocrm",
             "options": {
                 "symlink": true
             }

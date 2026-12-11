@@ -10,9 +10,10 @@ API: `POST /crm/webhook/{provider}/{secret}` (§43 API.md). Журнал —
 `GET /crm/events`, состояние провайдеров — `GET /crm/providers`, настройки —
 `PATCH /crm/settings`.
 
-Модуль: `modules/backend/crm/`. Таблица `crm_events` (журнал событий),
-unique-индекс `(provider, external_id, event_type)` защищает от дублей при
-ретраях CRM.
+Ядро: `modules/backend/crm/` (`finik/module-crm`); драйверы — отдельные
+пакеты `modules/backend/crm-amocrm/` и `modules/backend/crm-bitrix24/`.
+Таблица `crm_events` (журнал событий), unique-индекс
+`(provider, external_id, event_type)` защищает от дублей при ретраях CRM.
 
 ## Как это работает
 
