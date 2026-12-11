@@ -191,6 +191,10 @@
 
 ### Fixed
 
+- **Frontend Docker-сборка с workspace-пакетами.** `frontend/Dockerfile`
+  копирует каталог `packages` до `bun install --frozen-lockfile`, иначе
+  Docker-сборка падала на отсутствующих workspace-пакетах
+  `@finik/feature-*`, хотя они перечислены в `bun.lock`.
 - **Карточка контакта: сделки и диалоги.** Счётчик «Сделки» в ленте контакта
   стал ссылкой на `#/deals?view=table&contactId={id}` (таблица с фильтром по
   основному контакту сделки); пустой правый блок «Сделки» убран. Клик по
