@@ -7,6 +7,7 @@
 !/docker/php
 !/config
 !/migrations
+!/modules
 !/public
 !/resources
 !/src

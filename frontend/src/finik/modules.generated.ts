@@ -10,6 +10,20 @@ export type InstalledModuleManifest = {
   routePrefixes: string[];
 };
 
-export const INSTALLED_MODULES: InstalledModuleManifest[] = [];
+export const INSTALLED_MODULES: InstalledModuleManifest[] = [
+    {
+        "key": "uis",
+        "title": "UIS",
+        "group": "Продажи",
+        "frontendPackage": "@finik/feature-uis",
+        "frontendFeatures": [
+            "uis"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "uis"
+        ]
+    }
+];
 
 export const INSTALLED_MODULE_KEYS = INSTALLED_MODULES.map((module) => module.key);

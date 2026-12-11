@@ -28,6 +28,10 @@ use Yiisoft\Yii\Cycle\Schema\Provider\FromConveyorSchemaProvider;
 $projectRoot = dirname(__DIR__, 2);
 
 $moduleApiPaths = static function (string $moduleRoot): array {
+    if (!is_dir($moduleRoot)) {
+        return [];
+    }
+
     $paths = [];
     $iterator = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($moduleRoot, FilesystemIterator::SKIP_DOTS),
@@ -104,6 +108,7 @@ return [
             // Cycle обходит vendorDirectories рекурсивно; порядок задаётся
             // timestamp в именах файлов. Абсолютные пути обязательны:
             // MigrationConfigFactory резолвит alias только для directory.
+            // Каталоги build-time пакетов добавляет migrations.generated.php.
             'vendorDirectories' => (static function () use ($projectRoot): array {
                 $directories = array_values(array_filter(
                     glob($projectRoot . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
@@ -142,13 +147,16 @@ return [
         'entity-paths' => [
             '@src/Module',
             '@src/Shared/CustomField',
+            // Build-time пакеты: Cycle находит их сущности в src/.
+            ...(is_dir($projectRoot . '/modules/backend') ? ['@root/modules/backend'] : []),
         ],
     ],
 
     'yiisoft/yii-swagger' => [
         'annotation-paths' => [
             '@src/Api',
-            ...$moduleApiPaths(dirname(__DIR__, 2) . '/src/Module'),
+            ...$moduleApiPaths($projectRoot . '/src/Module'),
+            ...$moduleApiPaths($projectRoot . '/modules/backend'),
         ],
         'ui-params' => [
             'persistAuthorization' => true,

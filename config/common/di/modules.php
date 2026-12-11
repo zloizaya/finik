@@ -468,19 +468,6 @@ use App\Module\Imbox\Infrastructure\Repository\CycleImboxAmoOAuthTokenRepository
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
-use App\Module\Uis\Application\Service\UisCallMetrics;
-use App\Module\Uis\Application\Service\UisCrmAutomationMetricsProvider;
-use App\Module\Uis\Application\Service\UisCallService;
-use App\Module\Uis\Application\Service\UisCallServiceInterface;
-use App\Module\Uis\Application\Service\UisClientInterface;
-use App\Module\Uis\Application\Service\UisSettingsService;
-use App\Module\Uis\Application\Service\UisSettingsServiceInterface;
-use App\Module\Uis\Domain\Repository\UisCallLogRepositoryInterface;
-use App\Module\Uis\Domain\Repository\UisSettingsRepositoryInterface;
-use App\Module\Uis\Domain\Service\UisCallMetricsInterface;
-use App\Module\Uis\Infrastructure\Client\UisCallApiClient;
-use App\Module\Uis\Infrastructure\Repository\CycleUisCallLogRepository;
-use App\Module\Uis\Infrastructure\Repository\CycleUisSettingsRepository;
 use App\Module\Salebot\Api\Controller\SalebotClientController;
 use App\Module\Salebot\Api\Controller\SalebotSettingsController;
 use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
@@ -578,7 +565,6 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\ImboxAmoConnectionStub;
 use App\Tests\Support\Helper\ImboxTalkSourceStub;
-use App\Tests\Support\Helper\UisClientStub;
 use App\Tests\Support\Helper\Bizon365Stub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
@@ -994,10 +980,24 @@ return [
     HealthServiceInterface::class => static function (
         \Cycle\Database\DatabaseProviderInterface $provider,
     ): HealthService {
+        $root = dirname(__DIR__, 3);
         $migrationsDirectories = array_values(array_filter(
-            glob(dirname(__DIR__, 3) . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
+            glob($root . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
         ));
-        $migrationsDirectories[] = dirname(__DIR__, 3) . '/migrations';
+
+        $generatedFile = $root . '/config/migrations.generated.php';
+        $generated = is_file($generatedFile) ? require $generatedFile : [];
+        foreach (is_array($generated) ? $generated : [] as $relativeDirectory) {
+            if (!is_string($relativeDirectory) || $relativeDirectory === '') {
+                continue;
+            }
+            $absolute = $root . '/' . ltrim($relativeDirectory, '/');
+            if (is_dir($absolute)) {
+                $migrationsDirectories[] = $absolute;
+            }
+        }
+
+        $migrationsDirectories[] = $root . '/migrations';
 
         return new HealthService(
             $provider->database('default'),
@@ -1117,30 +1117,6 @@ return [
     },
     ImboxServiceInterface::class => ImboxService::class,
     ImboxSyncServiceInterface::class => ImboxSyncService::class,
-    // Модуль UIS: виртуальная АТС.
-    UisCallLogRepositoryInterface::class => CycleUisCallLogRepository::class,
-    UisSettingsRepositoryInterface::class => CycleUisSettingsRepository::class,
-    UisSettingsServiceInterface::class => UisSettingsService::class,
-    UisClientInterface::class => static function (ContainerInterface $container): UisClientInterface {
-        if (Environment::isTest()) {
-            /** @var UisClientInterface $stub */
-            $stub = $container->get(UisClientStub::class);
-
-            return $stub;
-        }
-
-        return new UisCallApiClient(
-            new CurlHttpClient(timeout: 10),
-            $container->get(RequestFactoryInterface::class),
-            $container->get(UisSettingsServiceInterface::class),
-        );
-    },
-    UisCallServiceInterface::class => UisCallService::class,
-    UisCallMetricsInterface::class => UisCallMetrics::class,
-    UisCrmAutomationMetricsProvider::class => [
-        'class' => UisCrmAutomationMetricsProvider::class,
-        'tags' => ['crm-automation-metrics'],
-    ],
     // Модуль Salebot: двусторонняя интеграция с чат-ботом.
     SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
     SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,

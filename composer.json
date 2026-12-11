@@ -47,6 +47,7 @@
         "cycle/entity-behavior": "^1.0",
         "cycle/orm": "^2.18",
         "cycle/schema-builder": "^2.11",
+        "finik/module-uis": "^0.1",
         "guzzlehttp/psr7": "^2.13",
         "httpsoft/http-message": "^1.1.6",
         "mpdf/mpdf": "^8.2",
@@ -144,6 +145,13 @@
         }
     },
     "repositories": {
+        "finik-module-uis": {
+            "type": "path",
+            "url": "modules/backend/uis",
+            "options": {
+                "symlink": true
+            }
+        },
         "yii3-skill": {
             "type": "vcs",
             "url": "https://github.com/yii3/skill"

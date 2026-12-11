@@ -10,6 +10,7 @@ parameters:
 
     paths:
         - src
+        - modules/backend
         - config
         - public/index.php
         - yii

@@ -32,34 +32,67 @@
 
 ## Build-time пакеты
 
-Модуль можно поставлять отдельным Composer-пакетом. Пакет объявляет манифест в
-`composer.json`:
+Модуль можно поставлять отдельным Composer-пакетом. Первый пакет —
+`modules/backend/uis` (`finik/module-uis`). Исходники лежат в
+`modules/backend/uis/src`, миграции — в `modules/backend/uis/migrations`,
+конфигурация — в `modules/backend/uis/config`. Namespace `App\Module\Uis`
+сохранён, поэтому импорты в остальном коде не меняются.
+
+Пакет объявляет манифест и config-plugin в `composer.json`:
 
 ```json
 {
+  "name": "finik/module-uis",
+  "type": "library",
+  "version": "0.1.0",
+  "autoload": {
+    "psr-4": {
+      "App\\Module\\Uis\\": "src/"
+    },
+    "classmap": ["migrations/"]
+  },
   "extra": {
+    "config-plugin-options": {
+      "source-directory": "config"
+    },
+    "config-plugin": {
+      "di": "di.php",
+      "routes": "routes.php",
+      "events": "events.php"
+    },
     "finik-module": {
       "key": "uis",
       "title": "UIS",
-      "description": "Звонки и телефония",
-      "group": "Интеграции",
+      "description": "Виртуальная АТС: журнал звонков и click-to-call.",
+      "group": "Продажи",
+      "core": false,
       "backendModule": "Uis",
       "frontendPackage": "@finik/feature-uis",
       "frontendFeatures": ["uis"],
       "routePrefixes": ["uis"],
-      "slots": ["deal-detail"],
-      "softDeps": ["counterparty", "contact", "deal"],
-      "commands": {
-        "uis:sync": "App\\Module\\Uis\\Console\\SyncCommand"
-      }
+      "sections": ["nav", "pages", "settings"],
+      "softDeps": ["counterparty", "contact", "deal", "crm-automation"],
+      "migrations": "migrations"
     }
   }
 }
 ```
 
+`extra.config-plugin` добавляет файлы пакета в корневые группы `di`,
+`routes` и `events`; после изменения состава пакетов нужен
+`composer yii-config-rebuild`. Миграции пакета подключаются через Composer
+`classmap` (namespace `App\Module\Uis\Migration`), потому что имена файлов
+содержат timestamp и не совпадают с именем класса.
+
+Пакет подключён path-репозиторием Composer с `symlink: true`; локальные
+правки сразу видны приложению, а `vendor/finik/module-uis` — симлинк на
+`modules/backend/uis`. Один и тот же `composer.json` находится по двум путям,
+поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
+
 Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
 `backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,
-`routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`, `commands`.
+`routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`, `commands`,
+`migrations`, `backendPath`.
 Манифесты ищутся в `modules/backend/*/composer.json` (локальная разработка) и
 `vendor/finik/*/composer.json` (установленный пакет). Генератор отклоняет
 повторяющиеся ключи модулей, префиксы маршрутов и имена консольных команд,

@@ -5,7 +5,9 @@
 - Домен не зависит от инфраструктуры; инфраструктура реализует контракты домена.
 - Общая база репозиториев — `src/Shared/Infrastructure/Repository/AbstractCycleRepository`
   (`persist()`, `deleteEntity()`, `repository()` возвращает `Select\Repository`).
-- DI-привязки контрактов к реализациям — `config/common/di/modules.php`.
+- DI-привязки контрактов к реализациям — `config/common/di/modules.php`;
+  вынесенные модули добавляют свои привязки через `extra.config-plugin`
+  (`modules/backend/<Имя>/config/di.php`).
 
 ## Структура модуля
 ```
@@ -32,12 +34,32 @@ src/Module/<Имя>/
   Migration/         # Cycle-миграции модуля (см. docs/ops.md)
 ```
 
+Модуль, вынесенный в build-time пакет, повторяет ту же раскладку внутри
+`modules/backend/<Имя>/`:
+
+```
+modules/backend/uis/
+  src/               # Domain/Application/Infrastructure/Api/Console
+  migrations/        # Cycle-миграции пакета
+  config/            # di.php, routes.php, events.php
+  composer.json      # extra.finik-module + extra.config-plugin
+```
+
+Namespace пакета остаётся `App\Module\<Имя>`; Composer подключает его через
+path-репозиторий, а `extra.config-plugin` добавляет DI, маршруты и слушатели
+в корневые группы. Cycle находит сущности пакетов через
+`@root/modules/backend` в `entity-paths`, Swagger обходит их `Api`-каталоги, а
+миграции попадают в `config/migrations.generated.php`. Пример —
+`modules/backend/uis` (`finik/module-uis`), см. `docs/modules.md`.
+
 ## API-слой
 - Базовые презентеры и фабрика ответов — `src/Api/Shared/`
   (`ResponseFactory`: `success()`, `fail()`, `notFound()`, `failValidation()`;
   для списков — `CollectionPresenter(new ItemPresenter())`).
 - Маршруты — `config/common/routes.php`:
   `Route::get('/wallets/{id}')->action([WalletController::class, 'view'])->name('wallet/view')`.
+  Маршруты вынесенного модуля лежат в `modules/backend/<Имя>/config/routes.php`
+  и попадают в общую группу через `extra.config-plugin`.
 - Параметры пути (`{id}`) внедрять **только** через `#[RouteArgument] int $id`.
 - Валидация — `ValidatorInterface` с правилами в контроллере.
 - JSON-тело — `getParsedBody()` (уже распарсено RequestBodyParser).

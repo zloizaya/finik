@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **UIS: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
+  `modules/backend/uis/src`, миграция — в `modules/backend/uis/migrations`,
+  DI-привязки, маршруты и слушатель — в `modules/backend/uis/config` и
+  подключаются через `extra.config-plugin`. Namespace `App\Module\Uis`
+  сохранён, поведение маршрутов (`uis/*`, включая `Idempotency-Key` у
+  `POST /uis/callback`) и подписка на `BusinessEvent` не изменились. Cycle
+  находит сущности пакета через `@root/modules/backend`, Swagger обходит
+  `Api`-каталоги пакета, а миграция учитывается в `/ready`. Пакет
+  `finik/module-uis` подключён path-репозиторием Composer с symlink; реестр
+  модулей, миграций и фронтенд-артефакты теперь генерируются из
+  `extra.finik-module`. Production-образ копирует `/app/modules`, иначе
+  symlink-пакет из `vendor` остаётся без исходников.
+
 ### Fixed
 
 - **Карточка контакта: сделки и диалоги.** Счётчик «Сделки» в ленте контакта

@@ -48,7 +48,17 @@ final readonly class ModuleManifestLoader
 
         $manifests = [];
         $seen = [];
+        $seenFiles = [];
         foreach ($composerFiles as $composerFile) {
+            // Path-репозиторий Composer создаёт vendor/finik/<module> симлинком
+            // на modules/backend/<module>, поэтому один composer.json находится
+            // по двум путям. Считаем его один раз (сначала идёт локальный путь).
+            $realPath = realpath($composerFile) ?: $composerFile;
+            if (isset($seenFiles[$realPath])) {
+                continue;
+            }
+            $seenFiles[$realPath] = true;
+
             $manifest = $this->read($composerFile);
             if ($manifest === null) {
                 continue;

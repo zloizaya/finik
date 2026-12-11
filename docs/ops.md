@@ -77,13 +77,16 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 - **Схема БД управляется только миграциями.** SyncTables убран из
   schema-providers.
 - Рабочие миграции лежат по модулям:
-  `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`.
+  - модули основного репозитория — `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`;
+  - build-time пакеты — `modules/backend/<Module>/migrations/<Ymd.His>_<chunk>_<name>.php`.
   Корневой `migrations/` — только staging для `migrate:create`; правила
   именования и переноса — в `migrations/README.md`.
 - Cycle обходит `vendorDirectories` из `config/common/params.php`
   (абсолютные пути, резолв alias не поддерживается) и сортирует миграции по
-  timestamp в имени файла. Порядок должен учитывать FK: родительская таблица
-  создаётся раньше ссылающейся.
+  timestamp в имени файла. Каталоги пакетов добавляет
+  `config/migrations.generated.php` (его создаёт `bin/finik-modules generate`).
+  Порядок должен учитывать FK: родительская таблица создаётся раньше
+  ссылающейся.
 - Один модуль — один `create`-файл. Исключение — `Transaction`: два файла,
   потому что цикл `Inventory → Payroll → Transaction` нельзя создать одним
   проходом.
@@ -92,7 +95,8 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
   # 1. Изменить сущности
   # 2. Создать миграцию (файл появится в migrations/)
   php ./yii migrate:create add_something
-  # 3. Перенести файл в src/Module/<Module>/Migration/, поправить
+  # 3. Перенести файл в src/Module/<Module>/Migration/ (или в
+  #    modules/backend/<Module>/migrations/ для пакета), поправить
   #    namespace/класс и timestamp; для нового каталога — config:rebuild
   # 4. Применить
   php ./yii migrate:up --no-interaction
@@ -100,8 +104,9 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 - `migrate:generate` тоже пишет в корневой `migrations/`; сгенерированный
   файл нужно перенести в модуль и вручную проверить FK/индексы.
 - `migrate:list`, `migrate:down` (по одной миграции), `migrate:create`.
-- `/ready` считает `*.php` во всех каталогах модулей плюс корневой
-  `migrations/`; `applied`/`total` должны совпадать.
+- `/ready` считает `*.php` во всех каталогах модулей (включая
+  `modules/backend/*/migrations` из `config/migrations.generated.php`) плюс
+  корневой `migrations/`; `applied`/`total` должны совпадать.
 - Проверка схемы: `php ./yii cycle:schema` (с двоеточием).
 - `php ./yii config:rebuild` / `composer yii-config-rebuild` — после правки
   `config/configuration.php` или добавления нового каталога `Migration/`

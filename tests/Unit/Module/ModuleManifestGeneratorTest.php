@@ -30,9 +30,11 @@ use RuntimeException;
 use function dirname;
 use function file_put_contents;
 use function is_dir;
+use function is_link;
 use function mkdir;
 use function rmdir;
 use function scandir;
+use function symlink;
 use function sys_get_temp_dir;
 use function unlink;
 
@@ -74,6 +76,11 @@ final class ModuleManifestGeneratorTest extends Unit
                 ],
             ],
         ], JSON_THROW_ON_ERROR));
+
+        // Path-репозиторий Composer создаёт vendor/finik/uis симлинком на
+        // modules/backend/uis. Тот же composer.json не должен считаться дважды.
+        mkdir($this->root . '/vendor/finik', 0775, true);
+        symlink($package, $this->root . '/vendor/finik/uis');
 
         $generator = $this->generator();
         $files = $generator->generate();
@@ -160,6 +167,10 @@ final class ModuleManifestGeneratorTest extends Unit
                 continue;
             }
             $path = $directory . '/' . $entry;
+            if (is_link($path)) {
+                unlink($path);
+                continue;
+            }
             if (is_dir($path)) {
                 $this->removeDirectory($path);
             } else {

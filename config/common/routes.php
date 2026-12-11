@@ -109,9 +109,6 @@ use App\Module\Imbox\Api\Controller\ImboxConversationController;
 use App\Module\Imbox\Api\Controller\ImboxMessageController;
 use App\Module\Imbox\Api\Controller\ImboxParticipantController;
 use App\Module\Imbox\Api\Controller\ImboxSyncController;
-use App\Module\Uis\Api\Controller\UisCallLogController;
-use App\Module\Uis\Api\Controller\UisSettingsController;
-use App\Module\Uis\Api\Controller\UisWebhookController;
 use App\Module\Bizon365\Api\Controller\Bizon365SyncController;
 use App\Module\Salebot\Api\Controller\SalebotClientController;
 use App\Module\Salebot\Api\Controller\SalebotSettingsController;
@@ -1934,33 +1931,6 @@ return [
     Route::delete('/imbox/conversations/{id}/link/{entityType}')
         ->action([ImboxConversationController::class, 'unlink'])
         ->name('imbox/conversation/unlink'),
-
-    // --- Модуль UIS: виртуальная АТС ---
-    // Webhook публичный: доступ определяется секретом в URL.
-    Route::post('/uis/webhook/{secret}')
-        ->action([UisWebhookController::class, 'handle'])
-        ->name('uis/webhook'),
-    // Настройки интеграции и проверка подключения — admin.
-    Route::get('/uis/settings')
-        ->action([UisSettingsController::class, 'show'])
-        ->name('uis/settings'),
-    Route::patch('/uis/settings')
-        ->action([UisSettingsController::class, 'update'])
-        ->name('uis/settings/update'),
-    Route::post('/uis/settings/test')
-        ->action([UisSettingsController::class, 'test'])
-        ->name('uis/settings/test'),
-    // Журнал звонков и исходящие звонки — manager/accountant.
-    Route::get('/uis/call-logs')
-        ->action([UisCallLogController::class, 'index'])
-        ->name('uis/call-log/index'),
-    Route::get('/uis/me')
-        ->action([UisCallLogController::class, 'me'])
-        ->name('uis/me'),
-    Route::post('/uis/callback')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([UisCallLogController::class, 'callback'])
-        ->name('uis/callback'),
 
     // --- Модуль Bizon365: вебинары, зрители и заказы ---
     Route::get('/bizon365/settings')

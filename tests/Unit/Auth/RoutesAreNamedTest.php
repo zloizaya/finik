@@ -25,32 +25,46 @@ namespace App\Tests\Unit\Auth;
 use Codeception\Test\Unit;
 
 use function file_get_contents;
+use function glob;
 use function preg_match_all;
 use function sprintf;
 use function substr_count;
 
 /**
- * каждый роут в config/common/routes.php обязан иметь имя
- * (`->name(...)`), иначе AccessControlMiddleware отдаёт 500 (fail-closed).
- * Смоук-тест ловит добавление безымянного роута до прогона API-тестов.
+ * каждый роут в config/common/routes.php и в config/routes.php пакетов
+ * обязан иметь имя (`->name(...)`), иначе AccessControlMiddleware отдаёт 500
+ * (fail-closed). Смоук-тест ловит добавление безымянного роута до прогона
+ * API-тестов.
  */
 final class RoutesAreNamedTest extends Unit
 {
     public function testEveryRouteHasName(): void
     {
-        $routesFile = dirname(__DIR__, 3) . '/config/common/routes.php';
-        $content = file_get_contents($routesFile);
+        $root = dirname(__DIR__, 3);
+        $routesFiles = [
+            $root . '/config/common/routes.php',
+            ...glob($root . '/modules/backend/*/config/routes.php') ?: [],
+        ];
 
-        self::assertNotFalse($content, 'config/common/routes.php not found');
+        foreach ($routesFiles as $routesFile) {
+            $content = file_get_contents($routesFile);
 
-        $routeCount = substr_count($content, 'Route::');
-        $nameCount = preg_match_all('/->name\(/', $content);
+            self::assertNotFalse($content, $routesFile . ' not found');
 
-        self::assertGreaterThan(0, $routeCount, 'No Route:: found in routes.php');
-        self::assertSame(
-            $routeCount,
-            $nameCount,
-            sprintf('Route:: count (%d) != ->name( count (%d): every route must be named', $routeCount, $nameCount),
-        );
+            $routeCount = substr_count($content, 'Route::');
+            $nameCount = preg_match_all('/->name\(/', $content);
+
+            self::assertGreaterThan(0, $routeCount, 'No Route:: found in ' . $routesFile);
+            self::assertSame(
+                $routeCount,
+                $nameCount,
+                sprintf(
+                    '%s: Route:: count (%d) != ->name( count (%d): every route must be named',
+                    $routesFile,
+                    $routeCount,
+                    $nameCount,
+                ),
+            );
+        }
     }
 }

@@ -10,10 +10,17 @@
 src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php
 ```
 
+Для build-time пакетов — в каталоге пакета:
+
+```
+modules/backend/<Module>/migrations/<Ymd.His>_<chunk>_<name>.php
+```
+
 Например:
 
 ```
 src/Module/Deal/Migration/20261113.120029_0_default_create_deal.php
+modules/backend/uis/migrations/20261215.120000_0_default_create_uis.php
 ```
 
 ## Правила
@@ -40,7 +47,9 @@ make yii migrate:create add_something
 ```
 
 Файл появится в `migrations/`. Перенесите его в
-`src/Module/<Module>/Migration/`, поправьте namespace/имя класса и
-timestamp так, чтобы он шёл после миграции, создающей нужные таблицы.
-После добавления нового каталога `Migration/` выполните
-`make yii config:rebuild`, чтобы конфиг увидел его.
+`src/Module/<Module>/Migration/` (или в `modules/backend/<Module>/migrations/`
+для пакета), поправьте namespace/имя класса и timestamp так, чтобы он шёл
+после миграции, создающей нужные таблицы. После добавления нового каталога
+`Migration/` выполните `make yii config:rebuild`, чтобы конфиг увидел его.
+Каталоги пакетов попадают в `config/migrations.generated.php` после
+`php bin/finik-modules generate`.
