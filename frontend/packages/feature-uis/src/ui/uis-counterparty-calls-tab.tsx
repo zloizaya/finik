@@ -19,8 +19,8 @@
  */
 
 import { Button } from '@gravity-ui/uikit';
-import { navigate } from '../../../app/router';
-import { useCounterpartyContactsQuery } from '../../contacts/api/contacts-api';
+import { navigate } from '@/finik/app/router';
+import { useCounterpartyContactsQuery } from '@/finik/features/contacts/api/contacts-api';
 import { UisCallButton } from './uis-call-button';
 import { UisCallLogList } from './uis-call-log-list';
 

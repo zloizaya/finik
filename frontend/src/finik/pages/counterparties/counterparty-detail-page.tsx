@@ -83,7 +83,7 @@ import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachm
 import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
 import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
 import { Bizon365CounterpartyTab } from '../../features/bizon365/ui/bizon365-counterparty-tab';
-import { UisCounterpartyCallsTab } from '../../features/uis/ui/uis-counterparty-calls-tab';
+import { ModuleSlot } from '../../app/module-slot';
 import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import {
   CounterpartyContacts,
@@ -585,7 +585,11 @@ export function CounterpartyDetailPage() {
     );
   } else if (currentTab === 'calls') {
     tabsContent = id !== null ? (
-      <UisCounterpartyCallsTab counterpartyId={id} phone={null} />
+      <ModuleSlot
+        module="uis"
+        exportName="UisCounterpartyCallsTab"
+        props={{ counterpartyId: id, phone: null }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

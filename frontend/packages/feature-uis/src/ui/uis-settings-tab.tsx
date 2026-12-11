@@ -21,12 +21,12 @@
 import { useState } from 'react';
 import { Button, Checkbox, Label, Text, TextInput } from '@gravity-ui/uikit';
 import { PlugConnection } from '@gravity-ui/icons';
-import type { UisSettings } from '../../../entities/uis';
-import type { User } from '../../../entities/user';
-import { useUsersQuery } from '../../auth/api/auth-api';
-import { ContentCard, ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import type { UisSettings } from '../entities';
+import type { User } from '@/finik/entities/user';
+import { useUsersQuery } from '@/finik/features/auth/api/auth-api';
+import { ContentCard, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import {
   useTestUisConnectionMutation,
   useUisSettingsQuery,

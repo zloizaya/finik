@@ -43,6 +43,7 @@
             "core": false,
             "backendModule": "Uis",
             "frontendPackage": "@finik/feature-uis",
+            "frontendPath": "packages/feature-uis",
             "frontendFeatures": [
                 "uis"
             ],

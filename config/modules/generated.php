@@ -199,6 +199,7 @@ return array (
       array (
       ),
       'migrations' => 'modules/backend/uis/migrations',
+      'frontendPath' => 'packages/feature-uis',
     ),
   ),
 );

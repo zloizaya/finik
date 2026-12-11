@@ -7,7 +7,8 @@ Bun. SPA с hash-роутингом; единственный серверный
 ## Структура
 ```
 frontend/src/finik/
-  app/                # AppRoot, AppShell, AppNavbar, nav-config, stores
+  app/                # AppRoot, AppShell, AppNavbar, nav-config, stores,
+                      # module-slot.tsx и module-exports.generated.ts
   pages/              # страницы по разделам
   features/<name>/    # api/*, ui/*, model/* — по фиче
   entities/<name>.ts  # типы + fromApi-мапперы
@@ -17,6 +18,8 @@ frontend/src/finik/
     ui/               # общие компоненты (DataPagination, ReportWarnings, …)
   router.tsx          # RouteName, PATH_TO_ROUTE
   auth-store.ts       # sessionActive, roles, grants, SectionKey
+
+frontend/packages/<name>/  # Bun-workspace пакеты модулей (пилот: feature-uis)
 ```
 
 ## Сборка и запуск
@@ -28,6 +31,48 @@ bun install && bun run dev                       # dev (порт 3000, треб�
 встраивает отладочный оверлей (`devtools-indicator`), которого нет в production.
 В `docker-compose.yaml` сервис `frontend`: `oven/bun:1`, production-сборка,
 порт `${FRONTEND_PORT:-80}:3000`, deps в volume `frontend_node_modules`.
+
+## Frontend-пакеты модулей
+
+Модульные frontend-пакеты живут в `frontend/packages/<name>` и подключены как
+Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspace:*`).
+Пилот — `@finik/feature-uis` (`frontend/packages/feature-uis`): настройки UIS,
+журнал звонков, click-to-call и типы/хуки `/uis/*`. Пакет отдаёт исходники
+TypeScript/TSX через `exports`, отдельной сборки нет; `next.config.ts`
+перечисляет его в `transpilePackages`, чтобы Turbopack компилировал пакет, а не
+считал его готовым `node_modules`-кодом. Общие части ядра пакет импортирует по
+алиасу `@/finik/...`, поэтому `shared`/`entities` не дублируются.
+
+Ядро не импортирует пакеты напрямую. `bin/finik-modules` генерирует
+`frontend/src/finik/app/module-exports.generated.ts`:
+
+```ts
+import * as module_uis from "@finik/feature-uis";
+
+export const MODULE_EXPORTS = {
+  "uis": module_uis,
+};
+```
+
+В реестр попадают только модули с `frontendPath` в `extra.finik-module`.
+Если таких пакетов нет, генерируется `export const MODULE_EXPORTS = {};`, и
+ядро собирается без импорта отсутствующего пакета. Страницы используют
+`ModuleSlot`:
+
+```tsx
+<ModuleSlot
+  module="uis"
+  exportName="UisCallButton"
+  props={{ toNumber, dealId, counterpartyId, qa: 'deal-uis-call' }}
+/>
+```
+
+`ModuleSlot` ищет `MODULE_EXPORTS[module][exportName]` и рендерит компонент с
+пропсами; для отсутствующего модуля/экспорта возвращает `null` или `fallback`.
+Это build-time packaging, не Module Federation: пакет попадает в сборку на
+этапе `next build`, runtime-загрузки чанков нет. Пропсы слота намеренно
+нетипизированы на уровне ядра (`Record<string, unknown>`) — контракт экспорта
+принадлежит пакету, а ядро знает только ключ модуля и имя экспорта.
 
 ## Прокси и аутентификация
 - Same-origin путь `/finik-api/*` через `rewrites()` в `next.config.ts` на
@@ -571,6 +616,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 ## Vitest
 - `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
   `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
+  Тесты ищутся и в `src/`, и в `packages/**`.
 - Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer) — `src/test/setup.ts`.
 - Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
 - jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).

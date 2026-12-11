@@ -21,9 +21,9 @@
 import { useState } from 'react';
 import { Button } from '@gravity-ui/uikit';
 import { Smartphone } from '@gravity-ui/icons';
-import { ConfirmDialog } from '../../../shared/ui';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { errorToMessage } from '../../../shared/lib/form';
+import { ConfirmDialog } from '@/finik/shared/ui';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { errorToMessage } from '@/finik/shared/lib/form';
 import { useUisCallbackMutation, useUisMeQuery } from '../api/uis-api';
 
 interface UisCallButtonProps {

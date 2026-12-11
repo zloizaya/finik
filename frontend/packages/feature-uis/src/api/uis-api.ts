@@ -19,10 +19,10 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../shared/api/http-client';
-import { withPagination } from '../../../shared/api/pagination';
-import type { PaginatedResponse } from '../../../shared/api/pagination';
-import { qk } from '../../../shared/api/query-keys';
+import { apiRequest } from '@/finik/shared/api/http-client';
+import { withPagination } from '@/finik/shared/api/pagination';
+import type { PaginatedResponse } from '@/finik/shared/api/pagination';
+import { qk } from '@/finik/shared/api/query-keys';
 import type {
   UisCallLog,
   UisCallbackPayload,
@@ -30,7 +30,7 @@ import type {
   UisMe,
   UisSettings,
   UpdateUisSettingsPayload,
-} from '../../../entities/uis';
+} from '../entities';
 
 /** GET /uis/settings */
 export function useUisSettingsQuery(options: { enabled?: boolean } = {}) {

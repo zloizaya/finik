@@ -55,6 +55,7 @@ final readonly class ModuleManifest
         public string $packagePath,
         public string $backendModule,
         public string $frontendPackage,
+        public string $frontendPath,
         /** @var list<string> */
         public array $frontendFeatures,
         public array $routePrefixes,
@@ -103,6 +104,7 @@ final readonly class ModuleManifest
             packagePath: $packagePath,
             backendModule: (string) ($data['backendModule'] ?? ''),
             frontendPackage: (string) ($data['frontendPackage'] ?? ''),
+            frontendPath: trim((string) ($data['frontendPath'] ?? ''), '/'),
             frontendFeatures: self::stringList($data['frontendFeatures'] ?? []),
             routePrefixes: self::stringList($data['routePrefixes'] ?? []),
             routeNames: self::stringList($data['routeNames'] ?? []),
@@ -121,6 +123,18 @@ final readonly class ModuleManifest
      */
     public function toDefinitionArray(): array
     {
+        $package = [
+            'name' => $this->packageName,
+            'version' => $this->packageVersion,
+            'ref' => $this->packageRef,
+            'frontendPackage' => $this->frontendPackage,
+            'slots' => $this->slots,
+            'migrations' => $this->relativeMigrationsDirectory(),
+        ];
+        if ($this->frontendPath !== '') {
+            $package['frontendPath'] = $this->frontendPath;
+        }
+
         return [
             'key' => $this->key,
             'title' => $this->title,
@@ -134,14 +148,7 @@ final readonly class ModuleManifest
             'sections' => $this->sections,
             'softDeps' => $this->softDeps,
             'hardDeps' => $this->hardDeps,
-            'package' => [
-                'name' => $this->packageName,
-                'version' => $this->packageVersion,
-                'ref' => $this->packageRef,
-                'frontendPackage' => $this->frontendPackage,
-                'slots' => $this->slots,
-                'migrations' => $this->relativeMigrationsDirectory(),
-            ],
+            'package' => $package,
         ];
     }
 

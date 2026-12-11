@@ -90,6 +90,10 @@ final class ModuleManifestGeneratorTest extends Unit
         self::assertStringContainsString('uis:sync', $files['config/console/commands.generated.php']);
         self::assertStringContainsString('@finik/feature-uis', $files['frontend/src/finik/modules.generated.ts']);
         self::assertStringContainsString('@finik/feature-uis', $files['frontend/transpile-packages.generated.json']);
+        self::assertStringContainsString(
+            'export const MODULE_EXPORTS = {};',
+            $files['frontend/src/finik/app/module-exports.generated.ts'],
+        );
         self::assertStringContainsString('1.2.3', $files['modules.lock.json']);
 
         foreach ($files as $path => $content) {
@@ -101,6 +105,69 @@ final class ModuleManifestGeneratorTest extends Unit
         }
 
         self::assertSame([], $generator->check());
+    }
+
+    public function testGeneratesFrontendModuleExportsOnlyForPackagesWithFrontendPath(): void
+    {
+        $uis = $this->root . '/modules/backend/uis';
+        mkdir($uis, 0775, true);
+        file_put_contents($uis . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'version' => '0.1.0',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'frontendPackage' => '@finik/feature-uis',
+                    'frontendPath' => 'packages/feature-uis',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $crm = $this->root . '/modules/backend/crm';
+        mkdir($crm, 0775, true);
+        file_put_contents($crm . '/composer.json', json_encode([
+            'name' => 'finik/crm',
+            'version' => '0.1.0',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'crm',
+                    'frontendPackage' => '@finik/feature-crm',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $files = $this->generator()->generate();
+        $registry = $files['frontend/src/finik/app/module-exports.generated.ts'];
+
+        self::assertStringContainsString(
+            'import * as module_uis from "@finik/feature-uis";',
+            $registry,
+        );
+        self::assertStringContainsString('"uis": module_uis', $registry);
+        self::assertStringNotContainsString('feature-crm', $registry);
+        self::assertStringContainsString(
+            '"frontendPath": "packages/feature-uis"',
+            $files['frontend/src/finik/modules.generated.ts'],
+        );
+    }
+
+    public function testRejectsFrontendPathWithoutFrontendPackage(): void
+    {
+        $package = $this->root . '/modules/backend/uis';
+        mkdir($package, 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'frontendPath' => 'packages/feature-uis',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('без frontendPackage');
+        $this->generator()->generate();
     }
 
     public function testRejectsManifestKeyCollidingWithCoreModule(): void

@@ -5,6 +5,7 @@ export type InstalledModuleManifest = {
   title: string;
   group: string;
   frontendPackage: string;
+  frontendPath: string;
   frontendFeatures: string[];
   slots: string[];
   routePrefixes: string[];
@@ -16,6 +17,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "Bizon365",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-bizon365",
+        "frontendPath": "",
         "frontendFeatures": [
             "bizon365"
         ],
@@ -29,6 +31,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "CRM",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-crm",
+        "frontendPath": "",
         "frontendFeatures": [
             "crm"
         ],
@@ -42,6 +45,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "Salebot",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-salebot",
+        "frontendPath": "",
         "frontendFeatures": [
             "salebot"
         ],
@@ -55,6 +59,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "UIS",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-uis",
+        "frontendPath": "packages/feature-uis",
         "frontendFeatures": [
             "uis"
         ],

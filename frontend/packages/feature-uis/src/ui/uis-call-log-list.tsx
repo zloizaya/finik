@@ -20,9 +20,9 @@
 
 import { Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import type { UisCallLog, UisCallStatus } from '../../../entities/uis';
-import { formatDateTimeRu } from '../../../shared/lib/date';
-import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+import type { UisCallLog, UisCallStatus } from '../entities';
+import { formatDateTimeRu } from '@/finik/shared/lib/date';
+import { EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
 import { useUisCallLogsQuery } from '../api/uis-api';
 
 const STATUS_THEME: Record<UisCallStatus, 'success' | 'warning' | 'danger' | 'info'> = {
