@@ -88,8 +88,45 @@ try {
             }
             exit(0);
 
+        case 'status':
+            $status = $generator->status();
+            if (in_array('--json', $argv, true)) {
+                fwrite(STDOUT, json_encode(
+                    $status,
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+                ) . "\n");
+                exit($status['current'] ? 0 : 1);
+            }
+
+            if ($status['packages'] === []) {
+                fwrite(STDOUT, "Пакетов с манифестом extra.finik-module нет.\n");
+            } else {
+                foreach ($status['packages'] as $package) {
+                    fwrite(STDOUT, sprintf(
+                        "%s\t%s %s\t%s\tcommands=%d\t%s\n",
+                        $package['key'],
+                        $package['package'],
+                        $package['version'],
+                        $package['ref'] !== '' ? $package['ref'] : '-',
+                        $package['commands'],
+                        $package['migrations'],
+                    ));
+                }
+            }
+
+            if ($status['artifacts'] === []) {
+                fwrite(STDOUT, "Модульные артефакты актуальны.\n");
+                exit(0);
+            }
+
+            fwrite(STDERR, "Модульные артефакты устарели:\n");
+            foreach ($status['artifacts'] as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
         default:
-            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan>\n");
+            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan|status>\n");
             exit($command === 'help' || $command === '--help' ? 0 : 1);
     }
 } catch (Throwable $e) {

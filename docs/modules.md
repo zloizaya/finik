@@ -185,7 +185,16 @@ Bun-workspace-пакету относительно `frontend/` (наприме�
 php bin/finik-modules generate
 php bin/finik-modules check
 php bin/finik-modules plan
+php bin/finik-modules status
+php bin/finik-modules status --json
 ```
+
+`status` — read-only: показывает найденные пакеты с манифестом
+`extra.finik-module` (ключ, Composer-пакет, версию, ревизию, число команд,
+каталог миграций) и проверяет актуальность сгенерированных артефактов.
+`--json` выводит тот же отчёт машинно-читаемо. При расхождении артефактов
+команда завершается с кодом 1. `plan` показывает только манифесты, без
+проверки файлов.
 
 | Артефакт | Назначение |
 |---|---|

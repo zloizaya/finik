@@ -179,6 +179,52 @@ final readonly class ModuleManifestGenerator
     }
 
     /**
+     * @return array{
+     *     packages: list<array{
+     *         key: string,
+     *         package: string,
+     *         version: string,
+     *         ref: string,
+     *         frontendPackage: string,
+     *         frontendPath: string,
+     *         migrations: string,
+     *         commands: int
+     *     }>,
+     *     artifacts: list<string>,
+     *     current: bool
+     * }
+     */
+    public function status(): array
+    {
+        $manifests = $this->loader->discover();
+        $this->assertNoCoreCollisions($manifests);
+        $this->assertNoRoutePrefixCollisions($manifests);
+        $this->assertNoCommandCollisions($manifests);
+
+        $packages = [];
+        foreach ($manifests as $manifest) {
+            $packages[] = [
+                'key' => $manifest->key,
+                'package' => $manifest->packageName,
+                'version' => $manifest->packageVersion,
+                'ref' => $manifest->packageRef,
+                'frontendPackage' => $manifest->frontendPackage,
+                'frontendPath' => $manifest->frontendPath,
+                'migrations' => $manifest->relativeMigrationsDirectory(),
+                'commands' => count($manifest->commands),
+            ];
+        }
+
+        $artifacts = $this->check();
+
+        return [
+            'packages' => $packages,
+            'artifacts' => $artifacts,
+            'current' => $artifacts === [],
+        ];
+    }
+
+    /**
      * @return list<string>
      */
     public function plan(): array

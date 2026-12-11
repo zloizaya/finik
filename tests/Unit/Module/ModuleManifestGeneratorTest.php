@@ -262,6 +262,46 @@ final class ModuleManifestGeneratorTest extends Unit
         $generator->generate();
     }
 
+    public function testStatusReportsPackagesAndArtifactFreshness(): void
+    {
+        $package = $this->root . '/modules/backend/uis';
+        mkdir($package . '/migrations', 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'version' => '1.2.3',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'title' => 'UIS',
+                    'commands' => ['uis:sync' => 'App\\Module\\Uis\\Console\\SyncCommand'],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $generator = $this->generator();
+        $status = $generator->status();
+
+        self::assertFalse($status['current']);
+        self::assertNotSame([], $status['artifacts']);
+        self::assertCount(1, $status['packages']);
+        self::assertSame('uis', $status['packages'][0]['key']);
+        self::assertSame('finik/uis', $status['packages'][0]['package']);
+        self::assertSame('1.2.3', $status['packages'][0]['version']);
+        self::assertSame(1, $status['packages'][0]['commands']);
+
+        foreach ($generator->generate() as $path => $content) {
+            $absolute = $this->root . '/' . $path;
+            if (!is_dir(dirname($absolute))) {
+                mkdir(dirname($absolute), 0775, true);
+            }
+            file_put_contents($absolute, $content);
+        }
+
+        $status = $generator->status();
+        self::assertTrue($status['current']);
+        self::assertSame([], $status['artifacts']);
+    }
+
     /**
      * @param array<string, class-string> $coreCommands
      */
