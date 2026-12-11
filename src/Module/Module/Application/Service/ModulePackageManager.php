@@ -30,12 +30,15 @@ use Throwable;
 use function basename;
 use function date;
 use function dirname;
+use function explode;
 use function file_get_contents;
 use function file_put_contents;
+use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
 use function is_link;
+use function json_decode;
 use function ksort;
 use function mkdir;
 use function preg_match;
@@ -43,11 +46,12 @@ use function realpath;
 use function rmdir;
 use function scandir;
 use function sprintf;
+use function str_ends_with;
 use function str_repeat;
 use function str_replace;
 use function str_starts_with;
-use function trim;
 use function sys_get_temp_dir;
+use function trim;
 use function unlink;
 
 /**
@@ -77,7 +81,7 @@ final readonly class ModulePackageManager
      */
     public function installPlan(string $target): array
     {
-        $manifest = $this->resolve($target);
+        $manifest = $this->resolveForInstall($target);
 
         return [
             'operation' => 'install',
@@ -108,7 +112,7 @@ final readonly class ModulePackageManager
      */
     public function install(string $target, ModulePackageOperationOptions $options, ?callable $log = null): array
     {
-        $manifest = $this->resolve($target);
+        $manifest = $this->resolveForInstall($target);
         $steps = $this->installSteps($manifest);
 
         if ($options->dryRun) {
@@ -128,6 +132,7 @@ final readonly class ModulePackageManager
         }
 
         $this->assertPackageNotCore($manifest);
+        $this->restoreSources($manifest);
         $this->assertFrontendPackage($manifest);
         $backups = $this->backupFiles($this->managedFiles());
 
@@ -230,16 +235,150 @@ final readonly class ModulePackageManager
 
     private function resolve(string $target): ModuleManifest
     {
-        foreach ($this->loader->discoverAll() as $manifest) {
-            if ($manifest->key === $target || $manifest->packageName === $target) {
-                return $manifest;
-            }
+        $manifest = $this->find($target);
+        if ($manifest !== null) {
+            return $manifest;
         }
 
         throw new RuntimeException(sprintf(
             'Пакет "%s" не найден. Ожидается ключ модуля или Composer-имя из modules/backend/*.',
             $target,
         ));
+    }
+
+    /**
+     * Для install допускаем пакет, который был удалён с диска предыдущим
+     * remove: манифест и исходники восстанавливаются из git HEAD.
+     */
+    private function resolveForInstall(string $target): ModuleManifest
+    {
+        $manifest = $this->find($target);
+        if ($manifest !== null) {
+            return $manifest;
+        }
+
+        $manifest = $this->resolveFromGit($target);
+        if ($manifest !== null) {
+            return $manifest;
+        }
+
+        throw new RuntimeException(sprintf(
+            'Пакет "%s" не найден ни на диске, ни в git HEAD. Ожидается ключ модуля или Composer-имя из modules/backend/*.',
+            $target,
+        ));
+    }
+
+    private function find(string $target): ?ModuleManifest
+    {
+        foreach ($this->loader->discoverAll() as $manifest) {
+            if ($manifest->key === $target || $manifest->packageName === $target) {
+                return $manifest;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveFromGit(string $target): ?ModuleManifest
+    {
+        if (!is_dir($this->projectRoot . '/.git')) {
+            return null;
+        }
+
+        $candidates = [];
+        if (preg_match('/^[a-z][a-z0-9-]*$/', $target) === 1) {
+            $candidates[] = 'modules/backend/' . $target . '/composer.json';
+        }
+
+        try {
+            $tree = $this->runner->run(
+                ['git', 'ls-tree', '-r', '--name-only', 'HEAD', '--', 'modules/backend'],
+                $this->projectRoot,
+            );
+        } catch (Throwable) {
+            return null;
+        }
+
+        foreach (explode("\n", $tree) as $path) {
+            $path = trim($path);
+            if ($path === '' || !str_ends_with($path, '/composer.json')) {
+                continue;
+            }
+            if (!in_array($path, $candidates, true)) {
+                $candidates[] = $path;
+            }
+        }
+
+        $matches = [];
+        foreach ($candidates as $path) {
+            try {
+                $json = $this->runner->run(
+                    ['git', 'show', 'HEAD:' . $path],
+                    $this->projectRoot,
+                );
+            } catch (Throwable) {
+                continue;
+            }
+
+            try {
+                $composer = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                continue;
+            }
+            if (!is_array($composer)) {
+                continue;
+            }
+            /** @var array<string, mixed> $composer */
+            $data = $composer['extra']['finik-module'] ?? null;
+            if (!is_array($data)) {
+                continue;
+            }
+            /** @var array<string, mixed> $data */
+
+            $key = $data['key'] ?? null;
+            $name = $composer['name'] ?? null;
+            if ($key !== $target && $name !== $target) {
+                continue;
+            }
+
+            $matches[] = ModuleManifest::fromArray($data, $composer, dirname($path));
+        }
+
+        if (count($matches) > 1) {
+            throw new RuntimeException(sprintf('В git HEAD найдено несколько пакетов для "%s"', $target));
+        }
+
+        return $matches[0] ?? null;
+    }
+
+    private function restoreSources(ModuleManifest $manifest): void
+    {
+        if ($this->isLocalPath($manifest)) {
+            $composerFile = $this->projectRoot . '/' . $manifest->packagePath . '/composer.json';
+            if (!is_file($composerFile)) {
+                $this->gitCheckout($manifest->packagePath);
+            }
+        }
+
+        if ($manifest->frontendPath !== '') {
+            $frontendPath = 'frontend/' . trim($manifest->frontendPath, '/');
+            if (!is_file($this->projectRoot . '/' . $frontendPath . '/package.json')) {
+                $this->gitCheckout($frontendPath);
+            }
+        }
+    }
+
+    private function gitCheckout(string $path): void
+    {
+        try {
+            $this->runner->run(['git', 'checkout', 'HEAD', '--', $path], $this->projectRoot);
+        } catch (Throwable $e) {
+            throw new RuntimeException(
+                'Не удалось восстановить исходники ' . $path . ' из git: ' . $e->getMessage(),
+                0,
+                $e,
+            );
+        }
     }
 
     private function assertPackageNotCore(ModuleManifest $manifest): void

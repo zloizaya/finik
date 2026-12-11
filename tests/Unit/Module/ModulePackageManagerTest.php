@@ -27,6 +27,7 @@ use App\Module\Module\Application\Service\ModuleManifestLoader;
 use App\Module\Module\Application\Service\ModulePackageCommandRunnerInterface;
 use App\Module\Module\Application\Service\ModulePackageManager;
 use App\Module\Module\Application\Service\ModulePackageOperationOptions;
+use App\Module\Module\Infrastructure\Process\SymfonyProcessCommandRunner;
 use Codeception\Test\Unit;
 use RuntimeException;
 
@@ -206,6 +207,25 @@ final class ModulePackageManagerTest extends Unit
         self::assertTrue($hasSsh);
     }
 
+    public function testInstallRestoresSourcesRemovedByDefaultRemove(): void
+    {
+        $this->initGitRepository();
+        $runner = new GitAwareRunner();
+        $manager = $this->manager($runner);
+
+        $manager->remove('uis', new ModulePackageOperationOptions());
+        self::assertFalse(is_dir($this->root . '/modules/backend/uis'));
+        self::assertFalse(is_dir($this->root . '/frontend/packages/feature-uis'));
+
+        $result = $manager->install('uis', new ModulePackageOperationOptions());
+        self::assertSame('install', $result['operation']);
+        self::assertTrue(is_file($this->root . '/modules/backend/uis/composer.json'));
+        self::assertTrue(is_file($this->root . '/frontend/packages/feature-uis/package.json'));
+
+        $composer = $this->readJson('composer.json');
+        self::assertSame('^0.1', $composer['require']['finik/module-uis'] ?? null);
+    }
+
     public function testRestoresManifestsWhenComposerFails(): void
     {
         $beforeComposer = (string) file_get_contents($this->root . '/composer.json');
@@ -234,6 +254,16 @@ final class ModulePackageManagerTest extends Unit
             $runner,
             $coreModules,
         );
+    }
+
+    private function initGitRepository(): void
+    {
+        $git = new SymfonyProcessCommandRunner();
+        $git->run(['git', 'init'], $this->root);
+        $git->run(['git', 'config', 'user.email', 'tests@finik.local'], $this->root);
+        $git->run(['git', 'config', 'user.name', 'Finik Tests'], $this->root);
+        $git->run(['git', 'add', '.'], $this->root);
+        $git->run(['git', 'commit', '-m', 'test fixture'], $this->root);
     }
 
     /**
@@ -303,5 +333,28 @@ final class RecordingRunner implements ModulePackageCommandRunnerInterface
         }
 
         return '';
+    }
+}
+
+final class GitAwareRunner implements ModulePackageCommandRunnerInterface
+{
+    /** @var list<list<string>> */
+    public array $commands = [];
+
+    public function __construct(
+        private readonly RecordingRunner $other = new RecordingRunner(),
+        private readonly SymfonyProcessCommandRunner $git = new SymfonyProcessCommandRunner(),
+    ) {
+    }
+
+    public function run(array $command, ?string $cwd = null): string
+    {
+        $this->commands[] = $command;
+
+        if (($command[0] ?? '') === 'git') {
+            return $this->git->run($command, $cwd);
+        }
+
+        return $this->other->run($command, $cwd);
     }
 }
