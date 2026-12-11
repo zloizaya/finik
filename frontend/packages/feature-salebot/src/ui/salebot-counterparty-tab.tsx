@@ -20,11 +20,11 @@
 
 import { useState } from 'react';
 import { Button, Label, Text, TextArea } from '@gravity-ui/uikit';
-import type { SalebotMessage } from '../../../entities/salebot';
-import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
+import type { SalebotMessage } from '@/finik/entities/salebot';
+import { EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { PERMISSIONS, usePermission } from '@/finik/shared/lib/permissions';
 import {
   useSalebotCounterpartyQuery,
   useSendSalebotMessageMutation,

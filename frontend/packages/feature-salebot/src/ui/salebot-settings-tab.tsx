@@ -22,12 +22,12 @@ import { useState } from 'react';
 import { Button, Checkbox, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateRight, Copy, PlugConnection, TrashBin } from '@gravity-ui/icons';
-import type { DealPipeline } from '../../../entities/deal';
-import type { SalebotStageMapping } from '../../../entities/salebot';
-import { ContentCard, ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useDealPipelinesQuery } from '../../deals/api/deals-api';
+import type { DealPipeline } from '@/finik/entities/deal';
+import type { SalebotStageMapping } from '@/finik/entities/salebot';
+import { ContentCard, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useDealPipelinesQuery } from '@/finik/features/deals/api/deals-api';
 import {
   useDeleteSalebotStageMappingMutation,
   useRotateSalebotWebhookMutation,

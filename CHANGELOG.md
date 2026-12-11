@@ -7,6 +7,29 @@
 
 ### Changed
 
+- **Frontend: Bizon365 вынесен в build-time пакет `@finik/feature-bizon365`.**
+  Настройки Bizon365, вкладка контрагента и страница вебинаров перенесены в
+  Bun-workspace `frontend/packages/feature-bizon365`. Ядро больше не импортирует
+  `features/bizon365` и `pages/bizon365` статически: настройки и карточка
+  контрагента используют `ModuleSlot` (`Bizon365SettingsTab`,
+  `Bizon365CounterpartyTab`), а маршрут `bizon365-webinars` рендерит
+  `Bizon365WebinarsPage` из сгенерированного реестра. Манифест
+  `finik/module-bizon365` объявляет `frontendPath:
+  "packages/feature-bizon365"`, поэтому пакет попадает в
+  `module-exports.generated.ts` вместе с остальными модулями. API-контракты,
+  права, маршруты и поведение не изменились.
+
+- **Frontend: Salebot вынесен в build-time пакет `@finik/feature-salebot`.**
+  Настройки Salebot, вкладка контрагента и страница клиентов перенесены в
+  Bun-workspace `frontend/packages/feature-salebot`. Ядро больше не импортирует
+  `features/salebot` и `pages/salebot` статически: настройки и карточка
+  контрагента используют `ModuleSlot` (`SalebotSettingsTab`,
+  `SalebotCounterpartyTab`), а маршрут `salebot-clients` рендерит
+  `SalebotClientsPage` из сгенерированного реестра. Манифест
+  `finik/module-salebot` объявляет `frontendPath: "packages/feature-salebot"`,
+  поэтому пакет попадает в `module-exports.generated.ts` вместе с остальными
+  модулями. API-контракты, права, маршруты и поведение не изменились.
+
 - **Frontend: CRM вынесен в build-time пакет `@finik/feature-crm`.** Настройки
   CRM, справочники (воронки, стадии, типы, теги, валюты), пользовательские
   сопоставления, 1С и вкладка «Сделки из CRM» карточки контрагента перенесены

@@ -21,10 +21,10 @@
 import { useState } from 'react';
 import { Button, Checkbox, Label, Text, TextInput } from '@gravity-ui/uikit';
 import { PlugConnection } from '@gravity-ui/icons';
-import type { Bizon365Settings } from '../../../entities/bizon365';
-import { ContentCard, ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import type { Bizon365Settings } from '@/finik/entities/bizon365';
+import { ContentCard, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import {
   useBizon365SettingsQuery,
   useTestBizon365ConnectionMutation,

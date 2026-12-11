@@ -22,7 +22,7 @@ import { useMemo, useState } from 'react';
 import { Button, Checkbox, Drawer, Label, Table, Text, TextArea, TextInput } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateRight } from '@gravity-ui/icons';
-import type { SalebotClient, SalebotMessage } from '../../entities/salebot';
+import type { SalebotClient, SalebotMessage } from '@/finik/entities/salebot';
 import {
   DataPagination,
   EmptyState,
@@ -30,17 +30,17 @@ import {
   FilterBar,
   PageHeader,
   SectionLoader,
-} from '../../shared/ui';
-import { errorToMessage } from '../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { usePageState } from '../../shared/lib/use-pagination';
-import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
+} from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { usePageState } from '@/finik/shared/lib/use-pagination';
+import { PERMISSIONS, usePermission } from '@/finik/shared/lib/permissions';
 import {
   useSalebotClientMessagesQuery,
   useSalebotClientsQuery,
   useSendSalebotMessageMutation,
   useSyncSalebotClientsMutation,
-} from '../../features/salebot/api/salebot-api';
+} from '../api/salebot-api';
 import styles from './salebot-clients-page.module.css';
 
 function formatDateTime(value: string | null): string {

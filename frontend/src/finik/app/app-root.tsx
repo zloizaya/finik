@@ -21,6 +21,7 @@
 // Должен выполняться до импорта страниц: Zod v4 не должен зондировать eval.
 import '../shared/lib/zod-jitless';
 
+import { ModuleSlot } from './module-slot';
 import { useEffect, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { Loader } from '@gravity-ui/uikit';
@@ -143,22 +144,6 @@ const CrmAutomationRuleEditorPage = dynamic(
       (module) => module.CrmAutomationRuleEditorPage,
     ),
   { ssr: false, loading: () => <SectionLoader label="Загрузка конструктора" /> },
-);
-
-const SalebotClientsPage = dynamic(
-  () =>
-    import('../pages/salebot/salebot-clients-page').then(
-      (module) => module.SalebotClientsPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка клиентов Salebot" /> },
-);
-
-const Bizon365WebinarsPage = dynamic(
-  () =>
-    import('../pages/bizon365/bizon365-webinars-page').then(
-      (module) => module.Bizon365WebinarsPage,
-    ),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка вебинаров Bizon365" /> },
 );
 
 const ImboxPage = dynamic(
@@ -351,8 +336,8 @@ const ROUTE_PAGE: Record<
   'crm-automation': () => <CrmAutomationPage />,
   'crm-automation-new': () => <CrmAutomationRuleEditorPage key="crm-automation-new" />,
   'crm-automation-rule': () => <CrmAutomationRuleEditorPage key="crm-automation-rule" />,
-  'salebot-clients': () => <SalebotClientsPage />,
-  'bizon365-webinars': () => <Bizon365WebinarsPage />,
+  'salebot-clients': () => <ModuleSlot module="salebot" exportName="SalebotClientsPage" />,
+  'bizon365-webinars': () => <ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />,
   imbox: () => <ImboxPage />,
   contacts: () => <ContactsPage />,
   contact: () => <ContactDetailPage />,

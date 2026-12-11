@@ -20,10 +20,10 @@
 
 import { Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import type { Bizon365Order, Bizon365Viewer } from '../../../entities/bizon365';
-import { ContentCard, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { formatKopecks } from '../../../shared/lib/money';
+import type { Bizon365Order, Bizon365Viewer } from '@/finik/entities/bizon365';
+import { ContentCard, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { formatKopecks } from '@/finik/shared/lib/money';
 import { useBizon365CounterpartyActivityQuery } from '../api/bizon365-api';
 
 function formatDateTime(value: string | null): string {

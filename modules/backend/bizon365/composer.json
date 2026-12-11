@@ -42,6 +42,7 @@
             "core": false,
             "backendModule": "Bizon365",
             "frontendPackage": "@finik/feature-bizon365",
+            "frontendPath": "packages/feature-bizon365",
             "frontendFeatures": [
                 "bizon365"
             ],

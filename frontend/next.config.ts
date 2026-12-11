@@ -4,7 +4,12 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   // Frontend-пакеты workspace отдают TS/TSX-исходники: Next должен
   // компилировать их, а не считать готовым кодом из node_modules.
-  transpilePackages: ['@finik/feature-crm', '@finik/feature-uis'],
+  transpilePackages: [
+    '@finik/feature-bizon365',
+    '@finik/feature-crm',
+    '@finik/feature-salebot',
+    '@finik/feature-uis',
+  ],
   turbopack: {},
   experimental: {
     // В контейнере у сервиса frontend включён tty, и `next build` показывает

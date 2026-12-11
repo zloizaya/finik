@@ -17,9 +17,9 @@
  */
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { apiRequest } from '../../../shared/api/http-client';
-import { qk } from '../../../shared/api/query-keys';
-import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import { apiRequest } from '@/finik/shared/api/http-client';
+import { qk } from '@/finik/shared/api/query-keys';
+import { MAX_PER_PAGE, withPagination, type PaginatedResponse } from '@/finik/shared/api/pagination';
 import {
   bizon365OrderFromApi,
   bizon365SettingsFromApi,
@@ -27,7 +27,7 @@ import {
   bizon365WebinarFromApi,
   type Bizon365CounterpartyActivity,
   type Bizon365SyncStatus,
-} from '../../../entities/bizon365';
+} from '@/finik/entities/bizon365';
 
 export function useBizon365SettingsQuery() {
   return useQuery({

@@ -17,7 +17,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "Bizon365",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-bizon365",
-        "frontendPath": "",
+        "frontendPath": "packages/feature-bizon365",
         "frontendFeatures": [
             "bizon365"
         ],
@@ -45,7 +45,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "Salebot",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-salebot",
-        "frontendPath": "",
+        "frontendPath": "packages/feature-salebot",
         "frontendFeatures": [
             "salebot"
         ],

@@ -22,7 +22,7 @@ import { useState } from 'react';
 import { Button, Drawer, Label, Select, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateRight, Persons } from '@gravity-ui/icons';
-import type { Bizon365Order, Bizon365Viewer, Bizon365Webinar } from '../../entities/bizon365';
+import type { Bizon365Order, Bizon365Viewer, Bizon365Webinar } from '@/finik/entities/bizon365';
 import {
   DataPagination,
   EmptyState,
@@ -30,12 +30,12 @@ import {
   FilterBar,
   PageHeader,
   SectionLoader,
-} from '../../shared/ui';
-import { errorToMessage } from '../../shared/lib/form';
-import { formatKopecks } from '../../shared/lib/money';
-import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { usePageState } from '../../shared/lib/use-pagination';
-import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
+} from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { formatKopecks } from '@/finik/shared/lib/money';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { usePageState } from '@/finik/shared/lib/use-pagination';
+import { PERMISSIONS, usePermission } from '@/finik/shared/lib/permissions';
 import {
   useBizon365OrdersQuery,
   useBizon365ViewersQuery,
@@ -44,7 +44,7 @@ import {
   useSyncBizon365OrdersMutation,
   useSyncBizon365ViewersMutation,
   useSyncBizon365WebinarsMutation,
-} from '../../features/bizon365/api/bizon365-api';
+} from '../api/bizon365-api';
 import styles from './bizon365-webinars-page.module.css';
 
 function formatDateTime(value: string | null): string {

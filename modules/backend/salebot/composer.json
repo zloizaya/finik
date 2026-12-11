@@ -46,6 +46,7 @@
             "core": false,
             "backendModule": "Salebot",
             "frontendPackage": "@finik/feature-salebot",
+            "frontendPath": "packages/feature-salebot",
             "frontendFeatures": [
                 "salebot"
             ],

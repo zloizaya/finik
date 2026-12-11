@@ -5,7 +5,7 @@
             "package": "finik/module-bizon365",
             "version": "0.1.0",
             "ref": "",
-            "hash": "99c15eed0c02680c6c8233e9c74fdfed50b7c8440c7b74380528cd3353cd95b9"
+            "hash": "1d9d4c643e40e60c264d67dd23ed7bcc4e32a68338918a8dfd28d9483fffb919"
         },
         "crm": {
             "package": "finik/module-crm",
@@ -17,7 +17,7 @@
             "package": "finik/module-salebot",
             "version": "0.1.0",
             "ref": "",
-            "hash": "c1a27b200e8fb9c1c8dac7c3b29ca82a9c63ab0d8103fb48b647ea604e5079c2"
+            "hash": "3ef183df676a26b8f45e2a5ab065904419a3e180ce9f000a455b45b2fcee730a"
         },
         "uis": {
             "package": "finik/module-uis",

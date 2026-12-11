@@ -52,6 +52,7 @@ return array (
       array (
       ),
       'migrations' => 'modules/backend/bizon365/migrations',
+      'frontendPath' => 'packages/feature-bizon365',
     ),
   ),
   'crm' =>
@@ -150,6 +151,7 @@ return array (
       array (
       ),
       'migrations' => 'modules/backend/salebot/migrations',
+      'frontendPath' => 'packages/feature-salebot',
     ),
   ),
   'uis' =>

@@ -44,8 +44,6 @@ import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
-import { SalebotSettingsTab } from '../../features/salebot/ui/salebot-settings-tab';
-import { Bizon365SettingsTab } from '../../features/bizon365/ui/bizon365-settings-tab';
 import { ModuleSlot } from '../../app/module-slot';
 import styles from './settings-page.module.css';
 
@@ -245,8 +243,10 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}
       {currentTab === 'dadata' && <DaDataSettingsTab />}
-      {currentTab === 'salebot' && <SalebotSettingsTab />}
-      {currentTab === 'bizon365' && <Bizon365SettingsTab />}
+      {currentTab === 'salebot' && <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />}
+      {currentTab === 'bizon365' && (
+        <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+      )}
       {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}

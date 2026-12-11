@@ -80,8 +80,6 @@ import { useCustomReferenceData } from '../../features/custom-fields/lib/use-cus
 import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-card';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
-import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
-import { Bizon365CounterpartyTab } from '../../features/bizon365/ui/bizon365-counterparty-tab';
 import { ModuleSlot } from '../../app/module-slot';
 import { ImboxRecentConversations } from '../../features/imbox/ui/imbox-recent-conversations';
 import {
@@ -570,13 +568,21 @@ export function CounterpartyDetailPage() {
     );
   } else if (currentTab === 'salebot') {
     tabsContent = id !== null ? (
-      <SalebotCounterpartyTab counterpartyId={id} />
+      <ModuleSlot
+        module="salebot"
+        exportName="SalebotCounterpartyTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );
   } else if (currentTab === 'bizon365') {
     tabsContent = id !== null ? (
-      <Bizon365CounterpartyTab counterpartyId={id} />
+      <ModuleSlot
+        module="bizon365"
+        exportName="Bizon365CounterpartyTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

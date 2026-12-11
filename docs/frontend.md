@@ -19,7 +19,8 @@ frontend/src/finik/
   router.tsx          # RouteName, PATH_TO_ROUTE
   auth-store.ts       # sessionActive, roles, grants, SectionKey
 
-frontend/packages/<name>/  # Bun-workspace пакеты модулей (feature-uis, feature-crm)
+frontend/packages/<name>/  # Bun-workspace пакеты модулей
+                      # (feature-uis, feature-crm, feature-bizon365, feature-salebot)
 ```
 
 ## Сборка и запуск
@@ -36,12 +37,16 @@ bun install && bun run dev                       # dev (порт 3000, треб�
 
 Модульные frontend-пакеты живут в `frontend/packages/<name>` и подключены как
 Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspace:*`).
-Пилот — `@finik/feature-uis` (`frontend/packages/feature-uis`): настройки UIS,
-журнал звонков, click-to-call и типы/хуки `/uis/*`. Второй пакет —
-`@finik/feature-crm` (`frontend/packages/feature-crm`): настройки CRM,
-справочники (воронки, стадии, типы, теги, валюты), пользовательские
-сопоставления, 1С и вкладка «Сделки из CRM» карточки контрагента. Пакеты
-отдают исходники TypeScript/TSX через `exports`, отдельной сборки нет;
+Пакеты: `@finik/feature-uis` (`frontend/packages/feature-uis`) — настройки UIS,
+журнал звонков, click-to-call и типы/хуки `/uis/*`; `@finik/feature-crm`
+(`frontend/packages/feature-crm`) — настройки CRM, справочники (воронки,
+стадии, типы, теги, валюты), пользовательские сопоставления, 1С и вкладка
+«Сделки из CRM» карточки контрагента; `@finik/feature-bizon365`
+(`frontend/packages/feature-bizon365`) — настройки Bizon365, вкладка
+контрагента и страница вебинаров; `@finik/feature-salebot`
+(`frontend/packages/feature-salebot`) — настройки Salebot, вкладка
+контрагента и страница клиентов. Пакеты отдают исходники TypeScript/TSX через
+`exports`, отдельной сборки нет;
 `next.config.ts` перечисляет их в `transpilePackages`, чтобы Turbopack
 компилировал пакеты, а не считал их готовым `node_modules`-кодом. Общие части
 ядра пакеты импортируют по алиасу `@/finik/...`, поэтому `shared`/`entities` не
@@ -54,11 +59,15 @@ Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspac
 `frontend/src/finik/app/module-exports.generated.ts`:
 
 ```ts
+import * as module_bizon365 from "@finik/feature-bizon365";
 import * as module_crm from "@finik/feature-crm";
+import * as module_salebot from "@finik/feature-salebot";
 import * as module_uis from "@finik/feature-uis";
 
 export const MODULE_EXPORTS = {
+  "bizon365": module_bizon365,
   "crm": module_crm,
+  "salebot": module_salebot,
   "uis": module_uis,
 };
 ```
@@ -80,6 +89,14 @@ export const MODULE_EXPORTS = {
   exportName="CounterpartyCrmEventsTab"
   props={{ counterpartyId: id }}
 />
+<ModuleSlot module="salebot" exportName="SalebotSettingsTab" />
+<ModuleSlot
+  module="salebot"
+  exportName="SalebotCounterpartyTab"
+  props={{ counterpartyId: id }}
+/>
+<ModuleSlot module="salebot" exportName="SalebotClientsPage" />
+<ModuleSlot module="bizon365" exportName="Bizon365WebinarsPage" />
 ```
 
 `ModuleSlot` ищет `MODULE_EXPORTS[module][exportName]` и рендерит компонент с

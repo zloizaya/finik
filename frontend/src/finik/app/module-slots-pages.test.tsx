@@ -16,18 +16,21 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/render';
 import { useAuthStore } from '../features/auth/model/auth-store';
 import { asKopecks } from '../shared/lib/money';
 import type { Counterparty } from '../entities/counterparty';
 import type { Deal } from '../entities/deal';
+import { FinikApp } from './app-root';
 import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
 import { DealDetailPage } from '../pages/deals/deal-detail-page';
 import { SettingsPage } from '../pages/settings/settings-page';
 
 const mocks = vi.hoisted(() => ({
+  authApiMe: vi.fn(),
   useCounterpartyQuery: vi.fn(),
   useCounterpartyTransactionsQuery: vi.fn(),
   useEnrichCounterpartyMutation: vi.fn(),
@@ -65,7 +68,33 @@ vi.mock('./module-exports.generated', () => ({
         <div data-qa="slot-crm-counterparty-events" data-counterparty-id={counterpartyId} />
       ),
     },
+    salebot: {
+      SalebotSettingsTab: () => <div data-qa="slot-salebot-settings" />,
+      SalebotCounterpartyTab: ({ counterpartyId }: { counterpartyId?: number }) => (
+        <div data-qa="slot-salebot-counterparty" data-counterparty-id={counterpartyId} />
+      ),
+      SalebotClientsPage: () => <div data-qa="slot-salebot-clients-page" />,
+    },
+    bizon365: {
+      Bizon365SettingsTab: () => <div data-qa="slot-bizon365-settings" />,
+      Bizon365CounterpartyTab: ({ counterpartyId }: { counterpartyId?: number }) => (
+        <div data-qa="slot-bizon365-counterparty" data-counterparty-id={counterpartyId} />
+      ),
+      Bizon365WebinarsPage: () => <div data-qa="slot-bizon365-webinars-page" />,
+    },
   },
+}));
+
+vi.mock('./app-shell', () => ({
+  AppShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('../shared/lib/rbac', () => ({
+  probeAllSections: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../features/pdf/ui/pdf-template-dialog', () => ({
+  PdfTemplateDialog: () => null,
 }));
 
 vi.mock('../features/modules/ui/module-gate', () => ({
@@ -103,6 +132,9 @@ vi.mock('../features/contacts/api/contacts-api', () => ({
 
 vi.mock('../features/auth/api/auth-api', () => ({
   useMeQuery: mocks.useMeQuery,
+  authApi: {
+    me: mocks.authApiMe,
+  },
 }));
 
 vi.mock('../features/pdf/api/pdf-api', () => ({
@@ -178,13 +210,6 @@ vi.mock('../features/audit/ui/audit-history-tab', () => ({ AuditHistoryTab: () =
 vi.mock('../features/attachments/ui/attachments-panel', () => ({
   RoleAwareAttachmentsPanel: () => null,
 }));
-vi.mock('../features/salebot/ui/salebot-counterparty-tab', () => ({
-  SalebotCounterpartyTab: () => null,
-}));
-vi.mock('../features/bizon365/ui/bizon365-counterparty-tab', () => ({
-  Bizon365CounterpartyTab: () => null,
-}));
-
 const COUNTERPARTY: Counterparty = {
   id: 7,
   name: 'ООО «Клиент»',
@@ -276,10 +301,16 @@ describe('module slots on core pages', () => {
       sessionActive: true,
       roles: ['admin'],
       permissions: [],
-      modules: { crm: true, uis: true },
-      grants: { ...useAuthStore.getState().grants, settings: true },
+      modules: { bizon365: true, crm: true, salebot: true, uis: true },
+      grants: {
+        ...useAuthStore.getState().grants,
+        settings: true,
+        salebot: true,
+        bizon365: true,
+      },
     });
 
+    mocks.authApiMe.mockRejectedValue(new Error('offline'));
     mocks.useCounterpartyQuery.mockReturnValue(queryResult(COUNTERPARTY));
     mocks.useCounterpartyTransactionsQuery.mockReturnValue(queryResult([]));
     mocks.useEnrichCounterpartyMutation.mockReturnValue(mutation());
@@ -346,5 +377,63 @@ describe('module slots on core pages', () => {
     const slot = document.querySelector('[data-qa="slot-crm-counterparty-events"]');
     expect(slot).not.toBeNull();
     expect(slot?.getAttribute('data-counterparty-id')).toBe('7');
+  });
+
+  it('renders the Salebot settings slot on the settings page', () => {
+    window.history.replaceState(null, '', '#/settings?tab=salebot');
+
+    renderWithProviders(<SettingsPage initialTab="salebot" />);
+
+    expect(document.querySelector('[data-qa="slot-salebot-settings"]')).not.toBeNull();
+  });
+
+  it('renders the Bizon365 settings slot on the settings page', () => {
+    window.history.replaceState(null, '', '#/settings?tab=bizon365');
+
+    renderWithProviders(<SettingsPage initialTab="bizon365" />);
+
+    expect(document.querySelector('[data-qa="slot-bizon365-settings"]')).not.toBeNull();
+  });
+
+  it('renders the Salebot counterparty slot with the counterparty id', () => {
+    window.history.replaceState(null, '', '#/counterparties/7');
+
+    renderWithProviders(<CounterpartyDetailPage />);
+    fireEvent.click(screen.getByText('Salebot'));
+
+    const slot = document.querySelector('[data-qa="slot-salebot-counterparty"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute('data-counterparty-id')).toBe('7');
+  });
+
+  it('renders the Bizon365 counterparty slot with the counterparty id', () => {
+    window.history.replaceState(null, '', '#/counterparties/7');
+
+    renderWithProviders(<CounterpartyDetailPage />);
+    fireEvent.click(screen.getByText('Bizon365'));
+
+    const slot = document.querySelector('[data-qa="slot-bizon365-counterparty"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute('data-counterparty-id')).toBe('7');
+  });
+
+  it('renders the Salebot clients page slot on its route', async () => {
+    window.history.replaceState(null, '', '#/salebot/clients');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-qa="slot-salebot-clients-page"]')).not.toBeNull();
+    });
+  });
+
+  it('renders the Bizon365 webinars page slot on its route', async () => {
+    window.history.replaceState(null, '', '#/bizon365/webinars');
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-qa="slot-bizon365-webinars-page"]')).not.toBeNull();
+    });
   });
 });
