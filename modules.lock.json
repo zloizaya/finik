@@ -1,6 +1,18 @@
 {
     "schema": 1,
     "modules": {
+        "bizon365": {
+            "package": "finik/module-bizon365",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "99c15eed0c02680c6c8233e9c74fdfed50b7c8440c7b74380528cd3353cd95b9"
+        },
+        "salebot": {
+            "package": "finik/module-salebot",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "c1a27b200e8fb9c1c8dac7c3b29ca82a9c63ab0d8103fb48b647ea604e5079c2"
+        },
         "uis": {
             "package": "finik/module-uis",
             "version": "0.1.0",

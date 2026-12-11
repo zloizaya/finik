@@ -431,24 +431,6 @@ use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmUserMappingRepository;
-use App\Module\Bizon365\Application\Service\Bizon365CrmAutomationMetricsProvider;
-use App\Module\Bizon365\Application\Service\Bizon365Metrics;
-use App\Module\Bizon365\Application\Service\Bizon365SettingsService;
-use App\Module\Bizon365\Application\Service\Bizon365SyncService;
-use App\Module\Bizon365\Domain\Repository\Bizon365OrderRepositoryInterface;
-use App\Module\Bizon365\Domain\Repository\Bizon365SettingsRepositoryInterface;
-use App\Module\Bizon365\Domain\Repository\Bizon365ViewerRepositoryInterface;
-use App\Module\Bizon365\Domain\Repository\Bizon365WebinarRepositoryInterface;
-use App\Module\Bizon365\Domain\Service\Bizon365ClientInterface;
-use App\Module\Bizon365\Domain\Service\Bizon365CounterpartyMetricsInterface;
-use App\Module\Bizon365\Domain\Service\Bizon365DealMetricsInterface;
-use App\Module\Bizon365\Domain\Service\Bizon365SettingsServiceInterface;
-use App\Module\Bizon365\Domain\Service\Bizon365SyncServiceInterface;
-use App\Module\Bizon365\Infrastructure\Client\Bizon365ApiClient;
-use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365OrderRepository;
-use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365SettingsRepository;
-use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365ViewerRepository;
-use App\Module\Bizon365\Infrastructure\Repository\CycleBizon365WebinarRepository;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthService;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Application\Service\ImboxService;
@@ -468,37 +450,6 @@ use App\Module\Imbox\Infrastructure\Repository\CycleImboxAmoOAuthTokenRepository
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
-use App\Module\Salebot\Api\Controller\SalebotClientController;
-use App\Module\Salebot\Api\Controller\SalebotSettingsController;
-use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
-use App\Module\Salebot\Api\Controller\SalebotWebhookController;
-use App\Module\Salebot\Api\Presenter\SalebotClientPresenter;
-use App\Module\Salebot\Api\Presenter\SalebotMessagePresenter;
-use App\Module\Salebot\Api\Presenter\SalebotStageMappingPresenter;
-use App\Module\Salebot\Application\Listener\SalebotOutgoingListener;
-use App\Module\Salebot\Application\Service\SalebotClientService;
-use App\Module\Salebot\Application\Service\SalebotCounterpartyMetrics;
-use App\Module\Salebot\Application\Service\SalebotCrmAutomationMetricsProvider;
-use App\Module\Salebot\Application\Service\SalebotMessageService;
-use App\Module\Salebot\Application\Service\SalebotSettingsService;
-use App\Module\Salebot\Application\Service\SalebotStageMappingService;
-use App\Module\Salebot\Application\Service\SalebotWebhookService;
-use App\Module\Salebot\Domain\Repository\SalebotClientRepositoryInterface;
-use App\Module\Salebot\Domain\Repository\SalebotEventRepositoryInterface;
-use App\Module\Salebot\Domain\Repository\SalebotMessageRepositoryInterface;
-use App\Module\Salebot\Domain\Repository\SalebotStageMappingRepositoryInterface;
-use App\Module\Salebot\Domain\Service\SalebotClientInterface;
-use App\Module\Salebot\Domain\Service\SalebotClientServiceInterface;
-use App\Module\Salebot\Domain\Service\SalebotCounterpartyMetricsInterface;
-use App\Module\Salebot\Domain\Service\SalebotMessageServiceInterface;
-use App\Module\Salebot\Domain\Service\SalebotSettingsServiceInterface;
-use App\Module\Salebot\Domain\Service\SalebotStageMappingServiceInterface;
-use App\Module\Salebot\Domain\Service\SalebotWebhookServiceInterface;
-use App\Module\Salebot\Infrastructure\Client\SalebotApiClient;
-use App\Module\Salebot\Infrastructure\Repository\CycleSalebotClientRepository;
-use App\Module\Salebot\Infrastructure\Repository\CycleSalebotEventRepository;
-use App\Module\Salebot\Infrastructure\Repository\CycleSalebotMessageRepository;
-use App\Module\Salebot\Infrastructure\Repository\CycleSalebotStageMappingRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
 use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
@@ -565,7 +516,6 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\ImboxAmoConnectionStub;
 use App\Tests\Support\Helper\ImboxTalkSourceStub;
-use App\Tests\Support\Helper\Bizon365Stub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
 use App\Module\Settings\Application\Service\DatabasePurgeService;
@@ -1068,33 +1018,6 @@ return [
     CrmEventRepositoryInterface::class => CycleCrmEventRepository::class,
     CrmSettingsServiceInterface::class => CrmSettingsService::class,
     CrmEventProcessorInterface::class => CrmEventProcessor::class,
-    // Модуль Bizon365: синхронизация вебинаров, зрителей и заказов.
-    Bizon365SettingsRepositoryInterface::class => CycleBizon365SettingsRepository::class,
-    Bizon365WebinarRepositoryInterface::class => CycleBizon365WebinarRepository::class,
-    Bizon365ViewerRepositoryInterface::class => CycleBizon365ViewerRepository::class,
-    Bizon365OrderRepositoryInterface::class => CycleBizon365OrderRepository::class,
-    Bizon365SettingsServiceInterface::class => Bizon365SettingsService::class,
-    Bizon365ClientInterface::class => static function (ContainerInterface $container): Bizon365ClientInterface {
-        if (Environment::isTest()) {
-            /** @var Bizon365ClientInterface $stub */
-            $stub = $container->get(Bizon365Stub::class);
-
-            return $stub;
-        }
-
-        return new Bizon365ApiClient(
-            $container->get(ClientInterface::class),
-            $container->get(RequestFactoryInterface::class),
-            $container->get(Bizon365SettingsServiceInterface::class),
-        );
-    },
-    Bizon365SyncServiceInterface::class => Bizon365SyncService::class,
-    Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
-    Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
-    Bizon365CrmAutomationMetricsProvider::class => [
-        'class' => Bizon365CrmAutomationMetricsProvider::class,
-        'tags' => ['crm-automation-metrics'],
-    ],
     // Модуль Imbox: беседы и история сообщений.
     ImboxAmoOAuthTokenRepositoryInterface::class => CycleImboxAmoOAuthTokenRepository::class,
     ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
@@ -1117,22 +1040,6 @@ return [
     },
     ImboxServiceInterface::class => ImboxService::class,
     ImboxSyncServiceInterface::class => ImboxSyncService::class,
-    // Модуль Salebot: двусторонняя интеграция с чат-ботом.
-    SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
-    SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,
-    SalebotEventRepositoryInterface::class => CycleSalebotEventRepository::class,
-    SalebotStageMappingRepositoryInterface::class => CycleSalebotStageMappingRepository::class,
-    SalebotSettingsServiceInterface::class => SalebotSettingsService::class,
-    SalebotClientInterface::class => SalebotApiClient::class,
-    SalebotClientServiceInterface::class => SalebotClientService::class,
-    SalebotMessageServiceInterface::class => SalebotMessageService::class,
-    SalebotStageMappingServiceInterface::class => SalebotStageMappingService::class,
-    SalebotWebhookServiceInterface::class => SalebotWebhookService::class,
-    SalebotCounterpartyMetricsInterface::class => SalebotCounterpartyMetrics::class,
-    SalebotCrmAutomationMetricsProvider::class => [
-        'class' => SalebotCrmAutomationMetricsProvider::class,
-        'tags' => ['crm-automation-metrics'],
-    ],
     // Одноразовая миграция из amoCRM: подключение по долгоживущему токену.
     AmoCredentialRepositoryInterface::class => CycleAmoCredentialRepository::class,
     AmoImportRunRepositoryInterface::class => CycleAmoImportRunRepository::class,

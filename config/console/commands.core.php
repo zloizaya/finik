@@ -42,7 +42,6 @@ use App\Module\Crm\Console\AmoVerifyLinksCommand;
 use App\Module\Crm\Console\CrmEventReplayCommand;
 use App\Module\Crm\Console\CrmWebhookGenerateCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationPurgeCommand;
-use App\Module\Salebot\Console\SalebotSyncClientsCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSyncCommand;
@@ -130,7 +129,6 @@ return [
     'bot:updates:purge' => BotUpdatesPurgeCommand::class,
     'bot:webhook:delete' => BotWebhookDeleteCommand::class,
     'bot:webhook:secret' => BotWebhookSecretCommand::class,
-    'salebot:sync-clients' => SalebotSyncClientsCommand::class,
     // Импорт исторических чатов из CSV-выгрузки amoCRM.
     'imbox:import-chats' => ImboxImportChatsCommand::class,
     // Передача платежей в банк (P3)

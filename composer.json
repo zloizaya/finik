@@ -47,6 +47,8 @@
         "cycle/entity-behavior": "^1.0",
         "cycle/orm": "^2.18",
         "cycle/schema-builder": "^2.11",
+        "finik/module-bizon365": "^0.1",
+        "finik/module-salebot": "^0.1",
         "finik/module-uis": "^0.1",
         "guzzlehttp/psr7": "^2.13",
         "httpsoft/http-message": "^1.1.6",
@@ -145,6 +147,20 @@
         }
     },
     "repositories": {
+        "finik-module-bizon365": {
+            "type": "path",
+            "url": "modules/backend/bizon365",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-salebot": {
+            "type": "path",
+            "url": "modules/backend/salebot",
+            "options": {
+                "symlink": true
+            }
+        },
         "finik-module-uis": {
             "type": "path",
             "url": "modules/backend/uis",

@@ -7,6 +7,28 @@
 
 ### Changed
 
+- **Bizon365: backend-модуль вынесен в Composer-пакет.** Исходники перенесены
+  в `modules/backend/bizon365/src`, миграция — в
+  `modules/backend/bizon365/migrations`, DI-привязки и маршруты — в
+  `modules/backend/bizon365/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Bizon365` сохранён, поведение маршрутов (`bizon365/*`)
+  и DI-тег `crm-automation-metrics` не изменились. Пакет
+  `finik/module-bizon365` подключён path-репозиторием Composer с symlink;
+  реестр модулей, миграций и фронтенд-артефакты генерируются из
+  `extra.finik-module`.
+
+- **Salebot: backend-модуль вынесен в Composer-пакет.** Исходники перенесены
+  в `modules/backend/salebot/src`, миграция — в
+  `modules/backend/salebot/migrations`, DI-привязки, маршруты и слушатель — в
+  `modules/backend/salebot/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Salebot` сохранён, поведение маршрутов (`salebot/*`,
+  включая `Idempotency-Key` у `POST /salebot/clients/{id}/send-message`) и
+  подписка на `BusinessEvent` не изменились. Команда `salebot:sync-clients`
+  теперь объявлена в манифесте пакета и попадает в
+  `config/console/commands.generated.php`. Пакет `finik/module-salebot`
+  подключён path-репозиторием Composer с symlink; реестр модулей, миграций и
+  фронтенд-артефакты генерируются из `extra.finik-module`.
+
 - **UIS: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
   `modules/backend/uis/src`, миграция — в `modules/backend/uis/migrations`,
   DI-привязки, маршруты и слушатель — в `modules/backend/uis/config` и

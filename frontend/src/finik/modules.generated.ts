@@ -12,6 +12,32 @@ export type InstalledModuleManifest = {
 
 export const INSTALLED_MODULES: InstalledModuleManifest[] = [
     {
+        "key": "bizon365",
+        "title": "Bizon365",
+        "group": "Продажи",
+        "frontendPackage": "@finik/feature-bizon365",
+        "frontendFeatures": [
+            "bizon365"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "bizon365"
+        ]
+    },
+    {
+        "key": "salebot",
+        "title": "Salebot",
+        "group": "Продажи",
+        "frontendPackage": "@finik/feature-salebot",
+        "frontendFeatures": [
+            "salebot"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "salebot"
+        ]
+    },
+    {
         "key": "uis",
         "title": "UIS",
         "group": "Продажи",

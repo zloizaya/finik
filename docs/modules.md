@@ -32,11 +32,19 @@
 
 ## Build-time пакеты
 
-Модуль можно поставлять отдельным Composer-пакетом. Первый пакет —
-`modules/backend/uis` (`finik/module-uis`). Исходники лежат в
-`modules/backend/uis/src`, миграции — в `modules/backend/uis/migrations`,
-конфигурация — в `modules/backend/uis/config`. Namespace `App\Module\Uis`
-сохранён, поэтому импорты в остальном коде не меняются.
+Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены три
+пакета:
+
+- `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
+- `modules/backend/bizon365` (`finik/module-bizon365`) — вебинары, зрители и
+  заказы Bizon365;
+- `modules/backend/salebot` (`finik/module-salebot`) — интеграция с чат-ботом
+  Salebot, включая команду `salebot:sync-clients`.
+
+Исходники лежат в `modules/backend/<key>/src`, миграции — в
+`modules/backend/<key>/migrations`, конфигурация — в
+`modules/backend/<key>/config`. Namespace `App\Module\<Module>` сохранён,
+поэтому импорты в остальном коде не меняются.
 
 Пакет объявляет манифест и config-plugin в `composer.json`:
 
@@ -85,9 +93,13 @@
 содержат timestamp и не совпадают с именем класса.
 
 Пакет подключён path-репозиторием Composer с `symlink: true`; локальные
-правки сразу видны приложению, а `vendor/finik/module-uis` — симлинк на
-`modules/backend/uis`. Один и тот же `composer.json` находится по двум путям,
+правки сразу видны приложению, а `vendor/finik/module-<key>` — симлинк на
+`modules/backend/<key>`. Один и тот же `composer.json` находится по двум путям,
 поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
+
+Пакет Salebot также объявляет `commands` в манифесте:
+`salebot:sync-clients` попадает в `config/console/commands.generated.php` и
+регистрируется без правки `config/console/commands.core.php`.
 
 Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
 `backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,

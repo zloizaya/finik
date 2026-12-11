@@ -102,18 +102,11 @@ use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
-use App\Module\Bizon365\Api\Controller\Bizon365ReportController;
-use App\Module\Bizon365\Api\Controller\Bizon365SettingsController;
 use App\Module\Imbox\Api\Controller\ImboxAmoOAuthController;
 use App\Module\Imbox\Api\Controller\ImboxConversationController;
 use App\Module\Imbox\Api\Controller\ImboxMessageController;
 use App\Module\Imbox\Api\Controller\ImboxParticipantController;
 use App\Module\Imbox\Api\Controller\ImboxSyncController;
-use App\Module\Bizon365\Api\Controller\Bizon365SyncController;
-use App\Module\Salebot\Api\Controller\SalebotClientController;
-use App\Module\Salebot\Api\Controller\SalebotSettingsController;
-use App\Module\Salebot\Api\Controller\SalebotStageMappingController;
-use App\Module\Salebot\Api\Controller\SalebotWebhookController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
@@ -1833,52 +1826,6 @@ return [
         ->action([BotSettingsController::class, 'update'])
         ->name('bot/settings/update'),
 
-
-    // --- Модуль Salebot: двусторонняя интеграция с чат-ботом ---
-    // Webhook публичный: доступ определяется токеном в URL.
-    Route::post('/salebot/webhook/{token}')
-        ->action([SalebotWebhookController::class, 'handle'])
-        ->name('salebot/webhook'),
-    // Настройки интеграции — admin (права из точных маршрутов).
-    Route::get('/salebot/settings')
-        ->action([SalebotSettingsController::class, 'show'])
-        ->name('salebot/settings'),
-    Route::patch('/salebot/settings')
-        ->action([SalebotSettingsController::class, 'update'])
-        ->name('salebot/settings/update'),
-    Route::post('/salebot/settings/test')
-        ->action([SalebotSettingsController::class, 'test'])
-        ->name('salebot/settings/test'),
-    Route::post('/salebot/settings/rotate-webhook')
-        ->action([SalebotSettingsController::class, 'rotateWebhook'])
-        ->name('salebot/settings/rotate-webhook'),
-    // Клиенты Salebot: список и история.
-    Route::get('/salebot/clients')
-        ->action([SalebotClientController::class, 'index'])
-        ->name('salebot/client/index'),
-    Route::get('/salebot/clients/{id}/messages')
-        ->action([SalebotClientController::class, 'messages'])
-        ->name('salebot/client/messages'),
-    Route::post('/salebot/clients/{id}/send-message')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([SalebotClientController::class, 'send'])
-        ->name('salebot/client/send'),
-    Route::get('/salebot/counterparties/{id}')
-        ->action([SalebotClientController::class, 'counterparty'])
-        ->name('salebot/counterparty/view'),
-    Route::post('/salebot/sync/clients')
-        ->action([SalebotClientController::class, 'sync'])
-        ->name('salebot/sync/clients'),
-    Route::get('/salebot/stage-mappings')
-        ->action([SalebotStageMappingController::class, 'index'])
-        ->name('salebot/stage-mapping/index'),
-    Route::patch('/salebot/stage-mappings/{id}')
-        ->action([SalebotStageMappingController::class, 'update'])
-        ->name('salebot/stage-mapping/update'),
-    Route::delete('/salebot/stage-mappings/{id}')
-        ->action([SalebotStageMappingController::class, 'delete'])
-        ->name('salebot/stage-mapping/delete'),
-
     // --- Модуль Imbox: беседы и история сообщений ---
     // OAuth amoCRM (scope external_chat_history). Callback публичный:
     // доступ защищён одноразовым state, старт/статус — admin.
@@ -1931,44 +1878,6 @@ return [
     Route::delete('/imbox/conversations/{id}/link/{entityType}')
         ->action([ImboxConversationController::class, 'unlink'])
         ->name('imbox/conversation/unlink'),
-
-    // --- Модуль Bizon365: вебинары, зрители и заказы ---
-    Route::get('/bizon365/settings')
-        ->action([Bizon365SettingsController::class, 'show'])
-        ->name('bizon365/settings/view'),
-    Route::patch('/bizon365/settings')
-        ->action([Bizon365SettingsController::class, 'update'])
-        ->name('bizon365/settings/update'),
-    Route::post('/bizon365/settings/test')
-        ->action([Bizon365SettingsController::class, 'test'])
-        ->name('bizon365/settings/test'),
-    Route::get('/bizon365/sync/status')
-        ->action([Bizon365SyncController::class, 'status'])
-        ->name('bizon365/sync/status'),
-    Route::post('/bizon365/sync/webinars')
-        ->action([Bizon365SyncController::class, 'webinars'])
-        ->name('bizon365/sync/webinars'),
-    Route::post('/bizon365/sync/webinars/{id}/viewers')
-        ->action([Bizon365SyncController::class, 'viewers'])
-        ->name('bizon365/sync/viewers'),
-    Route::post('/bizon365/sync/orders')
-        ->action([Bizon365SyncController::class, 'orders'])
-        ->name('bizon365/sync/orders'),
-    Route::post('/bizon365/sync/match')
-        ->action([Bizon365SyncController::class, 'match'])
-        ->name('bizon365/sync/match'),
-    Route::get('/bizon365/webinars')
-        ->action([Bizon365ReportController::class, 'webinars'])
-        ->name('bizon365/webinar/index'),
-    Route::get('/bizon365/webinars/{id}/viewers')
-        ->action([Bizon365ReportController::class, 'viewers'])
-        ->name('bizon365/webinar/viewers'),
-    Route::get('/bizon365/orders')
-        ->action([Bizon365ReportController::class, 'orders'])
-        ->name('bizon365/order/index'),
-    Route::get('/bizon365/counterparty/{id}')
-        ->action([Bizon365ReportController::class, 'counterparty'])
-        ->name('bizon365/counterparty/view'),
 
     // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
     // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.
