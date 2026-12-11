@@ -25,6 +25,8 @@ use Cycle\Database\Config\PostgresDriverConfig;
 use Cycle\Schema\Generator;
 use Yiisoft\Yii\Cycle\Schema\Provider\FromConveyorSchemaProvider;
 
+$projectRoot = dirname(__DIR__, 2);
+
 $moduleApiPaths = static function (string $moduleRoot): array {
     $paths = [];
     $iterator = new RecursiveIteratorIterator(
@@ -102,9 +104,25 @@ return [
             // Cycle обходит vendorDirectories рекурсивно; порядок задаётся
             // timestamp в именах файлов. Абсолютные пути обязательны:
             // MigrationConfigFactory резолвит alias только для directory.
-            'vendorDirectories' => array_values(array_filter(
-                glob(dirname(__DIR__, 2) . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
-            )),
+            'vendorDirectories' => (static function () use ($projectRoot): array {
+                $directories = array_values(array_filter(
+                    glob($projectRoot . '/src/Module/*/Migration', GLOB_ONLYDIR) ?: [],
+                ));
+
+                $generatedFile = $projectRoot . '/config/migrations.generated.php';
+                $generated = is_file($generatedFile) ? require $generatedFile : [];
+                foreach (is_array($generated) ? $generated : [] as $relativeDirectory) {
+                    if (!is_string($relativeDirectory) || $relativeDirectory === '') {
+                        continue;
+                    }
+                    $absolute = $projectRoot . '/' . ltrim($relativeDirectory, '/');
+                    if (is_dir($absolute)) {
+                        $directories[] = $absolute;
+                    }
+                }
+
+                return array_values(array_unique($directories));
+            })(),
             'namespace' => 'App\\Migration',
             'table' => 'migration',
             'safe' => false,

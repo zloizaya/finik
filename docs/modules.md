@@ -1,6 +1,11 @@
 # Модули: реестр и runtime-переключатели
 
-Реестр модулей — `config/common/modules.php`. Каждый модуль описан массивом:
+Реестр модулей — `config/common/modules.php`. Он собирается из двух частей:
+
+- `config/modules/core.php` — ядро и модули, которые пока живут в основном репозитории; файл редактируется вручную;
+- `config/modules/generated.php` — модули установленных пакетов; генерируется командой `bin/finik-modules generate` и вручную не редактируется.
+
+Каждый модуль описан массивом:
 
 ```php
 'counterparty' => [
@@ -24,6 +29,75 @@
 - `routeNames` — точные имена маршрутов, если префикса недостаточно.
 - `hardDeps` — модуль нельзя отключить, пока зависимый модуль включён. `softDeps` — только информационная связь.
 - Неизвестные маршруты считаются разрешёнными: middleware не ломает существующие эндпоинты.
+
+## Build-time пакеты
+
+Модуль можно поставлять отдельным Composer-пакетом. Пакет объявляет манифест в
+`composer.json`:
+
+```json
+{
+  "extra": {
+    "finik-module": {
+      "key": "uis",
+      "title": "UIS",
+      "description": "Звонки и телефония",
+      "group": "Интеграции",
+      "backendModule": "Uis",
+      "frontendPackage": "@finik/feature-uis",
+      "frontendFeatures": ["uis"],
+      "routePrefixes": ["uis"],
+      "slots": ["deal-detail"],
+      "softDeps": ["counterparty", "contact", "deal"],
+      "commands": {
+        "uis:sync": "App\\Module\\Uis\\Console\\SyncCommand"
+      }
+    }
+  }
+}
+```
+
+Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
+`backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,
+`routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`, `commands`.
+Манифесты ищутся в `modules/backend/*/composer.json` (локальная разработка) и
+`vendor/finik/*/composer.json` (установленный пакет). Генератор отклоняет
+повторяющиеся ключи модулей, префиксы маршрутов и имена консольных команд,
+которые уже заняты ядром или другим пакетом.
+
+Генератор собирает build-time артефакты:
+
+```bash
+php bin/finik-modules generate
+php bin/finik-modules check
+php bin/finik-modules plan
+```
+
+| Артефакт | Назначение |
+|---|---|
+| `config/modules/generated.php` | модули пакетов для реестра |
+| `config/migrations.generated.php` | относительные каталоги миграций пакетов |
+| `config/console/commands.generated.php` | команды пакетов |
+| `frontend/src/finik/modules.generated.ts` | установленные frontend-пакеты, слоты и префиксы |
+| `frontend/transpile-packages.generated.json` | список `transpilePackages` для Next.js |
+| `modules.lock.json` | зафиксированные версии, ref и хеши манифестов |
+
+`config/common/params.php` добавляет каталоги из
+`config/migrations.generated.php` к путям миграций Cycle. Генератор
+детерминирован: `check` сравнивает результат с файлами на диске и завершается
+с ошибкой при расхождении. Workflow `modules-ci` запускает `check` до сборки
+образов, проверяет backend и frontend, а также прогоняет наборы модулей
+`core`, `core+uis` и `core+all` (отсутствующие пакеты пропускаются).
+
+Таблица `module_installations` хранит сведения об установленных пакетах:
+`module_key`, `package_name`, `version`, `ref`, `enabled`, `manifest_hash`,
+`installed_at`, `last_deployed_at`, `updated_at`. Она дополняет
+`module_states`, но не заменяет её: `module_states` по-прежнему управляет
+runtime-доступностью.
+
+Важно: `module:enable`/`module:disable` не устанавливают и не удаляют код.
+Пакет попадает в образ на этапе сборки, а удаляется из образа пересборкой без
+пакета. База данных и таблицы при выключении сохраняются.
 
 ## Состояние
 

@@ -1,0 +1,98 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use App\Module\Module\Application\Service\ModuleManifestGenerator;
+use App\Module\Module\Application\Service\ModuleManifestLoader;
+
+$root = dirname(__DIR__);
+$autoload = $root . '/vendor/autoload.php';
+if (!is_file($autoload)) {
+    fwrite(STDERR, "Не найден vendor/autoload.php. Выполните composer install.\n");
+    exit(1);
+}
+
+require $autoload;
+
+$command = $argv[1] ?? 'help';
+
+try {
+    $coreModulesFile = $root . '/config/modules/core.php';
+    if (!is_file($coreModulesFile)) {
+        throw new RuntimeException('Не найден ' . $coreModulesFile);
+    }
+    /** @var array<string, array<string, mixed>> $coreModules */
+    $coreModules = require $coreModulesFile;
+
+    $coreCommandsFile = $root . '/config/console/commands.core.php';
+    /** @var array<string, class-string> $coreCommands */
+    $coreCommands = is_file($coreCommandsFile) ? require $coreCommandsFile : [];
+    if (!is_array($coreCommands)) {
+        throw new RuntimeException('Файл ' . $coreCommandsFile . ' должен возвращать массив');
+    }
+
+    $generator = new ModuleManifestGenerator(
+        $root,
+        new ModuleManifestLoader($root),
+        $coreModules,
+        $coreCommands,
+    );
+
+    switch ($command) {
+        case 'generate':
+            foreach ($generator->generate() as $path => $content) {
+                $absolute = $root . '/' . $path;
+                if (!is_dir(dirname($absolute)) && !mkdir(dirname($absolute), 0775, true) && !is_dir(dirname($absolute))) {
+                    throw new RuntimeException('Не удалось создать директорию ' . dirname($absolute));
+                }
+                if (file_put_contents($absolute, $content) === false) {
+                    throw new RuntimeException('Не удалось записать ' . $absolute);
+                }
+                fwrite(STDOUT, "written {$path}\n");
+            }
+            exit(0);
+
+        case 'check':
+            $errors = $generator->check();
+            if ($errors === []) {
+                fwrite(STDOUT, "Модульные артефакты актуальны.\n");
+                exit(0);
+            }
+            foreach ($errors as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
+        case 'plan':
+            foreach ($generator->plan() as $line) {
+                fwrite(STDOUT, $line . "\n");
+            }
+            exit(0);
+
+        default:
+            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan>\n");
+            exit($command === 'help' || $command === '--help' ? 0 : 1);
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Ошибка: ' . $e->getMessage() . "\n");
+    exit(1);
+}

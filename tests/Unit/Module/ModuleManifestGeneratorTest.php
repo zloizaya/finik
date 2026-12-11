@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+namespace App\Tests\Unit\Module;
+
+use App\Module\Module\Application\Service\ModuleManifestGenerator;
+use App\Module\Module\Application\Service\ModuleManifestLoader;
+use Codeception\Test\Unit;
+use RuntimeException;
+
+use function dirname;
+use function file_put_contents;
+use function is_dir;
+use function mkdir;
+use function rmdir;
+use function scandir;
+use function sys_get_temp_dir;
+use function unlink;
+
+final class ModuleManifestGeneratorTest extends Unit
+{
+    private string $root;
+
+    protected function _before(): void
+    {
+        $this->root = sys_get_temp_dir() . '/finik-modules-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/config/modules', 0775, true);
+        file_put_contents($this->root . '/config/modules/core.php', "<?php\nreturn ['auth' => ['routePrefixes' => ['auth']]];\n");
+    }
+
+    protected function _after(): void
+    {
+        $this->removeDirectory($this->root);
+    }
+
+    public function testGeneratesManifestArtifacts(): void
+    {
+        $package = $this->root . '/modules/backend/uis';
+        mkdir($package . '/migrations', 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'version' => '1.2.3',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'title' => 'UIS',
+                    'description' => 'Calls',
+                    'group' => 'Интеграции',
+                    'backendModule' => 'Uis',
+                    'frontendPackage' => '@finik/feature-uis',
+                    'frontendFeatures' => ['uis'],
+                    'routePrefixes' => ['uis'],
+                    'slots' => ['deal-detail'],
+                    'commands' => ['uis:sync' => 'App\\Module\\Uis\\Console\\SyncCommand'],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $generator = $this->generator();
+        $files = $generator->generate();
+
+        self::assertStringContainsString("'uis'", $files['config/modules/generated.php']);
+        self::assertStringContainsString('modules/backend/uis/migrations', $files['config/migrations.generated.php']);
+        self::assertStringContainsString('uis:sync', $files['config/console/commands.generated.php']);
+        self::assertStringContainsString('@finik/feature-uis', $files['frontend/src/finik/modules.generated.ts']);
+        self::assertStringContainsString('@finik/feature-uis', $files['frontend/transpile-packages.generated.json']);
+        self::assertStringContainsString('1.2.3', $files['modules.lock.json']);
+
+        foreach ($files as $path => $content) {
+            $absolute = $this->root . '/' . $path;
+            if (!is_dir(dirname($absolute))) {
+                mkdir(dirname($absolute), 0775, true);
+            }
+            file_put_contents($absolute, $content);
+        }
+
+        self::assertSame([], $generator->check());
+    }
+
+    public function testRejectsManifestKeyCollidingWithCoreModule(): void
+    {
+        $package = $this->root . '/modules/backend/auth';
+        mkdir($package, 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/auth-package',
+            'extra' => ['finik-module' => ['key' => 'auth', 'title' => 'Auth']],
+        ], JSON_THROW_ON_ERROR));
+
+        $generator = $this->generator();
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('уже объявлен');
+        $generator->generate();
+    }
+
+    public function testRejectsCommandCollidingWithCoreCommand(): void
+    {
+        $package = $this->root . '/modules/backend/uis';
+        mkdir($package, 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'commands' => ['uis:sync' => 'App\\Module\\Uis\\Console\\SyncCommand'],
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        $generator = $this->generator(['uis:sync' => 'App\\Module\\Core\\Console\\SyncCommand']);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('уже занята');
+        $generator->generate();
+    }
+
+    /**
+     * @param array<string, class-string> $coreCommands
+     */
+    private function generator(array $coreCommands = []): ModuleManifestGenerator
+    {
+        /** @var array<string, array<string, mixed>> $coreModules */
+        $coreModules = require $this->root . '/config/modules/core.php';
+
+        return new ModuleManifestGenerator(
+            $this->root,
+            new ModuleManifestLoader($this->root),
+            $coreModules,
+            $coreCommands,
+        );
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+
+        foreach (scandir($directory) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $directory . '/' . $entry;
+            if (is_dir($path)) {
+                $this->removeDirectory($path);
+            } else {
+                unlink($path);
+            }
+        }
+
+        rmdir($directory);
+    }
+}

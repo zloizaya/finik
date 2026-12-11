@@ -171,7 +171,9 @@ use App\Module\FixedAsset\Infrastructure\Repository\CycleDepreciationEntryReposi
 use App\Module\FixedAsset\Infrastructure\Repository\CycleFixedAssetRepository;
 use App\Module\Module\Application\Service\ModuleRegistry;
 use App\Module\Module\Application\Service\ModuleService;
+use App\Module\Module\Domain\Repository\ModuleInstallationRepositoryInterface;
 use App\Module\Module\Domain\Repository\ModuleStateRepositoryInterface;
+use App\Module\Module\Infrastructure\Repository\CycleModuleInstallationRepository;
 use App\Module\Module\Infrastructure\Repository\CycleModuleStateRepository;
 use App\Shared\Module\ModuleRegistryInterface;
 use App\Shared\CustomField\Application\Service\CustomFieldService;
@@ -429,6 +431,7 @@ use App\Module\Crm\Infrastructure\Repository\CycleAmoImportRunRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleAmoRawEntityRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmEventRepository;
 use App\Module\Crm\Infrastructure\Repository\CycleCrmUserMappingRepository;
+use App\Module\Bizon365\Application\Service\Bizon365CrmAutomationMetricsProvider;
 use App\Module\Bizon365\Application\Service\Bizon365Metrics;
 use App\Module\Bizon365\Application\Service\Bizon365SettingsService;
 use App\Module\Bizon365\Application\Service\Bizon365SyncService;
@@ -466,6 +469,7 @@ use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
 use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
 use App\Module\Uis\Application\Service\UisCallMetrics;
+use App\Module\Uis\Application\Service\UisCrmAutomationMetricsProvider;
 use App\Module\Uis\Application\Service\UisCallService;
 use App\Module\Uis\Application\Service\UisCallServiceInterface;
 use App\Module\Uis\Application\Service\UisClientInterface;
@@ -487,6 +491,7 @@ use App\Module\Salebot\Api\Presenter\SalebotStageMappingPresenter;
 use App\Module\Salebot\Application\Listener\SalebotOutgoingListener;
 use App\Module\Salebot\Application\Service\SalebotClientService;
 use App\Module\Salebot\Application\Service\SalebotCounterpartyMetrics;
+use App\Module\Salebot\Application\Service\SalebotCrmAutomationMetricsProvider;
 use App\Module\Salebot\Application\Service\SalebotMessageService;
 use App\Module\Salebot\Application\Service\SalebotSettingsService;
 use App\Module\Salebot\Application\Service\SalebotStageMappingService;
@@ -513,6 +518,7 @@ use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
 use App\Module\CrmAutomation\Application\Condition\CrmAutomationFieldCatalog;
 use App\Module\CrmAutomation\Application\Execution\CrmAutomationExecutionService;
 use App\Module\CrmAutomation\Application\Listener\CrmAutomationEventListener;
+use App\Module\CrmAutomation\Application\Service\CrmAutomationMetricsRegistry;
 use App\Module\CrmAutomation\Application\Service\CrmAutomationScheduler;
 use App\Module\CrmAutomation\Application\Service\CrmAutomationActionTypeRegistry;
 use App\Module\CrmAutomation\Application\Service\CrmAutomationActionTypeSyncService;
@@ -525,6 +531,7 @@ use App\Module\CrmAutomation\Domain\Execution\CrmAutomationExecutionServiceInter
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationIdempotencyRepositoryInterface;
 use App\Module\CrmAutomation\Domain\Repository\CrmAutomationScheduleRunRepositoryInterface;
 use App\Module\CrmAutomation\Domain\Service\CrmAutomationEntityGatewayInterface;
+use App\Module\CrmAutomation\Domain\Service\CrmAutomationMetricsRegistryInterface;
 use App\Module\CrmAutomation\Domain\Service\CrmAutomationOutboundClientInterface;
 use App\Module\CrmAutomation\Domain\Service\CrmAutomationSchedulerInterface;
 use App\Module\CrmAutomation\Domain\Service\CrmAutomationWebhookPresetProviderInterface;
@@ -666,6 +673,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mailer\Transport;
+use Yiisoft\Di\Reference\TagReference;
 use Yiisoft\Validator\ValidatorInterface;
 use Yiisoft\View\View;
 
@@ -699,6 +707,7 @@ return [
         return new ModuleRegistry($params['modules'] ?? []);
     },
     ModuleStateRepositoryInterface::class => CycleModuleStateRepository::class,
+    ModuleInstallationRepositoryInterface::class => CycleModuleInstallationRepository::class,
     ModuleStateInterface::class => ModuleService::class,
     SettingRepositoryInterface::class => CycleSettingRepository::class,
     SettingsServiceInterface::class => SettingsService::class,
@@ -1082,6 +1091,10 @@ return [
     Bizon365SyncServiceInterface::class => Bizon365SyncService::class,
     Bizon365CounterpartyMetricsInterface::class => Bizon365Metrics::class,
     Bizon365DealMetricsInterface::class => Bizon365Metrics::class,
+    Bizon365CrmAutomationMetricsProvider::class => [
+        'class' => Bizon365CrmAutomationMetricsProvider::class,
+        'tags' => ['crm-automation-metrics'],
+    ],
     // Модуль Imbox: беседы и история сообщений.
     ImboxAmoOAuthTokenRepositoryInterface::class => CycleImboxAmoOAuthTokenRepository::class,
     ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
@@ -1124,6 +1137,10 @@ return [
     },
     UisCallServiceInterface::class => UisCallService::class,
     UisCallMetricsInterface::class => UisCallMetrics::class,
+    UisCrmAutomationMetricsProvider::class => [
+        'class' => UisCrmAutomationMetricsProvider::class,
+        'tags' => ['crm-automation-metrics'],
+    ],
     // Модуль Salebot: двусторонняя интеграция с чат-ботом.
     SalebotClientRepositoryInterface::class => CycleSalebotClientRepository::class,
     SalebotMessageRepositoryInterface::class => CycleSalebotMessageRepository::class,
@@ -1136,6 +1153,10 @@ return [
     SalebotStageMappingServiceInterface::class => SalebotStageMappingService::class,
     SalebotWebhookServiceInterface::class => SalebotWebhookService::class,
     SalebotCounterpartyMetricsInterface::class => SalebotCounterpartyMetrics::class,
+    SalebotCrmAutomationMetricsProvider::class => [
+        'class' => SalebotCrmAutomationMetricsProvider::class,
+        'tags' => ['crm-automation-metrics'],
+    ],
     // Одноразовая миграция из amoCRM: подключение по долгоживущему токену.
     AmoCredentialRepositoryInterface::class => CycleAmoCredentialRepository::class,
     AmoImportRunRepositoryInterface::class => CycleAmoImportRunRepository::class,
@@ -1199,6 +1220,10 @@ return [
     OutboundUrlValidatorInterface::class => OutboundUrlValidator::class,
     CrmAutomationOutboundClientInterface::class => SafeHttpClient::class,
     CrmAutomationWebhookPresetProviderInterface::class => SettingsWebhookPresetProvider::class,
+    CrmAutomationMetricsRegistry::class => [
+        '__construct()' => [TagReference::to('crm-automation-metrics')],
+    ],
+    CrmAutomationMetricsRegistryInterface::class => CrmAutomationMetricsRegistry::class,
     CrmAutomationEntityGatewayInterface::class => CrmAutomationEntityGateway::class,
     CrmAutomationExecutionServiceInterface::class => CrmAutomationExecutionService::class,
     CrmAutomationSchedulerInterface::class => CrmAutomationScheduler::class,

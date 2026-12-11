@@ -20,6 +20,24 @@
 
 ### Added
 
+- **CRM-автоматизация: опциональные метрики интеграций.** Провайдеры метрик
+  Salebot, Bizon365 и UIS больше не внедряются напрямую в
+  `CrmAutomationEntityGateway`. Добавлен нейтральный контракт
+  `CrmAutomationMetricsProviderInterface` и реестр с DI-тегом
+  `crm-automation-metrics`; каждый модуль регистрирует свой адаптер, а шлюз
+  объединяет уже префиксованные ключи снимка. Если интеграция не установлена,
+  автоматизация продолжает работать без её метрик.
+
+- **Модули: build-time пакеты и генератор артефактов.** Добавлены манифест
+  `extra.finik-module`, загрузчик и генератор `bin/finik-modules`
+  (`generate|check|plan`), build-time артефакты реестра, миграций, команд,
+  frontend-пакетов и `modules.lock.json`, таблица `module_installations` и
+  разделение реестра на `core.php` + `generated.php`. Runtime-переключатели
+  `module_states` сохранены; установка и удаление кода выполняются пересборкой
+  образа, а не `PATCH /modules/{key}`. Добавлен CI-workflow `modules-ci` с
+  проверкой артефактов, backend/frontend и наборами модулей `core`,
+  `core+uis`, `core+all`.
+
 - **Сделки: фильтр по контакту.** `GET /deals` принимает `contactId` и
   фильтрует по `deals.contact_id` (как `GET /contacts/{id}/feed`), сохраняя
   постраничный `total`. В SPA фильтр передаётся в URL

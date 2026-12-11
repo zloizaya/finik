@@ -1,0 +1,123 @@
+name: modules-ci
+
+# Проверяет build-time модульную сборку: манифесты, сгенерированные артефакты,
+# синтаксис backend и production-сборку frontend.
+#
+# Матрица наборов модулей пока выражена циклом, а не отдельными job'ами:
+# optional-пакеты ещё не выделены, поэтому core+uis и core+all честно
+# пропускаются, пока соответствующие пакеты не появились в репозитории.
+# Это сохраняет один composer install и не тратит раннер на три
+# одинаковые сборки.
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: modules-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, curl, dom, fileinfo, filter, libxml, mbstring, simplexml, sodium, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-publish --no-interaction
+
+      - name: Install backend dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check generated module artifacts
+        run: php bin/finik-modules check
+
+      - name: Rebuild Yii config
+        run: composer yii-config-rebuild --no-interaction
+
+      - name: Lint PHP sources
+        run: |
+          set -euo pipefail
+          if ! find src config bin -name '*.php' -print0 \
+            | xargs -0 -n1 php -l > /tmp/php-lint.log 2>&1; then
+            cat /tmp/php-lint.log
+            exit 1
+          fi
+          tail -n 5 /tmp/php-lint.log
+
+      - name: Check module sets
+        run: |
+          set -euo pipefail
+
+          has_optional=false
+          for directory in modules/backend vendor/finik; do
+            if [ -d "$directory" ] \
+              && find "$directory" -maxdepth 3 -name composer.json -print -quit | grep -q .; then
+              has_optional=true
+            fi
+          done
+
+          for module_set in core core+uis core+all; do
+            case "$module_set" in
+              core)
+                ;;
+              core+uis)
+                if [ ! -f modules/backend/uis/composer.json ] \
+                  && [ ! -f vendor/finik/uis/composer.json ]; then
+                  echo "SKIP $module_set: optional package uis is not installed"
+                  continue
+                fi
+                ;;
+              core+all)
+                if [ "$has_optional" != true ]; then
+                  echo "SKIP $module_set: no optional packages are installed"
+                  continue
+                fi
+                ;;
+            esac
+
+            echo "CHECK $module_set"
+            php bin/finik-modules check
+            php bin/finik-modules plan
+          done
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Production build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NODE_OPTIONS: --max-old-space-size=2048
+        run: bun run build
