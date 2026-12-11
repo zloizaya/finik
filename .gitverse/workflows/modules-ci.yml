@@ -4,7 +4,7 @@ name: modules-ci
 # синтаксис backend и production-сборку frontend.
 #
 # Матрица наборов модулей пока выражена циклом, а не отдельными job'ами:
-# UIS, Bizon365 и Salebot уже выделены в modules/backend, остальные
+# UIS, Bizon365, Salebot и CRM уже выделены в modules/backend, остальные
 # optional-пакеты ещё нет. Набор core+uis проверяется, пока composer.lock
 # содержит finik/module-uis; core+all пропускается, если optional-пакетов нет
 # в рабочем дереве. Это сохраняет один composer install и не тратит раннер на

@@ -94,12 +94,6 @@ return (static function (): array {
             'frontendFeatures' => ['contracts'],
             'softDeps' => ['counterparty', 'contact'],
         ]),
-        'crm' => $module('crm', 'CRM', 'События и коммуникации с клиентами.', 'Продажи', false, ['crm'], [
-            'backendModules' => ['Crm'],
-            'frontendFeatures' => ['crm'],
-            'softDeps' => ['counterparty'],
-        ]),
-
         'imbox' => $module('imbox', 'Imbox', 'Единая лента диалогов из внешних каналов.', 'Коммуникации', false, ['imbox'], [
             'backendModules' => ['Imbox'],
             'frontendFeatures' => ['imbox'],

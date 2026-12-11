@@ -51,6 +51,9 @@ parameters:
             identifier: property.onlyWritten
             path: src/Module/*/Domain/Entity/*.php
         -
+            identifier: property.onlyWritten
+            path: modules/backend/*/src/Domain/Entity/*.php
+        -
             identifier: property.onlyRead
             path: src/Module/Bank/Domain/Entity/BankConnection.php
         -

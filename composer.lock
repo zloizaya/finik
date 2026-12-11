@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "77a1840ec15b15685374eeacc98917f4",
+    "content-hash": "2cf6f7e623b6c861df836b53355896b1",
     "packages": [
         {
             "name": "alexkart/curl-builder",
@@ -1496,6 +1496,95 @@
                 "AGPL-3.0-or-later"
             ],
             "description": "Bizon365: синхронизация вебинаров, зрителей и заказов для Finik.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "finik/module-crm",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "modules/backend/crm",
+                "reference": "f700bcb35eeaf09f044033f417f56fd0efe74b90"
+            },
+            "require": {
+                "amocrm/amocrm-api-library": "^1.17",
+                "cycle/annotated": "^4.2",
+                "cycle/entity-behavior": "^1.0",
+                "cycle/migrations": "^4.2",
+                "cycle/orm": "^2.18",
+                "ext-zlib": "*",
+                "php": "^8.2",
+                "psr/container": "^2.0",
+                "psr/http-message": "^2.0",
+                "psr/log": "^3.0.2",
+                "symfony/console": "^7.4.6 || ^8.0.6",
+                "yiisoft/error-handler": "^4.3.2",
+                "yiisoft/http": "^1.3",
+                "yiisoft/router": "^4.0.2",
+                "yiisoft/validator": "^2.5.1",
+                "zircote/swagger-php": "^4.11"
+            },
+            "type": "library",
+            "extra": {
+                "config-plugin-options": {
+                    "source-directory": "config"
+                },
+                "config-plugin": {
+                    "di": "di.php",
+                    "routes": "routes.php",
+                    "events": "events.php"
+                },
+                "finik-module": {
+                    "key": "crm",
+                    "title": "CRM",
+                    "description": "События и коммуникации с клиентами.",
+                    "group": "Продажи",
+                    "core": false,
+                    "backendModule": "Crm",
+                    "frontendPackage": "@finik/feature-crm",
+                    "frontendFeatures": [
+                        "crm"
+                    ],
+                    "routePrefixes": [
+                        "crm"
+                    ],
+                    "sections": [
+                        "nav",
+                        "pages",
+                        "settings"
+                    ],
+                    "softDeps": [
+                        "counterparty"
+                    ],
+                    "migrations": "migrations",
+                    "commands": {
+                        "crm:amocrm:extract": "App\\Module\\Crm\\Console\\AmoExtractCommand",
+                        "crm:amocrm:load": "App\\Module\\Crm\\Console\\AmoLoadCommand",
+                        "crm:amocrm:apply-user-mappings": "App\\Module\\Crm\\Console\\ApplyUserMappingsCommand",
+                        "crm:amocrm:verify": "App\\Module\\Crm\\Console\\AmoVerifyCommand",
+                        "crm:amocrm:verify-links": "App\\Module\\Crm\\Console\\AmoVerifyLinksCommand",
+                        "crm:amocrm:export-product-links": "App\\Module\\Crm\\Console\\AmoProductLinksExportCommand",
+                        "crm:amocrm:import-deal-items": "App\\Module\\Crm\\Console\\AmoDealItemsImportCommand",
+                        "crm:webhook:generate": "App\\Module\\Crm\\Console\\CrmWebhookGenerateCommand",
+                        "crm:event:replay": "App\\Module\\Crm\\Console\\CrmEventReplayCommand"
+                    }
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "App\\Module\\Crm\\": "src/"
+                },
+                "classmap": [
+                    "migrations/"
+                ]
+            },
+            "license": [
+                "AGPL-3.0-or-later"
+            ],
+            "description": "CRM: события и коммуникации с клиентами, интеграция с amoCRM и Битрикс24 для Finik.",
             "transport-options": {
                 "symlink": true,
                 "relative": true

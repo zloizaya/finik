@@ -7,6 +7,12 @@
             "ref": "",
             "hash": "99c15eed0c02680c6c8233e9c74fdfed50b7c8440c7b74380528cd3353cd95b9"
         },
+        "crm": {
+            "package": "finik/module-crm",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "7e03bbd1ef9062effd8b6f41b2a1f955690f1d3fff8fb1ca2e3bc0e95c309de8"
+        },
         "salebot": {
             "package": "finik/module-salebot",
             "version": "0.1.0",

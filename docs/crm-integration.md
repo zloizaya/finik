@@ -10,7 +10,7 @@ API: `POST /crm/webhook/{provider}/{secret}` (§43 API.md). Журнал —
 `GET /crm/events`, состояние провайдеров — `GET /crm/providers`, настройки —
 `PATCH /crm/settings`.
 
-Модуль: `src/Module/Crm/`. Таблица `crm_events` (журнал событий),
+Модуль: `modules/backend/crm/`. Таблица `crm_events` (журнал событий),
 unique-индекс `(provider, external_id, event_type)` защищает от дублей при
 ретраях CRM.
 

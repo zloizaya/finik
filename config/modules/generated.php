@@ -54,6 +54,53 @@ return array (
       'migrations' => 'modules/backend/bizon365/migrations',
     ),
   ),
+  'crm' =>
+  array (
+    'key' => 'crm',
+    'title' => 'CRM',
+    'description' => 'События и коммуникации с клиентами.',
+    'group' => 'Продажи',
+    'core' => false,
+    'backendModules' =>
+    array (
+      0 => 'Crm',
+    ),
+    'frontendFeatures' =>
+    array (
+      0 => 'crm',
+    ),
+    'routePrefixes' =>
+    array (
+      0 => 'crm',
+    ),
+    'routeNames' =>
+    array (
+    ),
+    'sections' =>
+    array (
+      0 => 'nav',
+      1 => 'pages',
+      2 => 'settings',
+    ),
+    'softDeps' =>
+    array (
+      0 => 'counterparty',
+    ),
+    'hardDeps' =>
+    array (
+    ),
+    'package' =>
+    array (
+      'name' => 'finik/module-crm',
+      'version' => '0.1.0',
+      'ref' => '',
+      'frontendPackage' => '@finik/feature-crm',
+      'slots' =>
+      array (
+      ),
+      'migrations' => 'modules/backend/crm/migrations',
+    ),
+  ),
   'salebot' =>
   array (
     'key' => 'salebot',

@@ -6744,7 +6744,7 @@ secret`, `unknown payment or status`, `status transition not allowed`).
 
 ## 43. Crm — интеграция с amoCRM / Битрикс24
 
-Модуль `src/Module/Crm/`. Внешняя CRM присылает событие сделки на webhook;
+Модуль `modules/backend/crm/`. Внешняя CRM присылает событие сделки на webhook;
 Finik создаёт плановый платёж (`ScheduledPayment`, направление `in`),
 отменяет его при проигрыше сделки или (опционально) обновляет по смене
 стадии. Журнал событий — таблица `crm_events` (миграции

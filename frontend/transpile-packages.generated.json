@@ -1,5 +1,6 @@
 [
     "@finik/feature-bizon365",
+    "@finik/feature-crm",
     "@finik/feature-salebot",
     "@finik/feature-uis"
 ]

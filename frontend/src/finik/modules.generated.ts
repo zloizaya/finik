@@ -25,6 +25,19 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         ]
     },
     {
+        "key": "crm",
+        "title": "CRM",
+        "group": "Продажи",
+        "frontendPackage": "@finik/feature-crm",
+        "frontendFeatures": [
+            "crm"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "crm"
+        ]
+    },
+    {
         "key": "salebot",
         "title": "Salebot",
         "group": "Продажи",

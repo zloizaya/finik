@@ -44,11 +44,6 @@ use App\Module\Budget\Api\Controller\BudgetController;
 use App\Module\Categorization\Api\Controller\CategorizationController;
 use App\Module\Categorization\Api\Controller\CategorizationRuleController;
 use App\Module\Category\Api\Controller\CategoryController;
-use App\Module\Crm\Api\Controller\AmoConnectionController;
-use App\Module\Crm\Api\Controller\AmoImportController;
-use App\Module\Crm\Api\Controller\CrmController;
-use App\Module\Crm\Api\Controller\CrmUserMappingController;
-use App\Module\Crm\Api\Controller\CrmWebhookController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationActionTypeController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationDraftController;
 use App\Module\CrmAutomation\Api\Controller\CrmAutomationLogController;
@@ -1120,9 +1115,6 @@ return [
     Route::get('/counterparties/{id}/contracts')
         ->action([CounterpartyController::class, 'contracts'])
         ->name('counterparty/contracts'),
-    Route::get('/counterparties/{id}/crm-events')
-        ->action([CrmController::class, 'counterpartyEvents'])
-        ->name('counterparty/crm-events'),
 
     Route::get('/contracts')
         ->action([ContractController::class, 'index'])
@@ -1878,60 +1870,6 @@ return [
     Route::delete('/imbox/conversations/{id}/link/{entityType}')
         ->action([ImboxConversationController::class, 'unlink'])
         ->name('imbox/conversation/unlink'),
-
-    // --- Модуль Crm: интеграция со сделками amoCRM/Битрикс24 (этап P2) ---
-    // Webhook публичный: доступ определяется секретом в URL и подписью провайдера.
-    Route::post('/crm/webhook/{provider}/{secret}')
-        ->action([CrmWebhookController::class, 'webhook'])
-        ->name('crm/webhook'),
-    // Настройки и журнал — admin (права из префикса crm/*).
-    Route::get('/crm/events')
-        ->action([CrmController::class, 'index'])
-        ->name('crm/events'),
-    Route::get('/crm/providers')
-        ->action([CrmController::class, 'providers'])
-        ->name('crm/providers'),
-    Route::patch('/crm/settings')
-        ->action([CrmController::class, 'update'])
-        ->name('crm/settings/update'),
-    Route::get('/crm/webhook-url/{provider}')
-        ->action([CrmController::class, 'webhookUrl'])
-        ->name('crm/webhook-url'),
-    // Подключение к amoCRM по долгоживущему токену — admin.
-    Route::get('/crm/amocrm/connection')
-        ->action([AmoConnectionController::class, 'show'])
-        ->name('crm/amocrm/connection'),
-    Route::put('/crm/amocrm/connection')
-        ->action([AmoConnectionController::class, 'connect'])
-        ->name('crm/amocrm/connection/connect'),
-    Route::put('/crm/amocrm/connection/oauth')
-        ->action([AmoConnectionController::class, 'saveOAuth'])
-        ->name('crm/amocrm/connection/oauth'),
-    Route::post('/crm/amocrm/connection/test')
-        ->action([AmoConnectionController::class, 'test'])
-        ->name('crm/amocrm/connection/test'),
-    Route::delete('/crm/amocrm/connection')
-        ->action([AmoConnectionController::class, 'disconnect'])
-        ->name('crm/amocrm/connection/disconnect'),
-    Route::get('/crm/amocrm/import/runs')
-        ->action([AmoImportController::class, 'runs'])
-        ->name('crm/amocrm/import/runs'),
-    Route::post('/crm/amocrm/import/extract')
-        ->action([AmoImportController::class, 'extract'])
-        ->name('crm/amocrm/import/extract'),
-    Route::post('/crm/amocrm/import/load')
-        ->action([AmoImportController::class, 'load'])
-        ->name('crm/amocrm/import/load'),
-    // Маппинг пользователей amoCRM → Finik. Литеральный маршрут — до {amoUserId}.
-    Route::get('/crm/amocrm/user-mappings')
-        ->action([CrmUserMappingController::class, 'index'])
-        ->name('crm/amocrm/user-mappings'),
-    Route::put('/crm/amocrm/user-mappings/{amoUserId}')
-        ->action([CrmUserMappingController::class, 'update'])
-        ->name('crm/amocrm/user-mappings/update'),
-    Route::delete('/crm/amocrm/user-mappings/{amoUserId}')
-        ->action([CrmUserMappingController::class, 'delete'])
-        ->name('crm/amocrm/user-mappings/delete'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение

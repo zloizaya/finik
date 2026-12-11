@@ -32,14 +32,16 @@
 
 ## Build-time пакеты
 
-Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены три
+Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены четыре
 пакета:
 
+- `modules/backend/crm` (`finik/module-crm`) — CRM: события и коммуникации с
+  клиентами, интеграция с amoCRM и Битрикс24;
 - `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
 - `modules/backend/bizon365` (`finik/module-bizon365`) — вебинары, зрители и
   заказы Bizon365;
 - `modules/backend/salebot` (`finik/module-salebot`) — интеграция с чат-ботом
-  Salebot, включая команду `salebot:sync-clients`.
+  Salebot.
 
 Исходники лежат в `modules/backend/<key>/src`, миграции — в
 `modules/backend/<key>/migrations`, конфигурация — в
@@ -97,9 +99,11 @@
 `modules/backend/<key>`. Один и тот же `composer.json` находится по двум путям,
 поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
 
-Пакет Salebot также объявляет `commands` в манифесте:
-`salebot:sync-clients` попадает в `config/console/commands.generated.php` и
-регистрируется без правки `config/console/commands.core.php`.
+Пакеты Salebot и CRM также объявляют `commands` в манифесте:
+`salebot:sync-clients` и девять команд `crm:*` (`crm:amocrm:*`,
+`crm:webhook:generate`, `crm:event:replay`) попадают в
+`config/console/commands.generated.php` и регистрируются без правки
+`config/console/commands.core.php`.
 
 Поддерживаемые поля: `key`, `title`, `description`, `group`, `core`,
 `backendModule`, `frontendPackage`, `frontendFeatures`, `routePrefixes`,

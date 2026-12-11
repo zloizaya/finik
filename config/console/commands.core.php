@@ -32,15 +32,6 @@ use App\Module\Bot\Console\BotUpdatesPurgeCommand;
 use App\Module\Bot\Console\BotWebhookDeleteCommand;
 use App\Module\Bot\Console\BotWebhookSecretCommand;
 use App\Module\Bot\Console\BotWebhookSetupCommand;
-use App\Module\Crm\Console\AmoExtractCommand;
-use App\Module\Crm\Console\AmoLoadCommand;
-use App\Module\Crm\Console\ApplyUserMappingsCommand;
-use App\Module\Crm\Console\AmoDealItemsImportCommand;
-use App\Module\Crm\Console\AmoProductLinksExportCommand;
-use App\Module\Crm\Console\AmoVerifyCommand;
-use App\Module\Crm\Console\AmoVerifyLinksCommand;
-use App\Module\Crm\Console\CrmEventReplayCommand;
-use App\Module\Crm\Console\CrmWebhookGenerateCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationPurgeCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
@@ -134,16 +125,6 @@ return [
     // Передача платежей в банк (P3)
     'payment:status:poll' => PaymentStatusPollCommand::class,
     'bank:webhook:secret' => BankWebhookSecretCommand::class,
-    // Интеграция с CRM (P2)
-    'crm:amocrm:extract' => AmoExtractCommand::class,
-    'crm:amocrm:load' => AmoLoadCommand::class,
-    'crm:amocrm:apply-user-mappings' => ApplyUserMappingsCommand::class,
-    'crm:amocrm:verify' => AmoVerifyCommand::class,
-    'crm:amocrm:verify-links' => AmoVerifyLinksCommand::class,
-    'crm:amocrm:export-product-links' => AmoProductLinksExportCommand::class,
-    'crm:amocrm:import-deal-items' => AmoDealItemsImportCommand::class,
-    'crm:webhook:generate' => CrmWebhookGenerateCommand::class,
-    'crm:event:replay' => CrmEventReplayCommand::class,
     // Автоматизация CRM: синхронизация справочника действий из кода,
     // периодические запуски и housekeeping черновиков/идемпотентности.
     'crm-automation:sync' => CrmAutomationSyncCommand::class,

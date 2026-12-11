@@ -7,6 +7,19 @@
 
 ### Changed
 
+- **CRM: backend-модуль вынесен в Composer-пакет.** Исходники перенесены в
+  `modules/backend/crm/src`, 12 миграций — в
+  `modules/backend/crm/migrations`, DI-привязки, маршруты и события — в
+  `modules/backend/crm/config` и подключаются через `extra.config-plugin`.
+  Namespace `App\Module\Crm` сохранён, поведение маршрутов (`crm/*` и
+  `GET /counterparties/{id}/crm-events`), DI-привязок (включая
+  `AmoReadApiFactoryInterface` для Imbox) и обработки webhook не изменились.
+  Девять команд `crm:*` теперь объявлены в манифесте пакета и попадают в
+  `config/console/commands.generated.php`; `crm-automation` остаётся в ядре.
+  Пакет `finik/module-crm` подключён path-репозиторием Composer с symlink;
+  реестр модулей, миграций и фронтенд-артефакты генерируются из
+  `extra.finik-module`.
+
 - **Bizon365: backend-модуль вынесен в Composer-пакет.** Исходники перенесены
   в `modules/backend/bizon365/src`, миграция — в
   `modules/backend/bizon365/migrations`, DI-привязки и маршруты — в
