@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Оркестратор установки и удаления build-time пакетов.**
+  `bin/finik-modules install|remove <ключ|composer-пакет>` обновляет корневой
+  `composer.json`/`composer.lock`, frontend workspace-зависимость и
+  `bun.lock`, перегенерирует артефакты, при необходимости собирает образы и
+  деплоит их по SSH. Поддерживаются `--dry-run`, `--build`, `--deploy`,
+  `--keep-sources`, `--tag`, `--host`, `--ssh-key`, `--ssh-user`,
+  `--remote-dir`, `--compose`, `--app-image`, `--frontend-image`,
+  `--health-url` и `--json`. Манифесты резервируются и восстанавливаются при
+  ошибке; данные БД не удаляются.
 - **Метаданные build-time пакетов в реестре модулей и настройках.** `GET /modules`
   теперь возвращает необязательный объект `package` (имя и версия Composer-пакета,
   ревизия, frontend-пакет и каталог, путь миграций, слоты). Вкладка «Модули»

@@ -203,6 +203,47 @@ frontend-пакета и актуальность сгенерированных
 команда завершается с кодом 1. `plan` показывает только манифесты, без
 проверки файлов.
 
+Установка и удаление пакетов выполняются оркестратором:
+
+```bash
+php bin/finik-modules install <ключ|composer-пакет> [флаги]
+php bin/finik-modules remove  <ключ|composer-пакет> [флаги]
+```
+
+`install` добавляет path-репозиторий и `require` в корневой `composer.json`,
+frontend-зависимость `workspace:*` в `frontend/package.json`, обновляет
+`composer.lock`/`bun.lock`, перегенерирует build-time артефакты и при
+необходимости собирает образы. `remove` выполняет обратные изменения и по
+умолчанию удаляет исходники пакета (`modules/backend/<key>` и
+`frontend/<frontendPath>`); `--keep-sources` оставляет их на диске. Данные в
+БД не удаляются ни в одном режиме.
+
+| Флаг | Назначение |
+|---|---|
+| `--dry-run` | показать шаги без изменения файлов и запуска команд |
+| `--build` | собрать backend- и frontend-образы после изменений |
+| `--deploy` | доставить образы на хост и перезапустить compose-сервисы |
+| `--keep-sources` | при `remove` не удалять исходники пакета |
+| `--tag=TAG` | тег образов; позволяет деплоить заранее собранные образы без `--build` |
+| `--host=HOST` | хост деплоя |
+| `--ssh-key=PATH` | приватный SSH-ключ (без passphrase) |
+| `--ssh-user=USER` | SSH-пользователь, по умолчанию `root` |
+| `--remote-dir=DIR` | каталог compose-файла на хосте |
+| `--compose=FILE` | имя compose-файла, по умолчанию `docker-compose.prod.yaml` |
+| `--app-image=NAME` | имя backend-образа, по умолчанию `finik-app` |
+| `--frontend-image=NAME` | имя frontend-образа, по умолчанию `finik-frontend` |
+| `--health-url=URL` | URL проверки после деплоя, по умолчанию `http://127.0.0.1:8080/health` |
+| `--json` | машинно-читаемый план для `--dry-run` |
+
+Перед изменениями оркестратор проверяет, что пакет не относится к ядру и что
+frontend-пакет существует и совпадает по имени. `composer.json`,
+`composer.lock`, `frontend/package.json` и `frontend/bun.lock` резервируются и
+восстанавливаются при ошибке. Деплой использует `docker save`/`scp`/
+`docker load`, генерирует override с `pull_policy: never` для сервисов
+`app`, `frontend` и `migrate`, применяет миграции и проверяет health URL.
+Удаление исходников происходит до необязательной сборки: при сбое сборки
+исходники можно восстановить из git.
+
 | Артефакт | Назначение |
 |---|---|
 | `config/modules/generated.php` | модули пакетов для реестра |

@@ -233,7 +233,7 @@ final readonly class ModuleManifestGenerator
      */
     public function doctor(): array
     {
-        $manifests = $this->loader->discover();
+        $manifests = $this->loader->discoverAll();
         $this->assertNoCoreCollisions($manifests);
         $this->assertNoRoutePrefixCollisions($manifests);
         $this->assertNoCommandCollisions($manifests);
@@ -401,7 +401,7 @@ final readonly class ModuleManifestGenerator
      */
     public function plan(): array
     {
-        $manifests = $this->loader->discover();
+        $manifests = $this->loader->discoverAll();
         $this->assertNoCoreCollisions($manifests);
         $this->assertNoRoutePrefixCollisions($manifests);
         $this->assertNoCommandCollisions($manifests);

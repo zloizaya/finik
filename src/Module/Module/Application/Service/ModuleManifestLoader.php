@@ -36,10 +36,33 @@ final readonly class ModuleManifestLoader
     }
 
     /**
+     * Все найденные пакеты, включая исходники, которые ещё не подключены
+     * к корневому composer.json. Нужен для plan/status/doctor и установки.
+     *
+     * @return list<ModuleManifest>
+     */
+    public function discoverAll(): array
+    {
+        return $this->collect(false);
+    }
+
+    /**
+     * Только пакеты, подключённые к корневому composer.json. Если корневого
+     * composer.json нет (например, в unit-тесте), возвращаются все найденные.
+     *
      * @return list<ModuleManifest>
      */
     public function discover(): array
     {
+        return $this->collect(true);
+    }
+
+    /**
+     * @return list<ModuleManifest>
+     */
+    private function collect(bool $installedOnly): array
+    {
+        $required = $installedOnly ? $this->requiredPackages() : null;
         $composerFiles = [
             ...glob($this->projectRoot . '/modules/backend/*/composer.json') ?: [],
             ...glob($this->projectRoot . '/vendor/finik/*/composer.json') ?: [],
@@ -64,6 +87,10 @@ final readonly class ModuleManifestLoader
                 continue;
             }
 
+            if ($required !== null && !isset($required[$manifest->packageName])) {
+                continue;
+            }
+
             if (isset($seen[$manifest->key])) {
                 throw new RuntimeException(sprintf(
                     'Модуль "%s" объявлен дважды: %s и %s',
@@ -80,6 +107,46 @@ final readonly class ModuleManifestLoader
         usort($manifests, static fn (ModuleManifest $a, ModuleManifest $b): int => $a->key <=> $b->key);
 
         return $manifests;
+    }
+
+    /**
+     * @return array<string, true>|null
+     */
+    private function requiredPackages(): ?array
+    {
+        $composerFile = $this->projectRoot . '/composer.json';
+        if (!is_file($composerFile)) {
+            return null;
+        }
+
+        $json = file_get_contents($composerFile);
+        if ($json === false) {
+            throw new RuntimeException('Не удалось прочитать ' . $composerFile);
+        }
+
+        try {
+            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new RuntimeException('Некорректный JSON в ' . $composerFile . ': ' . $e->getMessage(), 0, $e);
+        }
+
+        if (!is_array($decoded)) {
+            throw new RuntimeException('composer.json должен содержать JSON-объект: ' . $composerFile);
+        }
+
+        $require = $decoded['require'] ?? [];
+        if (!is_array($require)) {
+            return [];
+        }
+
+        $required = [];
+        foreach (array_keys($require) as $package) {
+            if (is_string($package) && $package !== '') {
+                $required[$package] = true;
+            }
+        }
+
+        return $required;
     }
 
     private function read(string $composerFile): ?ModuleManifest
