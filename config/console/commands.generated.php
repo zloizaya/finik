@@ -6,5 +6,6 @@ declare(strict_types=1);
 return array (
   'crm:event:replay' => 'App\\Module\\Crm\\Console\\CrmEventReplayCommand',
   'crm:webhook:generate' => 'App\\Module\\Crm\\Console\\CrmWebhookGenerateCommand',
+  'imbox:import-chats' => 'App\\Module\\Imbox\\Console\\ImboxImportChatsCommand',
   'salebot:sync-clients' => 'App\\Module\\Salebot\\Console\\SalebotSyncClientsCommand',
 );

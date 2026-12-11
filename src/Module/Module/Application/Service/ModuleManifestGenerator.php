@@ -111,7 +111,7 @@ final readonly class ModuleManifestGenerator
             ];
         }
 
-        // Ядро тоже может поставлять frontend-пакеты (Imbox, CRM Automation).
+        // Ядро тоже может поставлять frontend-пакеты (например, CRM Automation).
         // Такие модули не являются Composer-пакетами, поэтому попадают только
         // в реестр импортов, но не в modules.generated.ts и modules.lock.json.
         foreach ($this->coreModules as $key => $definition) {

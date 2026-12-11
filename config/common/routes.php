@@ -97,11 +97,6 @@ use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
-use App\Module\Imbox\Api\Controller\ImboxAmoOAuthController;
-use App\Module\Imbox\Api\Controller\ImboxConversationController;
-use App\Module\Imbox\Api\Controller\ImboxMessageController;
-use App\Module\Imbox\Api\Controller\ImboxParticipantController;
-use App\Module\Imbox\Api\Controller\ImboxSyncController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
 use App\Module\Report\Api\Controller\ReportController;
 use App\Module\Invoice\Api\Controller\InvoiceController;
@@ -1817,59 +1812,6 @@ return [
     Route::patch('/bot/settings')
         ->action([BotSettingsController::class, 'update'])
         ->name('bot/settings/update'),
-
-    // --- Модуль Imbox: беседы и история сообщений ---
-    // OAuth amoCRM (scope external_chat_history). Callback публичный:
-    // доступ защищён одноразовым state, старт/статус — admin.
-    Route::get('/imbox/amocrm/oauth/status')
-        ->action([ImboxAmoOAuthController::class, 'status'])
-        ->name('imbox/amocrm/oauth/status'),
-    Route::get('/imbox/amocrm/oauth/start')
-        ->action([ImboxAmoOAuthController::class, 'start'])
-        ->name('imbox/amocrm/oauth/start'),
-    Route::get('/imbox/amocrm/oauth/callback')
-        ->action([ImboxAmoOAuthController::class, 'callback'])
-        ->name('imbox/amocrm/oauth/callback'),
-    // Только чтение из amoCRM: локальные статусы, избранное и связи.
-    Route::get('/imbox/conversations/poll')
-        ->action([ImboxConversationController::class, 'poll'])
-        ->name('imbox/conversation/poll'),
-    Route::get('/imbox/conversations/recent')
-        ->action([ImboxConversationController::class, 'recent'])
-        ->name('imbox/conversation/recent'),
-    Route::get('/imbox/conversations')
-        ->action([ImboxConversationController::class, 'index'])
-        ->name('imbox/conversation/index'),
-    Route::post('/imbox/sync')
-        ->action([ImboxSyncController::class, 'sync'])
-        ->name('imbox/sync'),
-    Route::post('/imbox/conversations/bulk-status')
-        ->action([ImboxConversationController::class, 'bulkStatus'])
-        ->name('imbox/conversation/bulk-status'),
-    Route::get('/imbox/conversations/{id}/messages')
-        ->action([ImboxMessageController::class, 'index'])
-        ->name('imbox/message/index'),
-    Route::get('/imbox/conversations/{id}/participants')
-        ->action([ImboxParticipantController::class, 'index'])
-        ->name('imbox/participant/index'),
-    Route::get('/imbox/conversations/{id}')
-        ->action([ImboxConversationController::class, 'view'])
-        ->name('imbox/conversation/view'),
-    Route::patch('/imbox/conversations/{id}/status')
-        ->action([ImboxConversationController::class, 'status'])
-        ->name('imbox/conversation/status'),
-    Route::patch('/imbox/conversations/{id}/favorite')
-        ->action([ImboxConversationController::class, 'favorite'])
-        ->name('imbox/conversation/favorite'),
-    Route::post('/imbox/conversations/{id}/read')
-        ->action([ImboxConversationController::class, 'read'])
-        ->name('imbox/conversation/read'),
-    Route::post('/imbox/conversations/{id}/link')
-        ->action([ImboxConversationController::class, 'link'])
-        ->name('imbox/conversation/link'),
-    Route::delete('/imbox/conversations/{id}/link/{entityType}')
-        ->action([ImboxConversationController::class, 'unlink'])
-        ->name('imbox/conversation/unlink'),
 
     // --- Модуль CrmAutomation: триггеры и действия для CRM ---
     // Имена маршрутов начинаются с `crm-automation/`, поэтому выключение

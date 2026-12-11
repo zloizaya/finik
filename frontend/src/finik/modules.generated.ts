@@ -41,6 +41,20 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         ]
     },
     {
+        "key": "imbox",
+        "title": "Imbox",
+        "group": "Коммуникации",
+        "frontendPackage": "@finik/feature-imbox",
+        "frontendPath": "packages/feature-imbox",
+        "frontendFeatures": [
+            "imbox"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "imbox"
+        ]
+    },
+    {
         "key": "salebot",
         "title": "Salebot",
         "group": "Продажи",

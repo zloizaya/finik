@@ -385,25 +385,6 @@ use App\Module\Bot\Infrastructure\Provider\TelegramBotProvider;
 use App\Module\Bot\Infrastructure\Repository\CycleBotLinkCodeRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotProcessedUpdateRepository;
 use App\Module\Bot\Infrastructure\Repository\CycleBotUserLinkRepository;
-use App\Module\Imbox\Application\Service\ImboxAmoOAuthService;
-use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
-use App\Module\Imbox\Application\Service\ImboxService;
-use App\Module\Imbox\Application\Service\ImboxServiceInterface;
-use App\Module\Imbox\Application\Service\ImboxSyncService;
-use App\Module\Imbox\Application\Service\ImboxSyncServiceInterface;
-use App\Module\Imbox\Application\Service\ImboxTalkSourceInterface;
-use App\Module\Imbox\Domain\Repository\ImboxAmoOAuthTokenRepositoryInterface;
-use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
-use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
-use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
-use App\Module\Imbox\Domain\Service\ImboxAmoReadApiFactoryInterface;
-use App\Module\Imbox\Domain\ValueObject\AmoOAuthConfig;
-use App\Module\Imbox\Infrastructure\Amo\AmoImboxTalkSource;
-use App\Module\Imbox\Infrastructure\Amo\ImboxAmoReadApiFactory;
-use App\Module\Imbox\Infrastructure\Repository\CycleImboxAmoOAuthTokenRepository;
-use App\Module\Imbox\Infrastructure\Repository\CycleImboxConversationRepository;
-use App\Module\Imbox\Infrastructure\Repository\CycleImboxMessageRepository;
-use App\Module\Imbox\Infrastructure\Repository\CycleImboxParticipantRepository;
 use App\Module\CrmAutomation\Application\Action\ActionExecutor;
 use App\Module\CrmAutomation\Application\Action\ActionValidator;
 use App\Module\CrmAutomation\Application\Condition\ConditionEngine;
@@ -468,7 +449,6 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankConnectionRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankStatementImportRepository;
 use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
-use App\Tests\Support\Helper\ImboxTalkSourceStub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
 use App\Module\Settings\Application\Service\DatabasePurgeService;
@@ -967,28 +947,6 @@ return [
 
         return new BotProviderRegistry($telegram, $max);
     },
-    // Модуль Imbox: беседы и история сообщений.
-    ImboxAmoOAuthTokenRepositoryInterface::class => CycleImboxAmoOAuthTokenRepository::class,
-    ImboxConversationRepositoryInterface::class => CycleImboxConversationRepository::class,
-    ImboxMessageRepositoryInterface::class => CycleImboxMessageRepository::class,
-    ImboxParticipantRepositoryInterface::class => CycleImboxParticipantRepository::class,
-    // OAuth amoCRM для Imbox: client_id/client_secret читаются из настроек
-    // подключения CRM, redirect URI — из текущего запроса. Env не нужен.
-    AmoOAuthConfig::class => static fn(): AmoOAuthConfig => new AmoOAuthConfig(),
-    ImboxAmoOAuthServiceInterface::class => ImboxAmoOAuthService::class,
-    ImboxAmoReadApiFactoryInterface::class => ImboxAmoReadApiFactory::class,
-    ImboxTalkSourceInterface::class => static function (ContainerInterface $container): ImboxTalkSourceInterface {
-        if (Environment::isTest()) {
-            /** @var ImboxTalkSourceInterface $stub */
-            $stub = $container->get(ImboxTalkSourceStub::class);
-
-            return $stub;
-        }
-
-        return $container->get(AmoImboxTalkSource::class);
-    },
-    ImboxServiceInterface::class => ImboxService::class,
-    ImboxSyncServiceInterface::class => ImboxSyncService::class,
     // Модуль CrmAutomation: правила автоматизации CRM, справочник действий,
     // журнал срабатываний, run-once, черновики и webhook-доставки.
     CrmAutomationRuleRepositoryInterface::class => CycleCrmAutomationRuleRepository::class,

@@ -103,6 +103,56 @@ return array (
       'frontendPath' => 'packages/feature-crm',
     ),
   ),
+  'imbox' =>
+  array (
+    'key' => 'imbox',
+    'title' => 'Imbox',
+    'description' => 'Единая лента диалогов из внешних каналов.',
+    'group' => 'Коммуникации',
+    'core' => false,
+    'backendModules' =>
+    array (
+      0 => 'Imbox',
+    ),
+    'frontendFeatures' =>
+    array (
+      0 => 'imbox',
+    ),
+    'routePrefixes' =>
+    array (
+      0 => 'imbox',
+    ),
+    'routeNames' =>
+    array (
+    ),
+    'sections' =>
+    array (
+      0 => 'nav',
+      1 => 'pages',
+    ),
+    'softDeps' =>
+    array (
+      0 => 'counterparty',
+      1 => 'contact',
+      2 => 'deal',
+      3 => 'crm-automation',
+    ),
+    'hardDeps' =>
+    array (
+    ),
+    'package' =>
+    array (
+      'name' => 'finik/module-imbox',
+      'version' => '0.1.0',
+      'ref' => '',
+      'frontendPackage' => '@finik/feature-imbox',
+      'slots' =>
+      array (
+      ),
+      'migrations' => 'modules/backend/imbox/migrations',
+      'frontendPath' => 'packages/feature-imbox',
+    ),
+  ),
   'salebot' =>
   array (
     'key' => 'salebot',

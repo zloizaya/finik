@@ -83,9 +83,9 @@ export const MODULE_EXPORTS = {
 
 В реестр попадают модули с `frontendPath`: и установленные Composer-пакеты
 (`extra.finik-module`), и core-модули (`config/modules/core.php`, например
-`imbox` и `crm-automation`). Core-модули не добавляются в
-`modules.generated.ts`, `modules.lock.json` и манифесты пакетов — для них
-`frontendPackage`/`frontendPath` задаются прямо в реестре core. Если по
+`crm-automation`). Core-модули не добавляются в `modules.generated.ts`,
+`modules.lock.json` и манифесты пакетов — для них `frontendPackage`/
+`frontendPath` задаются прямо в реестре core. Если по
 указанному `frontendPath` нет `frontend/package.json` (пакет не установлен),
 импорт пропускается; если таких модулей нет, генерируется
 `export const MODULE_EXPORTS = {};`, и ядро собирается без импорта

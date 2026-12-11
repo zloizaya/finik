@@ -4,6 +4,11 @@ Imbox повторяет основной сценарий amoCRM imBox внут
 это **read-only импорт**: Finik забирает из amoCRM беседы и историю сообщений,
 но ничего не отправляет и не изменяет в amoCRM.
 
+Backend-код вынесен в Composer-пакет `finik/module-imbox`
+(`modules/backend/imbox`), namespace `App\Module\Imbox`, маршруты `/imbox/*` и
+команда `imbox:import-chats` не изменились. Настройка и эксплуатация ниже
+описывают актуальное поведение.
+
 ## Что переносится
 
 - беседы из `GET /api/v4/talks`;

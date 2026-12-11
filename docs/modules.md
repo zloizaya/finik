@@ -32,11 +32,13 @@
 
 ## Build-time пакеты
 
-Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены четыре
-модульных пакета:
+Модуль можно поставлять отдельным Composer-пакетом. Сейчас вынесены пять
+модульных пакетов:
 
 - `modules/backend/crm` (`finik/module-crm`) — CRM: события и коммуникации с
   клиентами;
+- `modules/backend/imbox` (`finik/module-imbox`) — единая лента диалогов из
+  внешних каналов;
 - `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
 - `modules/backend/bizon365` (`finik/module-bizon365`) — вебинары, зрители и
   заказы Bizon365;
@@ -76,10 +78,10 @@ TypeScript/TSX-исходники через `transpilePackages`. Импорты
 - `@finik/feature-salebot` (`packages/feature-salebot`) — настройки Salebot,
   вкладка контрагента и страница клиентов.
 
-Установленные Composer-манифесты `crm`, `uis`, `bizon365` и `salebot`
-объявляют `frontendPath`. Для core-модулей `imbox` и `crm-automation`
+Установленные Composer-манифесты `crm`, `imbox`, `uis`, `bizon365` и `salebot`
+объявляют `frontendPath`. Для core-модуля `crm-automation`
 `frontendPackage`/`frontendPath` заданы прямо в `config/modules/core.php`:
-они попадают в `module-exports.generated.ts`, но не в манифесты пакетов,
+он попадает в `module-exports.generated.ts`, но не в манифесты пакетов,
 `modules.generated.ts` и `modules.lock.json`. `entities/crm.ts`,
 `entities/crm-automation.ts`, `entities/bizon365.ts`, `entities/imbox.ts` и
 `entities/salebot.ts` остаются в ядре как общие контракты типов и мапперов.
@@ -144,12 +146,12 @@ build-time packaging без Module Federation и без runtime-загрузки
 `modules/backend/<key>`. Один и тот же `composer.json` находится по двум путям,
 поэтому загрузчик манифестов дедуплицирует файлы по `realpath`.
 
-Пакеты Salebot и CRM также объявляют `commands` в манифесте:
-`salebot:sync-clients`, `crm:webhook:generate` и `crm:event:replay` попадают в
-`config/console/commands.generated.php` и регистрируются без правки
-`config/console/commands.core.php`. Команды `crm:amocrm:*` объявлены в
-`modules/backend/crm-amocrm/config/params-console.php` и подключаются через
-`extra.config-plugin` группы `params-console`.
+Пакеты Salebot, CRM и Imbox также объявляют `commands` в манифесте:
+`salebot:sync-clients`, `crm:webhook:generate`, `crm:event:replay` и
+`imbox:import-chats` попадают в `config/console/commands.generated.php` и
+регистрируются без правки `config/console/commands.core.php`. Команды
+`crm:amocrm:*` объявлены в `modules/backend/crm-amocrm/config/params-console.php`
+и подключаются через `extra.config-plugin` группы `params-console`.
 
 Provider-пакеты `crm-amocrm` и `crm-bitrix24` не объявляют
 `extra.finik-module`: `crm-amocrm` добавляет `config/di.php`, маршруты и

@@ -6,6 +6,7 @@ declare(strict_types=1);
 return array (
   0 => 'modules/backend/bizon365/migrations',
   1 => 'modules/backend/crm/migrations',
-  2 => 'modules/backend/salebot/migrations',
-  3 => 'modules/backend/uis/migrations',
+  2 => 'modules/backend/imbox/migrations',
+  3 => 'modules/backend/salebot/migrations',
+  4 => 'modules/backend/uis/migrations',
 );

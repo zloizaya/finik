@@ -13,6 +13,12 @@
             "ref": "",
             "hash": "898f858b04c67f9d2b11895d2cd80f9e06b81ae926ecca5bfb94d75c4a6bacd5"
         },
+        "imbox": {
+            "package": "finik/module-imbox",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "cf19b10abba43d19ecd2fb627bf911fed76e2305b21dd101c1d85bad52eb74f4"
+        },
         "salebot": {
             "package": "finik/module-salebot",
             "version": "0.1.0",

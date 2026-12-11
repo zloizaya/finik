@@ -49,7 +49,6 @@ use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Import\Console\ImportPurgeCommand;
-use App\Module\Imbox\Console\ImboxImportChatsCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
@@ -120,8 +119,6 @@ return [
     'bot:updates:purge' => BotUpdatesPurgeCommand::class,
     'bot:webhook:delete' => BotWebhookDeleteCommand::class,
     'bot:webhook:secret' => BotWebhookSecretCommand::class,
-    // Импорт исторических чатов из CSV-выгрузки amoCRM.
-    'imbox:import-chats' => ImboxImportChatsCommand::class,
     // Передача платежей в банк (P3)
     'payment:status:poll' => PaymentStatusPollCommand::class,
     'bank:webhook:secret' => BankWebhookSecretCommand::class,

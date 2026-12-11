@@ -7,15 +7,27 @@
 
 ### Changed
 
+- **Imbox: backend-модуль вынесен в Composer-пакет `finik/module-imbox`.**
+  Исходники перенесены в `modules/backend/imbox/src`, миграции — в
+  `modules/backend/imbox/migrations`, DI-привязки и маршруты — в
+  `modules/backend/imbox/config`. Namespace `App\Module\Imbox` сохранён,
+  маршруты `/imbox/*` (порядок, методы, имена и middleware) и команда
+  `imbox:import-chats` не изменились; команда регистрируется из манифеста
+  пакета. Cycle находит сущности через `@root/modules/backend`, Swagger
+  обходит `Api`-каталог пакета, миграции учитываются в `/ready`, а
+  `frontendPackage`/`frontendPath` переехали из `config/modules/core.php`
+  в манифест пакета. Реестр модулей, миграций, команд и frontend-артефакты
+  перегенерированы; API-контракты, права и поведение не изменились.
+
 - **Frontend: Imbox вынесен в build-time пакет `@finik/feature-imbox`.**
   Лента диалогов Imbox и блок последних диалогов перенесены в Bun-workspace
   `frontend/packages/feature-imbox`. Ядро больше не импортирует
   `features/imbox` и `pages/imbox` статически: маршрут `imbox` рендерит
   `ImboxPage` через `ModuleSlot`, а карточки контакта, контрагента и сделки —
-  `ImboxRecentConversations` с прежними пропсами. Core-модуль `imbox` объявляет
-  `frontendPackage`/`frontendPath` в `config/modules/core.php`, поэтому пакет
-  попадает в `module-exports.generated.ts`, не становясь Composer-пакетом и
-  записью `modules.lock.json`. API-контракты, права, маршруты и поведение не
+  `ImboxRecentConversations` с прежними пропсами. Модуль `imbox` объявляет
+  `frontendPackage`/`frontendPath` в манифесте (после backend-экстракции —
+  `finik/module-imbox`), поэтому пакет попадает в
+  `module-exports.generated.ts`. API-контракты, права, маршруты и поведение не
   изменились.
 
 - **Frontend: CRM Automation вынесена в build-time пакет

@@ -96,14 +96,6 @@ return (static function (): array {
             'frontendFeatures' => ['contracts'],
             'softDeps' => ['counterparty', 'contact'],
         ]),
-        'imbox' => $module('imbox', 'Imbox', 'Единая лента диалогов из внешних каналов.', 'Коммуникации', false, ['imbox'], [
-            'backendModules' => ['Imbox'],
-            'frontendPackage' => '@finik/feature-imbox',
-            'frontendPath' => 'packages/feature-imbox',
-            'frontendFeatures' => ['imbox'],
-            'sections' => ['nav', 'pages'],
-            'softDeps' => ['counterparty', 'contact', 'deal', 'crm-automation'],
-        ]),
         'crm-automation' => $module('crm-automation', 'Автоматизация CRM', 'Триггеры, условия и действия для сделок и счетов.', 'Продажи', false, ['crm-automation'], [
             'backendModules' => ['CrmAutomation'],
             'frontendPackage' => '@finik/feature-crm-automation',

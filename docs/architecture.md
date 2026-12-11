@@ -56,8 +56,9 @@ Namespace пакета остаётся `App\Module\<Имя>`; Composer подк
 path-репозиторий, а `extra.config-plugin` добавляет DI, маршруты и слушатели
 в корневые группы. Cycle находит сущности пакетов через
 `@root/modules/backend` в `entity-paths`, Swagger обходит их `Api`-каталоги, а
-миграции попадают в `config/migrations.generated.php`. Пример —
-`modules/backend/uis` (`finik/module-uis`), см. `docs/modules.md`.
+миграции попадают в `config/migrations.generated.php`. Примеры —
+`modules/backend/uis` (`finik/module-uis`) и `modules/backend/imbox`
+(`finik/module-imbox`), см. `docs/modules.md`.
 
 ## API-слой
 - Базовые презентеры и фабрика ответов — `src/Api/Shared/`
@@ -125,6 +126,7 @@ path-репозиторий, а `extra.config-plugin` добавляет DI, м�
 | Categorization | Автокатегоризация операций |
 | Bot | Telegram/MAX боты |
 | Crm | amoCRM/Битрикс24 webhooks |
+| Imbox | Лента диалогов из внешних каналов |
 | PaymentRequest | Заявки на оплату, светофор, маршруты |
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
