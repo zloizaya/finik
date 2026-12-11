@@ -52,6 +52,15 @@ const MODULES: ModuleDefinition[] = [
     core: false,
     softDeps: ['product'],
     hardDeps: [],
+    package: {
+      name: 'finik/module-warehouse',
+      version: '0.1.0',
+      ref: 'abc123',
+      frontendPackage: '@finik/feature-warehouse',
+      frontendPath: 'packages/feature-warehouse',
+      migrations: 'modules/backend/warehouse/migrations',
+      slots: ['deal-detail'],
+    },
   },
 ];
 
@@ -99,5 +108,27 @@ describe('ModulesSettingsTab', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Сбросить фильтры/i })[0]);
 
     expect(screen.getAllByText('Контрагенты').length).toBeGreaterThan(0);
+  });
+
+  it('shows build-time package metadata and the runtime toggle note', () => {
+    renderWithProviders(<ModulesSettingsTab />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Склады/ })[0]);
+
+    expect(screen.getByText('finik/module-warehouse · 0.1.0')).toBeInTheDocument();
+    expect(screen.getByText('@finik/feature-warehouse')).toBeInTheDocument();
+    expect(screen.getByText('packages/feature-warehouse')).toBeInTheDocument();
+    expect(screen.getByText('modules/backend/warehouse/migrations')).toBeInTheDocument();
+    expect(screen.getByText('deal-detail')).toBeInTheDocument();
+    expect(screen.getByText('Включение и пакеты')).toBeInTheDocument();
+  });
+
+  it('does not show package rows for a core module', () => {
+    renderWithProviders(<ModulesSettingsTab />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /Авторизация/ })[0]);
+
+    expect(screen.getByText('Включение и пакеты')).toBeInTheDocument();
+    expect(screen.queryByText('Пакет')).not.toBeInTheDocument();
   });
 });

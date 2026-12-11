@@ -430,11 +430,26 @@ Query-параметры (опциональны, применяются вме�
       "enabled": true,
       "core": false,
       "softDeps": [],
-      "hardDeps": []
+      "hardDeps": [],
+      "package": {
+        "name": "finik/module-imbox",
+        "version": "0.1.0",
+        "ref": "abc1234",
+        "frontendPackage": "@finik/feature-imbox",
+        "frontendPath": "packages/feature-imbox",
+        "migrations": "modules/backend/imbox/migrations",
+        "slots": ["deal-detail", "contact-detail"]
+      }
     }
   ]
 }
 ```
+
+Поле `package` присутствует только у модулей, установленных как build-time
+Composer-пакет; у ядра и модулей из `config/modules/core.php` оно равно `null`.
+`PATCH /modules/{key}` меняет только runtime-состояние: маршруты и разделы
+скрываются, но код пакета не удаляется. Установка или удаление пакета требуют
+сборки нового образа и повторного деплоя; данные в БД сохраняются.
 
 ### PATCH `/modules/{key}` — включить/отключить модуль
 

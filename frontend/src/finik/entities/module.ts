@@ -22,6 +22,16 @@ export type ModuleKey = string;
 /** Module map from `GET /auth/me`; a missing key means the module is enabled. */
 export type ModuleMap = Record<ModuleKey, boolean>;
 
+export interface ModulePackage {
+  name: string;
+  version: string;
+  ref: string;
+  frontendPackage: string;
+  frontendPath: string;
+  migrations: string;
+  slots: string[];
+}
+
 export interface ModuleDefinition {
   key: ModuleKey;
   title: string;
@@ -31,6 +41,8 @@ export interface ModuleDefinition {
   core: boolean;
   softDeps: ModuleKey[];
   hardDeps: ModuleKey[];
+  /** Present for modules installed as build-time Composer packages. */
+  package?: ModulePackage | null;
 }
 
 /** A module is enabled unless the backend explicitly says otherwise. */

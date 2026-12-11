@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Button,
   Dialog,
   DropdownMenu,
@@ -197,6 +198,11 @@ function ModuleIdentity({ module, onDetails }: { module: ModuleDefinition; onDet
           {module.core && (
             <Label theme="utility" size="xs">
               ядро
+            </Label>
+          )}
+          {module.package && (
+            <Label theme="info" size="xs">
+              пакет
             </Label>
           )}
         </button>
@@ -754,6 +760,70 @@ export function ModulesSettingsTab() {
                 <Text variant="body-2">Код модуля</Text>
                 <Text variant="code-inline-2">{detailsModule.key}</Text>
               </div>
+              {detailsModule.package && (
+                <>
+                  <div className={styles.detailsRow}>
+                    <Text variant="body-2">Пакет</Text>
+                    <Text variant="body-1">
+                      {detailsModule.package.name}
+                      {detailsModule.package.version
+                        ? ` · ${detailsModule.package.version}`
+                        : ''}
+                    </Text>
+                  </div>
+                  {detailsModule.package.ref && (
+                    <div className={styles.detailsRow}>
+                      <Text variant="body-2">Ревизия</Text>
+                      <Text variant="code-inline-2">{detailsModule.package.ref}</Text>
+                    </div>
+                  )}
+                  {detailsModule.package.frontendPackage && (
+                    <div className={styles.detailsRow}>
+                      <Text variant="body-2">Frontend-пакет</Text>
+                      <Text variant="code-inline-2">
+                        {detailsModule.package.frontendPackage}
+                      </Text>
+                    </div>
+                  )}
+                  {detailsModule.package.frontendPath && (
+                    <div className={styles.detailsRow}>
+                      <Text variant="body-2">Каталог frontend</Text>
+                      <Text variant="code-inline-2">{detailsModule.package.frontendPath}</Text>
+                    </div>
+                  )}
+                  {detailsModule.package.migrations && (
+                    <div className={styles.detailsRow}>
+                      <Text variant="body-2">Миграции</Text>
+                      <Text variant="code-inline-2">{detailsModule.package.migrations}</Text>
+                    </div>
+                  )}
+                  {detailsModule.package.slots.length > 0 && (
+                    <div className={styles.detailsRow}>
+                      <Text variant="body-2">Слоты</Text>
+                      <div className={styles.dependencyList}>
+                        {detailsModule.package.slots.map((slot) => (
+                          <Label key={slot} theme="normal" size="xs">
+                            {slot}
+                          </Label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+              <Alert
+                theme="info"
+                view="filled"
+                title="Включение и пакеты"
+                qa="module-runtime-note"
+                message={
+                  <Text variant="body-1">
+                    Переключатель скрывает маршруты и разделы модуля, но не удаляет код.
+                    Установка или удаление build-time пакета выполняются сборкой нового образа
+                    и повторным деплоем. Данные в базе сохраняются.
+                  </Text>
+                }
+              />
               <div className={styles.detailsRow}>
                 <Text variant="body-2">Обязательные зависимости</Text>
                 <div className={styles.dependencyList}>
