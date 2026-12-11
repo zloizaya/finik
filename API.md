@@ -7888,9 +7888,12 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 Интеграция с виртуальной АТС UIS: журнал звонков, матчинг с CRM и
 исходящие звонки с внутреннего номера.
 
-- `GET /uis/settings` — настройки интеграции (admin);
+- `GET /uis/settings` — настройки интеграции (admin). Содержит
+  `webhookConfigured` и `webhookError`; если `APP_MASTER_KEY` не задан,
+  webhook-URL не генерируется, но настройки открываются без 500;
 - `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
-  (admin, `accessToken` write-only);
+  (admin, `accessToken` write-only). Без `APP_MASTER_KEY` сохранение токена
+  возвращает 422 с пояснением;
 - `POST /uis/settings/test` — проверка подключения через `get.employees`
   (admin, без звонка);
 - `GET /uis/call-logs?direction=&status=&counterpartyId=&dealId=&from=&to=&page=&perPage=`

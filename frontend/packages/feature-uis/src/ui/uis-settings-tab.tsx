@@ -144,6 +144,13 @@ function UisSettingsForm({ settings }: { settings: UisSettings }) {
               Копировать
             </Button>
           </div>
+          {settings.webhookConfigured === false ? (
+            <div style={{ marginTop: 8 }}>
+              <Label theme="warning">
+                Webhook недоступен: не настроен APP_MASTER_KEY. Задайте ключ в окружении и перезапустите приложение.
+              </Label>
+            </div>
+          ) : null}
         </div>
 
         <div>

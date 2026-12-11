@@ -192,6 +192,11 @@
 
 ### Fixed
 
+- **UIS: настройки без `APP_MASTER_KEY`.** `GET /uis/settings` больше не
+  падает с 500, если мастер-ключ не задан: webhook-URL не генерируется,
+  ответ содержит `webhookConfigured=false` и `webhookError`, а вкладка
+  настроек показывает предупреждение. Сохранение access-токена без ключа
+  возвращает 422 с пояснением вместо необработанного исключения.
 - **Frontend Docker-сборка с workspace-пакетами.** `frontend/Dockerfile`
   копирует каталог `packages` до `bun install --frozen-lockfile`, иначе
   Docker-сборка падала на отсутствующих workspace-пакетах

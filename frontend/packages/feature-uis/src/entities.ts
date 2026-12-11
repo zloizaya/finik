@@ -45,8 +45,10 @@ export interface UisSettings {
   enabled: boolean;
   apiEndpoint: string;
   tokenConfigured: boolean;
-  webhookPath: string;
+  webhookPath: string | null;
   webhookUrl: string | null;
+  webhookConfigured?: boolean;
+  webhookError?: string | null;
   employeeMap: Record<string, string>;
 }
 

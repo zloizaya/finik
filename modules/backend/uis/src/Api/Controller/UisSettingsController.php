@@ -26,6 +26,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Uis\Application\Service\UisClientInterface;
 use App\Module\Uis\Application\Service\UisSettingsServiceInterface;
 use App\Module\Uis\Domain\Exception\UisException;
+use App\Shared\Security\MissingSecretBoxKeyException;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -116,7 +117,14 @@ final readonly class UisSettingsController
         }
 
         if ($hasToken) {
-            $this->settings->setToken($token === '' || $token === null ? null : $token);
+            try {
+                $this->settings->setToken($token === '' || $token === null ? null : $token);
+            } catch (MissingSecretBoxKeyException) {
+                return $this->responseFactory->fail(
+                    'Сохранение токена недоступно: не настроен мастер-ключ шифрования (APP_MASTER_KEY).',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
         }
         if ($hasEmployeeMap) {
             $this->settings->setEmployeeMap($employeeMap);
@@ -169,14 +177,24 @@ final readonly class UisSettingsController
      */
     private function present(): array
     {
-        $secret = $this->settings->ensureWebhookSecret();
+        $secret = null;
+        $webhookError = null;
+        try {
+            $secret = $this->settings->ensureWebhookSecret();
+        } catch (MissingSecretBoxKeyException) {
+            // Настройки должны открываться даже без APP_MASTER_KEY: webhook
+            // останется недоступным, а UI покажет предупреждение.
+            $webhookError = 'Мастер-ключ шифрования не настроен (APP_MASTER_KEY).';
+        }
 
         return [
             'enabled' => $this->settings->isEnabled(),
             'apiEndpoint' => $this->settings->getApiEndpoint(),
             'tokenConfigured' => $this->settings->hasToken(),
-            'webhookPath' => '/uis/webhook/' . $secret,
-            'webhookUrl' => $this->webhookUrl($secret),
+            'webhookPath' => $secret === null ? null : '/uis/webhook/' . $secret,
+            'webhookUrl' => $secret === null ? null : $this->webhookUrl($secret),
+            'webhookConfigured' => $secret !== null,
+            'webhookError' => $webhookError,
             'employeeMap' => $this->settings->getEmployeeMap(),
         ];
     }
