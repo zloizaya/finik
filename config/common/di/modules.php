@@ -409,7 +409,7 @@ use App\Module\Crm\Domain\Repository\CrmUserMappingRepositoryInterface;
 use App\Module\Crm\Domain\Service\AmoAccountGatewayInterface;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
 use App\Module\Crm\Domain\Service\AmoRawStorageInterface;
-use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiFactoryInterface;
 use App\Module\Crm\Domain\Service\CrmEventProcessorInterface;
 use App\Module\Crm\Domain\Service\CrmSettingsServiceInterface;
 use App\Module\Crm\Domain\Service\CrmUserMappingServiceInterface;

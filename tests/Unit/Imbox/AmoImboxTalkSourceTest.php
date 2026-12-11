@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Imbox;
 
 use AmoCRM\Exceptions\AmoCRMApiException;
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Domain\Exception\ImboxAmoOAuthException;
 use App\Module\Imbox\Domain\Service\ImboxAmoReadApiFactoryInterface;

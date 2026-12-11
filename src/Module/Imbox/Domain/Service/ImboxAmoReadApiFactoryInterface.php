@@ -22,7 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Imbox\Domain\Service;
 
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
 
 /**
  * Read-only API amoCRM для Imbox на OAuth-токене (отдельно от миграции).

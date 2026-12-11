@@ -24,8 +24,8 @@ namespace App\Module\Crm\Infrastructure\Amo;
 
 use App\Module\Crm\Domain\Exception\AmoConnectionException;
 use App\Module\Crm\Domain\Service\AmoConnectionServiceInterface;
-use App\Module\Crm\Domain\Service\AmoReadApiFactoryInterface;
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiFactoryInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
 
 final readonly class AmoSdkReadApiFactory implements AmoReadApiFactoryInterface
 {
@@ -43,6 +43,11 @@ final readonly class AmoSdkReadApiFactory implements AmoReadApiFactoryInterface
             throw AmoConnectionException::invalidToken();
         }
 
-        return new AmoSdkReadApi($state->subdomain, $token);
+        return $this->createFor($state->subdomain, $token);
+    }
+
+    public function createFor(string $subdomain, string $accessToken): AmoReadApiInterface
+    {
+        return new AmoSdkReadApi($subdomain, $accessToken);
     }
 }

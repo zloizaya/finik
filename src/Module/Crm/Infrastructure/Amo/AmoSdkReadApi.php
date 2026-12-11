@@ -30,7 +30,7 @@ use AmoCRM\Filters\PagesFilter;
 use AmoCRM\Models\ContactModel;
 use AmoCRM\Models\LeadModel;
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
 use App\Module\Crm\Domain\ValueObject\AmoPage;
 use RuntimeException;
 

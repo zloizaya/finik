@@ -20,7 +20,7 @@ declare(strict_types=1);
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace App\Module\Crm\Domain\Service;
+namespace App\Shared\Amo\Domain\Service;
 
 use App\Module\Crm\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\ValueObject\AmoPage;

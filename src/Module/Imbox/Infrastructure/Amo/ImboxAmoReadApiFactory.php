@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Imbox\Infrastructure\Amo;
 
-use App\Module\Crm\Domain\Service\AmoReadApiInterface;
-use App\Module\Crm\Infrastructure\Amo\AmoSdkReadApi;
+use App\Shared\Amo\Domain\Service\AmoReadApiFactoryInterface;
+use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
 use App\Module\Imbox\Application\Service\ImboxAmoOAuthServiceInterface;
 use App\Module\Imbox\Domain\Service\ImboxAmoReadApiFactoryInterface;
 
@@ -31,6 +31,7 @@ final readonly class ImboxAmoReadApiFactory implements ImboxAmoReadApiFactoryInt
 {
     public function __construct(
         private ImboxAmoOAuthServiceInterface $oauth,
+        private AmoReadApiFactoryInterface $factory,
     ) {
     }
 
@@ -38,6 +39,6 @@ final readonly class ImboxAmoReadApiFactory implements ImboxAmoReadApiFactoryInt
     {
         $token = $this->oauth->accessToken();
 
-        return new AmoSdkReadApi($token->subdomain, $token->accessToken);
+        return $this->factory->createFor($token->subdomain, $token->accessToken);
     }
 }
