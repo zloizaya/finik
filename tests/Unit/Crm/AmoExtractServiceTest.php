@@ -25,7 +25,7 @@ namespace App\Tests\Unit\Crm;
 use App\Module\Crm\Application\Service\AmoExtractService;
 use App\Module\Crm\Application\Service\AmoPayloadReader;
 use App\Module\Crm\Domain\Entity\AmoRawEntity;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Enum\AmoImportStatus;
 use App\Module\Crm\Infrastructure\Amo\LocalAmoRawStorage;
 use App\Tests\Support\Crm\FakeAmoConnection;

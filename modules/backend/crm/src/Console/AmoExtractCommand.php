@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Crm\Console;
 
 use App\Module\Crm\Application\Service\AmoImportRunner;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;

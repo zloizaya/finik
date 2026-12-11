@@ -29,9 +29,9 @@ use AmoCRM\Exceptions\AmoCRMApiNoContentException;
 use AmoCRM\Filters\PagesFilter;
 use AmoCRM\Models\ContactModel;
 use AmoCRM\Models\LeadModel;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
-use App\Module\Crm\Domain\ValueObject\AmoPage;
+use App\Shared\Amo\Domain\ValueObject\AmoPage;
 use RuntimeException;
 
 use function array_values;

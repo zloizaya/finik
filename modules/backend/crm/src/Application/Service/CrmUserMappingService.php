@@ -25,7 +25,7 @@ namespace App\Module\Crm\Application\Service;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Crm\Domain\Entity\CrmUserMapping;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Exception\AmoConnectionException;
 use App\Module\Crm\Domain\Exception\CrmUserMappingException;
 use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;

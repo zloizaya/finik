@@ -24,7 +24,7 @@ namespace App\Module\Crm\Application\Service;
 
 use App\Module\Crm\Domain\Entity\AmoImportRun;
 use App\Module\Crm\Domain\Entity\AmoRawEntity;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Enum\AmoImportPhase;
 use App\Module\Crm\Domain\Exception\AmoConnectionException;
 use App\Module\Crm\Domain\Repository\AmoImportRunRepositoryInterface;

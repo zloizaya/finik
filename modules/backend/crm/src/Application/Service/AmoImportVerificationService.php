@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Crm\Application\Service;
 
 use App\Module\Crm\Domain\Entity\AmoRawEntity;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Module\Crm\Domain\Exception\AmoConnectionException;
 use App\Module\Crm\Domain\Repository\AmoEntityMappingRepositoryInterface;
 use App\Module\Crm\Domain\Repository\AmoRawEntityRepositoryInterface;

@@ -22,8 +22,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Amo\Domain\Service;
 
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
-use App\Module\Crm\Domain\ValueObject\AmoPage;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\ValueObject\AmoPage;
 
 /**
  * Read-only API amoCRM для extract-фазы. Ни один метод не меняет данные.

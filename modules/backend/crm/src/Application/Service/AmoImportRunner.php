@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Crm\Application\Service;
 
 use App\Module\Crm\Domain\Entity\AmoImportRun;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 
 use function iterator_to_array;
 

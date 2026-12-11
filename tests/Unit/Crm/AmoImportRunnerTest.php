@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Crm;
 
 use App\Module\Crm\Application\Service\AmoImportRunner;
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use Codeception\Test\Unit;
 
 use function array_map;

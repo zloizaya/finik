@@ -20,7 +20,7 @@ declare(strict_types=1);
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-namespace App\Module\Crm\Domain\Enum;
+namespace App\Shared\Amo\Domain\Enum;
 
 /**
  * Сущности amoCRM, которые переносятся в Finik.

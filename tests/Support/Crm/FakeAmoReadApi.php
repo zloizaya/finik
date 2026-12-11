@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Crm;
 
-use App\Module\Crm\Domain\Enum\AmoImportEntityType;
+use App\Shared\Amo\Domain\Enum\AmoImportEntityType;
 use App\Shared\Amo\Domain\Service\AmoReadApiInterface;
-use App\Module\Crm\Domain\ValueObject\AmoPage;
+use App\Shared\Amo\Domain\ValueObject\AmoPage;
 use Throwable;
 
 final class FakeAmoReadApi implements AmoReadApiInterface
