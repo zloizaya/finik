@@ -125,8 +125,29 @@ try {
             }
             exit(1);
 
+        case 'doctor':
+            $doctor = $generator->doctor();
+            if (in_array('--json', $argv, true)) {
+                fwrite(STDOUT, json_encode(
+                    $doctor,
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+                ) . "\n");
+                exit($doctor['ok'] ? 0 : 1);
+            }
+
+            fwrite(STDOUT, sprintf("Пакетов: %d\n", $doctor['packages']));
+            if ($doctor['ok']) {
+                fwrite(STDOUT, "Проверки подключения пакетов пройдены.\n");
+                exit(0);
+            }
+
+            foreach ($doctor['errors'] as $error) {
+                fwrite(STDERR, $error . "\n");
+            }
+            exit(1);
+
         default:
-            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan|status>\n");
+            fwrite(STDOUT, "Usage: bin/finik-modules <generate|check|plan|status|doctor>\n");
             exit($command === 'help' || $command === '--help' ? 0 : 1);
     }
 } catch (Throwable $e) {

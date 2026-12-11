@@ -225,6 +225,178 @@ final readonly class ModuleManifestGenerator
     }
 
     /**
+     * Проверяет, что найденные пакеты действительно подключены к проекту:
+     * Composer path-репозиторий и require, frontend workspace-зависимость,
+     * а сгенерированные артефакты актуальны.
+     *
+     * @return array{packages: int, errors: list<string>, ok: bool}
+     */
+    public function doctor(): array
+    {
+        $manifests = $this->loader->discover();
+        $this->assertNoCoreCollisions($manifests);
+        $this->assertNoRoutePrefixCollisions($manifests);
+        $this->assertNoCommandCollisions($manifests);
+
+        $errors = $this->check();
+        $composer = $this->readJsonFile('composer.json');
+        /** @var array<string, mixed> $require */
+        $require = is_array($composer['require'] ?? null) ? $composer['require'] : [];
+        /** @var array<string, mixed> $repositories */
+        $repositories = is_array($composer['repositories'] ?? null) ? $composer['repositories'] : [];
+
+        $frontend = $this->readJsonFile('frontend/package.json');
+        /** @var array<string, mixed> $frontendDependencies */
+        $frontendDependencies = is_array($frontend['dependencies'] ?? null) ? $frontend['dependencies'] : [];
+
+        foreach ($manifests as $manifest) {
+            if (!isset($require[$manifest->packageName])) {
+                $errors[] = sprintf(
+                    'Пакет %s не добавлен в require корневого composer.json',
+                    $manifest->packageName,
+                );
+            }
+
+            if (!$this->hasPathRepository($repositories, $manifest->packagePath)) {
+                $errors[] = sprintf(
+                    'Для пакета %s нет path-репозитория %s в composer.json',
+                    $manifest->packageName,
+                    $manifest->packagePath,
+                );
+            }
+
+            if ($manifest->frontendPath !== '') {
+                $errors = array_merge(
+                    $errors,
+                    $this->checkFrontendPackage(
+                        $manifest->key,
+                        $manifest->frontendPath,
+                        $manifest->frontendPackage,
+                        $frontendDependencies,
+                    ),
+                );
+            }
+        }
+
+        foreach ($this->coreModules as $key => $definition) {
+            $frontendPath = trim((string) ($definition['frontendPath'] ?? ''), '/');
+            if ($frontendPath === '') {
+                continue;
+            }
+
+            $frontendPackage = trim((string) ($definition['frontendPackage'] ?? ''));
+            $errors = array_merge(
+                $errors,
+                $this->checkFrontendPackage($key, $frontendPath, $frontendPackage, $frontendDependencies),
+            );
+        }
+
+        $errors = array_values(array_unique($errors));
+
+        return [
+            'packages' => count($manifests),
+            'errors' => $errors,
+            'ok' => $errors === [],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $repositories
+     */
+    private function hasPathRepository(array $repositories, string $packagePath): bool
+    {
+        foreach ($repositories as $repository) {
+            if (!is_array($repository)) {
+                continue;
+            }
+
+            $url = $repository['url'] ?? null;
+            if (!is_string($url)) {
+                continue;
+            }
+
+            if (trim($url, '/') === trim($packagePath, '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $frontendDependencies
+     *
+     * @return list<string>
+     */
+    private function checkFrontendPackage(
+        string $moduleKey,
+        string $frontendPath,
+        string $frontendPackage,
+        array $frontendDependencies,
+    ): array {
+        $errors = [];
+        $packageJson = 'frontend/' . trim($frontendPath, '/') . '/package.json';
+
+        if (!is_file($this->projectRoot . '/' . $packageJson)) {
+            return [sprintf(
+                'Frontend-пакет модуля %s не найден: %s',
+                $moduleKey,
+                $packageJson,
+            )];
+        }
+
+        $package = $this->readJsonFile($packageJson);
+        $name = $package['name'] ?? null;
+        $actualName = is_string($name) ? $name : '';
+        if ($frontendPackage !== '' && $actualName !== $frontendPackage) {
+            $errors[] = sprintf(
+                'Frontend-пакет модуля %s называется "%s", ожидался "%s"',
+                $moduleKey,
+                $actualName,
+                $frontendPackage,
+            );
+        }
+
+        if ($frontendPackage !== '' && !isset($frontendDependencies[$frontendPackage])) {
+            $errors[] = sprintf(
+                'Frontend-пакет %s не добавлен в dependencies frontend/package.json',
+                $frontendPackage,
+            );
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readJsonFile(string $relativePath): array
+    {
+        $absolute = $this->projectRoot . '/' . $relativePath;
+        if (!is_file($absolute)) {
+            return [];
+        }
+
+        $content = file_get_contents($absolute);
+        if ($content === false) {
+            return [];
+        }
+
+        try {
+            $data = json_decode($content, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return [];
+        }
+
+        if (!is_array($data)) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $data */
+        return $data;
+    }
+
+    /**
      * @return list<string>
      */
     public function plan(): array

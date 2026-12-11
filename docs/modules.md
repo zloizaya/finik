@@ -187,7 +187,14 @@ php bin/finik-modules check
 php bin/finik-modules plan
 php bin/finik-modules status
 php bin/finik-modules status --json
+php bin/finik-modules doctor
+php bin/finik-modules doctor --json
 ```
+
+`doctor` — read-only проверка подключения пакетов: наличие Composer
+path-репозитория и `require`, frontend workspace-зависимости, совпадение имени
+frontend-пакета и актуальность сгенерированных артефактов. Завершается с кодом
+1, если найдены расхождения; `--json` выдаёт структурированный результат.
 
 `status` — read-only: показывает найденные пакеты с манифестом
 `extra.finik-module` (ключ, Composer-пакет, версию, ревизию, число команд,

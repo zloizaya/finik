@@ -302,6 +302,79 @@ final class ModuleManifestGeneratorTest extends Unit
         self::assertSame([], $status['artifacts']);
     }
 
+    public function testDoctorValidatesComposerAndFrontendWiring(): void
+    {
+        $package = $this->root . '/modules/backend/uis';
+        mkdir($package, 0775, true);
+        file_put_contents($package . '/composer.json', json_encode([
+            'name' => 'finik/uis',
+            'version' => '0.1.0',
+            'extra' => [
+                'finik-module' => [
+                    'key' => 'uis',
+                    'frontendPackage' => '@finik/feature-uis',
+                    'frontendPath' => 'packages/feature-uis',
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR));
+
+        mkdir($this->root . '/frontend/packages/feature-uis', 0775, true);
+        file_put_contents(
+            $this->root . '/frontend/packages/feature-uis/package.json',
+            json_encode(['name' => '@finik/feature-uis'], JSON_THROW_ON_ERROR),
+        );
+        file_put_contents(
+            $this->root . '/frontend/package.json',
+            json_encode([
+                'dependencies' => ['@finik/feature-uis' => 'workspace:*'],
+            ], JSON_THROW_ON_ERROR),
+        );
+        file_put_contents(
+            $this->root . '/composer.json',
+            json_encode([
+                'require' => ['finik/uis' => '^0.1'],
+                'repositories' => [
+                    'finik-module-uis' => [
+                        'type' => 'path',
+                        'url' => 'modules/backend/uis',
+                        'options' => ['symlink' => true],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+
+        $generator = $this->generator();
+        foreach ($generator->generate() as $path => $content) {
+            $absolute = $this->root . '/' . $path;
+            if (!is_dir(dirname($absolute))) {
+                mkdir(dirname($absolute), 0775, true);
+            }
+            file_put_contents($absolute, $content);
+        }
+
+        $doctor = $generator->doctor();
+        self::assertTrue($doctor['ok'], implode("\n", $doctor['errors']));
+        self::assertSame(1, $doctor['packages']);
+        self::assertSame([], $doctor['errors']);
+
+        file_put_contents(
+            $this->root . '/composer.json',
+            json_encode([
+                'require' => [],
+                'repositories' => [
+                    'finik-module-uis' => [
+                        'type' => 'path',
+                        'url' => 'modules/backend/uis',
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        );
+
+        $doctor = $generator->doctor();
+        self::assertFalse($doctor['ok']);
+        self::assertStringContainsString('require', implode("\n", $doctor['errors']));
+    }
+
     /**
      * @param array<string, class-string> $coreCommands
      */
