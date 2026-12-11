@@ -10,12 +10,12 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Select, Text, TextInput } from '@gravity-ui/uikit';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ContentCard, SectionLoader } from '../../../shared/ui';
-import { useSettingsQuery, useUpdateSettingMutation } from '../../settings/api/settings-api';
-import { useCurrencyCodesQuery, defaultCurrencyCode } from '../../currency/api/currencies-api';
-import styles from './crm-dictionaries.module.css';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { ContentCard, SectionLoader } from '@/finik/shared/ui';
+import { useSettingsQuery, useUpdateSettingMutation } from '@/finik/features/settings/api/settings-api';
+import { useCurrencyCodesQuery, defaultCurrencyCode } from '@/finik/features/currency/api/currencies-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 /** Вкладка «Основные»: валюта CRM по умолчанию и дни авто-провала. */
 export function CrmGeneralTab() {

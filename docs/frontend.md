@@ -19,7 +19,7 @@ frontend/src/finik/
   router.tsx          # RouteName, PATH_TO_ROUTE
   auth-store.ts       # sessionActive, roles, grants, SectionKey
 
-frontend/packages/<name>/  # Bun-workspace пакеты модулей (пилот: feature-uis)
+frontend/packages/<name>/  # Bun-workspace пакеты модулей (feature-uis, feature-crm)
 ```
 
 ## Сборка и запуск
@@ -37,19 +37,28 @@ bun install && bun run dev                       # dev (порт 3000, треб�
 Модульные frontend-пакеты живут в `frontend/packages/<name>` и подключены как
 Bun workspaces (`"workspaces": ["packages/*"]`, зависимость `workspace:*`).
 Пилот — `@finik/feature-uis` (`frontend/packages/feature-uis`): настройки UIS,
-журнал звонков, click-to-call и типы/хуки `/uis/*`. Пакет отдаёт исходники
-TypeScript/TSX через `exports`, отдельной сборки нет; `next.config.ts`
-перечисляет его в `transpilePackages`, чтобы Turbopack компилировал пакет, а не
-считал его готовым `node_modules`-кодом. Общие части ядра пакет импортирует по
-алиасу `@/finik/...`, поэтому `shared`/`entities` не дублируются.
+журнал звонков, click-to-call и типы/хуки `/uis/*`. Второй пакет —
+`@finik/feature-crm` (`frontend/packages/feature-crm`): настройки CRM,
+справочники (воронки, стадии, типы, теги, валюты), пользовательские
+сопоставления, 1С и вкладка «Сделки из CRM» карточки контрагента. Пакеты
+отдают исходники TypeScript/TSX через `exports`, отдельной сборки нет;
+`next.config.ts` перечисляет их в `transpilePackages`, чтобы Turbopack
+компилировал пакеты, а не считал их готовым `node_modules`-кодом. Общие части
+ядра пакеты импортируют по алиасу `@/finik/...`, поэтому `shared`/`entities` не
+дублируются. `entities/crm.ts` остаётся в ядре: это общий контракт типов и
+мапперов, который импортируют и core (`shared/api/query-keys.ts`), и пакет.
+Общий CSS справочников CRM (`shared/ui/crm-dictionaries.module.css`) тоже
+остаётся в ядре, потому что его использует core-вкладка дополнительных полей.
 
 Ядро не импортирует пакеты напрямую. `bin/finik-modules` генерирует
 `frontend/src/finik/app/module-exports.generated.ts`:
 
 ```ts
+import * as module_crm from "@finik/feature-crm";
 import * as module_uis from "@finik/feature-uis";
 
 export const MODULE_EXPORTS = {
+  "crm": module_crm,
   "uis": module_uis,
 };
 ```
@@ -64,6 +73,12 @@ export const MODULE_EXPORTS = {
   module="uis"
   exportName="UisCallButton"
   props={{ toNumber, dealId, counterpartyId, qa: 'deal-uis-call' }}
+/>
+<ModuleSlot module="crm" exportName="CrmSettingsTab" />
+<ModuleSlot
+  module="crm"
+  exportName="CounterpartyCrmEventsTab"
+  props={{ counterpartyId: id }}
 />
 ```
 

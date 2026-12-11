@@ -13,21 +13,21 @@ import {
   DEAL_STAGE_GROUP_LABELS,
   type DealPipeline,
   type DealStage,
-} from '../../../entities/deal';
-import { ApiError } from '../../../shared/api/http-client';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyConflict, notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+} from '@/finik/entities/deal';
+import { ApiError } from '@/finik/shared/api/http-client';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyConflict, notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
 import {
   useDealPipelinesQuery,
   useDeleteDealPipelineMutation,
   useDeleteDealStageMutation,
   useReorderDealStagesMutation,
-} from '../../deals/api/deals-api';
+} from '@/finik/features/deals/api/deals-api';
 import { PipelineFormModal } from './pipeline-form-modal';
 import { StageFormModal } from './stage-form-modal';
 import { DealAutomationPreviewModal } from './deal-automation-preview-modal';
-import styles from './crm-dictionaries.module.css';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 type PendingDelete =
   | { kind: 'pipeline'; pipeline: DealPipeline }

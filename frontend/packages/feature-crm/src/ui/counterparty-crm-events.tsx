@@ -25,12 +25,12 @@ import {
   CRM_EVENT_STATUS_THEME,
   CRM_EVENT_TYPE_LABELS,
   CRM_PROVIDER_LABELS,
-} from '../../../entities/crm';
-import type { CrmEvent } from '../../../entities/crm';
-import { ContentCard, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
-import { formatDateTimeRu } from '../../../shared/lib/date';
-import { errorToMessage } from '../../../shared/lib/form';
-import { formatKopecks } from '../../../shared/lib/money';
+} from '@/finik/entities/crm';
+import type { CrmEvent } from '@/finik/entities/crm';
+import { ContentCard, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { formatDateTimeRu } from '@/finik/shared/lib/date';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { formatKopecks } from '@/finik/shared/lib/money';
 import { useCounterpartyCrmEventsQuery } from '../api/crm-api';
 import styles from './counterparty-crm-events.module.css';
 

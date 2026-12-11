@@ -10,14 +10,14 @@ import { useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowDown, ArrowUp, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
-import type { DealTag } from '../../../entities/deal';
-import { ApiError } from '../../../shared/api/http-client';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyConflict, notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
-import { useDealTagsQuery, useDeleteDealTagMutation, useReorderDealTagsMutation } from '../../deals/api/deals-api';
+import type { DealTag } from '@/finik/entities/deal';
+import { ApiError } from '@/finik/shared/api/http-client';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyConflict, notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { useDealTagsQuery, useDeleteDealTagMutation, useReorderDealTagsMutation } from '@/finik/features/deals/api/deals-api';
 import { DealTagFormModal } from './deal-tag-form-modal';
-import styles from './crm-dictionaries.module.css';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 /** Вкладка «Теги»: CRUD, цвет, активность, usageCount, reorder. */
 export function CrmTagsTab() {

@@ -10,57 +10,57 @@
 
 import { useEffect, useState } from 'react';
 import { Checkbox, Dialog, TextInput } from '@gravity-ui/uikit';
-import type { DealTag } from '../../../entities/deal';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useCreateDealTagMutation, useUpdateDealTagMutation } from '../../deals/api/deals-api';
-import styles from './crm-dictionaries.module.css';
+import type { DealType } from '@/finik/entities/deal';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useCreateDealTypeMutation, useUpdateDealTypeMutation } from '@/finik/features/deals/api/deals-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
-export function DealTagFormModal({
+export function DealTypeFormModal({
   open,
-  tag,
+  type,
   onClose,
 }: {
   open: boolean;
-  tag: DealTag | null;
+  type: DealType | null;
   onClose: () => void;
 }) {
-  const createMutation = useCreateDealTagMutation();
-  const updateMutation = useUpdateDealTagMutation();
+  const createMutation = useCreateDealTypeMutation();
+  const updateMutation = useUpdateDealTypeMutation();
   const [name, setName] = useState('');
-  const [color, setColor] = useState('#8f5cff');
+  const [color, setColor] = useState('#4f8cff');
   const [isActive, setIsActive] = useState(true);
 
   useEffect(() => {
     if (!open) return;
-    setName(tag?.name ?? '');
-    setColor(tag?.color ?? '#8f5cff');
-    setIsActive(tag?.isActive ?? true);
-  }, [open, tag]);
+    setName(type?.name ?? '');
+    setColor(type?.color ?? '#4f8cff');
+    setIsActive(type?.isActive ?? true);
+  }, [open, type]);
 
   const save = async () => {
     if (name.trim() === '') return;
     try {
-      if (tag) {
-        await updateMutation.mutateAsync({ id: tag.id, payload: { name: name.trim(), color, isActive } });
-        notifySuccess('Тег обновлён', name.trim());
+      if (type) {
+        await updateMutation.mutateAsync({ id: type.id, payload: { name: name.trim(), color, isActive } });
+        notifySuccess('Тип обновлён', name.trim());
       } else {
         await createMutation.mutateAsync({ name: name.trim(), color, isActive });
-        notifySuccess('Тег создан', name.trim());
+        notifySuccess('Тип создан', name.trim());
       }
       onClose();
     } catch (error) {
-      notifyError('Не удалось сохранить тег', errorToMessage(error));
+      notifyError('Не удалось сохранить тип', errorToMessage(error));
     }
   };
 
   return (
-    <Dialog open={open} onClose={onClose} size="s" qa="crm-deal-tag-dialog">
-      <Dialog.Header caption={tag ? 'Изменить тег' : 'Новый тег'} />
+    <Dialog open={open} onClose={onClose} size="s" qa="crm-deal-type-dialog">
+      <Dialog.Header caption={type ? 'Изменить тип' : 'Новый тип сделки'} />
       <Dialog.Body>
         <div className={styles.formGrid}>
           <div className={styles.span2}>
-            <TextInput label="Название" value={name} onUpdate={setName} qa="crm-deal-tag-name" />
+            <TextInput label="Название" value={name} onUpdate={setName} qa="crm-deal-type-name" />
           </div>
           <div className={styles.colorField}>
             <input
@@ -68,12 +68,12 @@ export function DealTagFormModal({
               className={styles.colorInput}
               value={color}
               onChange={(event) => setColor(event.target.value)}
-              aria-label="Цвет тега"
+              aria-label="Цвет типа"
             />
             <span className={styles.colorValue}>{color}</span>
           </div>
           <div className={styles.span2}>
-            <Checkbox checked={isActive} onUpdate={setIsActive} content="Активный" qa="crm-deal-tag-active" />
+            <Checkbox checked={isActive} onUpdate={setIsActive} content="Активный" qa="crm-deal-type-active" />
           </div>
         </div>
       </Dialog.Body>
@@ -85,7 +85,7 @@ export function DealTagFormModal({
         propsButtonApply={{
           loading: createMutation.isPending || updateMutation.isPending,
           disabled: name.trim() === '',
-          qa: 'crm-deal-tag-submit',
+          qa: 'crm-deal-type-submit',
         }}
       />
     </Dialog>

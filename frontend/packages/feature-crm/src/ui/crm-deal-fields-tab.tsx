@@ -8,7 +8,7 @@
 
 /* Обратная совместимость: только поля сделки без переключателя сущностей. */
 
-import { CrmCustomFieldsTab } from '../../custom-fields/ui/crm-custom-fields-tab';
+import { CrmCustomFieldsTab } from '@/finik/features/custom-fields/ui/crm-custom-fields-tab';
 
 export function CrmDealFieldsTab() {
   return <CrmCustomFieldsTab entityTypes={['deal']} />;

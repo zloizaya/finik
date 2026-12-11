@@ -45,6 +45,7 @@
             "core": false,
             "backendModule": "Crm",
             "frontendPackage": "@finik/feature-crm",
+            "frontendPath": "packages/feature-crm",
             "frontendFeatures": [
                 "crm"
             ],

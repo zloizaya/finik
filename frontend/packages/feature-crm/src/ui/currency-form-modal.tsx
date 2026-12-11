@@ -10,11 +10,11 @@
 
 import { useEffect, useState } from 'react';
 import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
-import type { Currency } from '../../../entities/currency';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useCreateCurrencyMutation, useUpdateCurrencyMutation } from '../../currency/api/currencies-api';
-import styles from './crm-dictionaries.module.css';
+import type { Currency } from '@/finik/entities/currency';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useCreateCurrencyMutation, useUpdateCurrencyMutation } from '@/finik/features/currency/api/currencies-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 export function CurrencyFormModal({
   open,

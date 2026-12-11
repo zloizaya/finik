@@ -80,7 +80,6 @@ import { useCustomReferenceData } from '../../features/custom-fields/lib/use-cus
 import { CustomFieldsCard } from '../../features/custom-fields/ui/custom-fields-card';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
 import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
-import { CounterpartyCrmEventsTab } from '../../features/crm/ui/counterparty-crm-events';
 import { SalebotCounterpartyTab } from '../../features/salebot/ui/salebot-counterparty-tab';
 import { Bizon365CounterpartyTab } from '../../features/bizon365/ui/bizon365-counterparty-tab';
 import { ModuleSlot } from '../../app/module-slot';
@@ -561,7 +560,11 @@ export function CounterpartyDetailPage() {
     tabsContent = tabCard('Счета', 'counterparty-invoices', content);
   } else if (currentTab === 'crm') {
     tabsContent = id !== null ? (
-      <CounterpartyCrmEventsTab counterpartyId={id} />
+      <ModuleSlot
+        module="crm"
+        exportName="CounterpartyCrmEventsTab"
+        props={{ counterpartyId: id }}
+      />
     ) : (
       <EmptyState title="Нет данных" description="Некорректный контрагент" />
     );

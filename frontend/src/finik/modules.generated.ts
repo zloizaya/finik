@@ -31,7 +31,7 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "title": "CRM",
         "group": "Продажи",
         "frontendPackage": "@finik/feature-crm",
-        "frontendPath": "",
+        "frontendPath": "packages/feature-crm",
         "frontendFeatures": [
             "crm"
         ],

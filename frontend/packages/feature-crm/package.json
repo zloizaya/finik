@@ -1,0 +1,17 @@
+{
+  "name": "@finik/feature-crm",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CRM frontend package for Finik (settings, dictionaries, counterparty CRM events).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@gravity-ui/icons": "^2.22.0",
+    "@gravity-ui/uikit": "^7.49.0",
+    "@tanstack/react-query": "^5.103.2",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  }
+}

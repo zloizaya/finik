@@ -6,8 +6,8 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { renderWithProviders } from '../../../../test/render';
-import type { CrmUserMappingFinikUser, CrmUserMappingItem } from '../../../entities/crm';
+import { renderWithProviders } from '@/test/render';
+import type { CrmUserMappingFinikUser, CrmUserMappingItem } from '@/finik/entities/crm';
 import { CrmUserMappingsTab } from './crm-user-mappings-tab';
 
 const { useCrmUserMappingsQueryMock, saveMappingMock, deleteMappingMock, notifySuccessMock, notifyErrorMock } =
@@ -31,7 +31,7 @@ vi.mock('../api/crm-api', () => ({
   }),
 }));
 
-vi.mock('../../../shared/lib/toasts', () => ({
+vi.mock('@/finik/shared/lib/toasts', () => ({
   notifySuccess: notifySuccessMock,
   notifyError: notifyErrorMock,
 }));

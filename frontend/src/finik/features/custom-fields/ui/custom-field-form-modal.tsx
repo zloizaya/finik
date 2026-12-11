@@ -46,7 +46,7 @@ import {
   customFieldCodeFromName,
   isCustomFieldCodeValid,
 } from '../lib/custom-fields';
-import styles from '../../crm/ui/crm-dictionaries.module.css';
+import styles from '../../../shared/ui/crm-dictionaries.module.css';
 
 interface OptionDraft {
   value: string;

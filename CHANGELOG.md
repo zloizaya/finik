@@ -7,6 +7,17 @@
 
 ### Changed
 
+- **Frontend: CRM вынесен в build-time пакет `@finik/feature-crm`.** Настройки
+  CRM, справочники (воронки, стадии, типы, теги, валюты), пользовательские
+  сопоставления, 1С и вкладка «Сделки из CRM» карточки контрагента перенесены
+  в Bun-workspace `frontend/packages/feature-crm`. Ядро больше не импортирует
+  `features/crm` статически: настройки и карточка контрагента используют
+  `ModuleSlot` (`CrmSettingsTab`, `CounterpartyCrmEventsTab`), а реестр
+  `module-exports.generated.ts` импортирует пакет благодаря `frontendPath` в
+  манифесте `finik/module-crm`. `entities/crm.ts` остаётся в ядре как общий
+  контракт типов и мапперов; общий CSS справочников вынесен в `shared/ui`.
+  API-контракты, права и поведение не изменились.
+
 - **Frontend: первый build-time пакет UIS и слоты модулей.** UIS-фронтенд
   (настройки, журнал звонков, click-to-call, типы и хуки `/uis/*`) перенесён в
   Bun-workspace `frontend/packages/feature-uis` (`@finik/feature-uis`).

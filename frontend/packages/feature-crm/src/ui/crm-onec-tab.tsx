@@ -8,18 +8,18 @@
 
 import { useState } from 'react';
 import { Button, Checkbox, Select, Text, TextInput } from '@gravity-ui/uikit';
-import type { DealOneCImportResult } from '../../../entities/deal';
-import { today } from '../../../shared/lib/date';
-import { triggerBlobDownload } from '../../../shared/lib/download';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ContentCard } from '../../../shared/ui';
+import type { DealOneCImportResult } from '@/finik/entities/deal';
+import { today } from '@/finik/shared/lib/date';
+import { triggerBlobDownload } from '@/finik/shared/lib/download';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { ContentCard } from '@/finik/shared/ui';
 import {
   useExportAccountingToOneCMutation,
   useExportDealsToOneCMutation,
   useImportDealsFromOneCMutation,
-} from '../../deals/api/deals-api';
-import styles from './crm-dictionaries.module.css';
+} from '@/finik/features/deals/api/deals-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 /** Вкладка «1С»: выгрузка сделок/проводок и импорт XML с dryRun. */
 export function CrmOneCTab() {

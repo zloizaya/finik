@@ -8,6 +8,7 @@
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/sortable": "^10.0.0",
         "@dnd-kit/utilities": "^3.2.2",
+        "@finik/feature-crm": "workspace:*",
         "@finik/feature-uis": "workspace:*",
         "@gravity-ui/charts": "^1.59.1",
         "@gravity-ui/date-components": "^4.1.0",
@@ -98,6 +99,17 @@
         "typescript": "^5.9.3",
         "vite-tsconfig-paths": "^6.1.1",
         "vitest": "^5.0.3",
+      },
+    },
+    "packages/feature-crm": {
+      "name": "@finik/feature-crm",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@gravity-ui/icons": "^2.22.0",
+        "@gravity-ui/uikit": "^7.49.0",
+        "@tanstack/react-query": "^5.103.2",
+        "react": "^19.3.0",
+        "react-dom": "^19.3.0",
       },
     },
     "packages/feature-uis": {
@@ -251,6 +263,8 @@
     "@eslint/plugin-kit": ["@eslint/plugin-kit@0.4.1", "https://registry.npmjs.com/@eslint/plugin-kit/-/plugin-kit-0.4.1.tgz", { "dependencies": { "@eslint/core": "^0.17.0", "levn": "^0.4.1" } }, "sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA=="],
 
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
+
+    "@finik/feature-crm": ["@finik/feature-crm@workspace:packages/feature-crm"],
 
     "@finik/feature-uis": ["@finik/feature-uis@workspace:packages/feature-uis"],
 

@@ -10,14 +10,14 @@ import { useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
-import type { Currency } from '../../../entities/currency';
-import { ApiError } from '../../../shared/api/http-client';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyConflict, notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
-import { useCurrenciesQuery, useDeleteCurrencyMutation } from '../../currency/api/currencies-api';
+import type { Currency } from '@/finik/entities/currency';
+import { ApiError } from '@/finik/shared/api/http-client';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyConflict, notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { useCurrenciesQuery, useDeleteCurrencyMutation } from '@/finik/features/currency/api/currencies-api';
 import { CurrencyFormModal } from './currency-form-modal';
-import styles from './crm-dictionaries.module.css';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 /** Вкладка «Валюты»: справочник, scale (minorUnits), активность, 409 при использовании. */
 export function CrmCurrenciesTab() {

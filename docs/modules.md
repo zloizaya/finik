@@ -62,7 +62,12 @@ Frontend-часть модуля может поставляться отдел�
 TypeScript/TSX-исходники через `transpilePackages`. Импорты общих частей ядра
 из пакета идут через алиас `@/finik/...`; копировать `shared`/`entities` в
 пакет не нужно. Первый пилот — `@finik/feature-uis` в
-`frontend/packages/feature-uis`.
+`frontend/packages/feature-uis`. Второй пакет — `@finik/feature-crm` в
+`frontend/packages/feature-crm`: настройки CRM, справочники и вкладка
+«Сделки из CRM» карточки контрагента. Его манифест `finik/module-crm`
+объявляет `frontendPath: "packages/feature-crm"`, поэтому CRM попадает в
+`module-exports.generated.ts` вместе с UIS. `entities/crm.ts` остаётся в ядре
+как общий контракт типов и мапперов.
 
 Ядро не импортирует frontend-пакеты напрямую. Страницы используют
 `ModuleSlot` (`frontend/src/finik/app/module-slot.tsx`), который ищет именованный
@@ -146,8 +151,8 @@ Provider-пакеты `crm-amocrm` и `crm-bitrix24` не объявляют
 `routePrefixes`, `routeNames`, `sections`, `softDeps`, `hardDeps`, `slots`,
 `commands`, `migrations`, `backendPath`. `frontendPath` — путь к
 Bun-workspace-пакету относительно `frontend/` (например,
-`packages/feature-uis`); без него пакет не попадает в импорты
-`module-exports.generated.ts`.
+`packages/feature-uis` или `packages/feature-crm`); без него пакет не попадает
+в импорты `module-exports.generated.ts`.
 Манифесты ищутся в `modules/backend/*/composer.json` (локальная разработка) и
 `vendor/finik/*/composer.json` (установленный пакет). Генератор отклоняет
 повторяющиеся ключи модулей, префиксы маршрутов и имена консольных команд,

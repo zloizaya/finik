@@ -8,13 +8,13 @@
 
 import { Dialog, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import type { DealAutomationPreviewItem } from '../../../entities/deal';
-import { formatMinorUnits } from '../../../shared/lib/money';
-import { useCurrencyCodesQuery } from '../../currency/api/currencies-api';
-import { ErrorState, SectionLoader } from '../../../shared/ui';
-import { errorToMessage } from '../../../shared/lib/form';
-import { useDealAutomationPreviewQuery } from '../../deals/api/deals-api';
-import styles from './crm-dictionaries.module.css';
+import type { DealAutomationPreviewItem } from '@/finik/entities/deal';
+import { formatMinorUnits } from '@/finik/shared/lib/money';
+import { useCurrencyCodesQuery } from '@/finik/features/currency/api/currencies-api';
+import { ErrorState, SectionLoader } from '@/finik/shared/ui';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { useDealAutomationPreviewQuery } from '@/finik/features/deals/api/deals-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 export function DealAutomationPreviewModal({
   open,

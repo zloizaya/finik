@@ -61,7 +61,7 @@ import {
   CRM_EVENT_TYPE_LABELS,
   CRM_MAX_DUE_DAYS,
   CRM_PROVIDER_LABELS,
-} from '../../../entities/crm';
+} from '@/finik/entities/crm';
 import type {
   AmoConnection,
   AmoConnectionTestResult,
@@ -75,9 +75,9 @@ import type {
   CrmProviderCode,
   CrmSettings,
   UpdateCrmSettingsPayload,
-} from '../../../entities/crm';
-import { API_BASE } from '../../../shared/config/env';
-import { ContentCard, DataPagination, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+} from '@/finik/entities/crm';
+import { API_BASE } from '@/finik/shared/config/env';
+import { ContentCard, DataPagination, EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
 import {
   DataCard,
   DataCardList,
@@ -87,15 +87,15 @@ import {
   TableMeta,
   TableSkeleton,
   TwoLineCell,
-} from '../../../shared/ui/data-table';
-import { ConfirmDialog } from '../../../shared/ui/confirm-dialog';
-import { formatDateTimeRu } from '../../../shared/lib/date';
-import { errorToMessage } from '../../../shared/lib/form';
-import { formatKopecks } from '../../../shared/lib/money';
-import { usePageState } from '../../../shared/lib/use-pagination';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useModuleEnabled } from '../../modules/ui/module-gate';
+} from '@/finik/shared/ui/data-table';
+import { ConfirmDialog } from '@/finik/shared/ui/confirm-dialog';
+import { formatDateTimeRu } from '@/finik/shared/lib/date';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { formatKopecks } from '@/finik/shared/lib/money';
+import { usePageState } from '@/finik/shared/lib/use-pagination';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useWalletsQuery } from '@/finik/features/wallets/api/wallet-api';
+import { useModuleEnabled } from '@/finik/features/modules/ui/module-gate';
 import {
   useAmoConnectionQuery,
   useAmoExtractMutation,

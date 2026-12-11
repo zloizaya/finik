@@ -40,7 +40,6 @@ import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab'
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
-import { CrmSettingsTab } from '../../features/crm/ui/crm-settings-tab';
 import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
@@ -241,7 +240,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       {currentTab === 'modules' && <ModulesSettingsTab />}
       {currentTab === 'bank' && <BankConnectionsTab />}
       {currentTab === 'bots' && <BotSettingsTab />}
-      {currentTab === 'crm' && <CrmSettingsTab />}
+      {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
       {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
       {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
       {currentTab === 'onec' && <OnecSettingsTab />}

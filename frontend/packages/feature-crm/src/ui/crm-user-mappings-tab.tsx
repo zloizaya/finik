@@ -27,22 +27,22 @@ import type {
   CrmUserMappingFinikUser,
   CrmUserMappingItem,
   CrmUserMappingsResponse,
-} from '../../../entities/crm';
-import { formatDateTimeRu } from '../../../shared/lib/date';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+} from '@/finik/entities/crm';
+import { formatDateTimeRu } from '@/finik/shared/lib/date';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
   EmptyState,
   ErrorState,
   SectionLoader,
-} from '../../../shared/ui';
+} from '@/finik/shared/ui';
 import {
   DataCard,
   DataCardList,
   DataCardRow,
-} from '../../../shared/ui/data-table';
+} from '@/finik/shared/ui/data-table';
 import {
   useCrmUserMappingsQuery,
   useDeleteCrmUserMappingMutation,

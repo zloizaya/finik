@@ -10,11 +10,11 @@
 
 import { useEffect, useState } from 'react';
 import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
-import { DEAL_STAGE_GROUP_LABELS, DEAL_STAGE_GROUPS, type DealStage, type DealStageGroup } from '../../../entities/deal';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useCreateDealStageMutation, useUpdateDealStageMutation } from '../../deals/api/deals-api';
-import styles from './crm-dictionaries.module.css';
+import { DEAL_STAGE_GROUP_LABELS, DEAL_STAGE_GROUPS, type DealStage, type DealStageGroup } from '@/finik/entities/deal';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useCreateDealStageMutation, useUpdateDealStageMutation } from '@/finik/features/deals/api/deals-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 export interface StageFormModalProps {
   open: boolean;

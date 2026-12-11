@@ -10,11 +10,11 @@
 
 import { useEffect, useState } from 'react';
 import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
-import type { DealPipeline } from '../../../entities/deal';
-import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useCreateDealPipelineMutation, useUpdateDealPipelineMutation } from '../../deals/api/deals-api';
-import styles from './crm-dictionaries.module.css';
+import type { DealPipeline } from '@/finik/entities/deal';
+import { errorToMessage } from '@/finik/shared/lib/form';
+import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
+import { useCreateDealPipelineMutation, useUpdateDealPipelineMutation } from '@/finik/features/deals/api/deals-api';
+import styles from '@/finik/shared/ui/crm-dictionaries.module.css';
 
 export interface PipelineFormModalProps {
   open: boolean;

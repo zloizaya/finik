@@ -8,8 +8,8 @@
 
 /* Обратная совместимость: модалка поля сделки. */
 
-import type { DealCustomField } from '../../../entities/deal-custom-field';
-import { CustomFieldFormModal } from '../../custom-fields/ui/custom-field-form-modal';
+import type { DealCustomField } from '@/finik/entities/deal-custom-field';
+import { CustomFieldFormModal } from '@/finik/features/custom-fields/ui/custom-field-form-modal';
 
 export function DealCustomFieldFormModal({
   open,

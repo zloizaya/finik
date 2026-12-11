@@ -99,6 +99,7 @@ return array (
       array (
       ),
       'migrations' => 'modules/backend/crm/migrations',
+      'frontendPath' => 'packages/feature-crm',
     ),
   ),
   'salebot' =>

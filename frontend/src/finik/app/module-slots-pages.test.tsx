@@ -59,6 +59,12 @@ vi.mock('./module-exports.generated', () => ({
       UisCallLogList: () => <div data-qa="slot-uis-call-log-list" />,
       UisCounterpartyCallsTab: () => <div data-qa="slot-uis-counterparty-calls" />,
     },
+    crm: {
+      CrmSettingsTab: () => <div data-qa="slot-crm-settings" />,
+      CounterpartyCrmEventsTab: ({ counterpartyId }: { counterpartyId?: number }) => (
+        <div data-qa="slot-crm-counterparty-events" data-counterparty-id={counterpartyId} />
+      ),
+    },
   },
 }));
 
@@ -172,9 +178,6 @@ vi.mock('../features/audit/ui/audit-history-tab', () => ({ AuditHistoryTab: () =
 vi.mock('../features/attachments/ui/attachments-panel', () => ({
   RoleAwareAttachmentsPanel: () => null,
 }));
-vi.mock('../features/crm/ui/counterparty-crm-events', () => ({
-  CounterpartyCrmEventsTab: () => null,
-}));
 vi.mock('../features/salebot/ui/salebot-counterparty-tab', () => ({
   SalebotCounterpartyTab: () => null,
 }));
@@ -266,14 +269,14 @@ function mutation() {
   return { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
 }
 
-describe('UIS module slots on core pages', () => {
+describe('module slots on core pages', () => {
   beforeEach(() => {
     window.localStorage.clear();
     useAuthStore.setState({
       sessionActive: true,
       roles: ['admin'],
       permissions: [],
-      modules: { uis: true },
+      modules: { crm: true, uis: true },
       grants: { ...useAuthStore.getState().grants, settings: true },
     });
 
@@ -324,5 +327,24 @@ describe('UIS module slots on core pages', () => {
     fireEvent.click(screen.getByText('Звонки'));
 
     expect(document.querySelector('[data-qa="slot-uis-counterparty-calls"]')).not.toBeNull();
+  });
+
+  it('renders the CRM settings slot on the settings page', () => {
+    window.history.replaceState(null, '', '#/settings?tab=crm');
+
+    renderWithProviders(<SettingsPage initialTab="crm" />);
+
+    expect(document.querySelector('[data-qa="slot-crm-settings"]')).not.toBeNull();
+  });
+
+  it('renders the CRM events slot with the counterparty id', () => {
+    window.history.replaceState(null, '', '#/counterparties/7');
+
+    renderWithProviders(<CounterpartyDetailPage />);
+    fireEvent.click(screen.getByText('Сделки из CRM'));
+
+    const slot = document.querySelector('[data-qa="slot-crm-counterparty-events"]');
+    expect(slot).not.toBeNull();
+    expect(slot?.getAttribute('data-counterparty-id')).toBe('7');
   });
 });
