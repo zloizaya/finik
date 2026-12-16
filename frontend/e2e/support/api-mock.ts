@@ -149,6 +149,16 @@ export interface MockPurchaseRequest {
   items?: MockPurchaseRequestItem[];
 }
 
+export interface MockTaskWorkspace {
+  id: number;
+  name: string;
+  description?: string | null;
+  color?: string | null;
+  sortOrder?: number;
+  isDefault?: boolean;
+  tasksCount?: number;
+}
+
 export interface MockTaskType {
   id: number;
   name: string;
@@ -202,6 +212,7 @@ export interface MockTask {
   entityType?: string | null;
   entityId?: number | null;
   typeId?: number | null;
+  workspaceId?: number | null;
   createdAt?: string;
 }
 
@@ -273,6 +284,8 @@ export interface ApiMockOptions {
   purchaseBatches?: MockPurchaseBatch[];
   /** Типы задач (in-memory, мутируют POST/PATCH/DELETE `/task-types`). */
   taskTypes?: MockTaskType[];
+  /** Рабочие пространства задач (in-memory, мутируют POST/PATCH/DELETE `/task-workspaces`). */
+  taskWorkspaces?: MockTaskWorkspace[];
   /** Пользовательские поля сделок (in-memory CRUD `/deal-custom-fields`). */
   dealCustomFields?: MockDealCustomField[];
   /** Пользовательские поля контактов (in-memory CRUD `/contact-custom-fields`). */
@@ -358,8 +371,9 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
 function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // `/currency/codes` — read-only справочник для селектов, доступен manager/accountant.
   if (pathname === '/currency/codes') return false;
-  // Типы задач: чтение — всем рабочим ролям, мутации — только admin.
+  // Типы задач и пространства: чтение — всем рабочим ролям, мутации — только admin.
   if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
+  if (pathname.startsWith('/task-workspaces') && method !== 'GET' && role !== 'admin') return true;
   // Отсутствия: accountant только читает; справочник типов меняет admin.
   if (pathname.startsWith('/absences') && method !== 'GET' && role === 'accountant') return true;
   if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
@@ -383,6 +397,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   admin: [],
   manager: [
     'task-type/index',
+    'task-workspace/index',
     'absence/create',
     'absence/update',
     'absence/delete',
@@ -403,6 +418,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   ],
   accountant: [
     'task-type/index',
+    'task-workspace/index',
     'purchase-request/approve',
     'purchase-request/reject',
   ],
@@ -954,6 +970,23 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   }));
   let taskTypeNextId = Math.max(0, ...mockTaskTypes.map((type) => type.id)) + 1;
 
+  const mockTaskWorkspaces: MockTaskWorkspace[] = (
+    options.taskWorkspaces ?? [
+      {
+        id: 1,
+        name: 'Общие задачи',
+        description: 'Пространство по умолчанию для задач',
+        color: '#2563EB',
+        sortOrder: 0,
+        isDefault: true,
+      },
+    ]
+  ).map((workspace) => ({ ...workspace }));
+  let taskWorkspaceNextId =
+    Math.max(0, ...mockTaskWorkspaces.map((workspace) => workspace.id)) + 1;
+  const defaultTaskWorkspace =
+    mockTaskWorkspaces.find((workspace) => workspace.isDefault) ?? mockTaskWorkspaces[0];
+
   const taskTypeRef = (typeId: number | null | undefined): Record<string, unknown> | null => {
     if (typeId === null || typeId === undefined) return null;
     const type = mockTaskTypes.find((candidate) => candidate.id === typeId);
@@ -965,6 +998,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
   const presentMockTask = (task: MockTask): Record<string, unknown> => {
     const typeId = task.typeId ?? null;
+    const workspaceId = task.workspaceId ?? defaultTaskWorkspace?.id ?? null;
+    const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
 
     return {
       id: task.id,
@@ -985,6 +1020,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       typeId,
       taskTypeId: typeId,
       taskType: taskTypeRef(typeId),
+      workspaceId,
+      workspaceName: workspace?.name ?? null,
       boardPosition: task.id,
       createdAt: task.createdAt ?? '2026-12-01T10:00:00+00:00',
       updatedAt: null,
@@ -1004,6 +1041,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const typeId = params.get('typeId');
     const status = params.get('status');
     const priority = params.get('priority');
+    const workspaceId = params.get('workspaceId');
+    const mine = params.get('mine');
     const query = (params.get('q') ?? '').trim().toLowerCase();
 
     return mockTasks.filter((task) => {
@@ -1013,6 +1052,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (typeId && String(task.taskTypeId ?? '') !== typeId) return false;
       if (status && task.status !== status) return false;
       if (priority && task.priority !== priority) return false;
+      if (workspaceId && String(task.workspaceId ?? '') !== workspaceId) return false;
+      if (mine === 'assignee' && Number(task.assigneeId ?? 0) !== ROLE_USER_ID[role]) return false;
       if (query !== '' && !String(task.title).toLowerCase().includes(query)) return false;
 
       return true;
@@ -2538,6 +2579,117 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, []);
     }
 
+    // Рабочие пространства задач (in-memory CRUD)
+    if (method === 'GET' && pathname === '/task-workspaces') {
+      const items = [...mockTaskWorkspaces]
+        .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
+        .map((workspace) => ({
+          ...workspace,
+          description: workspace.description ?? null,
+          color: workspace.color ?? null,
+          sortOrder: workspace.sortOrder ?? 0,
+          isDefault: workspace.isDefault === true,
+          tasksCount: mockTasks.filter((task) => task.workspaceId === workspace.id).length,
+          createdAt: '2026-12-01T10:00:00+00:00',
+          updatedAt: null,
+        }));
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/task-workspaces') {
+      const body = (request.postDataJSON() ?? {}) as Partial<MockTaskWorkspace>;
+      const name = String(body.name ?? '').trim();
+      if (name === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'name: Value cannot be blank.',
+          error_data: { name: ['Value cannot be blank.'] },
+        });
+      }
+      if (mockTaskWorkspaces.some((workspace) => workspace.name.toLowerCase() === name.toLowerCase())) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Task workspace with name "${name}" already exists.`,
+        });
+      }
+      const created: MockTaskWorkspace = {
+        id: taskWorkspaceNextId++,
+        name,
+        description: body.description ?? null,
+        color: body.color ?? null,
+        sortOrder:
+          body.sortOrder ??
+          Math.max(0, ...mockTaskWorkspaces.map((workspace) => workspace.sortOrder ?? 0)) + 1,
+        isDefault: false,
+      };
+      mockTaskWorkspaces.push(created);
+      return json(route, 201, {
+        status: 'success',
+        data: { ...created, tasksCount: 0, createdAt: '2026-12-01T10:00:00+00:00', updatedAt: null },
+      });
+    }
+    const taskWorkspaceById = pathname.match(/^\/task-workspaces\/(\d+)$/);
+    if (taskWorkspaceById) {
+      const id = Number(taskWorkspaceById[1]);
+      const index = mockTaskWorkspaces.findIndex((workspace) => workspace.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Task workspace not found.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockTaskWorkspace>;
+        const current = mockTaskWorkspaces[index];
+        const nextName = body.name === undefined ? current.name : String(body.name).trim();
+        if (nextName === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'name: Value cannot be blank.',
+            error_data: { name: ['Value cannot be blank.'] },
+          });
+        }
+        if (
+          mockTaskWorkspaces.some(
+            (workspace) =>
+              workspace.id !== id && workspace.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task workspace with name "${nextName}" already exists.`,
+          });
+        }
+        mockTaskWorkspaces[index] = {
+          ...current,
+          ...body,
+          id: current.id,
+          name: nextName,
+          isDefault: current.isDefault,
+        };
+        return ok(route, {
+          ...mockTaskWorkspaces[index],
+          tasksCount: mockTasks.filter((task) => task.workspaceId === id).length,
+        });
+      }
+      if (method === 'DELETE') {
+        const current = mockTaskWorkspaces[index];
+        if (current.isDefault) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Default task workspace cannot be deleted.',
+            error_data: { usageCount: 0 },
+          });
+        }
+        const usageCount = mockTasks.filter((task) => task.workspaceId === id).length;
+        if (usageCount > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task workspace ${current.id} is used by ${usageCount} tasks.`,
+            error_data: { usageCount },
+          });
+        }
+        mockTaskWorkspaces.splice(index, 1);
+        return ok(route, null);
+      }
+    }
+
     // Типы задач (in-memory CRUD)
     if (method === 'GET' && pathname === '/task-types') {
       const onlyActive = url.searchParams.get('active') === 'true';
@@ -2627,7 +2779,26 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
     // Задачи / канбан
     if (method === 'GET' && pathname === '/tasks/board') {
-      return ok(route, { columns: { todo: [], in_progress: [], review: [], done: [], cancelled: [] }, total: 0 });
+      const filtered = filterMockTasks(url.searchParams);
+      const columns: Record<string, Array<Record<string, unknown>>> = {
+        todo: [],
+        in_progress: [],
+        review: [],
+        done: [],
+        cancelled: [],
+      };
+      for (const task of filtered) {
+        const status = String(task.status ?? 'todo');
+        (columns[status] ?? columns.todo).push(task);
+      }
+      for (const column of Object.values(columns)) {
+        column.sort(
+          (left, right) =>
+            Number(left.boardPosition ?? 0) - Number(right.boardPosition ?? 0) ||
+            Number(left.id ?? 0) - Number(right.id ?? 0),
+        );
+      }
+      return ok(route, { columns, total: filtered.length });
     }
     if (method === 'GET' && pathname === '/tasks') {
       const filtered = filterMockTasks(url.searchParams);
@@ -2652,6 +2823,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         assignee_id?: number | null;
         project_id?: number | null;
         typeId?: number | null;
+        workspaceId?: number | null;
         entity_type?: string | null;
         entity_id?: number | null;
       };
@@ -2685,6 +2857,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         entityType: body.entity_type ?? null,
         entityId: body.entity_id ?? null,
         typeId,
+        workspaceId: body.workspaceId ?? defaultTaskWorkspace?.id ?? null,
       });
       mockTasks.unshift(created);
       return json(route, 201, { status: 'success', data: created });

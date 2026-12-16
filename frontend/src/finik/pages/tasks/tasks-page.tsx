@@ -46,7 +46,7 @@ import {
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { triggerBlobDownload } from '../../shared/lib/download';
 import { toApiDate, UI_DATE_FORMAT } from '../../shared/lib/date';
-import { navigateToTask } from '../../app/router';
+import { hashSearchParams, navigateToTask, navigateToTasks } from '../../app/router';
 import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
@@ -56,11 +56,17 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from '../../entities/task';
+import type { TaskWorkspace } from '../../entities/task-workspace';
 import {
   useCreateTaskMutation,
   useMoveTaskMutation,
   useTaskBoardQuery,
+  useTaskWorkspacesQuery,
 } from '../../features/tasks/api/tasks-api';
+import {
+  useTasksWorkspaceStore,
+  type TasksWorkspaceSelection,
+} from '../../features/tasks/model/tasks-workspace-store';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
@@ -94,7 +100,68 @@ export function TasksPage() {
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
-  const query = useTaskBoardQuery({ q: search, typeId: typeFilter, legalEntityId });
+  const selectedWorkspace = useTasksWorkspaceStore((s) => s.selected);
+  const setSelectedWorkspace = useTasksWorkspaceStore((s) => s.setSelected);
+  const workspacesQuery = useTaskWorkspacesQuery();
+  const workspaces = useMemo(() => workspacesQuery.data ?? [], [workspacesQuery.data]);
+
+  // URL `?workspace=mine|{id}` is the source of truth on first render.
+  useEffect(() => {
+    const raw = hashSearchParams(window.location.hash).get('workspace');
+    if (raw === 'mine') {
+      setSelectedWorkspace('mine');
+      return;
+    }
+    if (raw !== null && /^\d+$/.test(raw)) {
+      const id = Number(raw);
+      if (Number.isInteger(id) && id > 0) setSelectedWorkspace(id);
+    }
+  }, [setSelectedWorkspace]);
+
+  const activeWorkspace: TasksWorkspaceSelection = useMemo(() => {
+    if (selectedWorkspace === 'mine') return 'mine';
+    if (workspacesQuery.data === undefined) return selectedWorkspace;
+    return workspaces.some((workspace) => workspace.id === selectedWorkspace)
+      ? selectedWorkspace
+      : 'mine';
+  }, [selectedWorkspace, workspacesQuery.data, workspaces]);
+
+  useEffect(() => {
+    if (activeWorkspace !== selectedWorkspace) {
+      setSelectedWorkspace(activeWorkspace);
+      navigateToTasks({ workspace: activeWorkspace });
+    }
+  }, [activeWorkspace, selectedWorkspace, setSelectedWorkspace]);
+
+  const isMyTasks = activeWorkspace === 'mine';
+  const currentWorkspace = isMyTasks
+    ? null
+    : (workspaces.find((workspace) => workspace.id === activeWorkspace) ?? null);
+  const defaultWorkspaceId =
+    currentWorkspace?.id ??
+    workspaces.find((workspace) => workspace.isDefault)?.id ??
+    workspaces[0]?.id ??
+    null;
+
+  const handleWorkspaceChange = (raw: string) => {
+    if (raw === 'mine') {
+      setSelectedWorkspace('mine');
+      navigateToTasks({ workspace: 'mine' });
+      return;
+    }
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id <= 0) return;
+    setSelectedWorkspace(id);
+    navigateToTasks({ workspace: id });
+  };
+
+  const query = useTaskBoardQuery({
+    q: search,
+    typeId: typeFilter,
+    legalEntityId,
+    workspaceId: isMyTasks ? undefined : activeWorkspace,
+    mine: isMyTasks ? 'assignee' : undefined,
+  });
   const meQuery = useMeQuery(true);
   const canListUsers = meQuery.data?.roles.includes('admin') === true;
   const usersQuery = useUsersQuery(canListUsers);
@@ -231,6 +298,25 @@ export function TasksPage() {
       </header>
 
       <div className={styles.toolbar}>
+        <div className={styles.workspaceSelect}>
+          <Select
+            size="m"
+            width="max"
+            value={[String(activeWorkspace)]}
+            onUpdate={(values) => handleWorkspaceChange(values[0] ?? 'mine')}
+            options={[
+              { value: 'mine', content: 'Мои задачи', text: 'Мои задачи' },
+              ...workspaces.map((workspace) => ({
+                value: String(workspace.id),
+                content: workspace.name,
+                text: workspace.name,
+              })),
+            ]}
+            aria-label="Пространство задач"
+            qa="tasks-workspace-select"
+          />
+        </div>
+
         <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
           <SegmentedRadioGroup
             size="m"
@@ -303,7 +389,7 @@ export function TasksPage() {
         <BoardScroll
           qaPrefix="tasks"
           step={316}
-          refreshKey={`${showDone}-${showCancelled}-${visibleColumns.length}-${typeFilter ?? 0}-${board?.total ?? 0}`}
+          refreshKey={`${activeWorkspace}-${showDone}-${showCancelled}-${visibleColumns.length}-${typeFilter ?? 0}-${board?.total ?? 0}`}
         >
           <div className={styles.board} data-qa="tasks-board">
             {visibleColumns.map((status) => (
@@ -359,9 +445,11 @@ export function TasksPage() {
       )}
 
       <CreateTaskDialog
-        key={legalEntityId ?? 'all'}
+        key={`${legalEntityId ?? 'all'}-${activeWorkspace}`}
         open={createOpen}
         creating={create.isPending}
+        workspaces={workspaces}
+        defaultWorkspaceId={defaultWorkspaceId}
         onClose={() => setCreateOpen(false)}
         onCreate={(payload) =>
           create.mutate(payload, {
@@ -401,11 +489,15 @@ function priorityOption(value: TaskPriority) {
 function CreateTaskDialog({
   open,
   creating,
+  workspaces,
+  defaultWorkspaceId,
   onClose,
   onCreate,
 }: {
   open: boolean;
   creating?: boolean;
+  workspaces: TaskWorkspace[];
+  defaultWorkspaceId: number | null;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -413,19 +505,27 @@ function CreateTaskDialog({
     priority?: TaskPriority;
     due_date?: string | null;
     typeId?: number | null;
+    workspaceId?: number | null;
   }) => void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [typeId, setTypeId] = useState<number | null>(null);
+  const [workspaceId, setWorkspaceId] = useState<number | null>(defaultWorkspaceId);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
+  // Справочник пространств может догрузиться уже после открытия диалога.
+  const effectiveWorkspaceId =
+    workspaceId !== null && workspaces.some((workspace) => workspace.id === workspaceId)
+      ? workspaceId
+      : defaultWorkspaceId;
 
   const close = () => {
     setTitle('');
     setDescription('');
     setPriority('normal');
     setTypeId(null);
+    setWorkspaceId(defaultWorkspaceId);
     setDueDate(null);
     onClose();
   };
@@ -438,6 +538,7 @@ function CreateTaskDialog({
       description: description.trim() === '' ? null : description,
       priority,
       typeId,
+      workspaceId: effectiveWorkspaceId,
       due_date: dueDate ? toApiDate(dueDate) : null,
     });
   };
@@ -509,6 +610,27 @@ function CreateTaskDialog({
                 size="m"
                 qa="task-type"
               />
+            </div>
+            <div className={styles.createField}>
+              <Text variant="caption-2" color="secondary">
+                Пространство
+              </Text>
+              <Select
+                size="m"
+                width="max"
+                value={effectiveWorkspaceId === null ? [] : [String(effectiveWorkspaceId)]}
+                onUpdate={(values) =>
+                  setWorkspaceId(values[0] ? Number(values[0]) : null)
+                }
+                placeholder="По умолчанию"
+                qa="task-create-workspace"
+              >
+                {workspaces.map((workspace) => (
+                  <Select.Option key={workspace.id} value={String(workspace.id)}>
+                    {workspace.name}
+                  </Select.Option>
+                ))}
+              </Select>
             </div>
             <div className={styles.createField}>
               <Text variant="caption-2" color="secondary">

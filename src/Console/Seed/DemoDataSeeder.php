@@ -121,6 +121,7 @@ use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskPriority;
 use App\Module\Task\Domain\Enum\TaskStatus;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Module\Tax\Domain\Entity\TaxObligation;
 use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
@@ -162,6 +163,7 @@ final class DemoDataSeeder
         private readonly TemplateStorageInterface $templateStorage,
         private readonly DealRepositoryInterface $dealRepository,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
+        private readonly TaskWorkspaceRepositoryInterface $taskWorkspaceRepository,
         private readonly CustomFieldServiceInterface $customFields,
     ) {
     }
@@ -1520,6 +1522,7 @@ final class DemoDataSeeder
         foreach ($this->taskTypeRepository->findAll() as $type) {
             $taskTypes[$type->getName()] = (int) $type->getId();
         }
+        $workspaceId = $this->taskWorkspaceRepository->findDefault()?->getId();
 
         $reportTypeId = $taskTypes['Другое'] ?? null;
         $reportTask = $this->ensure(
@@ -1539,6 +1542,7 @@ final class DemoDataSeeder
                 'Свести план/факт по бюджетам и подготовить комментарии.',
                 0,
                 typeId: $reportTypeId,
+                workspaceId: $workspaceId,
             ),
         );
         $this->assignTaskType($reportTask, $reportTypeId);
@@ -1563,6 +1567,7 @@ final class DemoDataSeeder
                 $entityType,
                 $documentId,
                 $documentTypeId,
+                $workspaceId,
             ),
         );
         $this->assignTaskType($documentTask, $documentTypeId);
@@ -1585,6 +1590,7 @@ final class DemoDataSeeder
                 'Сверить данные складского учёта с фактическим наличием.',
                 2,
                 typeId: $stockTypeId,
+                workspaceId: $workspaceId,
             ),
         );
         $this->assignTaskType($stockTask, $stockTypeId);
@@ -1607,6 +1613,7 @@ final class DemoDataSeeder
                 'Проверить проводки и закрыть учётный период.',
                 3,
                 typeId: $monthTypeId,
+                workspaceId: $workspaceId,
             ),
         );
         $this->assignTaskType($monthTask, $monthTypeId);
@@ -1667,6 +1674,7 @@ final class DemoDataSeeder
                     'deal',
                     $deal->getId(),
                     $typeId,
+                    $workspaceId,
                 ),
             );
             $this->assignTaskType($task, $typeId);

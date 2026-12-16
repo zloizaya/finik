@@ -504,6 +504,35 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - E2E: `frontend/e2e/task-types.spec.ts` (settings CRUD, 409, select/фильтр
   на странице задач); мок `/task-types` — in-memory в `e2e/support/api-mock.ts`.
 
+### Рабочие пространства задач
+
+- На `/tasks` селектор `tasks-workspace-select` (как воронка в сделках):
+  первая опция «Мои задачи» (sentinel `mine`), далее общие пространства из
+  `GET /task-workspaces`. Выбор хранится в Zustand `useTasksWorkspaceStore`
+  (`finik.tasks.workspace`) и дублируется в hash `#/tasks?workspace=mine|{id}`
+  (`navigateToTasks`); удалённое пространство откатывается на `mine`.
+- «Мои задачи» запрашивает доску с `mine=assignee` (строго исполнитель, без
+  `workspaceId`) — все задачи пользователя из всех пространств. Пространство
+  передаёт `workspaceId`. Внутри активного выбора работают поиск, тип, юрлицо,
+  канбан/таблица, drag&drop и экспорт.
+- Создание: в диалоге поле «Пространство» (`task-create-workspace`),
+  предзаполняется активным пространством, в «Моих задачах» — дефолтным;
+  payload содержит `workspaceId`. В карточке задачи поле
+  `task-workspace-select` меняет пространство через PATCH.
+- Настройки → Задачи (`TaskSettingsTab`, legacy `Tabs`): подвкладки «Типы
+  задач» и «Пространства». `TaskWorkspaceSettingsTab` — CRUD через
+  `TaskWorkspaceFormModal`, колонки «название (с меткой по умолчанию) /
+  описание / порядок / задач», удаление с `ConfirmDialog` и обработкой `409`;
+  дефолтное пространство не имеет кнопки удаления. Мутации скрыты без
+  `task-workspace/create|update|delete`, manager/accountant видят read-only.
+- Инвалидация: `invalidateTaskLists` дополнительно сбрасывает
+  `['task-workspaces']` (tasksCount/имена); мутации пространств обновляют
+  `['task-workspaces']` и списки задач.
+- E2E: `frontend/e2e/task-workspaces.spec.ts` (переключение селектора,
+  «Мои задачи» только исполнитель, создание с активным/дефолтным
+  пространством, CRUD настроек, 409, read-only manager); мок
+  `/task-workspaces` — in-memory в `e2e/support/api-mock.ts`.
+
 ### Композеры задач (PR3)
 
 - Сделка: `pages/deals/deal-detail-page.tsx` отправляет `typeId` из

@@ -33,6 +33,9 @@ export interface Task {
   typeId?: number | null;
   taskTypeId?: number | null;
   taskType?: TaskTypeRef | null;
+  /** Рабочее пространство задачи (аддитивные поля API). */
+  workspaceId?: number | null;
+  workspaceName?: string | null;
   boardPosition: number;
   createdAt: string;
   updatedAt: string | null;
@@ -68,6 +71,8 @@ export function taskFromApi(raw: Task): Task {
     typeId,
     taskTypeId: raw.taskTypeId ?? typeId,
     taskType: raw.taskType ?? null,
+    workspaceId: raw.workspaceId ?? null,
+    workspaceName: raw.workspaceName ?? null,
   };
 }
 

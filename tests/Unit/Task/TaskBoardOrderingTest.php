@@ -8,6 +8,7 @@ use App\Module\Task\Application\Service\TaskBoardService;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use Codeception\Test\Unit;
 
 final class TaskBoardOrderingTest extends Unit
@@ -22,8 +23,10 @@ final class TaskBoardOrderingTest extends Unit
 
         $types = $this->createMock(TaskTypeRepositoryInterface::class);
         $types->method('findAll')->willReturn([]);
+        $workspaces = $this->createMock(TaskWorkspaceRepositoryInterface::class);
+        $workspaces->method('findAll')->willReturn([]);
 
-        $board = (new TaskBoardService($repository, $types))->board();
+        $board = (new TaskBoardService($repository, $types, $workspaces))->board();
 
         $this->assertSame('A', $board['columns']['todo'][0]['title']);
         $this->assertSame('B', $board['columns']['todo'][1]['title']);

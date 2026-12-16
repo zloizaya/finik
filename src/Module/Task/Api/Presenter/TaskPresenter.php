@@ -28,6 +28,7 @@ use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 
 use function array_filter;
 use function implode;
@@ -45,10 +46,13 @@ final class TaskPresenter implements PresenterInterface
     private ?array $userNames = null;
     /** @var array<int, array{id: int|null, name: string, color: string|null, isActive: bool}>|null */
     private ?array $taskTypes = null;
+    /** @var array<int, string>|null */
+    private ?array $workspaceNames = null;
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly TaskTypeRepositoryInterface $types,
+        private readonly TaskWorkspaceRepositoryInterface $workspaces,
     ) {
     }
 
@@ -79,6 +83,8 @@ final class TaskPresenter implements PresenterInterface
             'typeId' => $value->getTypeId(),
             'taskTypeId' => $value->getTypeId(),
             'taskType' => $this->taskType($value->getTypeId()),
+            'workspaceId' => $value->getWorkspaceId(),
+            'workspaceName' => $this->workspaceName($value->getWorkspaceId()),
             'boardPosition' => $value->getBoardPosition(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
@@ -109,6 +115,25 @@ final class TaskPresenter implements PresenterInterface
         $types = $this->taskTypes ?? $this->loadTaskTypes();
 
         return $types[$typeId] ?? null;
+    }
+
+    private function workspaceName(?int $workspaceId): ?string
+    {
+        if ($workspaceId === null) {
+            return null;
+        }
+
+        if ($this->workspaceNames === null) {
+            $this->workspaceNames = [];
+            foreach ($this->workspaces->findAll() as $workspace) {
+                $id = $workspace->getId();
+                if ($id !== null) {
+                    $this->workspaceNames[$id] = $workspace->getName();
+                }
+            }
+        }
+
+        return $this->workspaceNames[$workspaceId] ?? null;
     }
 
     /**

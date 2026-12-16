@@ -17,6 +17,7 @@ use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskServiceInterface;
 use App\Shared\Event\BusinessEvent;
 use Cycle\Database\DatabaseInterface;
@@ -34,6 +35,7 @@ final readonly class TaskService implements TaskServiceInterface
     public function __construct(
         private TaskRepositoryInterface $tasks,
         private TaskTypeRepositoryInterface $taskTypes,
+        private TaskWorkspaceRepositoryInterface $workspaces,
         private ProjectRepositoryInterface $projects,
         private CounterpartyRepositoryInterface $counterparties,
         private DocumentRepositoryInterface $documents,
@@ -75,6 +77,7 @@ final readonly class TaskService implements TaskServiceInterface
             $entityType,
             $entityId,
             $this->typeId($data['typeId'] ?? $data['type_id'] ?? null),
+            $this->workspaceId($data['workspaceId'] ?? $data['workspace_id'] ?? null),
         );
         $this->tasks->save($task);
         $this->audit('task.create', $task, $actorId, AuditAction::Create);
@@ -112,6 +115,11 @@ final readonly class TaskService implements TaskServiceInterface
         if (array_key_exists('typeId', $data) || array_key_exists('type_id', $data)) {
             $task->changeType($this->typeId(
                 array_key_exists('typeId', $data) ? $data['typeId'] : $data['type_id'],
+            ));
+        }
+        if (array_key_exists('workspaceId', $data) || array_key_exists('workspace_id', $data)) {
+            $task->changeWorkspace($this->workspaceId(
+                array_key_exists('workspaceId', $data) ? $data['workspaceId'] : $data['workspace_id'],
             ));
         }
         $this->assertLinks($task->getProjectId(), $task->getCounterpartyId(), $task->getDocumentId());
@@ -301,6 +309,31 @@ final readonly class TaskService implements TaskServiceInterface
         }
 
         return $typeId;
+    }
+
+    private function workspaceId(mixed $value): int
+    {
+        if ($value === null || $value === '') {
+            $defaultId = $this->workspaces->findDefault()?->getId();
+            if ($defaultId === null) {
+                throw TaskValidationException::invalidField('workspace_id');
+            }
+
+            return $defaultId;
+        }
+
+        $workspaceId = null;
+        if (is_int($value)) {
+            $workspaceId = $value;
+        } elseif (is_string($value) && ctype_digit($value)) {
+            $workspaceId = (int) $value;
+        }
+
+        if ($workspaceId === null || $workspaceId < 1 || $this->workspaces->findById($workspaceId) === null) {
+            throw TaskValidationException::invalidField('workspace_id');
+        }
+
+        return $workspaceId;
     }
 
     private function entityType(mixed $value): ?string

@@ -6,6 +6,7 @@
 
 import { useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
+import { Tabs } from '@gravity-ui/uikit/legacy';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { CirclePause, CirclePlay, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
@@ -23,10 +24,34 @@ import {
   useUpdateTaskTypeMutation,
 } from '../api/tasks-api';
 import { TaskTypeFormModal } from './task-type-form-modal';
+import { TaskWorkspaceSettingsTab } from './task-workspace-settings-tab';
 import styles from './task-types-settings.module.css';
 
-/** Настройки → Задачи → «Типы задач»: CRUD, цвет, порядок, активность, usageCount. */
+type TaskSettingsSubtab = 'types' | 'workspaces';
+
+/** Настройки → Задачи: типы задач и рабочие пространства. */
 export function TaskSettingsTab() {
+  const [subtab, setSubtab] = useState<TaskSettingsSubtab>('types');
+
+  return (
+    <div className={styles.page}>
+      <Tabs
+        size="m"
+        activeTab={subtab}
+        items={[
+          { id: 'types', title: 'Типы задач' },
+          { id: 'workspaces', title: 'Пространства' },
+        ]}
+        onSelectTab={(tabId) => setSubtab(tabId as TaskSettingsSubtab)}
+        qa="task-settings-subtabs"
+      />
+      {subtab === 'types' ? <TaskTypesSettings /> : <TaskWorkspaceSettingsTab />}
+    </div>
+  );
+}
+
+/** Настройки → Задачи → «Типы задач»: CRUD, цвет, порядок, активность, usageCount. */
+function TaskTypesSettings() {
   const query = useTaskTypesQuery();
   const deleteMutation = useDeleteTaskTypeMutation();
   const updateMutation = useUpdateTaskTypeMutation();

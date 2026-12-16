@@ -33,6 +33,9 @@ interface TaskRepositoryInterface
     /** Количество задач, привязанных к типу (для защиты используемого типа от удаления). */
     public function countByType(int $typeId): int;
 
+    /** Количество неудалённых задач в рабочем пространстве. */
+    public function countByWorkspace(int $workspaceId): int;
+
     /**
      * Постраничная выборка с серверной фильтрацией и сортировкой.
      *

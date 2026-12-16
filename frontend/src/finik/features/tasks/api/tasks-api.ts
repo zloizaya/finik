@@ -19,6 +19,7 @@ import {
   type TaskStatus,
 } from '../../../entities/task';
 import { taskTypeFromApi, type TaskType } from '../../../entities/task-type';
+import { taskWorkspaceFromApi, type TaskWorkspace } from '../../../entities/task-workspace';
 
 /** Все списки задач, которые должны обновиться после мутации. */
 export function invalidateTaskLists(queryClient: QueryClient): void {
@@ -33,8 +34,9 @@ export function invalidateTaskLists(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['deals'] });
   void queryClient.invalidateQueries({ queryKey: ['contact-tasks'] });
   void queryClient.invalidateQueries({ queryKey: ['contact-feed'] });
-  // usageCount типов меняется вместе с задачами.
+  // usageCount типов и tasksCount/имена пространств меняются вместе с задачами.
   void queryClient.invalidateQueries({ queryKey: ['task-types'] });
+  void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
 }
 
 /** После изменения справочника типов обновляем задачи и их представления. */
@@ -97,11 +99,76 @@ export function useTaskBoardQuery(
     priority?: string;
     typeId?: number | null;
     legalEntityId?: number | null;
+    workspaceId?: number | null;
+    mine?: 'assignee';
   } = {},
 ) {
   return useQuery({
     queryKey: ['task-board', filters],
-    queryFn: () => apiRequest<TaskBoard>('/tasks/board', { params: filters }),
+    queryFn: () =>
+      apiRequest<TaskBoard>('/tasks/board', {
+        params: {
+          q: filters.q,
+          priority: filters.priority,
+          typeId: filters.typeId ?? undefined,
+          legalEntityId: filters.legalEntityId ?? undefined,
+          workspaceId: filters.workspaceId ?? undefined,
+          mine: filters.mine,
+        },
+      }),
+  });
+}
+
+/** GET /task-workspaces: общие рабочие пространства задач. */
+export function useTaskWorkspacesQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: ['task-workspaces'],
+    queryFn: async () => {
+      const raw = await apiRequest<TaskWorkspace[] | { items?: TaskWorkspace[] }>('/task-workspaces');
+      const items = Array.isArray(raw) ? raw : (raw.items ?? []);
+      return items.map(taskWorkspaceFromApi);
+    },
+    enabled: options.enabled ?? true,
+  });
+}
+
+export interface TaskWorkspacePayload {
+  name?: string;
+  description?: string | null;
+  color?: string | null;
+  sortOrder?: number;
+}
+
+export function useCreateTaskWorkspaceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: TaskWorkspacePayload & { name: string }) =>
+      apiRequest<TaskWorkspace>('/task-workspaces', { method: 'POST', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+    },
+  });
+}
+
+export function useUpdateTaskWorkspaceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: TaskWorkspacePayload }) =>
+      apiRequest<TaskWorkspace>(`/task-workspaces/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => {
+      invalidateTaskLists(queryClient);
+    },
+  });
+}
+
+export function useDeleteTaskWorkspaceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiRequest<unknown>(`/task-workspaces/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+    },
   });
 }
 
@@ -206,6 +273,7 @@ export function useCreateTaskMutation() {
       project_id?: number | null;
       assignee_id?: number | null;
       typeId?: number | null;
+      workspaceId?: number | null;
     }) =>
       apiRequest<Task>('/tasks', { method: 'POST', body: payload }),
     onSuccess: (task) => {
@@ -262,6 +330,7 @@ export interface UpdateTaskPayload {
   assignee_id?: number | null;
   project_id?: number | null;
   typeId?: number | null;
+  workspaceId?: number | null;
 }
 
 /** PATCH /tasks/{id}: updates editable task fields and refreshes the task cache. */
