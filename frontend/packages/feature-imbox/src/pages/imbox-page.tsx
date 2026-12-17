@@ -41,6 +41,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRotateRight,
+  ArrowUpRight,
   CheckDouble,
   CircleExclamation,
   Comment,
@@ -1219,6 +1220,105 @@ function UnlinkButton({
  * Client note
  * ------------------------------------------------------------------------------------------------ */
 
+function AmoBindingBlock({
+  contactName,
+  isLinked,
+  channelLabel,
+  provider,
+  canLink,
+  onLink,
+  onUnlink,
+}: {
+  contactName: string | null;
+  isLinked: boolean;
+  channelLabel: string;
+  provider: ImboxConversation['provider'];
+  canLink: boolean;
+  onLink: () => void;
+  onUnlink: () => void;
+}) {
+  const linked = isLinked && contactName !== null;
+  const entityName = contactName ?? 'Сущность не привязана';
+  const linkUrl = 'https://www.amocrm.ru/';
+
+  return (
+    <div className={styles.amoBindingBlock}>
+      <div className={styles.amoBindingRow}>
+        <span className={styles.amoBindingChannel} title={channelLabel}>
+          <Icon data={Globe} size={16} aria-hidden="true" />
+          <Text variant="caption-1" color="complementary">
+            {channelLabel}
+          </Text>
+        </span>
+        <span className={styles.amoBindingEntity} title={entityName}>
+          {entityName}
+        </span>
+        <Label size="xs" theme={linked ? 'success' : 'warning'}>
+          {linked ? 'Привязано' : 'Не привязано'}
+        </Label>
+        {linked ? (
+          <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
+            <span className={styles.tooltipAnchor}>
+              <DropdownMenu
+                size="s"
+                disabled={!canLink}
+                items={[
+                  {
+                    text: 'Отвязать',
+                    action: onUnlink,
+                    disabled: !canLink,
+                    title: canLink ? undefined : LINK_PERMISSION_REASON,
+                    qa: 'imbox-amo-unlink',
+                  },
+                ]}
+                renderSwitcher={(props) => (
+                  <Button
+                    {...props}
+                    view="flat"
+                    size="s"
+                    aria-label="Действия привязки amoCRM"
+                    qa="imbox-amo-binding-menu"
+                  >
+                    <Icon data={EllipsisVertical} size={16} aria-hidden="true" />
+                  </Button>
+                )}
+              />
+            </span>
+          </Tooltip>
+        ) : null}
+        <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
+          <span className={styles.tooltipAnchor}>
+            <Button
+              view="action"
+              size="s"
+              disabled={!canLink}
+              onClick={onLink}
+              qa="imbox-open-link-form"
+            >
+              Привязать
+            </Button>
+          </span>
+        </Tooltip>
+      </div>
+
+      {provider === 'amocrm' ? (
+        <div className={styles.amoBindingLinkRow}>
+          <Icon data={ArrowUpRight} size={14} aria-hidden="true" />
+          <a
+            href={linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.amoBindingLink}
+            title={linkUrl}
+          >
+            {linkUrl}
+          </a>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }) {
   const patch = usePatchContactMutation();
   const notes = contact.notes ?? '';
@@ -1684,49 +1784,28 @@ function PropertiesPanel({
                   {contact.position}
                 </Text>
               ) : null}
-              <div className={styles.clientMetaActions}>
-                {conversation.contactId !== null ? (
-                  <UnlinkButton
-                    label="контакт"
-                    disabled={!canLink}
-                    disabledReason={LINK_PERMISSION_REASON}
-                    onClick={() => setUnlinkTarget({ type: 'contact', label: contactName })}
-                  />
-                ) : null}
-                <Button
-                  view="outlined"
-                  size="s"
-                  onClick={() => {
-                    if (conversation.contactId !== null) navigateToContact(conversation.contactId);
-                  }}
-                  disabled={conversation.contactId === null}
-                >
-                  Открыть профиль
-                </Button>
-                <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
-                  <span className={styles.tooltipAnchor}>
-                    <Button
-                      view="flat"
-                      size="s"
-                      disabled={!canLink}
-                      onClick={focusLinkForm}
-                      qa="imbox-open-link-form"
-                    >
-                      Привязать
-                    </Button>
-                  </span>
-                </Tooltip>
-                {conversation.provider === 'amocrm' ? (
-                  <a
-                    href="https://www.amocrm.ru/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={styles.inlineLink}
+              <AmoBindingBlock
+                contactName={contactName}
+                isLinked={conversation.contactId !== null}
+                channelLabel={channelLabel}
+                provider={conversation.provider}
+                canLink={canLink}
+                onLink={focusLinkForm}
+                onUnlink={() =>
+                  setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
+                }
+              />
+              {conversation.contactId !== null ? (
+                <div className={styles.amoBindingFooter}>
+                  <Button
+                    view="outlined"
+                    size="s"
+                    onClick={() => navigateToContact(conversation.contactId as number)}
                   >
-                    amoCRM
-                  </a>
-                ) : null}
-              </div>
+                    Открыть профиль
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </div>
 
@@ -1787,9 +1866,22 @@ function PropertiesPanel({
           ) : null}
         </>
       ) : (
-        <Text color="complementary" variant="caption-1">
-          Контакт не привязан.
-        </Text>
+        <>
+          <AmoBindingBlock
+            contactName={contactName}
+            isLinked={conversation.contactId !== null}
+            channelLabel={channelLabel}
+            provider={conversation.provider}
+            canLink={canLink}
+            onLink={focusLinkForm}
+            onUnlink={() =>
+              setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
+            }
+          />
+          <Text color="complementary" variant="caption-1">
+            Контакт не привязан.
+          </Text>
+        </>
       )}
 
       {companyId !== null ? (
@@ -2953,7 +3045,13 @@ export function ImboxPage() {
             if (!open) setPropertiesOpen(false);
           }}
           placement="right"
-          size={320}
+          size={
+            typeof window === 'undefined'
+              ? 352
+              : isMobile
+                ? window.innerWidth
+                : Math.min(352, window.innerWidth)
+          }
           contentOverflow="visible"
           contentClassName={styles.drawerContent}
           qa="imbox-properties-drawer"

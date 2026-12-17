@@ -51,7 +51,7 @@
 .layout {
   display: grid;
   flex: 1;
-  grid-template-columns: clamp(320px, 24vw, 360px) minmax(0, 1fr) clamp(300px, 22vw, 320px);
+  grid-template-columns: clamp(320px, 24vw, 360px) minmax(0, 1fr) clamp(330px, 24.2vw, 352px);
   gap: var(--g-spacing-3);
   min-width: 0;
   min-height: 0;
@@ -78,7 +78,7 @@
 
 @media (min-width: 768px) {
   .layout.listCollapsed {
-    grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 320px);
+    grid-template-columns: minmax(0, 1fr) clamp(330px, 24.2vw, 352px);
   }
 
   .layout.listCollapsed .listColumn {
@@ -1530,5 +1530,101 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.amoBindingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  padding: var(--g-spacing-2);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.amoBindingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-1) var(--g-spacing-2);
+  min-width: 0;
+  min-height: 32px;
+}
+
+.amoBindingRow > * {
+  flex: 0 0 auto;
+}
+
+.amoBindingChannel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex: none;
+  min-height: 24px;
+  color: var(--g-color-text-complementary);
+}
+
+.amoBindingEntity {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amoBindingLinkRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  padding-top: var(--g-spacing-1);
+  border-top: 1px solid var(--g-color-line-generic);
+  color: var(--g-color-text-link);
+}
+
+.amoBindingLink {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.amoBindingLink:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.amoBindingLink:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: var(--g-border-radius-s);
+}
+
+.amoBindingFooter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .amoBindingRow button {
+    min-height: 44px;
+  }
+
+  .amoBindingLink {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
   }
 }
