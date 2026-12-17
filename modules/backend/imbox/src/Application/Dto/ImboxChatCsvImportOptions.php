@@ -40,6 +40,7 @@ final readonly class ImboxChatCsvImportOptions
         public array $responsibleMap = [],
         public bool $backfillResponsible = false,
         public bool $stopOnError = false,
+        public bool $downloadAttachments = true,
     ) {
     }
 }

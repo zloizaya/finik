@@ -21,6 +21,7 @@ declare(strict_types=1);
  */
 
 use App\Module\Imbox\Api\Controller\ImboxAmoOAuthController;
+use App\Module\Imbox\Api\Controller\ImboxAttachmentController;
 use App\Module\Imbox\Api\Controller\ImboxConversationController;
 use App\Module\Imbox\Api\Controller\ImboxMessageController;
 use App\Module\Imbox\Api\Controller\ImboxParticipantController;
@@ -59,6 +60,9 @@ return [
     Route::get('/imbox/conversations/{id}/messages')
         ->action([ImboxMessageController::class, 'index'])
         ->name('imbox/message/index'),
+    Route::get('/imbox/attachments/{id}/download')
+        ->action([ImboxAttachmentController::class, 'download'])
+        ->name('imbox/attachment/download'),
     Route::get('/imbox/conversations/{id}/participants')
         ->action([ImboxParticipantController::class, 'index'])
         ->name('imbox/participant/index'),

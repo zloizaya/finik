@@ -76,6 +76,16 @@
   min-height: 0;
 }
 
+@media (min-width: 768px) {
+  .layout.listCollapsed {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 320px);
+  }
+
+  .layout.listCollapsed .listColumn {
+    display: none;
+  }
+}
+
 /* -------------------------------------------------------------------------------------------------
  * Left column: search, filters, compact conversation cards
  * ------------------------------------------------------------------------------------------------ */
@@ -525,6 +535,10 @@
   display: none;
 }
 
+.listToggleButton {
+  display: inline-flex;
+}
+
 .pageHeaderReset {
   display: inline-flex;
 }
@@ -647,19 +661,56 @@
   line-height: var(--g-text-body-1-line-height);
 }
 
+.messageAttachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--g-spacing-1);
+  margin-top: var(--g-spacing-1);
+}
+
+.messageAttachments .messageAttachment {
+  margin-top: 0;
+}
+
 .messageAttachment {
   display: inline-flex;
   align-items: center;
   gap: var(--g-spacing-1);
   margin-top: var(--g-spacing-1);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--g-color-text-link);
+  font-family: inherit;
   font-size: var(--g-text-caption-1-font-size);
   line-height: var(--g-text-caption-1-line-height);
-  text-decoration: underline;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
 
 .messageAttachment:hover {
   color: var(--g-color-text-link-hover);
+}
+
+.messageAttachment:hover .messageAttachmentName {
+  text-decoration: underline;
+}
+
+.messageAttachment:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.messageAttachmentName {
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+
+.messageAttachmentSize {
+  color: var(--g-color-text-complementary);
+  white-space: nowrap;
 }
 
 .messageMeta {
@@ -1056,6 +1107,10 @@
     grid-template-columns: clamp(320px, 30vw, 360px) minmax(0, 1fr);
   }
 
+  .layout.listCollapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .propertiesButton {
     display: inline-flex;
   }
@@ -1098,6 +1153,10 @@
 
   .backButton {
     display: inline-flex;
+  }
+
+  .listToggleButton {
+    display: none;
   }
 
   .pageHeaderReset {

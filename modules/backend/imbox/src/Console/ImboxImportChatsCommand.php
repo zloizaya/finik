@@ -62,6 +62,7 @@ final class ImboxImportChatsCommand extends Command
             ->addOption('account-id', null, InputOption::VALUE_REQUIRED, 'account_id amoCRM (по умолчанию из подключения)')
             ->addOption('responsible-map', null, InputOption::VALUE_REQUIRED, 'JSON-файл вида {"Имя": finikUserId}')
             ->addOption('backfill-responsible', null, InputOption::VALUE_NONE, 'Только обновить ответственных у уже импортированных бесед')
+            ->addOption('skip-downloads', null, InputOption::VALUE_NONE, 'Не скачивать вложения из amoCRM, сохранить только ссылки')
             ->addOption('stop-on-error', null, InputOption::VALUE_NONE, 'Остановиться на первой ошибке беседы');
     }
 
@@ -85,6 +86,7 @@ final class ImboxImportChatsCommand extends Command
                 responsibleMap: $this->responsibleMap($this->stringOption($input, 'responsible-map')),
                 backfillResponsible: (bool) $input->getOption('backfill-responsible'),
                 stopOnError: (bool) $input->getOption('stop-on-error'),
+                downloadAttachments: !(bool) $input->getOption('skip-downloads'),
             );
 
             $result = $this->importer->import($file, $options);
@@ -127,6 +129,13 @@ final class ImboxImportChatsCommand extends Command
             $result->responsibleUnresolved,
         ));
         $output->writeln(sprintf('Пропущено пустых сообщений: %d', $result->skippedEmpty));
+        $output->writeln(sprintf(
+            'Вложения: найдено=%d скачано=%d пропущено=%d ошибок=%d',
+            $result->attachmentsFound,
+            $result->attachmentsDownloaded,
+            $result->attachmentsSkipped,
+            $result->attachmentsFailed,
+        ));
 
         if ($result->channels !== []) {
             $output->writeln('Каналы: ' . $this->pairs($result->channels));
@@ -139,6 +148,9 @@ final class ImboxImportChatsCommand extends Command
         }
         foreach ($result->errors as $error) {
             $output->writeln('<error>' . $error . '</error>');
+        }
+        foreach ($result->attachmentErrors as $error) {
+            $output->writeln('<comment>' . $error . '</comment>');
         }
 
         if ($result->errors !== [] && $options->stopOnError) {

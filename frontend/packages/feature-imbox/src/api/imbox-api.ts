@@ -19,13 +19,14 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '@/finik/shared/api/http-client';
+import { apiDownload, apiRequest } from '@/finik/shared/api/http-client';
 import { withPagination } from '@/finik/shared/api/pagination';
 import type { QueryParams } from '@/finik/shared/api/pagination';
 import type { PaginatedResponse } from '@/finik/shared/api/pagination';
 import { qk } from '@/finik/shared/api/query-keys';
 import type {
   ImboxAmoOAuthStatus,
+  ImboxAttachment,
   ImboxConversation,
   ImboxConversationFilters,
   ImboxConversationStatus,
@@ -242,4 +243,15 @@ export function useImboxSyncMutation() {
   });
 }
 
-export type { ImboxConversation, ImboxMessage, ImboxParticipant };
+/** GET /imbox/attachments/{id}/download */
+export function downloadImboxAttachment(
+  attachment: ImboxAttachment,
+): Promise<{ blob: Blob; filename: string }> {
+  return apiDownload(
+    attachment.downloadUrl ?? `/imbox/attachments/${attachment.id}/download`,
+    {},
+    { fallbackFilename: attachment.fileName ?? undefined },
+  );
+}
+
+export type { ImboxAttachment, ImboxConversation, ImboxMessage, ImboxParticipant };

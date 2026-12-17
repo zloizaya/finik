@@ -7936,7 +7936,8 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 
 Read-only лента бесед и истории из amoCRM. Отправки сообщений нет.
 История чатов читается по OAuth amoCRM со scope `external_chat_history`;
-долгоживущий токен миграции для этого не используется.
+для скачивания вложений из CSV-импорта используется также scope `files`.
+Долгоживущий токен миграции для этого не используется.
 
 - `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов).
   `scopes`/`hasChatHistoryScope`/`reauthRequired` считаются по фактическому
@@ -7954,7 +7955,12 @@ Read-only лента бесед и истории из amoCRM. Отправки 
 - `GET /imbox/conversations/{id}`;
 - `GET /imbox/conversations/poll?since={ISO8601}&limit={1..200}`;
 - `GET /imbox/conversations/recent?counterpartyId=|contactId=|dealId=&limit=`;
-- `GET /imbox/conversations/{id}/messages?beforeId=&limit=`;
+- `GET /imbox/conversations/{id}/messages?beforeId=&limit=` — сообщения;
+  `attachments` содержит сохранённые вложения (`id`, `fileName`, `mimeType`,
+  `size`, `status`, `downloadUrl` только для `downloaded`);
+- `GET /imbox/attachments/{id}/download` — скачать сохранённое вложение
+  сообщения (та же видимость, что у беседы; 404 для pending/failed/
+  отсутствующего файла);
 - `GET /imbox/conversations/{id}/participants`;
 - `PATCH /imbox/conversations/{id}/status` — `{"status":"open|closed|needs_reply|no_reply_needed"}`;
 - `POST /imbox/conversations/bulk-status` — `{"ids":[...],"status":"..."}`;

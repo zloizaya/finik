@@ -47,6 +47,7 @@ import {
   File,
   Globe,
   Handset,
+  LayoutColumns3,
   Magnifier,
   OfficeBadge,
   Paperclip,
@@ -59,6 +60,7 @@ import {
   Xmark,
 } from '@gravity-ui/icons';
 import {
+  downloadImboxAttachment,
   useImboxAmoOAuthStatusQuery,
   useImboxBulkStatusMutation,
   useImboxConversationQuery,
@@ -89,6 +91,7 @@ import {
   navigateToCounterparty,
   navigateToDeal,
 } from '@/finik/app/router';
+import { formatFileSize, triggerBlobDownload } from '@/finik/shared/lib/download';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import { useDebouncedValue } from '@/finik/shared/lib/use-debounced-value';
@@ -111,6 +114,7 @@ import {
 import type { Contact } from '@/finik/entities/contact';
 import type { Counterparty } from '@/finik/entities/counterparty';
 import type {
+  ImboxAttachment,
   ImboxChannel,
   ImboxConversation,
   ImboxConversationFilters,
@@ -585,6 +589,23 @@ function MessageBubble({
   const incoming = message.direction === 'in';
   const author = message.senderName ?? (incoming ? 'Клиент' : 'Сотрудник');
   const delivery = deliveryStatusLabel(message);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const downloadedAttachments = message.attachments.filter(
+    (attachment) => attachment.status === 'downloaded' && attachment.downloadUrl,
+  );
+
+  const downloadAttachment = async (attachment: ImboxAttachment): Promise<void> => {
+    if (downloadingId !== null) return;
+    setDownloadingId(attachment.id);
+    try {
+      const { blob, filename } = await downloadImboxAttachment(attachment);
+      triggerBlobDownload(blob, filename || attachment.fileName || 'file');
+    } catch (error) {
+      notifyError('Не удалось скачать вложение', errorToMessage(error));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
   const avatar = message.senderAvatarUrl ? (
     <Avatar
       className={styles.messageAvatar}
@@ -619,7 +640,34 @@ function MessageBubble({
         </div>
         <div className={`${styles.messageBubble} ${incoming ? '' : styles.messageBubbleOut}`}>
           {message.text ? <p className={styles.messageText}>{message.text}</p> : null}
-          {message.mediaUrl ? (
+          {downloadedAttachments.length > 0 ? (
+            <div className={styles.messageAttachments}>
+              {downloadedAttachments.map((attachment) => (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  className={styles.messageAttachment}
+                  onClick={() => void downloadAttachment(attachment)}
+                  disabled={downloadingId !== null}
+                  aria-label={`Скачать ${attachment.fileName ?? messageMediaLabel(message)}`}
+                >
+                  <Icon data={File} size={14} aria-hidden="true" />
+                  <span className={styles.messageAttachmentName}>
+                    {attachment.fileName ?? messageMediaLabel(message)}
+                  </span>
+                  {attachment.size !== null ? (
+                    <span className={styles.messageAttachmentSize}>
+                      {downloadingId === attachment.id
+                        ? 'Загрузка…'
+                        : formatFileSize(attachment.size)}
+                    </span>
+                  ) : downloadingId === attachment.id ? (
+                    <span className={styles.messageAttachmentSize}>Загрузка…</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+          ) : message.mediaUrl ? (
             <a
               className={styles.messageAttachment}
               href={message.mediaUrl}
@@ -627,10 +675,13 @@ function MessageBubble({
               rel="noreferrer"
             >
               <Icon data={File} size={14} aria-hidden="true" />
-              {messageMediaLabel(message)}
+              <span className={styles.messageAttachmentName}>{messageMediaLabel(message)}</span>
             </a>
           ) : null}
-          {!message.text && !message.mediaUrl && message.mediaType ? (
+          {!message.text &&
+          downloadedAttachments.length === 0 &&
+          !message.mediaUrl &&
+          message.mediaType ? (
             <Text color="complementary" variant="caption-1">
               {messageMediaLabel(message)} недоступно
             </Text>
@@ -1446,11 +1497,13 @@ export function ImboxPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [listCollapsed, setListCollapsed] = useState(urlState.conversation !== null);
   const rowRefs = useRef(new Map<number, HTMLButtonElement>());
   const lastReadRequest = useRef<string | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const wasNearBottom = useRef(true);
   const previousConversationId = useRef<number | null>(null);
+  const previousSelectedId = useRef<number | null>(urlState.conversation);
 
   const currentUserId = useAuthStore((state) => state.userId);
   const canListUsers = useAuthStore((state) => state.grants.users === true);
@@ -1462,6 +1515,7 @@ export function ImboxPage() {
   const canRead = useRoutePermission('imbox/conversation/read');
 
   const isNarrow = useMediaQuery('(max-width: 1279px)');
+  const isMobile = useMediaQuery('(max-width: 767px)');
 
   const selectedId = urlState.conversation;
   const debouncedSearch = useDebouncedValue(urlState.q.trim(), 300);
@@ -1564,6 +1618,12 @@ export function ImboxPage() {
     }
   }, [selectedId, messages.length]);
 
+  useEffect(() => {
+    if (previousSelectedId.current === selectedId) return;
+    previousSelectedId.current = selectedId;
+    setListCollapsed(selectedId !== null);
+  }, [selectedId]);
+
   if (!enabled) {
     return (
       <EmptyState
@@ -1605,16 +1665,20 @@ export function ImboxPage() {
   const selectConversation = (id: number): void => {
     updateUrlState({ conversation: id }, 'push');
     setPropertiesOpen(false);
+    setListCollapsed(true);
+    if (!isMobile) {
+      requestAnimationFrame(() => document.getElementById('imbox-list-toggle')?.focus());
+    }
   };
 
   const clearSelection = (): void => {
     updateUrlState({ conversation: null });
     setPropertiesOpen(false);
+    setListCollapsed(false);
   };
 
   const focusConversation = (id: number): void => {
     selectConversation(id);
-    requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
   };
 
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -1986,6 +2050,23 @@ export function ImboxPage() {
               </div>
             </div>
             <div className={styles.threadActions}>
+              <Tooltip content={listCollapsed ? 'Показать список' : 'Скрыть список'}>
+                <span className={styles.tooltipAnchor}>
+                  <Button
+                    id="imbox-list-toggle"
+                    view="flat"
+                    size="s"
+                    className={styles.listToggleButton}
+                    onClick={() => setListCollapsed((collapsed) => !collapsed)}
+                    aria-label={listCollapsed ? 'Показать список обращений' : 'Скрыть список обращений'}
+                    aria-expanded={!listCollapsed}
+                    aria-controls="imbox-conversation-list"
+                    qa="imbox-list-toggle"
+                  >
+                    <Icon data={LayoutColumns3} size={16} aria-hidden="true" />
+                  </Button>
+                </span>
+              </Tooltip>
               <Tooltip content={FAVORITE_PERMISSION_REASON} disabled={canFavorite}>
                 <span className={styles.tooltipAnchor}>
                   <Button
@@ -2193,8 +2274,13 @@ export function ImboxPage() {
 
       <ImboxAmoOAuthNotice />
 
-      <div className={`${styles.layout} ${selectedId !== null ? styles.hasSelection : ''}`}>
+      <div
+        className={`${styles.layout} ${selectedId !== null ? styles.hasSelection : ''} ${
+          listCollapsed ? styles.listCollapsed : ''
+        }`}
+      >
         <ContentCard
+          id="imbox-conversation-list"
           className={`${styles.column} ${styles.listColumn}`}
           role="region"
           ariaLabel="Список обращений"

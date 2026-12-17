@@ -25,6 +25,8 @@
 | `MAX_REQUESTS` | Максимум запросов воркера FrankenPHP |
 | `BANK_CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM) |
 | `ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений (дефолт `/data/attachments`) |
+| `IMBOX_ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений Imbox (дефолт `/data/attachments/imbox`) |
+| `IMBOX_ATTACHMENT_MAX_SIZE` | Максимальный размер скачиваемого вложения Imbox в байтах (дефолт 50 МБ) |
 | `IMPORT_STORAGE_PATH` | Корень стейджа импорта (дефолт `/data/imports`) |
 | `API_TOKEN_TTL_DAYS` | TTL API-токенов (дефолт 30, `0` — бессрочные) |
 | `SWAGGER_PUBLIC` | `1` — показать Swagger в проде (иначе 404) |

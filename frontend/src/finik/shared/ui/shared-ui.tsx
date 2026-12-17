@@ -113,14 +113,23 @@ export function ContentCard({
   className,
   role,
   ariaLabel,
+  id,
 }: {
   children: ReactNode;
   className?: string;
   role?: string;
   ariaLabel?: string;
+  id?: string;
 }) {
   return (
-    <Card view="raised" className={className} role={role} aria-label={ariaLabel} qa="content-card">
+    <Card
+      id={id}
+      view="raised"
+      className={className}
+      role={role}
+      aria-label={ariaLabel}
+      qa="content-card"
+    >
       {children}
     </Card>
   );
