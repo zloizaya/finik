@@ -123,6 +123,7 @@ import type {
   ImboxMessage,
 } from '@/finik/entities/imbox';
 import type { User } from '@/finik/entities/user';
+import { ImboxDealsPanel } from '../ui/imbox-deals-panel';
 import styles from './imbox-page.module.css';
 
 /* -------------------------------------------------------------------------------------------------
@@ -1465,6 +1466,12 @@ function PropertiesPanel({
               </Text>
             </div>
           )}
+        </section>
+        <section className={styles.panelSection} aria-labelledby="imbox-deals-title">
+          <Text id="imbox-deals-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
+            Сделки
+          </Text>
+          <ImboxDealsPanel conversation={conversation} canLink={canLink} />
         </section>
       </div>
 

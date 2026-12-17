@@ -74,7 +74,12 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-function emptyValues(currency: string, pipeline?: DealPipeline): FormValues {
+function emptyValues(
+  currency: string,
+  pipeline?: DealPipeline,
+  initialContactId?: number | null,
+  initialCounterpartyId?: number | null,
+): FormValues {
   return {
     title: '',
     amount: '',
@@ -82,8 +87,8 @@ function emptyValues(currency: string, pipeline?: DealPipeline): FormValues {
     pipelineId: pipeline ? String(pipeline.id) : '',
     stageId: pipeline?.stages[0] ? String(pipeline.stages[0].id) : '',
     typeId: '',
-    counterpartyId: '',
-    contactId: '',
+    counterpartyId: initialCounterpartyId != null ? String(initialCounterpartyId) : '',
+    contactId: initialContactId != null ? String(initialContactId) : '',
     responsibleId: '',
     projectId: '',
     contractId: '',
@@ -123,6 +128,8 @@ export interface DealFormModalProps {
   currencyCodes: CurrencyCode[] | undefined;
   onClose: () => void;
   onCreated?: (deal: Deal) => void;
+  initialContactId?: number | null;
+  initialCounterpartyId?: number | null;
 }
 
 /** Единая форма создания/редактирования сделки. */
@@ -135,6 +142,8 @@ export function DealFormModal({
   currencyCodes,
   onClose,
   onCreated,
+  initialContactId = null,
+  initialCounterpartyId = null,
 }: DealFormModalProps) {
   const isEdit = deal !== null;
   const createMutation = useCreateDealMutation();
@@ -162,7 +171,12 @@ export function DealFormModal({
 
   const form = useForm<FormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: emptyValues(defaultCurrencyCode(currencyCodes), defaultPipeline),
+    defaultValues: emptyValues(
+      defaultCurrencyCode(currencyCodes),
+      defaultPipeline,
+      initialContactId,
+      initialCounterpartyId,
+    ),
   });
 
   useEffect(() => {
@@ -171,8 +185,17 @@ export function DealFormModal({
       return;
     }
     customFieldsInitializedRef.current = null;
-    form.reset(deal ? fromDeal(deal, currencyCodes) : emptyValues(defaultCurrencyCode(currencyCodes), defaultPipeline));
-  }, [open, deal, defaultPipeline, currencyCodes, form]);
+    form.reset(
+      deal
+        ? fromDeal(deal, currencyCodes)
+        : emptyValues(
+            defaultCurrencyCode(currencyCodes),
+            defaultPipeline,
+            initialContactId,
+            initialCounterpartyId,
+          ),
+    );
+  }, [open, deal, defaultPipeline, currencyCodes, initialContactId, initialCounterpartyId, form]);
 
   // Определения полей грузятся после открытия модалки: инициализируем значения
   // один раз, чтобы не перетирать ввод пользователя при refetch.

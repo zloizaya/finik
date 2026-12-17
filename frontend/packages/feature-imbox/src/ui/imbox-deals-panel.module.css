@@ -1,0 +1,89 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.createButton {
+  width: 100%;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  min-width: 0;
+}
+
+.itemButton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  width: 100%;
+  min-width: 0;
+  padding: var(--g-spacing-2);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.itemButton:hover {
+  background: var(--g-color-base-simple-hover);
+}
+
+.itemButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.itemTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.itemTitle {
+  font-weight: var(--g-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.itemAmount {
+  flex: none;
+  font-weight: var(--g-font-weight-medium);
+  white-space: nowrap;
+}
+
+.itemBottom {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-3) var(--g-spacing-2);
+  color: var(--g-color-text-complementary);
+  text-align: center;
+}
+
+.allDealsButton {
+  align-self: flex-start;
+}
