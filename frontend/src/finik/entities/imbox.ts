@@ -138,6 +138,7 @@ export interface ImboxAmoOAuthStatus {
   lastError: string | null;
   reauthRequired: boolean;
   reauthUrl: string;
+  webhookConfigured?: boolean;
 }
 
 function nullableString(value: unknown): string | null {

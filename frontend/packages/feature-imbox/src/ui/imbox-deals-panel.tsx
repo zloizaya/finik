@@ -45,7 +45,7 @@ import { formatKopecks } from '@/finik/shared/lib/money';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { hasRole } from '@/finik/shared/lib/permissions';
 import { notifyError } from '@/finik/shared/lib/toasts';
-import { SectionLoader } from '@/finik/shared/ui';
+import { ConfirmDialog, SectionLoader } from '@/finik/shared/ui';
 import { useImboxLinkMutation } from '../api/imbox-api';
 import styles from './imbox-deals-panel.module.css';
 
@@ -107,6 +107,7 @@ export function ImboxDealsPanel({
   const canCreateDeal =
     dealEnabled && (hasRole({ roles }, 'admin') || permissions.includes('deal/create'));
   const [createOpen, setCreateOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const queryClient = useQueryClient();
   const linkMutation = useImboxLinkMutation(conversation.id);
 
@@ -171,8 +172,8 @@ export function ImboxDealsPanel({
             view="outlined"
             size="s"
             className={styles.createButton}
-            onClick={() => setCreateOpen(true)}
-            disabled={createOpen}
+            onClick={() => setConfirmOpen(true)}
+            disabled={createOpen || confirmOpen}
             qa="imbox-deal-create"
           >
             <Icon data={Plus} size={14} aria-hidden="true" />
@@ -233,6 +234,19 @@ export function ImboxDealsPanel({
           </Button>
         ) : null}
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Создать сделку?"
+        message="Будет открыта форма создания сделки для клиента диалога с предзаполненными контактом и компанией."
+        confirmLabel="Создать"
+        loading={false}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          setCreateOpen(true);
+        }}
+        onClose={() => setConfirmOpen(false)}
+      />
 
       {createOpen && canCreateDeal ? (
         <ImboxDealCreateModal

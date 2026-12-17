@@ -206,6 +206,7 @@ describe('ImboxDealsPanel', () => {
 
     renderWithProviders(<ImboxDealsPanel conversation={conversation()} canLink />);
     clickQa('imbox-deal-create');
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать' }));
 
     await waitFor(() => expect(mocks.dealFormProps).toHaveLength(1));
     expect(mocks.dealFormProps[0]).toMatchObject({
@@ -224,6 +225,7 @@ describe('ImboxDealsPanel', () => {
     mocks.permissions = ['deal/create'];
     renderWithProviders(<ImboxDealsPanel conversation={conversation()} canLink />);
     clickQa('imbox-deal-create');
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать' }));
 
     await waitFor(() => expect(mocks.dealFormProps).toHaveLength(1));
     const created = deal(5, 'Новая сделка');
@@ -243,6 +245,7 @@ describe('ImboxDealsPanel', () => {
       <ImboxDealsPanel conversation={conversation({ dealId: 99 })} canLink />,
     );
     clickQa('imbox-deal-create');
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать' }));
     await waitFor(() => expect(mocks.dealFormProps).toHaveLength(1));
     act(() => {
       emitDealCreated(deal(5, 'Новая сделка'));
@@ -252,6 +255,7 @@ describe('ImboxDealsPanel', () => {
     mocks.dealFormProps.length = 0;
     rerender(<ImboxDealsPanel conversation={conversation()} canLink={false} />);
     clickQa('imbox-deal-create');
+    fireEvent.click(await screen.findByRole('button', { name: 'Создать' }));
     await waitFor(() => expect(mocks.dealFormProps).toHaveLength(1));
     act(() => {
       emitDealCreated(deal(6, 'Ещё одна сделка'));

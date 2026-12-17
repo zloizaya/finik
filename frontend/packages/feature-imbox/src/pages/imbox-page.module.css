@@ -1196,3 +1196,339 @@
     gap: 0;
   }
 }
+
+/* -------------------------------------------------------------------------------------------------
+ * Redesign: unified properties tabs, compact OAuth, messages, reply states
+ * ------------------------------------------------------------------------------------------------ */
+
+.page {
+  font-size: 14px;
+}
+
+.oauthNotice.oauthCompact {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin: 0;
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border: 0;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  border-radius: 0;
+}
+
+.oauthCompactBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.oauthCompactTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.oauthCompactTitle {
+  font-weight: 600;
+}
+
+.oauthText {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.oauthCompactActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.oauthDetailsLink {
+  color: var(--g-color-text-link);
+  font-size: 13px;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.oauthDetailsLink:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.propertiesTabs {
+  display: flex;
+  flex: none;
+  gap: var(--g-spacing-1);
+  padding: 0 var(--g-spacing-3);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  scrollbar-width: thin;
+}
+
+.propertiesTab {
+  flex: none;
+  min-height: 36px;
+  padding: var(--g-spacing-1) var(--g-spacing-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--g-color-text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.propertiesTab:hover {
+  color: var(--g-color-text-primary);
+  background: var(--g-color-base-simple-hover);
+}
+
+.propertiesTabActive {
+  color: var(--g-color-text-primary);
+  border-bottom-color: var(--g-color-text-link);
+}
+
+.propertiesTab:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.tabPanel:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.inlineLink {
+  color: var(--g-color-text-link);
+  font-size: 13px;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.inlineLink:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.clientAvatar {
+  flex: none;
+}
+
+.clientName {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.clientPosition {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.companyNameButton {
+  justify-content: flex-start;
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+}
+
+.dealTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.propertyValueWrap {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.propertyValueLink {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.propertyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.propertyLabelWithIcon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+}
+
+.conversationActions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-1);
+}
+
+.closedLabel {
+  align-self: flex-start;
+}
+
+.messageText {
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.messageLink {
+  color: var(--g-color-text-link);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.messageLink:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.messageLink:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.messageListLine {
+  display: inline-block;
+  min-width: 100%;
+}
+
+.messageTime {
+  color: var(--g-color-text-complementary);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.messagesArea {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.virtualMessageCanvas {
+  position: relative;
+  width: 100%;
+}
+
+.virtualMessageRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.dateSeparator {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.scrollToLatest {
+  position: absolute;
+  right: var(--g-spacing-4);
+  bottom: var(--g-spacing-3);
+  z-index: 3;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+.replyPanelReadonly {
+  gap: var(--g-spacing-2);
+}
+
+.readonlyReply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic);
+}
+
+.readonlyReplyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.readonlyReplyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-1);
+}
+
+.messageMeta,
+.threadMeta,
+.threadMetaItem,
+.propertyLabel,
+.rowTime,
+.rowPreview,
+.messageTime {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@media (max-width: 767px) {
+  .propertiesTab,
+  .propertiesTabs button,
+  .threadActions button,
+  .messageAttachment,
+  .scrollToLatest {
+    min-height: 44px;
+  }
+
+  .scrollToLatest {
+    right: var(--g-spacing-2);
+    bottom: var(--g-spacing-2);
+  }
+
+  .oauthCompactActions {
+    align-items: stretch;
+  }
+
+  .oauthCompactActions button {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
