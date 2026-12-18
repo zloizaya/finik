@@ -96,6 +96,7 @@ import { usePageState } from '@/finik/shared/lib/use-pagination';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import { useWalletsQuery } from '@/finik/features/wallets/api/wallet-api';
 import { useModuleEnabled } from '@/finik/features/modules/ui/module-gate';
+import { AmoImboxOAuthStatus } from './amo-imbox-oauth-status';
 import {
   useAmoConnectionQuery,
   useAmoExtractMutation,
@@ -671,6 +672,8 @@ function AmoConnectionForm({ state }: { state: AmoConnection }) {
           {operation.text}
         </Text>
       ) : null}
+
+      <AmoImboxOAuthStatus />
 
       <Disclosure
         size="m"

@@ -37,6 +37,27 @@ import styles from './crm-settings-tab.module.css';
 
 type CrmTab = 'general' | 'integration' | 'users' | 'pipelines' | 'types' | 'fields' | 'tags' | 'currencies' | 'onec';
 
+const CRM_TABS: CrmTab[] = [
+  'general',
+  'integration',
+  'users',
+  'pipelines',
+  'types',
+  'fields',
+  'tags',
+  'currencies',
+  'onec',
+];
+
+function crmTabFromHash(fallback: CrmTab): CrmTab {
+  if (typeof window === 'undefined') return fallback;
+  const queryIndex = window.location.hash.indexOf('?');
+  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
+    'crmTab',
+  );
+  return raw && CRM_TABS.includes(raw as CrmTab) ? (raw as CrmTab) : fallback;
+}
+
 const BASE_TABS: TabsItemProps[] = [
   { id: 'general', title: 'Основные' },
   { id: 'integration', title: 'Интеграция' },
@@ -50,7 +71,7 @@ const BASE_TABS: TabsItemProps[] = [
 
 /** Настройки → CRM: подвкладки, только для admin. */
 export function CrmSettingsTab() {
-  const [activeTab, setActiveTab] = useState<CrmTab>('general');
+  const [activeTab, setActiveTab] = useState<CrmTab>(() => crmTabFromHash('general'));
   const meQuery = useMeQuery(true);
   const dealEnabled = useModuleEnabled('deal');
   const contactEnabled = useModuleEnabled('contact');

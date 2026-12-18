@@ -25,7 +25,6 @@ import type { QueryParams } from '@/finik/shared/api/pagination';
 import type { PaginatedResponse } from '@/finik/shared/api/pagination';
 import { qk } from '@/finik/shared/api/query-keys';
 import type {
-  ImboxAmoOAuthStatus,
   ImboxAttachment,
   ImboxConversation,
   ImboxConversationFilters,
@@ -220,16 +219,6 @@ export function useImboxUnlinkMutation(id: number) {
         method: 'DELETE',
       }),
     onSuccess: () => invalidateImbox(queryClient),
-  });
-}
-
-/** GET /imbox/amocrm/oauth/status — только admin. */
-export function useImboxAmoOAuthStatusQuery(options: { enabled?: boolean } = {}) {
-  return useQuery({
-    queryKey: qk.imboxAmoOAuthStatus,
-    queryFn: () => apiRequest<ImboxAmoOAuthStatus>('/imbox/amocrm/oauth/status'),
-    enabled: options.enabled ?? true,
-    retry: false,
   });
 }
 
