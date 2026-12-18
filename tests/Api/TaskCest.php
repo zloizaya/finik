@@ -214,6 +214,92 @@ final readonly class TaskCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    public function workspaceDefaultsAndMineAssigneeFilter(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $adminId = (int) ($I->grabDataFromResponseByJsonPath('$.data.userId')[0] ?? 0);
+
+        $I->sendGET('/task-workspaces');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $defaultId = 0;
+        foreach (($I->grabDataFromResponseByJsonPath('$.data')[0] ?? []) as $workspace) {
+            if (($workspace['isDefault'] ?? false) === true) {
+                $defaultId = (int) $workspace['id'];
+                break;
+            }
+        }
+        Assert::assertGreaterThan(0, $defaultId, 'Default task workspace is missing.');
+
+        // Создание без workspaceId кладёт задачу в дефолтное пространство.
+        $defaultTaskId = $this->create($I, 'Задача по умолчанию');
+        $I->sendGET("/tasks/{$defaultTaskId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['workspaceId' => $defaultId, 'workspaceName' => 'Общие задачи'],
+        ]);
+
+        // Задача без исполнителя не попадает в «Мои задачи» даже для автора.
+        $I->sendGET('/tasks?mine=assignee');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertNotContains(
+            $defaultTaskId,
+            array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+        );
+        $I->sendGET('/tasks?mine=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertContains(
+            $defaultTaskId,
+            array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+        );
+
+        // После назначения исполнителем задача появляется в «Моих задачах».
+        $I->sendPATCH("/tasks/{$defaultTaskId}", ['assignee_id' => $adminId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/tasks?mine=assignee');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertContains(
+            $defaultTaskId,
+            array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+        );
+        $I->sendGET('/tasks/board?mine=assignee');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['columns' => ['todo' => [['id' => $defaultTaskId]]]]]);
+
+        // Пространство фильтрует список и доску; задачу можно перенести.
+        $I->sendPOST('/task-workspaces', ['name' => 'Фильтр ' . bin2hex(random_bytes(4))]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $workspaceId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $I->sendPOST('/tasks', ['title' => 'Задача пространства', 'workspaceId' => $workspaceId]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $workspaceTaskId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $I->sendGET('/tasks?workspaceId=' . $workspaceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $ids = array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id'));
+        Assert::assertContains($workspaceTaskId, $ids);
+        Assert::assertNotContains($defaultTaskId, $ids);
+
+        $I->sendGET('/tasks/board?workspaceId=' . $workspaceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['columns' => ['todo' => [['id' => $workspaceTaskId, 'workspaceId' => $workspaceId]]]],
+        ]);
+
+        $I->sendPATCH("/tasks/{$workspaceTaskId}", ['workspaceId' => $defaultId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['workspaceId' => $defaultId]]);
+
+        $I->sendDELETE("/tasks/{$workspaceTaskId}");
+        $I->sendDELETE("/tasks/{$defaultTaskId}");
+        $I->sendDELETE('/task-workspaces/' . $workspaceId);
+    }
+
     public function unauthorizedIsRejected(ApiTester $I): void
     {
         $I->deleteHeader('Authorization');

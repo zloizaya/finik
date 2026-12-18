@@ -27,12 +27,16 @@ use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Imbox\Domain\Entity\ImboxConversation;
 use App\Module\Imbox\Domain\Enum\ConversationStatus;
+use App\Module\Imbox\Domain\Enum\ImboxAttachmentStatus;
 use App\Module\Imbox\Domain\Enum\ImboxLinkEntityType;
 use App\Module\Imbox\Domain\Exception\ImboxException;
+use App\Module\Imbox\Domain\Repository\ImboxAttachmentRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxConversationRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxMessageRepositoryInterface;
 use App\Module\Imbox\Domain\Repository\ImboxParticipantRepositoryInterface;
+use App\Module\Imbox\Domain\Service\ImboxAttachmentStorageInterface;
 use App\Module\Imbox\Domain\ValueObject\ImboxAccessScope;
+use App\Module\Imbox\Domain\ValueObject\ImboxAttachmentFile;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -48,6 +52,8 @@ final readonly class ImboxService implements ImboxServiceInterface
         private DealRepositoryInterface $deals,
         private ContactRepositoryInterface $contacts,
         private CounterpartyRepositoryInterface $counterparties,
+        private ImboxAttachmentRepositoryInterface $attachments,
+        private ImboxAttachmentStorageInterface $attachmentStorage,
     ) {
     }
 
@@ -86,6 +92,41 @@ final readonly class ImboxService implements ImboxServiceInterface
         $this->requireVisible($conversationId, $scope);
 
         return $this->messages->findByConversation($conversationId, $beforeId, max(1, min(200, $limit)));
+    }
+
+    public function getMessageAttachments(array $messageIds): array
+    {
+        if ($messageIds === []) {
+            return [];
+        }
+
+        return $this->attachments->findByMessageIds($messageIds);
+    }
+
+    public function getAttachmentFile(int $attachmentId, ImboxAccessScope $scope): ImboxAttachmentFile
+    {
+        $attachment = $this->attachments->findById($attachmentId)
+            ?? throw ImboxException::attachmentNotFound($attachmentId);
+        $message = $this->messages->findById($attachment->getMessageId())
+            ?? throw ImboxException::attachmentNotFound($attachmentId);
+
+        $this->requireVisible($message->getConversationId(), $scope);
+
+        $storagePath = $attachment->getStoragePath();
+        if ($attachment->getStatus() !== ImboxAttachmentStatus::DOWNLOADED || $storagePath === null) {
+            throw ImboxException::attachmentNotFound($attachmentId);
+        }
+        if (!$this->attachmentStorage->exists($storagePath)) {
+            throw ImboxException::attachmentNotFound($attachmentId);
+        }
+
+        try {
+            $contents = $this->attachmentStorage->read($storagePath);
+        } catch (\RuntimeException) {
+            throw ImboxException::attachmentNotFound($attachmentId);
+        }
+
+        return new ImboxAttachmentFile($attachment, $contents);
     }
 
     public function getParticipants(int $conversationId, ImboxAccessScope $scope): array

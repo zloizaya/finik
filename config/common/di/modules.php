@@ -1008,8 +1008,10 @@ return [
     // Task
     App\Module\Task\Domain\Repository\TaskRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskRepository::class,
     App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskTypeRepository::class,
+    App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskWorkspaceRepository::class,
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
     App\Module\Task\Domain\Service\TaskTypeServiceInterface::class => App\Module\Task\Application\Service\TaskTypeService::class,
+    App\Module\Task\Domain\Service\TaskWorkspaceServiceInterface::class => App\Module\Task\Application\Service\TaskWorkspaceService::class,
     App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
     ArticleRepositoryInterface::class => CycleArticleRepository::class,

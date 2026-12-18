@@ -86,6 +86,7 @@ final readonly class ImboxChatCsvImportService
         private ImboxAmoOAuthServiceInterface $oauth,
         private AmoConnectionServiceInterface $amoConnection,
         private DatabaseInterface $database,
+        private ImboxAttachmentImportService $attachmentImports,
     ) {
     }
 
@@ -115,13 +116,29 @@ final readonly class ImboxChatCsvImportService
 
         foreach ($talkRows as $talkId => $messages) {
             try {
-                $this->database->transaction(
-                    fn () => $this->importTalk($talkId, $messages, $accountId, $userMap, $options, $result),
+                $attachmentIds = $this->database->transaction(
+                    fn (): array => $this->importTalk(
+                        $talkId,
+                        $messages,
+                        $accountId,
+                        $userMap,
+                        $options,
+                        $result,
+                    ),
                 );
             } catch (Throwable $exception) {
                 $result->error('Беседа ' . $talkId . ': ' . $exception->getMessage());
                 if ($options->stopOnError) {
                     break;
+                }
+
+                continue;
+            }
+
+            /** @var list<int> $attachmentIds */
+            if (!$options->dryRun && $options->downloadAttachments) {
+                foreach ($attachmentIds as $attachmentId) {
+                    $this->attachmentImports->download($attachmentId, $result);
                 }
             }
         }
@@ -163,6 +180,8 @@ final readonly class ImboxChatCsvImportService
     /**
      * @param list<ImboxChatCsvRow> $rows
      * @param array<string, int>    $userMap
+     *
+     * @return list<int>
      */
     private function importTalk(
         int|string $talkId,
@@ -171,9 +190,9 @@ final readonly class ImboxChatCsvImportService
         array $userMap,
         ImboxChatCsvImportOptions $options,
         ImboxChatCsvImportResult $result,
-    ): void {
+    ): array {
         if ($rows === []) {
-            return;
+            return [];
         }
 
         $talkId = (string) $talkId;
@@ -243,22 +262,27 @@ final readonly class ImboxChatCsvImportService
 
         $conversationId = $conversation->getId();
         if ($conversationId === null) {
-            return;
+            return [];
         }
 
-        $this->importMessages($conversationId, $rows, $options, $result);
+        $attachmentIds = $this->importMessages($conversationId, $rows, $options, $result);
         $this->importParticipants($conversationId, $rows, $first, $links, $userMap, $options, $result);
+
+        return $attachmentIds;
     }
 
     /**
      * @param list<ImboxChatCsvRow> $rows
+     *
+     * @return list<int>
      */
     private function importMessages(
         int $conversationId,
         array $rows,
         ImboxChatCsvImportOptions $options,
         ImboxChatCsvImportResult $result,
-    ): void {
+    ): array {
+        $attachmentIds = [];
         $occurrences = [];
         foreach ($rows as $row) {
             $key = implode('|', [
@@ -276,6 +300,9 @@ final readonly class ImboxChatCsvImportService
             $senderType = $row->role === 'менеджер' ? MessageSenderType::USER : MessageSenderType::CLIENT;
             $mediaUrl = trim($row->mediaUrl) === '' ? null : trim($row->mediaUrl);
             $text = trim($row->text) === '' ? null : trim($row->text);
+            if ($mediaUrl !== null) {
+                ++$result->attachmentsFound;
+            }
             $mediaType = $this->mediaType($mediaUrl);
             $mediaMetadata = $mediaUrl === null ? null : [
                 'source' => 'csv',
@@ -322,8 +349,22 @@ final readonly class ImboxChatCsvImportService
 
             if (!$options->dryRun) {
                 $this->messages->save($message);
+                $messageId = $message->getId();
+                if ($messageId !== null && $mediaUrl !== null) {
+                    $attachment = $this->attachmentImports->register(
+                        $messageId,
+                        $mediaUrl,
+                        $this->filename($mediaUrl),
+                    );
+                    $attachmentId = $attachment->getId();
+                    if ($attachmentId !== null) {
+                        $attachmentIds[] = $attachmentId;
+                    }
+                }
             }
         }
+
+        return $attachmentIds;
     }
 
     /**

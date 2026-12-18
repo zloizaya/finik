@@ -74,6 +74,7 @@ import {
   useReopenTaskMutation,
   useSubtasksQuery,
   useTaskQuery,
+  useTaskWorkspacesQuery,
   useUpdateTaskMutation,
 } from '../../features/tasks/api/tasks-api';
 import { TaskDescription } from '../../features/tasks/ui/task-description';
@@ -173,6 +174,8 @@ export function TaskDetailPage() {
   const remove = useDeleteTaskMutation();
   const subtasksQuery = useSubtasksQuery(id);
   const createSubtask = useCreateSubtaskMutation(id ?? 0);
+  const workspacesQuery = useTaskWorkspacesQuery();
+  const workspaces = workspacesQuery.data ?? [];
 
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -618,6 +621,34 @@ export function TaskDetailPage() {
                 }}
                 qa="task-type-select"
               />
+            </SidebarField>
+
+            <SidebarField label="Пространство">
+              <Select
+                width="max"
+                value={task.workspaceId ? [String(task.workspaceId)] : []}
+                onUpdate={(values) => {
+                  const next = values[0] ? Number(values[0]) : null;
+                  if (next === null || next === task.workspaceId) return;
+                  update.mutate(
+                    { id: task.id, payload: { workspaceId: next } },
+                    {
+                      onSuccess: () => notifySuccess('Пространство обновлено'),
+                      onError: (error) =>
+                        notifyError('Не удалось обновить пространство', error.message),
+                    },
+                  );
+                }}
+                placeholder={task.workspaceName ?? 'Пространство'}
+                disabled={workspacesQuery.isLoading}
+                qa="task-workspace-select"
+              >
+                {workspaces.map((workspace) => (
+                  <Select.Option key={workspace.id} value={String(workspace.id)}>
+                    {workspace.name}
+                  </Select.Option>
+                ))}
+              </Select>
             </SidebarField>
 
             <SidebarField label="Срок">

@@ -23,6 +23,7 @@ export type ImboxDirection = 'in' | 'out';
 export type ImboxSenderType = 'client' | 'user' | 'bot' | 'system';
 export type ImboxParticipantType = 'client' | 'user' | 'bot' | 'system';
 export type ImboxLinkEntityType = 'deal' | 'contact' | 'counterparty';
+export type ImboxAttachmentStatus = 'pending' | 'downloaded' | 'failed';
 
 export interface ImboxConversation {
   id: number;
@@ -50,6 +51,15 @@ export interface ImboxConversation {
   updatedAt: string | null;
 }
 
+export interface ImboxAttachment {
+  id: number;
+  fileName: string | null;
+  mimeType: string | null;
+  size: number | null;
+  status: ImboxAttachmentStatus;
+  downloadUrl: string | null;
+}
+
 export interface ImboxMessage {
   id: number;
   conversationId: number;
@@ -64,6 +74,7 @@ export interface ImboxMessage {
   mediaUrl: string | null;
   mediaType: string | null;
   mediaMetadata: Record<string, unknown> | null;
+  attachments: ImboxAttachment[];
   deliveryStatus: string | null;
   createdAt: string;
   readAt: string | null;
@@ -127,10 +138,26 @@ export interface ImboxAmoOAuthStatus {
   lastError: string | null;
   reauthRequired: boolean;
   reauthUrl: string;
+  webhookConfigured?: boolean;
 }
 
 function nullableString(value: unknown): string | null {
   return value == null ? null : String(value);
+}
+
+function nullableNumber(value: unknown): number | null {
+  return value == null ? null : Number(value);
+}
+
+export function imboxAttachmentFromApi(raw: Record<string, unknown>): ImboxAttachment {
+  return {
+    id: Number(raw.id ?? 0),
+    fileName: nullableString(raw.fileName),
+    mimeType: nullableString(raw.mimeType),
+    size: nullableNumber(raw.size),
+    status: String(raw.status ?? 'pending') as ImboxAttachmentStatus,
+    downloadUrl: nullableString(raw.downloadUrl),
+  };
 }
 
 export function imboxConversationFromApi(raw: Record<string, unknown>): ImboxConversation {
@@ -162,6 +189,11 @@ export function imboxConversationFromApi(raw: Record<string, unknown>): ImboxCon
 }
 
 export function imboxMessageFromApi(raw: Record<string, unknown>): ImboxMessage {
+  const rawAttachments = Array.isArray(raw.attachments) ? raw.attachments : [];
+  const attachments = rawAttachments
+    .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
+    .map(imboxAttachmentFromApi);
+
   return {
     id: Number(raw.id ?? 0),
     conversationId: Number(raw.conversationId ?? 0),
@@ -178,6 +210,7 @@ export function imboxMessageFromApi(raw: Record<string, unknown>): ImboxMessage 
     mediaMetadata: raw.mediaMetadata && typeof raw.mediaMetadata === 'object'
       ? (raw.mediaMetadata as Record<string, unknown>)
       : null,
+    attachments,
     deliveryStatus: nullableString(raw.deliveryStatus),
     createdAt: String(raw.createdAt ?? ''),
     readAt: nullableString(raw.readAt),

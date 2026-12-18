@@ -405,6 +405,23 @@ export function currentAutomationRuleIsNew(): boolean {
   return isAutomationRuleNewPath(hashPath(window.location.hash));
 }
 
+/** Builds the tasks list hash with the active workspace (`mine` or workspace id). */
+export function tasksHash(options: { workspace?: 'mine' | number | null } = {}): string {
+  const workspace = options.workspace;
+  if (workspace === null || workspace === undefined || workspace === 'mine') {
+    return workspace === 'mine' ? '#/tasks?workspace=mine' : '#/tasks';
+  }
+  return `#/tasks?workspace=${workspace}`;
+}
+
+/** Navigates to the tasks list, preserving the active workspace in the URL. */
+export function navigateToTasks(options: { workspace?: 'mine' | number | null } = {}): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = tasksHash(options);
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to the detail page of a task (`#/tasks/{id}`). */
 export function navigateToTask(id: number): void {
   if (typeof window === 'undefined') return;

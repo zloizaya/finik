@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   Avatar,
   Button,
@@ -37,16 +38,20 @@ import {
   Tooltip,
 } from '@gravity-ui/uikit';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRotateRight,
+  ArrowUpRight,
   CheckDouble,
   CircleExclamation,
   Comment,
+  Copy,
   EllipsisVertical,
   Envelope,
   File,
   Globe,
   Handset,
+  LayoutColumns3,
   Magnifier,
   OfficeBadge,
   Paperclip,
@@ -54,11 +59,11 @@ import {
   Pencil,
   Person,
   Sliders,
-  Star,
   StarFill,
   Xmark,
 } from '@gravity-ui/icons';
 import {
+  downloadImboxAttachment,
   useImboxAmoOAuthStatusQuery,
   useImboxBulkStatusMutation,
   useImboxConversationQuery,
@@ -89,6 +94,7 @@ import {
   navigateToCounterparty,
   navigateToDeal,
 } from '@/finik/app/router';
+import { formatFileSize, triggerBlobDownload } from '@/finik/shared/lib/download';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import { useDebouncedValue } from '@/finik/shared/lib/use-debounced-value';
@@ -101,7 +107,6 @@ import {
   EmptyState,
   ErrorState,
   PageHeader,
-  SectionLoader,
 } from '@/finik/shared/ui';
 import {
   ASYNC_SELECT_MIN_SEARCH,
@@ -111,6 +116,7 @@ import {
 import type { Contact } from '@/finik/entities/contact';
 import type { Counterparty } from '@/finik/entities/counterparty';
 import type {
+  ImboxAttachment,
   ImboxChannel,
   ImboxConversation,
   ImboxConversationFilters,
@@ -119,6 +125,7 @@ import type {
   ImboxMessage,
 } from '@/finik/entities/imbox';
 import type { User } from '@/finik/entities/user';
+import { ImboxDealsPanel } from '../ui/imbox-deals-panel';
 import styles from './imbox-page.module.css';
 
 /* -------------------------------------------------------------------------------------------------
@@ -127,19 +134,24 @@ import styles from './imbox-page.module.css';
 
 type ImboxScope = 'inbox' | 'mine' | 'other';
 type ImboxSort = 'recent' | 'oldest' | 'unread' | 'created';
+type ImboxTab = 'client' | 'deals' | 'conversation' | 'note';
 
 interface ImboxUrlState {
   q: string;
   scope: ImboxScope;
   sort: ImboxSort;
   conversation: number | null;
+  tab: ImboxTab;
 }
+
+const IMBOX_PROPERTIES_TAB_STORAGE_KEY = 'imbox.propertiesTab';
 
 const DEFAULT_IMBOX_URL_STATE: ImboxUrlState = {
   q: '',
   scope: 'inbox',
   sort: 'recent',
   conversation: null,
+  tab: 'client',
 };
 
 const LIST_PAGE_STEP = 30;
@@ -155,11 +167,28 @@ function isImboxSort(value: string | null): value is ImboxSort {
   return value === 'recent' || value === 'oldest' || value === 'unread' || value === 'created';
 }
 
+function isImboxTab(value: string | null): value is ImboxTab {
+  return value === 'client' || value === 'deals' || value === 'conversation' || value === 'note';
+}
+
+function readStoredImboxTab(): ImboxTab | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const stored = window.localStorage.getItem(IMBOX_PROPERTIES_TAB_STORAGE_KEY);
+    return isImboxTab(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseImboxUrlState(params: URLSearchParams): ImboxUrlState {
   const scope = params.get('scope');
   const sort = params.get('sort');
   const conversationRaw = params.get('conversation');
   const conversation = conversationRaw === null ? null : Number(conversationRaw);
+  const tab = params.get('tab');
 
   return {
     q: params.get('q') ?? '',
@@ -169,6 +198,7 @@ function parseImboxUrlState(params: URLSearchParams): ImboxUrlState {
       conversation !== null && Number.isInteger(conversation) && conversation > 0
         ? conversation
         : null,
+    tab: isImboxTab(tab) ? tab : DEFAULT_IMBOX_URL_STATE.tab,
   };
 }
 
@@ -425,44 +455,79 @@ function useRoutePermission(route: string): boolean {
 
 function ImboxAmoOAuthNotice() {
   const roles = useAuthStore((state) => state.roles);
-  const isAdmin = roles.includes('admin');
+  const isAdmin = hasRole({ roles }, 'admin');
   const oauthQuery = useImboxAmoOAuthStatusQuery({ enabled: isAdmin });
+  const state = oauthQuery.data;
 
-  if (!isAdmin) return null;
-  if (oauthQuery.isLoading) {
+  useEffect(() => {
+    const rawHash = window.location.hash;
+    const params = new URLSearchParams(rawHash.split('?')[1] ?? '');
+    if (params.get('amocrm') !== 'connected') {
+      return;
+    }
+
+    notifySuccess('amoCRM подключён', 'Статус подключения обновлён');
+    params.delete('amocrm');
+    const path = rawHash.split('?')[0];
+    const query = params.toString();
+    window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
+    void oauthQuery.refetch();
+  }, [oauthQuery]);
+
+  if (!isAdmin) {
     return (
-      <div className={styles.oauthLoading}>
-        <SectionLoader label="Проверяем OAuth amoCRM" />
-      </div>
-    );
-  }
-  if (oauthQuery.isError || !oauthQuery.data) {
-    return (
-      <div className={`${styles.oauthNotice} ${styles.oauthWarning}`} data-qa="imbox-oauth-error">
-        <Text>
-          {oauthQuery.error
-            ? `Не удалось проверить OAuth amoCRM: ${errorToMessage(oauthQuery.error)}`
-            : 'Состояние OAuth amoCRM недоступно.'}
+      <div
+        className={`${styles.oauthNotice} ${styles.oauthCompact}`}
+        data-qa="imbox-oauth-readonly"
+        role="status"
+      >
+        <Icon data={CircleExclamation} size={14} aria-hidden="true" />
+        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
+          Доступ к истории amoCRM настраивает администратор. Если чаты не загружаются,
+          обратитесь к администратору.
         </Text>
       </div>
     );
   }
 
-  const state = oauthQuery.data;
+  if (oauthQuery.isLoading) {
+    return (
+      <div className={`${styles.oauthNotice} ${styles.oauthCompact}`} aria-busy="true">
+        <Text color="complementary" variant="caption-2">
+          Проверяем подключение amoCRM…
+        </Text>
+      </div>
+    );
+  }
+
+  if (oauthQuery.isError || !state) {
+    return (
+      <div
+        className={`${styles.oauthNotice} ${styles.oauthWarning} ${styles.oauthCompact}`}
+        data-qa="imbox-oauth-error"
+        role="alert"
+      >
+        <Text color="danger" variant="caption-2" className={styles.oauthText}>
+          {oauthQuery.error
+            ? errorToMessage(oauthQuery.error)
+            : 'Не удалось проверить подключение amoCRM.'}
+        </Text>
+      </div>
+    );
+  }
 
   if (!state.configured) {
     return (
       <div
-        className={`${styles.oauthNotice} ${styles.oauthWarning}`}
+        className={`${styles.oauthNotice} ${styles.oauthWarning} ${styles.oauthCompact}`}
         data-qa="imbox-oauth-not-configured"
+        role="status"
       >
-        <div>
-          <Text variant="subheader-2">OAuth amoCRM не настроен</Text>
-          <Text color="complementary" variant="caption-1">
-            Заполните {state.missingConfiguration.join(', ')} в «Настройки → CRM → Подключение
-            amoCRM». Без OAuth история чатов недоступна.
-          </Text>
-        </div>
+        <Icon data={CircleExclamation} size={14} aria-hidden="true" />
+        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
+          OAuth amoCRM не настроен: заполните {state.missingConfiguration.join(', ')} в
+          «Настройки → CRM → Подключение amoCRM».
+        </Text>
       </div>
     );
   }
@@ -470,43 +535,83 @@ function ImboxAmoOAuthNotice() {
   const connected = state.status === 'connected' && state.hasChatHistoryScope;
   const startOAuth = (): void => {
     const returnUrl = `${window.location.origin}/#/imbox?amocrm=connected`;
-    // Полный переход нужен, чтобы браузер ушёл на amoCRM и вернулся на callback.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = `${API_BASE}${state.reauthUrl}?returnUrl=${encodeURIComponent(returnUrl)}`;
   };
+  const title = connected
+    ? 'amoCRM подключён'
+    : state.reauthRequired
+      ? 'Требуется повторная авторизация amoCRM'
+      : 'Нужна авторизация amoCRM';
 
   return (
     <div
-      className={`${styles.oauthNotice} ${connected ? styles.oauthConnected : styles.oauthWarning}`}
+      className={`${styles.oauthNotice} ${connected ? styles.oauthConnected : styles.oauthWarning} ${styles.oauthCompact}`}
       data-qa="imbox-oauth-notice"
+      role="status"
     >
-      <div>
-        <Text variant="subheader-2">
-          {connected ? 'amoCRM OAuth подключён' : 'Нужна авторизация amoCRM для доступа к чатам'}
-        </Text>
-        <Text color="complementary" variant="caption-1">
-          {connected
-            ? `Scope external_chat_history выдан. Токен действует до ${
-                state.accessExpiresAt ? formatDateTimeDisplay(state.accessExpiresAt) : '—'
-              }.`
-            : 'Нажмите кнопку и разрешите доступ к истории внешних чатов.'}
+      <Icon data={CircleExclamation} size={14} aria-hidden="true" />
+      <div className={styles.oauthCompactBody}>
+        <div className={styles.oauthCompactTitleRow}>
+          <Text variant="subheader-3" className={styles.oauthCompactTitle}>
+            {title}
+          </Text>
+          {connected ? (
+            <Label size="xs" theme="success">
+              Подключено
+            </Label>
+          ) : (
+            <Label size="xs" theme="warning">
+              Требуется вход
+            </Label>
+          )}
+          {state.webhookConfigured !== undefined ? (
+            <Label size="xs" theme={state.webhookConfigured ? 'success' : 'warning'}>
+              {state.webhookConfigured ? 'Вебхук настроен' : 'Вебхук не настроен'}
+            </Label>
+          ) : null}
+        </div>
+        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
+          {connected ? (
+            <>
+              История чатов доступна
+              {state.accountId ? ` · аккаунт ${state.accountId}` : ''}
+              {state.accessExpiresAt
+                ? ` · токен действует до ${formatDateTimeDisplay(state.accessExpiresAt)}`
+                : ''}
+              .
+            </>
+          ) : (
+            <>Разрешите доступ к истории внешних чатов, чтобы читать переписку в Finik.</>
+          )}
         </Text>
         {state.lastError ? (
-          <Text color="danger" variant="caption-1">
+          <Text color="danger" variant="caption-2" className={styles.oauthText}>
             {state.lastError}
           </Text>
         ) : null}
       </div>
-      <Button view={connected ? 'outlined' : 'action'} onClick={startOAuth} qa="imbox-oauth-start">
-        {connected ? 'Переавторизоваться' : 'Авторизоваться в amoCRM'}
-      </Button>
+      <div className={styles.oauthCompactActions}>
+        <Button
+          view={connected ? 'outlined' : 'action'}
+          size="s"
+          onClick={startOAuth}
+          qa="imbox-oauth-start"
+        >
+          {connected ? 'Переавторизоваться' : 'Авторизоваться в amoCRM'}
+        </Button>
+        <a
+          href="https://www.amocrm.ru/developers/content/oauth/oauth"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={styles.oauthDetailsLink}
+        >
+          Подробнее
+        </a>
+      </div>
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------------------------------
- * Skeletons
- * ------------------------------------------------------------------------------------------------ */
 
 function ConversationListSkeleton() {
   return (
@@ -575,6 +680,41 @@ function PanelSkeleton() {
  * Message
  * ------------------------------------------------------------------------------------------------ */
 
+function MessageText({ text }: { text: string }) {
+  const lines = text.split('\n');
+
+  return (
+    <p className={styles.messageText}>
+      {lines.map((line, lineIndex) => {
+        const isList = /^\s*(?:[-*•]|\d+[.)])\s+/.test(line);
+        const parts = line.split(/(https?:\/\/[^\s]+)/g);
+
+        return (
+          <span key={`${lineIndex}-${line.slice(0, 8)}`} className={isList ? styles.messageListLine : undefined}>
+            {parts.map((part, partIndex) => {
+              if (/^https?:\/\//.test(part)) {
+                return (
+                  <a
+                    key={partIndex}
+                    className={styles.messageLink}
+                    href={part}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {part}
+                  </a>
+                );
+              }
+              return <span key={partIndex}>{part}</span>;
+            })}
+            {lineIndex < lines.length - 1 ? <br /> : null}
+          </span>
+        );
+      })}
+    </p>
+  );
+}
+
 function MessageBubble({
   message,
   channelLabel,
@@ -585,6 +725,10 @@ function MessageBubble({
   const incoming = message.direction === 'in';
   const author = message.senderName ?? (incoming ? 'Клиент' : 'Сотрудник');
   const delivery = deliveryStatusLabel(message);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const downloadedAttachments = message.attachments.filter(
+    (attachment) => attachment.status === 'downloaded' && attachment.downloadUrl !== null,
+  );
   const avatar = message.senderAvatarUrl ? (
     <Avatar
       className={styles.messageAvatar}
@@ -603,6 +747,19 @@ function MessageBubble({
     />
   );
 
+  const downloadAttachment = async (attachment: ImboxAttachment): Promise<void> => {
+    if (downloadingId !== null) return;
+    setDownloadingId(attachment.id);
+    try {
+      const { blob, filename } = await downloadImboxAttachment(attachment);
+      triggerBlobDownload(blob, filename || attachment.fileName || 'file');
+    } catch (error) {
+      notifyError('Не удалось скачать вложение', errorToMessage(error));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   return (
     <article
       className={`${styles.messageRow} ${incoming ? styles.messageIn : styles.messageOut}`}
@@ -614,12 +771,32 @@ function MessageBubble({
           <span className={styles.messageAuthor}>{author}</span>
           <span aria-hidden="true">·</span>
           <span>{channelLabel}</span>
-          <span aria-hidden="true">·</span>
-          <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
         </div>
         <div className={`${styles.messageBubble} ${incoming ? '' : styles.messageBubbleOut}`}>
-          {message.text ? <p className={styles.messageText}>{message.text}</p> : null}
-          {message.mediaUrl ? (
+          {message.text ? <MessageText text={message.text} /> : null}
+          {downloadedAttachments.length > 0 ? (
+            <div className={styles.messageAttachments}>
+              {downloadedAttachments.map((attachment) => (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  className={styles.messageAttachment}
+                  disabled={downloadingId === attachment.id}
+                  onClick={() => void downloadAttachment(attachment)}
+                  aria-label={`Скачать ${attachment.fileName ?? 'вложение'}`}
+                >
+                  <Icon data={File} size={14} aria-hidden="true" />
+                  <span className={styles.messageAttachmentName}>
+                    {attachment.fileName ?? messageMediaLabel(message)}
+                  </span>
+                  {attachment.size !== null ? (
+                    <span className={styles.messageAttachmentSize}>{formatFileSize(attachment.size)}</span>
+                  ) : null}
+                  {downloadingId === attachment.id ? <span aria-hidden="true">…</span> : null}
+                </button>
+              ))}
+            </div>
+          ) : message.mediaUrl ? (
             <a
               className={styles.messageAttachment}
               href={message.mediaUrl}
@@ -627,21 +804,26 @@ function MessageBubble({
               rel="noreferrer"
             >
               <Icon data={File} size={14} aria-hidden="true" />
-              {messageMediaLabel(message)}
+              <span className={styles.messageAttachmentName}>{messageMediaLabel(message)}</span>
             </a>
           ) : null}
-          {!message.text && !message.mediaUrl && message.mediaType ? (
+          {!message.text && downloadedAttachments.length === 0 && !message.mediaUrl && message.mediaType ? (
             <Text color="complementary" variant="caption-1">
               {messageMediaLabel(message)} недоступно
             </Text>
           ) : null}
         </div>
         <div className={styles.messageMeta}>
+          <time dateTime={message.createdAt} className={styles.messageTime}>
+            {formatMessageTime(message.createdAt)}
+          </time>
           {delivery ? (
             <span className={styles.delivery}>
               {delivery === 'Прочитано' ? <Icon data={CheckDouble} size={12} aria-hidden="true" /> : null}
               {delivery}
             </span>
+          ) : incoming ? (
+            <span className={styles.delivery}>Получено</span>
           ) : null}
         </div>
       </div>
@@ -649,81 +831,291 @@ function MessageBubble({
   );
 }
 
-/* -------------------------------------------------------------------------------------------------
- * Reply panel
- * ------------------------------------------------------------------------------------------------ */
+function ReplyPanel({
+  conversation,
+  onOpenTab,
+}: {
+  conversation: ImboxConversation;
+  onOpenTab?: (tab: ImboxTab) => void;
+}) {
+  if (!conversation.canReply || !SEND_SUPPORTED) {
+    const reason = conversation.canReply
+      ? 'Отправка из интерфейса ещё не подключена: API Imbox не предоставляет метод отправки и загрузки вложений.'
+      : 'Канал работает в режиме только для чтения: API Imbox не поддерживает исходящие сообщения и загрузку вложений.';
 
-function ReplyPanel({ conversation }: { conversation: ImboxConversation }) {
-  const [text, setText] = useState('');
-  const reason = conversation.canReply
-    ? 'Отправка из интерфейса ещё не подключена: API Imbox не предоставляет метод отправки и загрузки вложений.'
-    : 'Канал работает в режиме только для чтения: API Imbox не поддерживает исходящие сообщения и загрузку вложений.';
-  const disabled = !conversation.canReply || !SEND_SUPPORTED;
+    return (
+      <section
+        className={`${styles.replyPanel} ${styles.replyPanelReadonly}`}
+        aria-labelledby="imbox-reply-title"
+      >
+        <div className={styles.replyHead}>
+          <Text id="imbox-reply-title" variant="subheader-3" as="h3">
+            Ответ
+          </Text>
+          <Label size="xs" theme="unknown">
+            Только чтение
+          </Label>
+        </div>
+        <div className={styles.readonlyReply}>
+          <Text variant="subheader-3" as="h3" className={styles.readonlyReplyTitle}>
+            Ответить из Finik нельзя
+          </Text>
+          <Text color="complementary" variant="body-1">
+            {reason}
+          </Text>
+          <Text color="complementary" variant="caption-1">
+            Можно привязать сделку, добавить заметку или ответить клиенту в исходном канале amoCRM.
+          </Text>
+          <div className={styles.readonlyReplyActions}>
+            {onOpenTab ? (
+              <Button view="outlined" size="m" onClick={() => onOpenTab('client')}>
+                Привязать сделку
+              </Button>
+            ) : null}
+            {onOpenTab ? (
+              <Button view="outlined" size="m" onClick={() => onOpenTab('note')}>
+                Добавить заметку
+              </Button>
+            ) : null}
+            {conversation.provider === 'amocrm' ? (
+              <Link href="https://www.amocrm.ru/" target="_blank" rel="noopener noreferrer">
+                Открыть amoCRM
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return <ReplyComposer conversation={conversation} />;
+}
+
+function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
+  const draftKey = `imbox.replyDraft.${conversation.id}`;
+  const [text, setText] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      return window.localStorage.getItem(draftKey) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const maxLength = 4000;
+
+  useEffect(() => {
+    try {
+      if (text.trim() === '') {
+        window.localStorage.removeItem(draftKey);
+      } else {
+        window.localStorage.setItem(draftKey, text);
+      }
+    } catch {
+      // localStorage can be unavailable in private mode; the composer still works.
+    }
+  }, [draftKey, text]);
 
   return (
-    <section
-      className={styles.replyPanel}
-      aria-labelledby="imbox-reply-title"
-      aria-describedby="imbox-reply-reason"
-      tabIndex={0}
-    >
+    <section className={styles.replyPanel} aria-labelledby="imbox-reply-title">
       <div className={styles.replyHead}>
         <Text id="imbox-reply-title" variant="subheader-3" as="h3">
           Ответ
         </Text>
-        <Label size="xs" theme="unknown" title={reason}>
-          Только чтение
-        </Label>
+        <Text color="complementary" variant="caption-1">
+          {text.length} / {maxLength}
+        </Text>
       </div>
       <TextArea
-        controlProps={{
-          'aria-label': 'Текст ответа',
-          'aria-describedby': 'imbox-reply-reason',
-        }}
         value={text}
-        onUpdate={setText}
-        disabled={disabled}
-        minRows={2}
-        maxRows={6}
-        placeholder="Ответы в этом канале недоступны"
+        onUpdate={(value) => setText(value.slice(0, maxLength))}
+        placeholder="Напишите ответ клиенту…"
+        controlProps={{ 'aria-label': 'Текст ответа' }}
+        minRows={3}
+        maxRows={8}
         qa="imbox-reply-text"
       />
       <div className={styles.replyFooter}>
-        <Tooltip content={reason}>
+        <Tooltip content="Загрузка вложений пока не подключена">
           <span className={styles.tooltipAnchor}>
-            <Button view="outlined" size="m" disabled={disabled} aria-label="Прикрепить файл">
+            <Button view="outlined" size="m" disabled aria-label="Прикрепить файл">
               <Icon data={Paperclip} size={16} aria-hidden="true" />
               Вложение
             </Button>
           </span>
         </Tooltip>
         <div className={styles.replyActions}>
-          <Text id="imbox-reply-reason" color="complementary" variant="caption-1" className={styles.replyReason}>
-            {reason}
+          <Text color="complementary" variant="caption-1" className={styles.replyReason}>
+            Черновик сохраняется автоматически.
           </Text>
-          <Tooltip content={reason}>
-            <span className={styles.tooltipAnchor}>
-              <Button
-                view="action"
-                size="m"
-                disabled={disabled || text.trim() === '' || !conversation.canReply || !SEND_SUPPORTED}
-                aria-label="Отправить ответ"
-                qa="imbox-reply-send"
-              >
-                <Icon data={PaperPlane} size={16} aria-hidden="true" />
-                Отправить
-              </Button>
-            </span>
-          </Tooltip>
+          <Button
+            view="action"
+            size="m"
+            disabled={text.trim() === ''}
+            onClick={() => setConfirmOpen(true)}
+            qa="imbox-reply-send"
+          >
+            <Icon data={PaperPlane} size={16} aria-hidden="true" />
+            Отправить
+          </Button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Отправить сообщение?"
+        message="Проверьте текст перед отправкой. Отменить отправку после подтверждения будет нельзя."
+        confirmLabel="Отправить"
+        loading={false}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          notifyError('Отправка пока не подключена', 'API Imbox не предоставляет метод отправки сообщений.');
+        }}
+        onClose={() => setConfirmOpen(false)}
+      />
     </section>
   );
 }
 
-/* -------------------------------------------------------------------------------------------------
- * Property controls
- * ------------------------------------------------------------------------------------------------ */
+type MessageListRow =
+  | { type: 'date'; key: string; label: string }
+  | { type: 'message'; key: string; message: ImboxMessage };
+
+function buildMessageRows(messages: ImboxMessage[]): MessageListRow[] {
+  const rows: MessageListRow[] = [];
+  let previousKey: string | null = null;
+
+  for (const message of messages) {
+    const key = messageGroupKey(message.createdAt);
+    if (key !== previousKey) {
+      rows.push({ type: 'date', key: `date:${key}`, label: messageGroupLabel(key) });
+      previousKey = key;
+    }
+    rows.push({ type: 'message', key: `message:${message.id}`, message });
+  }
+
+  return rows;
+}
+
+function VirtualizedMessageList({
+  messages,
+  channelLabel,
+  conversationId,
+}: {
+  messages: ImboxMessage[];
+  channelLabel: string;
+  conversationId: number;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const previousConversationRef = useRef<number | null>(null);
+  const [showJumpButton, setShowJumpButton] = useState(false);
+  const rows = useMemo(() => buildMessageRows(messages), [messages]);
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => (rows[index]?.type === 'date' ? 44 : 140),
+    getItemKey: (index) => rows[index]?.key ?? index,
+    overscan: 6,
+  });
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element || rows.length === 0) return;
+
+    const conversationChanged = previousConversationRef.current !== conversationId;
+    previousConversationRef.current = conversationId;
+
+    if (conversationChanged || nearBottomRef.current) {
+      requestAnimationFrame(() => {
+        virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+        const current = scrollRef.current;
+        if (current) current.scrollTop = current.scrollHeight;
+        nearBottomRef.current = true;
+        setShowJumpButton(false);
+      });
+    }
+  }, [conversationId, rows.length, virtualizer]);
+
+  const scrollToLatest = (): void => {
+    if (rows.length === 0) return;
+    virtualizer.scrollToIndex(rows.length - 1, { align: 'end' });
+    const element = scrollRef.current;
+    if (element) element.scrollTop = element.scrollHeight;
+    nearBottomRef.current = true;
+    setShowJumpButton(false);
+  };
+
+  const handleScroll = (): void => {
+    const element = scrollRef.current;
+    if (!element) return;
+    const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+    nearBottomRef.current = distance <= 120;
+    setShowJumpButton(distance > 220);
+  };
+
+  return (
+    <div className={styles.messagesArea}>
+      <div
+        className={styles.messagesScroll}
+        ref={scrollRef}
+        role="log"
+        aria-label="История сообщений"
+        aria-live="polite"
+        aria-relevant="additions"
+        tabIndex={0}
+        onScroll={handleScroll}
+        data-qa="imbox-messages"
+      >
+        {rows.length === 0 ? (
+          <div className={styles.messagesEmpty}>
+            <Text color="complementary">Сообщений нет</Text>
+          </div>
+        ) : (
+          <div
+            className={styles.virtualMessageCanvas}
+            style={{ height: `${virtualizer.getTotalSize()}px` }}
+          >
+            {virtualizer.getVirtualItems().map((item) => {
+              const row = rows[item.index];
+              if (!row) return null;
+
+              return (
+                <div
+                  key={item.key}
+                  ref={virtualizer.measureElement}
+                  data-index={item.index}
+                  className={styles.virtualMessageRow}
+                  style={{ transform: `translateY(${item.start}px)` }}
+                >
+                  {row.type === 'date' ? (
+                    <div className={styles.dateSeparator} role="separator" aria-label={row.label}>
+                      <span>{row.label}</span>
+                    </div>
+                  ) : (
+                    <MessageBubble message={row.message} channelLabel={channelLabel} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {showJumpButton ? (
+        <Button
+          view="outlined"
+          size="s"
+          className={styles.scrollToLatest}
+          onClick={scrollToLatest}
+          qa="imbox-scroll-latest"
+        >
+          <Icon data={ArrowDown} size={14} aria-hidden="true" />
+          К последнему сообщению
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 function InlineError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
@@ -828,19 +1220,120 @@ function UnlinkButton({
  * Client note
  * ------------------------------------------------------------------------------------------------ */
 
+function AmoBindingBlock({
+  contactName,
+  isLinked,
+  channelLabel,
+  provider,
+  canLink,
+  onLink,
+  onUnlink,
+}: {
+  contactName: string | null;
+  isLinked: boolean;
+  channelLabel: string;
+  provider: ImboxConversation['provider'];
+  canLink: boolean;
+  onLink: () => void;
+  onUnlink: () => void;
+}) {
+  const linked = isLinked && contactName !== null;
+  const entityName = contactName ?? 'Сущность не привязана';
+  const linkUrl = 'https://www.amocrm.ru/';
+
+  return (
+    <div className={styles.amoBindingBlock}>
+      <div className={styles.amoBindingRow}>
+        <span className={styles.amoBindingChannel} title={channelLabel}>
+          <Icon data={Globe} size={16} aria-hidden="true" />
+          <Text variant="caption-1" color="complementary">
+            {channelLabel}
+          </Text>
+        </span>
+        <span className={styles.amoBindingEntity} title={entityName}>
+          {entityName}
+        </span>
+        <Label size="xs" theme={linked ? 'success' : 'warning'}>
+          {linked ? 'Привязано' : 'Не привязано'}
+        </Label>
+        {linked ? (
+          <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
+            <span className={styles.tooltipAnchor}>
+              <DropdownMenu
+                size="s"
+                disabled={!canLink}
+                items={[
+                  {
+                    text: 'Отвязать',
+                    action: onUnlink,
+                    disabled: !canLink,
+                    title: canLink ? undefined : LINK_PERMISSION_REASON,
+                    qa: 'imbox-amo-unlink',
+                  },
+                ]}
+                renderSwitcher={(props) => (
+                  <Button
+                    {...props}
+                    view="flat"
+                    size="s"
+                    aria-label="Действия привязки amoCRM"
+                    qa="imbox-amo-binding-menu"
+                  >
+                    <Icon data={EllipsisVertical} size={16} aria-hidden="true" />
+                  </Button>
+                )}
+              />
+            </span>
+          </Tooltip>
+        ) : null}
+        <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
+          <span className={styles.tooltipAnchor}>
+            <Button
+              view="action"
+              size="s"
+              disabled={!canLink}
+              onClick={onLink}
+              qa="imbox-open-link-form"
+            >
+              Привязать
+            </Button>
+          </span>
+        </Tooltip>
+      </div>
+
+      {provider === 'amocrm' ? (
+        <div className={styles.amoBindingLinkRow}>
+          <Icon data={ArrowUpRight} size={14} aria-hidden="true" />
+          <a
+            href={linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.amoBindingLink}
+            title={linkUrl}
+          >
+            {linkUrl}
+          </a>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }) {
   const patch = usePatchContactMutation();
   const notes = contact.notes ?? '';
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(notes);
+  const [savedValue, setSavedValue] = useState(notes);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const trimmed = draft.trim();
-  const dirty = trimmed !== notes.trim();
+  const dirty = trimmed !== savedValue.trim();
   const tooLong = trimmed.length > NOTE_MAX_LENGTH;
 
   const cancel = (): void => {
     setDraft(notes);
+    setSavedValue(notes);
     setValidationError(null);
     setEditing(false);
   };
@@ -860,6 +1353,7 @@ function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }
       { id: contact.id, payload: { notes: trimmed === '' ? null : trimmed } },
       {
         onSuccess: () => {
+          setSavedValue(trimmed);
           setEditing(false);
           notifySuccess('Заметка сохранена');
         },
@@ -870,6 +1364,28 @@ function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }
       },
     );
   };
+
+  useEffect(() => {
+    if (!editing || !dirty || tooLong || patch.isPending) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setValidationError(null);
+      patch.mutate(
+        { id: contact.id, payload: { notes: trimmed === '' ? null : trimmed } },
+        {
+          onSuccess: () => {
+            setSavedValue(trimmed);
+            notifySuccess('Заметка сохранена');
+          },
+          onError: (error) => {
+            setValidationError(errorToMessage(error));
+          },
+        },
+      );
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [contact.id, dirty, editing, patch, tooLong, trimmed]);
 
   if (!editing) {
     return (
@@ -895,6 +1411,8 @@ function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }
                 disabled={!canEdit}
                 onClick={() => {
                   setDraft(notes);
+                  setSavedValue(notes);
+                  setValidationError(null);
                   setEditing(true);
                 }}
                 qa="imbox-note-edit"
@@ -928,6 +1446,15 @@ function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }
         <Text color={tooLong ? 'danger' : 'secondary'} variant="caption-2">
           {trimmed.length} / {NOTE_MAX_LENGTH}
         </Text>
+        {patch.isPending ? (
+          <Text color="complementary" variant="caption-2">
+            Сохранение…
+          </Text>
+        ) : dirty && !tooLong ? (
+          <Text color="complementary" variant="caption-2">
+            Автосохранение…
+          </Text>
+        ) : null}
       </div>
       <div className={styles.noteActions}>
         <Button view="flat" size="s" onClick={cancel} disabled={patch.isPending}>
@@ -1088,18 +1615,35 @@ function LinkEntityForm({
  * Properties panel
  * ------------------------------------------------------------------------------------------------ */
 
+const PROPERTIES_TABS: Array<{ value: ImboxTab; label: string }> = [
+  { value: 'client', label: 'Клиент' },
+  { value: 'deals', label: 'Сделки' },
+  { value: 'conversation', label: 'Обращение' },
+  { value: 'note', label: 'Заметка' },
+];
+
 function PropertiesPanel({
   conversation,
   messagesCount,
   responsibleName,
   onClose,
   variant = 'column',
+  activeTab,
+  onTabChange,
+  canManage,
+  onCloseConversation,
+  statusUpdating = false,
 }: {
   conversation: ImboxConversation;
   messagesCount: number;
   responsibleName: string | null;
   onClose?: () => void;
   variant?: 'column' | 'drawer';
+  activeTab: ImboxTab;
+  onTabChange: (tab: ImboxTab) => void;
+  canManage: boolean;
+  onCloseConversation?: () => void;
+  statusUpdating?: boolean;
 }) {
   const canEditContact = useRoutePermission('contact/update');
   const canLink = useRoutePermission('imbox/conversation/link');
@@ -1109,19 +1653,23 @@ function PropertiesPanel({
   const counterpartyQuery = useCounterpartyQuery(companyId);
   const counterparty = counterpartyQuery.data ?? null;
   const unlinkMutation = useImboxUnlinkMutation(conversation.id);
-  const [unlinkTarget, setUnlinkTarget] = useState<{
-    type: ImboxLinkEntityType;
-    label: string;
-  } | null>(null);
-
+  const [unlinkTarget, setUnlinkTarget] = useState<{ type: ImboxLinkEntityType; label: string } | null>(null);
+  const [copyingValue, setCopyingValue] = useState<string | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const contactName = contact?.fullName ?? conversation.contactName;
   const companyName = counterparty?.name ?? conversation.counterpartyName;
+  const contactPhone = contact?.phone ?? null;
+  const contactEmail = contact?.email ?? null;
   const clientStatus = contact?.statusLabel ?? null;
   const contactTheme = contact?.status === 'archived' ? 'unknown' : 'success';
   const companyStatus = counterparty ? COUNTERPARTY_STATUS_LABELS[counterparty.status] : null;
+  const clientLoading = conversation.contactId !== null && contactQuery.isLoading && !contact;
+  const channelLabel = conversation.channelLabel || conversation.providerLabel || conversation.channel;
 
   const confirmUnlink = (): void => {
-    if (!unlinkTarget) return;
+    if (unlinkTarget === null) {
+      return;
+    }
     unlinkMutation.mutate(unlinkTarget.type, {
       onSuccess: () => {
         notifySuccess('Связь удалена');
@@ -1131,7 +1679,403 @@ function PropertiesPanel({
     });
   };
 
-  const clientLoading = conversation.contactId !== null && contactQuery.isLoading && !contact;
+  const copyValue = async (value: string, label: string): Promise<void> => {
+    if (typeof navigator === 'undefined' || navigator.clipboard === undefined) {
+      notifyError('Не удалось скопировать', 'Буфер обмена недоступен');
+      return;
+    }
+    setCopyingValue(label);
+    try {
+      await navigator.clipboard.writeText(value);
+      notifySuccess('Скопировано', label);
+    } catch {
+      notifyError('Не удалось скопировать', label);
+    } finally {
+      setCopyingValue(null);
+    }
+  };
+
+  const focusLinkForm = (): void => {
+    const form = document.getElementById('imbox-link-form');
+    if (form === null) {
+      return;
+    }
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const field = form.querySelector<HTMLElement>('input, button, select');
+    field?.focus();
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
+    const last = PROPERTIES_TABS.length - 1;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = index === last ? 0 : index + 1;
+    if (event.key === 'ArrowLeft') nextIndex = index === 0 ? last : index - 1;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = last;
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = PROPERTIES_TABS[nextIndex];
+    if (nextTab === undefined) {
+      return;
+    }
+    onTabChange(nextTab.value);
+    requestAnimationFrame(() => tabRefs.current[nextIndex]?.focus());
+  };
+
+  const renderClientTab = () => (
+    <>
+      <Text id="imbox-client-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
+        Клиент
+      </Text>
+
+      {clientLoading ? (
+        <div className={styles.clientSkeleton}>
+          <Skeleton width={40} height={40} variant="circle" />
+          <div className={styles.clientInfo}>
+            <Skeleton width={180} height={16} />
+            <Skeleton width={120} height={12} />
+          </div>
+        </div>
+      ) : contactQuery.isError ? (
+        <InlineError
+          message={
+            contactQuery.error
+              ? errorToMessage(contactQuery.error)
+              : 'Не удалось загрузить контакт.'
+          }
+          onRetry={() => void contactQuery.refetch()}
+        />
+      ) : contactName ? (
+        <>
+          <div className={styles.clientCard}>
+            <Avatar
+              className={styles.clientAvatar}
+              size="l"
+              text={initialsFromName(contactName)}
+              theme="brand"
+              aria-label={contactName}
+            />
+            <div className={styles.clientInfo}>
+              <div className={styles.clientNameRow}>
+                {conversation.contactId !== null ? (
+                  <Button
+                    view="flat"
+                    size="s"
+                    onClick={() => navigateToContact(conversation.contactId as number)}
+                    className={styles.clientNameButton}
+                  >
+                    {contactName}
+                  </Button>
+                ) : (
+                  <Text variant="subheader-3" className={styles.clientName}>
+                    {contactName}
+                  </Text>
+                )}
+                {clientStatus ? (
+                  <Label size="xs" theme={contactTheme}>
+                    {clientStatus}
+                  </Label>
+                ) : null}
+              </div>
+              {contact?.position ? (
+                <Text color="complementary" variant="caption-1" className={styles.clientPosition}>
+                  {contact.position}
+                </Text>
+              ) : null}
+              <AmoBindingBlock
+                contactName={contactName}
+                isLinked={conversation.contactId !== null}
+                channelLabel={channelLabel}
+                provider={conversation.provider}
+                canLink={canLink}
+                onLink={focusLinkForm}
+                onUnlink={() =>
+                  setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
+                }
+              />
+              {conversation.contactId !== null ? (
+                <div className={styles.amoBindingFooter}>
+                  <Button
+                    view="outlined"
+                    size="s"
+                    onClick={() => navigateToContact(conversation.contactId as number)}
+                  >
+                    Открыть профиль
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {contactPhone ? (
+            <div className={styles.propertyRow}>
+              <span className={styles.propertyLabel}>
+                <Icon data={Handset} size={14} aria-hidden="true" />
+                Телефон
+              </span>
+              <span className={styles.propertyValueWrap}>
+                <Link href={`tel:${contactPhone}`} title={contactPhone} className={styles.propertyValueLink}>
+                  {contactPhone}
+                </Link>
+                <Tooltip content="Скопировать телефон">
+                  <span className={styles.tooltipAnchor}>
+                    <Button
+                      view="flat"
+                      size="s"
+                      loading={copyingValue === 'Телефон'}
+                      onClick={() => void copyValue(contactPhone, 'Телефон')}
+                      aria-label="Скопировать телефон"
+                      qa="imbox-copy-phone"
+                    >
+                      <Icon data={Copy} size={14} aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
+              </span>
+            </div>
+          ) : null}
+
+          {contactEmail ? (
+            <div className={styles.propertyRow}>
+              <span className={styles.propertyLabel}>
+                <Icon data={Envelope} size={14} aria-hidden="true" />
+                Email
+              </span>
+              <span className={styles.propertyValueWrap}>
+                <Link href={`mailto:${contactEmail}`} title={contactEmail} className={styles.propertyValueLink}>
+                  {contactEmail}
+                </Link>
+                <Tooltip content="Скопировать email">
+                  <span className={styles.tooltipAnchor}>
+                    <Button
+                      view="flat"
+                      size="s"
+                      loading={copyingValue === 'Email'}
+                      onClick={() => void copyValue(contactEmail, 'Email')}
+                      aria-label="Скопировать email"
+                      qa="imbox-copy-email"
+                    >
+                      <Icon data={Copy} size={14} aria-hidden="true" />
+                    </Button>
+                  </span>
+                </Tooltip>
+              </span>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <AmoBindingBlock
+            contactName={contactName}
+            isLinked={conversation.contactId !== null}
+            channelLabel={channelLabel}
+            provider={conversation.provider}
+            canLink={canLink}
+            onLink={focusLinkForm}
+            onUnlink={() =>
+              setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
+            }
+          />
+          <Text color="complementary" variant="caption-1">
+            Контакт не привязан.
+          </Text>
+        </>
+      )}
+
+      {companyId !== null ? (
+        <div className={styles.companyBlock}>
+          <div className={styles.companyHeader}>
+            <span className={styles.propertyLabel}>
+              <Icon data={OfficeBadge} size={14} aria-hidden="true" />
+              Компания
+            </span>
+            {companyStatus ? (
+              <Label size="xs" theme={counterpartyStatusTheme(counterparty?.status ?? 'active')}>
+                {companyStatus}
+              </Label>
+            ) : null}
+          </div>
+          {counterpartyQuery.isLoading && !counterparty ? (
+            <Skeleton width={160} height={16} />
+          ) : counterpartyQuery.isError ? (
+            <InlineError
+              message={
+                counterpartyQuery.error
+                  ? errorToMessage(counterpartyQuery.error)
+                  : 'Не удалось загрузить компанию.'
+              }
+              onRetry={() => void counterpartyQuery.refetch()}
+            />
+          ) : companyName ? (
+            <>
+              <div className={styles.companyNameRow}>
+                <Button
+                  view="flat"
+                  size="s"
+                  onClick={() => navigateToCounterparty(companyId)}
+                  className={styles.companyNameButton}
+                  title={companyName}
+                >
+                  {companyName}
+                </Button>
+                <UnlinkButton
+                  label="компанию"
+                  disabled={!canLink}
+                  disabledReason={LINK_PERMISSION_REASON}
+                  onClick={() => setUnlinkTarget({ type: 'counterparty', label: companyName })}
+                />
+              </div>
+              {counterparty?.inn ? (
+                <PropertyRow label="ИНН">
+                  <Text variant="caption-1">{counterparty.inn}</Text>
+                </PropertyRow>
+              ) : null}
+            </>
+          ) : (
+            <Text color="complementary" variant="caption-1">
+              Компания не привязана.
+            </Text>
+          )}
+        </div>
+      ) : null}
+
+      {conversation.dealId !== null ? (
+        <div className={styles.dealRow}>
+          <span className={styles.propertyLabel}>
+            <Icon data={Comment} size={14} aria-hidden="true" />
+            Сделка
+          </span>
+          <span className={styles.dealValue}>
+            <Button
+              view="flat"
+              size="s"
+              onClick={() => navigateToDeal(conversation.dealId as number)}
+              className={styles.dealTitle}
+            >
+              {conversation.dealTitle ?? `Сделка #${conversation.dealId}`}
+            </Button>
+            <UnlinkButton
+              label="сделку"
+              disabled={!canLink}
+              disabledReason={LINK_PERMISSION_REASON}
+              onClick={() =>
+                setUnlinkTarget({
+                  type: 'deal',
+                  label: conversation.dealTitle ?? `Сделка #${conversation.dealId}`,
+                })
+              }
+            />
+          </span>
+        </div>
+      ) : null}
+
+      <div id="imbox-link-form">
+        <LinkEntityForm conversationId={conversation.id} canLink={canLink} />
+      </div>
+    </>
+  );
+
+  const renderDealsTab = () => (
+    <>
+      <Text id="imbox-deals-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
+        Сделки клиента
+      </Text>
+      <ImboxDealsPanel conversation={conversation} canLink={canLink} />
+    </>
+  );
+
+  const renderConversationTab = () => (
+    <>
+      <Text id="imbox-request-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
+        Обращение
+      </Text>
+      <div className={styles.propertyList}>
+        <PropertyRow label="Статус">
+          <Label size="xs" theme={statusTheme(conversation.status)}>
+            {conversation.statusLabel}
+          </Label>
+        </PropertyRow>
+        <PropertyRow label="Канал">
+          <Label size="xs" theme="info">
+            <span className={styles.propertyLabelWithIcon}>
+              <Icon data={channelIcon(conversation.channel)} size={14} aria-hidden="true" />
+              {channelLabel}
+            </span>
+          </Label>
+        </PropertyRow>
+        <PropertyRow label="Ответственный">
+          <Tooltip content={RESPONSIBLE_REASON}>
+            <span className={styles.valueWithHint} tabIndex={0} title={RESPONSIBLE_REASON}>
+              {responsibleName ?? 'Не назначен'}
+            </span>
+          </Tooltip>
+        </PropertyRow>
+        <UnsupportedField label="Категория" reason={CATEGORY_REASON} qa="imbox-category" />
+        <UnsupportedField label="Приоритет" reason={PRIORITY_REASON} qa="imbox-priority" />
+        <PropertyRow label="Открыт">
+          <Text variant="caption-1">{formatDateDisplay(conversation.createdAt)}</Text>
+        </PropertyRow>
+        <PropertyRow label="Последнее сообщение">
+          <Text variant="caption-1">{formatDateTimeDisplay(conversation.lastMessageAt)}</Text>
+        </PropertyRow>
+        <PropertyRow label="Сообщений">
+          <Text variant="caption-1">{messagesCount}</Text>
+        </PropertyRow>
+      </div>
+      {conversation.status !== 'closed' ? (
+        <div className={styles.conversationActions}>
+          <Button
+            view="outlined"
+            theme="danger"
+            size="s"
+            disabled={!canManage || statusUpdating}
+            onClick={onCloseConversation}
+            qa="imbox-close-conversation"
+          >
+            Закрыть обращение
+          </Button>
+          <Text color="complementary" variant="caption-1">
+            История переписки и заметки сохранятся. Обращение можно будет открыть снова.
+          </Text>
+        </div>
+      ) : (
+        <Label size="xs" theme="normal" className={styles.closedLabel}>
+          Обращение закрыто
+        </Label>
+      )}
+    </>
+  );
+
+  const renderNoteTab = () => (
+    <>
+      <Text id="imbox-note-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
+        Заметка по клиенту
+      </Text>
+      {contact ? (
+        <ClientNote key={contact.id} contact={contact} canEdit={canEditContact} />
+      ) : conversation.contactId === null ? (
+        <div className={styles.noteDisabled} tabIndex={0}>
+          <Text color="complementary" variant="caption-1">
+            Заметки хранятся в карточке контакта. У обращения нет привязанного контакта,
+            поэтому заметку здесь изменить нельзя.
+          </Text>
+        </div>
+      ) : contactQuery.isLoading ? (
+        <PanelSkeleton />
+      ) : (
+        <InlineError
+          message={
+            contactQuery.error
+              ? errorToMessage(contactQuery.error)
+              : 'Не удалось загрузить заметку.'
+          }
+          onRetry={() => void contactQuery.refetch()}
+        />
+      )}
+    </>
+  );
 
   return (
     <div
@@ -1144,287 +2088,71 @@ function PropertiesPanel({
             Свойства
           </Text>
           <Text color="complementary" variant="caption-2">
-            {conversation.channelLabel}
-            {conversation.providerLabel && conversation.providerLabel !== conversation.channelLabel
-              ? ` · ${conversation.providerLabel}`
-              : ''}
+            {channelLabel} · {conversation.providerLabel}
           </Text>
         </div>
         {onClose ? (
-          <Button view="flat" size="s" onClick={onClose} aria-label="Закрыть свойства">
+          <Button
+            view="flat"
+            size="s"
+            onClick={onClose}
+            aria-label="Закрыть свойства"
+            qa="imbox-properties-close"
+          >
             <Icon data={Xmark} size={16} aria-hidden="true" />
           </Button>
         ) : null}
       </div>
 
       <div
+        className={styles.propertiesTabs}
+        role="tablist"
+        aria-label="Разделы свойств обращения"
+      >
+        {PROPERTIES_TABS.map((tab, index) => {
+          const active = tab.value === activeTab;
+          return (
+            <button
+              key={tab.value}
+              ref={(node) => {
+                tabRefs.current[index] = node;
+              }}
+              type="button"
+              role="tab"
+              id={`imbox-tab-${tab.value}`}
+              aria-selected={active}
+              aria-controls={`imbox-tabpanel-${tab.value}`}
+              tabIndex={active ? 0 : -1}
+              className={`${styles.propertiesTab} ${active ? styles.propertiesTabActive : ''}`}
+              onClick={() => onTabChange(tab.value)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
         className={styles.panelScroll}
         tabIndex={0}
+        role="tabpanel"
+        id={`imbox-tabpanel-${activeTab}`}
+        aria-labelledby={`imbox-tab-${activeTab}`}
         aria-label="Прокрутка свойств обращения"
       >
-        <section className={styles.panelSection} aria-labelledby="imbox-client-title">
-          <Text id="imbox-client-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
-            Клиент
-          </Text>
-
-          {clientLoading && !contactName ? (
-            <div className={styles.clientSkeleton} aria-hidden="true">
-              <Skeleton width={40} height={40} variant="circle" />
-              <div className={styles.skeletonLines}>
-                <Skeleton width="72%" height={14} />
-                <Skeleton width="48%" height={10} />
-              </div>
-            </div>
-          ) : null}
-
-          {conversation.contactId !== null && contactQuery.isError ? (
-            <InlineError
-              message={`Не удалось загрузить контакт: ${errorToMessage(contactQuery.error)}`}
-              onRetry={() => void contactQuery.refetch()}
-            />
-          ) : null}
-
-          {contactName ? (
-            <div className={styles.clientCard}>
-              <Avatar
-                size="m"
-                text={initialsFromName(contactName)}
-                theme="brand"
-                aria-label={contactName}
-              />
-              <div className={styles.clientInfo}>
-                <div className={styles.clientNameRow}>
-                  {conversation.contactId !== null ? (
-                    <Button
-                      view="flat"
-                      size="s"
-                      onClick={() => navigateToContact(conversation.contactId as number)}
-                      className={styles.clientNameButton}
-                    >
-                      {contactName}
-                    </Button>
-                  ) : (
-                    <Text variant="subheader-3">{contactName}</Text>
-                  )}
-                  {clientStatus ? (
-                    <Label size="xs" theme={contactTheme}>
-                      {clientStatus}
-                    </Label>
-                  ) : null}
-                </div>
-                {contact?.position ? (
-                  <Text color="complementary" variant="caption-1">
-                    {contact.position}
-                  </Text>
-                ) : null}
-                {conversation.contactId !== null ? (
-                  <div className={styles.clientMetaActions}>
-                    <UnlinkButton
-                      label="контакт"
-                      disabled={!canLink}
-                      disabledReason={LINK_PERMISSION_REASON}
-                      onClick={() =>
-                        setUnlinkTarget({
-                          type: 'contact',
-                          label: contactName,
-                        })
-                      }
-                    />
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : !clientLoading && conversation.contactId === null ? (
-            <Text color="complementary" variant="caption-1">
-              Контакт не привязан.
-            </Text>
-          ) : null}
-
-          {contact?.phone ? (
-            <div className={styles.propertyRow}>
-              <span className={styles.propertyLabel}>
-                <Icon data={Handset} size={14} aria-hidden="true" /> Телефон
-              </span>
-              <Link href={`tel:${contact.phone}`} view="primary">
-                {contact.phone}
-              </Link>
-            </div>
-          ) : null}
-          {contact?.email ? (
-            <div className={styles.propertyRow}>
-              <span className={styles.propertyLabel}>
-                <Icon data={Envelope} size={14} aria-hidden="true" /> Email
-              </span>
-              <Link href={`mailto:${contact.email}`} view="primary">
-                {contact.email}
-              </Link>
-            </div>
-          ) : null}
-
-          {companyId !== null ? (
-            <div className={styles.companyBlock}>
-              <div className={styles.companyHeader}>
-                <span className={styles.propertyLabel}>
-                  <Icon data={OfficeBadge} size={14} aria-hidden="true" /> Компания
-                </span>
-                {companyStatus ? (
-                  <Label size="xs" theme={counterpartyStatusTheme(counterparty?.status ?? 'active')}>
-                    {companyStatus}
-                  </Label>
-                ) : null}
-              </div>
-              {counterpartyQuery.isLoading && !counterparty && !companyName ? (
-                <Skeleton width="70%" height={14} />
-              ) : null}
-              {counterpartyQuery.isError && !counterparty ? (
-                <InlineError
-                  message={`Не удалось загрузить компанию: ${errorToMessage(counterpartyQuery.error)}`}
-                  onRetry={() => void counterpartyQuery.refetch()}
-                />
-              ) : null}
-              {companyName ? (
-                <div className={styles.companyNameRow}>
-                  {companyId ? (
-                    <Button
-                      view="flat"
-                      size="s"
-                      onClick={() => navigateToCounterparty(companyId)}
-                      className={styles.clientNameButton}
-                    >
-                      {companyName}
-                    </Button>
-                  ) : (
-                    <Text>{companyName}</Text>
-                  )}
-                  {conversation.counterpartyId !== null ? (
-                    <UnlinkButton
-                      label="компанию"
-                      disabled={!canLink}
-                      disabledReason={LINK_PERMISSION_REASON}
-                      onClick={() =>
-                        setUnlinkTarget({
-                          type: 'counterparty',
-                          label: companyName,
-                        })
-                      }
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-              {counterparty?.inn ? (
-                <PropertyRow label="ИНН">
-                  <Text variant="caption-1">{counterparty.inn}</Text>
-                </PropertyRow>
-              ) : null}
-            </div>
-          ) : null}
-
-          {conversation.dealId !== null ? (
-            <div className={styles.dealRow}>
-              <span className={styles.propertyLabel}>
-                <Icon data={Comment} size={14} aria-hidden="true" /> Сделка
-              </span>
-              <div className={styles.dealValue}>
-                <Button
-                  view="flat"
-                  size="s"
-                  onClick={() => navigateToDeal(conversation.dealId as number)}
-                  className={styles.clientNameButton}
-                >
-                  {conversation.dealTitle ?? `Сделка #${conversation.dealId}`}
-                </Button>
-                <UnlinkButton
-                  label="сделку"
-                  disabled={!canLink}
-                  disabledReason={LINK_PERMISSION_REASON}
-                  onClick={() =>
-                    setUnlinkTarget({
-                      type: 'deal',
-                      label: conversation.dealTitle ?? `Сделка #${conversation.dealId}`,
-                    })
-                  }
-                />
-              </div>
-            </div>
-          ) : null}
-
-          <LinkEntityForm conversationId={conversation.id} canLink={canLink} />
-        </section>
-
-        <section className={styles.panelSection} aria-labelledby="imbox-request-title">
-          <Text id="imbox-request-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
-            Обращение
-          </Text>
-          <PropertyRow label="Статус">
-            <Label size="s" theme={statusTheme(conversation.status)}>
-              {conversation.statusLabel}
-            </Label>
-          </PropertyRow>
-          <PropertyRow label="Канал">
-            <Label size="s" theme="info" icon={<Icon data={channelIcon(conversation.channel)} size={12} />}>
-              {conversation.channelLabel}
-            </Label>
-          </PropertyRow>
-          <PropertyRow label="Ответственный">
-            <Tooltip content={RESPONSIBLE_REASON}>
-              <span className={styles.valueWithHint} tabIndex={0}>
-                {responsibleName ?? 'Не назначен'}
-              </span>
-            </Tooltip>
-          </PropertyRow>
-          <UnsupportedField label="Категория" reason={CATEGORY_REASON} qa="imbox-category" />
-          <UnsupportedField label="Приоритет" reason={PRIORITY_REASON} qa="imbox-priority" />
-          <PropertyRow label="Открыт">
-            <Text variant="caption-1">{formatDateDisplay(conversation.createdAt)}</Text>
-          </PropertyRow>
-          <PropertyRow label="Последнее сообщение">
-            <Text variant="caption-1">{formatDateTimeDisplay(conversation.lastMessageAt)}</Text>
-          </PropertyRow>
-          <PropertyRow label="Сообщений">
-            <Text variant="caption-1">{messagesCount}</Text>
-          </PropertyRow>
-        </section>
-
-        <section className={styles.panelSection} aria-labelledby="imbox-note-title">
-          <Text id="imbox-note-title" variant="subheader-3" as="h3" className={styles.sectionTitle}>
-            Заметка по клиенту
-          </Text>
-          {contact ? (
-            <ClientNote
-              key={`${contact.id}:${contact.updatedAt ?? ''}`}
-              contact={contact}
-              canEdit={canEditContact}
-            />
-          ) : contactQuery.isLoading ? (
-            <div className={styles.noteSkeleton} aria-hidden="true">
-              <Skeleton width="100%" height={12} />
-              <Skeleton width="82%" height={12} />
-              <Skeleton width="58%" height={12} />
-            </div>
-          ) : contactQuery.isError ? (
-            <InlineError
-              message={`Не удалось загрузить заметку: ${errorToMessage(contactQuery.error)}`}
-              onRetry={() => void contactQuery.refetch()}
-            />
-          ) : (
-            <div className={styles.noteDisabled} tabIndex={0}>
-              <Text color="complementary" variant="caption-1">
-                Заметки хранятся в карточке контакта. У обращения нет привязанного контакта,
-                поэтому заметку здесь изменить нельзя.
-              </Text>
-            </div>
-          )}
-        </section>
+        <div className={styles.tabPanel}>
+          {activeTab === 'client' ? renderClientTab() : null}
+          {activeTab === 'deals' ? renderDealsTab() : null}
+          {activeTab === 'conversation' ? renderConversationTab() : null}
+          {activeTab === 'note' ? renderNoteTab() : null}
+        </div>
       </div>
 
       <ConfirmDialog
         open={unlinkTarget !== null}
         title="Отвязать сущность?"
-        message={
-          unlinkTarget
-            ? `Связь с «${unlinkTarget.label}» будет удалена из обращения. Данные в CRM не изменятся.`
-            : ''
-        }
+        message={`Связь с «${unlinkTarget?.label ?? ''}» будет удалена из обращения. Данные в CRM не изменятся.`}
         confirmLabel="Отвязать"
         danger
         loading={unlinkMutation.isPending}
@@ -1435,10 +2163,6 @@ function PropertiesPanel({
   );
 }
 
-/* -------------------------------------------------------------------------------------------------
- * Page
- * ------------------------------------------------------------------------------------------------ */
-
 export function ImboxPage() {
   const enabled = useModuleEnabled('imbox');
   const [urlState, updateUrlState] = useHashFilters(DEFAULT_IMBOX_URL_STATE, parseImboxUrlState);
@@ -1446,11 +2170,11 @@ export function ImboxPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [listCollapsed, setListCollapsed] = useState(urlState.conversation !== null);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const rowRefs = useRef(new Map<number, HTMLButtonElement>());
   const lastReadRequest = useRef<string | null>(null);
-  const messagesRef = useRef<HTMLDivElement | null>(null);
-  const wasNearBottom = useRef(true);
-  const previousConversationId = useRef<number | null>(null);
+  const previousSelectedId = useRef<number | null>(urlState.conversation);
 
   const currentUserId = useAuthStore((state) => state.userId);
   const canListUsers = useAuthStore((state) => state.grants.users === true);
@@ -1462,8 +2186,22 @@ export function ImboxPage() {
   const canRead = useRoutePermission('imbox/conversation/read');
 
   const isNarrow = useMediaQuery('(max-width: 1279px)');
+  const isMobile = useMediaQuery('(max-width: 767px)');
 
   const selectedId = urlState.conversation;
+  const activeTab = urlState.tab;
+  const setActiveTab = (tab: ImboxTab): void => {
+    updateUrlState({ tab });
+    try {
+      window.localStorage.setItem(IMBOX_PROPERTIES_TAB_STORAGE_KEY, tab);
+    } catch {
+      // localStorage may be unavailable in private browsing
+    }
+  };
+  const openPropertiesTab = (tab: ImboxTab): void => {
+    setActiveTab(tab);
+    if (isNarrow) setPropertiesOpen(true);
+  };
   const debouncedSearch = useDebouncedValue(urlState.q.trim(), 300);
   const perPage = Math.min(visibleLimit, 200);
   const mineUnavailable = urlState.scope === 'mine' && myUserId === null;
@@ -1532,20 +2270,6 @@ export function ImboxPage() {
           ? userDisplayName(responsibleUser)
           : `ID ${responsibleUserId}`;
 
-  const groupedMessages = useMemo(() => {
-    const groups: Array<{ key: string; label: string; items: ImboxMessage[] }> = [];
-    for (const message of messages) {
-      const key = messageGroupKey(message.createdAt);
-      const last = groups[groups.length - 1];
-      if (last && last.key === key) {
-        last.items.push(message);
-      } else {
-        groups.push({ key, label: messageGroupLabel(key), items: [message] });
-      }
-    }
-    return groups;
-  }, [messages]);
-
   useEffect(() => {
     if (!conversation || conversation.unreadCount <= 0 || !canRead) return;
     const requestKey = `${conversation.id}:${conversation.unreadCount}`;
@@ -1555,14 +2279,20 @@ export function ImboxPage() {
   }, [conversation, canRead, readMutation]);
 
   useEffect(() => {
-    const container = messagesRef.current;
-    if (!container) return;
-    const conversationChanged = previousConversationId.current !== selectedId;
-    previousConversationId.current = selectedId;
-    if (conversationChanged || wasNearBottom.current) {
-      container.scrollTop = container.scrollHeight;
+    if (previousSelectedId.current === selectedId) return;
+    previousSelectedId.current = selectedId;
+    setListCollapsed(selectedId !== null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    const hashQuery = window.location.hash.split('?')[1] ?? '';
+    const params = new URLSearchParams(hashQuery);
+    if (params.has('tab')) return;
+    const stored = readStoredImboxTab();
+    if (stored !== null && stored !== urlState.tab) {
+      updateUrlState({ tab: stored });
     }
-  }, [selectedId, messages.length]);
+  }, [updateUrlState, urlState.tab]);
 
   if (!enabled) {
     return (
@@ -1605,16 +2335,20 @@ export function ImboxPage() {
   const selectConversation = (id: number): void => {
     updateUrlState({ conversation: id }, 'push');
     setPropertiesOpen(false);
+    setListCollapsed(true);
+    if (!isMobile) {
+      requestAnimationFrame(() => document.getElementById('imbox-list-toggle')?.focus());
+    }
   };
 
   const clearSelection = (): void => {
     updateUrlState({ conversation: null });
     setPropertiesOpen(false);
+    setListCollapsed(false);
   };
 
   const focusConversation = (id: number): void => {
     selectConversation(id);
-    requestAnimationFrame(() => rowRefs.current.get(id)?.focus());
   };
 
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
@@ -1688,6 +2422,16 @@ export function ImboxPage() {
         notifySuccess(conversation.isFavorite ? 'Убрано из избранного' : 'Добавлено в избранное'),
       onError: (error) => notifyError('Не удалось изменить избранное', errorToMessage(error)),
     });
+  };
+
+  const requestCloseConversation = (): void => {
+    if (!canManage || !conversation || conversation.status === 'closed') return;
+    setCloseConfirmOpen(true);
+  };
+
+  const confirmCloseConversation = (): void => {
+    setCloseConfirmOpen(false);
+    changeStatus('closed');
   };
 
   const refresh = async (): Promise<void> => {
@@ -1912,8 +2656,10 @@ export function ImboxPage() {
     );
   } else {
     const threadFavorite = conversation.isFavorite;
+    const primaryTitle =
+      conversation.contactName ?? conversation.counterpartyName ?? conversationTitle(conversation);
     const menuItems = [
-      STATUS_ACTIONS.map((action) => ({
+      STATUS_ACTIONS.filter((action) => action.value !== 'closed').map((action) => ({
         text: action.content,
         action: () => changeStatus(action.value),
         disabled: !canManage || conversation.status === action.value,
@@ -1921,6 +2667,11 @@ export function ImboxPage() {
         qa: `imbox-status-${action.value}`,
       })),
       [
+        {
+          text: 'Привязать сделку',
+          action: () => openPropertiesTab('client'),
+          qa: 'imbox-link-deal-action',
+        },
         {
           text: 'Отметить прочитанным',
           action: () => readMutation.mutate(),
@@ -1934,6 +2685,13 @@ export function ImboxPage() {
           disabled: !canFavorite,
           title: canFavorite ? undefined : FAVORITE_PERMISSION_REASON,
           qa: 'imbox-favorite-menu',
+        },
+        {
+          text: 'Закрыть обращение',
+          action: requestCloseConversation,
+          disabled: !canManage || conversation.status === 'closed',
+          title: canManage ? undefined : STATUS_PERMISSION_REASON,
+          qa: 'imbox-close-conversation-action',
         },
       ],
     ];
@@ -1956,9 +2714,9 @@ export function ImboxPage() {
                 as="h2"
                 variant="subheader-2"
                 className={styles.threadTitle}
-                title={conversationTitle(conversation)}
+                title={primaryTitle}
               >
-                {conversationTitle(conversation)}
+                {primaryTitle}
               </Text>
               {conversationSubject(conversation) ? (
                 <Text color="complementary" variant="caption-1" className={styles.threadSubject}>
@@ -1986,55 +2744,43 @@ export function ImboxPage() {
               </div>
             </div>
             <div className={styles.threadActions}>
-              <Tooltip content={FAVORITE_PERMISSION_REASON} disabled={canFavorite}>
+              <Tooltip content={listCollapsed ? 'Показать список' : 'Скрыть список'}>
                 <span className={styles.tooltipAnchor}>
                   <Button
+                    id="imbox-list-toggle"
                     view="flat"
                     size="s"
-                    disabled={!canFavorite}
-                    loading={favoriteMutation.isPending}
-                    onClick={toggleFavorite}
-                    aria-label={threadFavorite ? 'Убрать из избранного' : 'В избранное'}
-                    aria-pressed={threadFavorite}
-                    qa="imbox-favorite"
+                    className={styles.listToggleButton}
+                    onClick={() => setListCollapsed((collapsed) => !collapsed)}
+                    aria-label={listCollapsed ? 'Показать список обращений' : 'Скрыть список обращений'}
+                    aria-expanded={!listCollapsed}
+                    aria-controls="imbox-conversation-list"
+                    qa="imbox-list-toggle"
                   >
-                    <Icon
-                      data={threadFavorite ? StarFill : Star}
-                      size={16}
-                      aria-hidden="true"
-                      className={threadFavorite ? styles.favoriteActive : undefined}
-                    />
+                    <Icon data={LayoutColumns3} size={16} aria-hidden="true" />
                   </Button>
                 </span>
               </Tooltip>
-              <Tooltip
-                content={!canManage && !canRead ? 'Нет прав на действия с обращением.' : ''}
-                disabled={canManage || canRead}
-              >
-                <span className={styles.tooltipAnchor}>
-                  <DropdownMenu
+              <DropdownMenu
+                size="s"
+                items={menuItems}
+                renderSwitcher={(props) => (
+                  <Button
+                    {...props}
+                    view="flat"
                     size="s"
-                    items={menuItems}
-                    disabled={!canManage && !canRead}
-                    renderSwitcher={(props) => (
-                      <Button
-                        {...props}
-                        view="flat"
-                        size="s"
-                        aria-label="Действия с обращением"
-                        qa="imbox-thread-actions"
-                      >
-                        <Icon data={EllipsisVertical} size={16} aria-hidden="true" />
-                      </Button>
-                    )}
-                  />
-                </span>
-              </Tooltip>
+                    aria-label="Действия с обращением"
+                    qa="imbox-thread-actions"
+                  >
+                    <Icon data={EllipsisVertical} size={16} aria-hidden="true" />
+                  </Button>
+                )}
+              />
               <Button
                 view="outlined"
                 size="s"
                 className={styles.propertiesButton}
-                onClick={() => setPropertiesOpen(true)}
+                onClick={() => openPropertiesTab(activeTab)}
                 aria-label="Открыть свойства обращения"
               >
                 <Icon data={Sliders} size={14} aria-hidden="true" />
@@ -2094,45 +2840,16 @@ export function ImboxPage() {
                 />
               </div>
             ) : null}
-            <div
-              className={styles.messagesScroll}
-              ref={messagesRef}
-              role="log"
-              aria-label="История сообщений"
-              aria-live="polite"
-              aria-relevant="additions"
-              tabIndex={0}
-              onScroll={(event) => {
-                const element = event.currentTarget;
-                wasNearBottom.current =
-                  element.scrollHeight - element.scrollTop - element.clientHeight < 120;
-              }}
-            >
-              {groupedMessages.length === 0 ? (
-                <div className={styles.messagesEmpty}>
-                  <Text color="complementary">Сообщений нет</Text>
-                </div>
-              ) : (
-                groupedMessages.map((group) => (
-                  <section key={group.key} className={styles.messageGroup} aria-label={group.label}>
-                    <div className={styles.dateSeparator} role="separator">
-                      <span>{group.label}</span>
-                    </div>
-                    {group.items.map((message) => (
-                      <MessageBubble
-                        key={message.id}
-                        message={message}
-                        channelLabel={conversation.channelLabel}
-                      />
-                    ))}
-                  </section>
-                ))
-              )}
-            </div>
+            <VirtualizedMessageList
+              messages={messages}
+              channelLabel={conversation.channelLabel}
+              conversationId={conversation.id}
+            />
           </>
         )}
 
-        <ReplyPanel key={conversation.id} conversation={conversation} />
+
+        <ReplyPanel key={conversation.id} conversation={conversation} onOpenTab={openPropertiesTab} />
       </>
     );
   }
@@ -2191,10 +2908,13 @@ export function ImboxPage() {
         }
       />
 
-      <ImboxAmoOAuthNotice />
-
-      <div className={`${styles.layout} ${selectedId !== null ? styles.hasSelection : ''}`}>
+      <div
+        className={`${styles.layout} ${selectedId !== null ? styles.hasSelection : ''} ${
+          listCollapsed ? styles.listCollapsed : ''
+        }`}
+      >
         <ContentCard
+          id="imbox-conversation-list"
           className={`${styles.column} ${styles.listColumn}`}
           role="region"
           ariaLabel="Список обращений"
@@ -2284,6 +3004,7 @@ export function ImboxPage() {
           role="region"
           ariaLabel="Диалог"
         >
+          {selectedId !== null ? <ImboxAmoOAuthNotice /> : null}
           {threadContent}
         </ContentCard>
 
@@ -2298,6 +3019,11 @@ export function ImboxPage() {
                 conversation={conversation}
                 messagesCount={messages.length}
                 responsibleName={responsibleName}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                canManage={canManage}
+                onCloseConversation={requestCloseConversation}
+                statusUpdating={statusMutation.isPending}
               />
             ) : selectedId !== null && conversationQuery.isLoading ? (
               <div className={styles.panelSkeletonWrap}>
@@ -2319,7 +3045,13 @@ export function ImboxPage() {
             if (!open) setPropertiesOpen(false);
           }}
           placement="right"
-          size={320}
+          size={
+            typeof window === 'undefined'
+              ? 352
+              : isMobile
+                ? window.innerWidth
+                : Math.min(352, window.innerWidth)
+          }
           contentOverflow="visible"
           contentClassName={styles.drawerContent}
           qa="imbox-properties-drawer"
@@ -2331,6 +3063,11 @@ export function ImboxPage() {
               responsibleName={responsibleName}
               variant="drawer"
               onClose={() => setPropertiesOpen(false)}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              canManage={canManage}
+              onCloseConversation={requestCloseConversation}
+              statusUpdating={statusMutation.isPending}
             />
           ) : selectedId !== null && conversationQuery.isLoading ? (
             <div className={styles.panelSkeletonWrap}>
@@ -2343,6 +3080,17 @@ export function ImboxPage() {
           )}
         </Drawer>
       ) : null}
+
+      <ConfirmDialog
+        open={closeConfirmOpen}
+        title="Закрыть обращение?"
+        message="Обращение получит статус «Закрыто». История сообщений, заметка и связанные сущности сохранятся; при необходимости обращение можно открыть снова."
+        confirmLabel="Закрыть обращение"
+        danger
+        loading={statusMutation.isPending}
+        onConfirm={confirmCloseConversation}
+        onClose={() => setCloseConfirmOpen(false)}
+      />
     </div>
   );
 }

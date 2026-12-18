@@ -71,6 +71,11 @@ class ImboxException extends DomainException
         return (new self('Нет доступа к беседе #' . $id . '.'))->withStatus(403);
     }
 
+    public static function attachmentNotFound(int $id): self
+    {
+        return (new self('Вложение #' . $id . ' не найдено.'))->withStatus(404);
+    }
+
     public static function linkedEntityNotFound(string $type, int $id): self
     {
         return (new self('Связанная сущность ' . $type . ' #' . $id . ' не найдена.'))->withStatus(404);

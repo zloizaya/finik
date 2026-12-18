@@ -43,7 +43,6 @@ final readonly class ImboxMessageController
     public function __construct(
         private ImboxServiceInterface $service,
         private ImboxAccessScopeFactory $scopeFactory,
-        private ImboxMessagePresenter $presenter,
         private ResponseFactory $responseFactory,
     ) {
     }
@@ -75,9 +74,19 @@ final readonly class ImboxMessageController
             );
         }
 
+        $messageIds = [];
+        foreach ($messages as $message) {
+            $messageId = $message->getId();
+            if ($messageId !== null) {
+                $messageIds[] = $messageId;
+            }
+        }
+
+        $attachmentsByMessage = $this->service->getMessageAttachments($messageIds);
+
         return $this->responseFactory->success(
             $messages,
-            new CollectionPresenter($this->presenter),
+            new CollectionPresenter(new ImboxMessagePresenter($attachmentsByMessage)),
         );
     }
 

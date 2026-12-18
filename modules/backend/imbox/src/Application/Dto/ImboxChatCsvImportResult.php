@@ -41,9 +41,16 @@ final class ImboxChatCsvImportResult
     public int $contactsResolved = 0;
     public int $responsibleResolved = 0;
     public int $responsibleUnresolved = 0;
+    public int $attachmentsFound = 0;
+    public int $attachmentsDownloaded = 0;
+    public int $attachmentsSkipped = 0;
+    public int $attachmentsFailed = 0;
 
     /** @var list<string> */
     public array $errors = [];
+
+    /** @var list<string> */
+    public array $attachmentErrors = [];
 
     /** @var array<string, int> */
     public array $unmatchedResponsible = [];
@@ -75,5 +82,14 @@ final class ImboxChatCsvImportResult
         }
 
         $this->unresolvedDeals[$amoDealId] = ($this->unresolvedDeals[$amoDealId] ?? 0) + 1;
+    }
+
+    public function attachmentError(string $message): void
+    {
+        if (count($this->attachmentErrors) >= 50) {
+            return;
+        }
+
+        $this->attachmentErrors[] = $message;
     }
 }

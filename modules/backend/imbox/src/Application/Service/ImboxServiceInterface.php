@@ -22,12 +22,15 @@ declare(strict_types=1);
 
 namespace App\Module\Imbox\Application\Service;
 
+use App\Module\Imbox\Domain\Entity\ImboxAttachment;
 use App\Module\Imbox\Domain\Entity\ImboxConversation;
+use App\Module\Imbox\Domain\Exception\ImboxException;
 use App\Module\Imbox\Domain\Entity\ImboxMessage;
 use App\Module\Imbox\Domain\Entity\ImboxParticipant;
 use App\Module\Imbox\Domain\Enum\ConversationStatus;
 use App\Module\Imbox\Domain\Enum\ImboxLinkEntityType;
 use App\Module\Imbox\Domain\ValueObject\ImboxAccessScope;
+use App\Module\Imbox\Domain\ValueObject\ImboxAttachmentFile;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -52,6 +55,20 @@ interface ImboxServiceInterface
      * @return list<ImboxMessage>
      */
     public function getMessages(int $conversationId, ?int $beforeId, int $limit, ImboxAccessScope $scope): array;
+
+    /**
+     * @param list<int> $messageIds
+     *
+     * @return array<int, list<ImboxAttachment>>
+     */
+    public function getMessageAttachments(array $messageIds): array;
+
+    /**
+     * Файл вложения с проверкой видимости его беседы.
+     *
+     * @throws ImboxException
+     */
+    public function getAttachmentFile(int $attachmentId, ImboxAccessScope $scope): ImboxAttachmentFile;
 
     /**
      * @return list<ImboxParticipant>

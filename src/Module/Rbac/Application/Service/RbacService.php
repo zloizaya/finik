@@ -202,6 +202,7 @@ final class RbacService implements RbacServiceInterface
                 'contact-custom-field/index',
                 'counterparty-custom-field/index',
                 'task-type/index',
+                'task-workspace/index',
                 // Отсутствия: бухгалтерия видит календарь и справочник типов,
                 // но не создаёт/не редактирует отсутствия и типы.
                 'absence/index',
@@ -336,6 +337,7 @@ final class RbacService implements RbacServiceInterface
                 'deal-document/docx',
                 'deal-accounting/index',
                 'task-type/index',
+                'task-workspace/index',
                 // Менеджер ведёт отсутствия любых сотрудников (префикс
                 // `absence` выше), но справочник типов только читает.
                 'absence-type/index',

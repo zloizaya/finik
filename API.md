@@ -7329,12 +7329,36 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
 `tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
 
-Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `boardPosition`, timestamps.
+Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
+
+### Рабочие пространства задач
+
+Пространства общие для всей компании (`task_workspaces`): `id`, `name`
+(до 128, уникально без учёта регистра), `description` (до 500), `color`
+(`#RRGGBB`), `sortOrder`, `isDefault`, `tasksCount` (активные задачи),
+`createdAt`, `updatedAt`. Миграция создаёт дефолтное пространство «Общие
+задачи» и переносит в него существующие задачи; `db:seed` идемпотентно
+восстанавливает дефолтное. Ровно одно пространство дефолтное: его нельзя
+удалить (`409`), а удаление пространства с активными задачами — `409` с
+`usageCount` (удалённые задачи отвязываются через `ON DELETE SET NULL`).
+Пространство задачи меняется через `PATCH /tasks/{id}` (`workspaceId`,
+алиас `workspace_id`); при создании без пространства задача попадает в
+дефолтное. `GET /tasks` и `GET /tasks/board` принимают фильтр `workspaceId`.
+`mine=assignee` — задачи, где текущий пользователь строго исполнитель (не
+автор), без фильтра по пространству; прежний `mine=1` (исполнитель или автор)
+сохранён для проектной вкладки.
 
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/tasks` (фильтры, в т.ч. `typeId`) | `task/index` |
-| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`) | `task/create` |
+| GET | `/task-workspaces` | `task-workspace/index` (admin, manager, accountant) |
+| POST | `/task-workspaces` (201, `Idempotency-Key`) | `task-workspace/create` (admin) |
+| PATCH | `/task-workspaces/{id}` | `task-workspace/update` (admin) |
+| DELETE | `/task-workspaces/{id}` | `task-workspace/delete` (admin) |
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` (фильтры, в т.ч. `typeId`, `workspaceId`, `mine=assignee`) | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`) | `task/create` |
 | POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
 | GET | `/tasks/board` | `task/board` |
 | GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
@@ -7912,7 +7936,8 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 
 Read-only лента бесед и истории из amoCRM. Отправки сообщений нет.
 История чатов читается по OAuth amoCRM со scope `external_chat_history`;
-долгоживущий токен миграции для этого не используется.
+для скачивания вложений из CSV-импорта используется также scope `files`.
+Долгоживущий токен миграции для этого не используется.
 
 - `GET /imbox/amocrm/oauth/status` — состояние OAuth (admin, без секретов).
   `scopes`/`hasChatHistoryScope`/`reauthRequired` считаются по фактическому
@@ -7930,7 +7955,12 @@ Read-only лента бесед и истории из amoCRM. Отправки 
 - `GET /imbox/conversations/{id}`;
 - `GET /imbox/conversations/poll?since={ISO8601}&limit={1..200}`;
 - `GET /imbox/conversations/recent?counterpartyId=|contactId=|dealId=&limit=`;
-- `GET /imbox/conversations/{id}/messages?beforeId=&limit=`;
+- `GET /imbox/conversations/{id}/messages?beforeId=&limit=` — сообщения;
+  `attachments` содержит сохранённые вложения (`id`, `fileName`, `mimeType`,
+  `size`, `status`, `downloadUrl` только для `downloaded`);
+- `GET /imbox/attachments/{id}/download` — скачать сохранённое вложение
+  сообщения (та же видимость, что у беседы; 404 для pending/failed/
+  отсутствующего файла);
 - `GET /imbox/conversations/{id}/participants`;
 - `PATCH /imbox/conversations/{id}/status` — `{"status":"open|closed|needs_reply|no_reply_needed"}`;
 - `POST /imbox/conversations/bulk-status` — `{"ids":[...],"status":"..."}`;

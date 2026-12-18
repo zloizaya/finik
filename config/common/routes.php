@@ -95,6 +95,7 @@ use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskTypeController;
+use App\Module\Task\Api\Controller\TaskWorkspaceController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
 use App\Module\Rbac\Api\Controller\RbacPermissionController;
 use App\Module\Rbac\Api\Controller\RbacRoleController;
@@ -568,6 +569,20 @@ return [
     Route::delete('/absence-types/{id}')
         ->action([AbsenceTypeController::class, 'delete'])
         ->name('absence-type/delete'),
+
+    Route::get('/task-workspaces')
+        ->action([TaskWorkspaceController::class, 'index'])
+        ->name('task-workspace/index'),
+    Route::post('/task-workspaces')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskWorkspaceController::class, 'create'])
+        ->name('task-workspace/create'),
+    Route::patch('/task-workspaces/{id}')
+        ->action([TaskWorkspaceController::class, 'update'])
+        ->name('task-workspace/update'),
+    Route::delete('/task-workspaces/{id}')
+        ->action([TaskWorkspaceController::class, 'delete'])
+        ->name('task-workspace/delete'),
 
     Route::get('/task-types')
         ->action([TaskTypeController::class, 'index'])

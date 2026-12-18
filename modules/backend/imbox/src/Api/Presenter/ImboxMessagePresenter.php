@@ -23,18 +23,30 @@ declare(strict_types=1);
 namespace App\Module\Imbox\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
+use App\Module\Imbox\Domain\Entity\ImboxAttachment;
 use App\Module\Imbox\Domain\Entity\ImboxMessage;
+use App\Module\Imbox\Domain\Enum\ImboxAttachmentStatus;
 
 /**
  * @implements PresenterInterface<ImboxMessage>
  */
 final class ImboxMessagePresenter implements PresenterInterface
 {
+    /**
+     * @param array<int, list<ImboxAttachment>> $attachmentsByMessage
+     */
+    public function __construct(private array $attachmentsByMessage = [])
+    {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof ImboxMessage) {
             return [];
         }
+
+        $messageId = $value->getId();
+        $attachments = $messageId === null ? [] : ($this->attachmentsByMessage[$messageId] ?? []);
 
         return [
             'id' => $value->getId(),
@@ -50,6 +62,24 @@ final class ImboxMessagePresenter implements PresenterInterface
             'mediaUrl' => $value->getMediaUrl(),
             'mediaType' => $value->getMediaType(),
             'mediaMetadata' => $value->getMediaMetadata(),
+            'attachments' => array_map(
+                static function (ImboxAttachment $attachment): array {
+                    $id = $attachment->getId();
+                    $downloaded = $attachment->getStatus() === ImboxAttachmentStatus::DOWNLOADED
+                        && $attachment->getStoragePath() !== null
+                        && $id !== null;
+
+                    return [
+                        'id' => $id,
+                        'fileName' => $attachment->getFileName(),
+                        'mimeType' => $attachment->getMimeType(),
+                        'size' => $attachment->getSize(),
+                        'status' => $attachment->getStatus()->value,
+                        'downloadUrl' => $downloaded ? '/imbox/attachments/' . $id . '/download' : null,
+                    ];
+                },
+                $attachments,
+            ),
             'deliveryStatus' => $value->getDeliveryStatus(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'readAt' => $value->getReadAt()?->format(DATE_ATOM),

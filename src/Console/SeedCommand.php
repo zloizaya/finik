@@ -72,8 +72,11 @@ use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
 use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Entity\TaskWorkspace;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Module\Task\Domain\ValueObject\TaskTypeDefaults;
+use App\Module\Task\Domain\ValueObject\TaskWorkspaceDefaults;
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
 use App\Module\Tax\Domain\Enum\TaxPeriodicity;
@@ -129,6 +132,7 @@ final class SeedCommand extends Command
         private readonly DealCommentRepositoryInterface $dealCommentRepository,
         private readonly DealCustomFieldServiceInterface $dealCustomFieldService,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
+        private readonly TaskWorkspaceRepositoryInterface $taskWorkspaceRepository,
         private readonly AbsenceTypeRepositoryInterface $absenceTypeRepository,
         private readonly DemoDataSeeder $demoDataSeeder,
     ) {
@@ -211,6 +215,7 @@ final class SeedCommand extends Command
         $output->writeln(\sprintf('Seed deal stages: %d created', $this->seedDealStages()));
         $output->writeln(\sprintf('Seed deal types: %d created', $this->seedDealTypes()));
         $output->writeln(\sprintf('Seed task types: %d created', $this->seedTaskTypes()));
+        $output->writeln(\sprintf('Seed task workspaces: %d created', $this->seedTaskWorkspaces()));
         $output->writeln(\sprintf('Seed absence types: %d created', $this->seedAbsenceTypes()));
         $output->writeln(\sprintf('Seed deal tags: %d created', $this->seedDealTags()));
         $output->writeln(\sprintf('Seed deals: %d created', $this->seedDeals()));
@@ -1185,6 +1190,24 @@ final class SeedCommand extends Command
         }
 
         return $created;
+    }
+
+    private function seedTaskWorkspaces(): int
+    {
+        if ($this->taskWorkspaceRepository->findDefault() !== null) {
+            return 0;
+        }
+
+        $default = TaskWorkspaceDefaults::defaultWorkspace();
+        $this->taskWorkspaceRepository->save(new TaskWorkspace(
+            name: $default['name'],
+            description: $default['description'],
+            color: $default['color'],
+            sortOrder: $default['sortOrder'],
+            isDefault: true,
+        ));
+
+        return 1;
     }
 
     private function seedAbsenceTypes(): int

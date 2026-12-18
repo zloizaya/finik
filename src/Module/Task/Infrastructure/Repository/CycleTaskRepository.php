@@ -114,13 +114,22 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
             ->count();
     }
 
+    public function countByWorkspace(int $workspaceId): int
+    {
+        return $this->repository()
+            ->select()
+            ->where('workspace_id', $workspaceId)
+            ->where('deletedAt', null)
+            ->count();
+    }
+
     public function findAll(array $filters = [], bool $includeDeleted = false): array
     {
         $select = $this->repository()->select();
         if (!$includeDeleted) {
             $select = $select->where('deletedAt', null);
         }
-        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId'] as $field) {
+        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId', 'workspaceId'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
                 $select = $select->where($field, $filters[$field]);
             }
@@ -139,6 +148,9 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
             $select = $select->where(static function (QueryBuilder $query) use ($userId): void {
                 $query->where('assigneeId', $userId)->orWhere('authorId', $userId);
             });
+        }
+        if (isset($filters['assigneeUserId']) && $filters['assigneeUserId'] !== '') {
+            $select = $select->where('assigneeId', (int) $filters['assigneeUserId']);
         }
         if (isset($filters['dueFrom'])) {
             $select = $select->where('dueDate', '>=', $filters['dueFrom']);
