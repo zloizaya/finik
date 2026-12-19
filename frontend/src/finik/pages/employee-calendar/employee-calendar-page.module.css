@@ -1,0 +1,110 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.periodNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.periodTitle {
+  min-width: 190px;
+  text-transform: capitalize;
+}
+
+.viewSwitch {
+  display: flex;
+  gap: 8px;
+}
+
+.filterField {
+  width: 320px;
+  max-width: 100%;
+}
+
+.card {
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.tableWrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.eventCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobileList {
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.mobileCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.mobileCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+@media (max-width: 767px) {
+  .toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .periodTitle {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .filterField {
+    width: 100%;
+  }
+
+  .tableWrap {
+    display: none;
+  }
+
+  .mobileList {
+    display: flex;
+  }
+}

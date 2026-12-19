@@ -78,6 +78,7 @@ export type RouteName =
   | 'fixed-assets'
   | 'fixed-asset'
   | 'employees'
+  | 'employee-calendar'
   | 'staffing'
   | 'employee'
   | 'absences'
@@ -147,6 +148,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   accounting: 'accounting',
   'fixed-assets': 'fixed-assets',
   employees: 'employees',
+  'employees/calendar': 'employee-calendar',
   staffing: 'staffing',
   absences: 'absences',
   payroll: 'payroll',
@@ -349,6 +351,7 @@ export function useHashRoute(): RouteName {
 const ROUTE_PATH: Partial<Record<RouteName, string>> = {
   'crm-automation': 'crm/automation',
   'crm-automation-new': 'crm/automation/rules/new',
+  'employee-calendar': 'employees/calendar',
 };
 
 function routePath(route: RouteName): string {

@@ -37,6 +37,7 @@ use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSyncCommand;
 use App\Module\Deal\Console\DealAutomationScanCommand;
+use App\Module\Employee\Console\EmployeeScanCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
@@ -91,6 +92,7 @@ return [
     'asset:depreciate' => AssetDepreciateCommand::class,
     'asset:clear' => AssetClearCommand::class,
     'payroll:clear' => PayrollClearCommand::class,
+    'employee:scan' => EmployeeScanCommand::class,
     'inventory:clear' => InventoryClearCommand::class,
     'currency:seed' => CurrencySeedCommand::class,
     'currency:rates:clear' => CurrencyRatesClearCommand::class,

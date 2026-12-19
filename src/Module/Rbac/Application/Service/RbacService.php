@@ -72,6 +72,7 @@ final class RbacService implements RbacServiceInterface
                 // справочник видов документов, но не изменяет их.
                 'employee/index',
                 'employee/view',
+                'employee/calendar/index',
                 'employee/document/index',
                 'employee/document/expiring',
                 'employee-document-kind/index',

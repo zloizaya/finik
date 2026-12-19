@@ -92,6 +92,7 @@ import { ProcurementPage } from '../pages/procurement/procurement-page';
 import { PurchaseBatchDetailPage } from '../pages/procurement/purchase-batch-detail-page';
 import { EmployeesPage } from '../pages/payroll/employees-page';
 import { EmployeeDetailPage } from '../pages/payroll/employee-detail-page';
+import { EmployeeCalendarPage } from '../pages/employee-calendar/employee-calendar-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
 import { StaffingPage } from '../pages/payroll/staffing-page';
 import { AbsencesPage } from '../pages/absences/absences-page';
@@ -182,6 +183,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'fixed-assets': 'fixed-asset',
   'fixed-asset': 'fixed-asset',
   employees: 'employee',
+  'employee-calendar': 'employee',
   employee: 'employee',
   staffing: 'employee',
   payroll: 'payroll',
@@ -255,6 +257,7 @@ const ROUTE_SECTION: Record<
   'fixed-assets': 'fixed-assets',
   'fixed-asset': 'fixed-assets',
   employees: 'employees',
+  'employee-calendar': 'employee-calendar',
   employee: 'employees',
   staffing: 'staffing',
   payroll: 'payroll',
@@ -341,6 +344,7 @@ const ROUTE_PAGE: Record<
   'fixed-assets': () => <FixedAssetsPage />,
   'fixed-asset': () => <FixedAssetDetailPage />,
   employees: () => <EmployeesPage />,
+  'employee-calendar': () => <EmployeeCalendarPage />,
   employee: () => <EmployeeDetailPage />,
   staffing: () => <StaffingPage />,
   payroll: () => <PayrollPage />,

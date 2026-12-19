@@ -3388,6 +3388,10 @@ document_template_ambiguous` со списком `availableTemplates`.
 | `balance.low` | `notification:scan` — остаток кошелька ниже порога | `walletId`, `walletName`, `currency`, `balance` |
 | `scheduled.due` | `ScheduledPaymentService::overdueDetection` (чтение списка платежей) | `paymentId`, `description`, `direction`, `amount`, `outstanding`, `currency`, `dueAt`, `walletId`, `counterpartyId`, `invoiceId`, `overdue` |
 | `contract.expiring` | `notification:scan` — договор скоро истекает | `contractId`, `contractNumber`, `subject`, `status`, `counterpartyId`, `validTo`, `daysLeft`, `amount`, `currency` |
+| `employee.document_expiring` | `employee:scan` — истекает документ сотрудника | `employeeId`, `employeeName`, `date`, `title`, `documentNumber`, `kindName`, `documentId` |
+| `employee.contract_expiring` | `employee:scan` — истекает трудовой договор | `employeeId`, `employeeName`, `date`, `title`, `contractNumber`, `contractTypeLabel`, `contractId` |
+| `employee.probation_ending` | `employee:scan` — завершается испытательный срок | `employeeId`, `employeeName`, `date`, `title`, `probationEndDate` |
+| `employee.birthday` | `employee:scan` — день рождения сотрудника | `employeeId`, `employeeName`, `date`, `title`, `age`, `birthDate` |
 
 События с пометкой `notification:scan` не возникают сами: их порождает ежедневная
 команда сканирования. Остальные события создаются прикладным кодом в момент
@@ -4426,6 +4430,50 @@ Idempotency-Replayed: true
 | PATCH/DELETE | `/employees/{id}/contacts/{itemId}` | `employee/contact/update`, `employee/contact/delete` | admin/manager |
 
 Валидация: `level` ∈ `secondary|vocational|higher|postgraduate`, `graduationYear` не в будущем и ≥1900; `registrationType` ∈ `general|special`; `type` согласия ∈ `personal_data|medical|military`; `type` контакта ∈ `emergency|family`; телефон `^\+7\d{10}$`, email корректен, `expiresAt` сертификата/согласия в будущем. `fileAttachmentId` проверяется на существование в `attachments`. Все списки сортируются по `id ASC`, ответы 200/201/404/409/422.
+
+### 25.12. Календарь кадровых событий и скан уведомлений
+
+`GET /employees/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD&types=...` — имя
+маршрута `employee/calendar/index` (admin, manager, accountant). Даты `from`/`to`
+обязательны, включительно; при `from > to`, неверной дате или неизвестном типе —
+`422`. `types` — необязательный список через запятую (без него возвращаются все
+типы): `birthday`, `work_anniversary`, `probation_end`, `contract_end`,
+`document_expiring`, `certification_expiring`, `consent_expiring`, `absence`.
+
+Ответ (`data`): `{"events": [{"date", "type", "employeeId", "employeeName",
+"title", "meta"}]}`. События отсортированы по `date ASC`, затем `type`, `employeeId`
+и id сущности:
+
+- `birthday` — день рождения сотрудника (`birthDate`) в каждом году диапазона
+  (29.02 в невисокосный год — 28.02), `title`: `День рождения: <ФИО>`,
+  `meta.age` — исполняющийся возраст;
+- `work_anniversary` — годовщина `hireDate` полными годами (год 0 пропускается),
+  `title`: `<N> год/года/лет в компании: <ФИО>`, `meta.years`;
+- `probation_end` — `probationEndDate` в диапазоне;
+- `contract_end` — активный трудовой договор с `endDate` в диапазоне, `title`
+  содержит номер и тип договора, `meta.contractId/contractNumber/contractTypeLabel`;
+- `document_expiring` — активный документ сотрудника с `expiresAt` в диапазоне,
+  `meta.documentId/documentNumber/kindName`;
+- `certification_expiring` — сертификат с `expiresAt` в диапазоне,
+  `meta.certificationId/name/issuer`;
+- `consent_expiring` — неотозванное согласие (`revokedAt = null`) с `expiresAt` в
+  диапазоне, `meta.consentId/consentTypeLabel`;
+- `absence` — отсутствие, пересекающее диапазон (только при включённом модуле
+  `absence`); одна запись на отсутствие с датой первого дня внутри диапазона,
+  `meta.absenceId/typeName/startDate/endDate`.
+
+Консоль: `php yii employee:scan [--days=30] [--as-of=YYYY-MM-DD]` (`days` 1..365).
+Сканирует горизонт дней от `as-of` (включительно) и эмитит бизнес-события
+`employee.document_expiring`, `employee.contract_expiring`,
+`employee.probation_ending`, `employee.birthday` с контекстом `employeeId`,
+`employeeName`, `date`, `title` (и скалярными полями `meta`) и dedupe-суффиксом
+`employee:{employeeId}:{calendarType}:{date}`. Уведомления создаются по
+совпавшим правилам `NotificationEvent`; повторный скан подавляется троттлингом.
+
+UI: раздел «Календарь кадров» (`#/employees/calendar`, группа «Персонал», скрыт
+при отключённом модуле `employee`), месяц/неделя, фильтр типов событий; в
+карточке сотрудника — вкладка «Отсутствия» и ссылка на начисления сотрудника
+(`#/payroll?employeeId={id}`), в дашборде — виджет «Кадровые события (30 дней)».
 
 ---
 

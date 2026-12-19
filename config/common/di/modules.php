@@ -618,6 +618,19 @@ return [
     \App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentKindRepository::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentRepository::class,
     \App\Module\Employee\Domain\Service\EmployeeDocumentServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeDocumentService::class,
+    \App\Module\Employee\Domain\Service\EmployeeCalendarServiceInterface::class => static function (ContainerInterface $container): \App\Module\Employee\Domain\Service\EmployeeCalendarServiceInterface {
+        return new \App\Module\Employee\Application\Service\EmployeeCalendarService(
+            $container->get(EmployeeRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmploymentContractRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeProfileRepositoryInterface::class),
+            $container->has(AbsenceRepositoryInterface::class) ? $container->get(AbsenceRepositoryInterface::class) : null,
+            $container->has(AbsenceTypeRepositoryInterface::class) ? $container->get(AbsenceTypeRepositoryInterface::class) : null,
+            $container->get(ModuleStateInterface::class),
+        );
+    },
+    \App\Module\Employee\Domain\Service\EmployeeScanServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeScanService::class,
     \App\Module\Employee\Domain\Repository\EmploymentContractRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmploymentContractRepository::class,
     \App\Module\Employee\Domain\Repository\EmploymentContractAmendmentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmploymentContractAmendmentRepository::class,
     \App\Module\Employee\Domain\Repository\HrOrderRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleHrOrderRepository::class,

@@ -27,6 +27,13 @@ interface EmployeeDocumentRepositoryInterface
      */
     public function findExpiring(DateTimeImmutable $until): array;
 
+    /**
+     * Активные документы со сроком действия в диапазоне дат включительно.
+     *
+     * @return list<EmployeeDocument>
+     */
+    public function findExpiringBetween(DateTimeImmutable $from, DateTimeImmutable $to): array;
+
     public function save(EmployeeDocument $document): void;
 
     public function delete(EmployeeDocument $document): void;

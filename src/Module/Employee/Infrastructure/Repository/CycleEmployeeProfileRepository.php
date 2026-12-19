@@ -11,6 +11,7 @@ use App\Module\Employee\Domain\Entity\EmployeeEducation;
 use App\Module\Employee\Domain\Entity\EmployeeMilitary;
 use App\Module\Employee\Domain\Repository\EmployeeProfileRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+use DateTimeImmutable;
 
 use function iterator_to_array;
 
@@ -47,6 +48,24 @@ final class CycleEmployeeProfileRepository extends AbstractCycleRepository imple
     public function findCertificationsByEmployee(int $employeeId): array
     {
         return $this->listFor(EmployeeCertification::class, $employeeId);
+    }
+
+    public function findCertificationsExpiringBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<EmployeeCertification> $items */
+        $items = iterator_to_array(
+            $this->repositoryFor(EmployeeCertification::class)
+                ->select()
+                ->where('expires_at', '!=', null)
+                ->andWhere('expires_at', '>=', $from->format('Y-m-d 00:00:00'))
+                ->andWhere('expires_at', '<=', $to->format('Y-m-d 23:59:59'))
+                ->orderBy('expires_at', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
     }
 
     public function findCertification(int $employeeId, int $id): ?EmployeeCertification
@@ -88,6 +107,25 @@ final class CycleEmployeeProfileRepository extends AbstractCycleRepository imple
     public function findConsentsByEmployee(int $employeeId): array
     {
         return $this->listFor(EmployeeConsent::class, $employeeId);
+    }
+
+    public function findConsentsExpiringBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<EmployeeConsent> $items */
+        $items = iterator_to_array(
+            $this->repositoryFor(EmployeeConsent::class)
+                ->select()
+                ->where('revoked_at', null)
+                ->andWhere('expires_at', '!=', null)
+                ->andWhere('expires_at', '>=', $from->format('Y-m-d 00:00:00'))
+                ->andWhere('expires_at', '<=', $to->format('Y-m-d 23:59:59'))
+                ->orderBy('expires_at', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
     }
 
     public function findConsent(int $employeeId, int $id): ?EmployeeConsent

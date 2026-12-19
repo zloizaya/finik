@@ -28,6 +28,7 @@ use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
+use App\Module\Employee\Api\Controller\EmployeeCalendarController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentController;
 use App\Module\Employee\Api\Controller\EmployeeHistoryController;
 use App\Module\Employee\Api\Controller\EmployeeProfileController;
@@ -1478,6 +1479,9 @@ return [
     Route::get('/employees/documents/expiring')
         ->action([EmployeeDocumentController::class, 'expiring'])
         ->name('employee/document/expiring'),
+    Route::get('/employees/calendar')
+        ->action([EmployeeCalendarController::class, 'index'])
+        ->name('employee/calendar/index'),
     Route::get('/employee-document-kinds')
         ->action([EmployeeDocumentKindController::class, 'index'])
         ->name('employee-document-kind/index'),

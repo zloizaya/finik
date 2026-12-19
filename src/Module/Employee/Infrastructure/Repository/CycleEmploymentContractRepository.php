@@ -9,6 +9,7 @@ use App\Module\Employee\Domain\Repository\EmploymentContractRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
+use DateTimeImmutable;
 
 use function iterator_to_array;
 
@@ -58,6 +59,25 @@ final class CycleEmploymentContractRepository extends AbstractCycleRepository im
         }
         $entity = $select->fetchOne();
         return $entity instanceof EmploymentContract ? $entity : null;
+    }
+
+    public function findActiveEndingBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<EmploymentContract> $contracts */
+        $contracts = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('status', 'active')
+                ->andWhere('end_date', '!=', null)
+                ->andWhere('end_date', '>=', $from->format('Y-m-d'))
+                ->andWhere('end_date', '<=', $to->format('Y-m-d'))
+                ->orderBy('end_date', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $contracts;
     }
 
     public function save(EmploymentContract $contract): void

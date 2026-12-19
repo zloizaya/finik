@@ -181,7 +181,7 @@ function parseFilters(params: URLSearchParams): PayrollPageFilters {
   const perPageRaw = Number(params.get('perPage'));
   const reportPageRaw = Number(params.get('reportPage'));
   const reportPerPageRaw = Number(params.get('reportPerPage'));
-  const employeeRaw = params.get('employee') ?? 'all';
+  const employeeRaw = params.get('employee') ?? params.get('employeeId') ?? 'all';
 
   return {
     tab,

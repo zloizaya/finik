@@ -24,6 +24,13 @@ interface EmployeeProfileRepositoryInterface
     /** @return list<EmployeeCertification> */
     public function findCertificationsByEmployee(int $employeeId): array;
 
+    /**
+     * Сертификаты сотрудников с истекающим сроком в диапазоне включительно.
+     *
+     * @return list<EmployeeCertification>
+     */
+    public function findCertificationsExpiringBetween(\DateTimeImmutable $from, \DateTimeImmutable $to): array;
+
     public function findCertification(int $employeeId, int $id): ?EmployeeCertification;
 
     public function saveCertification(EmployeeCertification $entity): void;
@@ -38,6 +45,13 @@ interface EmployeeProfileRepositoryInterface
 
     /** @return list<EmployeeConsent> */
     public function findConsentsByEmployee(int $employeeId): array;
+
+    /**
+     * Действующие (не отозванные) согласия с истекающим сроком в диапазоне включительно.
+     *
+     * @return list<EmployeeConsent>
+     */
+    public function findConsentsExpiringBetween(\DateTimeImmutable $from, \DateTimeImmutable $to): array;
 
     public function findConsent(int $employeeId, int $id): ?EmployeeConsent;
 

@@ -56,6 +56,10 @@ final class NotificationMessageFactory
             NotificationEvent::TAX_OBLIGATION_OVERDUE => $this->taxObligationOverdue($event),
             NotificationEvent::TASK_OVERDUE => ['subject' => 'Задача просрочена', 'body' => sprintf('Задача «%s» просрочена (срок %s).', $event->getString('title') ?? '—', $event->getString('dueDate') ?? '—')],
             NotificationEvent::TASK_DUE_SOON => ['subject' => 'Скоро срок задачи', 'body' => sprintf('Задача «%s» — срок %s.', $event->getString('title') ?? '—', $event->getString('dueDate') ?? '—')],
+            NotificationEvent::EMPLOYEE_DOCUMENT_EXPIRING => $this->employeeDocumentExpiring($event),
+            NotificationEvent::EMPLOYEE_CONTRACT_EXPIRING => $this->employeeContractExpiring($event),
+            NotificationEvent::EMPLOYEE_PROBATION_ENDING => $this->employeeProbationEnding($event),
+            NotificationEvent::EMPLOYEE_BIRTHDAY => $this->employeeBirthday($event),
             default => ['subject' => $name, 'body' => $this->render($event, $this->fallbackBody($event))],
         };
 
@@ -293,6 +297,63 @@ final class NotificationMessageFactory
         return [
             'subject' => 'Налоговый платёж просрочен',
             'body' => sprintf('Срок уплаты (%s) по обязательству «%s» прошёл.', $dueDate, $kind),
+        ];
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function employeeDocumentExpiring(BusinessEvent $event): array
+    {
+        $employeeName = $event->getString('employeeName') ?? '—';
+        $title = $event->getString('title') ?? '—';
+        $date = $event->getString('date') ?? '—';
+
+        return [
+            'subject' => 'Истекает срок документа сотрудника',
+            'body' => sprintf('Сотрудник %s: %s — %s.', $employeeName, $title, $date),
+        ];
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function employeeContractExpiring(BusinessEvent $event): array
+    {
+        $employeeName = $event->getString('employeeName') ?? '—';
+        $title = $event->getString('title') ?? '—';
+        $date = $event->getString('date') ?? '—';
+
+        return [
+            'subject' => 'Истекает трудовой договор сотрудника',
+            'body' => sprintf('Сотрудник %s: %s — %s.', $employeeName, $title, $date),
+        ];
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function employeeProbationEnding(BusinessEvent $event): array
+    {
+        $employeeName = $event->getString('employeeName') ?? '—';
+        $date = $event->getString('date') ?? '—';
+
+        return [
+            'subject' => 'Завершается испытательный срок сотрудника',
+            'body' => sprintf('Сотрудник %s: конец испытательного срока — %s.', $employeeName, $date),
+        ];
+    }
+
+    /** @return array{subject: string, body: string} */
+    private function employeeBirthday(BusinessEvent $event): array
+    {
+        $employeeName = $event->getString('employeeName') ?? '—';
+        $title = $event->getString('title') ?? '—';
+        $date = $event->getString('date') ?? '—';
+        $age = $event->getInt('age');
+
+        return [
+            'subject' => 'День рождения: ' . $employeeName,
+            'body' => sprintf(
+                '%s — %s%s.',
+                $title,
+                $date,
+                $age === null ? '' : sprintf(' (исполняется %d)', $age),
+            ),
         ];
     }
 }

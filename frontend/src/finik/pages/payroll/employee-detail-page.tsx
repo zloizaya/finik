@@ -26,6 +26,7 @@ import { currentEmployeeId, navigate } from '../../app/router';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { useAuditLogsQuery } from '../../features/audit/api/audit-api';
 import { summarizeChanges } from '../../features/audit/model/audit-descriptions';
+import { useAbsencesQuery } from '../../features/absences/api/absences-api';
 import {
   useDeleteEmployeeMutation,
   useEmployeeQuery,
@@ -122,6 +123,51 @@ function SectionCard({
   );
 }
 
+function EmployeeAbsencesPanel({ employeeId }: { employeeId: number }) {
+  const query = useAbsencesQuery({ employeeId }, true);
+
+  if (query.isLoading) {
+    return <TableSkeleton rows={3} columns={2} label="Загрузка отсутствий" />;
+  }
+  if (query.isError) {
+    return (
+      <div className={styles.historyState}>
+        <Text color="danger">
+          {query.error instanceof Error ? query.error.message : 'Не удалось загрузить отсутствия.'}
+        </Text>
+        <Button view="outlined" size="s" onClick={() => void query.refetch()}>
+          Повторить
+        </Button>
+      </div>
+    );
+  }
+
+  const absences = query.data ?? [];
+  if (absences.length === 0) {
+    return (
+      <Text color="secondary" qa="employee-absences-empty">
+        Отсутствий нет
+      </Text>
+    );
+  }
+
+  return (
+    <div className={styles.payRows} data-qa="employee-absences-list">
+      {absences.map((absence) => (
+        <div key={absence.id} className={styles.payRow} data-qa={`employee-absence-${absence.id}`}>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>{absence.typeName ?? 'Отсутствие'}</span>
+            <span>
+              {formatDateRu(absence.startDate)} — {formatDateRu(absence.endDate)}
+            </span>
+            {absence.comment ? <span className={styles.muted}>{absence.comment}</span> : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Карточка сотрудника (`#/employees/{id}`). */
 export function EmployeeDetailPage() {
   const [, setTick] = useState(0);
@@ -166,8 +212,9 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canViewConsents = usePermission(PERMISSIONS.employeeConsentRead);
   const canViewContacts = usePermission(PERMISSIONS.employeeContactRead);
   const canViewProfile = canViewEducation || canViewCertifications || canViewMilitary || canViewConsents || canViewContacts;
+  const canViewAbsences = usePermission(PERMISSIONS.absenceRead);
   const canViewStaffUnit = usePermission(PERMISSIONS.staffUnitRead);
-  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile' | 'absences'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -354,13 +401,14 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
-      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile) ? (
+      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile || canViewAbsences) ? (
         <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
           <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
           {canViewDocuments ? <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button> : null}
           {canViewContracts ? <button type="button" role="tab" aria-selected={activeTab === 'contracts'} className={activeTab === 'contracts' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('contracts')}>Договоры</button> : null}
           {canViewOrders ? <button type="button" role="tab" aria-selected={activeTab === 'orders'} className={activeTab === 'orders' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('orders')}>Приказы</button> : null}
           {canViewHistory ? <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('history')}>История</button> : null}
+          {canViewAbsences ? <button type="button" role="tab" aria-selected={activeTab === 'absences'} className={activeTab === 'absences' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('absences')}>Отсутствия</button> : null}
           {canViewProfile ? <button type="button" role="tab" aria-selected={activeTab === 'profile'} className={activeTab === 'profile' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('profile')}>Анкета</button> : null}
         </div>
       ) : null}
@@ -380,6 +428,10 @@ function EmployeeDetailContent({ id }: { id: number }) {
       ) : activeTab === 'history' ? (
         <SectionCard title="Кадровая история" qa="employee-hr-history-card">
           <EmployeeHistoryPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'absences' ? (
+        <SectionCard title="Отсутствия" qa="employee-absences-card">
+          <EmployeeAbsencesPanel employeeId={employee.id} />
         </SectionCard>
       ) : activeTab === 'profile' ? (
         <SectionCard title="Анкета сотрудника" qa="employee-profile-card">
@@ -442,6 +494,13 @@ function EmployeeDetailContent({ id }: { id: number }) {
               <span className={styles.payValue}>Ежемесячно</span>
             </div>
           </div>
+          <a
+            className={styles.payrollLink}
+            href={`#/payroll?employeeId=${employee.id}`}
+            data-qa="employee-payroll-link"
+          >
+            Начисления сотрудника
+          </a>
         </SectionCard>
 
         {canViewStaffUnit ? (

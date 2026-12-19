@@ -160,7 +160,7 @@ final readonly class NotificationRuleController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'name', type: 'string', example: 'Лимит бюджета маркетинг'),
-                    new OA\Property(property: 'event', type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring'], example: 'budget.threshold'),
+                    new OA\Property(property: 'event', type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring', 'employee.document_expiring', 'employee.contract_expiring', 'employee.probation_ending', 'employee.birthday'], example: 'budget.threshold'),
                     new OA\Property(property: 'channel', type: 'string', enum: ['in_app', 'email', 'telegram', 'webhook'], example: 'in_app'),
                     new OA\Property(
                         property: 'conditions',
@@ -241,7 +241,7 @@ final readonly class NotificationRuleController
             content: new OA\JsonContent(
                 properties: [
                     new OA\Property(property: 'name', type: 'string'),
-                    new OA\Property(property: 'event', type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring']),
+                    new OA\Property(property: 'event', type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring', 'employee.document_expiring', 'employee.contract_expiring', 'employee.probation_ending', 'employee.birthday']),
                     new OA\Property(property: 'channel', type: 'string', enum: ['in_app', 'email', 'telegram', 'webhook']),
                     new OA\Property(property: 'conditions', type: 'object', additionalProperties: true),
                     new OA\Property(property: 'recipients', type: 'array', items: new OA\Items(type: 'string')),

@@ -140,6 +140,18 @@
   overflow-wrap: anywhere;
 }
 
+.payrollLink {
+  display: inline-block;
+  margin-top: var(--g-spacing-3);
+  color: var(--g-color-base-brand);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.payrollLink:hover {
+  text-decoration: underline;
+}
+
 .historyCard {
   grid-column: 1 / -1;
 }

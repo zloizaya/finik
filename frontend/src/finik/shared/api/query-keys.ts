@@ -197,6 +197,8 @@ export const qk = {
     ['employees', filters] as const,
   employeeRoot: ['employee'] as const,
   employee: (id: number) => ['employee', id] as const,
+  employeeCalendar: (from: string, to: string, types: string) =>
+    ['employee-calendar', from, to, types] as const,
 
   payroll: ['payroll'] as const,
   payrollList: (filters: PayrollFilters & { page?: number; perPage?: number }) =>

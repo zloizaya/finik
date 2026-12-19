@@ -81,6 +81,25 @@ final class CycleEmployeeDocumentRepository extends AbstractCycleRepository impl
         return $documents;
     }
 
+    public function findExpiringBetween(DateTimeImmutable $from, DateTimeImmutable $to): array
+    {
+        /** @var list<EmployeeDocument> $documents */
+        $documents = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('status', EmployeeDocument::STATUS_ACTIVE)
+                ->andWhere('expires_at', '!=', null)
+                ->andWhere('expires_at', '>=', $from->format('Y-m-d'))
+                ->andWhere('expires_at', '<=', $to->format('Y-m-d'))
+                ->orderBy('expires_at', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $documents;
+    }
+
     public function save(EmployeeDocument $document): void
     {
         $this->persist($document);

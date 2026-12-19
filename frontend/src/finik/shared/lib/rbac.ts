@@ -190,6 +190,11 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'employee/index',
     probe: () => apiRequest('/employees?perPage=1', probeOptions),
   },
+  'employee-calendar': {
+    key: 'employee-calendar',
+    routeName: 'employee/calendar/index',
+    probe: () => apiRequest('/employees/calendar?from=2000-01-01&to=2000-01-01', probeOptions),
+  },
   payroll: {
     key: 'payroll',
     routeName: 'payroll/index',
@@ -400,6 +405,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',
   employees: 'employee',
+  'employee-calendar': 'employee',
   staffing: 'employee',
   payroll: 'payroll',
   absences: 'absence',
