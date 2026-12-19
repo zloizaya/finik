@@ -63,6 +63,8 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             DocumentType::DIVIDEND_DECISION => $this->dividendDecisionDefinitions(),
             DocumentType::RECONCILIATION_STATEMENT => $this->reconciliationStatementDefinitions(),
             DocumentType::UPD, DocumentType::TORG12, DocumentType::TTN, DocumentType::OTHER => $this->documentDefinitions(),
+            DocumentType::HR_ORDER_HIRE, DocumentType::HR_ORDER_TRANSFER, DocumentType::HR_ORDER_PROMOTION,
+            DocumentType::HR_ORDER_TERMINATION, DocumentType::HR_ORDER_VACATION => $this->hrOrderDefinitions(),
         };
 
         if ($documentType === DocumentType::DIVIDEND_DECISION) {
@@ -271,6 +273,34 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             new PlaceholderDefinition('dividends.declared', 'Объявлено', 'Выплачено + открытые плановые дивиденды.', '120 000,00 ₽'),
             new PlaceholderDefinition('dividends.safe_ratio', 'Безопасная доля', 'Доля свободного кэша под выплату (настройка).', '0,50'),
             new PlaceholderDefinition('safety_months', 'Запас прочности', 'Месяцев жизни при текущем темпе расходов.', '7'),
+        ];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function hrOrderDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('document.number', 'Номер приказа', 'Номер кадрового приказа.', 'ПР-2026-001'),
+            new PlaceholderDefinition('document.issued_at', 'Дата приказа', 'Дата кадрового приказа.', '01.10.2026'),
+            new PlaceholderDefinition('document.title', 'Заголовок', 'Название документа.', 'Приказ о приёме на работу'),
+            new PlaceholderDefinition('document.status', 'Статус (код)', 'Технический код статуса.', 'signed'),
+            new PlaceholderDefinition('document.status_label', 'Статус', 'Статус приказа по-русски.', 'Подписан'),
+            new PlaceholderDefinition('document.kind', 'Вид (код)', 'Технический код вида.', 'hire'),
+            new PlaceholderDefinition('document.kind_label', 'Вид', 'Вид приказа по-русски.', 'Приём на работу'),
+            new PlaceholderDefinition('employee.full_name', 'Сотрудник', 'ФИО сотрудника.', 'Иванов Иван Иванович'),
+            new PlaceholderDefinition('employee.position', 'Должность', 'Должность сотрудника.', 'Менеджер'),
+            new PlaceholderDefinition('employee.salary', 'Оклад', 'Оклад с разделителями.', '100 000,00 ₽'),
+            new PlaceholderDefinition('employee.salary_raw', 'Оклад (числом)', 'Оклад числом.', '100 000,00'),
+            new PlaceholderDefinition('order.number', 'Номер приказа', 'Номер приказа.', 'ПР-2026-001'),
+            new PlaceholderDefinition('order.date', 'Дата приказа', 'Дата приказа.', '01.10.2026'),
+            new PlaceholderDefinition('order.type', 'Тип (код)', 'Технический код типа.', 'hire'),
+            new PlaceholderDefinition('order.type_label', 'Тип', 'Тип приказа по-русски.', 'Приём на работу'),
+            new PlaceholderDefinition('order.status', 'Статус (код)', 'Статус (код).', 'signed'),
+            new PlaceholderDefinition('order.status_label', 'Статус', 'Статус по-русски.', 'Подписан'),
+            new PlaceholderDefinition('order.reason', 'Основание', 'Основание/комментарий.', 'Штатное расписание'),
+            new PlaceholderDefinition('order.new_position', 'Новая должность', 'Новая должность/позиция.', 'Ведущий менеджер'),
+            new PlaceholderDefinition('order.new_salary', 'Новый оклад', 'Новый оклад с разделителями.', '120 000,00 ₽'),
+            new PlaceholderDefinition('order.termination_date', 'Дата увольнения', 'Дата увольнения.', '31.10.2026'),
         ];
     }
 }

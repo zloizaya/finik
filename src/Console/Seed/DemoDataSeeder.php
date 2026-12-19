@@ -66,7 +66,10 @@ use App\Module\Crm\Domain\Enum\CrmProvider;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Department\Domain\Entity\Department;
+use App\Module\Employee\Domain\Entity\EmployeeDocument;
 use App\Module\Employee\Domain\Entity\EmployeeDocumentKind;
+use App\Module\Employee\Domain\Entity\EmploymentContract;
+use App\Module\Employee\Domain\Entity\HrOrder;
 use App\Module\Employee\Domain\ValueObject\EmployeeDocumentKindDefaults;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
@@ -191,6 +194,7 @@ final class DemoDataSeeder
         $this->seedInventory();
         $this->seedEmployeeDocumentKinds();
         $this->seedEmployees($legalEntityId);
+        $this->seedEmployeeHrDemo();
         $this->seedFixedAssets($legalEntityId);
         $this->seedDocuments($legalEntityId, $adminId);
         $this->seedAccounting($adminId);
@@ -845,6 +849,69 @@ final class DemoDataSeeder
                     $definition['sortOrder'],
                 ),
             );
+        }
+    }
+
+
+    private function seedEmployeeHrDemo(): void
+    {
+        $accountant = $this->findOne(Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        if (!$accountant instanceof Employee || $accountant->getId() === null) {
+            return;
+        }
+
+        $accountantId = $accountant->getId();
+        $passport = $this->findOne(EmployeeDocumentKind::class, ['code' => 'passport']);
+        if ($passport instanceof EmployeeDocumentKind && $passport->getId() !== null) {
+            $this->ensure(EmployeeDocument::class, ['employee_id' => $accountantId, 'kind_id' => $passport->getId(), 'number' => '123456'], fn(): EmployeeDocument => new EmployeeDocument(
+                $accountantId,
+                $passport->getId(),
+                '123456',
+                '4510',
+                new DateTimeImmutable('2016-04-15'),
+                'ГУ МВД России по г. Москве',
+                new DateTimeImmutable('2030-04-15'),
+                status: 'active',
+            ));
+        }
+
+        $hireOrder = $this->ensure(HrOrder::class, ['number' => 'ПР-0001'], fn(): HrOrder => new HrOrder(
+            'hire',
+            'ПР-0001',
+            new DateTimeImmutable('first day of -24 months'),
+            $accountantId,
+            ['newPosition' => 'Главный бухгалтер', 'newSalary' => 18_000_000],
+            'signed',
+        ));
+        if ($hireOrder instanceof HrOrder) {
+            $this->ensure(EmploymentContract::class, ['number' => 'ТД-0001'], fn(): EmploymentContract => new EmploymentContract(
+                $accountantId,
+                'ТД-0001',
+                'main',
+                new DateTimeImmutable('first day of -24 months'),
+                'Главный бухгалтер',
+                18_000_000,
+                new DateTimeImmutable('first day of -24 months'),
+                null,
+                3,
+                'active',
+                $hireOrder->getId(),
+            ));
+        }
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $this->ensure(EmploymentContract::class, ['number' => 'ТД-0002'], fn(): EmploymentContract => new EmploymentContract(
+                $manager->getId(),
+                'ТД-0002',
+                'main',
+                new DateTimeImmutable('first day of -12 months'),
+                'Менеджер по продажам',
+                12_000_000,
+                new DateTimeImmutable('first day of -12 months'),
+                null,
+                3,
+                'active',
+            ));
         }
     }
 

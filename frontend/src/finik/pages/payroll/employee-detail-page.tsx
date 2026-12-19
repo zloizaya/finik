@@ -33,6 +33,7 @@ import {
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
 import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
+import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_ACTION_THEMES,
@@ -154,7 +155,10 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canDelete = usePermission(PERMISSIONS.employeeDelete);
   const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
   const canViewDocuments = usePermission(PERMISSIONS.employeeDocumentRead);
-  const [activeTab, setActiveTab] = useState<'overview' | 'documents'>('overview');
+  const canViewContracts = usePermission(PERMISSIONS.employeeContractRead);
+  const canViewOrders = usePermission(PERMISSIONS.hrOrderRead);
+  const canViewHistory = usePermission(PERMISSIONS.employeeHistoryRead);
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -340,16 +344,31 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
-      {canViewDocuments ? (
+      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory) ? (
         <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
           <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button>
+          {canViewDocuments ? <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button> : null}
+          {canViewContracts ? <button type="button" role="tab" aria-selected={activeTab === 'contracts'} className={activeTab === 'contracts' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('contracts')}>Договоры</button> : null}
+          {canViewOrders ? <button type="button" role="tab" aria-selected={activeTab === 'orders'} className={activeTab === 'orders' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('orders')}>Приказы</button> : null}
+          {canViewHistory ? <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('history')}>История</button> : null}
         </div>
       ) : null}
 
       {activeTab === 'documents' ? (
         <SectionCard title="Документы сотрудника" qa="employee-documents-card">
           <EmployeeDocumentsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'contracts' ? (
+        <SectionCard title="Договоры" qa="employee-contracts-card">
+          <EmploymentContractsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'orders' ? (
+        <SectionCard title="Приказы" qa="employee-orders-card">
+          <HrOrdersPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'history' ? (
+        <SectionCard title="Кадровая история" qa="employee-hr-history-card">
+          <EmployeeHistoryPanel employeeId={employee.id} />
         </SectionCard>
       ) : (
       <div className={styles.cards}>

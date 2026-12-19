@@ -29,6 +29,9 @@ use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentController;
+use App\Module\Employee\Api\Controller\EmployeeHistoryController;
+use App\Module\Employee\Api\Controller\EmploymentContractController;
+use App\Module\Employee\Api\Controller\HrOrderController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
 use App\Module\Article\Api\Controller\ArticleController;
@@ -1495,6 +1498,72 @@ return [
     Route::delete('/employees/{id}/documents/{docId}')
         ->action([EmployeeDocumentController::class, 'delete'])
         ->name('employee/document/delete'),
+
+
+    Route::get('/employees/{id}/contracts')
+        ->action([EmploymentContractController::class, 'index'])
+        ->name('employee/contract/index'),
+    Route::post('/employees/{id}/contracts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'create'])
+        ->name('employee/contract/create'),
+    Route::get('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'view'])
+        ->name('employee/contract/view'),
+    Route::patch('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'update'])
+        ->name('employee/contract/update'),
+    Route::delete('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'delete'])
+        ->name('employee/contract/delete'),
+    Route::post('/employees/{id}/contracts/{contractId}/activate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'activate'])
+        ->name('employee/contract/activate'),
+    Route::post('/employees/{id}/contracts/{contractId}/terminate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'terminate'])
+        ->name('employee/contract/terminate'),
+    Route::get('/employees/{id}/contracts/{contractId}/amendments')
+        ->action([EmploymentContractController::class, 'amendments'])
+        ->name('employee/contract-amendment/index'),
+    Route::post('/employees/{id}/contracts/{contractId}/amendments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'createAmendment'])
+        ->name('employee/contract-amendment/create'),
+    Route::patch('/employees/{id}/contracts/{contractId}/amendments/{amendmentId}')
+        ->action([EmploymentContractController::class, 'updateAmendment'])
+        ->name('employee/contract-amendment/update'),
+    Route::delete('/employees/{id}/contracts/{contractId}/amendments/{amendmentId}')
+        ->action([EmploymentContractController::class, 'deleteAmendment'])
+        ->name('employee/contract-amendment/delete'),
+    Route::get('/employees/{id}/history')
+        ->action([EmployeeHistoryController::class, 'index'])
+        ->name('employee/history/index'),
+
+    Route::get('/hr-orders')
+        ->action([HrOrderController::class, 'index'])
+        ->name('hr/order/index'),
+    Route::post('/hr-orders')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([HrOrderController::class, 'create'])
+        ->name('hr/order/create'),
+    Route::get('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'view'])
+        ->name('hr/order/view'),
+    Route::patch('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'update'])
+        ->name('hr/order/update'),
+    Route::delete('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'delete'])
+        ->name('hr/order/delete'),
+    Route::post('/hr-orders/{id}/sign')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([HrOrderController::class, 'sign'])
+        ->name('hr/order/sign'),
+    Route::get('/hr-orders/{id}/pdf')
+        ->action([HrOrderController::class, 'pdf'])
+        ->name('hr/order/pdf'),
 
     Route::put('/employees/{id}/user')
         ->action([EmployeeController::class, 'updateUser'])

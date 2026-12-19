@@ -50,6 +50,11 @@ enum DocumentType: string
     case TTN = 'ttn';
     /** Прочие документы документооборота (`GET /documents/{id}/pdf`). */
     case OTHER = 'other';
+    case HR_ORDER_HIRE = 'hr-order-hire';
+    case HR_ORDER_TRANSFER = 'hr-order-transfer';
+    case HR_ORDER_PROMOTION = 'hr-order-promotion';
+    case HR_ORDER_TERMINATION = 'hr-order-termination';
+    case HR_ORDER_VACATION = 'hr-order-vacation';
 
     public function label(): string
     {
@@ -64,6 +69,11 @@ enum DocumentType: string
             self::TORG12 => 'ТОРГ-12',
             self::TTN => 'ТТН',
             self::OTHER => 'Документ',
+            self::HR_ORDER_HIRE => 'Приказ о приёме на работу',
+            self::HR_ORDER_TRANSFER => 'Приказ о переводе',
+            self::HR_ORDER_PROMOTION => 'Приказ о повышении',
+            self::HR_ORDER_TERMINATION => 'Приказ об увольнении',
+            self::HR_ORDER_VACATION => 'Приказ об отпуске',
         };
     }
 

@@ -63,4 +63,9 @@ interface PdfGeneratorInterface
     public function reconciliationStatement(array $statement, ?int $templateId = null): string;
 
     public function document(Document $document, ?string $counterpartyName = null, ?int $templateId = null): string;
+
+    /**
+     * @param array<string, string> $values
+     */
+    public function hrOrder(string $documentType, array $values, ?int $templateId = null): string;
 }

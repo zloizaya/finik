@@ -130,6 +130,11 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
         );
     }
 
+    public function hrOrder(string $documentType, array $values, ?int $templateId = null): string
+    {
+        return $this->render(DocumentType::from($documentType), $values, $templateId);
+    }
+
     /**
      * @param array<string, string> $values
      *

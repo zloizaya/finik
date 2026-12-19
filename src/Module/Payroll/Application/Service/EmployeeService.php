@@ -44,7 +44,9 @@ use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use Cycle\Database\Exception\StatementException\ConstrainException;
 use DateTimeImmutable;
+use App\Shared\Event\BusinessEvent;
 use InvalidArgumentException;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
 use function is_string;
@@ -63,6 +65,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly UserRepositoryInterface $userRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
+        private readonly ?EventDispatcherInterface $events = null,
     ) {
     }
 
@@ -132,6 +135,9 @@ final class EmployeeService implements EmployeeServiceInterface
     public function update(int $id, array $fields): Employee
     {
         $employee = $this->findOrFail($id);
+        $oldPosition = $employee->getPosition();
+        $oldSalary = $employee->getSalary();
+        $oldStatus = $employee->getStatus();
 
         if (array_key_exists('departmentId', $fields)) {
             $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
@@ -181,12 +187,28 @@ final class EmployeeService implements EmployeeServiceInterface
             ['fields' => array_keys($fields)],
         );
 
+        $newPosition = $employee->getPosition();
+        $newSalary = $employee->getSalary();
+        $newStatus = $employee->getStatus();
+        if ($this->events !== null && ($oldPosition !== $newPosition || $oldSalary !== $newSalary || $oldStatus !== $newStatus)) {
+            $this->events->dispatch(new BusinessEvent('employee.updated', [
+                'employeeId' => $employee->getId(),
+                'oldPosition' => $oldPosition,
+                'newPosition' => $newPosition,
+                'oldSalary' => $oldSalary,
+                'newSalary' => $newSalary,
+                'oldStatus' => $oldStatus,
+                'newStatus' => $newStatus,
+            ], 'employee-history:' . (string) $employee->getId() . ':updated'));
+        }
+
         return $employee;
     }
 
     public function terminate(int $id, DateTimeImmutable $terminationDate): Employee
     {
         $employee = $this->findOrFail($id);
+        $oldStatus = $employee->getStatus();
         $employee->terminate($terminationDate);
 
         $this->employeeRepository->save($employee);
@@ -200,6 +222,15 @@ final class EmployeeService implements EmployeeServiceInterface
                 'terminationDate' => $terminationDate->format('Y-m-d'),
             ],
         );
+
+        if ($this->events !== null) {
+            $this->events->dispatch(new BusinessEvent('employee.terminated', [
+                'employeeId' => $employee->getId(),
+                'oldStatus' => $oldStatus,
+                'newStatus' => EmployeeStatus::TERMINATED->value,
+                'terminationDate' => $terminationDate->format('Y-m-d'),
+            ], 'employee-history:' . (string) $employee->getId() . ':terminated'));
+        }
 
         return $employee;
     }

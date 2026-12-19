@@ -4361,6 +4361,36 @@ Idempotency-Replayed: true
 `kindRequiresExpiry`, `employeeName`; просроченные/истекающие документы UI
 подсвечивает бейджем. POST-маршруты поддерживают `Idempotency-Key`.
 
+### 25.9. Кадровые договоры, приказы и история
+
+| Метод | Путь | Имя маршрута | Доступ |
+|---|---|---|---|
+| GET | `/employees/{id}/contracts` | `employee/contract/index` | admin, manager; accountant — чтение |
+| POST | `/employees/{id}/contracts` | `employee/contract/create` | admin, manager (Idempotency-Key) |
+| GET | `/employees/{id}/contracts/{contractId}` | `employee/contract/view` | admin, manager; accountant — чтение |
+| PATCH | `/employees/{id}/contracts/{contractId}` | `employee/contract/update` | admin, manager |
+| DELETE | `/employees/{id}/contracts/{contractId}` | `employee/contract/delete` | admin, manager (черновик) |
+| POST | `/employees/{id}/contracts/{contractId}/activate` | `employee/contract/activate` | admin, manager (Idempotency-Key) |
+| POST | `/employees/{id}/contracts/{contractId}/terminate` | `employee/contract/terminate` | admin, manager (Idempotency-Key) |
+| GET | `/employees/{id}/contracts/{contractId}/amendments` | `employee/contract-amendment/index` | admin, manager; accountant — чтение |
+| POST | `/employees/{id}/contracts/{contractId}/amendments` | `employee/contract-amendment/create` | admin, manager (Idempotency-Key) |
+| PATCH | `/employees/{id}/contracts/{contractId}/amendments/{amendmentId}` | `employee/contract-amendment/update` | admin, manager |
+| DELETE | `/employees/{id}/contracts/{contractId}/amendments/{amendmentId}` | `employee/contract-amendment/delete` | admin, manager |
+| GET | `/hr-orders` | `hr/order/index` | admin, manager; accountant — чтение |
+| POST | `/hr-orders` | `hr/order/create` | admin, manager (Idempotency-Key) |
+| GET | `/hr-orders/{id}` | `hr/order/view` | admin, manager; accountant — чтение |
+| PATCH | `/hr-orders/{id}` | `hr/order/update` | admin, manager |
+| DELETE | `/hr-orders/{id}` | `hr/order/delete` | admin, manager (черновик) |
+| POST | `/hr-orders/{id}/sign` | `hr/order/sign` | admin, manager (Idempotency-Key) |
+| GET | `/hr-orders/{id}/pdf` | `hr/order/pdf` | admin, manager; accountant — чтение |
+| GET | `/employees/{id}/history` | `employee/history/index` | admin, manager; accountant — чтение |
+
+- `employment_contracts`: `number`, `type` (`main`/`part_time`/`contractor`), `signedAt`, `startDate`, `endDate`, `position`, `salaryKopecks`, `probationMonths`, `status` (`draft`/`active`/`terminated`), `terminationDate`, `terminationReason`, `orderId`. Второй активный основной договор у сотрудника — `409`. Расторжение требует приказ типа `termination` того же сотрудника, не отменённый (`409` иначе).
+- Допсоглашения (`employment_contract_amendments`): `number`, `date`, `changes` (JSON-объект), `reason`, `orderId`.
+- `hr_orders`: `type` (`hire`/`transfer`/`promotion`/`termination`/`vacation`), `number`, `date`, `employeeId`, `payload` (JSON), `status` (`draft`/`signed`/`cancelled`), `pdfAttachmentId`, `authorUserId`. Подписанный приказ нельзя редактировать/удалять (`409`).
+- PDF приказа генерируется только по активному загруженному шаблону типа `hr-order-{type}`; без шаблона — `422 document_template_missing`, поддерживается `templateId`. Готовый PDF сохраняется вложением (`entityType=employee`) и привязывается к приказу.
+- `employee_history`: автоматические события `position_change`, `salary_change`, `status_change` при обновлении сотрудника, а также `contract_created`, `contract_activated`, `contract_terminated`, `contract_amended`, `order_created`, `order_signed`. Поля: `eventType`, `eventDate`, `fromValue`, `toValue`, `orderId`, `authorUserId`, `authorName`.
+
 ---
 
 ## 26. Inventory — товары, склады, движения и закупки
