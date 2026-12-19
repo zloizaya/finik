@@ -262,9 +262,11 @@ runtime-env не перенаправит API.
 GitVerse Registry ограничен 500 МБ на пакеты, а QRATOR отклоняет слишком
 большие blob-запросы (`413`). Поэтому production backend собирается на
 Alpine-базе: у Debian-варианта слой PHPIZE_DEPS после сжатия превышал лимит
-размера запроса. CI собирает образ Kaniko в tar, а публикует его через crane;
-крупные CJK-шрифты mPDF (`Sun-ExtA/B`) вынесены в отдельные слои, чтобы каждый
-blob укладывался в лимит QRATOR.
+размера запроса. CI собирает образ Kaniko в tar, а
+`.gitverse/scripts/push_image_chunked.py` загружает blob'ы через Docker
+Registry API v2 чанками по 8 МиБ и публикует manifest под тегами SHA и
+`latest`; крупные CJK-шрифты mPDF (`Sun-ExtA/B`) вынесены в отдельные слои,
+чтобы каждый blob укладывался в лимит QRATOR.
 
 ## ГРАБЛИ окружения
 | Грабля | Решение |

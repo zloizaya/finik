@@ -2,8 +2,8 @@ name: publish-images
 
 # Собирает и публикует production-образы в container registry GitVerse.
 # Облачный раннер GitVerse не имеет docker.sock, поэтому используется Kaniko.
-# Kaniko только собирает tar-архивы: его прямая загрузка больших слоёв упирается
-# в лимит QRATOR (413), а crane отправляет их частями и стабильно публикует образы.
+# Kaniko и crane отправляют большие слои одним запросом и упираются в лимит
+# QRATOR (413); скрипт push_image_chunked.py загружает blob'ы частями.
 on:
   push:
     branches: [dev]
@@ -83,14 +83,6 @@ jobs:
                       print(f"skip {package}:{name}: {error}")
           PY
 
-      - name: Install crane
-        run: |
-          set -eu
-          curl -fsSL \
-            https://github.com/google/go-containerregistry/releases/download/v0.20.2/go-containerregistry_Linux_x86_64.tar.gz \
-            | tar -xz -C /tmp crane
-          /tmp/crane version
-
       - name: Build backend image
         uses: docker://gcr.io/kaniko-project/executor:v1.24.0
         env:
@@ -110,10 +102,9 @@ jobs:
           DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
         run: |
           set -eu
-          /tmp/crane push \
+          python3 .gitverse/scripts/push_image_chunked.py \
             "${{ gitverse.workspace }}/finikerp-app.tar" \
-            "$APP_IMAGE:${{ github.sha }}"
-          /tmp/crane tag "$APP_IMAGE:${{ github.sha }}" latest
+            "$APP_IMAGE:${{ github.sha }}" latest
 
       - name: Build frontend image
         uses: docker://gcr.io/kaniko-project/executor:v1.24.0
@@ -134,7 +125,6 @@ jobs:
           DOCKER_CONFIG: ${{ gitverse.workspace }}/.docker
         run: |
           set -eu
-          /tmp/crane push \
+          python3 .gitverse/scripts/push_image_chunked.py \
             "${{ gitverse.workspace }}/finikerp-frontend.tar" \
-            "$FRONTEND_IMAGE:${{ github.sha }}"
-          /tmp/crane tag "$FRONTEND_IMAGE:${{ github.sha }}" latest
+            "$FRONTEND_IMAGE:${{ github.sha }}" latest
