@@ -4391,6 +4391,25 @@ Idempotency-Replayed: true
 - PDF приказа генерируется только по активному загруженному шаблону типа `hr-order-{type}`; без шаблона — `422 document_template_missing`, поддерживается `templateId`. Готовый PDF сохраняется вложением (`entityType=employee`) и привязывается к приказу.
 - `employee_history`: автоматические события `position_change`, `salary_change`, `status_change` при обновлении сотрудника, а также `contract_created`, `contract_activated`, `contract_terminated`, `contract_amended`, `order_created`, `order_signed`. Поля: `eventType`, `eventDate`, `fromValue`, `toValue`, `orderId`, `authorUserId`, `authorName`.
 
+### 25.10. Штатное расписание
+
+| Метод | Путь | Права (route name) | Назначение |
+|---|---|---|---|
+| GET | `/staff-positions?activeOnly=&departmentId=` | `staff-position/index` | Должности штатного расписания |
+| GET | `/staff-positions/{id}` | `staff-position/view` | Должность |
+| POST | `/staff-positions` | `staff-position/create` | Создать должность (`Idempotency-Key`) |
+| PATCH | `/staff-positions/{id}` | `staff-position/update` | Изменить должность |
+| DELETE | `/staff-positions/{id}` | `staff-position/delete` | Удалить неиспользуемую должность; при наличии единиц — `409` с `error_data.usageCount` |
+| GET | `/staff-units?positionId=&employeeId=&activeOnly=` | `staff-unit/index` | Штатные единицы |
+| GET | `/staff-units/{id}` | `staff-unit/view` | Штатная единица |
+| POST | `/staff-units` | `staff-unit/create` | Создать единицу (`Idempotency-Key`), назначить сотрудника |
+| PATCH | `/staff-units/{id}` | `staff-unit/update` | Изменить единицу |
+| DELETE | `/staff-units/{id}` | `staff-unit/delete` | Удалить единицу |
+| POST | `/staff-units/{id}/release` | `staff-unit/release` | Освободить единицу (`endDate`, по умолчанию сегодня; `Idempotency-Key`) |
+| GET | `/staffing/coverage?departmentId=` | `staffing/coverage` | Покрытие: занятые/вакантные единицы и ставки по должностям |
+
+Активная штатная единица у сотрудника может быть только одна: повторное назначение возвращает `409`, в БД действует частичный уникальный индекс. Занятые ставки и вакансии считаются по активным должностям и единицам на текущую дату; ставки возвращаются строкой с двумя знаками. Должности и единицы ведутся `admin`/`manager`; `accountant` имеет доступ только на чтение (GET-маршруты). UI: раздел «Штатное расписание» (`#/staffing`, группа «Персонал», скрыт при отключённом модуле `employee`), блок «Штатная единица» в карточке сотрудника.
+
 ---
 
 ## 26. Inventory — товары, склады, движения и закупки

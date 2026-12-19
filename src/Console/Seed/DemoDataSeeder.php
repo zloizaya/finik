@@ -853,6 +853,72 @@ final class DemoDataSeeder
     }
 
 
+
+    private function seedStaffingDemo(): void
+    {
+        $accountant = $this->findOne(\App\Module\Payroll\Domain\Entity\Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);
+        $manager = $this->findOne(\App\Module\Payroll\Domain\Entity\Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        $analyst = $this->findOne(\App\Module\Payroll\Domain\Entity\Employee::class, ['fullName' => 'Волкова Мария Павловна']);
+
+        $accountantPos = $this->ensure(
+            \App\Module\Employee\Domain\Entity\StaffPosition::class,
+            ['code' => 'FIN-ACC'],
+            static fn(): \App\Module\Employee\Domain\Entity\StaffPosition => new \App\Module\Employee\Domain\Entity\StaffPosition(
+                'Главный бухгалтер', 'FIN-ACC', null, 17000000, 20000000, '1.00', 'active', 10,
+            ),
+        );
+        $managerPos = $this->ensure(
+            \App\Module\Employee\Domain\Entity\StaffPosition::class,
+            ['code' => 'SALES-MGR'],
+            static fn(): \App\Module\Employee\Domain\Entity\StaffPosition => new \App\Module\Employee\Domain\Entity\StaffPosition(
+                'Менеджер по продажам', 'SALES-MGR', null, 10000000, 14000000, '1.00', 'active', 20,
+            ),
+        );
+        $analystPos = $this->ensure(
+            \App\Module\Employee\Domain\Entity\StaffPosition::class,
+            ['code' => 'FIN-ANL'],
+            static fn(): \App\Module\Employee\Domain\Entity\StaffPosition => new \App\Module\Employee\Domain\Entity\StaffPosition(
+                'Финансовый аналитик', 'FIN-ANL', null, 12000000, 16000000, '1.00', 'active', 30,
+            ),
+        );
+
+        $start = new \DateTimeImmutable('2026-01-01');
+        if ($accountantPos instanceof \App\Module\Employee\Domain\Entity\StaffPosition && $accountant instanceof \App\Module\Payroll\Domain\Entity\Employee) {
+            $this->ensure(
+                \App\Module\Employee\Domain\Entity\StaffUnit::class,
+                ['position_id' => $accountantPos->getId(), 'employee_id' => $accountant->getId()],
+                static fn(): \App\Module\Employee\Domain\Entity\StaffUnit => new \App\Module\Employee\Domain\Entity\StaffUnit(
+                    (int) $accountantPos->getId(), '1.00', 18000000, $start, $accountant->getId(),
+                ),
+            );
+        }
+        if ($managerPos instanceof \App\Module\Employee\Domain\Entity\StaffPosition && $manager instanceof \App\Module\Payroll\Domain\Entity\Employee) {
+            $this->ensure(
+                \App\Module\Employee\Domain\Entity\StaffUnit::class,
+                ['position_id' => $managerPos->getId(), 'employee_id' => $manager->getId()],
+                static fn(): \App\Module\Employee\Domain\Entity\StaffUnit => new \App\Module\Employee\Domain\Entity\StaffUnit(
+                    (int) $managerPos->getId(), '1.00', 12000000, $start, $manager->getId(),
+                ),
+            );
+        }
+        if ($analystPos instanceof \App\Module\Employee\Domain\Entity\StaffPosition && $analyst instanceof \App\Module\Payroll\Domain\Entity\Employee) {
+            $this->ensure(
+                \App\Module\Employee\Domain\Entity\StaffUnit::class,
+                ['position_id' => $analystPos->getId(), 'employee_id' => $analyst->getId()],
+                static fn(): \App\Module\Employee\Domain\Entity\StaffUnit => new \App\Module\Employee\Domain\Entity\StaffUnit(
+                    (int) $analystPos->getId(), '1.00', 15000000, $start, $analyst->getId(),
+                ),
+            );
+            $this->ensure(
+                \App\Module\Employee\Domain\Entity\StaffUnit::class,
+                ['position_id' => $analystPos->getId(), 'employee_id' => null, 'start_date' => $start],
+                static fn(): \App\Module\Employee\Domain\Entity\StaffUnit => new \App\Module\Employee\Domain\Entity\StaffUnit(
+                    (int) $analystPos->getId(), '1.00', 13000000, $start, null,
+                ),
+            );
+        }
+    }
+
     private function seedEmployeeHrDemo(): void
     {
         $accountant = $this->findOne(Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);

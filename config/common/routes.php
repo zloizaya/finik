@@ -32,6 +32,9 @@ use App\Module\Employee\Api\Controller\EmployeeDocumentController;
 use App\Module\Employee\Api\Controller\EmployeeHistoryController;
 use App\Module\Employee\Api\Controller\EmploymentContractController;
 use App\Module\Employee\Api\Controller\HrOrderController;
+use App\Module\Employee\Api\Controller\StaffPositionController;
+use App\Module\Employee\Api\Controller\StaffUnitController;
+use App\Module\Employee\Api\Controller\StaffingController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
 use App\Module\Article\Api\Controller\ArticleController;
@@ -1540,6 +1543,47 @@ return [
     Route::get('/employees/{id}/history')
         ->action([EmployeeHistoryController::class, 'index'])
         ->name('employee/history/index'),
+
+
+    Route::get('/staff-positions')
+        ->action([StaffPositionController::class, 'index'])
+        ->name('staff-position/index'),
+    Route::post('/staff-positions')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffPositionController::class, 'create'])
+        ->name('staff-position/create'),
+    Route::get('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'view'])
+        ->name('staff-position/view'),
+    Route::patch('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'update'])
+        ->name('staff-position/update'),
+    Route::delete('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'delete'])
+        ->name('staff-position/delete'),
+    Route::get('/staff-units')
+        ->action([StaffUnitController::class, 'index'])
+        ->name('staff-unit/index'),
+    Route::post('/staff-units')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffUnitController::class, 'create'])
+        ->name('staff-unit/create'),
+    Route::get('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'view'])
+        ->name('staff-unit/view'),
+    Route::patch('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'update'])
+        ->name('staff-unit/update'),
+    Route::delete('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'delete'])
+        ->name('staff-unit/delete'),
+    Route::post('/staff-units/{id}/release')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffUnitController::class, 'release'])
+        ->name('staff-unit/release'),
+    Route::get('/staffing/coverage')
+        ->action([StaffingController::class, 'coverage'])
+        ->name('staffing/coverage'),
 
     Route::get('/hr-orders')
         ->action([HrOrderController::class, 'index'])

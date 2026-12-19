@@ -34,13 +34,14 @@ import {
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
 import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
 import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
+import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_ACTION_THEMES,
 } from '../../entities/audit';
 import { EMPLOYEE_STATUS_LABEL, type EmployeeStatus } from '../../entities/employee';
 import { formatDateRu, formatDateTimeRu } from '../../shared/lib/date';
-import { formatKopecks } from '../../shared/lib/money';
+import { asKopecks, formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, ErrorState } from '../../shared/ui';
@@ -158,6 +159,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canViewContracts = usePermission(PERMISSIONS.employeeContractRead);
   const canViewOrders = usePermission(PERMISSIONS.hrOrderRead);
   const canViewHistory = usePermission(PERMISSIONS.employeeHistoryRead);
+  const canViewStaffUnit = usePermission(PERMISSIONS.staffUnitRead);
   const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history'>('overview');
 
   const [editing, setEditing] = useState(false);
@@ -166,6 +168,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
 
   const employee = employeeQuery.data;
   const fullName = employee?.fullName;
+  const staffUnitsQuery = useStaffUnitsQuery({ employeeId: id }, canViewStaffUnit);
 
   const auditQuery = useAuditLogsQuery(
     {
@@ -428,6 +431,28 @@ function EmployeeDetailContent({ id }: { id: number }) {
             </div>
           </div>
         </SectionCard>
+
+        {canViewStaffUnit ? (
+          <SectionCard title="Штатная единица" qa="employee-staff-unit-card">
+            {staffUnitsQuery.isLoading ? (
+              <Text color="secondary">Загрузка…</Text>
+            ) : (staffUnitsQuery.data ?? []).length === 0 ? (
+              <Text color="secondary" qa="employee-staff-unit-empty">Штатная единица не назначена.</Text>
+            ) : (
+              <div className={styles.payRows}>
+                {(staffUnitsQuery.data ?? []).map((unit) => (
+                  <div key={unit.id} className={styles.payRow} data-qa={`employee-staff-unit-${unit.id}`}>
+                    <span className={styles.fieldLabel}>{unit.positionName ?? 'Должность'}</span>
+                    <span className={styles.payValue}>
+                      {unit.rate} ставки · {formatKopecks(asKopecks(unit.salaryKopecks), employee.currency)} · с {formatDateRu(unit.startDate)}
+                      {unit.endDate ? ` по ${formatDateRu(unit.endDate)}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        ) : null}
 
         <SectionCard title="История" className={styles.historyCard} qa="employee-history-card">
           {!isAdmin ? (

@@ -82,6 +82,11 @@ final class RbacService implements RbacServiceInterface
                 'hr/order/index',
                 'hr/order/view',
                 'hr/order/pdf',
+                'staff-position/index',
+                'staff-position/view',
+                'staff-unit/index',
+                'staff-unit/view',
+                'staffing/coverage',
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',
@@ -254,7 +259,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment', 'hr'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment', 'hr', 'staff-position', 'staff-unit', 'staffing'],
             'routes' => [
                 // Кадровый справочник видов документов: чтение открыто,
                 // изменение остаётся только у администратора.
