@@ -7,13 +7,14 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки/смене пространства */
 
 import { useEffect, useState } from 'react';
-import { Dialog, NumberInput, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog, NumberInput, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
 import type { TaskWorkspace } from '../../../entities/task-workspace';
 import { ApiError } from '../../../shared/api/http-client';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyConflict, notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import {
   useCreateTaskWorkspaceMutation,
+  useTaskStagesQuery,
   useUpdateTaskWorkspaceMutation,
 } from '../api/tasks-api';
 import styles from './task-types-settings.module.css';
@@ -35,7 +36,13 @@ export function TaskWorkspaceFormModal({
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(DEFAULT_COLOR);
   const [sortOrder, setSortOrder] = useState<number | null>(null);
+  const [doneStageId, setDoneStageId] = useState('');
+  const [cancelledStageId, setCancelledStageId] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
+  const stagesQuery = useTaskStagesQuery(workspace?.id ?? null, {
+    enabled: open && workspace !== null,
+  });
+  const stages = stagesQuery.data ?? [];
 
   useEffect(() => {
     if (!open) return;
@@ -43,6 +50,8 @@ export function TaskWorkspaceFormModal({
     setDescription(workspace?.description ?? '');
     setColor(workspace?.color ?? DEFAULT_COLOR);
     setSortOrder(workspace?.sortOrder ?? null);
+    setDoneStageId(workspace?.doneStageId ? String(workspace.doneStageId) : '');
+    setCancelledStageId(workspace?.cancelledStageId ? String(workspace.cancelledStageId) : '');
     setNameError(null);
   }, [open, workspace]);
 
@@ -55,6 +64,12 @@ export function TaskWorkspaceFormModal({
       description: description.trim() === '' ? null : description.trim(),
       color,
       ...(sortOrder !== null ? { sortOrder } : {}),
+      ...(workspace
+        ? {
+            doneStageId: doneStageId === '' ? null : Number(doneStageId),
+            cancelledStageId: cancelledStageId === '' ? null : Number(cancelledStageId),
+          }
+        : {}),
     };
 
     try {
@@ -146,6 +161,59 @@ export function TaskWorkspaceFormModal({
             allowDecimal={false}
             qa="task-workspace-sort-order"
           />
+
+          {workspace ? (
+            <>
+              <div>
+                <Text variant="caption-2" color="secondary">
+                  Стадия завершения
+                </Text>
+                <Select
+                  width="max"
+                  value={[doneStageId]}
+                  onUpdate={(values) => setDoneStageId(values[0] ?? '')}
+                  disabled={stagesQuery.isLoading}
+                  placeholder="Не выбрана"
+                  qa="task-workspace-done-stage"
+                  options={[
+                    { value: '', content: 'Не выбрана', text: 'Не выбрана' },
+                    ...stages.map((stage) => ({
+                      value: String(stage.id),
+                      content: stage.name,
+                      text: stage.name,
+                    })),
+                  ]}
+                />
+              </div>
+              <div>
+                <Text variant="caption-2" color="secondary">
+                  Стадия отмены
+                </Text>
+                <Select
+                  width="max"
+                  value={[cancelledStageId]}
+                  onUpdate={(values) => setCancelledStageId(values[0] ?? '')}
+                  disabled={stagesQuery.isLoading}
+                  placeholder="Не выбрана"
+                  qa="task-workspace-cancelled-stage"
+                  options={[
+                    { value: '', content: 'Не выбрана', text: 'Не выбрана' },
+                    ...stages.map((stage) => ({
+                      value: String(stage.id),
+                      content: stage.name,
+                      text: stage.name,
+                    })),
+                  ]}
+                />
+              </div>
+            </>
+          ) : (
+            <div className={styles.span2}>
+              <Text variant="caption-2" color="secondary">
+                Стадии завершения и отмены можно выбрать после создания пространства.
+              </Text>
+            </div>
+          )}
         </div>
       </Dialog.Body>
       <Dialog.Footer

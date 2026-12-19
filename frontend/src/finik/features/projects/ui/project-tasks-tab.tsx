@@ -70,6 +70,7 @@ import {
   useReopenTaskMutation,
   useUpdateTaskMutation,
 } from '../../tasks/api/tasks-api';
+import { TaskStageBadge } from '../../tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
 import {
@@ -81,17 +82,6 @@ import {
   type ProjectTaskViewState,
 } from '../../tasks/lib/project-task-view';
 import styles from './project-tasks-tab.module.css';
-
-const STATUS_THEME: Record<
-  TaskStatus,
-  'normal' | 'info' | 'warning' | 'success' | 'danger'
-> = {
-  todo: 'normal',
-  in_progress: 'info',
-  review: 'warning',
-  done: 'success',
-  cancelled: 'danger',
-};
 
 const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
   low: 'normal',
@@ -489,12 +479,10 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
     },
     {
       id: 'status',
-      name: 'Статус',
-      width: 138,
+      name: 'Стадия',
+      width: 150,
       template: (task) => (
-        <Label size="xs" theme={STATUS_THEME[task.status]}>
-          {TASK_STATUS_LABELS[task.status]}
-        </Label>
+        <TaskStageBadge stage={task.stage} fallback={TASK_STATUS_LABELS[task.status]} />
       ),
     },
     {

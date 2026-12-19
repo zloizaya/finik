@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Module\Task\Application\Service;
 
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Enum\TaskStatus;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskControlServiceInterface;
 use DateTimeImmutable;
@@ -17,8 +19,8 @@ final readonly class TaskControlService implements TaskControlServiceInterface
     public function __construct(
         private TaskRepositoryInterface $tasks,
         private TaskTypeRepositoryInterface $types,
-    ) {
-    }
+        private TaskStageRepositoryInterface $stages,
+    ) {}
 
     public function overdueReport(?string $asOf = null, ?int $visibleToUserId = null): array
     {
@@ -44,7 +46,9 @@ final readonly class TaskControlService implements TaskControlServiceInterface
         $this->applyVisibility($filters, $visibleToUserId);
         /** @var list<Task> $items */
         $items = array_values(array_filter($this->tasks->findAll($filters), static function (Task $task) use ($threshold): bool {
-            if (in_array($task->getStatus(), [TaskStatus::Done, TaskStatus::Cancelled], true)) return false;
+            if (in_array($task->getStatus(), [TaskStatus::Done, TaskStatus::Cancelled], true)) {
+                return false;
+            }
             return ($task->getUpdatedAt() ?? $task->getCreatedAt()) < $threshold;
         }));
 
@@ -77,17 +81,21 @@ final readonly class TaskControlService implements TaskControlServiceInterface
 
     /**
      * @param array<int, array{id: int|null, name: string, color: string|null, isActive: bool}> $types
+     * @param array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}> $stages
      *
-     * @return array{id: ?int, title: string, status: string, priority: string, dueDate: ?string, assigneeId: ?int, taskTypeId: ?int, taskType: array{id: int|null, name: string, color: string|null, isActive: bool}|null}
+     * @return array<string, mixed>
      */
-    private function present(Task $task, array $types): array
+    private function present(Task $task, array $types, array $stages): array
     {
         $typeId = $task->getTypeId();
+        $stageId = $task->getStageId();
 
         return [
             'id' => $task->getId(),
             'title' => $task->getTitle(),
             'status' => $task->getStatus()->value,
+            'stageId' => $stageId,
+            'stage' => $stageId === null ? null : ($stages[$stageId] ?? null),
             'priority' => $task->getPriority()->value,
             'dueDate' => $task->getDueDate()?->format('Y-m-d'),
             'assigneeId' => $task->getAssigneeId(),
@@ -99,17 +107,48 @@ final readonly class TaskControlService implements TaskControlServiceInterface
     /**
      * @param array<Task> $items
      *
-     * @return list<array{id: ?int, title: string, status: string, priority: string, dueDate: ?string, assigneeId: ?int, taskTypeId: ?int, taskType: array{id: int|null, name: string, color: string|null, isActive: bool}|null}>
+     * @return list<array<string, mixed>>
      */
     private function presentItems(array $items): array
     {
         $types = $this->taskTypeMap();
+        $stages = $this->stageMap();
         $result = [];
         foreach ($items as $task) {
-            $result[] = $this->present($task, $types);
+            $result[] = $this->present($task, $types, $stages);
         }
 
         return $result;
+    }
+
+    /**
+     * @return array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>
+     */
+    private function stageMap(): array
+    {
+        $stages = [];
+        foreach ($this->stages->findAll() as $stage) {
+            $id = $stage->getId();
+            if ($id !== null) {
+                $stages[$id] = $this->presentStage($stage);
+            }
+        }
+
+        return $stages;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}
+     */
+    private function presentStage(TaskStage $stage): array
+    {
+        return [
+            'id' => $stage->getId(),
+            'workspaceId' => $stage->getWorkspaceId(),
+            'name' => $stage->getName(),
+            'color' => $stage->getColor(),
+            'sortOrder' => $stage->getSortOrder(),
+        ];
     }
 
     /**

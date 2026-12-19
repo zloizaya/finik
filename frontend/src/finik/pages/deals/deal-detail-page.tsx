@@ -100,6 +100,7 @@ import { DealItemsTab } from '../../features/deals/ui/deal-items-tab';
 import { DealPaymentDialog } from '../../features/deals/ui/deal-payment-dialog';
 import { DealPaymentSummary } from '../../features/deals/ui/deal-payment-summary';
 import { DealCustomFieldsCard } from '../../features/deals/ui/deal-custom-fields-card';
+import { TaskStageBadge } from '../../features/tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../features/tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
 import { invalidateTaskLists } from '../../features/tasks/api/tasks-api';
@@ -157,10 +158,15 @@ function writeDealTabToHash(tab: DealTabId): void {
 const TASK_TYPE_LEGACY_HINT =
   'Старый тип из описания задачи. Поле «Тип» появилось позже — выберите тип из справочника при редактировании.';
 
-function taskStatusView(task: { status: string; dueDate: string | null }): {
+function taskStatusView(task: {
+  status: string;
+  dueDate: string | null;
+  stage?: { name: string; color: string | null } | null;
+}): {
   label: string;
   theme: 'info' | 'success' | 'danger' | 'normal' | 'warning';
 } {
+  if (task.stage?.name) return { label: task.stage.name, theme: 'info' };
   if (task.status === 'done') return { label: 'Завершена', theme: 'success' };
   if (task.status === 'cancelled') return { label: 'Отменена', theme: 'normal' };
   const today = new Date().toISOString().slice(0, 10);
@@ -856,9 +862,7 @@ export function DealDetailPage() {
                       <button type="button" className={styles.linkButton} onClick={() => navigateToTask(task.id)}>
                         <span className={done ? styles.taskTitleDone : undefined}>{task.title}</span>
                       </button>
-                      <Label size="m" theme={statusView.theme}>
-                        {statusView.label}
-                      </Label>
+                      <TaskStageBadge stage={task.stage} fallback={statusView.label} />
                       {task.taskType ? (
                         <TaskTypeBadge type={task.taskType} qa={`deal-task-type-${task.id}`} />
                       ) : legacyTypeLabel ? (

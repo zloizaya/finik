@@ -10,7 +10,8 @@ use App\Module\Task\Domain\Exception\TaskWorkspaceConflictException;
 use App\Module\Task\Domain\Exception\TaskWorkspaceNotFoundException;
 use App\Module\Task\Domain\Exception\TaskWorkspaceValidationException;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
-use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
+use Cycle\Database\DatabaseInterface;
 use App\Module\Task\Domain\ValueObject\TaskWorkspaceDefaults;
 use App\Tests\Unit\Task\Support\InMemoryTaskWorkspaceRepository;
 use App\Tests\Unit\Task\Support\RecordingAuditService;
@@ -28,9 +29,15 @@ final class TaskWorkspaceServiceTest extends Unit
         $this->workspaces = new InMemoryTaskWorkspaceRepository();
         $this->audit = new RecordingAuditService();
         $tasks = $this->createMock(TaskRepositoryInterface::class);
-        $tasks->method('countByWorkspace')->willReturnCallback(fn (int $workspaceId): int => $this->usageCount);
+        $tasks->method('countByWorkspace')->willReturnCallback(fn(int $workspaceId): int => $this->usageCount);
 
-        $this->service = new TaskWorkspaceService($this->workspaces, $tasks, $this->audit);
+        $stages = $this->createMock(TaskStageRepositoryInterface::class);
+        $database = $this->createMock(DatabaseInterface::class);
+        $database->method('transaction')->willReturnCallback(
+            static fn(callable $callback): mixed => $callback(),
+        );
+
+        $this->service = new TaskWorkspaceService($this->workspaces, $tasks, $stages, $this->audit, $database);
     }
 
     public function testCrudAndStableOrdering(): void
@@ -39,7 +46,7 @@ final class TaskWorkspaceServiceTest extends Unit
         $support = $this->service->create(['name' => 'Поддержка', 'description' => ' Клиенты ', 'sortOrder' => 10], 7);
 
         $this->assertSame(['Поддержка', 'Продажи'], array_map(
-            static fn (TaskWorkspace $workspace): string => $workspace->getName(),
+            static fn(TaskWorkspace $workspace): string => $workspace->getName(),
             $this->service->findAll(),
         ));
         $this->assertSame('Клиенты', $support->getDescription());

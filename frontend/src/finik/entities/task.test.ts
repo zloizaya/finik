@@ -50,6 +50,23 @@ describe('task type mapping', () => {
     expect(task.taskType).toBeNull();
   });
 
+  it('normalizes task stage from additive API fields', () => {
+    const task = taskFromApi({
+      ...rawTask,
+      stageId: 12,
+      stage: { id: 12, workspaceId: 3, name: 'На проверке', color: '#F59E0B', sortOrder: 30 },
+    });
+
+    expect(task.stageId).toBe(12);
+    expect(task.stage).toEqual({
+      id: 12,
+      workspaceId: 3,
+      name: 'На проверке',
+      color: '#F59E0B',
+      sortOrder: 30,
+    });
+  });
+
   it('defaults optional task type fields to null', () => {
     const task = taskFromApi(rawTask);
 

@@ -5,6 +5,7 @@
  */
 
 import { asKopecks, type Kopecks } from '../shared/lib/money';
+import type { TaskStageRef } from './task-stage';
 import { taskTypeRefFromApi, type TaskTypeRef } from './task-type';
 
 export type DealStatus = 'open' | 'won' | 'lost';
@@ -240,6 +241,8 @@ export interface DealFeedTask {
   title: string;
   description: string | null;
   status: string;
+  stageId?: number | null;
+  stage?: TaskStageRef | null;
   priority: string;
   dueDate: string | null;
   completedAt: string | null;

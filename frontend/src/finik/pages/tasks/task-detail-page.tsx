@@ -60,7 +60,6 @@ import {
   taskTypeIdOf,
   type Task,
   type TaskPriority,
-  type TaskStatus,
 } from '../../entities/task';
 import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
@@ -74,6 +73,7 @@ import {
   useReopenTaskMutation,
   useSubtasksQuery,
   useTaskQuery,
+  useTaskStagesQuery,
   useTaskWorkspacesQuery,
   useUpdateTaskMutation,
 } from '../../features/tasks/api/tasks-api';
@@ -81,20 +81,11 @@ import { TaskDescription } from '../../features/tasks/ui/task-description';
 import { TaskChecklist } from '../../features/tasks/ui/task-checklist';
 import { TaskComments } from '../../features/tasks/ui/task-comments';
 import { TaskHistory } from '../../features/tasks/ui/task-history';
+import { TaskStageBadge } from '../../features/tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../features/tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
 import styles from './task-detail-page.module.css';
 
-const STATUS_THEME: Record<
-  TaskStatus,
-  'unknown' | 'info' | 'warning' | 'success' | 'danger'
-> = {
-  todo: 'unknown',
-  in_progress: 'info',
-  review: 'warning',
-  done: 'success',
-  cancelled: 'danger',
-};
 
 const PRIORITY_THEME: Record<
   TaskPriority,
@@ -176,6 +167,10 @@ export function TaskDetailPage() {
   const createSubtask = useCreateSubtaskMutation(id ?? 0);
   const workspacesQuery = useTaskWorkspacesQuery();
   const workspaces = workspacesQuery.data ?? [];
+  const stagesQuery = useTaskStagesQuery(query.data?.workspaceId ?? null, {
+    enabled: query.data?.workspaceId != null,
+  });
+  const stages = stagesQuery.data ?? [];
 
   const [titleEditing, setTitleEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
@@ -248,8 +243,11 @@ export function TaskDetailPage() {
   };
 
   const startTask = () => {
+    const currentIndex = stages.findIndex((stage) => stage.id === task.stageId);
+    const nextStage = stages[currentIndex + 1] ?? stages[0];
+    if (!nextStage) return;
     move.mutate(
-      { id: task.id, status: 'in_progress' },
+      { id: task.id, stageId: nextStage.id },
       {
         onSuccess: () => notifySuccess('Задача взята в работу'),
         onError: (error) => notifyError('Не удалось начать выполнение', error.message),
@@ -345,6 +343,15 @@ export function TaskDetailPage() {
     },
   ];
 
+  const taskWorkspace = workspaces.find((workspace) => workspace.id === task.workspaceId) ?? null;
+  const taskDone =
+    task.status === 'done' ||
+    (taskWorkspace?.doneStageId != null && task.stageId === taskWorkspace.doneStageId);
+  const taskCancelled =
+    task.status === 'cancelled' ||
+    (taskWorkspace?.cancelledStageId != null && task.stageId === taskWorkspace.cancelledStageId);
+  const isFirstStage = stages.length > 0 && task.stageId === stages[0].id;
+
   return (
     <div className={styles.page} data-qa="task-detail">
       <nav className={styles.breadcrumbs} aria-label="Хлебные крошки">
@@ -387,9 +394,11 @@ export function TaskDetailPage() {
             <h1 className={styles.title}>{task.title}</h1>
           )}
           <Flex gap="2" wrap alignItems="center" className={styles.meta}>
-            <Label size="m" theme={STATUS_THEME[task.status]}>
-              {TASK_STATUS_LABELS[task.status]}
-            </Label>
+            <TaskStageBadge
+              stage={task.stage}
+              fallback={TASK_STATUS_LABELS[task.status]}
+              qa="task-status-badge"
+            />
             <Label size="m" theme={PRIORITY_THEME[task.priority]}>
               {TASK_PRIORITY_LABELS[task.priority]}
             </Label>
@@ -413,13 +422,13 @@ export function TaskDetailPage() {
             )}
           />
 
-          {task.status === 'todo' ? (
+          {!taskDone && !taskCancelled && isFirstStage && stages.length > 1 ? (
             <Button view="outlined" size="m" onClick={startTask} loading={move.isPending} qa="task-start">
               <CirclePlay width={16} height={16} />
               Начать выполнение
             </Button>
           ) : null}
-          {task.status === 'in_progress' || task.status === 'review' ? (
+          {!taskDone && !taskCancelled ? (
             <Button
               view="action"
               size="m"
@@ -432,7 +441,7 @@ export function TaskDetailPage() {
               Завершить
             </Button>
           ) : null}
-          {task.status === 'done' ? (
+          {taskDone ? (
             <Button view="outlined" size="m" onClick={reopenTask} loading={reopen.isPending} qa="task-reopen">
               <ArrowRotateLeft width={16} height={16} />
               Переоткрыть
@@ -525,9 +534,10 @@ export function TaskDetailPage() {
                       data-qa={`task-subtask-${subtask.id}`}
                     >
                       <span className={styles.subtaskTitle}>{subtask.title}</span>
-                      <Label size="s" theme={STATUS_THEME[subtask.status]}>
-                        {TASK_STATUS_LABELS[subtask.status]}
-                      </Label>
+                      <TaskStageBadge
+                        stage={subtask.stage}
+                        fallback={TASK_STATUS_LABELS[subtask.status]}
+                      />
                       {subtask.taskType ? (
                         <TaskTypeBadge type={subtask.taskType} qa={`task-subtask-type-${subtask.id}`} />
                       ) : null}
@@ -578,6 +588,34 @@ export function TaskDetailPage() {
             <Text variant="caption-2" color="secondary" className={styles.groupTitle}>
               Основные
             </Text>
+
+            <SidebarField label="Стадия">
+              <Select
+                width="max"
+                value={task.stageId ? [String(task.stageId)] : []}
+                onUpdate={(values) => {
+                  const next = values[0] ? Number(values[0]) : null;
+                  if (next === null || next === task.stageId) return;
+                  update.mutate(
+                    { id: task.id, payload: { stageId: next } },
+                    {
+                      onSuccess: () => notifySuccess('Стадия обновлена'),
+                      onError: (error) =>
+                        notifyError('Не удалось обновить стадию', error.message),
+                    },
+                  );
+                }}
+                placeholder={task.stage?.name ?? 'Стадия'}
+                disabled={stagesQuery.isLoading || stages.length === 0}
+                qa="task-stage-select"
+              >
+                {stages.map((stage) => (
+                  <Select.Option key={stage.id} value={String(stage.id)}>
+                    {stage.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </SidebarField>
 
             <SidebarField label="Приоритет">
               <Select

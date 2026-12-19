@@ -203,6 +203,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty-custom-field/index',
                 'task-type/index',
                 'task-workspace/index',
+                'task-stage/index',
                 // Отсутствия: бухгалтерия видит календарь и справочник типов,
                 // но не создаёт/не редактирует отсутствия и типы.
                 'absence/index',
@@ -338,6 +339,7 @@ final class RbacService implements RbacServiceInterface
                 'deal-accounting/index',
                 'task-type/index',
                 'task-workspace/index',
+                'task-stage/index',
                 // Менеджер ведёт отсутствия любых сотрудников (префикс
                 // `absence` выше), но справочник типов только читает.
                 'absence-type/index',
@@ -404,8 +406,7 @@ final class RbacService implements RbacServiceInterface
         private readonly ProjectAccessServiceInterface $projectAccessService,
         private readonly LegalEntityAccessServiceInterface $legalEntityAccessService,
         private readonly AuditServiceInterface $auditService,
-    ) {
-    }
+    ) {}
 
     public function sync(): int
     {

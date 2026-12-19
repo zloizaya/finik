@@ -50,9 +50,12 @@ final readonly class TaskCest
         $I->sendPOST("/tasks/{$two}/move", ['status' => 'cancelled']);
         $I->seeResponseCodeIs(HttpCode::OK);
 
-        $I->sendGET('/tasks/board');
+        $workspaceId = $this->defaultWorkspaceId($I);
+        $cancelledStageId = $this->stageIdByName($I, $workspaceId, 'Отменено');
+        $I->sendGET('/tasks/board?workspaceId=' . $workspaceId);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseJsonMatchesJsonPath('$.data.columns.cancelled');
+        $columns = $I->grabDataFromResponseByJsonPath('$.data.columns')[0] ?? [];
+        Assert::assertArrayHasKey((string) $cancelledStageId, $columns);
     }
 
     public function assignAndBulkStatus(ApiTester $I): void
@@ -167,10 +170,12 @@ final readonly class TaskCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [['id' => $id, 'taskTypeId' => $typeId]]]);
 
+        $workspaceId = $this->defaultWorkspaceId($I);
+        $todoStageId = $this->stageIdByName($I, $workspaceId, 'К выполнению');
         $I->sendGET('/tasks/board?typeId=' . $typeId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
-            'data' => ['columns' => ['todo' => [['id' => $id, 'taskType' => ['id' => $typeId, 'name' => $typeName]]]]],
+            'data' => ['columns' => [(string) $todoStageId => [['id' => $id, 'taskType' => ['id' => $typeId, 'name' => $typeName]]]]],
         ]);
 
         $I->sendPATCH("/tasks/{$id}", ['due_date' => date('Y-m-d', strtotime('-1 day'))]);
@@ -268,7 +273,14 @@ final readonly class TaskCest
         );
         $I->sendGET('/tasks/board?mine=assignee');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => ['columns' => ['todo' => [['id' => $defaultTaskId]]]]]);
+        $columns = $I->grabDataFromResponseByJsonPath('$.data.columns')[0] ?? [];
+        $flatIds = [];
+        foreach ($columns as $column) {
+            foreach ($column as $task) {
+                $flatIds[] = (int) $task['id'];
+            }
+        }
+        Assert::assertContains($defaultTaskId, $flatIds);
 
         // Пространство фильтрует список и доску; задачу можно перенести.
         $I->sendPOST('/task-workspaces', ['name' => 'Фильтр ' . bin2hex(random_bytes(4))]);
@@ -285,10 +297,11 @@ final readonly class TaskCest
         Assert::assertContains($workspaceTaskId, $ids);
         Assert::assertNotContains($defaultTaskId, $ids);
 
+        $workspaceTodoStageId = $this->stageIdByName($I, $workspaceId, 'К выполнению');
         $I->sendGET('/tasks/board?workspaceId=' . $workspaceId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
-            'data' => ['columns' => ['todo' => [['id' => $workspaceTaskId, 'workspaceId' => $workspaceId]]]],
+            'data' => ['columns' => [(string) $workspaceTodoStageId => [['id' => $workspaceTaskId, 'workspaceId' => $workspaceId]]]],
         ]);
 
         $I->sendPATCH("/tasks/{$workspaceTaskId}", ['workspaceId' => $defaultId]);
@@ -305,6 +318,32 @@ final readonly class TaskCest
         $I->deleteHeader('Authorization');
         $I->sendGET('/tasks');
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+    }
+
+    private function defaultWorkspaceId(ApiTester $I): int
+    {
+        $I->sendGET('/task-workspaces');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $workspaces = $I->grabDataFromResponseByJsonPath('$.data')[0] ?? [];
+        foreach ($workspaces as $workspace) {
+            if (($workspace['isDefault'] ?? false) === true) {
+                return (int) $workspace['id'];
+            }
+        }
+        Assert::fail('Default task workspace not found.');
+    }
+
+    private function stageIdByName(ApiTester $I, int $workspaceId, string $name): int
+    {
+        $I->sendGET('/task-stages?workspaceId=' . $workspaceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $stages = $I->grabDataFromResponseByJsonPath('$.data')[0] ?? [];
+        foreach ($stages as $stage) {
+            if (($stage['name'] ?? null) === $name) {
+                return (int) $stage['id'];
+            }
+        }
+        Assert::fail("Task stage {$name} not found.");
     }
 
     private function create(ApiTester $I, string $title, ?int $projectId = null): int

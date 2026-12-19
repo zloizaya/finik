@@ -10,16 +10,14 @@ import { useMemo, useState } from 'react';
 import {
   Button,
   Card,
-  Label,
   PlaceholderContainer,
   Text,
   TextArea,
   TextInput,
 } from '@gravity-ui/uikit';
-import type { LabelProps } from '@gravity-ui/uikit';
 import { Comment, ListCheck, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import type { ContactComment } from '../../../entities/contact';
-import { TASK_STATUS_LABELS, type TaskStatus } from '../../../entities/task';
+import { TASK_STATUS_LABELS } from '../../../entities/task';
 import type { User } from '../../../entities/user';
 import { ErrorState, SectionLoader } from '../../../shared/ui';
 import { formatDateTimeRu } from '../../../shared/lib/date';
@@ -28,6 +26,7 @@ import { useAuthStore } from '../../auth/model/auth-store';
 import { useMeQuery, useUsersQuery } from '../../auth/api/auth-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { dealsHash } from '../../../app/router';
+import { TaskStageBadge } from '../../tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
 import {
@@ -40,17 +39,6 @@ import {
 } from '../api/contacts-api';
 import styles from './contacts.module.css';
 import { ContactAvatar } from './contact-display';
-
-type LabelTheme = NonNullable<LabelProps['theme']>;
-
-/** Статусы задач в ленте контакта. */
-const TASK_STATUS_THEME: Record<TaskStatus, LabelTheme> = {
-  todo: 'warning',
-  in_progress: 'info',
-  review: 'warning',
-  done: 'success',
-  cancelled: 'danger',
-};
 
 function formatCommentDate(value: string): string {
   const [date, time = ''] = value.replace('T', ' ').split(' ');
@@ -260,9 +248,10 @@ export function ContactFeed({ contactId }: { contactId: number }) {
                 >
                   {task.title}
                 </span>
-                <Label size="xs" theme={TASK_STATUS_THEME[task.status]}>
-                  {TASK_STATUS_LABELS[task.status]}
-                </Label>
+                <TaskStageBadge
+                  stage={task.stage}
+                  fallback={TASK_STATUS_LABELS[task.status]}
+                />
                 {task.taskType ? (
                   <TaskTypeBadge type={task.taskType} qa={`contact-task-type-${task.id}`} />
                 ) : null}

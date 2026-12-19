@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Module\Task\Application\Service;
 
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
-use App\Module\Task\Domain\Enum\TaskStatus;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Module\Task\Domain\Service\TaskBoardServiceInterface;
@@ -18,8 +19,8 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         private TaskRepositoryInterface $tasks,
         private TaskTypeRepositoryInterface $types,
         private TaskWorkspaceRepositoryInterface $workspaces,
-    ) {
-    }
+        private TaskStageRepositoryInterface $stages,
+    ) {}
 
     public function board(array $filters = []): array
     {
@@ -27,15 +28,28 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         $items = $this->tasks->findAll($filters);
         $types = $this->taskTypeMap();
         $workspaces = $this->workspaceNameMap();
+        $stages = $this->stageMap();
+
         $columns = [];
-        foreach (TaskStatus::cases() as $status) {
-            $columns[$status->value] = [];
+        $workspaceId = isset($filters['workspaceId']) ? (int) $filters['workspaceId'] : 0;
+        if ($workspaceId > 0) {
+            foreach ($this->stages->findByWorkspace($workspaceId) as $stage) {
+                $id = $stage->getId();
+                if ($id !== null) {
+                    $columns[(string) $id] = [];
+                }
+            }
         }
         foreach ($items as $task) {
-            $columns[$task->getStatus()->value][] = $this->present($task, $types, $workspaces);
+            $stageId = $task->getStageId();
+            $key = $stageId !== null ? (string) $stageId : 'none';
+            if (!isset($columns[$key])) {
+                $columns[$key] = [];
+            }
+            $columns[$key][] = $this->present($task, $types, $workspaces, $stages);
         }
         foreach ($columns as &$column) {
-            usort($column, static fn (array $a, array $b): int => [$a['boardPosition'], $a['id']] <=> [$b['boardPosition'], $b['id']]);
+            usort($column, static fn(array $a, array $b): int => [$a['boardPosition'], $a['id']] <=> [$b['boardPosition'], $b['id']]);
         }
         unset($column);
 
@@ -45,19 +59,23 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
     /**
      * @param array<int, array{id: int|null, name: string, color: string|null, isActive: bool}> $types
      * @param array<int, string> $workspaces
+     * @param array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}> $stages
      *
      * @return array<string, mixed>
      */
-    private function present(Task $task, array $types, array $workspaces): array
+    private function present(Task $task, array $types, array $workspaces, array $stages): array
     {
         $typeId = $task->getTypeId();
         $workspaceId = $task->getWorkspaceId();
+        $stageId = $task->getStageId();
 
         return [
             'id' => $task->getId(),
             'title' => $task->getTitle(),
             'description' => $task->getDescription(),
             'status' => $task->getStatus()->value,
+            'stageId' => $stageId,
+            'stage' => $stageId === null ? null : ($stages[$stageId] ?? null),
             'priority' => $task->getPriority()->value,
             'dueDate' => $task->getDueDate()?->format('Y-m-d'),
             'assigneeId' => $task->getAssigneeId(),
@@ -89,6 +107,36 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         }
 
         return $names;
+    }
+
+    /**
+     * @return array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>
+     */
+    private function stageMap(): array
+    {
+        $stages = [];
+        foreach ($this->stages->findAll() as $stage) {
+            $id = $stage->getId();
+            if ($id !== null) {
+                $stages[$id] = $this->presentStage($stage);
+            }
+        }
+
+        return $stages;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}
+     */
+    private function presentStage(TaskStage $stage): array
+    {
+        return [
+            'id' => $stage->getId(),
+            'workspaceId' => $stage->getWorkspaceId(),
+            'name' => $stage->getName(),
+            'color' => $stage->getColor(),
+            'sortOrder' => $stage->getSortOrder(),
+        ];
     }
 
     /**

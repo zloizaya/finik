@@ -15,8 +15,7 @@ final readonly class TaskWorkspacePresenter implements PresenterInterface
 {
     public function __construct(
         private TaskRepositoryInterface $tasks,
-    ) {
-    }
+    ) {}
 
     public function present(mixed $value): array
     {
@@ -33,6 +32,8 @@ final readonly class TaskWorkspacePresenter implements PresenterInterface
             'color' => $value->getColor(),
             'sortOrder' => $value->getSortOrder(),
             'isDefault' => $value->isDefault(),
+            'doneStageId' => $value->getDoneStageId(),
+            'cancelledStageId' => $value->getCancelledStageId(),
             'tasksCount' => $id > 0 ? $this->tasks->countByWorkspace($id) : 0,
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

@@ -23,4 +23,9 @@ final class TaskWorkspaceValidationException extends \RuntimeException
     {
         return new self("Color must match #RRGGBB, {$color} given.");
     }
+
+    public static function invalidStage(string $field): self
+    {
+        return new self("Stage field {$field} must reference a stage of this workspace.");
+    }
 }

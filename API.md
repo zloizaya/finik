@@ -7329,14 +7329,14 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
 `tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
 
-Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
+Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
 
 ### Рабочие пространства задач
 
 Пространства общие для всей компании (`task_workspaces`): `id`, `name`
 (до 128, уникально без учёта регистра), `description` (до 500), `color`
-(`#RRGGBB`), `sortOrder`, `isDefault`, `tasksCount` (активные задачи),
-`createdAt`, `updatedAt`. Миграция создаёт дефолтное пространство «Общие
+(`#RRGGBB`), `sortOrder`, `isDefault`, `doneStageId`, `cancelledStageId`,
+`tasksCount` (активные задачи), `createdAt`, `updatedAt`. Миграция создаёт дефолтное пространство «Общие
 задачи» и переносит в него существующие задачи; `db:seed` идемпотентно
 восстанавливает дефолтное. Ровно одно пространство дефолтное: его нельзя
 удалить (`409`), а удаление пространства с активными задачами — `409` с
@@ -7355,10 +7355,44 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | PATCH | `/task-workspaces/{id}` | `task-workspace/update` (admin) |
 | DELETE | `/task-workspaces/{id}` | `task-workspace/delete` (admin) |
 
+### Стадии задач
+
+У каждого рабочего пространства свой набор стадий канбана (`task_stages`):
+`id`, `workspaceId`, `name` (до 128, уникально без учёта регистра в пределах
+пространства), `color` (`#RRGGBB`), `sortOrder`, `tasksCount`, timestamps.
+Миграция создаёт в каждом существующем пространстве базовые стадии
+«К выполнению», «В работе», «На проверке», «Готово», «Отменено» и переносит
+задачи по старому `tasks.status`; новое пространство автоматически получает
+тот же набор. `doneStageId`/`cancelledStageId` пространства указывают, какая
+стадия означает завершение/отмену (аналог auto-won/auto-lost воронки CRM).
+
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/tasks` (фильтры, в т.ч. `typeId`, `workspaceId`, `mine=assignee`) | `task/index` |
-| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`) | `task/create` |
+| GET | `/task-stages?workspaceId={id}` | `task-stage/index` (admin, manager, accountant) |
+| POST | `/task-stages/reorder` (`workspaceId`, `stageIds`) | `task-stage/reorder` (admin, `Idempotency-Key`) |
+| POST | `/task-stages` (201, `Idempotency-Key`) | `task-stage/create` (admin) |
+| PATCH | `/task-stages/{id}` | `task-stage/update` (admin) |
+| DELETE | `/task-stages/{id}` | `task-stage/delete` (admin) |
+
+Дубликат имени в пространстве — `409`; удаление используемой задачи стадии
+или последней стадии пространства — `409`; `reorder` требует полный список id
+стадий пространства, иначе `422`. При удалении стадии указатели
+`doneStageId`/`cancelledStageId`, ссылавшиеся на неё, обнуляются.
+`POST /tasks` принимает `stageId` (по умолчанию первая стадия пространства);
+`PATCH /tasks/{id}` — `stageId`; при смене `workspaceId` без `stageId` задача
+переезжает на первую стадию нового пространства. `POST /tasks/{id}/move` и
+`POST /tasks/bulk-status` принимают `stageId` (а также legacy `status` для
+обратной совместимости). `complete` переводит в `doneStageId` и ставит
+`completedAt`, `reopen` — на первую стадию пространства; повторный
+`complete`/`reopen` вне ожидаемого состояния — `409`. Legacy-поле `status`
+синхронизируется: стадия завершения → `done`, отмены → `cancelled`, первая
+стадия → `todo`, остальные → `in_progress` (для фильтров старого API и
+контрольных виджетов).
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` (фильтры, в т.ч. `typeId`, `workspaceId`, `stageId`, `mine=assignee`) | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`, `stageId`) | `task/create` |
 | POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
 | GET | `/tasks/board` | `task/board` |
 | GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
@@ -7377,7 +7411,7 @@ legacy-метку `Тип: …` из описания (текст описани
 `GET /task-types`, не открывает другие вкладки и не даёт прав на
 `task-type/create|update|delete`.
 
-Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
+Доска группирует задачи по стадиям пространства (`columns` — объект с ключами-`stageId`), внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{stageId, boardPosition?}` (и legacy `status`); без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` переводит задачу в `doneStageId`, ставит `completedAt` (legacy `status=done`); повторный — `409`. `reopen` — только из завершённой стадии/`done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
 
 На дашборде отображается виджет «Просроченные задачи (N)» с дополнительными счётчиками «Без движения» и «Скоро срок» (источники — `/tasks/controls/overdue|stale|due-soon`).
 

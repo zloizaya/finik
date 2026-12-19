@@ -26,7 +26,9 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 
@@ -48,13 +50,15 @@ final class TaskPresenter implements PresenterInterface
     private ?array $taskTypes = null;
     /** @var array<int, string>|null */
     private ?array $workspaceNames = null;
+    /** @var array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>|null */
+    private ?array $taskStages = null;
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly TaskTypeRepositoryInterface $types,
         private readonly TaskWorkspaceRepositoryInterface $workspaces,
-    ) {
-    }
+        private readonly TaskStageRepositoryInterface $stages,
+    ) {}
 
     public function present(mixed $value): array
     {
@@ -67,6 +71,8 @@ final class TaskPresenter implements PresenterInterface
             'title' => $value->getTitle(),
             'description' => $value->getDescription(),
             'status' => $value->getStatus()->value,
+            'stageId' => $value->getStageId(),
+            'stage' => $this->stage($value->getStageId()),
             'priority' => $value->getPriority()->value,
             'dueDate' => $value->getDueDate()?->format('Y-m-d'),
             'completedAt' => $value->getCompletedAt()?->format(DATE_ATOM),
@@ -115,6 +121,51 @@ final class TaskPresenter implements PresenterInterface
         $types = $this->taskTypes ?? $this->loadTaskTypes();
 
         return $types[$typeId] ?? null;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}|null
+     */
+    private function stage(?int $stageId): ?array
+    {
+        if ($stageId === null) {
+            return null;
+        }
+
+        $stages = $this->taskStages ?? $this->loadTaskStages();
+
+        return $stages[$stageId] ?? null;
+    }
+
+    /**
+     * @return array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>
+     */
+    private function loadTaskStages(): array
+    {
+        $stages = [];
+        foreach ($this->stages->findAll() as $stage) {
+            $id = $stage->getId();
+            if ($id !== null) {
+                $stages[$id] = $this->presentStage($stage);
+            }
+        }
+        $this->taskStages = $stages;
+
+        return $stages;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}
+     */
+    private function presentStage(TaskStage $stage): array
+    {
+        return [
+            'id' => $stage->getId(),
+            'workspaceId' => $stage->getWorkspaceId(),
+            'name' => $stage->getName(),
+            'color' => $stage->getColor(),
+            'sortOrder' => $stage->getSortOrder(),
+        ];
     }
 
     private function workspaceName(?int $workspaceId): ?string

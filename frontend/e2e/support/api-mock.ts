@@ -156,6 +156,17 @@ export interface MockTaskWorkspace {
   color?: string | null;
   sortOrder?: number;
   isDefault?: boolean;
+  doneStageId?: number | null;
+  cancelledStageId?: number | null;
+  tasksCount?: number;
+}
+
+export interface MockTaskStage {
+  id: number;
+  workspaceId: number;
+  name: string;
+  color: string | null;
+  sortOrder: number;
   tasksCount?: number;
 }
 
@@ -213,6 +224,7 @@ export interface MockTask {
   entityId?: number | null;
   typeId?: number | null;
   workspaceId?: number | null;
+  stageId?: number | null;
   createdAt?: string;
 }
 
@@ -286,6 +298,8 @@ export interface ApiMockOptions {
   taskTypes?: MockTaskType[];
   /** Рабочие пространства задач (in-memory, мутируют POST/PATCH/DELETE `/task-workspaces`). */
   taskWorkspaces?: MockTaskWorkspace[];
+  /** Стадии задач по пространствам (in-memory, мутируют `/task-stages`). */
+  taskStages?: MockTaskStage[];
   /** Пользовательские поля сделок (in-memory CRUD `/deal-custom-fields`). */
   dealCustomFields?: MockDealCustomField[];
   /** Пользовательские поля контактов (in-memory CRUD `/contact-custom-fields`). */
@@ -374,6 +388,7 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // Типы задач и пространства: чтение — всем рабочим ролям, мутации — только admin.
   if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/task-workspaces') && method !== 'GET' && role !== 'admin') return true;
+  if (pathname.startsWith('/task-stages') && method !== 'GET' && role !== 'admin') return true;
   // Отсутствия: accountant только читает; справочник типов меняет admin.
   if (pathname.startsWith('/absences') && method !== 'GET' && role === 'accountant') return true;
   if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
@@ -398,6 +413,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   manager: [
     'task-type/index',
     'task-workspace/index',
+    'task-stage/index',
     'absence/create',
     'absence/update',
     'absence/delete',
@@ -419,6 +435,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   accountant: [
     'task-type/index',
     'task-workspace/index',
+    'task-stage/index',
     'purchase-request/approve',
     'purchase-request/reject',
   ],
@@ -893,6 +910,14 @@ function automationActionResult(action: AutomationAction): Record<string, unknow
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');
 
 /** Базовый справочник типов задач (совпадает с миграцией/seed бэкенда). */
+const DEFAULT_TASK_STAGE_DEFS: Array<{ name: string; color: string; sortOrder: number }> = [
+  { name: 'К выполнению', color: '#6B7280', sortOrder: 10 },
+  { name: 'В работе', color: '#2563EB', sortOrder: 20 },
+  { name: 'На проверке', color: '#F59E0B', sortOrder: 30 },
+  { name: 'Готово', color: '#16A34A', sortOrder: 40 },
+  { name: 'Отменено', color: '#DC2626', sortOrder: 50 },
+];
+
 const DEFAULT_TASK_TYPES: MockTaskType[] = [
   { id: 1, name: 'Звонок', color: '#2563EB', sortOrder: 10, isActive: true, usageCount: 0 },
   { id: 2, name: 'Письмо', color: '#16A34A', sortOrder: 20, isActive: true, usageCount: 0 },
@@ -987,6 +1012,79 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const defaultTaskWorkspace =
     mockTaskWorkspaces.find((workspace) => workspace.isDefault) ?? mockTaskWorkspaces[0];
 
+  const mockTaskStages: MockTaskStage[] = (options.taskStages ?? []).map((stage) => ({ ...stage }));
+  let taskStageNextId = Math.max(0, ...mockTaskStages.map((stage) => stage.id)) + 1;
+
+  const ensureWorkspaceStages = (workspace: MockTaskWorkspace): MockTaskStage[] => {
+    let stages = mockTaskStages.filter((stage) => stage.workspaceId === workspace.id);
+    if (stages.length === 0) {
+      for (const definition of DEFAULT_TASK_STAGE_DEFS) {
+        const created: MockTaskStage = {
+          id: taskStageNextId++,
+          workspaceId: workspace.id,
+          name: definition.name,
+          color: definition.color,
+          sortOrder: definition.sortOrder,
+        };
+        mockTaskStages.push(created);
+      }
+      stages = mockTaskStages.filter((stage) => stage.workspaceId === workspace.id);
+    }
+    if (workspace.doneStageId === undefined) {
+      workspace.doneStageId = stages.find((stage) => stage.name === 'Готово')?.id ?? null;
+    }
+    if (workspace.cancelledStageId === undefined) {
+      workspace.cancelledStageId = stages.find((stage) => stage.name === 'Отменено')?.id ?? null;
+    }
+
+    return stages;
+  };
+  for (const workspace of mockTaskWorkspaces) {
+    ensureWorkspaceStages(workspace);
+  }
+
+  const presentTaskStage = (stageId: number | null | undefined): Record<string, unknown> | null => {
+    if (stageId === null || stageId === undefined) return null;
+    const stage = mockTaskStages.find((candidate) => candidate.id === stageId);
+    return stage
+      ? {
+          id: stage.id,
+          workspaceId: stage.workspaceId,
+          name: stage.name,
+          color: stage.color,
+          sortOrder: stage.sortOrder,
+        }
+      : null;
+  };
+
+  const resolveTaskStageId = (task: MockTask, workspaceId: number | null): number | null => {
+    if (task.stageId !== undefined && task.stageId !== null) {
+      if (mockTaskStages.some((stage) => stage.id === task.stageId)) {
+        return task.stageId;
+      }
+    }
+    const workspace =
+      (workspaceId !== null
+        ? mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId)
+        : undefined) ?? defaultTaskWorkspace;
+    if (!workspace) return null;
+    const stages = ensureWorkspaceStages(workspace).sort(
+      (left, right) => left.sortOrder - right.sortOrder || left.id - right.id,
+    );
+    const status = task.status ?? 'todo';
+    if (status === 'done' && workspace.doneStageId) return workspace.doneStageId;
+    if (status === 'cancelled' && workspace.cancelledStageId) return workspace.cancelledStageId;
+    const legacyName: Record<string, string> = {
+      todo: 'К выполнению',
+      in_progress: 'В работе',
+      review: 'На проверке',
+      done: 'Готово',
+      cancelled: 'Отменено',
+    };
+    const name = legacyName[status] ?? 'К выполнению';
+    return stages.find((stage) => stage.name === name)?.id ?? stages[0]?.id ?? null;
+  };
+
   const taskTypeRef = (typeId: number | null | undefined): Record<string, unknown> | null => {
     if (typeId === null || typeId === undefined) return null;
     const type = mockTaskTypes.find((candidate) => candidate.id === typeId);
@@ -1000,12 +1098,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const typeId = task.typeId ?? null;
     const workspaceId = task.workspaceId ?? defaultTaskWorkspace?.id ?? null;
     const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+    const stageId = resolveTaskStageId(task, workspaceId);
 
     return {
       id: task.id,
       title: task.title,
       description: task.description ?? null,
       status: task.status ?? 'todo',
+      stageId,
+      stage: presentTaskStage(stageId),
       priority: task.priority ?? 'normal',
       dueDate: task.dueDate ?? null,
       completedAt: null,
@@ -1040,6 +1141,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const projectId = params.get('projectId');
     const typeId = params.get('typeId');
     const status = params.get('status');
+    const stageId = params.get('stageId');
     const priority = params.get('priority');
     const workspaceId = params.get('workspaceId');
     const mine = params.get('mine');
@@ -1051,6 +1153,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (projectId && String(task.projectId ?? '') !== projectId) return false;
       if (typeId && String(task.taskTypeId ?? '') !== typeId) return false;
       if (status && task.status !== status) return false;
+      if (stageId && String(task.stageId ?? '') !== stageId) return false;
       if (priority && task.priority !== priority) return false;
       if (workspaceId && String(task.workspaceId ?? '') !== workspaceId) return false;
       if (mine === 'assignee' && Number(task.assigneeId ?? 0) !== ROLE_USER_ID[role]) return false;
@@ -2589,6 +2692,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           color: workspace.color ?? null,
           sortOrder: workspace.sortOrder ?? 0,
           isDefault: workspace.isDefault === true,
+          doneStageId: workspace.doneStageId ?? null,
+          cancelledStageId: workspace.cancelledStageId ?? null,
           tasksCount: mockTasks.filter((task) => task.workspaceId === workspace.id).length,
           createdAt: '2026-12-01T10:00:00+00:00',
           updatedAt: null,
@@ -2620,8 +2725,11 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           body.sortOrder ??
           Math.max(0, ...mockTaskWorkspaces.map((workspace) => workspace.sortOrder ?? 0)) + 1,
         isDefault: false,
+        doneStageId: null,
+        cancelledStageId: null,
       };
       mockTaskWorkspaces.push(created);
+      ensureWorkspaceStages(created);
       return json(route, 201, {
         status: 'success',
         data: { ...created, tasksCount: 0, createdAt: '2026-12-01T10:00:00+00:00', updatedAt: null },
@@ -2665,6 +2773,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         };
         return ok(route, {
           ...mockTaskWorkspaces[index],
+          doneStageId: mockTaskWorkspaces[index].doneStageId ?? null,
+          cancelledStageId: mockTaskWorkspaces[index].cancelledStageId ?? null,
           tasksCount: mockTasks.filter((task) => task.workspaceId === id).length,
         });
       }
@@ -2686,6 +2796,171 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           });
         }
         mockTaskWorkspaces.splice(index, 1);
+        for (let i = mockTaskStages.length - 1; i >= 0; i--) {
+          if (mockTaskStages[i].workspaceId === id) mockTaskStages.splice(i, 1);
+        }
+        return ok(route, null);
+      }
+    }
+
+
+    // Стадии задач (in-memory CRUD по пространствам)
+    if (method === 'GET' && pathname === '/task-stages') {
+      const workspaceId = Number(url.searchParams.get('workspaceId') ?? '0');
+      if (!Number.isInteger(workspaceId) || workspaceId < 1) {
+        return json(route, 422, { status: 'failed', error_message: 'workspaceId is required.' });
+      }
+      const items = mockTaskStages
+        .filter((stage) => stage.workspaceId === workspaceId)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+        .map((stage) => ({
+          ...stage,
+          tasksCount: mockTasks.filter((task) => task.stageId === stage.id).length,
+          createdAt: '2026-12-01T10:00:00+00:00',
+          updatedAt: null,
+        }));
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/task-stages/reorder') {
+      const body = (request.postDataJSON() ?? {}) as {
+        workspaceId?: number;
+        stageIds?: number[];
+      };
+      const workspaceId = Number(body.workspaceId ?? 0);
+      const ids = Array.isArray(body.stageIds) ? body.stageIds.map(Number) : [];
+      const workspaceStages = mockTaskStages
+        .filter((stage) => stage.workspaceId === workspaceId)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+      const existingIds = workspaceStages.map((stage) => stage.id);
+      const sortedExisting = [...existingIds].sort((a, b) => a - b);
+      const sortedRequested = [...ids].sort((a, b) => a - b);
+      if (
+        existingIds.length === 0 ||
+        sortedExisting.length !== sortedRequested.length ||
+        sortedExisting.some((id, index) => id !== sortedRequested[index])
+      ) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Reorder must contain every stage of the workspace exactly once.',
+        });
+      }
+      ids.forEach((stageId, index) => {
+        const stage = mockTaskStages.find((candidate) => candidate.id === stageId);
+        if (stage) stage.sortOrder = (index + 1) * 10;
+      });
+      return ok(route, workspaceStages.map((stage) => ({ ...stage, tasksCount: 0 })));
+    }
+    if (method === 'POST' && pathname === '/task-stages') {
+      const body = (request.postDataJSON() ?? {}) as Partial<MockTaskStage>;
+      const workspaceId = Number(body.workspaceId ?? 0);
+      const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+      if (!workspace) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'workspaceId: Workspace not found.',
+        });
+      }
+      const name = String(body.name ?? '').trim();
+      if (name === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'name: Value cannot be blank.',
+          error_data: { name: ['Value cannot be blank.'] },
+        });
+      }
+      if (
+        mockTaskStages.some(
+          (stage) => stage.workspaceId === workspaceId && stage.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Task stage with name "${name}" already exists in workspace ${workspaceId}.`,
+        });
+      }
+      const created: MockTaskStage = {
+        id: taskStageNextId++,
+        workspaceId,
+        name,
+        color: body.color ?? '#2563EB',
+        sortOrder:
+          body.sortOrder ??
+          Math.max(0, ...mockTaskStages.filter((stage) => stage.workspaceId === workspaceId).map((stage) => stage.sortOrder)) + 10,
+      };
+      mockTaskStages.push(created);
+      return json(route, 201, {
+        status: 'success',
+        data: { ...created, tasksCount: 0, createdAt: '2026-12-01T10:00:00+00:00', updatedAt: null },
+      });
+    }
+    const taskStageById = pathname.match(/^\/task-stages\/(\d+)$/);
+    if (taskStageById) {
+      const id = Number(taskStageById[1]);
+      const index = mockTaskStages.findIndex((stage) => stage.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task stage ${id} not found.` });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockTaskStage>;
+        const current = mockTaskStages[index];
+        const nextName = body.name === undefined ? current.name : String(body.name).trim();
+        if (nextName === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'name: Value cannot be blank.',
+            error_data: { name: ['Value cannot be blank.'] },
+          });
+        }
+        if (
+          mockTaskStages.some(
+            (stage) =>
+              stage.id !== id &&
+              stage.workspaceId === current.workspaceId &&
+              stage.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task stage with name "${nextName}" already exists in workspace ${current.workspaceId}.`,
+          });
+        }
+        mockTaskStages[index] = {
+          ...current,
+          ...body,
+          id: current.id,
+          workspaceId: current.workspaceId,
+          name: nextName,
+        };
+        return ok(route, {
+          ...mockTaskStages[index],
+          tasksCount: mockTasks.filter((task) => task.stageId === id).length,
+        });
+      }
+      if (method === 'DELETE') {
+        const current = mockTaskStages[index];
+        const workspaceStages = mockTaskStages.filter(
+          (stage) => stage.workspaceId === current.workspaceId,
+        );
+        if (workspaceStages.length <= 1) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Cannot delete the last task stage of workspace ${current.workspaceId}.`,
+          });
+        }
+        const usageCount = mockTasks.filter((task) => task.stageId === id).length;
+        if (usageCount > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task stage ${id} is used by ${usageCount} tasks.`,
+            error_data: { usageCount },
+          });
+        }
+        const workspace = mockTaskWorkspaces.find(
+          (candidate) => candidate.id === current.workspaceId,
+        );
+        if (workspace?.doneStageId === id) workspace.doneStageId = null;
+        if (workspace?.cancelledStageId === id) workspace.cancelledStageId = null;
+        mockTaskStages.splice(index, 1);
         return ok(route, null);
       }
     }
@@ -2780,16 +3055,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     // Задачи / канбан
     if (method === 'GET' && pathname === '/tasks/board') {
       const filtered = filterMockTasks(url.searchParams);
-      const columns: Record<string, Array<Record<string, unknown>>> = {
-        todo: [],
-        in_progress: [],
-        review: [],
-        done: [],
-        cancelled: [],
-      };
+      const workspaceIdParam = url.searchParams.get('workspaceId');
+      const columns: Record<string, Array<Record<string, unknown>>> = {};
+      const workspaceStages = workspaceIdParam
+        ? mockTaskStages.filter((stage) => stage.workspaceId === Number(workspaceIdParam))
+        : mockTaskStages;
+      for (const stage of workspaceStages) {
+        columns[String(stage.id)] = [];
+      }
       for (const task of filtered) {
-        const status = String(task.status ?? 'todo');
-        (columns[status] ?? columns.todo).push(task);
+        const stageId = task.stageId === null || task.stageId === undefined ? 'none' : String(task.stageId);
+        (columns[stageId] ??= []).push(task);
       }
       for (const column of Object.values(columns)) {
         column.sort(
@@ -2814,6 +3090,13 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       }
       return ok(route, filtered);
     }
+    const taskByIdMatch = pathname.match(/^\/tasks\/(\d+)$/);
+    if (method === 'GET' && taskByIdMatch) {
+      const task = mockTasks.find((candidate) => Number(candidate.id) === Number(taskByIdMatch[1]));
+      return task
+        ? ok(route, task)
+        : json(route, 404, { status: 'failed', error_message: `Task ${taskByIdMatch[1]} not found.` });
+    }
     if (method === 'POST' && pathname === '/tasks') {
       const body = (request.postDataJSON() ?? {}) as {
         title?: string;
@@ -2824,6 +3107,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         project_id?: number | null;
         typeId?: number | null;
         workspaceId?: number | null;
+        stageId?: number | null;
         entity_type?: string | null;
         entity_id?: number | null;
       };
@@ -2858,9 +3142,130 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         entityId: body.entity_id ?? null,
         typeId,
         workspaceId: body.workspaceId ?? defaultTaskWorkspace?.id ?? null,
+        stageId: body.stageId ?? null,
       });
       mockTasks.unshift(created);
       return json(route, 201, { status: 'success', data: created });
+    }
+    const taskActionMatch = pathname.match(/^\/tasks\/(\d+)\/(move|complete|reopen)$/);
+    if (taskActionMatch && method === 'POST') {
+      const id = Number(taskActionMatch[1]);
+      const action = taskActionMatch[2];
+      const index = mockTasks.findIndex((task) => Number(task.id) === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task ${id} not found.` });
+      }
+      const current = mockTasks[index];
+      const workspace = mockTaskWorkspaces.find(
+        (candidate) => candidate.id === Number(current.workspaceId ?? defaultTaskWorkspace?.id ?? 0),
+      );
+      if (!workspace) {
+        return json(route, 422, { status: 'failed', error_message: 'Task workspace not found.' });
+      }
+      const stages = ensureWorkspaceStages(workspace).sort(
+        (left, right) => left.sortOrder - right.sortOrder || left.id - right.id,
+      );
+      const body = (request.postDataJSON() ?? {}) as { stageId?: number; status?: string };
+      let targetStageId: number | null = current.stageId == null ? null : Number(current.stageId);
+      if (action === 'move') {
+        if (body.stageId !== undefined) {
+          targetStageId = Number(body.stageId);
+        } else if (body.status === 'done') {
+          targetStageId = workspace.doneStageId ?? null;
+        } else if (body.status === 'cancelled') {
+          targetStageId = workspace.cancelledStageId ?? null;
+        } else if (body.status === 'todo') {
+          targetStageId = stages[0]?.id ?? null;
+        } else {
+          const legacyName: Record<string, string> = {
+            in_progress: 'В работе',
+            review: 'На проверке',
+          };
+          targetStageId =
+            stages.find((stage) => stage.name === (legacyName[body.status ?? ''] ?? ''))?.id ??
+            stages[0]?.id ??
+            null;
+        }
+      } else if (action === 'complete') {
+        if (workspace.doneStageId == null) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Done stage is not configured for task workspace ${workspace.id}.`,
+          });
+        }
+        targetStageId = workspace.doneStageId;
+      } else {
+        targetStageId = stages[0]?.id ?? null;
+      }
+      if (targetStageId === null || !stages.some((stage) => stage.id === targetStageId)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'stageId: Invalid task stage.',
+          error_data: { stageId: ['Invalid task stage.'] },
+        });
+      }
+      let status = String(current.status ?? 'todo');
+      if (targetStageId === workspace.doneStageId) status = 'done';
+      else if (targetStageId === workspace.cancelledStageId) status = 'cancelled';
+      else if (targetStageId === stages[0]?.id) status = 'todo';
+      else status = 'in_progress';
+      const next = presentMockTask({
+        id,
+        title: String(current.title),
+        description: (current.description as string | null) ?? null,
+        status,
+        priority: String(current.priority ?? 'normal'),
+        dueDate: (current.dueDate as string | null) ?? null,
+        assigneeId: (current.assigneeId as number | null) ?? null,
+        authorId: (current.authorId as number | null) ?? null,
+        projectId: (current.projectId as number | null) ?? null,
+        entityType: (current.entityType as string | null) ?? null,
+        entityId: (current.entityId as number | null) ?? null,
+        typeId: (current.taskTypeId as number | null) ?? null,
+        workspaceId: workspace.id,
+        stageId: targetStageId,
+      });
+      if (action === 'reopen' && !['done', 'cancelled'].includes(String(current.status ?? ''))) {
+        return json(route, 409, { status: 'failed', error_message: `Task ${id} is not completed.` });
+      }
+      mockTasks[index] = next;
+      return ok(route, next);
+    }
+    const taskPatchMatch = pathname.match(/^\/tasks\/(\d+)$/);
+    if (taskPatchMatch && method === 'PATCH') {
+      const id = Number(taskPatchMatch[1]);
+      const index = mockTasks.findIndex((task) => Number(task.id) === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task ${id} not found.` });
+      }
+      const current = mockTasks[index];
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const workspaceId = body.workspaceId !== undefined ? Number(body.workspaceId) : Number(current.workspaceId ?? defaultTaskWorkspace?.id ?? 0);
+      const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+      let stageId = body.stageId !== undefined ? Number(body.stageId) : (current.stageId as number | null | undefined);
+      if (body.workspaceId !== undefined && body.stageId === undefined) {
+        stageId = workspace ? ensureWorkspaceStages(workspace).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)[0]?.id ?? null : null;
+      } else if (stageId !== undefined && stageId !== null && !mockTaskStages.some((stage) => stage.id === stageId && stage.workspaceId === workspaceId)) {
+        return json(route, 422, { status: 'failed', error_message: 'stageId: Invalid task stage.', error_data: { stageId: ['Invalid task stage.'] } });
+      }
+      const next = presentMockTask({
+        id,
+        title: body.title !== undefined ? String(body.title) : String(current.title),
+        description: body.description !== undefined ? (body.description as string | null) : ((current.description as string | null) ?? null),
+        status: String(current.status ?? 'todo'),
+        priority: body.priority !== undefined ? String(body.priority) : String(current.priority ?? 'normal'),
+        dueDate: body.due_date !== undefined ? (body.due_date as string | null) : ((current.dueDate as string | null) ?? null),
+        assigneeId: body.assignee_id !== undefined ? (body.assignee_id as number | null) : ((current.assigneeId as number | null) ?? null),
+        authorId: (current.authorId as number | null) ?? null,
+        projectId: body.project_id !== undefined ? (body.project_id as number | null) : ((current.projectId as number | null) ?? null),
+        typeId: body.typeId !== undefined ? (body.typeId as number | null) : ((current.taskTypeId as number | null) ?? null),
+        entityType: (current.entityType as string | null) ?? null,
+        entityId: (current.entityId as number | null) ?? null,
+        workspaceId,
+        stageId: stageId ?? null,
+      });
+      mockTasks[index] = next;
+      return ok(route, next);
     }
     if (method === 'GET' && pathname === '/tasks/controls/overdue') {
       return ok(route, { items: [], total: 0 });

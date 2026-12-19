@@ -18,6 +18,7 @@ import {
   type TaskSortDirection,
   type TaskStatus,
 } from '../../../entities/task';
+import { taskStageFromApi, type TaskStage } from '../../../entities/task-stage';
 import { taskTypeFromApi, type TaskType } from '../../../entities/task-type';
 import { taskWorkspaceFromApi, type TaskWorkspace } from '../../../entities/task-workspace';
 
@@ -37,6 +38,7 @@ export function invalidateTaskLists(queryClient: QueryClient): void {
   // usageCount типов и tasksCount/имена пространств меняются вместе с задачами.
   void queryClient.invalidateQueries({ queryKey: ['task-types'] });
   void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+  void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
 }
 
 /** После изменения справочника типов обновляем задачи и их представления. */
@@ -137,6 +139,8 @@ export interface TaskWorkspacePayload {
   description?: string | null;
   color?: string | null;
   sortOrder?: number;
+  doneStageId?: number | null;
+  cancelledStageId?: number | null;
 }
 
 export function useCreateTaskWorkspaceMutation() {
@@ -146,6 +150,7 @@ export function useCreateTaskWorkspaceMutation() {
       apiRequest<TaskWorkspace>('/task-workspaces', { method: 'POST', body: payload }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
     },
   });
 }
@@ -168,6 +173,82 @@ export function useDeleteTaskWorkspaceMutation() {
       apiRequest<unknown>(`/task-workspaces/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+    },
+  });
+}
+
+/** GET /task-stages?workspaceId=...: стадии канбана конкретного пространства. */
+export function useTaskStagesQuery(
+  workspaceId: number | null,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: ['task-stages', workspaceId ?? 0],
+    queryFn: async () => {
+      const raw = await apiRequest<TaskStage[] | { items?: TaskStage[] }>('/task-stages', {
+        params: { workspaceId: workspaceId ?? undefined },
+      });
+      const items = Array.isArray(raw) ? raw : (raw.items ?? []);
+      return items.map(taskStageFromApi);
+    },
+    enabled: (options.enabled ?? true) && workspaceId !== null && workspaceId > 0,
+  });
+}
+
+export interface TaskStagePayload {
+  workspaceId?: number;
+  name?: string;
+  color?: string | null;
+  sortOrder?: number;
+}
+
+export function useCreateTaskStageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: TaskStagePayload & { workspaceId: number; name: string }) =>
+      apiRequest<TaskStage>('/task-stages', { method: 'POST', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
+      void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+    },
+  });
+}
+
+export function useUpdateTaskStageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: TaskStagePayload }) =>
+      apiRequest<TaskStage>(`/task-stages/${id}`, { method: 'PATCH', body: payload }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
+      invalidateTaskLists(queryClient);
+    },
+  });
+}
+
+export function useDeleteTaskStageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<unknown>(`/task-stages/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
+      void queryClient.invalidateQueries({ queryKey: ['task-workspaces'] });
+      invalidateTaskLists(queryClient);
+    },
+  });
+}
+
+export function useReorderTaskStagesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ workspaceId, stageIds }: { workspaceId: number; stageIds: number[] }) =>
+      apiRequest<TaskStage[]>('/task-stages/reorder', {
+        method: 'POST',
+        body: { workspaceId, stageIds },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['task-stages'] });
+      void queryClient.invalidateQueries({ queryKey: ['task-board'] });
     },
   });
 }
@@ -274,6 +355,7 @@ export function useCreateTaskMutation() {
       assignee_id?: number | null;
       typeId?: number | null;
       workspaceId?: number | null;
+      stageId?: number | null;
     }) =>
       apiRequest<Task>('/tasks', { method: 'POST', body: payload }),
     onSuccess: (task) => {
@@ -331,6 +413,7 @@ export interface UpdateTaskPayload {
   project_id?: number | null;
   typeId?: number | null;
   workspaceId?: number | null;
+  stageId?: number | null;
 }
 
 /** PATCH /tasks/{id}: updates editable task fields and refreshes the task cache. */
@@ -363,8 +446,21 @@ export function useReopenTaskMutation() {
 export function useMoveTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status, boardPosition }: { id: number; status: TaskStatus; boardPosition?: number }) =>
-      apiRequest<Task>(`/tasks/${id}/move`, { method: 'POST', body: { status, boardPosition } }),
+    mutationFn: ({
+      id,
+      stageId,
+      status,
+      boardPosition,
+    }: {
+      id: number;
+      stageId?: number;
+      status?: TaskStatus;
+      boardPosition?: number;
+    }) =>
+      apiRequest<Task>(`/tasks/${id}/move`, {
+        method: 'POST',
+        body: { ...(stageId !== undefined ? { stageId } : { status }), boardPosition },
+      }),
     onSuccess: (task) => {
       queryClient.setQueryData(['task', task.id], task);
       invalidateTaskLists(queryClient);

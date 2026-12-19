@@ -21,7 +21,14 @@ interface TaskWorkspaceServiceInterface
     public function create(array $data, ?int $actorId = null): TaskWorkspace;
 
     /**
-     * @param array{name?: string, description?: string|null, color?: string|null, sortOrder?: int} $data
+     * @param array{
+     *     name?: string,
+     *     description?: string|null,
+     *     color?: string|null,
+     *     sortOrder?: int,
+     *     doneStageId?: int|null,
+     *     cancelledStageId?: int|null
+     * } $data
      */
     public function update(int $id, array $data, ?int $actorId = null): TaskWorkspace;
 

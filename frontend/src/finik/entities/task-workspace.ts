@@ -11,6 +11,8 @@ export interface TaskWorkspace {
   color: string | null;
   sortOrder: number;
   isDefault: boolean;
+  doneStageId: number | null;
+  cancelledStageId: number | null;
   tasksCount: number;
   createdAt?: string;
   updatedAt?: string | null;
@@ -22,6 +24,8 @@ export function taskWorkspaceFromApi(raw: TaskWorkspace): TaskWorkspace {
     description: raw.description ?? null,
     color: raw.color ?? null,
     isDefault: raw.isDefault === true,
+    doneStageId: raw.doneStageId ?? null,
+    cancelledStageId: raw.cancelledStageId ?? null,
     tasksCount: raw.tasksCount ?? 0,
   };
 }

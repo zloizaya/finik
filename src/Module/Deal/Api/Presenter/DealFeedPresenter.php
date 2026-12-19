@@ -14,6 +14,8 @@ use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Entity\TaskStage;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 
 use function array_map;
@@ -34,6 +36,7 @@ final readonly class DealFeedPresenter implements PresenterInterface
         private InvoicePresenter $invoicePresenter,
         private AccountingEntryRepositoryInterface $entries,
         private TaskTypeRepositoryInterface $taskTypes,
+        private TaskStageRepositoryInterface $taskStages,
     ) {}
 
     public function present(mixed $value): array
@@ -101,6 +104,8 @@ final readonly class DealFeedPresenter implements PresenterInterface
             'title' => $task->getTitle(),
             'description' => $task->getDescription(),
             'status' => $task->getStatus()->value,
+            'stageId' => $task->getStageId(),
+            'stage' => $this->presentTaskStage($task->getStageId()),
             'priority' => $task->getPriority()->value,
             'dueDate' => $task->getDueDate()?->format('Y-m-d'),
             'completedAt' => $task->getCompletedAt()?->format(DATE_ATOM),
@@ -113,6 +118,25 @@ final readonly class DealFeedPresenter implements PresenterInterface
             'createdAt' => $task->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $task->getUpdatedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}|null
+     */
+    private function presentTaskStage(?int $stageId): ?array
+    {
+        if ($stageId === null) {
+            return null;
+        }
+        $stage = $this->taskStages->findById($stageId);
+
+        return $stage instanceof TaskStage ? [
+            'id' => $stage->getId(),
+            'workspaceId' => $stage->getWorkspaceId(),
+            'name' => $stage->getName(),
+            'color' => $stage->getColor(),
+            'sortOrder' => $stage->getSortOrder(),
+        ] : null;
     }
 
     /**

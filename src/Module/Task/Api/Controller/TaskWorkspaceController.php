@@ -35,8 +35,7 @@ final readonly class TaskWorkspaceController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private TaskWorkspacePresenter $presenter,
-    ) {
-    }
+    ) {}
 
     #[OA\Get(
         path: '/task-workspaces',
@@ -134,13 +133,19 @@ final readonly class TaskWorkspaceController
         if (array_key_exists('sortOrder', $data)) {
             $rules['sortOrder'] = [new Integer(min: 0)];
         }
+        if (array_key_exists('doneStageId', $data)) {
+            $rules['doneStageId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+        if (array_key_exists('cancelledStageId', $data)) {
+            $rules['cancelledStageId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
 
         $result = $this->validator->validate($data, $rules);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        /** @var array{name?: string, description?: string|null, color?: string|null, sortOrder?: int} $payload */
+        /** @var array{name?: string, description?: string|null, color?: string|null, sortOrder?: int, doneStageId?: int|null, cancelledStageId?: int|null} $payload */
         $payload = $this->typedPayload($data);
 
         try {
@@ -212,6 +217,16 @@ final readonly class TaskWorkspaceController
         }
         if (array_key_exists('sortOrder', $data) && $data['sortOrder'] !== null) {
             $result['sortOrder'] = (int) $data['sortOrder'];
+        }
+        if (array_key_exists('doneStageId', $data)) {
+            $result['doneStageId'] = $data['doneStageId'] === null || $data['doneStageId'] === ''
+                ? null
+                : (int) $data['doneStageId'];
+        }
+        if (array_key_exists('cancelledStageId', $data)) {
+            $result['cancelledStageId'] = $data['cancelledStageId'] === null || $data['cancelledStageId'] === ''
+                ? null
+                : (int) $data['cancelledStageId'];
         }
 
         return $result;

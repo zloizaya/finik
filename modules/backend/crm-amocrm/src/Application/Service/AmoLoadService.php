@@ -45,6 +45,8 @@ use App\Module\Module\Application\Service\ModuleService;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskStatus;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Shared\CustomField\Domain\Enum\CustomFieldEntityType;
 use App\Shared\CustomField\Domain\Enum\CustomFieldType;
 use App\Shared\CustomField\Domain\Service\CustomFieldServiceInterface;
@@ -121,6 +123,8 @@ final readonly class AmoLoadService
         private DealContactRepositoryInterface $dealContacts,
         private DealCommentRepositoryInterface $dealComments,
         private TaskRepositoryInterface $tasks,
+        private TaskStageRepositoryInterface $taskStages,
+        private TaskWorkspaceRepositoryInterface $taskWorkspaces,
         private AmoCallRepositoryInterface $calls,
         private AmoEventRepositoryInterface $events,
         private AmoUnsortedRepositoryInterface $unsorted,
@@ -130,8 +134,7 @@ final readonly class AmoLoadService
         private ModuleService $modules,
         private CustomFieldServiceInterface $customFields,
         private CrmUserMappingRepositoryInterface $userMappings,
-    ) {
-    }
+    ) {}
 
     /**
      * @param list<int> $excludeStatusIds
@@ -711,10 +714,24 @@ final readonly class AmoLoadService
             $payload['entity_id'] ?? null,
         );
 
+        $workspace = $this->taskWorkspaces->findDefault();
+        $workspaceId = $workspace?->getId();
+        $stageId = null;
+        if ($workspace !== null && $workspaceId !== null) {
+            if ($completed && $workspace->getDoneStageId() !== null) {
+                $stageId = $workspace->getDoneStageId();
+            } else {
+                $stages = $this->taskStages->findByWorkspace($workspaceId);
+                $stageId = $stages === [] ? null : $stages[0]->getId();
+            }
+        }
+
         $task = new Task(
             title: $title,
             status: $completed ? TaskStatus::Done : TaskStatus::Todo,
             dueDate: $dueDate,
+            workspaceId: $workspaceId,
+            stageId: $stageId,
             entityType: $entityType,
             entityId: $entityId,
         );

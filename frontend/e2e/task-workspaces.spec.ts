@@ -39,10 +39,10 @@ test('tasks page: «Мои задачи» shows only assigned tasks, workspace s
   });
   await expect(qa(page, 'tasks-page')).toBeVisible();
 
-  // По умолчанию открыты «Мои задачи»: только задачи, где менеджер исполнитель.
-  await expect(qa(page, 'tasks-board')).toContainText('Моя задача в продажах');
-  await expect(qa(page, 'tasks-board')).toContainText('Моя задача в поддержке');
-  await expect(qa(page, 'tasks-board')).not.toContainText('Чужая задача продаж');
+  // По умолчанию открыты «Мои задачи» (таблица): только задачи, где менеджер исполнитель.
+  await expect(qa(page, 'tasks-table')).toContainText('Моя задача в продажах');
+  await expect(qa(page, 'tasks-table')).toContainText('Моя задача в поддержке');
+  await expect(qa(page, 'tasks-table')).not.toContainText('Чужая задача продаж');
   await expect
     .poll(() => requestLog.some((entry) => entry.includes('/tasks/board') && entry.includes('mine=assignee')))
     .toBe(true);
@@ -62,7 +62,7 @@ test('tasks page: «Мои задачи» shows only assigned tasks, workspace s
 
   // В «Моих задачах» пространство по умолчанию — дефолтное.
   await selectGravityOption(page, 'tasks-workspace-select', 'Мои задачи');
-  await expect(qa(page, 'tasks-board')).toContainText('Моя задача в поддержке');
+  await expect(qa(page, 'tasks-table')).toContainText('Моя задача в поддержке');
   await qa(page, 'task-create').click();
   await expect(qa(page, 'task-create-dialog')).toBeVisible();
   await expect(qa(page, 'task-create-workspace')).toContainText('Поддержка');

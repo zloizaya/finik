@@ -94,6 +94,7 @@ use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
+use App\Module\Task\Api\Controller\TaskStageController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\Task\Api\Controller\TaskWorkspaceController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
@@ -569,6 +570,24 @@ return [
     Route::delete('/absence-types/{id}')
         ->action([AbsenceTypeController::class, 'delete'])
         ->name('absence-type/delete'),
+
+    Route::get('/task-stages')
+        ->action([TaskStageController::class, 'index'])
+        ->name('task-stage/index'),
+    Route::post('/task-stages/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskStageController::class, 'reorder'])
+        ->name('task-stage/reorder'),
+    Route::post('/task-stages')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskStageController::class, 'create'])
+        ->name('task-stage/create'),
+    Route::patch('/task-stages/{id}')
+        ->action([TaskStageController::class, 'update'])
+        ->name('task-stage/update'),
+    Route::delete('/task-stages/{id}')
+        ->action([TaskStageController::class, 'delete'])
+        ->name('task-stage/delete'),
 
     Route::get('/task-workspaces')
         ->action([TaskWorkspaceController::class, 'index'])

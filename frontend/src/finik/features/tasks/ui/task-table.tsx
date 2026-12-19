@@ -9,10 +9,8 @@ import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { Calendar, ChevronDown, ChevronUp } from '@gravity-ui/icons';
 import {
   TASK_PRIORITY_LABELS,
-  TASK_STATUS_LABELS,
   type Task,
   type TaskPriority,
-  type TaskStatus,
 } from '../../../entities/task';
 import { formatDateRu } from '../../../shared/lib/date';
 import { isInteractiveRowClick } from '../../../shared/lib/table';
@@ -22,18 +20,11 @@ import {
   useVisibleColumns,
   type ColumnOption,
 } from '../../../shared/ui';
+import { TaskStageBadge } from './task-stage-badge';
 import { TaskTypeBadge } from './task-type-badge';
 import styles from './task-table.module.css';
 
 export type TaskSortKey = 'title' | 'dueDate';
-
-const STATUS_THEME: Record<TaskStatus, 'normal' | 'info' | 'warning' | 'success' | 'danger'> = {
-  todo: 'normal',
-  in_progress: 'info',
-  review: 'warning',
-  done: 'success',
-  cancelled: 'danger',
-};
 
 const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
   low: 'normal',
@@ -120,12 +111,14 @@ export function TaskTable({
     },
     {
       id: 'status',
-      name: 'Статус',
-      width: 130,
+      name: 'Стадия',
+      width: 170,
       template: (task) => (
-        <Label size="s" theme={STATUS_THEME[task.status]}>
-          {TASK_STATUS_LABELS[task.status]}
-        </Label>
+        <TaskStageBadge
+          stage={task.stage}
+          fallback={task.stageId === null || task.stageId === undefined ? 'Без стадии' : undefined}
+          qa={`task-stage-${task.id}`}
+        />
       ),
     },
     {

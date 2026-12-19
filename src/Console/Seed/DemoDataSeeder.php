@@ -120,8 +120,10 @@ use App\Module\Settings\Domain\Enum\SettingKey;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskPriority;
 use App\Module\Task\Domain\Enum\TaskStatus;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
+use App\Module\Task\Domain\ValueObject\TaskStageDefaults;
 use App\Module\Tax\Domain\Entity\TaxObligation;
 use App\Module\Tax\Domain\Entity\TaxProfile;
 use App\Module\Tax\Domain\Enum\TaxObligationKind;
@@ -164,9 +166,9 @@ final class DemoDataSeeder
         private readonly DealRepositoryInterface $dealRepository,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
         private readonly TaskWorkspaceRepositoryInterface $taskWorkspaceRepository,
+        private readonly TaskStageRepositoryInterface $taskStageRepository,
         private readonly CustomFieldServiceInterface $customFields,
-    ) {
-    }
+    ) {}
 
     public function seed(): int
     {
@@ -1525,6 +1527,7 @@ final class DemoDataSeeder
         $workspaceId = $this->taskWorkspaceRepository->findDefault()?->getId();
 
         $reportTypeId = $taskTypes['Другое'] ?? null;
+        $reportStageId = $this->stageIdForStatus($workspaceId, TaskStatus::InProgress);
         $reportTask = $this->ensure(
             Task::class,
             ['title' => 'Подготовить отчёт по бюджету за месяц'],
@@ -1543,11 +1546,13 @@ final class DemoDataSeeder
                 0,
                 typeId: $reportTypeId,
                 workspaceId: $workspaceId,
+                stageId: $reportStageId,
             ),
         );
         $this->assignTaskType($reportTask, $reportTypeId);
 
         $documentTypeId = $taskTypes['Встреча'] ?? null;
+        $documentStageId = $this->stageIdForStatus($workspaceId, TaskStatus::Todo);
         $documentTask = $this->ensure(
             Task::class,
             ['title' => 'Сверить акт с ООО Ромашка'],
@@ -1568,11 +1573,13 @@ final class DemoDataSeeder
                 $documentId,
                 $documentTypeId,
                 $workspaceId,
+                $documentStageId,
             ),
         );
         $this->assignTaskType($documentTask, $documentTypeId);
 
         $stockTypeId = $taskTypes['Другое'] ?? null;
+        $stockStageId = $this->stageIdForStatus($workspaceId, TaskStatus::Review);
         $stockTask = $this->ensure(
             Task::class,
             ['title' => 'Проверить остатки на складе'],
@@ -1591,11 +1598,13 @@ final class DemoDataSeeder
                 2,
                 typeId: $stockTypeId,
                 workspaceId: $workspaceId,
+                stageId: $stockStageId,
             ),
         );
         $this->assignTaskType($stockTask, $stockTypeId);
 
         $monthTypeId = $taskTypes['Другое'] ?? null;
+        $monthStageId = $this->stageIdForStatus($workspaceId, TaskStatus::Done);
         $monthTask = $this->ensure(
             Task::class,
             ['title' => 'Закрыть месяц в учёте'],
@@ -1614,6 +1623,7 @@ final class DemoDataSeeder
                 3,
                 typeId: $monthTypeId,
                 workspaceId: $workspaceId,
+                stageId: $monthStageId,
             ),
         );
         $this->assignTaskType($monthTask, $monthTypeId);
@@ -1655,6 +1665,7 @@ final class DemoDataSeeder
             }
 
             $typeId = $taskTypes[$definition['type']] ?? null;
+            $definitionStageId = $this->stageIdForStatus($workspaceId, $definition['status']);
             $task = $this->ensure(
                 Task::class,
                 ['title' => $definition['title']],
@@ -1675,10 +1686,27 @@ final class DemoDataSeeder
                     $deal->getId(),
                     $typeId,
                     $workspaceId,
+                    $definitionStageId,
                 ),
             );
             $this->assignTaskType($task, $typeId);
         }
+    }
+
+    private function stageIdForStatus(?int $workspaceId, TaskStatus $status): ?int
+    {
+        if ($workspaceId === null) {
+            return null;
+        }
+        $name = mb_strtolower(TaskStageDefaults::nameForLegacyStatus($status->value));
+        $stages = $this->taskStageRepository->findByWorkspace($workspaceId);
+        foreach ($stages as $stage) {
+            if (mb_strtolower($stage->getName()) === $name) {
+                return $stage->getId();
+            }
+        }
+
+        return $stages === [] ? null : $stages[0]->getId();
     }
 
     private function assignTaskType(?object $task, ?int $typeId): void

@@ -122,7 +122,7 @@ return (static function (): array {
             'frontendFeatures' => ['projects'],
             'softDeps' => ['counterparty'],
         ]),
-        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task', 'task-type'], [
+        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task', 'task-type', 'task-stage'], [
             'backendModules' => ['Task'],
             'frontendFeatures' => ['tasks'],
             'softDeps' => ['project'],

@@ -36,6 +36,12 @@ interface TaskRepositoryInterface
     /** Количество неудалённых задач в рабочем пространстве. */
     public function countByWorkspace(int $workspaceId): int;
 
+    /** Количество неудалённых задач на стадии. */
+    public function countByStage(int $stageId): int;
+
+    /** @return list<Task> */
+    public function findByWorkspace(int $workspaceId): array;
+
     /**
      * Постраничная выборка с серверной фильтрацией и сортировкой.
      *
@@ -53,9 +59,9 @@ interface TaskRepositoryInterface
         string $direction = 'asc',
         bool $includeDeleted = false,
     ): PaginatedResult;
-    public function maxBoardPosition(string $status): int;
+    public function maxBoardPosition(int $stageId): int;
     /** @return list<Task> */
-    public function findByStatusForUpdate(string $status): array;
+    public function findByStageForUpdate(int $stageId): array;
     public function save(Task $task): void;
     public function delete(Task $task): void;
 }

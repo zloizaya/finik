@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { taskStageRefFromApi, type TaskStageRef } from './task-stage';
 import type { TaskTypeRef } from './task-type';
 
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled';
@@ -14,6 +15,9 @@ export interface Task {
   title: string;
   description: string | null;
   status: TaskStatus;
+  /** Стадия пространства (аддитивное поле API). */
+  stageId?: number | null;
+  stage?: TaskStageRef | null;
   priority: TaskPriority;
   dueDate: string | null;
   completedAt: string | null;
@@ -43,7 +47,7 @@ export interface Task {
 }
 
 export interface TaskBoard {
-  columns: Record<TaskStatus, Task[]>;
+  columns: Record<string, Task[]>;
   total: number;
 }
 
@@ -68,6 +72,8 @@ export function taskFromApi(raw: Task): Task {
     authorName: raw.authorName ?? null,
     entityType: raw.entityType ?? null,
     entityId: raw.entityId ?? null,
+    stageId: raw.stageId ?? null,
+    stage: taskStageRefFromApi(raw.stage),
     typeId,
     taskTypeId: raw.taskTypeId ?? typeId,
     taskType: raw.taskType ?? null,
