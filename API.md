@@ -4410,6 +4410,23 @@ Idempotency-Replayed: true
 
 Активная штатная единица у сотрудника может быть только одна: повторное назначение возвращает `409`, в БД действует частичный уникальный индекс. Занятые ставки и вакансии считаются по активным должностям и единицам на текущую дату; ставки возвращаются строкой с двумя знаками. Должности и единицы ведутся `admin`/`manager`; `accountant` имеет доступ только на чтение (GET-маршруты). UI: раздел «Штатное расписание» (`#/staffing`, группа «Персонал», скрыт при отключённом модуле `employee`), блок «Штатная единица» в карточке сотрудника.
 
+### 25.11. Образование, сертификаты, воинский учёт, согласия и контакты
+
+| Метод | Путь | Название | Доступ |
+|---|---|---|---|
+| GET/POST | `/employees/{id}/education` | `employee/education/index`, `employee/education/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/education/{itemId}` | `employee/education/update`, `employee/education/delete` | admin/manager |
+| GET/POST | `/employees/{id}/certifications` | `employee/certification/index`, `employee/certification/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/certifications/{itemId}` | `employee/certification/update`, `employee/certification/delete` | admin/manager |
+| GET/PUT/DELETE | `/employees/{id}/military` | `employee/military/view`, `employee/military/save`, `employee/military/delete` | чтение admin/accountant/manager, изменение admin/manager |
+| GET/POST | `/employees/{id}/consents` | `employee/consent/index`, `employee/consent/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/consents/{itemId}` | `employee/consent/update`, `employee/consent/delete` | admin/manager |
+| POST | `/employees/{id}/consents/{itemId}/revoke` | `employee/consent/revoke` | admin/manager (выставляет `revokedAt`, запись не удаляется) |
+| GET/POST | `/employees/{id}/contacts` | `employee/contact/index`, `employee/contact/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/contacts/{itemId}` | `employee/contact/update`, `employee/contact/delete` | admin/manager |
+
+Валидация: `level` ∈ `secondary|vocational|higher|postgraduate`, `graduationYear` не в будущем и ≥1900; `registrationType` ∈ `general|special`; `type` согласия ∈ `personal_data|medical|military`; `type` контакта ∈ `emergency|family`; телефон `^\+7\d{10}$`, email корректен, `expiresAt` сертификата/согласия в будущем. `fileAttachmentId` проверяется на существование в `attachments`. Все списки сортируются по `id ASC`, ответы 200/201/404/409/422.
+
 ---
 
 ## 26. Inventory — товары, склады, движения и закупки

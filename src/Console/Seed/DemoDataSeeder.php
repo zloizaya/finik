@@ -68,6 +68,11 @@ use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Department\Domain\Entity\Department;
 use App\Module\Employee\Domain\Entity\EmployeeDocument;
 use App\Module\Employee\Domain\Entity\EmployeeDocumentKind;
+use App\Module\Employee\Domain\Entity\EmployeeCertification;
+use App\Module\Employee\Domain\Entity\EmployeeConsent;
+use App\Module\Employee\Domain\Entity\EmployeeContact;
+use App\Module\Employee\Domain\Entity\EmployeeEducation;
+use App\Module\Employee\Domain\Entity\EmployeeMilitary;
 use App\Module\Employee\Domain\Entity\EmploymentContract;
 use App\Module\Employee\Domain\Entity\HrOrder;
 use App\Module\Employee\Domain\ValueObject\EmployeeDocumentKindDefaults;
@@ -195,6 +200,7 @@ final class DemoDataSeeder
         $this->seedEmployeeDocumentKinds();
         $this->seedEmployees($legalEntityId);
         $this->seedEmployeeHrDemo();
+        $this->seedEmployeeProfileDemo();
         $this->seedFixedAssets($legalEntityId);
         $this->seedDocuments($legalEntityId, $adminId);
         $this->seedAccounting($adminId);
@@ -2943,5 +2949,21 @@ final class DemoDataSeeder
     private function firstTransaction(): ?Transaction
     {
         return $this->findOne(Transaction::class, ['type' => Transaction::TYPE_INCOME]);
+    }
+
+    private function seedEmployeeProfileDemo(): void
+    {
+        $employee = $this->findOne(Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);
+        if (!$employee instanceof Employee || $employee->getId() === null) {
+            return;
+        }
+        $id = $employee->getId();
+        $today = new DateTimeImmutable('today');
+
+        $this->ensure(EmployeeEducation::class, ['employee_id' => $id, 'institution' => 'МГУ им. М. В. Ломоносова'], static fn(): EmployeeEducation => new EmployeeEducation($id, 'higher', 'МГУ им. М. В. Ломоносова', 'Экономический', 'Бухгалтерский учёт', 2012, 'ВК-001'));
+        $this->ensure(EmployeeCertification::class, ['employee_id' => $id, 'number' => 'CERT-001'], static fn(): EmployeeCertification => new EmployeeCertification($id, 'Главный бухгалтер', 'ИПБ России', $today->modify('-1 year'), $today->modify('+1 year'), 'CERT-001'));
+        $this->ensure(EmployeeMilitary::class, ['employee_id' => $id], static fn(): EmployeeMilitary => new EmployeeMilitary($id, 'рядовой', 'годен', 'ВУС-1', 'general'));
+        $this->ensure(EmployeeConsent::class, ['employee_id' => $id, 'type' => 'personal_data'], static fn(): EmployeeConsent => new EmployeeConsent($id, 'personal_data', $today->modify('-30 days'), $today->modify('+1 year')));
+        $this->ensure(EmployeeContact::class, ['employee_id' => $id, 'phone' => '+79990000001'], static fn(): EmployeeContact => new EmployeeContact($id, 'emergency', 'Петрова Мария', 'супруга', '+79990000001', 'petrova@example.com'));
     }
 }

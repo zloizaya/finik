@@ -34,6 +34,7 @@ import {
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
 import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
 import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
+import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
 import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
 import {
   AUDIT_ACTION_LABELS,
@@ -159,8 +160,14 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canViewContracts = usePermission(PERMISSIONS.employeeContractRead);
   const canViewOrders = usePermission(PERMISSIONS.hrOrderRead);
   const canViewHistory = usePermission(PERMISSIONS.employeeHistoryRead);
+  const canViewEducation = usePermission(PERMISSIONS.employeeEducationRead);
+  const canViewCertifications = usePermission(PERMISSIONS.employeeCertificationRead);
+  const canViewMilitary = usePermission(PERMISSIONS.employeeMilitaryRead);
+  const canViewConsents = usePermission(PERMISSIONS.employeeConsentRead);
+  const canViewContacts = usePermission(PERMISSIONS.employeeContactRead);
+  const canViewProfile = canViewEducation || canViewCertifications || canViewMilitary || canViewConsents || canViewContacts;
   const canViewStaffUnit = usePermission(PERMISSIONS.staffUnitRead);
-  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -347,13 +354,14 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
-      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory) ? (
+      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile) ? (
         <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
           <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
           {canViewDocuments ? <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button> : null}
           {canViewContracts ? <button type="button" role="tab" aria-selected={activeTab === 'contracts'} className={activeTab === 'contracts' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('contracts')}>Договоры</button> : null}
           {canViewOrders ? <button type="button" role="tab" aria-selected={activeTab === 'orders'} className={activeTab === 'orders' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('orders')}>Приказы</button> : null}
           {canViewHistory ? <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('history')}>История</button> : null}
+          {canViewProfile ? <button type="button" role="tab" aria-selected={activeTab === 'profile'} className={activeTab === 'profile' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('profile')}>Анкета</button> : null}
         </div>
       ) : null}
 
@@ -372,6 +380,10 @@ function EmployeeDetailContent({ id }: { id: number }) {
       ) : activeTab === 'history' ? (
         <SectionCard title="Кадровая история" qa="employee-hr-history-card">
           <EmployeeHistoryPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'profile' ? (
+        <SectionCard title="Анкета сотрудника" qa="employee-profile-card">
+          <EmployeeProfilePanel employeeId={employee.id} />
         </SectionCard>
       ) : (
       <div className={styles.cards}>

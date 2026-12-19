@@ -30,6 +30,7 @@ use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentController;
 use App\Module\Employee\Api\Controller\EmployeeHistoryController;
+use App\Module\Employee\Api\Controller\EmployeeProfileController;
 use App\Module\Employee\Api\Controller\EmploymentContractController;
 use App\Module\Employee\Api\Controller\HrOrderController;
 use App\Module\Employee\Api\Controller\StaffPositionController;
@@ -1608,6 +1609,73 @@ return [
     Route::get('/hr-orders/{id}/pdf')
         ->action([HrOrderController::class, 'pdf'])
         ->name('hr/order/pdf'),
+
+
+    Route::get('/employees/{id}/education')
+        ->action([EmployeeProfileController::class, 'education'])
+        ->name('employee/education/index'),
+    Route::post('/employees/{id}/education')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createEducation'])
+        ->name('employee/education/create'),
+    Route::patch('/employees/{id}/education/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateEducation'])
+        ->name('employee/education/update'),
+    Route::delete('/employees/{id}/education/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteEducation'])
+        ->name('employee/education/delete'),
+    Route::get('/employees/{id}/certifications')
+        ->action([EmployeeProfileController::class, 'certifications'])
+        ->name('employee/certification/index'),
+    Route::post('/employees/{id}/certifications')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createCertification'])
+        ->name('employee/certification/create'),
+    Route::patch('/employees/{id}/certifications/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateCertification'])
+        ->name('employee/certification/update'),
+    Route::delete('/employees/{id}/certifications/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteCertification'])
+        ->name('employee/certification/delete'),
+    Route::get('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'military'])
+        ->name('employee/military/view'),
+    Route::put('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'saveMilitary'])
+        ->name('employee/military/save'),
+    Route::delete('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'deleteMilitary'])
+        ->name('employee/military/delete'),
+    Route::get('/employees/{id}/consents')
+        ->action([EmployeeProfileController::class, 'consents'])
+        ->name('employee/consent/index'),
+    Route::post('/employees/{id}/consents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createConsent'])
+        ->name('employee/consent/create'),
+    Route::post('/employees/{id}/consents/{itemId}/revoke')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'revokeConsent'])
+        ->name('employee/consent/revoke'),
+    Route::patch('/employees/{id}/consents/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateConsent'])
+        ->name('employee/consent/update'),
+    Route::delete('/employees/{id}/consents/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteConsent'])
+        ->name('employee/consent/delete'),
+    Route::get('/employees/{id}/contacts')
+        ->action([EmployeeProfileController::class, 'contacts'])
+        ->name('employee/contact/index'),
+    Route::post('/employees/{id}/contacts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createContact'])
+        ->name('employee/contact/create'),
+    Route::patch('/employees/{id}/contacts/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateContact'])
+        ->name('employee/contact/update'),
+    Route::delete('/employees/{id}/contacts/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteContact'])
+        ->name('employee/contact/delete'),
 
     Route::put('/employees/{id}/user')
         ->action([EmployeeController::class, 'updateUser'])

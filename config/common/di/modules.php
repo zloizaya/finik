@@ -625,6 +625,8 @@ return [
     \App\Module\Employee\Domain\Service\EmployeeHistoryServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeHistoryService::class,
     \App\Module\Employee\Domain\Service\EmploymentContractServiceInterface::class => \App\Module\Employee\Application\Service\EmploymentContractService::class,
     \App\Module\Employee\Domain\Service\HrOrderServiceInterface::class => \App\Module\Employee\Application\Service\HrOrderService::class,
+    \App\Module\Employee\Domain\Repository\EmployeeProfileRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeProfileRepository::class,
+    \App\Module\Employee\Domain\Service\EmployeeProfileServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeProfileService::class,
     \App\Module\Employee\Domain\Repository\StaffPositionRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleStaffPositionRepository::class,
     \App\Module\Employee\Domain\Repository\StaffUnitRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleStaffUnitRepository::class,
     \App\Module\Employee\Domain\Service\StaffingServiceInterface::class => \App\Module\Employee\Application\Service\StaffingService::class,
