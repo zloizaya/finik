@@ -43,6 +43,7 @@ use Yiisoft\Router\HydratorAttribute\RouteArgument;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Regex;
 use Yiisoft\Validator\Rule\Required;
+use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function is_array;
@@ -67,7 +68,7 @@ final readonly class AttachmentController
         summary: 'Список вложений',
         tags: ['Attachment'],
         parameters: [
-            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact'])),
+            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee'])),
             new OA\Parameter(name: 'entityId', in: 'query', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200)),
@@ -113,8 +114,9 @@ final readonly class AttachmentController
                     required: ['file', 'entityType', 'entityId'],
                     properties: [
                         new OA\Property(property: 'file', type: 'string', format: 'binary'),
-                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact']),
+                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee']),
                         new OA\Property(property: 'entityId', type: 'string', example: '1'),
+                        new OA\Property(property: 'meta', type: 'string', description: 'JSON-объект метаданных, например {"documentId":1}', nullable: true),
                     ],
                 ),
             ),
@@ -134,6 +136,7 @@ final readonly class AttachmentController
         $result = $this->validator->validate($data, [
             'entityType' => [new Required(), new In(Attachment::ENTITY_TYPES)],
             'entityId' => [new Required(), new Regex('/^[1-9][0-9]{0,17}$/')],
+            'meta' => [new StringValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -149,6 +152,15 @@ final readonly class AttachmentController
             );
         }
 
+        $meta = null;
+        if (array_key_exists('meta', $data) && $data['meta'] !== null && $data['meta'] !== '') {
+            $decoded = is_array($data['meta']) ? $data['meta'] : json_decode((string) $data['meta'], true);
+            if (!is_array($decoded)) {
+                return $this->responseFactory->fail('meta: must be a JSON object.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+            $meta = $decoded;
+        }
+
         $userId = $request->getAttribute('userId');
 
         try {
@@ -157,6 +169,7 @@ final readonly class AttachmentController
                 (string) $data['entityType'],
                 (string) $data['entityId'],
                 is_scalar($userId) ? (string) $userId : '0',
+                $meta,
             );
         } catch (AttachmentFileTooLargeException) {
             return $this->responseFactory->fail(

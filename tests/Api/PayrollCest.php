@@ -700,7 +700,7 @@ final readonly class PayrollCest
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
         $I->sendGET('/employees');
-        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->seeResponseCodeIs(HttpCode::OK);
     }
 
     public function payrollAvailableForAccountant(ApiTester $I): void

@@ -74,17 +74,19 @@ export interface UploadAttachmentInput {
   entityType: AttachmentEntityType;
   entityId: number;
   file: File;
+  meta?: Record<string, unknown>;
 }
 
 /** POST /attachments (multipart/form-data). */
 export function useUploadAttachmentMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ entityType, entityId, file }: UploadAttachmentInput) => {
+    mutationFn: async ({ entityType, entityId, file, meta }: UploadAttachmentInput) => {
       const formData = new FormData();
       formData.append('file', file, file.name);
       formData.append('entityType', entityType);
       formData.append('entityId', String(entityId));
+      if (meta) formData.append('meta', JSON.stringify(meta));
       return apiUpload<AttachmentRaw>('/attachments', formData);
     },
     onSuccess: (_attachment, input) => {

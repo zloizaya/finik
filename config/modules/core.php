@@ -185,10 +185,17 @@ return (static function (): array {
             'backendModules' => ['FixedAsset'],
             'frontendFeatures' => ['fixed-assets'],
         ]),
-        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee', 'employee-user'], [
+        'employee' => $module('employee', 'Сотрудники', 'Кадровый учёт: документы, договоры, приказы, штат и образование.', 'Персонал', false, ['employee', 'employee-user', 'employee-document-kind'], [
+            'backendModules' => ['Employee'],
+            'frontendFeatures' => ['employee'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['payroll'],
+        ]),
+        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll'], [
             'backendModules' => ['Payroll'],
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],
+            'hardDeps' => ['employee'],
         ]),
         'absence' => $module('absence', 'Отсутствия', 'Отпуска, больничные и календарь отсутствий сотрудников.', 'Персонал', false, ['absence', 'absence-type'], [
             'backendModules' => ['Absence'],

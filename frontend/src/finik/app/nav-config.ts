@@ -344,7 +344,7 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',
-  employees: 'payroll',
+  employees: 'employee',
   payroll: 'payroll',
   absences: 'absence',
   products: 'inventory',

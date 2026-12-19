@@ -201,3 +201,7 @@
     grid-template-columns: 1fr;
   }
 }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--g-color-line-generic); }
+.tab, .tabActive { padding: 8px 14px; background: transparent; border: 0; border-bottom: 2px solid transparent; cursor: pointer; color: var(--g-color-text-secondary); font: inherit; }
+.tabActive { color: var(--g-color-text-primary); border-bottom-color: var(--g-color-base-brand); font-weight: 600; }

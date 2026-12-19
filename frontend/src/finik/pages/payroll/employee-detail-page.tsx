@@ -32,6 +32,7 @@ import {
   useTerminateEmployeeMutation,
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
+import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_ACTION_THEMES,
@@ -152,6 +153,8 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canTerminate = usePermission(PERMISSIONS.employeeTerminate);
   const canDelete = usePermission(PERMISSIONS.employeeDelete);
   const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
+  const canViewDocuments = usePermission(PERMISSIONS.employeeDocumentRead);
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -337,6 +340,18 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
+      {canViewDocuments ? (
+        <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
+          <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button>
+        </div>
+      ) : null}
+
+      {activeTab === 'documents' ? (
+        <SectionCard title="Документы сотрудника" qa="employee-documents-card">
+          <EmployeeDocumentsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : (
       <div className={styles.cards}>
         <SectionCard title="Личные данные" qa="employee-personal-card">
           <div className={styles.fieldsGrid}>
@@ -437,6 +452,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
           )}
         </SectionCard>
       </div>
+      )}
 
       <EmployeeFormModal
         open={editing}

@@ -28,6 +28,8 @@ use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
+use App\Module\Employee\Api\Controller\EmployeeDocumentController;
+use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
 use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
@@ -1466,6 +1468,34 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'create'])
         ->name('employee/create'),
+    Route::get('/employees/documents/expiring')
+        ->action([EmployeeDocumentController::class, 'expiring'])
+        ->name('employee/document/expiring'),
+    Route::get('/employee-document-kinds')
+        ->action([EmployeeDocumentKindController::class, 'index'])
+        ->name('employee-document-kind/index'),
+    Route::post('/employee-document-kinds')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeDocumentKindController::class, 'create'])
+        ->name('employee-document-kind/create'),
+    Route::patch('/employee-document-kinds/{id}')
+        ->action([EmployeeDocumentKindController::class, 'update'])
+        ->name('employee-document-kind/update'),
+
+    Route::get('/employees/{id}/documents')
+        ->action([EmployeeDocumentController::class, 'index'])
+        ->name('employee/document/index'),
+    Route::post('/employees/{id}/documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeDocumentController::class, 'create'])
+        ->name('employee/document/create'),
+    Route::patch('/employees/{id}/documents/{docId}')
+        ->action([EmployeeDocumentController::class, 'update'])
+        ->name('employee/document/update'),
+    Route::delete('/employees/{id}/documents/{docId}')
+        ->action([EmployeeDocumentController::class, 'delete'])
+        ->name('employee/document/delete'),
+
     Route::put('/employees/{id}/user')
         ->action([EmployeeController::class, 'updateUser'])
         ->name('employee-user/update'),

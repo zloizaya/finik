@@ -4334,6 +4334,33 @@ Idempotency-Replayed: true
 | `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить или удалить; у сотрудника есть начисления |
 | `422` | период вне одного месяца; сотрудник в периоде не работал; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации |
 
+### 25.8. Документы сотрудников
+
+Справочник видов документов (`employee_document_kinds`) и документы сотрудников
+(`employee_documents`) выделены в модуль `employee`. Вложения хранятся в общем
+`/attachments` с `entityType=employee`, `entityId=<id сотрудника>` и
+`meta.documentId` (необязательно). Восемь базовых видов (`passport`, `snils`,
+`inn`, `military_id`, `driver_license`, `medical_book`, `education_diploma`,
+`other`) создаются миграцией и идемпотентно `db:seed`.
+
+| Метод и путь | Имя маршрута | Доступ | Назначение |
+|--------------|--------------|--------|------------|
+| `GET /employee-document-kinds` | `employee-document-kind/index` | admin, manager, accountant | Список видов (`activeOnly=1`) |
+| `POST /employee-document-kinds` | `employee-document-kind/create` | admin | Создать вид (`code`, `name`, `requiresExpiry`, `sortOrder`, `isActive`) |
+| `PATCH /employee-document-kinds/{id}` | `employee-document-kind/update` | admin | Изменить вид (частичный payload) |
+| `GET /employees/{id}/documents` | `employee/document/index` | admin, manager, accountant | Документы сотрудника (`activeOnly=1`) |
+| `POST /employees/{id}/documents` | `employee/document/create` | admin, manager | Создать документ (`kindId`, `number`, `series`, `issuedAt`, `issuedBy`, `expiresAt`, `fileAttachmentId`, `status`, `comment`) |
+| `PATCH /employees/{id}/documents/{docId}` | `employee/document/update` | admin, manager | Частичное изменение/архивация (`status: archived`) |
+| `DELETE /employees/{id}/documents/{docId}` | `employee/document/delete` | admin, manager | Удалить документ; вложение не удаляется (FK `SET NULL`) |
+| `GET /employees/documents/expiring?days=30` | `employee/document/expiring` | admin, manager, accountant | Активные документы с истекающим сроком (`expiresAt <= today + days`, `days` 1..3650) |
+
+Валидация: `expiresAt` обязателен, если у вида `requiresExpiry=true`; указанная
+дата должна быть строго в будущем. Дубликат `(employeeId, kindId, number)` —
+`409`. `fileAttachmentId` должен существовать; тип вложения — `employee`,
+`entityId` — id сотрудника. Ответ списка документов содержит `kindName`,
+`kindRequiresExpiry`, `employeeName`; просроченные/истекающие документы UI
+подсвечивает бейджем. POST-маршруты поддерживают `Idempotency-Key`.
+
 ---
 
 ## 26. Inventory — товары, склады, движения и закупки

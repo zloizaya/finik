@@ -7,6 +7,19 @@
 
 ### Added
 
+- **Модуль «Сотрудники»: документы сотрудников.** Выделен backend-модуль
+  `Employee` (префиксы `employee`, `employee-user`, `employee-document-kind`)
+  и RBAC-права `employee/document/*`, `employee-document-kind/*`. Добавлены
+  справочник видов документов (8 базовых видов создаются миграцией и
+  идемпотентно `db:seed`) и документы с сериями/номером, сроком действия,
+  вложением, архивом и уникальностью `(employee, kind, number)`. API:
+  `GET/POST/PATCH /employee-document-kinds`, `GET/POST/PATCH/DELETE
+  /employees/{id}/documents`, `GET /employees/documents/expiring?days=30`.
+  Вложения расширены типом `employee` и опциональным `meta` (в т.ч.
+  `meta.documentId`). В карточке сотрудника добавлена вкладка «Документы» с
+  формой, загрузкой файла и бейджем истекающего срока; вкладка скрыта без
+  права чтения. Бухгалтер имеет read-only доступ к кадровым документам,
+  manager — к справочнику только на чтение, мутации видов — admin.
 - **Стадии задач по рабочим пространствам.** Добавлены `task_stages` и
   CRUD `/task-stages` (`task-stage/*`: чтение admin/manager/accountant,
   мутации admin), reorder стадий и `409` при использовании/последней стадии.

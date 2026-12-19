@@ -66,6 +66,8 @@ use App\Module\Crm\Domain\Enum\CrmProvider;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Department\Domain\Entity\Department;
+use App\Module\Employee\Domain\Entity\EmployeeDocumentKind;
+use App\Module\Employee\Domain\ValueObject\EmployeeDocumentKindDefaults;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentFlow\Domain\Enum\DocumentStatus;
@@ -187,6 +189,7 @@ final class DemoDataSeeder
         $this->seedContacts($adminId);
         $this->seedArticles();
         $this->seedInventory();
+        $this->seedEmployeeDocumentKinds();
         $this->seedEmployees($legalEntityId);
         $this->seedFixedAssets($legalEntityId);
         $this->seedDocuments($legalEntityId, $adminId);
@@ -824,6 +827,22 @@ final class DemoDataSeeder
                     500,
                     $date,
                     25_000,
+                ),
+            );
+        }
+    }
+
+    private function seedEmployeeDocumentKinds(): void
+    {
+        foreach (EmployeeDocumentKindDefaults::definitions() as $definition) {
+            $this->ensure(
+                EmployeeDocumentKind::class,
+                ['code' => $definition['code']],
+                static fn(): EmployeeDocumentKind => new EmployeeDocumentKind(
+                    $definition['code'],
+                    $definition['name'],
+                    $definition['requiresExpiry'],
+                    $definition['sortOrder'],
                 ),
             );
         }

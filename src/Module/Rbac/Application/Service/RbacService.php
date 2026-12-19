@@ -66,8 +66,15 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'task', 'assistant'],
+            'route_prefixes' => ['export', 'report', 'vat-invoice', 'fixed-asset', 'payroll', 'tax', 'task', 'assistant'],
             'routes' => [
+                // Кадровый учёт: бухгалтерия читает сотрудников, документы и
+                // справочник видов документов, но не изменяет их.
+                'employee/index',
+                'employee/view',
+                'employee/document/index',
+                'employee/document/expiring',
+                'employee-document-kind/index',
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',
@@ -240,8 +247,11 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
             'routes' => [
+                // Кадровый справочник видов документов: чтение открыто,
+                // изменение остаётся только у администратора.
+                'employee-document-kind/index',
                 'bank/providers/index',
                 'counterparty/index',
                 'counterparty/view',

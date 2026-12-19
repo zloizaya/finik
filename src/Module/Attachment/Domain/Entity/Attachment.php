@@ -46,6 +46,7 @@ class Attachment
     public const ENTITY_TYPE_COUNTERPARTY = 'counterparty';
     public const ENTITY_TYPE_CONTACT = 'contact';
     public const ENTITY_TYPE_DOCUMENT = 'document';
+    public const ENTITY_TYPE_EMPLOYEE = 'employee';
 
     /** @var list<string> */
     public const ENTITY_TYPES = [
@@ -56,6 +57,7 @@ class Attachment
         self::ENTITY_TYPE_COUNTERPARTY,
         self::ENTITY_TYPE_CONTACT,
         self::ENTITY_TYPE_DOCUMENT,
+        self::ENTITY_TYPE_EMPLOYEE,
     ];
 
     #[Column(type: 'primary')]
@@ -85,6 +87,9 @@ class Attachment
     #[Column(type: 'string(64)')]
     private string $uploadedBy;
 
+    #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
+    private ?array $meta = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -96,6 +101,7 @@ class Attachment
         int $size,
         string $storagePath,
         string $uploadedBy,
+        ?array $meta = null,
     ) {
         $this->entityType = $entityType;
         $this->entityId = $entityId;
@@ -104,6 +110,7 @@ class Attachment
         $this->size = $size;
         $this->storagePath = $storagePath;
         $this->uploadedBy = $uploadedBy;
+        $this->meta = $meta;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -151,6 +158,14 @@ class Attachment
     public function getUploadedBy(): string
     {
         return $this->uploadedBy;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getMeta(): ?array
+    {
+        return $this->meta;
     }
 
     public function getCreatedAt(): DateTimeImmutable
