@@ -17,6 +17,8 @@ vi.mock('../../../shared/api/http-client', () => ({
 import { apiRequest } from '../../../shared/api/http-client';
 import {
   useCreatePayrollAdjustmentMutation,
+  useCreateSickLeaveMutation,
+  usePreviewSickLeaveMutation,
   useRecalculatePayrollMutation,
   useUpdateEmployeeUserMutation,
   useUpdatePayrollCalendarMutation,
@@ -125,6 +127,114 @@ describe('payroll statutory API hooks', () => {
     });
     await waitFor(() => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-adjustments'] });
+    });
+  });
+
+  it('previews a sick leave and maps the calculation response without saving', async () => {
+    mockedApiRequest.mockReset();
+    mockedApiRequest.mockResolvedValueOnce({
+      employeeId: 3,
+      employeeName: 'Иванов Иван Иванович',
+      certificateNumber: 'ЭЛН-1',
+      issueDate: '2026-04-01',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'general_illness',
+      causeLabel: 'Общее заболевание',
+      policyId: 1,
+      policyName: 'Политика 2026',
+      currency: 'RUB',
+      employerAmount: 300000,
+      sfrAmount: 700000,
+      grossAmount: 1000000,
+      ndfl: 130000,
+      ndflEmployer: 39000,
+      ndflSfr: 91000,
+      contributions: 90000,
+      netAmount: 261000,
+      netSfrAmount: 609000,
+      totalNetAmount: 870000,
+      breakdown: { daily: { benefitKopecks: 100000 } },
+      warnings: ['manual_earnings_year_2024_used'],
+    } as never);
+    const queryClient = makeQueryClient();
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => usePreviewSickLeaveMutation(), { wrapper: TestWrapper });
+    const payload = {
+      employeeId: 3,
+      certificateNumber: 'ЭЛН-1',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'general_illness' as const,
+    };
+
+    let preview: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
+    await act(async () => {
+      preview = await result.current.mutateAsync(payload);
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/sick-leaves/calculate', {
+      method: 'POST',
+      body: payload,
+    });
+    expect(preview?.employerAmount).toBe(300000);
+    expect(preview?.sfrAmount).toBe(700000);
+    expect(preview?.causeLabel).toBe('Общее заболевание');
+    expect(preview?.warnings).toEqual(['manual_earnings_year_2024_used']);
+  });
+
+  it('creates a sick leave draft and invalidates sick leave and payroll queries', async () => {
+    mockedApiRequest.mockReset();
+    mockedApiRequest.mockResolvedValueOnce({
+      id: 11,
+      employeeId: 3,
+      employeeName: 'Иванов Иван Иванович',
+      certificateNumber: 'ЭЛН-1',
+      issueDate: '2026-04-01',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'general_illness',
+      status: 'draft',
+      employerAmount: 300000,
+      sfrAmount: 700000,
+      grossAmount: 1000000,
+      ndfl: 130000,
+      ndflEmployer: 39000,
+      ndflSfr: 91000,
+      contributions: 90000,
+      netAmount: 261000,
+      netSfrAmount: 609000,
+      totalNetAmount: 870000,
+      createdAt: '2026-04-01T00:00:00+00:00',
+      updatedAt: null,
+    } as never);
+    const queryClient = makeQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useCreateSickLeaveMutation(), { wrapper: TestWrapper });
+    const payload = {
+      employeeId: 3,
+      certificateNumber: 'ЭЛН-1',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'general_illness' as const,
+    };
+
+    await act(async () => {
+      await result.current.mutateAsync(payload);
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/sick-leaves', {
+      method: 'POST',
+      body: payload,
+    });
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-sick-leaves'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll'] });
     });
   });
 });

@@ -34,6 +34,7 @@ import {
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
 import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
+import { SickLeavesPanel } from '../../features/payroll/ui/sick-leaves-panel';
 import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
 import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
 import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
@@ -213,8 +214,9 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canViewContacts = usePermission(PERMISSIONS.employeeContactRead);
   const canViewProfile = canViewEducation || canViewCertifications || canViewMilitary || canViewConsents || canViewContacts;
   const canViewAbsences = usePermission(PERMISSIONS.absenceRead);
+  const canViewSickLeaves = usePermission(PERMISSIONS.payrollSickLeaveRead);
   const canViewStaffUnit = usePermission(PERMISSIONS.staffUnitRead);
-  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile' | 'absences'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile' | 'absences' | 'sick-leaves'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -401,7 +403,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
-      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile || canViewAbsences) ? (
+      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile || canViewAbsences || canViewSickLeaves) ? (
         <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
           <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
           {canViewDocuments ? <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button> : null}
@@ -409,6 +411,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
           {canViewOrders ? <button type="button" role="tab" aria-selected={activeTab === 'orders'} className={activeTab === 'orders' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('orders')}>Приказы</button> : null}
           {canViewHistory ? <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('history')}>История</button> : null}
           {canViewAbsences ? <button type="button" role="tab" aria-selected={activeTab === 'absences'} className={activeTab === 'absences' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('absences')}>Отсутствия</button> : null}
+          {canViewSickLeaves ? <button type="button" role="tab" aria-selected={activeTab === 'sick-leaves'} className={activeTab === 'sick-leaves' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('sick-leaves')}>Больничные</button> : null}
           {canViewProfile ? <button type="button" role="tab" aria-selected={activeTab === 'profile'} className={activeTab === 'profile' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('profile')}>Анкета</button> : null}
         </div>
       ) : null}
@@ -432,6 +435,10 @@ function EmployeeDetailContent({ id }: { id: number }) {
       ) : activeTab === 'absences' ? (
         <SectionCard title="Отсутствия" qa="employee-absences-card">
           <EmployeeAbsencesPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'sick-leaves' ? (
+        <SectionCard title="Больничные" qa="employee-sick-leaves-card">
+          <SickLeavesPanel employeeId={employee.id} />
         </SectionCard>
       ) : activeTab === 'profile' ? (
         <SectionCard title="Анкета сотрудника" qa="employee-profile-card">

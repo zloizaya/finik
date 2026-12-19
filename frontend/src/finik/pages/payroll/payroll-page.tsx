@@ -43,6 +43,7 @@ import {
   useRecalculatePayrollMutation,
 } from '../../features/payroll/api/payroll-api';
 import { PayrollDetailsModal } from '../../features/payroll/ui/payroll-details-modal';
+import { SickLeavesPanel } from '../../features/payroll/ui/sick-leaves-panel';
 import { PayrollFormModal } from '../../features/payroll/ui/payroll-form-modal';
 import { PayrollPayModal } from '../../features/payroll/ui/payroll-pay-modal';
 import {
@@ -98,6 +99,7 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'policies', title: 'Политики' },
   { id: 'calendar', title: 'Календарь' },
   { id: 'profiles', title: 'Профили' },
+  { id: 'sick-leaves', title: 'Больничные' },
   { id: 'report', title: 'Отчёт по ФОТ' },
 ];
 
@@ -107,7 +109,7 @@ const STATUS_THEMES: Record<PayrollPaymentStatus, 'info' | 'success' | 'unknown'
   cancelled: 'unknown',
 };
 
-type PayrollTab = 'payments' | 'adjustments' | 'policies' | 'calendar' | 'profiles' | 'report';
+type PayrollTab = 'payments' | 'adjustments' | 'policies' | 'calendar' | 'profiles' | 'sick-leaves' | 'report';
 type ReportRangeKey = 'current' | 'previous' | 'year';
 type PayrollStatusFilter = 'all' | PayrollPaymentStatus;
 
@@ -185,7 +187,7 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', content: 'Отменено' },
 ];
 
-const PAYROLL_TABS: PayrollTab[] = ['payments', 'adjustments', 'policies', 'calendar', 'profiles', 'report'];
+const PAYROLL_TABS: PayrollTab[] = ['payments', 'adjustments', 'policies', 'calendar', 'profiles', 'sick-leaves', 'report'];
 
 function parseFilters(params: URLSearchParams): PayrollPageFilters {
   const tabParam = params.get('tab');
@@ -705,7 +707,9 @@ export function PayrollPage() {
   );
 
   let content: React.ReactNode;
-  if (filters.tab === 'adjustments') {
+  if (filters.tab === 'sick-leaves') {
+    content = <SickLeavesPanel />;
+  } else if (filters.tab === 'adjustments') {
     content = <PayrollAdjustmentsPanel />;
   } else if (filters.tab === 'policies') {
     content = <PayrollPoliciesPanel />;
@@ -1030,7 +1034,9 @@ export function PayrollPage() {
                   ? 'Политики ФОТ'
                   : filters.tab === 'calendar'
                     ? 'Производственный календарь'
-                    : 'Профили сотрудников'
+                    : filters.tab === 'sick-leaves'
+                      ? 'Больничные'
+                      : 'Профили сотрудников'
         }
       >
         {content}

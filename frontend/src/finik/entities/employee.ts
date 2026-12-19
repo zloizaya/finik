@@ -176,6 +176,8 @@ export interface PayrollBreakdown {
     employmentEnd?: string;
     workingDaysInEmploymentPeriod?: number;
     absentWorkingDays?: number;
+    sickLeaveWorkingDays?: number;
+    sickLeaveDedupedWorkingDays?: number;
     workedWorkingDays?: number;
   };
   salarySource?: {
@@ -219,8 +221,32 @@ export interface PayrollBreakdown {
     contributionBase?: boolean;
     comment?: string | null;
   }[];
+  sickLeaves?: {
+    sickLeaveId?: number;
+    certificateNumber?: string;
+    startDate?: string;
+    endDate?: string;
+    cause?: string;
+    employerDays?: number;
+    sfrDays?: number;
+    workingDays?: number;
+    dedupedWithAbsencesWorkingDays?: number;
+    employerAmount?: number;
+    sfrAmount?: number;
+  }[];
+  sfrInformational?: {
+    amount?: number;
+    includedInGross?: boolean;
+    note?: string;
+  };
   lines?: PayrollBreakdownLine[];
-  bases?: { gross?: number; taxableIncome?: number; contributionBase?: number };
+  bases?: {
+    gross?: number;
+    taxableIncome?: number;
+    contributionBase?: number;
+    sickLeaveEmployer?: number;
+    sfrInformational?: number;
+  };
   ndfl?: {
     mode?: string;
     taxResidency?: string;

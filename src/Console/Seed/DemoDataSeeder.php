@@ -1093,6 +1093,20 @@ final class DemoDataSeeder
                     'districtCoefficientBps' => 10000,
                     'nonResidentNdflBps' => 3000,
                     'sickLeaveEmployerPaidDays' => 3,
+                    'sickLeaveMonthlyReferenceLimitKopecks' => null,
+                    'sickLeaveBaseLimits' => [
+                        ['year' => $year - 2, 'limitKopecks' => 222500000],
+                        ['year' => $year - 1, 'limitKopecks' => 266700000],
+                    ],
+                    'sickLeaveExperienceRules' => [
+                        ['maxExperienceMonths' => 59, 'rateBps' => 6000],
+                        ['maxExperienceMonths' => 95, 'rateBps' => 8000],
+                        ['maxExperienceMonths' => null, 'rateBps' => 10000],
+                    ],
+                    'sickLeaveCauseRatesBps' => [
+                        'work_injury' => 10000,
+                        'childcare' => 10000,
+                    ],
                 ],
             ),
         );

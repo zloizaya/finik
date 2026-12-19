@@ -34,6 +34,12 @@ vi.mock('../../features/audit/api/audit-api', () => ({
   useAuditLogsQuery: mocks.useAuditLogsQuery,
 }));
 
+vi.mock('../../features/payroll/ui/sick-leaves-panel', () => ({
+  SickLeavesPanel: ({ employeeId }: { employeeId: number }) => (
+    <div data-qa="employee-sick-leaves-panel">Больничные сотрудника #{employeeId}</div>
+  ),
+}));
+
 vi.mock('../../features/absences/api/absences-api', () => ({
   useAbsencesQuery: mocks.useAbsencesQuery,
 }));
@@ -233,6 +239,20 @@ describe('EmployeeDetailPage', () => {
     expect(screen.getByText('Отпуск')).toBeInTheDocument();
     expect(screen.getByText(/01\.12\.2026 — 05\.12\.2026/)).toBeInTheDocument();
     expect(screen.getByText('Плановый')).toBeInTheDocument();
+  });
+
+  it('shows the sick leaves tab only with payroll/sick-leave read permission', () => {
+    mocks.roles = ['accountant'];
+    mocks.permissions = [];
+
+    const { unmount } = renderWithProviders(<EmployeeDetailPage />);
+    expect(screen.queryByRole('tab', { name: 'Больничные' })).toBeNull();
+    unmount();
+
+    mocks.permissions = ['payroll/sick-leave/index'];
+    renderWithProviders(<EmployeeDetailPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Больничные' }));
+    expect(screen.getByText('Больничные сотрудника #7')).toBeInTheDocument();
   });
 
   it('renders audit records for admin', () => {

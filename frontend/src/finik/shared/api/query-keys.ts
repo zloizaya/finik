@@ -24,6 +24,7 @@ import type { AbsenceFilters } from '@/finik/entities/absence';
 import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
 import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
+import type { SickLeaveFilters } from '@/finik/entities/payroll';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
 import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
 import type { CustomFieldEntityType } from '@/finik/entities/custom-field';
@@ -213,6 +214,10 @@ export const qk = {
   payrollAdjustments: ['payroll-adjustments'] as const,
   payrollAdjustmentList: (filters: object & { page?: number; perPage?: number }) =>
     ['payroll-adjustments', filters] as const,
+  payrollSickLeaves: ['payroll-sick-leaves'] as const,
+  payrollSickLeaveList: (filters: SickLeaveFilters & { page?: number; perPage?: number }) =>
+    ['payroll-sick-leaves', filters] as const,
+  payrollSickLeave: (id: number) => ['payroll-sick-leave', id] as const,
 
   products: ['products'] as const,
   productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>

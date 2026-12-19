@@ -131,6 +131,13 @@ export const PERMISSIONS = {
   payrollAdjustmentUpdate: 'payroll/adjustment/update',
   payrollAdjustmentDelete: 'payroll/adjustment/delete',
   payrollRecalculate: 'payroll/recalculate',
+  payrollSickLeaveRead: 'payroll/sick-leave/index',
+  payrollSickLeaveCreate: 'payroll/sick-leave/create',
+  payrollSickLeaveUpdate: 'payroll/sick-leave/update',
+  payrollSickLeaveDelete: 'payroll/sick-leave/delete',
+  payrollSickLeaveApprove: 'payroll/sick-leave/approve',
+  payrollSickLeaveCancel: 'payroll/sick-leave/cancel',
+  payrollSickLeaveCalculate: 'payroll/sick-leave/calculate',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Domain\ValueObject;
 
+use App\Module\Payroll\Domain\Enum\SickLeaveCause;
 use App\Module\Payroll\Domain\Exception\PayrollPolicyInvalidException;
 
 use function array_is_list;
@@ -31,6 +32,7 @@ use function is_int;
 use function is_string;
 use function sprintf;
 use function trim;
+use function usort;
 
 /**
  * Конфигурация эффективной политики ФОТ.
@@ -45,6 +47,9 @@ final readonly class PayrollPolicyConfig
     /**
      * @param list<array{upToKopecks: int|null, rateBps: int}> $ndflBrackets
      * @param list<array{code: string, withinLimitBps: int, aboveLimitBps: int}> $contributionTariffs
+     * @param list<array{year: int, limitKopecks: int}> $sickLeaveBaseLimits
+     * @param list<array{maxExperienceMonths: int|null, rateBps: int}> $sickLeaveExperienceRules
+     * @param array<string, int> $sickLeaveCauseRatesBps
      */
     public function __construct(
         public array $ndflBrackets,
@@ -55,6 +60,16 @@ final readonly class PayrollPolicyConfig
         public int $nonResidentNdflBps = 3000,
         public int $sickLeaveEmployerPaidDays = 3,
         public ?int $sickLeaveMonthlyReferenceLimitKopecks = null,
+        public array $sickLeaveBaseLimits = [],
+        public array $sickLeaveExperienceRules = [
+            ['maxExperienceMonths' => 59, 'rateBps' => 6000],
+            ['maxExperienceMonths' => 95, 'rateBps' => 8000],
+            ['maxExperienceMonths' => null, 'rateBps' => 10000],
+        ],
+        public array $sickLeaveCauseRatesBps = [
+            'work_injury' => 10000,
+            'childcare' => 10000,
+        ],
     ) {
     }
 
@@ -71,6 +86,19 @@ final readonly class PayrollPolicyConfig
         $nonResident = self::optionalRateBps($data, 'nonResidentNdflBps', 3000);
         $sickDays = self::optionalBoundedInt($data, 'sickLeaveEmployerPaidDays', 3, 0, 30);
         $sickLimit = self::optionalNullableNonNegativeInt($data, 'sickLeaveMonthlyReferenceLimitKopecks');
+        $sickBaseLimits = array_key_exists('sickLeaveBaseLimits', $data) && $data['sickLeaveBaseLimits'] !== null
+            ? self::parseSickLeaveBaseLimits($data['sickLeaveBaseLimits'])
+            : [];
+        $sickExperienceRules = array_key_exists('sickLeaveExperienceRules', $data) && $data['sickLeaveExperienceRules'] !== null
+            ? self::parseSickLeaveExperienceRules($data['sickLeaveExperienceRules'])
+            : [
+                ['maxExperienceMonths' => 59, 'rateBps' => 6000],
+                ['maxExperienceMonths' => 95, 'rateBps' => 8000],
+                ['maxExperienceMonths' => null, 'rateBps' => 10000],
+            ];
+        $sickCauseRates = array_key_exists('sickLeaveCauseRatesBps', $data) && $data['sickLeaveCauseRatesBps'] !== null
+            ? self::parseSickLeaveCauseRates($data['sickLeaveCauseRatesBps'])
+            : ['work_injury' => 10000, 'childcare' => 10000];
 
         return new self(
             $brackets,
@@ -81,6 +109,9 @@ final readonly class PayrollPolicyConfig
             $nonResident,
             $sickDays,
             $sickLimit,
+            $sickBaseLimits,
+            $sickExperienceRules,
+            $sickCauseRates,
         );
     }
 
@@ -98,7 +129,41 @@ final readonly class PayrollPolicyConfig
             'nonResidentNdflBps' => $this->nonResidentNdflBps,
             'sickLeaveEmployerPaidDays' => $this->sickLeaveEmployerPaidDays,
             'sickLeaveMonthlyReferenceLimitKopecks' => $this->sickLeaveMonthlyReferenceLimitKopecks,
+            'sickLeaveBaseLimits' => $this->sickLeaveBaseLimits,
+            'sickLeaveExperienceRules' => $this->sickLeaveExperienceRules,
+            'sickLeaveCauseRatesBps' => $this->sickLeaveCauseRatesBps,
         ];
+    }
+
+    /** Предельная база доходов за конкретный расчётный год (null — без предела). */
+    public function sickLeaveBaseLimitForYear(int $year): ?int
+    {
+        foreach ($this->sickLeaveBaseLimits as $limit) {
+            if ($limit['year'] === $year) {
+                return $limit['limitKopecks'];
+            }
+        }
+
+        return null;
+    }
+
+    /** Процент пособия по страховому стажу в месяцах (базисные пункты). */
+    public function sickLeaveRateForExperience(int $months): int
+    {
+        $months = max(0, $months);
+        foreach ($this->sickLeaveExperienceRules as $rule) {
+            if ($rule['maxExperienceMonths'] === null || $months <= $rule['maxExperienceMonths']) {
+                return $rule['rateBps'];
+            }
+        }
+
+        return 10000;
+    }
+
+    /** Процент пособия по причине нетрудоспособности (null — по стажу). */
+    public function sickLeaveCauseRateBps(SickLeaveCause $cause): ?int
+    {
+        return $this->sickLeaveCauseRatesBps[$cause->value] ?? null;
     }
 
     /**
@@ -321,5 +386,107 @@ final readonly class PayrollPolicyConfig
         }
 
         return $value;
+    }
+
+    /**
+     * @return list<array{year: int, limitKopecks: int}>
+     */
+    private static function parseSickLeaveBaseLimits(mixed $raw): array
+    {
+        if (!is_array($raw) || !array_is_list($raw)) {
+            throw new PayrollPolicyInvalidException('config.sickLeaveBaseLimits must be a list.');
+        }
+
+        $result = [];
+        $seen = [];
+        foreach ($raw as $index => $item) {
+            if (!is_array($item)) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d] must be an object.', $index));
+            }
+            $year = $item['year'] ?? null;
+            $limit = $item['limitKopecks'] ?? null;
+            if (!is_int($year) || $year < 2000 || $year > 2200) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d].year must be between 2000 and 2200.', $index));
+            }
+            if (!is_int($limit) || $limit < 0) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d].limitKopecks must be a non-negative integer.', $index));
+            }
+            if (isset($seen[$year])) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits: duplicate year %d.', $year));
+            }
+            $seen[$year] = true;
+            $result[] = ['year' => $year, 'limitKopecks' => $limit];
+        }
+
+        usort($result, static fn (array $a, array $b): int => $a['year'] <=> $b['year']);
+
+        return $result;
+    }
+
+    /**
+     * @return list<array{maxExperienceMonths: int|null, rateBps: int}>
+     */
+    private static function parseSickLeaveExperienceRules(mixed $raw): array
+    {
+        if (!is_array($raw) || $raw === [] || !array_is_list($raw)) {
+            throw new PayrollPolicyInvalidException('config.sickLeaveExperienceRules must be a non-empty list.');
+        }
+
+        $result = [];
+        $previous = -1;
+        $hasUnlimited = false;
+        foreach ($raw as $index => $item) {
+            if (!is_array($item)) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveExperienceRules[%d] must be an object.', $index));
+            }
+            if ($hasUnlimited) {
+                throw new PayrollPolicyInvalidException('config.sickLeaveExperienceRules: unlimited rule must be the last one.');
+            }
+            if (!array_key_exists('maxExperienceMonths', $item)) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveExperienceRules[%d].maxExperienceMonths is required.', $index));
+            }
+            $max = $item['maxExperienceMonths'];
+            if ($max === null) {
+                $hasUnlimited = true;
+            } elseif (!is_int($max) || $max <= $previous) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveExperienceRules[%d].maxExperienceMonths must be an increasing non-negative integer or null.', $index));
+            } else {
+                $previous = $max;
+            }
+            $rate = $item['rateBps'] ?? null;
+            if (!is_int($rate) || $rate < 0 || $rate > 10000) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveExperienceRules[%d].rateBps must be between 0 and 10000.', $index));
+            }
+            $result[] = ['maxExperienceMonths' => $max, 'rateBps' => $rate];
+        }
+
+        if (!$hasUnlimited) {
+            throw new PayrollPolicyInvalidException('config.sickLeaveExperienceRules must end with maxExperienceMonths: null.');
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private static function parseSickLeaveCauseRates(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            throw new PayrollPolicyInvalidException('config.sickLeaveCauseRatesBps must be an object.');
+        }
+
+        $result = [];
+        foreach ($raw as $cause => $rate) {
+            if (!is_string($cause) || SickLeaveCause::tryFrom($cause) === null) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveCauseRatesBps has unknown cause "%s".', (string) $cause));
+            }
+            if (!is_int($rate) || $rate < 0 || $rate > 10000) {
+                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveCauseRatesBps.%s must be between 0 and 10000.', $cause));
+            }
+            $result[$cause] = $rate;
+        }
+
+        return $result;
     }
 }

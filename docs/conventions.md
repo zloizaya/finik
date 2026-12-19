@@ -88,6 +88,20 @@
   `payroll_policy_missing` / `production_calendar_missing`. Не-RUB сотрудники
   идут legacy-путём 13 %/30 % с предупреждением в `breakdown`; старые
   начисления без `breakdown` не пересчитываются автоматически.
+- Больничные (Payroll, `sick_leaves`): средний дневной заработок = сумма
+  доходов за 2 календарных года до года начала / 730 (авто из неотменённых
+  начислений, ручной override на год, лимиты `sickLeaveBaseLimits`), не ниже
+  дневного МРОТ (`МРОТ × 24 / 730`); процент по стажу 60/80/100 (≤59 / ≤95 /
+  ≥96 мес.) или фиксированный по причине (`sickLeaveCauseRatesBps`). Первые
+  `sickLeaveEmployerPaidDays` дней — доля работодателя, остальные —
+  информационная доля СФР; при `sickLeaveMonthlyReferenceLimitKopecks` лимит
+  месяца делится пропорционально долям. НДФЛ по частям (прогрессия политики
+  без вычета), взносы только на долю работодателя с предельной базой; в ФОТ
+  включается только доля работодателя, СФР остаётся в `breakdown` как
+  `sfrInformational` (`includedInGross: false`). Рабочие дни больничного
+  объединяются с отсутствиями (без двойного вычета). Утверждённые больничные
+  пересекающиеся с выплаченным начислением не пересчитывают его, а дают
+  предупреждение; отмена такого больничного — `409`.
 - Амортизация (FixedAsset): `linear` = `(initial − residual) / months`,
   `reducing_balance` = `book × 2 / months`; сумма ограничена остаточной;
   идемпотентно (unique `(asset_id, period_start)`).
@@ -109,6 +123,8 @@
   период **проверяются до** постановки задачи (404/422), иначе задача падала
   в воркере.
 - `POST /payroll/calculate` идемпотентен (у кого есть — `skipped`).
+- `POST /payroll/sick-leaves/calculate`, `POST /payroll/sick-leaves` и
+  `POST /payroll/sick-leaves/{id}/approve|cancel` — `Idempotency-Key`.
 - `POST /recurring-rules/{id}/run-now` — идемпотентен по периоду.
 - `asset:depreciate` — идемпотентно (existsForPeriod).
 - `POST /imports/commit` — поддерживает `Idempotency-Key`.
@@ -142,6 +158,9 @@
   оплаченного → 409; отмена оплаченного → 409.
 - `ScheduledPayment`: `markPaid` при paid/cancelled → 422.
 - `PayrollPayment`: `pay` при paid/cancelled → 409; `cancel` выплаченного → 409.
+- `SickLeave`: черновик `draft` → `approved` (пересечение с утверждённым — 409,
+  дубль номера — 409) → `cancelled`; `PATCH`/`DELETE` только для `draft`;
+  повторная отмена и отмена утверждённого из выплаченного начисления — 409.
 - `Contract`: расторгнуть `draft` нельзя → 409.
 
 ### Динамические ключи в `settings` (не в `SettingKey`)

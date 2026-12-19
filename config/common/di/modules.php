@@ -349,11 +349,13 @@ use App\Module\Payroll\Application\Service\PayrollPolicyService;
 use App\Module\Payroll\Application\Service\PayrollProfileService;
 use App\Module\Payroll\Application\Service\PayrollService;
 use App\Module\Payroll\Application\Service\ProductionCalendarService;
+use App\Module\Payroll\Application\Service\SickLeaveService;
 use App\Module\Payroll\Domain\Repository\EmployeePayrollProfileRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollAdjustmentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
@@ -364,6 +366,8 @@ use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollPolicyServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollProfileServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Domain\Service\SickLeaveCalculator;
+use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeePayrollProfileRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
@@ -371,6 +375,7 @@ use App\Module\Payroll\Infrastructure\Repository\CyclePayrollAdjustmentRepositor
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPolicyRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleSickLeaveRepository;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
@@ -648,6 +653,9 @@ return [
     PayrollContractProviderInterface::class => EmploymentContractPayrollProvider::class,
     PayrollAbsenceProviderInterface::class => AbsencePayrollProvider::class,
     PayrollCalculator::class => PayrollCalculator::class,
+    SickLeaveRepositoryInterface::class => CycleSickLeaveRepository::class,
+    SickLeaveCalculator::class => SickLeaveCalculator::class,
+    SickLeaveServiceInterface::class => SickLeaveService::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentKindRepository::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentRepository::class,
     \App\Module\Employee\Domain\Service\EmployeeDocumentServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeDocumentService::class,

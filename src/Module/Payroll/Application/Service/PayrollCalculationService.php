@@ -32,17 +32,20 @@ use App\Module\Payroll\Domain\Repository\PayrollAdjustmentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationResult;
+use App\Module\Payroll\Domain\ValueObject\PayrollSickLeave;
 use App\Module\Payroll\Domain\ValueObject\PayrollYearToDate;
 use App\Module\Payroll\Domain\ValueObject\ProductionCalendar;
 use DateTimeImmutable;
 
 use function ctype_digit;
+use function max;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -58,6 +61,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         private PayrollCalculator $calculator,
         private ?PayrollContractProviderInterface $contractProvider = null,
         private ?PayrollAbsenceProviderInterface $absenceProvider = null,
+        private ?SickLeaveRepositoryInterface $sickLeaves = null,
     ) {
     }
 
@@ -92,6 +96,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         $adjustments = $this->adjustments->findForEmployeeAndPeriod($employeeId, $periodStart, $periodEnd);
         $contracts = $this->contractProvider?->activeContractsForEmployee($employeeId, $periodStart, $periodEnd) ?? [];
         $absences = $this->absenceProvider?->absencesForEmployee($employeeId, $periodStart, $periodEnd) ?? [];
+        $sickLeaves = $this->approvedSickLeaves($employeeId, $periodStart, $periodEnd);
         $priorYtd = $this->yearToDate($employeeId, $year, $periodEnd, $excludePaymentId);
 
         return $this->calculator->calculate(new PayrollCalculationInput(
@@ -105,7 +110,56 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
             $contracts,
             $absences,
             $priorYtd,
+            $sickLeaves,
         ));
+    }
+
+    /**
+     * @return list<PayrollSickLeave>
+     */
+    private function approvedSickLeaves(
+        int $employeeId,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+    ): array {
+        if ($this->sickLeaves === null) {
+            return [];
+        }
+
+        $result = [];
+        foreach ($this->sickLeaves->findApprovedOverlapping($employeeId, $periodStart, $periodEnd) as $sickLeave) {
+            $breakdown = $sickLeave->getBreakdown();
+            $daily = is_array($breakdown) && is_array($breakdown['dailyDetail'] ?? null)
+                ? $breakdown['dailyDetail']
+                : [];
+            $days = [];
+            foreach ($daily as $day) {
+                if (!is_array($day)) {
+                    continue;
+                }
+                $date = $day['date'] ?? null;
+                $payer = $day['payer'] ?? null;
+                $amount = $day['amountKopecks'] ?? null;
+                if (!is_string($date) || !is_string($payer) || !is_int($amount)) {
+                    continue;
+                }
+                $days[] = [
+                    'date' => $date,
+                    'payer' => $payer,
+                    'amountKopecks' => max(0, $amount),
+                ];
+            }
+            $result[] = new PayrollSickLeave(
+                (int) $sickLeave->getId(),
+                $sickLeave->getCertificateNumber(),
+                $sickLeave->getStartDate()->format('Y-m-d'),
+                $sickLeave->getEndDate()->format('Y-m-d'),
+                $sickLeave->getCause(),
+                $days,
+            );
+        }
+
+        return $result;
     }
 
     private function yearToDate(

@@ -450,6 +450,10 @@ final class PayrollCest
 
     public function bulkCalculatePeriod(ApiTester $I): void
     {
+        // Массовый расчёт идёт по всей таблице сотрудников — очищаем демо-сиды,
+        // чтобы результат не зависел от порядка перемешанных тестов.
+        exec('php ' . dirname(__DIR__, 2) . '/yii payroll:clear 2>&1');
+
         $first = $this->makeEmployee($I, ['fullName' => 'Массовый Первый', 'salary' => 300000]);
         $second = $this->makeEmployee($I, ['fullName' => 'Массовый Второй', 'salary' => 700000]);
         $this->ensureStatutory($I, '2026-07-01');

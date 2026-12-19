@@ -4367,7 +4367,17 @@ legacy-расчёт 13 %/30 % с предупреждением.
   "districtCoefficientBps": 10000,
   "nonResidentNdflBps": 3000,
   "sickLeaveEmployerPaidDays": 3,
-  "sickLeaveMonthlyReferenceLimitKopecks": null
+  "sickLeaveMonthlyReferenceLimitKopecks": null,
+  "sickLeaveBaseLimits": [
+    { "year": 2024, "limitKopecks": 222500000 },
+    { "year": 2025, "limitKopecks": 266700000 }
+  ],
+  "sickLeaveExperienceRules": [
+    { "maxExperienceMonths": 59, "rateBps": 6000 },
+    { "maxExperienceMonths": 95, "rateBps": 8000 },
+    { "maxExperienceMonths": null, "rateBps": 10000 }
+  ],
+  "sickLeaveCauseRatesBps": { "work_injury": 10000, "childcare": 10000 }
 }
 ```
 
@@ -4400,6 +4410,18 @@ legacy-расчёт 13 %/30 % с предупреждением.
 `PUT` проверяет, что все даты принадлежат году, уникальны (повтор — `422`);
 отсутствие календаря за год периода расчёта даёт `422` с
 `error_data.code = production_calendar_missing`.
+
+Поля политики для больничных (все необязательны): `sickLeaveEmployerPaidDays`
+— число первых календарных дней за счёт работодателя (0..30, по умолчанию 3);
+`sickLeaveMonthlyReferenceLimitKopecks` — предельная сумма пособия за
+календарный месяц (null — без лимита, при превышении лимит распределяется
+пропорционально между долями работодателя/СФР); `sickLeaveBaseLimits` — предельные
+базы доходов по расчётным годам (`{year, limitKopecks}`); `sickLeaveExperienceRules`
+— шкала процентов по страховому стажу в месяцах (последнее правило с
+`maxExperienceMonths: null`; по умолчанию 60 % до 59 мес., 80 % до 95 мес., 100 %
+с 96 мес.); `sickLeaveCauseRatesBps` — фиксированный процент по причине
+(`work_injury` и `childcare` по умолчанию 100 %; для `general_illness`/`other`
+процент берётся по стажу).
 
 ### 25.7. Профили сотрудников и корректировки
 
@@ -4464,15 +4486,15 @@ legacy-расчёт 13 %/30 % с предупреждением.
 
 | Команда | Назначение |
 |---------|------------|
-| `php ./yii payroll:clear` | жёстко удалить все начисления и карточки сотрудников (тестовая очистка) |
+| `php ./yii payroll:clear` | жёстко удалить все начисления, больничные (каскадом с сотрудниками) и карточки сотрудников (тестовая очистка) |
 
 ### 25.10. Ошибки
 
 | Код | Причина |
 |-----|---------|
 | `404` | `Employee not found.`, `Payroll payment not found.`, `Payroll policy ... not found.`, `Payroll adjustment ... not found.`, кошелёк или категория не найдены |
-| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить, удалить или пересчитать; политика с этой датой уже существует; у сотрудника есть начисления |
-| `422` | период вне одного месяца; сотрудник в периоде не работал; нет политики (`payroll_policy_missing`) или производственного календаря (`production_calendar_missing`); некорректный конфиг политики; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации |
+| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить, удалить или пересчитать; политика с этой датой уже существует; у сотрудника есть начисления; больничный: дубликат номера (`sick_leave_certificate_duplicate`), пересечение утверждённых (`sick_leave_overlap`), неверный статус перехода, попытка отменить больничный из выплаченного начисления (`sick_leave_in_paid_payroll`) |
+| `422` | период вне одного месяца; сотрудник в периоде не работал; нет политики (`payroll_policy_missing`) или производственного календаря (`production_calendar_missing`); некорректный конфиг политики; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации; больничный: даты/ручные данные вне допустимых значений |
 
 ### 25.11. Документы сотрудников
 
@@ -4610,6 +4632,114 @@ UI: раздел «Календарь кадров» (`#/employees/calendar`, г
 при отключённом модуле `employee`), месяц/неделя, фильтр типов событий; в
 карточке сотрудника — вкладка «Отсутствия» и ссылка на начисления сотрудника
 (`#/payroll?employeeId={id}`), в дашборде — виджет «Кадровые события (30 дней)».
+
+### 25.16. Больничные листы (пособия)
+
+Учёт больничных листов сотрудников с расчётом пособия по временной
+нетрудоспособности и ручной корректировкой. Маршруты имеют имена
+`payroll/sick-leave/*`, поэтому доступны ролям admin и accountant по префиксу
+`payroll` (manager — `403`). POST-мутации и предварительный расчёт поддерживают
+`Idempotency-Key`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/sick-leaves` | `payroll/sick-leave/index` | список (постранично): фильтры `employeeId`, `status` (`draft\|approved\|cancelled`), `cause`, `from`, `to` (пересечение периода), `page`, `perPage`; сортировка `id ASC` |
+| `POST` | `/payroll/sick-leaves/calculate` | `payroll/sick-leave/calculate` | предварительный расчёт без сохранения (`200`); ошибки валидации/нет политики — `422` |
+| `POST` | `/payroll/sick-leaves` | `payroll/sick-leave/create` | создать черновик с рассчитанным снимком (`201`; дубль номера — `409`) |
+| `GET` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/view` | карточка с `breakdown` и `warnings` |
+| `PATCH` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/update` | изменить черновик и пересчитать (не `draft` — `409`) |
+| `POST` | `/payroll/sick-leaves/{id}/approve` | `payroll/sick-leave/approve` | утвердить черновик (пересечение с другим утверждённым — `409` `sick_leave_overlap`; дубль номера — `409`; пересечение с начислением — предупреждение без пересчёта) |
+| `POST` | `/payroll/sick-leaves/{id}/cancel` | `payroll/sick-leave/cancel` | отменить черновик/утверждённый; утверждённый из выплаченного начисления — `409` `sick_leave_in_paid_payroll` |
+| `DELETE` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/delete` | удалить только черновик (`draft`), иначе `409` |
+
+Тело создания/расчёта (поля `PATCH` — частично, отсутствующие не меняются):
+
+```json
+{
+  "employeeId": 1,
+  "certificateNumber": "ЭЛН-000123",
+  "issueDate": "2026-04-01",
+  "startDate": "2026-04-01",
+  "endDate": "2026-04-10",
+  "cause": "general_illness",
+  "manualEarningsYear1Kopecks": 36500000,
+  "manualEarningsYear2Kopecks": 36500000,
+  "insuranceExperienceMonthsOverride": 120
+}
+```
+
+- `employeeId` обязателен и должен существовать (`404`); `certificateNumber` —
+  1..64 символа, уникален среди неотменённых больничных сотрудника
+  (`409` `sick_leave_certificate_duplicate`; после отмены номер можно
+  использовать повторно);
+- `issueDate` необязателен (по умолчанию `startDate`); `startDate <= endDate`;
+- `cause` — `general_illness | work_injury | childcare | other`;
+- `manualEarningsYear1Kopecks`/`manualEarningsYear2Kopecks` — ручной доход за
+  1-й (`startYear − 2`) и 2-й (`startYear − 1`) расчётные годы, `null` — авто из
+  неотменённых `payroll_payments` сотрудника; `insuranceExperienceMonthsOverride`
+  — ручной страховой стаж в месяцах, `null` — из профиля сотрудника.
+
+Расчёт (чистое доменное ядро, суммы в копейках, `Rounding::halfUp`):
+
+- расчётные годы — два календарных года перед годом начала больничного;
+  доход года — сумма `breakdown.bases.contributionBase` (fallback `grossAmount`)
+  неотменённых начислений сотрудника за этот год, с заменой ручным значением,
+  если оно передано; к каждому году применяется `sickLeaveBaseLimits[year]` (если
+  задан предел); средний дневной заработок = `capped1 + capped2` / 730;
+- МРОТ-минимум: дневной `МРОТ × 24 / 730` берётся из `regionalMrotKopecks`
+  профиля или `mrotKopecks` политики; если он больше среднего дневного
+  заработка — применяется МРОТ (предупреждение `mrot_daily_floor_applied`);
+- процент пособия: для причины из `sickLeaveCauseRatesBps` — фиксированный
+  (по умолчанию `work_injury`/`childcare` — 100 %), иначе по страховому стажу:
+  60 % при стаже ≤ 59 мес., 80 % при 60..95 мес., 100 % при ≥ 96 мес.;
+- дневное пособие = `halfUp(дневная база × rateBps / 10000)`; календарные дни
+  больничного разбиваются по месяцам; первые `sickLeaveEmployerPaidDays` дней
+  (по умолчанию 3) — доля работодателя, остальные — информационная доля СФР;
+  если задан `sickLeaveMonthlyReferenceLimitKopecks`, сумма за каждый месяц
+  ограничивается лимитом с пропорциональным распределением между долями;
+- НДФЛ считается отдельно на долю работодателя и долю СФР по прогрессивным
+  брекетам политики (для нерезидента — `nonResidentNdflBps`), без ежемесячного
+  вычета; `netAmount = employerAmount − ndflEmployer`,
+  `netSfrAmount = sfrAmount − ndflSfr`;
+- страховые взносы начисляются **только на долю работодателя** в пределах
+  `contributionBaseLimitKopecks` и тарифа профиля (нарастающая база по
+  неотменённым начислениям года до даты начала больничного); доля СФР в базу
+  взносов не входит.
+
+Ответ карточки/списка: `id`, `employeeId`, `employeeName`, `certificateNumber`,
+`issueDate`, `startDate`, `endDate`, `cause`, `causeLabel`, `status`,
+`statusLabel`, `manualEarningsYear1Kopecks`, `manualEarningsYear2Kopecks`,
+`insuranceExperienceMonthsOverride`, `referenceYear1`, `referenceYear2`,
+`policyId`, `breakdown`, `employerAmount`, `sfrAmount`, `grossAmount`, `ndfl`,
+`ndflEmployer`, `ndflSfr`, `contributions`, `netAmount`, `netSfrAmount`,
+`totalNetAmount`, `warnings`, `createdByUserId`, `createdAt`, `updatedAt`.
+`breakdown` содержит `reference` (годы, доходы, лимиты, средний дневной),
+`mrot`, `experience`, `daily`, `days`, `months`, `dailyDetail` (по дням:
+`date`, `payer: employer|sfr`, `amountKopecks`), итоги, `ndflDetail`,
+`contributionsDetail`, `approval` / `cancellation` и `warnings`. Ответ
+предварительного расчёта содержит те же суммы и `breakdown`, но без `id`/`status`
+(ничего не сохраняется).
+
+Интеграция с ФОТ: утверждённые больничные (`status = approved`), пересекающие
+месяц начисления, при расчёте/пересчёте `payroll_payments` уменьшают рабочие дни
+оклада (рабочие даты объединяются с отсутствиями по общему множеству — двойного
+вычета нет) и добавляют **долю работодателя** в `grossAmount`, облагаемую базу
+НДФЛ, базу и сумму взносов; `netAmount = grossAmount − ndfl`. Информационная
+доля СФР в `grossAmount`/`netAmount`/взносы не входит и попадает в
+`breakdown.sickLeaves` и `breakdown.sfrInformational` (`includedInGross: false`).
+Выплаченные и отменённые начисления автоматически не пересчитываются: утверждение
+больничного с пересечением выплаченного/рассчитанного начисления возвращает
+предупреждение `overlaps_paid_payroll_payment:<id>` /
+`overlaps_calculated_payroll_payment:<id>` и `breakdown.approval.overlappingPayments`,
+не меняя начисления; для рассчитанного начисления доступен ручной пересчёт, для
+выплаченного — корректировка следующего периода. Отменить утверждённый больничный,
+пересекающий выплаченное начисление, нельзя (`409`).
+
+UI: вкладка «Больничные» на `#/payroll` (список с фильтрами по сотруднику,
+статусу и причине, создание/изменение черновика с предварительным расчётом и
+ручными доходами/стажем, утверждение, отмена, удаление черновика, детали с
+разбивкой работодатель/СФР), а также вкладка «Больничные» в карточке сотрудника
+(видна при праве `payroll/sick-leave/index`).
 
 ---
 

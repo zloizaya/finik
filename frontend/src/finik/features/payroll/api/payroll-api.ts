@@ -39,12 +39,18 @@ import {
   payrollCalendarFromApi,
   payrollPolicyFromApi,
   payrollProfileFromApi,
+  sickLeaveFromApi,
+  sickLeavePreviewFromApi,
   type PayrollAdjustmentKind,
   type PayrollAdjustmentPayload,
   type PayrollCalendar,
   type PayrollPolicyPayload,
   type PayrollProfile,
   type PayrollProfilePayload,
+  type SickLeave,
+  type SickLeaveFilters,
+  type SickLeavePayload,
+  type SickLeavePreview,
 } from '../../../entities/payroll';
 
 /** GET /employees?search=&status= */
@@ -423,6 +429,117 @@ export function useDeletePayrollAdjustmentMutation() {
       void queryClient.invalidateQueries({ queryKey: qk.payrollAdjustments });
     },
   });
+}
+
+/** GET /payroll/sick-leaves?employeeId=&status=&cause=&from=&to= */
+export function usePayrollSickLeavesQuery(
+  filters: SickLeaveFilters = {},
+  page?: number,
+  perPage?: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: qk.payrollSickLeaveList({ ...filters, page, perPage }),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof sickLeaveFromApi>[0]>>(
+        '/payroll/sick-leaves',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(sickLeaveFromApi),
+      };
+    },
+    enabled,
+  });
+}
+
+/** POST /payroll/sick-leaves/calculate — предварительный расчёт без сохранения. */
+export function usePreviewSickLeaveMutation() {
+  return useMutation({
+    mutationFn: async (payload: SickLeavePayload): Promise<SickLeavePreview> => {
+      const raw = await apiRequest<Parameters<typeof sickLeavePreviewFromApi>[0]>(
+        '/payroll/sick-leaves/calculate',
+        { method: 'POST', body: payload },
+      );
+      return sickLeavePreviewFromApi(raw);
+    },
+  });
+}
+
+/** POST /payroll/sick-leaves — черновик больничного (расчёт сохраняется сразу). */
+export function useCreateSickLeaveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: SickLeavePayload): Promise<SickLeave> => {
+      const raw = await apiRequest<Parameters<typeof sickLeaveFromApi>[0]>('/payroll/sick-leaves', {
+        method: 'POST',
+        body: payload,
+      });
+      return sickLeaveFromApi(raw);
+    },
+    onSuccess: () => invalidateSickLeaves(queryClient),
+  });
+}
+
+/** PATCH /payroll/sick-leaves/{id} — изменить черновик и пересчитать. */
+export function useUpdateSickLeaveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, payload }: { id: number; payload: SickLeavePayload }): Promise<SickLeave> => {
+      const raw = await apiRequest<Parameters<typeof sickLeaveFromApi>[0]>(
+        `/payroll/sick-leaves/${id}`,
+        { method: 'PATCH', body: payload },
+      );
+      return sickLeaveFromApi(raw);
+    },
+    onSuccess: () => invalidateSickLeaves(queryClient),
+  });
+}
+
+/** POST /payroll/sick-leaves/{id}/approve — утвердить черновик. */
+export function useApproveSickLeaveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<SickLeave> => {
+      const raw = await apiRequest<Parameters<typeof sickLeaveFromApi>[0]>(
+        `/payroll/sick-leaves/${id}/approve`,
+        { method: 'POST' },
+      );
+      return sickLeaveFromApi(raw);
+    },
+    onSuccess: () => invalidateSickLeaves(queryClient),
+  });
+}
+
+/** POST /payroll/sick-leaves/{id}/cancel — отменить больничный. */
+export function useCancelSickLeaveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number): Promise<SickLeave> => {
+      const raw = await apiRequest<Parameters<typeof sickLeaveFromApi>[0]>(
+        `/payroll/sick-leaves/${id}/cancel`,
+        { method: 'POST' },
+      );
+      return sickLeaveFromApi(raw);
+    },
+    onSuccess: () => invalidateSickLeaves(queryClient),
+  });
+}
+
+/** DELETE /payroll/sick-leaves/{id} — удалить черновик. */
+export function useDeleteSickLeaveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/payroll/sick-leaves/${id}`, { method: 'DELETE' }),
+    onSuccess: () => invalidateSickLeaves(queryClient),
+  });
+}
+
+function invalidateSickLeaves(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: qk.payrollSickLeaves });
+  void queryClient.invalidateQueries({ queryKey: qk.payroll });
+  void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
 }
 
 function cleanFilters(filters: object): Record<string, string | number | boolean | undefined> {

@@ -35,6 +35,7 @@ use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationResult;
 use App\Module\Payroll\Domain\ValueObject\PayrollContractInfo;
 use App\Module\Payroll\Domain\ValueObject\PayrollPolicyConfig;
+use App\Module\Payroll\Domain\ValueObject\PayrollSickLeave;
 use App\Module\Payroll\Domain\ValueObject\ProductionCalendar;
 use App\Shared\Domain\Money\Rounding;
 use DateTimeImmutable;
@@ -134,7 +135,37 @@ final class PayrollCalculator
             }
         }
 
+        $sickLeaveDetails = [];
+        /** @var array<string, true> $sickLeaveDates */
+        $sickLeaveDates = [];
+        /** @var array<string, true> $sickLeaveDedupedDates */
+        $sickLeaveDedupedDates = [];
+        $sickLeaveEmployerTotal = 0;
+        $sfrInformationalTotal = 0;
+
+        foreach ($input->sickLeaves as $sickLeave) {
+            $detail = $this->sickLeaveDetail(
+                $sickLeave,
+                $periodStart,
+                $periodEnd,
+                $employmentStart,
+                $employmentEnd,
+                $calendar,
+                $absentDates,
+                $sickLeaveDates,
+                $sickLeaveDedupedDates,
+            );
+            if ($detail === null) {
+                continue;
+            }
+            $sickLeaveDetails[] = $detail;
+            $sickLeaveEmployerTotal += $detail['employerAmount'];
+            $sfrInformationalTotal += $detail['sfrAmount'];
+        }
+
         $absentWorkingDays = count($absentDates);
+        $sickLeaveWorkingDays = count($sickLeaveDates);
+        $sickLeaveDedupedWorkingDays = count($sickLeaveDedupedDates);
         $workedWorkingDays = max(0, $workingDaysBeforeAbsences - $absentWorkingDays);
         $salaryGross = Rounding::halfUp($adjustedMonthly * $workedWorkingDays, $totalWorkingDays);
 
@@ -183,13 +214,32 @@ final class PayrollCalculator
             ];
         }
 
-        $totalGross = $salaryGross + $adjustmentTotal;
+        foreach ($sickLeaveDetails as $detail) {
+            if ($detail['employerAmount'] <= 0) {
+                continue;
+            }
+            $lines[] = [
+                'code' => 'sick_leave_employer',
+                'title' => 'Больничный (дни работодателя)',
+                'sickLeaveId' => $detail['sickLeaveId'],
+                'certificateNumber' => $detail['certificateNumber'],
+                'amount' => $detail['employerAmount'],
+                'taxable' => true,
+                'contributionBase' => true,
+                'comment' => sprintf(
+                    'Доля СФР информационно: %d коп. (не входит в расходы работодателя)',
+                    $detail['sfrAmount'],
+                ),
+            ];
+        }
+
+        $totalGross = $salaryGross + $adjustmentTotal + $sickLeaveEmployerTotal;
         if ($totalGross < 0) {
             throw new InvalidArgumentException('Payroll gross amount must not be negative.');
         }
 
-        $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal);
-        $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal);
+        $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal + $sickLeaveEmployerTotal);
+        $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal + $sickLeaveEmployerTotal);
 
         $ndflDetail = $this->calculateNdfl(
             $config,
@@ -251,6 +301,8 @@ final class PayrollCalculator
                 'employmentEnd' => $employmentEnd->format('Y-m-d'),
                 'workingDaysInEmploymentPeriod' => $workingDaysBeforeAbsences,
                 'absentWorkingDays' => $absentWorkingDays,
+                'sickLeaveWorkingDays' => $sickLeaveWorkingDays,
+                'sickLeaveDedupedWorkingDays' => $sickLeaveDedupedWorkingDays,
                 'workedWorkingDays' => $workedWorkingDays,
             ],
             'salarySource' => [
@@ -271,12 +323,20 @@ final class PayrollCalculator
                 'workedWorkingDays' => $workedWorkingDays,
             ],
             'absences' => $absenceDetails,
+            'sickLeaves' => $sickLeaveDetails,
+            'sfrInformational' => [
+                'amount' => $sfrInformationalTotal,
+                'includedInGross' => false,
+                'note' => 'Информационная часть СФР не входит в расходы и выплаты работодателя.',
+            ],
             'adjustments' => $adjustmentsDetail,
             'lines' => $lines,
             'bases' => [
                 'gross' => $totalGross,
                 'taxableIncome' => $taxableIncome,
                 'contributionBase' => $contributionBase,
+                'sickLeaveEmployer' => $sickLeaveEmployerTotal,
+                'sfrInformational' => $sfrInformationalTotal,
             ],
             'ndfl' => $ndflDetail,
             'contributions' => $contributionsDetail,
@@ -491,6 +551,92 @@ final class PayrollCalculator
             'endDate' => $absence->endDate->format('Y-m-d'),
             'calendarDays' => $calendarDays,
             'workingDays' => $workingDays,
+        ];
+    }
+
+    /**
+     * Доля утверждённого больничного в периоде начисления: суммы по дням
+     * работодателя/СФР и рабочие дни для уменьшения оклада. Рабочие даты
+     * объединяются с отсутствиями через общий `$absentDates` (без двойного
+     * вычета дней).
+     *
+     * @param array<string, true> $absentDates
+     * @param array<string, true> $sickLeaveDates
+     * @param array<string, true> $sickLeaveDedupedDates
+     * @return array{sickLeaveId: int, certificateNumber: string, startDate: string, endDate: string, cause: string, employerDays: int, sfrDays: int, workingDays: int, dedupedWithAbsencesWorkingDays: int, employerAmount: int, sfrAmount: int}|null
+     */
+    private function sickLeaveDetail(
+        PayrollSickLeave $sickLeave,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        DateTimeImmutable $employmentStart,
+        DateTimeImmutable $employmentEnd,
+        ProductionCalendar $calendar,
+        array &$absentDates,
+        array &$sickLeaveDates,
+        array &$sickLeaveDedupedDates,
+    ): ?array {
+        $employerAmount = 0;
+        $sfrAmount = 0;
+        $employerDays = 0;
+        $sfrDays = 0;
+        $workingDays = 0;
+        $dedupedWorkingDays = 0;
+        $employeeWorkingDates = [];
+
+        foreach ($sickLeave->days as $day) {
+            $date = new DateTimeImmutable($day['date']);
+            $date = $date->setTime(0, 0, 0);
+            if (
+                $date < $periodStart
+                || $date > $periodEnd
+                || $date < $employmentStart
+                || $date > $employmentEnd
+            ) {
+                continue;
+            }
+            $key = $date->format('Y-m-d');
+            if ($day['payer'] === 'employer') {
+                $employerDays++;
+                $employerAmount += max(0, $day['amountKopecks']);
+            } else {
+                $sfrDays++;
+                $sfrAmount += max(0, $day['amountKopecks']);
+            }
+            if (!$calendar->hasDay($date)) {
+                throw ProductionCalendarMissingException::forDate($date);
+            }
+            if ($calendar->workingDaysBetween($date, $date) === 1) {
+                if (!isset($employeeWorkingDates[$key])) {
+                    $employeeWorkingDates[$key] = true;
+                    $workingDays++;
+                    if (isset($absentDates[$key])) {
+                        $dedupedWorkingDays++;
+                        $sickLeaveDedupedDates[$key] = true;
+                    } else {
+                        $absentDates[$key] = true;
+                    }
+                }
+                $sickLeaveDates[$key] = true;
+            }
+        }
+
+        if ($employerDays === 0 && $sfrDays === 0) {
+            return null;
+        }
+
+        return [
+            'sickLeaveId' => $sickLeave->sickLeaveId,
+            'certificateNumber' => $sickLeave->certificateNumber,
+            'startDate' => $sickLeave->startDate,
+            'endDate' => $sickLeave->endDate,
+            'cause' => $sickLeave->cause,
+            'employerDays' => $employerDays,
+            'sfrDays' => $sfrDays,
+            'workingDays' => $workingDays,
+            'dedupedWithAbsencesWorkingDays' => $dedupedWorkingDays,
+            'employerAmount' => $employerAmount,
+            'sfrAmount' => $sfrAmount,
         ];
     }
 

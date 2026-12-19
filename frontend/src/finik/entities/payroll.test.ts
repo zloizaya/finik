@@ -10,6 +10,8 @@ import {
   payrollCalendarFromApi,
   payrollPolicyFromApi,
   payrollProfileFromApi,
+  sickLeaveFromApi,
+  sickLeavePreviewFromApi,
 } from './payroll';
 
 describe('payroll entity mappers', () => {
@@ -68,5 +70,77 @@ describe('payroll entity mappers', () => {
     expect(adjustment.employeeName).toBeNull();
     expect(adjustment.comment).toBeNull();
     expect(adjustment.amount).toBe(200000);
+  });
+
+  it('maps sick leave entity and preview with kopecks and labels', () => {
+    const sickLeave = sickLeaveFromApi({
+      id: 9,
+      employeeId: 7,
+      employeeName: 'Иванов Иван Иванович',
+      certificateNumber: 'ЭЛН-1',
+      issueDate: '2026-04-01',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'general_illness',
+      status: 'draft',
+      manualEarningsYear1Kopecks: 36500000,
+      manualEarningsYear2Kopecks: null,
+      insuranceExperienceMonthsOverride: 120,
+      policyId: 2,
+      breakdown: { days: { totalCalendarDays: 10 } },
+      employerAmount: 300000,
+      sfrAmount: 700000,
+      grossAmount: 1000000,
+      ndfl: 130000,
+      ndflEmployer: 39000,
+      ndflSfr: 91000,
+      contributions: 90000,
+      netAmount: 261000,
+      netSfrAmount: 609000,
+      totalNetAmount: 870000,
+      warnings: ['manual_earnings_year_2024_used'],
+      createdByUserId: 1,
+      createdAt: '2026-04-01T00:00:00+00:00',
+      updatedAt: null,
+    });
+
+    expect(sickLeave.status).toBe('draft');
+    expect(sickLeave.statusLabel).toBe('Черновик');
+    expect(sickLeave.causeLabel).toBe('Общее заболевание');
+    expect(sickLeave.referenceYear1).toBe(2024);
+    expect(sickLeave.referenceYear2).toBe(2025);
+    expect(sickLeave.manualEarningsYear2Kopecks).toBeNull();
+    expect(sickLeave.employerAmount).toBe(300000);
+    expect(sickLeave.warnings).toEqual(['manual_earnings_year_2024_used']);
+
+    const preview = sickLeavePreviewFromApi({
+      employeeId: 7,
+      employeeName: 'Иванов Иван Иванович',
+      certificateNumber: 'ЭЛН-1',
+      issueDate: '2026-04-01',
+      startDate: '2026-04-01',
+      endDate: '2026-04-10',
+      cause: 'work_injury',
+      policyId: 2,
+      policyName: 'Политика 2026',
+      currency: 'RUB',
+      employerAmount: 300000,
+      sfrAmount: 700000,
+      grossAmount: 1000000,
+      ndfl: 130000,
+      ndflEmployer: 39000,
+      ndflSfr: 91000,
+      contributions: 90000,
+      netAmount: 261000,
+      netSfrAmount: 609000,
+      totalNetAmount: 870000,
+      breakdown: { daily: { baseKopecks: 100000, rateBps: 10000, benefitKopecks: 100000, mrotApplied: false } },
+      warnings: [],
+    });
+
+    expect(preview.causeLabel).toBe('Производственная травма');
+    expect(preview.sfrAmount).toBe(700000);
+    expect(preview.totalNetAmount).toBe(870000);
+    expect(preview.breakdown.daily?.benefitKopecks).toBe(100000);
   });
 });

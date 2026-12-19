@@ -37,6 +37,7 @@ final readonly class PayrollCalculationInput
      * @param list<PayrollAdjustment> $adjustments
      * @param list<PayrollContractInfo> $contracts
      * @param list<PayrollAbsenceInterval> $absences
+     * @param list<PayrollSickLeave> $sickLeaves
      */
     public function __construct(
         public Employee $employee,
@@ -49,6 +50,7 @@ final readonly class PayrollCalculationInput
         public array $contracts = [],
         public array $absences = [],
         public PayrollYearToDate $priorYtd = new PayrollYearToDate(),
+        public array $sickLeaves = [],
     ) {
     }
 }

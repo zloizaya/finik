@@ -104,6 +104,7 @@ use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Payroll\Api\Controller\PayrollPolicyController;
 use App\Module\Payroll\Api\Controller\PayrollProfileController;
 use App\Module\Payroll\Api\Controller\ProductionCalendarController;
+use App\Module\Payroll\Api\Controller\SickLeaveController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
@@ -1746,6 +1747,35 @@ return [
     Route::delete('/payroll/adjustments/{id}')
         ->action([PayrollAdjustmentController::class, 'delete'])
         ->name('payroll/adjustment/delete'),
+
+    Route::get('/payroll/sick-leaves')
+        ->action([SickLeaveController::class, 'index'])
+        ->name('payroll/sick-leave/index'),
+    Route::post('/payroll/sick-leaves')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'create'])
+        ->name('payroll/sick-leave/create'),
+    Route::post('/payroll/sick-leaves/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'calculate'])
+        ->name('payroll/sick-leave/calculate'),
+    Route::get('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'view'])
+        ->name('payroll/sick-leave/view'),
+    Route::patch('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'update'])
+        ->name('payroll/sick-leave/update'),
+    Route::delete('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'delete'])
+        ->name('payroll/sick-leave/delete'),
+    Route::post('/payroll/sick-leaves/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'approve'])
+        ->name('payroll/sick-leave/approve'),
+    Route::post('/payroll/sick-leaves/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'cancel'])
+        ->name('payroll/sick-leave/cancel'),
 
     Route::post('/payroll/calculate')
         ->middleware(IdempotencyMiddleware::class)
