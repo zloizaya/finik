@@ -114,7 +114,11 @@ use App\Module\PaymentRequest\Domain\Enum\DecidedVia;
 use App\Module\PaymentRequest\Domain\Enum\PaymentRequestStatus;
 use App\Module\PaymentRequest\Domain\Enum\StepMode;
 use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
+use App\Module\Payroll\Domain\Entity\PayrollAdjustment;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
+use App\Module\Payroll\Domain\Entity\PayrollPolicy;
+use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
 use App\Module\Project\Domain\Entity\Project;
@@ -199,6 +203,7 @@ final class DemoDataSeeder
         $this->seedInventory();
         $this->seedEmployeeDocumentKinds();
         $this->seedEmployees($legalEntityId);
+        $this->seedPayrollStatutory();
         $this->seedEmployeeHrDemo();
         $this->seedEmployeeProfileDemo();
         $this->seedFixedAssets($legalEntityId);
@@ -1054,6 +1059,127 @@ final class DemoDataSeeder
             ],
             static fn(): PayrollPayment => new PayrollPayment($accountant, $periodStart, $periodEnd, $amount),
         );
+    }
+
+    private function seedPayrollStatutory(): void
+    {
+        $today = new DateTimeImmutable('today');
+        $year = (int) $today->format('Y');
+
+        $effectiveFrom = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $this->ensure(
+            PayrollPolicy::class,
+            ['effectiveFrom' => $effectiveFrom],
+            static fn(): PayrollPolicy => new PayrollPolicy(
+                sprintf('Политика ФОТ РФ на %d год', $year),
+                $effectiveFrom,
+                [
+                    'ndflBrackets' => [
+                        ['upToKopecks' => 240_000_000, 'rateBps' => 1300],
+                        ['upToKopecks' => 500_000_000, 'rateBps' => 1500],
+                        ['upToKopecks' => 2_000_000_000, 'rateBps' => 1800],
+                        ['upToKopecks' => 5_000_000_000, 'rateBps' => 2000],
+                        ['upToKopecks' => null, 'rateBps' => 2200],
+                    ],
+                    'contributionBaseLimitKopecks' => 222_500_000,
+                    'contributionTariffs' => [
+                        [
+                            'code' => 'default',
+                            'withinLimitBps' => 3000,
+                            'aboveLimitBps' => 1510,
+                        ],
+                    ],
+                    'mrotKopecks' => 2_709_300,
+                    'districtCoefficientBps' => 10000,
+                    'nonResidentNdflBps' => 3000,
+                    'sickLeaveEmployerPaidDays' => 3,
+                ],
+            ),
+        );
+
+        foreach ([$year, $year + 1] as $calendarYear) {
+            if ($this->calendarYearExists($calendarYear)) {
+                continue;
+            }
+
+            $cursor = new DateTimeImmutable(sprintf('%04d-01-01', $calendarYear));
+            $end = new DateTimeImmutable(sprintf('%04d-12-31', $calendarYear));
+            while ($cursor <= $end) {
+                $dayOfWeek = (int) $cursor->format('N');
+                $isWorking = $dayOfWeek <= 5;
+                $note = $isWorking ? null : 'Выходной';
+                $this->entityManager->persist(new ProductionCalendarDay($cursor, $isWorking, $note));
+                $this->created++;
+                $cursor = $cursor->modify('+1 day');
+            }
+            $this->entityManager->run();
+        }
+
+        $profiles = [
+            ['Смирнова Анна Сергеевна', 24, 'default', 0],
+            ['Кузнецов Дмитрий Игоревич', 12, 'default', 0],
+            ['Волкова Мария Павловна', 6, 'default', 0],
+        ];
+        foreach ($profiles as [$fullName, $experienceMonths, $tariffCode, $deduction]) {
+            $employee = $this->findOne(Employee::class, ['fullName' => $fullName]);
+            if (!$employee instanceof Employee) {
+                continue;
+            }
+            $employeeId = $employee->getId();
+            if ($employeeId === null) {
+                continue;
+            }
+            $this->ensure(
+                EmployeePayrollProfile::class,
+                ['employeeId' => $employeeId],
+                static fn(): EmployeePayrollProfile => new EmployeePayrollProfile(
+                    $employeeId,
+                    'resident',
+                    $experienceMonths,
+                    null,
+                    $tariffCode,
+                    $deduction,
+                    null,
+                ),
+            );
+        }
+
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $adjustmentPeriod = new DateTimeImmutable($today->format('Y-m-01'));
+            $this->ensure(
+                PayrollAdjustment::class,
+                [
+                    'employeeId' => $manager->getId(),
+                    'period' => $adjustmentPeriod,
+                    'kind' => 'bonus',
+                    'comment' => 'Демо-премия',
+                ],
+                static fn(): PayrollAdjustment => new PayrollAdjustment(
+                    (int) $manager->getId(),
+                    $adjustmentPeriod,
+                    'bonus',
+                    500_000,
+                    true,
+                    true,
+                    'Демо-премия',
+                ),
+            );
+        }
+    }
+
+    private function calendarYearExists(int $year): bool
+    {
+        $repository = $this->orm->getRepository(ProductionCalendarDay::class);
+        if (!$repository instanceof \Cycle\ORM\Select\Repository) {
+            throw new \RuntimeException('Unexpected calendar repository type.');
+        }
+
+        return $repository
+            ->select()
+            ->where('date', '>=', sprintf('%04d-01-01', $year))
+            ->andWhere('date', '<=', sprintf('%04d-12-31', $year))
+            ->count() > 0;
     }
 
     private function seedFixedAssets(?int $legalEntityId): void

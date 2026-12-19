@@ -93,6 +93,12 @@ final class RbacService implements RbacServiceInterface
                 'staff-unit/index',
                 'staff-unit/view',
                 'staffing/coverage',
+                // Политики и производственный календарь ФОТ: бухгалтерия
+                // читает, но мутации (create/update) остаются только admin.
+                'payroll-policy/index',
+                'payroll-policy/view',
+                'payroll-policy/current',
+                'payroll-calendar/view',
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',

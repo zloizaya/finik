@@ -30,7 +30,7 @@
 | tax | Tax | tax, calendar-rule | — | — |
 | vat | Vat | vat, vat-invoice | invoice, counterparty, contact | invoice |
 | fixed-asset | FixedAsset | fixed-asset | — | — |
-| payroll | Payroll | payroll, employee | wallet | — |
+| payroll | Payroll | payroll, payroll-policy, payroll-calendar, employee | wallet | — |
 | inventory | Inventory | stock, warehouse, product | — | — |
 | budget | Budget | budget | — | — |
 | fund | Fund | fund | — | — |

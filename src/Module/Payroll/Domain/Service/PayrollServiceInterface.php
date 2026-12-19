@@ -76,6 +76,11 @@ interface PayrollServiceInterface
     public function calculatePeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): PayrollRunResult;
 
     /**
+     * Пересчитать существующее calculated-начисление по текущим правилам.
+     */
+    public function recalculate(int $id): PayrollPayment;
+
+    /**
      * Выплатить начисление: создаёт расходную операцию и связывает её с начислением.
      */
     public function pay(

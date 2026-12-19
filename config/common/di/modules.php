@@ -340,15 +340,37 @@ use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestItemRepos
 use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
+use App\Module\Absence\Application\Service\AbsencePayrollProvider;
+use App\Module\Employee\Application\Service\EmploymentContractPayrollProvider;
 use App\Module\Payroll\Application\Service\EmployeeService;
+use App\Module\Payroll\Application\Service\PayrollAdjustmentService;
+use App\Module\Payroll\Application\Service\PayrollCalculationService;
+use App\Module\Payroll\Application\Service\PayrollPolicyService;
+use App\Module\Payroll\Application\Service\PayrollProfileService;
 use App\Module\Payroll\Application\Service\PayrollService;
+use App\Module\Payroll\Application\Service\ProductionCalendarService;
+use App\Module\Payroll\Domain\Repository\EmployeePayrollProfileRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollAdjustmentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollAdjustmentServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
+use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollPolicyServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollProfileServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
+use App\Module\Payroll\Infrastructure\Repository\CycleEmployeePayrollProfileRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollAdjustmentRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPolicyRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarRepository;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
@@ -614,6 +636,17 @@ return [
     FixedAssetServiceInterface::class => FixedAssetService::class,
     EmployeeRepositoryInterface::class => CycleEmployeeRepository::class,
     PayrollPaymentRepositoryInterface::class => CyclePayrollPaymentRepository::class,
+    PayrollPolicyRepositoryInterface::class => CyclePayrollPolicyRepository::class,
+    ProductionCalendarRepositoryInterface::class => CycleProductionCalendarRepository::class,
+    EmployeePayrollProfileRepositoryInterface::class => CycleEmployeePayrollProfileRepository::class,
+    PayrollAdjustmentRepositoryInterface::class => CyclePayrollAdjustmentRepository::class,
+    PayrollPolicyServiceInterface::class => PayrollPolicyService::class,
+    ProductionCalendarServiceInterface::class => ProductionCalendarService::class,
+    PayrollProfileServiceInterface::class => PayrollProfileService::class,
+    PayrollAdjustmentServiceInterface::class => PayrollAdjustmentService::class,
+    PayrollCalculationServiceInterface::class => PayrollCalculationService::class,
+    PayrollContractProviderInterface::class => EmploymentContractPayrollProvider::class,
+    PayrollAbsenceProviderInterface::class => AbsencePayrollProvider::class,
     PayrollCalculator::class => PayrollCalculator::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentKindRepository::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentRepository::class,

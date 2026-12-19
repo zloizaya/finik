@@ -65,6 +65,21 @@ class PayrollPayment
     #[Column(type: 'bigInteger')]
     private int $netAmount;
 
+    /** Политика, по которой рассчитано начисление (null у legacy-строк). */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $policyId = null;
+
+    /**
+     * Снимок деталей расчёта (null у legacy-строк).
+     *
+     * @var array<array-key, mixed>|null
+     */
+    #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
+    private ?array $breakdown = null;
+
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $recalculatedAt = null;
+
     /** ISO 4217 — валюта начисления (валюта сотрудника на момент расчёта). */
     #[Column(type: 'string(3)')]
     private string $currency;
@@ -88,14 +103,25 @@ class PayrollPayment
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
-    public function __construct(Employee $employee, DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd, PayrollAmount $amount)
-    {
+    /**
+     * @param array<array-key, mixed>|null $breakdown
+     */
+    public function __construct(
+        Employee $employee,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        PayrollAmount $amount,
+        ?int $policyId = null,
+        ?array $breakdown = null,
+    ) {
         self::assertPeriod($periodStart, $periodEnd);
 
         $this->employee = $employee;
         $this->periodStart = $periodStart;
         $this->periodEnd = $periodEnd;
         $this->currency = $amount->currency;
+        $this->policyId = $policyId;
+        $this->breakdown = $breakdown;
         $this->createdAt = new DateTimeImmutable();
         $this->applyAmount($amount);
     }
@@ -156,6 +182,24 @@ class PayrollPayment
         return $this->currency;
     }
 
+    public function getPolicyId(): ?int
+    {
+        return $this->policyId;
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    public function getBreakdown(): ?array
+    {
+        return $this->breakdown;
+    }
+
+    public function getRecalculatedAt(): ?DateTimeImmutable
+    {
+        return $this->recalculatedAt;
+    }
+
     public function getStatus(): string
     {
         return $this->status;
@@ -203,9 +247,16 @@ class PayrollPayment
 
     /**
      * Пересчитать начисление за другой период (только для невыплаченного начисления).
+     *
+     * @param array<array-key, mixed>|null $breakdown
      */
-    public function changePeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd, PayrollAmount $amount): void
-    {
+    public function changePeriod(
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        PayrollAmount $amount,
+        ?int $policyId = null,
+        ?array $breakdown = null,
+    ): void {
         if ($this->isPaid() || $this->isCancelled()) {
             throw new InvalidArgumentException('Only calculated payroll can be changed.');
         }
@@ -214,7 +265,25 @@ class PayrollPayment
 
         $this->periodStart = $periodStart;
         $this->periodEnd = $periodEnd;
+        $this->recalculate($amount, $policyId, $breakdown);
+    }
+
+    /**
+     * Пересчитать суммы/снимок расчёта для calculated-начисления.
+     *
+     * @param array<array-key, mixed>|null $breakdown
+     */
+    public function recalculate(PayrollAmount $amount, ?int $policyId, ?array $breakdown): void
+    {
+        if ($this->isPaid() || $this->isCancelled()) {
+            throw new InvalidArgumentException('Only calculated payroll can be recalculated.');
+        }
+
         $this->applyAmount($amount);
+        $this->currency = $amount->currency;
+        $this->policyId = $policyId;
+        $this->breakdown = $breakdown;
+        $this->recalculatedAt = new DateTimeImmutable();
     }
 
     public function markPaid(DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
@@ -252,5 +321,6 @@ class PayrollPayment
         $this->ndfl = $amount->ndfl;
         $this->contributions = $amount->contributions;
         $this->netAmount = $amount->net;
+        $this->currency = $amount->currency;
     }
 }

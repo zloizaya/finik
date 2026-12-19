@@ -25,6 +25,8 @@ namespace App\Module\Payroll\Api\Controller;
 use App\Api\Shared\ResponseFactory;
 use App\Module\Payroll\Api\Presenter\PayrollPaymentPresenter;
 use App\Module\Payroll\Domain\Exception\PayrollPaymentNotFoundException;
+use App\Module\Payroll\Domain\Exception\PayrollPolicyMissingException;
+use App\Module\Payroll\Domain\Exception\ProductionCalendarMissingException;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollRunResult;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
@@ -86,6 +88,8 @@ final readonly class PayrollController
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница списка начислений'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -135,6 +139,8 @@ final readonly class PayrollController
         ),
         responses: [
             new OA\Response(response: 201, description: 'Начисление рассчитано'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Сотрудник не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Начисление за период уже существует', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибки валидации или сотрудник не работал в периоде', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -164,6 +170,8 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (EmployeeNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
+        } catch (PayrollPolicyMissingException | ProductionCalendarMissingException $e) {
+            return $this->responseFactory->fail($e->getMessage(), $e->toErrorData(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (PayrollEmployeeNotWorkingException | PayrollInvalidPeriodException | InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -187,6 +195,8 @@ final readonly class PayrollController
         ),
         responses: [
             new OA\Response(response: 200, description: 'Итог расчёта: employeesProcessed, created, skipped, totalGross, totalNet, payments[], skippedReasons[]'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Ошибки валидации или период вне месяца', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -208,7 +218,9 @@ final readonly class PayrollController
                 new DateTimeImmutable((string) $data['periodStart'], new DateTimeZone('UTC')),
                 new DateTimeImmutable((string) $data['periodEnd'], new DateTimeZone('UTC')),
             );
-        } catch (PayrollInvalidPeriodException | InvalidArgumentException $e) {
+        } catch (PayrollPolicyMissingException | ProductionCalendarMissingException $e) {
+            return $this->responseFactory->fail($e->getMessage(), $e->toErrorData(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (PayrollEmployeeNotWorkingException | PayrollInvalidPeriodException | InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
@@ -222,6 +234,8 @@ final readonly class PayrollController
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [
             new OA\Response(response: 200, description: 'Данные начисления'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Начисление не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
@@ -251,9 +265,11 @@ final readonly class PayrollController
         ),
         responses: [
             new OA\Response(response: 200, description: 'Начисление пересчитано'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Начисление не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Начисление выплачено или аннулировано', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
-            new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибки валидации или нет политики/календаря', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
     public function update(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
@@ -295,6 +311,40 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (PayrollPaymentExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (PayrollPolicyMissingException | ProductionCalendarMissingException $e) {
+            return $this->responseFactory->fail($e->getMessage(), $e->toErrorData(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (PayrollEmployeeNotWorkingException | PayrollInvalidPeriodException | InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository));
+    }
+
+    #[OA\Post(
+        path: '/payroll/{id}/recalculate',
+        summary: 'Пересчитать начисление',
+        description: 'Доступно только для calculated-начисления; пересчитывает по текущей политике и календарю, сохраняет снимок расчёта.',
+        tags: ['Payroll'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        responses: [
+            new OA\Response(response: 200, description: 'Начисление пересчитано'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Начисление не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Начисление выплачено или аннулировано', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Нет политики/календаря или ошибка расчёта', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function recalculate(#[RouteArgument] int $id): ResponseInterface
+    {
+        try {
+            $payment = $this->service->recalculate($id);
+        } catch (PayrollPaymentNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (PayrollPaymentAlreadyPaidException | PayrollPaymentCancelledException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (PayrollPolicyMissingException | ProductionCalendarMissingException $e) {
+            return $this->responseFactory->fail($e->getMessage(), $e->toErrorData(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (PayrollEmployeeNotWorkingException | PayrollInvalidPeriodException | InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -318,6 +368,8 @@ final readonly class PayrollController
         ),
         responses: [
             new OA\Response(response: 200, description: 'Начисление выплачено, создана операция'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Начисление или кошелёк не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Начисление уже выплачено или аннулировано', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 422, description: 'Валюта кошелька не совпадает или ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -364,6 +416,8 @@ final readonly class PayrollController
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [
             new OA\Response(response: 200, description: 'Начисление аннулировано'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Начисление не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Начисление уже выплачено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
@@ -389,6 +443,8 @@ final readonly class PayrollController
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
         responses: [
             new OA\Response(response: 200, description: 'Начисление удалено'),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 404, description: 'Начисление не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
             new OA\Response(response: 409, description: 'Начисление выплачено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],

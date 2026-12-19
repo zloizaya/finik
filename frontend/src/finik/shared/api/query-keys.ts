@@ -206,6 +206,13 @@ export const qk = {
   payrollPayment: (id: number) => ['payroll-payment', id] as const,
   payrollReport: (from: string, to: string, legalEntityId?: number | null) =>
     ['report', 'payroll', from, to, legalEntityId ?? 0] as const,
+  payrollPolicies: ['payroll-policies'] as const,
+  payrollPolicyCurrent: (date?: string) => ['payroll-policies', 'current', date ?? 'today'] as const,
+  payrollCalendar: (year: number) => ['payroll-calendar', year] as const,
+  payrollProfile: (employeeId: number) => ['payroll-profile', employeeId] as const,
+  payrollAdjustments: ['payroll-adjustments'] as const,
+  payrollAdjustmentList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-adjustments', filters] as const,
 
   products: ['products'] as const,
   productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>

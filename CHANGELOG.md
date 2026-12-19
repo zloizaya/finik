@@ -6,6 +6,24 @@
 ## [Unreleased]
 
 ### Added
+- **ФОТ: статутный расчёт РФ (этап 6).** Добавлены эффективные политики ФОТ
+  (`payroll_policies`, прогрессивный НДФЛ, тарифы и предельная база взносов,
+  МРОТ, районный коэффициент), производственный календарь
+  (`production_calendar_days`), налоговые профили сотрудников
+  (`employee_payroll_profiles`) и корректировки (`payroll_adjustments`).
+  Расчёт начислений стал пропорциональным по рабочим дням с учётом частичного
+  приёма/увольнения и отсутствий, оклад берётся из активных трудовых договоров
+  (fallback `Employee.salary`), НДФЛ и взносы считаются нарастающим итогом с
+  начала года; снимок расчёта сохраняется в `payroll_payments.breakdown`,
+  `policy_id`/`recalculated_at`. Старые начисления остаются legacy без
+  бэкфилла. Новые маршруты: `GET/POST/PATCH /payroll/policies`,
+  `GET /payroll/policies/current`, `GET/PUT /payroll/calendars/{year}`,
+  `GET/PUT /payroll/profiles/{employeeId}`,
+  `GET/POST/PATCH/DELETE /payroll/adjustments`, `POST /payroll/{id}/recalculate`;
+  мутации политик/календаря — admin, чтение — admin/accountant. Исправлен
+  `totalCost` отчёта по ФОТ (`gross + contributions`), демо-сиды заполняют
+  политику, календарь и профили идемпотентно; UI `#/payroll` получил детали
+  расчёта, пересчёт и вкладки настроек.
 - **Календарь кадровых событий и уведомления (модуль «Сотрудники»).** Добавлен
   `GET /employees/calendar?from=&to=&types=` (`employee/calendar/index`, admin/manager/accountant):
   дни рождения, годовщины, испытательный срок, окончание договоров, истекающие

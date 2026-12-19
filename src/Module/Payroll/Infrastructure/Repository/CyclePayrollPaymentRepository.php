@@ -35,6 +35,7 @@ use Cycle\ORM\Select;
 use DateTimeImmutable;
 
 use function iterator_to_array;
+use function sprintf;
 
 final class CyclePayrollPaymentRepository extends AbstractCycleRepository implements PayrollPaymentRepositoryInterface
 {
@@ -147,6 +148,27 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
             ->count();
 
         return $count > 0;
+    }
+
+    public function findYearForEmployee(int $employeeId, int $year, ?int $excludeId = null): array
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('employee_id', $employeeId)
+            ->andWhere('status', '!=', 'cancelled')
+            ->andWhere('period_end', '>=', sprintf('%04d-01-01', $year))
+            ->andWhere('period_end', '<=', sprintf('%04d-12-31', $year))
+            ->orderBy('period_end', 'ASC')
+            ->orderBy('id', 'ASC');
+
+        if ($excludeId !== null) {
+            $select->andWhere('id', '!=', $excludeId);
+        }
+
+        /** @var list<PayrollPayment> $payments */
+        $payments = iterator_to_array($select->fetchAll(), false);
+
+        return $payments;
     }
 
     public function hasPayments(int $employeeId): bool

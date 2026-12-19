@@ -191,7 +191,7 @@ return (static function (): array {
             'sections' => ['nav', 'pages', 'settings'],
             'softDeps' => ['payroll'],
         ]),
-        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll'], [
+        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'payroll-policy', 'payroll-calendar'], [
             'backendModules' => ['Payroll'],
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],

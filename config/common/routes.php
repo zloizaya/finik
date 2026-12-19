@@ -99,7 +99,11 @@ use App\Module\Inventory\Api\Controller\StockController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
 use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
+use App\Module\Payroll\Api\Controller\PayrollAdjustmentController;
 use App\Module\Payroll\Api\Controller\PayrollController;
+use App\Module\Payroll\Api\Controller\PayrollPolicyController;
+use App\Module\Payroll\Api\Controller\PayrollProfileController;
+use App\Module\Payroll\Api\Controller\ProductionCalendarController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
@@ -1698,6 +1702,51 @@ return [
         ->action([EmployeeController::class, 'terminate'])
         ->name('employee/terminate'),
 
+    Route::get('/payroll/policies/current')
+        ->action([PayrollPolicyController::class, 'current'])
+        ->name('payroll-policy/current'),
+    Route::get('/payroll/policies')
+        ->action([PayrollPolicyController::class, 'index'])
+        ->name('payroll-policy/index'),
+    Route::post('/payroll/policies')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollPolicyController::class, 'create'])
+        ->name('payroll-policy/create'),
+    Route::get('/payroll/policies/{id}')
+        ->action([PayrollPolicyController::class, 'view'])
+        ->name('payroll-policy/view'),
+    Route::patch('/payroll/policies/{id}')
+        ->action([PayrollPolicyController::class, 'update'])
+        ->name('payroll-policy/update'),
+    Route::get('/payroll/calendars/{year}')
+        ->action([ProductionCalendarController::class, 'view'])
+        ->name('payroll-calendar/view'),
+    Route::put('/payroll/calendars/{year}')
+        ->action([ProductionCalendarController::class, 'update'])
+        ->name('payroll-calendar/update'),
+    Route::get('/payroll/profiles/{employeeId}')
+        ->action([PayrollProfileController::class, 'view'])
+        ->name('payroll/profile/view'),
+    Route::put('/payroll/profiles/{employeeId}')
+        ->action([PayrollProfileController::class, 'update'])
+        ->name('payroll/profile/update'),
+    Route::get('/payroll/adjustments')
+        ->action([PayrollAdjustmentController::class, 'index'])
+        ->name('payroll/adjustment/index'),
+    Route::post('/payroll/adjustments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollAdjustmentController::class, 'create'])
+        ->name('payroll/adjustment/create'),
+    Route::get('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'view'])
+        ->name('payroll/adjustment/view'),
+    Route::patch('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'update'])
+        ->name('payroll/adjustment/update'),
+    Route::delete('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'delete'])
+        ->name('payroll/adjustment/delete'),
+
     Route::post('/payroll/calculate')
         ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'calculate'])
@@ -1709,6 +1758,10 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'create'])
         ->name('payroll/create'),
+    Route::post('/payroll/{id}/recalculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollController::class, 'recalculate'])
+        ->name('payroll/recalculate'),
     Route::get('/payroll/{id}')
         ->action([PayrollController::class, 'view'])
         ->name('payroll/view'),

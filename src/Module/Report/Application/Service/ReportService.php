@@ -1226,7 +1226,7 @@ final class ReportService implements ReportServiceInterface
             'ndfl' => $ndfl,
             'contributions' => $contributions,
             'net' => $net,
-            'totalCost' => $net + $contributions,
+            'totalCost' => $gross + $contributions,
             'byEmployee' => array_values($byEmployee),
             'warnings' => $warnings->toArray(),
         ];

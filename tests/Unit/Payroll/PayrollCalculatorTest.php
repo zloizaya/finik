@@ -23,79 +23,404 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Payroll;
 
 use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
+use App\Module\Payroll\Domain\Entity\PayrollAdjustment;
+use App\Module\Payroll\Domain\Entity\PayrollPolicy;
+use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
+use App\Module\Payroll\Domain\Exception\PayrollEmployeeNotWorkingException;
+use App\Module\Payroll\Domain\Exception\PayrollPolicyMissingException;
+use App\Module\Payroll\Domain\Exception\ProductionCalendarMissingException;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
+use App\Module\Payroll\Domain\ValueObject\PayrollAbsenceInterval;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
+use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
+use App\Module\Payroll\Domain\ValueObject\PayrollContractInfo;
+use App\Module\Payroll\Domain\ValueObject\PayrollYearToDate;
+use App\Module\Payroll\Domain\ValueObject\ProductionCalendar;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
+use ReflectionProperty;
 
 final class PayrollCalculatorTest extends Unit
 {
-    public function testCalculatesTaxesForSingleMonth(): void
+    public function testCalculatesFullMonthStatutoryAmounts(): void
     {
-        $amount = $this->calculator()->calculate(
-            $this->employee(1000000, '2025-01-01'),
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        $this->assertSame(1000000, $result->amount->gross);
+        $this->assertSame(130000, $result->amount->ndfl);
+        $this->assertSame(300000, $result->amount->contributions);
+        $this->assertSame(870000, $result->amount->net);
+        $this->assertSame('RUB', $result->amount->currency);
+        $this->assertSame(28, $result->breakdown['days']['totalWorkingDaysInMonth']);
+        $this->assertSame(28, $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame('employee.salary', $result->breakdown['salarySource']['type']);
+        $this->assertSame(77, $result->policyId);
+    }
+
+    public function testProratesPartialHireAndTerminationByWorkingDays(): void
+    {
+        $employee = $this->employee(500000, hireDate: '2026-06-15');
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $employee,
+            new DateTimeImmutable('2026-06-01'),
+            new DateTimeImmutable('2026-06-30'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        // 15..30 июня = 16 рабочих дней из 30 (календарь all-working для теста)
+        $this->assertSame(266667, $result->amount->gross);
+        $this->assertSame(34667, $result->amount->ndfl);
+        $this->assertSame(80000, $result->amount->contributions);
+        $this->assertSame(232000, $result->amount->net);
+        $this->assertSame(16, $result->breakdown['days']['workedWorkingDays']);
+
+        $terminated = $this->employee(1000000, hireDate: '2025-01-01');
+        $terminated->terminate(new DateTimeImmutable('2026-06-10'));
+        $terminatedResult = $this->calculator()->calculate(new PayrollCalculationInput(
+            $terminated,
+            new DateTimeImmutable('2026-06-01'),
+            new DateTimeImmutable('2026-06-30'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        // 1..10 июня = 10 рабочих дней из 30
+        $this->assertSame(333333, $terminatedResult->amount->gross);
+        $this->assertSame(10, $terminatedResult->breakdown['days']['workedWorkingDays']);
+
+        $this->expectException(PayrollEmployeeNotWorkingException::class);
+        $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000, hireDate: '2026-07-01'),
+            new DateTimeImmutable('2026-06-01'),
+            new DateTimeImmutable('2026-06-30'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+    }
+
+    public function testRespectsWeekendsAndHolidaysInProductionCalendar(): void
+    {
+        // Февраль 2026: 20 будней, 23 февраля — праздник (выходной) => 19 рабочих дней.
+        // Приём 23.02: остаются 24,25,26,27 (4 рабочих дня).
+        $calendar = $this->calendar(2026, static function (DateTimeImmutable $date): bool {
+            $day = (int) $date->format('N');
+            if ($day > 5) {
+                return false;
+            }
+            return $date->format('Y-m-d') !== '2026-02-23';
+        });
+
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1900000, hireDate: '2026-02-23'),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $calendar,
+            new EmployeePayrollProfile(1),
+        ));
+
+        $this->assertSame(19, $result->breakdown['days']['totalWorkingDaysInMonth']);
+        $this->assertSame(4, $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame(400000, $result->amount->gross);
+    }
+
+    public function testDeductsAbsenceWorkingDays(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-06-01'),
+            new DateTimeImmutable('2026-06-30'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+            absences: [new PayrollAbsenceInterval(
+                new DateTimeImmutable('2026-06-10'),
+                new DateTimeImmutable('2026-06-14'),
+                'vacation',
+                'Отпуск',
+            )],
+        ));
+
+        $this->assertSame(5, $result->breakdown['days']['absentWorkingDays']);
+        $this->assertSame(25, $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame(833333, $result->amount->gross);
+        $this->assertCount(1, $result->breakdown['absences']);
+        $this->assertSame('vacation', $result->breakdown['absences'][0]['typeCode']);
+    }
+
+    public function testProgressiveNdflUsesYtdBaseAndPriorWithheld(): void
+    {
+        $policy = $this->policy([
+            'ndflBrackets' => [
+                ['upToKopecks' => 1000000, 'rateBps' => 1300],
+                ['upToKopecks' => null, 'rateBps' => 1500],
+            ],
+            'contributionBaseLimitKopecks' => 100000000,
+        ]);
+
+        // Месяц 1: база 2 000 000 → 130 000 + 150 000 = 280 000.
+        $first = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(2000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+        $this->assertSame(280000, $first->amount->ndfl);
+
+        // Месяц 2: YTD 4 000 000 → 130 000 + 3 000 000×15% = 580 000;
+        // минус удержанное 280 000 = 300 000.
+        $second = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(2000000),
+            new DateTimeImmutable('2026-03-01'),
+            new DateTimeImmutable('2026-03-31'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+            priorYtd: new PayrollYearToDate(2000000, 280000, 2000000, 600000),
+        ));
+        $this->assertSame(300000, $second->amount->ndfl);
+        $this->assertSame(4000000, $second->breakdown['ndfl']['cumulativeTaxableBase']);
+        $this->assertSame(280000, $second->breakdown['ndfl']['priorWithheld']);
+
+        // Ежемесячный вычет 100 000: облагаемая база месяца 1 900 000,
+        // YTD 3 900 000 → 130 000 + 435 000 = 565 000; минус 280 000 = 285 000.
+        $withDeduction = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(2000000),
+            new DateTimeImmutable('2026-03-01'),
+            new DateTimeImmutable('2026-03-31'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1, monthlyNdflDeduction: 100000),
+            priorYtd: new PayrollYearToDate(2000000, 280000, 2000000, 600000),
+        ));
+        $this->assertSame(285000, $withDeduction->amount->ndfl);
+
+        // Half-up: 1 000 005 × 13 % = 130 000,65 → 130 001.
+        $rounded = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000005),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+        $this->assertSame(130001, $rounded->amount->ndfl);
+        $this->assertSame(300002, $rounded->amount->contributions);
+    }
+
+    public function testContributionsUseBaseLimitAndTariffCode(): void
+    {
+        $policy = $this->policy([
+            'contributionBaseLimitKopecks' => 1000000,
+            'contributionTariffs' => [
+                ['code' => 'default', 'withinLimitBps' => 3000, 'aboveLimitBps' => 1510],
+                ['code' => 'reduced', 'withinLimitBps' => 1500, 'aboveLimitBps' => 0],
+            ],
+        ]);
+
+        // База YTD 800 000 + текущие 800 000 = 1 600 000:
+        // в пределах лимита 1 000 000×30% = 300 000, сверх 600 000×15.1% = 90 600;
+        // итого 390 600, ранее начислено 240 000 → к начислению 150 600.
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(800000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+            priorYtd: new PayrollYearToDate(800000, 104000, 800000, 240000),
+        ));
+        $this->assertSame(150600, $result->amount->contributions);
+        $this->assertSame(1000000, $result->breakdown['contributions']['withinLimitBase']);
+        $this->assertSame(600000, $result->breakdown['contributions']['aboveLimitBase']);
+        $this->assertSame('default', $result->breakdown['contributions']['tariffCode']);
+
+        $reduced = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(800000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1, contributionTariffCode: 'reduced'),
+            priorYtd: new PayrollYearToDate(800000, 104000, 800000, 120000),
+        ));
+        $this->assertSame(30000, $reduced->amount->contributions);
+
+        $unknown = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(800000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $policy,
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1, contributionTariffCode: 'missing'),
+        ));
+        $this->assertContains('unknown_contribution_tariff_code:missing', $unknown->warnings);
+        $this->assertSame('default', $unknown->breakdown['contributions']['tariffCode']);
+    }
+
+    public function testDistrictCoefficientAndAdjustmentsFlags(): void
+    {
+        $profile = new EmployeePayrollProfile(1, districtCoefficientBps: 11500);
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            adjustments: [
+                new PayrollAdjustment(1, new DateTimeImmutable('2026-02-10'), 'bonus', 200000, true, true),
+                new PayrollAdjustment(1, new DateTimeImmutable('2026-02-15'), 'deduction', 50000, false, false),
+            ],
+        ));
+
+        // Оклад 1 000 000 × 1.15 = 1 150 000; + премия 200 000 − удержание 50 000 = 1 300 000.
+        $this->assertSame(1300000, $result->amount->gross);
+        $this->assertSame(1350000, $result->breakdown['bases']['taxableIncome']);
+        $this->assertSame(1350000, $result->breakdown['bases']['contributionBase']);
+        $this->assertSame(175500, $result->amount->ndfl);
+        $this->assertSame(405000, $result->amount->contributions);
+        $this->assertSame(1124500, $result->amount->net);
+        $this->assertCount(3, $result->breakdown['lines']);
+        $this->assertCount(2, $result->breakdown['adjustments']);
+    }
+
+    public function testSalarySourceSumsActiveContracts(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(999999),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+            contracts: [
+                new PayrollContractInfo('ТД-1', 'main', 600000, new DateTimeImmutable('2025-01-01'), null),
+                new PayrollContractInfo('ТД-2', 'part_time', 400000, new DateTimeImmutable('2025-01-01'), null),
+            ],
+        ));
+
+        $this->assertSame(1000000, $result->amount->gross);
+        $this->assertSame('contract', $result->breakdown['salarySource']['type']);
+        $this->assertCount(2, $result->breakdown['salarySource']['contracts']);
+    }
+
+    public function testMissingPolicyReportsClearErrorCode(): void
+    {
+        try {
+            $this->calculator()->calculate(new PayrollCalculationInput(
+                $this->employee(1000000),
+                new DateTimeImmutable('2026-02-01'),
+                new DateTimeImmutable('2026-02-28'),
+                null,
+                $this->allWorkingCalendar(2026),
+                new EmployeePayrollProfile(1),
+            ));
+            $this->fail('Expected PayrollPolicyMissingException.');
+        } catch (PayrollPolicyMissingException $exception) {
+            $this->assertSame(['code' => 'payroll_policy_missing', 'date' => '2026-02-28'], $exception->toErrorData());
+        }
+    }
+
+    public function testMissingCalendarReportsClearErrorCode(): void
+    {
+        try {
+            $this->calculator()->calculate(new PayrollCalculationInput(
+                $this->employee(1000000),
+                new DateTimeImmutable('2026-02-01'),
+                new DateTimeImmutable('2026-02-28'),
+                $this->policy(),
+                null,
+                new EmployeePayrollProfile(1),
+            ));
+            $this->fail('Expected ProductionCalendarMissingException.');
+        } catch (ProductionCalendarMissingException $exception) {
+            $this->assertSame(
+                ['code' => 'production_calendar_missing', 'year' => 2026],
+                $exception->toErrorData(),
+            );
+        }
+    }
+
+    public function testMissingCalendarDayAndWrongYearAreRejected(): void
+    {
+        // Календарь только на 2025 год для периода 2026 → ошибка года.
+        $wrongYear = ProductionCalendar::fromDays(2025, $this->allWorkingDays(2025));
+        try {
+            $this->calculator()->calculate(new PayrollCalculationInput(
+                $this->employee(1000000),
+                new DateTimeImmutable('2026-02-01'),
+                new DateTimeImmutable('2026-02-28'),
+                $this->policy(),
+                $wrongYear,
+                new EmployeePayrollProfile(1),
+            ));
+            $this->fail('Expected ProductionCalendarMissingException.');
+        } catch (ProductionCalendarMissingException $exception) {
+            $this->assertSame(['code' => 'production_calendar_missing', 'year' => 2026], $exception->toErrorData());
+        }
+
+        // В календаре отсутствует день периода → ошибка с датой.
+        $days = array_values(array_filter(
+            $this->allWorkingDays(2026),
+            static fn(ProductionCalendarDay $day): bool => $day->getDate()->format('Y-m-d') !== '2026-02-15',
+        ));
+        $calendar = ProductionCalendar::fromDays(2026, $days);
+        try {
+            $this->calculator()->calculate(new PayrollCalculationInput(
+                $this->employee(1000000),
+                new DateTimeImmutable('2026-02-01'),
+                new DateTimeImmutable('2026-02-28'),
+                $this->policy(),
+                $calendar,
+                new EmployeePayrollProfile(1),
+            ));
+            $this->fail('Expected ProductionCalendarMissingException.');
+        } catch (ProductionCalendarMissingException $exception) {
+            $this->assertSame(
+                ['code' => 'production_calendar_missing', 'date' => '2026-02-15'],
+                $exception->toErrorData(),
+            );
+        }
+    }
+
+    public function testLegacyNonRubPathPreservesFlatRatesWithWarning(): void
+    {
+        $employee = new Employee(
+            fullName: 'Валютный Сотрудник',
+            position: 'Специалист',
+            hireDate: new DateTimeImmutable('2025-01-01'),
+            salary: 1000000,
+            currency: 'USD',
+        );
+
+        $result = $this->calculator()->calculateLegacyNonRub(
+            $employee,
             new DateTimeImmutable('2026-02-01'),
             new DateTimeImmutable('2026-02-28'),
         );
 
-        $this->assertSame(1000000, $amount->gross);
-        $this->assertSame(130000, $amount->ndfl);
-        $this->assertSame(300000, $amount->contributions);
-        $this->assertSame(870000, $amount->net);
-        $this->assertSame('RUB', $amount->currency);
-        $this->assertSame(1, $amount->months);
-    }
-
-    public function testNetEqualsGrossMinusNdfl(): void
-    {
-        $amount = $this->calculator()->calculate(
-            $this->employee(333333, '2025-01-01'),
-            new DateTimeImmutable('2026-03-01'),
-            new DateTimeImmutable('2026-03-31'),
-        );
-
-        $this->assertSame($amount->gross - $amount->ndfl, $amount->net);
-        // half-up: 333333 * 13 % = 43333.29 → 43333; * 30 % = 99999.9 → 100000
-        $this->assertSame(43333, $amount->ndfl);
-        $this->assertSame(100000, $amount->contributions);
-    }
-
-    public function testRoundsHalfUp(): void
-    {
-        // 100005 * 13 % = 13000.65 → 13001; * 30 % = 30001.5 → 30002
-        $amount = $this->calculator()->calculate(
-            $this->employee(100005, '2025-01-01'),
-            new DateTimeImmutable('2026-04-01'),
-            new DateTimeImmutable('2026-04-30'),
-        );
-
-        $this->assertSame(13001, $amount->ndfl);
-        $this->assertSame(30002, $amount->contributions);
-        $this->assertSame(87004, $amount->net);
-    }
-
-    public function testCountsFullMonthsForPartialHireMonth(): void
-    {
-        // приём 15 июня — месяц засчитывается целиком
-        $amount = $this->calculator()->calculate(
-            $this->employee(500000, '2026-06-15'),
-            new DateTimeImmutable('2026-06-01'),
-            new DateTimeImmutable('2026-06-30'),
-        );
-
-        $this->assertSame(500000, $amount->gross);
-        $this->assertSame(1, $amount->months);
-    }
-
-    public function testThrowsWhenEmployeeDidNotWorkInPeriod(): void
-    {
-        $this->expectExceptionMessage('Employee did not work in the requested period.');
-
-        $this->calculator()->calculate(
-            $this->employee(500000, '2026-06-15'),
-            new DateTimeImmutable('2020-01-01'),
-            new DateTimeImmutable('2020-01-31'),
-        );
+        $this->assertSame(1000000, $result->amount->gross);
+        $this->assertSame(130000, $result->amount->ndfl);
+        $this->assertSame(300000, $result->amount->contributions);
+        $this->assertSame(870000, $result->amount->net);
+        $this->assertSame('USD', $result->amount->currency);
+        $this->assertTrue($result->breakdown['legacy']);
+        $this->assertNotEmpty($result->warnings);
     }
 
     public function testAmountRejectsInconsistentNet(): void
@@ -110,7 +435,36 @@ final class PayrollCalculatorTest extends Unit
         return new PayrollCalculator();
     }
 
-    private function employee(int $salary, string $hireDate): Employee
+    /**
+     * @param array<string, mixed> $overrides
+     */
+    private function policy(array $overrides = []): PayrollPolicy
+    {
+        $config = array_merge([
+            'ndflBrackets' => [
+                ['upToKopecks' => 240000000, 'rateBps' => 1300],
+                ['upToKopecks' => 500000000, 'rateBps' => 1500],
+                ['upToKopecks' => null, 'rateBps' => 1800],
+            ],
+            'contributionBaseLimitKopecks' => 100000000,
+            'contributionTariffs' => [
+                ['code' => 'default', 'withinLimitBps' => 3000, 'aboveLimitBps' => 0],
+            ],
+            'mrotKopecks' => 0,
+            'districtCoefficientBps' => 10000,
+        ], $overrides);
+
+        $policy = new PayrollPolicy(
+            'Тестовая политика',
+            new DateTimeImmutable('2026-01-01'),
+            $config,
+        );
+        (new ReflectionProperty(PayrollPolicy::class, 'id'))->setValue($policy, 77);
+
+        return $policy;
+    }
+
+    private function employee(int $salary, string $hireDate = '2025-01-01'): Employee
     {
         return new Employee(
             fullName: 'Тестов Сотрудник',
@@ -118,5 +472,42 @@ final class PayrollCalculatorTest extends Unit
             hireDate: new DateTimeImmutable($hireDate),
             salary: $salary,
         );
+    }
+
+    /**
+     * @return list<ProductionCalendarDay>
+     */
+    private function allWorkingDays(int $year): array
+    {
+        $days = [];
+        $cursor = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        while ($cursor <= $end) {
+            $days[] = new ProductionCalendarDay($cursor, true);
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        return $days;
+    }
+
+    private function allWorkingCalendar(int $year): ProductionCalendar
+    {
+        return ProductionCalendar::fromDays($year, $this->allWorkingDays($year));
+    }
+
+    /**
+     * @param callable(DateTimeImmutable): bool $isWorking
+     */
+    private function calendar(int $year, callable $isWorking): ProductionCalendar
+    {
+        $days = [];
+        $cursor = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        while ($cursor <= $end) {
+            $days[] = new ProductionCalendarDay($cursor, $isWorking($cursor));
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        return ProductionCalendar::fromDays($year, $days);
     }
 }

@@ -34,6 +34,18 @@ import {
   type PayrollPayment,
   type PayrollRunResult,
 } from '../../../entities/employee';
+import {
+  payrollAdjustmentFromApi,
+  payrollCalendarFromApi,
+  payrollPolicyFromApi,
+  payrollProfileFromApi,
+  type PayrollAdjustmentKind,
+  type PayrollAdjustmentPayload,
+  type PayrollCalendar,
+  type PayrollPolicyPayload,
+  type PayrollProfile,
+  type PayrollProfilePayload,
+} from '../../../entities/payroll';
 
 /** GET /employees?search=&status= */
 export function useEmployeesQuery(
@@ -223,6 +235,193 @@ export function useCalculatePayrollMutation() {
       return payrollRunFromApi(raw) as PayrollRunResult;
     },
     onSuccess: () => invalidatePayroll(queryClient),
+  });
+}
+
+/** POST /payroll/{id}/recalculate — ручной пересчёт calculated-начисления. */
+export function useRecalculatePayrollMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiRequest<PayrollPayment>(`/payroll/${id}/recalculate`, { method: 'POST' }),
+    onSuccess: () => invalidatePayroll(queryClient),
+  });
+}
+
+/** GET /payroll/policies */
+export function usePayrollPoliciesQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollPolicies,
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollPolicyFromApi>[0][]>('/payroll/policies');
+      return raw.map(payrollPolicyFromApi);
+    },
+    enabled,
+  });
+}
+
+/** GET /payroll/policies/current?date= */
+export function useCurrentPayrollPolicyQuery(date?: string, enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollPolicyCurrent(date),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollPolicyFromApi>[0]>('/payroll/policies/current', {
+        params: { date },
+      });
+      return payrollPolicyFromApi(raw);
+    },
+    enabled,
+  });
+}
+
+/** POST /payroll/policies */
+export function useCreatePayrollPolicyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: PayrollPolicyPayload) =>
+      apiRequest<Parameters<typeof payrollPolicyFromApi>[0]>('/payroll/policies', {
+        method: 'POST',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollPolicies });
+    },
+  });
+}
+
+/** PATCH /payroll/policies/{id} */
+export function useUpdatePayrollPolicyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: Partial<PayrollPolicyPayload> }) =>
+      apiRequest<Parameters<typeof payrollPolicyFromApi>[0]>(`/payroll/policies/${id}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollPolicies });
+    },
+  });
+}
+
+/** GET /payroll/calendars/{year} */
+export function usePayrollCalendarQuery(year: number, enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollCalendar(year),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarFromApi>[0]>(`/payroll/calendars/${year}`);
+      return payrollCalendarFromApi(raw) as PayrollCalendar;
+    },
+    enabled,
+  });
+}
+
+/** PUT /payroll/calendars/{year} */
+export function useUpdatePayrollCalendarMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ year, days }: { year: number; days: PayrollCalendar['days'] }) =>
+      apiRequest<Parameters<typeof payrollCalendarFromApi>[0]>(`/payroll/calendars/${year}`, {
+        method: 'PUT',
+        body: { days },
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollCalendar(variables.year) });
+    },
+  });
+}
+
+/** GET /payroll/profiles/{employeeId} */
+export function usePayrollProfileQuery(employeeId: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollProfile(employeeId ?? 0),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollProfileFromApi>[0]>(`/payroll/profiles/${employeeId}`);
+      return payrollProfileFromApi(raw) as PayrollProfile;
+    },
+    enabled: enabled && employeeId !== null,
+  });
+}
+
+/** PUT /payroll/profiles/{employeeId} */
+export function useUpdatePayrollProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, payload }: { employeeId: number; payload: PayrollProfilePayload }) =>
+      apiRequest<Parameters<typeof payrollProfileFromApi>[0]>(`/payroll/profiles/${employeeId}`, {
+        method: 'PUT',
+        body: payload,
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollProfile(variables.employeeId) });
+    },
+  });
+}
+
+/** GET /payroll/adjustments?employeeId=&kind=&from=&to= */
+export function usePayrollAdjustmentsQuery(
+  filters: {
+    employeeId?: number | null;
+    kind?: PayrollAdjustmentKind | null;
+    from?: string | null;
+    to?: string | null;
+  } = {},
+  page?: number,
+  perPage?: number,
+) {
+  return useQuery({
+    queryKey: qk.payrollAdjustmentList({ ...filters, page, perPage }),
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof payrollAdjustmentFromApi>[0]>>(
+        '/payroll/adjustments',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(payrollAdjustmentFromApi),
+      };
+    },
+  });
+}
+
+/** POST /payroll/adjustments */
+export function useCreatePayrollAdjustmentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: PayrollAdjustmentPayload) =>
+      apiRequest<Parameters<typeof payrollAdjustmentFromApi>[0]>('/payroll/adjustments', {
+        method: 'POST',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollAdjustments });
+    },
+  });
+}
+
+/** PATCH /payroll/adjustments/{id} */
+export function useUpdatePayrollAdjustmentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: PayrollAdjustmentPayload }) =>
+      apiRequest<Parameters<typeof payrollAdjustmentFromApi>[0]>(`/payroll/adjustments/${id}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollAdjustments });
+    },
+  });
+}
+
+/** DELETE /payroll/adjustments/{id} */
+export function useDeletePayrollAdjustmentMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => apiRequest<void>(`/payroll/adjustments/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollAdjustments });
+    },
   });
 }
 

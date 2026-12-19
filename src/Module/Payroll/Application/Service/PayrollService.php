@@ -39,7 +39,7 @@ use App\Module\Payroll\Domain\Exception\PayrollPaymentNotCancellableException;
 use App\Module\Payroll\Domain\Exception\PayrollPaymentNotFoundException;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
-use App\Module\Payroll\Domain\Service\PayrollCalculator;
+use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollPaymentSummary;
 use App\Module\Payroll\Domain\ValueObject\PayrollRunResult;
@@ -63,7 +63,7 @@ final class PayrollService implements PayrollServiceInterface
     public function __construct(
         private readonly PayrollPaymentRepositoryInterface $paymentRepository,
         private readonly EmployeeServiceInterface $employeeService,
-        private readonly PayrollCalculator $calculator,
+        private readonly PayrollCalculationServiceInterface $calculation,
         private readonly WalletRepositoryInterface $walletRepository,
         private readonly CategoryRepositoryInterface $categoryRepository,
         private readonly TransactionServiceInterface $transactionService,
@@ -114,8 +114,15 @@ final class PayrollService implements PayrollServiceInterface
             );
         }
 
-        $amount = $this->calculator->calculate($employee, $periodStart, $periodEnd);
-        $payment = new PayrollPayment($employee, $periodStart, $periodEnd, $amount);
+        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd);
+        $payment = new PayrollPayment(
+            $employee,
+            $periodStart,
+            $periodEnd,
+            $result->amount,
+            $result->policyId,
+            $result->breakdown,
+        );
 
         $this->paymentRepository->save($payment);
         $this->auditService->log(
@@ -155,8 +162,14 @@ final class PayrollService implements PayrollServiceInterface
 
         $this->assertPeriod($periodStart, $periodEnd);
 
-        $amount = $this->calculator->calculate($employee, $periodStart, $periodEnd);
-        $payment->changePeriod($periodStart, $periodEnd, $amount);
+        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd, $id);
+        $payment->changePeriod(
+            $periodStart,
+            $periodEnd,
+            $result->amount,
+            $result->policyId,
+            $result->breakdown,
+        );
 
         $this->paymentRepository->save($payment);
         $this->auditService->log(
@@ -194,8 +207,16 @@ final class PayrollService implements PayrollServiceInterface
                 continue;
             }
 
-            $amount = $this->calculator->calculate($employee, $periodStart, $periodEnd);
-            $payment = new PayrollPayment($employee, $periodStart, $periodEnd, $amount);
+            $result = $this->calculation->calculate($employee, $periodStart, $periodEnd);
+            $amount = $result->amount;
+            $payment = new PayrollPayment(
+                $employee,
+                $periodStart,
+                $periodEnd,
+                $amount,
+                $result->policyId,
+                $result->breakdown,
+            );
             $this->paymentRepository->save($payment);
 
             $payments[] = new PayrollPaymentSummary(
@@ -230,6 +251,45 @@ final class PayrollService implements PayrollServiceInterface
             $periodStart->format('Y-m-d'),
             $periodEnd->format('Y-m-d'),
         );
+    }
+
+    public function recalculate(int $id): PayrollPayment
+    {
+        $payment = $this->findOrFail($id);
+
+        if ($payment->isPaid()) {
+            throw PayrollPaymentAlreadyPaidException::create();
+        }
+        if ($payment->isCancelled()) {
+            throw PayrollPaymentCancelledException::create();
+        }
+
+        $result = $this->calculation->calculate(
+            $payment->getEmployee(),
+            $payment->getPeriodStart(),
+            $payment->getPeriodEnd(),
+            $id,
+        );
+        $payment->recalculate($result->amount, $result->policyId, $result->breakdown);
+
+        $this->paymentRepository->save($payment);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $id,
+            AuditAction::Update,
+            null,
+            [
+                'recalculated' => true,
+                'period' => $payment->getPeriodStart()->format('Y-m'),
+                'gross' => $payment->getGrossAmount(),
+                'ndfl' => $payment->getNdfl(),
+                'contributions' => $payment->getContributions(),
+                'net' => $payment->getNetAmount(),
+                'policyId' => $payment->getPolicyId(),
+            ],
+        );
+
+        return $payment;
     }
 
     public function pay(

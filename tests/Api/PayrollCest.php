@@ -24,13 +24,16 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use DateTimeImmutable;
 
 use function bin2hex;
 use function dirname;
 use function exec;
+use function json_decode;
 use function random_bytes;
+use function sprintf;
 
-final readonly class PayrollCest
+final class PayrollCest
 {
     /**
      * Начисления нельзя удалить после выплаты (409), а расчёт по всем сотрудникам
@@ -327,6 +330,7 @@ final readonly class PayrollCest
     public function createPayrollCalculatesTaxes(ApiTester $I): void
     {
         $employeeId = $this->makeEmployee($I, ['fullName' => 'Бухгалтер Тестовый', 'salary' => 1000000]);
+        $this->ensureStatutory($I, '2026-02-01');
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll', [
@@ -355,6 +359,7 @@ final readonly class PayrollCest
     public function createPayrollDuplicatePeriodFails(ApiTester $I): void
     {
         $employeeId = $this->makeEmployee($I, ['fullName' => 'Двойное Начисление']);
+        $this->ensureStatutory($I, '2026-03-01');
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll', [
@@ -422,6 +427,7 @@ final readonly class PayrollCest
             'salary' => 500000,
         ]);
 
+        $this->ensureStatutory($I, '2026-06-01');
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll', [
             'employeeId' => $employeeId,
@@ -430,8 +436,14 @@ final readonly class PayrollCest
         ]);
 
         $I->seeResponseCodeIs(HttpCode::CREATED);
-        // Принят в июне: месяц засчитывается целиком (частичные месяцы не применяются)
-        $I->seeResponseContainsJson(['data' => ['grossAmount' => 500000, 'ndfl' => 65000, 'netAmount' => 435000]]);
+        // Принят 15 июня: 16 рабочих дней из 30 (календарь теста — все дни рабочие)
+        // 500 000 × 16/30 = 266 667; НДФЛ 13 % = 34 667; к выплате 232 000
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 266667,
+            'ndfl' => 34667,
+            'netAmount' => 232000,
+            'breakdown' => ['days' => ['workedWorkingDays' => 16, 'totalWorkingDaysInMonth' => 30]],
+        ]]);
 
         $this->purgeEmployee($I, $employeeId);
     }
@@ -440,6 +452,7 @@ final readonly class PayrollCest
     {
         $first = $this->makeEmployee($I, ['fullName' => 'Массовый Первый', 'salary' => 300000]);
         $second = $this->makeEmployee($I, ['fullName' => 'Массовый Второй', 'salary' => 700000]);
+        $this->ensureStatutory($I, '2026-07-01');
 
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll/calculate', ['periodStart' => '2026-07-01', 'periodEnd' => '2026-07-31']);
@@ -656,7 +669,7 @@ final readonly class PayrollCest
             'ndfl' => 130000,
             'contributions' => 300000,
             'net' => 870000,
-            'totalCost' => 1170000,
+            'totalCost' => 1300000,
         ]);
         $I->seeResponseContainsJson(['data' => ['byEmployee' => [['employeeId' => $employeeId, 'gross' => 1000000]]]]);
 
@@ -699,6 +712,12 @@ final readonly class PayrollCest
         $I->sendGET('/payroll');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
+        $I->sendGET('/payroll/policies');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->sendGET('/payroll/calendars/2026');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
         $I->sendGET('/employees');
         $I->seeResponseCodeIs(HttpCode::OK);
     }
@@ -711,8 +730,386 @@ final readonly class PayrollCest
         $I->sendGET('/payroll');
         $I->seeResponseCodeIs(HttpCode::OK);
 
+        $I->sendGET('/payroll/policies');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/payroll/calendars/2026');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/policies', [
+            'name' => 'Недоступно бухгалтеру',
+            'effectiveFrom' => '2099-01-01',
+            'config' => $this->basePolicyConfig(),
+        ]);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->sendPUT('/payroll/calendars/2099', ['days' => []]);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
         $I->sendGET('/employees');
         $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    public function createPayrollMissingPolicyReturnsClearCode(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Без Политики',
+            'hireDate' => '2000-01-01',
+            'salary' => 1000000,
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2010-01-01',
+            'periodEnd' => '2010-01-31',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['error_data' => ['code' => 'payroll_policy_missing']]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function createPayrollMissingCalendarReturnsClearCode(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Без Календаря',
+            'hireDate' => '2000-01-01',
+            'salary' => 1000000,
+        ]);
+        $this->ensurePolicyForDate($I, '2088-01-01');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2088-01-01',
+            'periodEnd' => '2088-01-31',
+        ]);
+
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->seeResponseContainsJson(['error_data' => ['code' => 'production_calendar_missing', 'year' => 2088]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollSettingsCrudAndValidation(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $policyPayload = [
+            'name' => 'Тестовая политика 2095',
+            'effectiveFrom' => '2095-01-15',
+            'config' => $this->basePolicyConfig(),
+        ];
+        $I->sendPOST('/payroll/policies', $policyPayload);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $policyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson(['data' => [
+            'effectiveFrom' => '2095-01-15',
+            'name' => 'Тестовая политика 2095',
+            'status' => 'active',
+        ]]);
+
+        $I->sendPOST('/payroll/policies', $policyPayload);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $I->sendPOST('/payroll/policies', [
+            'name' => 'Плохая политика',
+            'effectiveFrom' => '2095-02-01',
+            'config' => ['ndflBrackets' => []],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/payroll/policies');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [['id' => $policyId]]]);
+
+        $I->sendGET('/payroll/policies/current?date=2095-02-01');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['id' => $policyId]]);
+
+        $I->sendGET('/payroll/policies/current?date=1990-01-01');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+        $I->seeResponseContainsJson(['error_data' => ['code' => 'payroll_policy_missing']]);
+
+        $I->sendPATCH("/payroll/policies/{$policyId}", [
+            'name' => 'Обновлённая политика 2095',
+            'status' => 'archived',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['name' => 'Обновлённая политика 2095', 'status' => 'archived']]);
+
+        $I->sendGET('/payroll/policies/999999999');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendGET('/payroll/calendars/2094');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['year' => 2094, 'days' => []]]);
+
+        $days = [];
+        $cursor = new DateTimeImmutable('2094-01-01');
+        while ($cursor->format('Y') === '2094') {
+            $days[] = [
+                'date' => $cursor->format('Y-m-d'),
+                'isWorking' => (int) $cursor->format('N') <= 5,
+                'note' => null,
+            ];
+            $cursor = $cursor->modify('+1 day');
+        }
+        $I->sendPUT('/payroll/calendars/2094', ['days' => $days]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['year' => 2094, 'totalDays' => 365]]);
+
+        $I->sendPUT('/payroll/calendars/2094', ['days' => [
+            ['date' => '2094-01-01', 'isWorking' => true],
+            ['date' => '2094-01-01', 'isWorking' => false],
+        ]]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPUT('/payroll/calendars/2094', ['days' => [
+            ['date' => '2093-12-31', 'isWorking' => true],
+        ]]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function payrollProfileAdjustmentAndRecalculation(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Профиль И Корректировка', 'salary' => 1000000]);
+        $this->ensureStatutory($I, '2026-08-01');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET("/payroll/profiles/{$employeeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'employeeId' => $employeeId,
+            'isDefault' => true,
+            'taxResidency' => 'resident',
+            'contributionTariffCode' => 'default',
+            'monthlyNdflDeduction' => 0,
+        ]]);
+
+        $I->sendPUT("/payroll/profiles/{$employeeId}", [
+            'taxResidency' => 'resident',
+            'insuranceExperienceMonths' => 12,
+            'districtCoefficientBps' => 11000,
+            'contributionTariffCode' => 'default',
+            'monthlyNdflDeduction' => 100000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'isDefault' => false,
+            'insuranceExperienceMonths' => 12,
+            'districtCoefficientBps' => 11000,
+            'monthlyNdflDeduction' => 100000,
+        ]]);
+
+        $I->sendPUT("/payroll/profiles/{$employeeId}", ['taxResidency' => 'invalid']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendGET('/payroll/profiles/999999999');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->sendPOST('/payroll/adjustments', [
+            'employeeId' => $employeeId,
+            'period' => '2026-08-15',
+            'kind' => 'bonus',
+            'amount' => 200000,
+            'taxable' => true,
+            'contributionBase' => true,
+            'comment' => 'Премия',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $adjustmentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson(['data' => [
+            'employeeId' => $employeeId,
+            'kind' => 'bonus',
+            'amount' => 200000,
+            'taxable' => true,
+            'contributionBase' => true,
+        ]]);
+
+        $I->sendPATCH("/payroll/adjustments/{$adjustmentId}", [
+            'amount' => 250000,
+            'comment' => 'Премия уточнена',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['amount' => 250000, 'comment' => 'Премия уточнена']]);
+
+        $I->sendGET('/payroll/adjustments?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $adjustmentId]]]]);
+
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-08-01',
+            'periodEnd' => '2026-08-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        // Оклад 1 000 000 × 1.1 = 1 100 000 + премия 250 000 = 1 350 000;
+        // НДФЛ: (1 350 000 − 100 000) × 13 % = 162 500; взносы 30 % = 405 000.
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 1350000,
+            'ndfl' => 162500,
+            'contributions' => 405000,
+            'netAmount' => 1187500,
+            'breakdown' => [
+                'salarySource' => ['type' => 'employee.salary'],
+                'districtCoefficient' => ['bps' => 11000],
+                'ndfl' => ['monthlyDeductionKopecks' => 100000],
+            ],
+        ]]);
+        $createdPayment = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertNotNull($createdPayment['policyId'] ?? null);
+        $I->assertNull($createdPayment['recalculatedAt'] ?? null);
+
+        $I->sendPOST("/payroll/{$paymentId}/recalculate");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $recalculated = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertSame(1350000, $recalculated['grossAmount'] ?? null);
+        $I->assertNotNull($recalculated['recalculatedAt'] ?? null);
+    }
+
+    public function payrollProgressiveNdflAndContributionsAcrossMonths(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Прогрессивный НДФЛ', 'salary' => 2000000]);
+        $this->ensurePolicyForDate($I, '2085-01-01', [
+            'ndflBrackets' => [
+                ['upToKopecks' => 1000000, 'rateBps' => 1300],
+                ['upToKopecks' => null, 'rateBps' => 1500],
+            ],
+            'contributionBaseLimitKopecks' => 1500000,
+            'contributionTariffs' => [
+                ['code' => 'default', 'withinLimitBps' => 3000, 'aboveLimitBps' => 1510],
+            ],
+            'mrotKopecks' => 0,
+            'districtCoefficientBps' => 10000,
+        ]);
+        $this->ensureCalendar($I, 2085);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2085-01-01',
+            'periodEnd' => '2085-01-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        // 2 000 000: НДФЛ 1 000 000×13% + 1 000 000×15% = 280 000;
+        // взносы: 1 500 000×30% + 500 000×15.1% = 525 500.
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 2000000,
+            'ndfl' => 280000,
+            'contributions' => 525500,
+            'netAmount' => 1720000,
+        ]]);
+
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2085-02-01',
+            'periodEnd' => '2085-02-28',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        // YTD база 4 000 000 → НДФЛ 130 000 + 2 900 000×15% = 565 000? нет:
+        // 130 000 + 3 000 000×15% = 580 000; минус 280 000 = 300 000.
+        // Взносы YTD: 450 000 + 2 500 000×15.1% = 827 500; минус 525 500 = 302 000.
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 2000000,
+            'ndfl' => 300000,
+            'contributions' => 302000,
+            'netAmount' => 1700000,
+        ]]);
+
+        $I->sendDELETE("/payroll/adjustments/999999999");
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollRecalculatePaidAndCancelledReturnsConflict(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Пересчёт Статусы', 'salary' => 500000]);
+        $this->ensureStatutory($I, '2026-09-01');
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-09-01', '2026-09-30');
+        $cancelledId = $this->createPayroll($I, $employeeId, '2026-09-01', '2026-09-15');
+        $walletId = $this->createWallet($I, 'Реколк ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/payroll/{$paymentId}/pay", ['walletId' => $walletId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
+
+        $I->sendPOST("/payroll/{$paymentId}/recalculate");
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $I->sendPOST("/payroll/{$cancelledId}/cancel");
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendPOST("/payroll/{$cancelledId}/recalculate");
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $I->sendPOST('/payroll/999999999/recalculate');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $I->assertGreaterThan(0, $transactionId);
+        $this->purgeEmployee($I, $employeeId);
+        $this->deleteWallet($I, $walletId);
+    }
+
+    public function legacyDemoPayrollIsPreservedUntilManualRecalculation(ApiTester $I): void
+    {
+        exec('php ' . dirname(__DIR__, 2) . '/yii db:seed 2>&1');
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET('/payroll?perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $items = json_decode($I->grabResponse(), true)['data']['items'] ?? [];
+        $legacy = null;
+        foreach ($items as $item) {
+            if (($item['employeeName'] ?? null) === 'Смирнова Анна Сергеевна') {
+                $legacy = $item;
+                break;
+            }
+        }
+        $I->assertNotNull($legacy, 'Seeded legacy payroll payment must exist.');
+        $I->assertNull($legacy['policyId']);
+        $I->assertNull($legacy['breakdown']);
+        $legacyId = (int) $legacy['id'];
+
+        // Чтение не пересчитывает legacy-строку.
+        $I->sendGET("/payroll/{$legacyId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['policyId' => null, 'breakdown' => null]]);
+
+        // Ручной пересчёт calculated legacy-строки сохраняет снимок.
+        $this->ensureCalendar($I, (int) substr((string) $legacy['periodEnd'], 0, 4));
+        $this->ensurePolicyForDate($I, (string) $legacy['periodEnd']);
+        $I->sendPOST("/payroll/{$legacyId}/recalculate");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $recalculated = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertNotNull($recalculated['policyId'] ?? null);
+        $I->assertNotNull($recalculated['breakdown'] ?? null);
+    }
+
+    public function payrollAdjustmentsAreValidationProtected(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Валидация Корректировок']);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/adjustments', [
+            'employeeId' => $employeeId,
+            'period' => '2026-09-10',
+            'kind' => 'bad',
+            'amount' => 0,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPOST('/payroll/adjustments', [
+            'employeeId' => 999999999,
+            'period' => '2026-09-10',
+            'kind' => 'bonus',
+            'amount' => 1000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->purgeEmployee($I, $employeeId);
     }
 
     /**
@@ -736,6 +1133,7 @@ final readonly class PayrollCest
 
     private function createPayroll(ApiTester $I, int $employeeId, string $from, string $to): int
     {
+        $this->ensureStatutory($I, $from);
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll', [
             'employeeId' => $employeeId,
@@ -798,6 +1196,100 @@ final readonly class PayrollCest
     {
         $I->sendDELETE("/transactions/{$transactionId}");
         $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
+    private function ensureStatutory(ApiTester $I, string $date): void
+    {
+        $year = (int) substr($date, 0, 4);
+        $this->ensurePolicyForDate($I, $date);
+        $this->ensureCalendar($I, $year);
+    }
+
+    /** @var array<int, bool> */
+    private static array $ensuredCalendars = [];
+
+    private function ensureCalendar(ApiTester $I, int $year): void
+    {
+        if (isset(self::$ensuredCalendars[$year])) {
+            return;
+        }
+
+        $days = [];
+        $cursor = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        while ($cursor <= $end) {
+            $days[] = [
+                'date' => $cursor->format('Y-m-d'),
+                'isWorking' => true,
+                'note' => null,
+            ];
+            $cursor = $cursor->modify('+1 day');
+        }
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPUT("/payroll/calendars/{$year}", ['days' => $days]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        self::$ensuredCalendars[$year] = true;
+    }
+
+    private function ensurePolicyForDate(ApiTester $I, string $date, ?array $config = null): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendGET('/payroll/policies');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $items = json_decode($I->grabResponse(), true)['data'] ?? [];
+
+        $effective = substr($date, 0, 4) . '-01-01';
+        $activeExists = false;
+        $sameDateId = null;
+        foreach ($items as $policy) {
+            if (($policy['status'] ?? '') === 'active' && (string) ($policy['effectiveFrom'] ?? '') <= $date) {
+                $activeExists = true;
+            }
+            if (($policy['effectiveFrom'] ?? '') === $effective) {
+                $sameDateId = (int) $policy['id'];
+            }
+        }
+
+        if ($config === null && $activeExists) {
+            return;
+        }
+
+        $payload = [
+            'name' => 'Тестовая политика ' . substr($date, 0, 4),
+            'effectiveFrom' => $effective,
+            'status' => 'active',
+            'config' => $config ?? $this->basePolicyConfig(),
+        ];
+        if ($sameDateId !== null) {
+            $I->sendPATCH("/payroll/policies/{$sameDateId}", $payload);
+            $I->seeResponseCodeIs(HttpCode::OK);
+        } else {
+            $I->sendPOST('/payroll/policies', $payload);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function basePolicyConfig(): array
+    {
+        return [
+            'ndflBrackets' => [
+                ['upToKopecks' => 240000000, 'rateBps' => 1300],
+                ['upToKopecks' => 500000000, 'rateBps' => 1500],
+                ['upToKopecks' => 2000000000, 'rateBps' => 1800],
+                ['upToKopecks' => null, 'rateBps' => 2200],
+            ],
+            'contributionBaseLimitKopecks' => 222500000,
+            'contributionTariffs' => [
+                ['code' => 'default', 'withinLimitBps' => 3000, 'aboveLimitBps' => 1510],
+            ],
+            'mrotKopecks' => 0,
+            'districtCoefficientBps' => 10000,
+            'nonResidentNdflBps' => 3000,
+        ];
     }
 
     private function deleteWallet(ApiTester $I, int $id): void

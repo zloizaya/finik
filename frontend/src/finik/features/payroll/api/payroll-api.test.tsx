@@ -15,7 +15,12 @@ vi.mock('../../../shared/api/http-client', () => ({
 }));
 
 import { apiRequest } from '../../../shared/api/http-client';
-import { useUpdateEmployeeUserMutation } from './payroll-api';
+import {
+  useCreatePayrollAdjustmentMutation,
+  useRecalculatePayrollMutation,
+  useUpdateEmployeeUserMutation,
+  useUpdatePayrollCalendarMutation,
+} from './payroll-api';
 
 const mockedApiRequest = vi.mocked(apiRequest);
 
@@ -46,5 +51,80 @@ describe('useUpdateEmployeeUserMutation', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['employees'] });
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll'] });
+  });
+});
+
+
+describe('payroll statutory API hooks', () => {
+  it('recalculates payroll and invalidates payroll queries', async () => {
+    mockedApiRequest.mockReset();
+    const queryClient = makeQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useRecalculatePayrollMutation(), { wrapper: TestWrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync(42);
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/42/recalculate', { method: 'POST' });
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll'] });
+    });
+  });
+
+  it('saves a calendar year through PUT and invalidates that year', async () => {
+    mockedApiRequest.mockReset();
+    const queryClient = makeQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useUpdatePayrollCalendarMutation(), { wrapper: TestWrapper });
+    const days = [{ date: '2026-01-01', isWorking: false, note: 'Новый год' }];
+
+    await act(async () => {
+      await result.current.mutateAsync({ year: 2026, days });
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/calendars/2026', {
+      method: 'PUT',
+      body: { days },
+    });
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-calendar', 2026] });
+    });
+  });
+
+  it('creates an adjustment and invalidates adjustment queries', async () => {
+    mockedApiRequest.mockReset();
+    const queryClient = makeQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+    const { result } = renderHook(() => useCreatePayrollAdjustmentMutation(), { wrapper: TestWrapper });
+    const payload = {
+      employeeId: 3,
+      period: '2026-09-10',
+      kind: 'bonus' as const,
+      amount: 100000,
+      taxable: true,
+      contributionBase: false,
+    };
+
+    await act(async () => {
+      await result.current.mutateAsync(payload);
+    });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/adjustments', {
+      method: 'POST',
+      body: payload,
+    });
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-adjustments'] });
+    });
   });
 });

@@ -27,6 +27,7 @@ import { DatePicker } from '@gravity-ui/date-components';
 import {
   Calendar,
   CircleInfo,
+  ClockArrowRotateLeft,
   EllipsisVertical,
   Pencil,
   Plus,
@@ -39,9 +40,18 @@ import {
   useCancelPayrollMutation,
   useDeletePayrollMutation,
   usePayrollPaymentsQuery,
+  useRecalculatePayrollMutation,
 } from '../../features/payroll/api/payroll-api';
+import { PayrollDetailsModal } from '../../features/payroll/ui/payroll-details-modal';
 import { PayrollFormModal } from '../../features/payroll/ui/payroll-form-modal';
 import { PayrollPayModal } from '../../features/payroll/ui/payroll-pay-modal';
+import {
+  PayrollAdjustmentsPanel,
+  PayrollCalendarPanel,
+  PayrollPoliciesPanel,
+  PayrollProfilesPanel,
+} from '../../features/payroll/ui/payroll-settings-panels';
+import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
 import { ConfirmDialog } from '../../shared/ui/confirm-dialog';
 import { usePayrollReportQuery } from '../../features/reports/api/report-api';
 import {
@@ -84,6 +94,10 @@ import styles from './payroll-page.module.css';
 
 const TAB_ITEMS: TabsItemProps[] = [
   { id: 'payments', title: 'Начисления' },
+  { id: 'adjustments', title: 'Корректировки' },
+  { id: 'policies', title: 'Политики' },
+  { id: 'calendar', title: 'Календарь' },
+  { id: 'profiles', title: 'Профили' },
   { id: 'report', title: 'Отчёт по ФОТ' },
 ];
 
@@ -93,7 +107,7 @@ const STATUS_THEMES: Record<PayrollPaymentStatus, 'info' | 'success' | 'unknown'
   cancelled: 'unknown',
 };
 
-type PayrollTab = 'payments' | 'report';
+type PayrollTab = 'payments' | 'adjustments' | 'policies' | 'calendar' | 'profiles' | 'report';
 type ReportRangeKey = 'current' | 'previous' | 'year';
 type PayrollStatusFilter = 'all' | PayrollPaymentStatus;
 
@@ -171,8 +185,11 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', content: 'Отменено' },
 ];
 
+const PAYROLL_TABS: PayrollTab[] = ['payments', 'adjustments', 'policies', 'calendar', 'profiles', 'report'];
+
 function parseFilters(params: URLSearchParams): PayrollPageFilters {
-  const tab = params.get('tab') === 'report' ? 'report' : 'payments';
+  const tabParam = params.get('tab');
+  const tab = PAYROLL_TABS.includes(tabParam as PayrollTab) ? (tabParam as PayrollTab) : 'payments';
   const status = params.get('status');
   const range = params.get('range');
   const sortRaw = params.get('sort') ?? DEFAULT_FILTERS.sort;
@@ -250,12 +267,15 @@ export function PayrollPage() {
   const [paying, setPaying] = useState<PayrollPayment | null>(null);
   const [cancelling, setCancelling] = useState<PayrollPayment | null>(null);
   const [deleting, setDeleting] = useState<PayrollPayment | null>(null);
+  const [detailPayment, setDetailPayment] = useState<PayrollPayment | null>(null);
   const [calculateOpen, setCalculateOpen] = useState(false);
 
   const employeesQuery = useAllEmployeesQuery();
   const cancelMutation = useCancelPayrollMutation();
   const deleteMutation = useDeletePayrollMutation();
+  const recalculateMutation = useRecalculatePayrollMutation();
   const calculateMutation = useCalculatePayrollMutation();
+  const canRecalculate = usePermission(PERMISSIONS.payrollRecalculate);
 
   const employeePositions = useMemo(() => {
     const map = new Map<number, string>();
@@ -348,9 +368,39 @@ export function PayrollPage() {
       );
   };
 
+  const runRecalculate = (payment: PayrollPayment): void => {
+    recalculateMutation
+      .mutateAsync(payment.id)
+      .then((updated) => {
+        notifySuccess(
+          'Начисление пересчитано',
+          `${updated.employeeName}: начислено ${formatKopecks(updated.grossAmount, updated.currency)}`,
+        );
+      })
+      .catch((error: unknown) =>
+        notifyError(
+          'Не удалось пересчитать начисление',
+          error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
+        ),
+      );
+  };
+
   const rowActions = (payment: PayrollPayment): DropdownMenuItem[] => {
-    const items: DropdownMenuItem[] = [];
+    const items: DropdownMenuItem[] = [
+      {
+        action: () => setDetailPayment(payment),
+        text: 'Детали расчёта',
+        iconStart: <CircleInfo width={16} height={16} />,
+      },
+    ];
     if (payment.status === 'calculated') {
+      if (canRecalculate) {
+        items.push({
+          action: () => runRecalculate(payment),
+          text: 'Пересчитать',
+          iconStart: <ClockArrowRotateLeft width={16} height={16} />,
+        });
+      }
       items.push(
         {
           action: () => setPaying(payment),
@@ -655,7 +705,15 @@ export function PayrollPage() {
   );
 
   let content: React.ReactNode;
-  if (filters.tab === 'payments') {
+  if (filters.tab === 'adjustments') {
+    content = <PayrollAdjustmentsPanel />;
+  } else if (filters.tab === 'policies') {
+    content = <PayrollPoliciesPanel />;
+  } else if (filters.tab === 'calendar') {
+    content = <PayrollCalendarPanel />;
+  } else if (filters.tab === 'profiles') {
+    content = <PayrollProfilesPanel />;
+  } else if (filters.tab === 'payments') {
     if (paymentsQuery.isLoading) {
       content = <TableSkeleton rows={8} columns={8} label="Загрузка начислений" />;
     } else if (paymentsQuery.isError) {
@@ -927,7 +985,10 @@ export function PayrollPage() {
         activeTab={filters.tab}
         items={TAB_ITEMS}
         onSelectTab={(value) =>
-          update({ tab: value === 'report' ? 'report' : 'payments', page: 1 })
+          update({
+            tab: PAYROLL_TABS.includes(value as PayrollTab) ? (value as PayrollTab) : 'payments',
+            page: 1,
+          })
         }
         qa="payroll-tabs"
       />
@@ -958,7 +1019,19 @@ export function PayrollPage() {
 
       <ContentCard
         className={styles.tableCard}
-        ariaLabel={filters.tab === 'payments' ? 'Начисления ФОТ' : 'Отчёт по ФОТ'}
+        ariaLabel={
+          filters.tab === 'payments'
+            ? 'Начисления ФОТ'
+            : filters.tab === 'report'
+              ? 'Отчёт по ФОТ'
+              : filters.tab === 'adjustments'
+                ? 'Корректировки ФОТ'
+                : filters.tab === 'policies'
+                  ? 'Политики ФОТ'
+                  : filters.tab === 'calendar'
+                    ? 'Производственный календарь'
+                    : 'Профили сотрудников'
+        }
       >
         {content}
       </ContentCard>
@@ -966,6 +1039,11 @@ export function PayrollPage() {
       <PayrollFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <PayrollFormModal open={editing !== null} payment={editing} onClose={() => setEditing(null)} />
       <PayrollPayModal open={paying !== null} payment={paying} onClose={() => setPaying(null)} />
+      <PayrollDetailsModal
+        open={detailPayment !== null}
+        payment={detailPayment}
+        onClose={() => setDetailPayment(null)}
+      />
 
       <PayrollCalculateDialog
         open={calculateOpen}

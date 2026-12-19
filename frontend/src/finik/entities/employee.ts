@@ -146,6 +146,112 @@ export interface CreateEmployeePayload {
   address?: string | null;
 }
 
+export interface PayrollBreakdownLine {
+  code: string;
+  title: string;
+  amount: number;
+  taxable?: boolean;
+  contributionBase?: boolean;
+  adjustmentId?: number | null;
+  kind?: string;
+  comment?: string | null;
+}
+
+export interface PayrollBreakdownBracket {
+  upToKopecks: number | null;
+  rateBps: number;
+  taxableInBracket: number;
+  tax: number;
+}
+
+/** Детальный снимок статутного расчёта начисления (GET /payroll). */
+export interface PayrollBreakdown {
+  version?: number;
+  legacy?: boolean;
+  calculatedAt?: string;
+  policy?: { id: number | null; name: string; effectiveFrom: string } | null;
+  days?: {
+    totalWorkingDaysInMonth?: number;
+    employmentStart?: string;
+    employmentEnd?: string;
+    workingDaysInEmploymentPeriod?: number;
+    absentWorkingDays?: number;
+    workedWorkingDays?: number;
+  };
+  salarySource?: {
+    type?: string;
+    baseMonthlyKopecks?: number;
+    contracts?: {
+      number: string;
+      type: string;
+      salaryKopecks: number;
+      startDate: string;
+      endDate: string | null;
+    }[];
+  };
+  districtCoefficient?: {
+    bps?: number;
+    source?: string;
+    adjustedMonthlyKopecks?: number;
+  };
+  salary?: {
+    baseMonthlyKopecks?: number;
+    adjustedMonthlyKopecks?: number;
+    proratedKopecks?: number;
+    totalWorkingDays?: number;
+    workedWorkingDays?: number;
+  };
+  absences?: {
+    typeCode?: string;
+    typeName?: string;
+    startDate?: string;
+    endDate?: string;
+    calendarDays?: number;
+    workingDays?: number;
+  }[];
+  adjustments?: {
+    id?: number | null;
+    period?: string;
+    kind?: string;
+    amount?: number;
+    signedAmount?: number;
+    taxable?: boolean;
+    contributionBase?: boolean;
+    comment?: string | null;
+  }[];
+  lines?: PayrollBreakdownLine[];
+  bases?: { gross?: number; taxableIncome?: number; contributionBase?: number };
+  ndfl?: {
+    mode?: string;
+    taxResidency?: string;
+    monthlyDeductionKopecks?: number;
+    taxableIncome?: number;
+    monthlyTaxableIncome?: number;
+    priorTaxableBase?: number;
+    cumulativeTaxableBase?: number;
+    taxCumulative?: number;
+    priorWithheld?: number;
+    withheld?: number;
+    brackets?: PayrollBreakdownBracket[];
+  };
+  contributions?: {
+    tariffCode?: string;
+    withinLimitBps?: number;
+    aboveLimitBps?: number;
+    limitKopecks?: number | null;
+    withinLimitBase?: number;
+    aboveLimitBase?: number;
+    base?: number;
+    baseYtd?: number;
+    cumulativeContributions?: number;
+    priorContributions?: number;
+    withheld?: number;
+  };
+  totals?: { gross?: number; ndfl?: number; contributions?: number; net?: number };
+  warnings?: string[];
+  [key: string]: unknown;
+}
+
 /** PayrollPayment entity (GET /payroll). */
 export interface PayrollPayment {
   id: number;
@@ -166,6 +272,9 @@ export interface PayrollPayment {
   walletId: number | null;
   walletName: string | null;
   transactionId: number | null;
+  policyId: number | null;
+  breakdown: PayrollBreakdown | null;
+  recalculatedAt: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -186,6 +295,9 @@ interface RawPayrollPayment {
   walletId: number | null;
   walletName: string | null;
   transactionId: number | null;
+  policyId?: number | null;
+  breakdown?: PayrollBreakdown | null;
+  recalculatedAt?: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -198,6 +310,9 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     contributions: asKopecks(raw.contributions),
     netAmount: asKopecks(raw.netAmount),
     status: raw.status as PayrollPaymentStatus,
+    policyId: raw.policyId ?? null,
+    breakdown: raw.breakdown ?? null,
+    recalculatedAt: raw.recalculatedAt ?? null,
   };
 }
 

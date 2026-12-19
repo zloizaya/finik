@@ -119,6 +119,18 @@ export const PERMISSIONS = {
   absenceTypeUpdate: 'absence-type/update',
   absenceTypeDelete: 'absence-type/delete',
   absenceTypeReorder: 'absence-type/reorder',
+  payrollPolicyRead: 'payroll-policy/index',
+  payrollPolicyCreate: 'payroll-policy/create',
+  payrollPolicyUpdate: 'payroll-policy/update',
+  payrollCalendarRead: 'payroll-calendar/view',
+  payrollCalendarUpdate: 'payroll-calendar/update',
+  payrollProfileRead: 'payroll/profile/view',
+  payrollProfileUpdate: 'payroll/profile/update',
+  payrollAdjustmentRead: 'payroll/adjustment/index',
+  payrollAdjustmentCreate: 'payroll/adjustment/create',
+  payrollAdjustmentUpdate: 'payroll/adjustment/update',
+  payrollAdjustmentDelete: 'payroll/adjustment/delete',
+  payrollRecalculate: 'payroll/recalculate',
 } as const;
 
 export type PermissionName = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
