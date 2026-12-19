@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Публикует Docker-save tar в registry через chunked upload.
 
-Kaniko и `crane push` отправляют каждый blob одним PATCH. GitVerse Registry
-за QRATOR отклоняет слишком большие запросы (`413`), поэтому слой больше
-лимита (например, обновлённый базовый слой `oven/bun:1-slim`) опубликовать
-нельзя. Этот скрипт читает tar от Kaniko и загружает blob'ы частями через
-Docker Registry HTTP API v2, после чего публикует schema2 manifest.
+Kaniko и `crane push` отправляют каждый blob одним PATCH, а GitVerse
+Registry ограничен общей квотой по всем container-пакетам (320 MiB): крупный
+слой отклоняется QRATOR по `413`, а новые слои не помещаются, пока в registry
+лежат blob'ы старой версии. Этот скрипт читает tar от Kaniko, перед загрузкой
+удаляет blob'ы, на которые ссылались только перезаписываемые теги, и
+загружает новые blob'ы частями через Docker Registry HTTP API v2, после чего
+публикует schema2 manifest. Старый manifest перезаписываемого тега на время
+загрузки может стать недоступен.
 
 Использование:
     python3 .gitverse/scripts/push_image_chunked.py \\
@@ -173,45 +176,61 @@ class RegistryClient:
 
         hasher = hashlib.sha256()
         offset = 0
-        while offset < size:
-            chunk = stream.read(min(chunk_size, size - offset))
-            if not chunk:
-                raise PushError(
-                    f"unexpected EOF while reading blob: expected {size} bytes, got {offset}"
+        try:
+            while offset < size:
+                chunk = stream.read(min(chunk_size, size - offset))
+                if not chunk:
+                    raise PushError(
+                        f"unexpected EOF while reading blob: expected {size} bytes, got {offset}"
+                    )
+                hasher.update(chunk)
+                end = offset + len(chunk) - 1
+                status, headers, body = self.request(
+                    "PATCH",
+                    upload_url,
+                    data=chunk,
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Range": f"{offset}-{end}",
+                    },
                 )
-            hasher.update(chunk)
-            end = offset + len(chunk) - 1
-            status, headers, body = self.request(
-                "PATCH",
-                upload_url,
-                data=chunk,
-                headers={
-                    "Content-Type": "application/octet-stream",
-                    "Content-Range": f"{offset}-{end}",
-                },
+                if status != 202:
+                    raise PushError(f"unexpected PATCH status {status}: {body[:200]!r}")
+                next_location = self.header(headers, "Location")
+                if next_location:
+                    upload_url = self.resolve(next_location)
+                offset += len(chunk)
+
+            digest = "sha256:" + hasher.hexdigest()
+            if expected_digest is not None and digest != expected_digest:
+                raise PushError(
+                    f"blob digest mismatch: expected {expected_digest}, got {digest}"
+                )
+
+            separator = "&" if "?" in upload_url else "?"
+            final_url = upload_url + separator + urllib.parse.urlencode({"digest": digest})
+            status, _, body = self.request(
+                "PUT",
+                final_url,
+                data=b"",
+                headers={"Content-Type": "application/octet-stream"},
             )
-            if status != 202:
-                raise PushError(f"unexpected PATCH status {status}: {body[:200]!r}")
-            next_location = self.header(headers, "Location")
-            if next_location:
-                upload_url = self.resolve(next_location)
-            offset += len(chunk)
-
-        digest = "sha256:" + hasher.hexdigest()
-        if expected_digest is not None and digest != expected_digest:
-            raise PushError(f"blob digest mismatch: expected {expected_digest}, got {digest}")
-
-        separator = "&" if "?" in upload_url else "?"
-        final_url = upload_url + separator + urllib.parse.urlencode({"digest": digest})
-        status, _, body = self.request(
-            "PUT",
-            final_url,
-            data=b"",
-            headers={"Content-Type": "application/octet-stream"},
-        )
-        if status not in (201, 202):
-            raise PushError(f"unexpected upload commit status {status}: {body[:200]!r}")
+            if status not in (201, 202):
+                raise PushError(f"unexpected upload commit status {status}: {body[:200]!r}")
+        except PushError:
+            self.cancel_upload(upload_url)
+            raise
         return digest
+
+    def cancel_upload(self, upload_url: str) -> None:
+        try:
+            self.request(
+                "DELETE",
+                upload_url,
+                allowed_statuses=(200, 202, 404, 405),
+            )
+        except PushError:
+            pass
 
     def put_manifest(self, repo: str, reference: str, manifest_bytes: bytes) -> None:
         encoded_reference = urllib.parse.quote(reference, safe="")
@@ -226,6 +245,61 @@ class RegistryClient:
         )
         if status not in (200, 201):
             raise PushError(f"unexpected manifest PUT status {status}: {body[:200]!r}")
+
+    def get_manifest(self, repo: str, reference: str) -> dict | None:
+        encoded_reference = urllib.parse.quote(reference, safe="")
+        status, _, body = self.request(
+            "GET",
+            f"/v2/{repo}/manifests/{encoded_reference}",
+            headers={"Accept": MANIFEST_MEDIA_TYPE},
+            allowed_statuses=(404,),
+        )
+        if status == 404:
+            return None
+        if status != 200:
+            raise PushError(f"unexpected manifest GET status {status}: {body[:200]!r}")
+        try:
+            manifest = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise PushError(
+                f"invalid manifest JSON for {repo}:{reference}: {exc}"
+            ) from exc
+        if not isinstance(manifest, dict):
+            raise PushError(f"unexpected manifest format for {repo}:{reference}")
+        return manifest
+
+    def list_tags(self, repo: str) -> list[str]:
+        status, _, body = self.request(
+            "GET", f"/v2/{repo}/tags/list", allowed_statuses=(404,)
+        )
+        if status == 404:
+            return []
+        if status != 200:
+            raise PushError(f"unexpected tags list status {status}: {body[:200]!r}")
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise PushError(f"invalid tags list JSON for {repo}: {exc}") from exc
+        tags = data.get("tags") if isinstance(data, dict) else None
+        if tags is None:
+            return []
+        if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+            raise PushError(f"unexpected tags list format for {repo}")
+        return tags
+
+    def delete_blob(self, repo: str, digest: str) -> bool:
+        status, _, body = self.request(
+            "DELETE",
+            f"/v2/{repo}/blobs/{digest}",
+            allowed_statuses=(200, 202, 404),
+        )
+        if status == 404:
+            return False
+        if status in (200, 202):
+            return True
+        raise PushError(
+            f"unexpected blob DELETE status {status}: {body[:200]!r}"
+        )
 
 
 def expected_digest_from_layer_name(name: str) -> str | None:
@@ -259,6 +333,79 @@ def open_member_stream(
     if stream is None:
         raise PushError(f"cannot read {name} from tarball")
     return stream
+
+
+def hash_member(tf: tarfile.TarFile, member: tarfile.TarInfo, name: str) -> tuple[str, int]:
+    hasher = hashlib.sha256()
+    size = 0
+    stream = open_member_stream(tf, member, name)
+    with stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            hasher.update(chunk)
+            size += len(chunk)
+    return "sha256:" + hasher.hexdigest(), size
+
+
+def manifest_blob_sizes(manifest: dict) -> dict[str, int]:
+    blobs: dict[str, int] = {}
+    entries: list[object] = []
+    if isinstance(manifest.get("config"), dict):
+        entries.append(manifest["config"])
+    if isinstance(manifest.get("layers"), list):
+        entries.extend(manifest["layers"])
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        digest = entry.get("digest")
+        size = entry.get("size")
+        if isinstance(digest, str) and isinstance(size, int) and size >= 0:
+            blobs[digest] = max(size, blobs.get(digest, 0))
+    return blobs
+
+
+def prune_obsolete_blobs(
+    client: RegistryClient,
+    repo: str,
+    replaced_references: list[str],
+    new_digests: set[str],
+) -> None:
+    references = list(dict.fromkeys(replaced_references))
+    protected_digests: set[str] = set()
+    for reference in client.list_tags(repo):
+        if reference in references:
+            continue
+        manifest = client.get_manifest(repo, reference)
+        if manifest is not None:
+            protected_digests.update(manifest_blob_sizes(manifest))
+
+    obsolete: dict[str, int] = {}
+    for reference in references:
+        manifest = client.get_manifest(repo, reference)
+        if manifest is None:
+            continue
+        for digest, size in manifest_blob_sizes(manifest).items():
+            if digest in new_digests or digest in protected_digests:
+                continue
+            obsolete[digest] = max(size, obsolete.get(digest, 0))
+
+    removed_count = 0
+    removed_bytes = 0
+    for digest, size in sorted(obsolete.items()):
+        if client.delete_blob(repo, digest):
+            removed_count += 1
+            removed_bytes += size
+    if removed_count:
+        print(
+            f"  pruned {removed_count} obsolete blob(s) ({removed_bytes} bytes)",
+            flush=True,
+        )
+    elif obsolete:
+        print(f"  obsolete blobs already absent: {len(obsolete)}", flush=True)
+    else:
+        print("  no obsolete blobs to prune", flush=True)
 
 
 def ensure_blob(
@@ -315,7 +462,37 @@ def push_image(
             config_bytes = config_stream.read()
         config_digest = "sha256:" + hashlib.sha256(config_bytes).hexdigest()
 
+        layer_specs: list[tuple[str, tarfile.TarInfo, str, int]] = []
+        layer_digest_cache: dict[str, tuple[str, int]] = {}
+        for index, layer_name in enumerate(layer_names):
+            if not isinstance(layer_name, str):
+                raise PushError(f"invalid layer name at index {index}")
+            member = members.get(normalize_member_name(layer_name))
+            if member is None:
+                raise PushError(f"layer {layer_name} not found in tarball")
+            cached = layer_digest_cache.get(member.name)
+            if cached is None:
+                cached = hash_member(tf, member, layer_name)
+                layer_digest_cache[member.name] = cached
+            computed_digest, computed_size = cached
+            expected_digest = expected_digest_from_layer_name(layer_name)
+            if expected_digest is not None and expected_digest != computed_digest:
+                raise PushError(
+                    f"layer digest mismatch for {layer_name}: "
+                    f"expected {expected_digest}, got {computed_digest}"
+                )
+            if member.size != computed_size:
+                raise PushError(
+                    f"layer size mismatch for {layer_name}: "
+                    f"expected {member.size}, got {computed_size}"
+                )
+            layer_specs.append((layer_name, member, computed_digest, computed_size))
+
+        tag_references = list(dict.fromkeys([tag, *extra_tags]))
+        new_digests = {config_digest} | {spec[2] for spec in layer_specs}
         print(f"Pushing {registry}/{repo}:{tag} from {tar_path}", flush=True)
+        prune_obsolete_blobs(client, repo, tag_references, new_digests)
+
         config_digest = ensure_blob(
             client,
             repo,
@@ -327,15 +504,7 @@ def push_image(
         )
 
         layer_descriptors: list[dict[str, object]] = []
-        for index, layer_name in enumerate(layer_names):
-            if not isinstance(layer_name, str):
-                raise PushError(f"invalid layer name at index {index}")
-            member = members.get(normalize_member_name(layer_name))
-            if member is None:
-                raise PushError(f"layer {layer_name} not found in tarball")
-            expected_digest = expected_digest_from_layer_name(layer_name)
-            size = member.size
-
+        for layer_name, member, expected_digest, size in layer_specs:
             def opener(
                 layer_member: tarfile.TarInfo = member,
                 name: str = layer_name,
@@ -371,7 +540,7 @@ def push_image(
         }
         manifest_bytes = json.dumps(manifest, separators=(",", ":")).encode("utf-8")
 
-        for reference in [tag, *extra_tags]:
+        for reference in tag_references:
             client.put_manifest(repo, reference, manifest_bytes)
             print(f"Published {registry}/{repo}:{reference}", flush=True)
 

@@ -246,13 +246,17 @@
 
 ### Fixed
 
-- **CI: публикация образов в GitVerse Registry большими слоями.** `crane push`
-  отправлял каждый blob одним `PATCH`, и после обновления `oven/bun:1-slim`
-  новый базовый слой (~82 МБ) получал `413` от QRATOR. Workflow
-  `publish-images` теперь публикует tar-архивы Kaniko через
-  `.gitverse/scripts/push_image_chunked.py`: blob'ы загружаются через Docker
-  Registry API v2 чанками по 8 МиБ, manifest ставится под тегами SHA и
-  `latest`.
+- **CI: публикация образов в GitVerse Registry большими слоями и квота.**
+  `crane push` отправлял каждый blob одним `PATCH`, и после обновления
+  `oven/bun:1-slim` новый базовый слой (~82 МБ) получал `413` от QRATOR;
+  кроме того, общая квота registry — 320 MiB на все container-пакеты, и
+  новые слои не помещались при старых blob'ах. Workflow `publish-images`
+  теперь публикует tar-архивы Kaniko через
+  `.gitverse/scripts/push_image_chunked.py`: скрипт удаляет blob'ы, на которые
+  ссылались только перезаписываемые теги, загружает blob'ы через Docker
+  Registry API v2 чанками по 8 МиБ и ставит manifest под тегами SHA и
+  `latest` (старый manifest перезаписываемого тега на время загрузки может
+  быть недоступен).
 - **UIS: настройки без `APP_MASTER_KEY`.** `GET /uis/settings` больше не
   падает с 500, если мастер-ключ не задан: webhook-URL не генерируется,
   ответ содержит `webhookConfigured=false` и `webhookError`, а вкладка
