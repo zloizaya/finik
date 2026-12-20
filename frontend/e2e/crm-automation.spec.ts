@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { login, qa, selectGravityOption } from './support/ui';
-import { waitForApiCall } from './support/api-mock';
+import { waitForApiCall, type MockAutomationRule } from './support/api-mock';
 
 const RECIPIENT_RULE = {
   id: 1,
@@ -32,6 +32,25 @@ const SECOND_RULE = {
   priority: 20,
   version: 1,
   createdByUserId: 1,
+};
+
+const CONDITIONED_RULE: MockAutomationRule = {
+  id: 3,
+  name: 'CRM: Демо-правило: Крупная сделка',
+  description:
+    'Демо-правило: CRM: Длинное описание правила для проверки раскрытия и подсказки в списке.',
+  entity: 'deal',
+  event: 'deal.created',
+  conditions: [{ field: 'amount', operator: 'gt', value: 100000 }],
+  actions: [
+    { type: 'create_task', params: { title: 'Позвонить клиенту' } },
+    { type: 'delay', params: { hours: 2 } },
+  ],
+  isActive: false,
+  priority: 30,
+  version: 1,
+  createdByUserId: 1,
+  updatedAt: '2026-12-01T12:30:00+00:00',
 };
 
 async function gotoHash(page: Page, hash: string): Promise<void> {
@@ -149,7 +168,7 @@ test('manager: list/test/run only, no mutations; direct POST is 403', async ({ p
     'title',
     'Доступно только администратору',
   );
-  await expect(qa(page, 'automation-rule-toggle-1').locator('input')).toBeDisabled();
+  await expect(qa(page, 'automation-rule-toggle-1')).toBeDisabled();
   await expect(qa(page, 'automation-rule-actions-1')).toHaveCount(0);
   await expect(page.getByText('Удалить', { exact: true })).toHaveCount(0);
 
@@ -243,12 +262,15 @@ test('admin: duplicate and deactivate from the list', async ({ page }) => {
 
   await gotoHash(page, '#/crm/automation');
   await expect(qa(page, 'automation-rule-status-1')).toContainText('Активно');
-  await qa(page, 'automation-rule-toggle-1').locator('input').click();
+  await expect(qa(page, 'automation-rule-toggle-1')).toHaveAttribute('role', 'switch');
+  await expect(qa(page, 'automation-rule-toggle-1')).toHaveAttribute('aria-checked', 'true');
+  await qa(page, 'automation-rule-toggle-1').click();
   const confirm = qa(page, 'confirm-dialog');
   await expect(confirm).toContainText('Выключить правило?');
   await expect(confirm).toContainText('перестанет срабатывать');
   await confirm.getByText('Выключить', { exact: true }).click();
   await expect(qa(page, 'automation-rule-status-1')).toContainText('Выключено');
+  await expect(qa(page, 'automation-rule-toggle-1')).toHaveAttribute('aria-checked', 'false');
 });
 
 test('admin: delete rule with confirmation', async ({ page }) => {
@@ -266,14 +288,17 @@ test('admin: delete rule with confirmation', async ({ page }) => {
 });
 
 test('admin: URL filters, debounced search, active count and summary filter', async ({ page }) => {
-  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+  await login(page, 'admin', {
+    automationRules: [RECIPIENT_RULE, { ...SECOND_RULE, isActive: false }],
+  });
   await gotoHash(page, '#/crm/automation?entity=deal&other=keep');
   await expect(qa(page, 'automation-rules-table')).toBeVisible();
   await expect(qa(page, 'automation-active-filters')).toContainText('Активных фильтров: 1');
   await expect(qa(page, 'automation-rule-row-1')).toBeVisible();
   await expect(qa(page, 'automation-rule-row-2')).toHaveCount(0);
-  await expect(qa(page, 'automation-summary')).toContainText('Всего правил: 2');
-  await expect(qa(page, 'automation-summary')).toContainText('Активных: 2');
+  await expect(qa(page, 'automation-summary')).toContainText('Всего: 2');
+  await expect(qa(page, 'automation-summary')).toContainText('Активные: 1');
+  await expect(qa(page, 'automation-summary')).toContainText('Выключенные: 1');
 
   const search = qa(page, 'automation-search').locator('input');
   await search.fill('получатель');
@@ -296,6 +321,17 @@ test('admin: URL filters, debounced search, active count and summary filter', as
   await qa(page, 'automation-summary-active').click();
   await expect(qa(page, 'automation-summary-active')).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/status=active/);
+  await expect(qa(page, 'automation-status-filter')).toContainText('Активные');
+  await expect(qa(page, 'automation-rule-row-1')).toBeVisible();
+  await expect(qa(page, 'automation-rule-row-2')).toHaveCount(0);
+
+  // Повторный клик по выбранной сводке сбрасывает фильтр статуса.
+  await qa(page, 'automation-summary-active').click();
+  await expect(qa(page, 'automation-summary-active')).toHaveAttribute('aria-pressed', 'false');
+  await expect(qa(page, 'automation-summary-all')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).not.toHaveURL(/status=active/);
+  await expect(qa(page, 'automation-status-filter')).toContainText('Все статусы');
+  await expect(qa(page, 'automation-rule-row-2')).toBeVisible();
 });
 
 test('admin: dry-run drawer and manual run quick actions', async ({ page }) => {
@@ -333,7 +369,7 @@ test('admin: keyboard reorder via overflow menu announces new position', async (
 
   const waited = await waitForApiCall(page, '/crm/automation/rules/reorder');
   await qa(page, 'automation-rule-menu-1').click();
-  await page.getByText('Ниже', { exact: true }).click();
+  await page.getByText('Переместить ниже', { exact: true }).click();
   await waited.fulfilled;
   expect(waited.method()).toBe('POST');
   const payload = JSON.parse(waited.postData() ?? '[]') as Array<{ id: number; priority: number }>;
@@ -360,6 +396,144 @@ test('admin: list error state offers retry', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
 });
 
+test('admin: conditions expand, demo prefix extraction and labeled metadata', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [CONDITIONED_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+
+  const title = qa(page, 'automation-rule-open-3');
+  await expect(title).toHaveText('Крупная сделка');
+  await expect(title).toHaveAttribute('title', 'CRM: Демо-правило: Крупная сделка');
+  await expect(qa(page, 'automation-rule-demo-3')).toHaveText('Демо');
+  const description = qa(page, 'automation-rule-description-3');
+  await expect(description).toContainText('Длинное описание правила');
+  await expect(description).toHaveAttribute(
+    'title',
+    'Длинное описание правила для проверки раскрытия и подсказки в списке.',
+  );
+  await expect(qa(page, 'automation-rule-conditions-3')).toHaveText('Условий: 1');
+  await expect(qa(page, 'automation-rule-actions-count-3')).toHaveText('Действий: 2');
+
+  const authorDate = qa(page, 'automation-rule-author-date-3');
+  await expect(authorDate).toContainText('Автор: Абрамов Алексей');
+  await expect(authorDate).toContainText('Изменено: 01.12.2026');
+  await expect(authorDate.locator('a')).toHaveAttribute('href', '#/profile');
+
+  const expand = qa(page, 'automation-rule-expand-3');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(expand).toHaveAttribute('aria-controls', 'automation-rule-detail-3');
+  await expand.click();
+  await expect(expand).toHaveAttribute('aria-expanded', 'true');
+  const detail = qa(page, 'automation-rule-detail-3');
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('Длинное описание правила для проверки раскрытия');
+  await expect(detail).toContainText('Сумма (копейки) больше 100000');
+  await expect(detail).toContainText('Создать задачу (title: Позвонить клиенту)');
+  await expect(detail).toContainText('Отложить выполнение (hours: 2)');
+  await expect(detail).not.toContainText('create_task');
+});
+
+test('admin: zero-conditions badge has tooltip', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  const badge = qa(page, 'automation-rule-conditions-1');
+  await expect(badge).toHaveText('Без условий');
+  await expect(badge).toHaveAttribute('title', 'Правило выполняется для всех событий сущности');
+});
+
+test('admin: keyboard reorder via drag handle arrow announces position', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  const handle = qa(page, 'automation-priority-1').locator('button');
+  await expect(handle).toBeVisible();
+  await handle.focus();
+  const waited = await waitForApiCall(page, '/crm/automation/rules/reorder');
+  await page.keyboard.press('ArrowDown');
+  await waited.fulfilled;
+  expect(waited.method()).toBe('POST');
+  const payload = JSON.parse(waited.postData() ?? '[]') as Array<{ id: number; priority: number }>;
+  expect(payload.map((item) => item.id)).toEqual([2, 1]);
+  await expect(qa(page, 'automation-reorder-announcement')).toContainText(
+    'перемещено на позицию 2',
+  );
+});
+
+test('admin: responsive breakpoints keep table/scroll/cards without page overflow', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE, CONDITIONED_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+
+  const pageOverflow = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+  // 1280: таблица, липкая шапка, без горизонтального переполнения страницы.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+  await expect(qa(page, 'automation-rules-cards')).toHaveCount(0);
+  expect(await pageOverflow()).toBeLessThanOrEqual(1);
+  const headerPosition = await qa(page, 'automation-rules-table')
+    .locator('thead th')
+    .first()
+    .evaluate((el) => getComputedStyle(el).position);
+  expect(headerPosition).toBe('sticky');
+  const chipMetrics = await qa(page, 'automation-summary').locator('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const style = getComputedStyle(button);
+      return {
+        height: Math.round(button.getBoundingClientRect().height),
+        radius: style.borderRadius,
+        whiteSpace: style.whiteSpace,
+        clipped: button.scrollWidth > button.clientWidth + 1,
+      };
+    }),
+  );
+  expect(new Set(chipMetrics.map((item) => item.height)).size).toBe(1);
+  expect(new Set(chipMetrics.map((item) => item.radius)).size).toBe(1);
+  expect(chipMetrics.every((item) => item.whiteSpace === 'nowrap' && !item.clipped)).toBe(true);
+
+  // 1024 и 768: таблица со скроллом внутри карточки и липкой первой колонкой.
+  for (const width of [1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(qa(page, 'automation-rules-table')).toBeVisible();
+    await expect(qa(page, 'automation-rules-cards')).toHaveCount(0);
+    expect(await pageOverflow()).toBeLessThanOrEqual(1);
+    const sticky = await qa(page, 'automation-rules-table')
+      .locator('thead th')
+      .first()
+      .evaluate((el) => getComputedStyle(el).position);
+    expect(sticky).toBe('sticky');
+    const scrollable = await qa(page, 'automation-rule-row-1')
+      .evaluate((row) => {
+        const wrapper = row.closest('table')?.parentElement;
+        return wrapper ? wrapper.scrollWidth > wrapper.clientWidth : false;
+      });
+    expect(scrollable).toBe(true);
+  }
+
+  // 375: карточки, крупные touch-target'ы, сводка и фильтры без обрезки/overflow.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(qa(page, 'automation-rules-cards')).toBeVisible();
+  await expect(qa(page, 'automation-rules-table')).toHaveCount(0);
+  expect(await pageOverflow()).toBeLessThanOrEqual(1);
+  const touchTargets = await page
+    .locator('[data-qa="automation-rules-cards"] button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { width: Math.round(rect.width), height: Math.round(rect.height) };
+      }),
+    );
+  expect(touchTargets.length).toBeGreaterThan(0);
+  expect(touchTargets.every((item) => item.height >= 44 && item.width >= 44)).toBe(true);
+  const mobileChips = await qa(page, 'automation-summary').locator('button').evaluateAll((buttons) =>
+    buttons.map((button) => ({
+      clipped: button.scrollWidth > button.clientWidth + 1,
+      visible: button.getBoundingClientRect().width > 0,
+    })),
+  );
+  expect(mobileChips.every((item) => item.visible && !item.clipped)).toBe(true);
+});
+
 test.describe('mobile', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -370,7 +544,9 @@ test.describe('mobile', () => {
     await expect(qa(page, 'automation-rules-table')).toHaveCount(0);
     const card = qa(page, 'automation-rule-card-1');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Без условий (всегда)');
+    await expect(card).toContainText('Без условий');
+    await expect(card).toContainText('Действий: 1');
+    await expect(card).toContainText('Автор: Абрамов Алексей');
     await expect(qa(page, 'automation-rule-test-1')).toBeVisible();
     await expect(qa(page, 'automation-rule-run-1')).toBeVisible();
     await expect(qa(page, 'automation-rule-edit-1')).toBeVisible();

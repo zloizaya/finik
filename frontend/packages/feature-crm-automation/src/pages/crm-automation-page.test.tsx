@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
@@ -33,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   templatesQuery: { data: [], isLoading: false, isError: false, error: null, refetch: vi.fn() },
   roles: ['admin'] as string[],
   permissions: [] as string[],
+  currentUserId: '1' as string | null,
   compact: false,
   navigateToAutomationRule: vi.fn(),
   navigateToNewAutomationRule: vi.fn(),
@@ -64,8 +66,20 @@ vi.mock('../api/crm-automation-api', () => ({
 }));
 
 vi.mock('@/finik/features/auth/model/auth-store', () => ({
-  useAuthStore: (selector: (state: { roles: string[]; permissions: string[]; grants: { users: boolean } }) => unknown) =>
-    selector({ roles: mocks.roles, permissions: mocks.permissions, grants: { users: true } }),
+  useAuthStore: (
+    selector: (state: {
+      userId: string | null;
+      roles: string[];
+      permissions: string[];
+      grants: { users: boolean };
+    }) => unknown,
+  ) =>
+    selector({
+      userId: mocks.currentUserId,
+      roles: mocks.roles,
+      permissions: mocks.permissions,
+      grants: { users: true },
+    }),
 }));
 
 vi.mock('@/finik/features/auth/api/auth-api', () => ({
@@ -76,7 +90,7 @@ vi.mock('@/finik/shared/lib/use-media-query', () => ({
   MEDIA_MOBILE: '(max-width: 767px)',
   MEDIA_TABLET: '(min-width: 768px) and (max-width: 1023px)',
   MEDIA_DESKTOP: '(min-width: 1024px)',
-  useMediaQuery: (query: string) => (query.includes('1099') ? mocks.compact : false),
+  useMediaQuery: (query: string) => (query.includes('767') ? mocks.compact : false),
 }));
 
 vi.mock('@/finik/app/router', () => ({
@@ -111,6 +125,18 @@ const META: AutomationMeta = {
   fieldTypes: ['money'],
   fields: {
     deal: {
+      amount: {
+        name: 'amount',
+        label: 'Сумма',
+        type: 'money',
+        operators: ['gt'],
+        nullable: false,
+        enumValues: null,
+        options: null,
+        referenceTarget: null,
+      },
+    },
+    invoice: {
       amount: {
         name: 'amount',
         label: 'Сумма',
@@ -242,7 +268,15 @@ describe('CrmAutomationPage', () => {
     mocks.compact = false;
     mocks.roles = ['admin'];
     mocks.permissions = [];
+    mocks.currentUserId = '1';
     mocks.metaQuery = { data: META, isLoading: false, isError: false };
+    mocks.usersQuery = {
+      data: [
+        { userId: '1', firstName: 'Алексей', lastName: 'Абрамов', email: 'admin@finik.local' },
+        { userId: '2', firstName: 'Борис', lastName: 'Борисов', email: 'manager@finik.local' },
+        { userId: '3', firstName: 'Виктор', lastName: 'Волков', email: 'accountant@finik.local' },
+      ],
+    };
     mocks.activeMutation = { mutate: vi.fn(), isPending: false, variables: undefined };
     mocks.deleteMutation = { mutate: vi.fn(), isPending: false, variables: undefined };
     mocks.duplicateMutation = { mutate: vi.fn(), isPending: false, variables: undefined };
@@ -282,17 +316,23 @@ describe('CrmAutomationPage', () => {
     });
   });
 
-  it('renders rules with real statuses, zero conditions, summary and expandable detail', async () => {
+  it('renders rules with real statuses, badges, summary and expandable detail', async () => {
     await renderPage();
     expect(await screen.findByRole('table', { name: 'Правила автоматизации CRM' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Автоматизация CRM' })).toBeInTheDocument();
     expect(qa('automation-templates')).toBeInTheDocument();
     expect(qa('automation-create')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Крупная сделка' })).toHaveAttribute(
+      'href',
+      '#/crm/automation/rules/1',
+    );
 
-    expect(screen.getByText('Без условий (всегда)')).toBeInTheDocument();
+    expect(screen.getAllByText('Без условий')).toHaveLength(1);
     expect(screen.getByText('Условий: 1')).toBeInTheDocument();
-    expect(screen.getAllByText('Активно').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Выключено').length).toBeGreaterThan(0);
+    expect(screen.getByText('Действий: 1')).toBeInTheDocument();
+    expect(screen.getByText('Действий: 2')).toBeInTheDocument();
+    expect(screen.getAllByText('Активно')).toHaveLength(1);
+    expect(screen.getAllByText('Выключено')).toHaveLength(1);
     expect(screen.queryByText('Ошибка')).not.toBeInTheDocument();
     expect(screen.queryByText('Черновик')).not.toBeInTheDocument();
 
@@ -302,18 +342,111 @@ describe('CrmAutomationPage', () => {
     expect(screen.getByText('Счёт просрочен')).toBeInTheDocument();
     expect(screen.queryByText('Сделка · Сделка создана')).not.toBeInTheDocument();
 
-    expect(screen.getByText('Всего правил: 2')).toBeInTheDocument();
-    expect(screen.getByText('Активных: 1')).toBeInTheDocument();
-    expect(screen.getByText('Выключенных: 1')).toBeInTheDocument();
-    const priorityHeader = screen.getByRole('columnheader', { name: 'Приоритет' });
+    expect(screen.getByRole('button', { name: 'Всего: 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Активные: 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Выключенные: 1' })).toBeInTheDocument();
+    const priorityHeader = screen.getByRole('columnheader', { name: /Правило/ });
     expect(priorityHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(priorityHeader).toHaveAttribute(
+      'title',
+      'Приоритет выполнения: меньшее число — раньше',
+    );
 
     const expand = qa('automation-rule-expand-1');
     expect(expand).toHaveAttribute('aria-expanded', 'false');
+    expect(expand).toHaveAttribute('aria-controls', 'automation-rule-detail-1');
     fireEvent.click(expand as HTMLElement);
     expect(expand).toHaveAttribute('aria-expanded', 'true');
     expect(qa('automation-rule-detail-1')).toBeInTheDocument();
     expect(screen.getByText(/Создать задачу \(title: Позвонить\)/)).toBeInTheDocument();
+    expect(qa('automation-rule-detail-1')).toHaveTextContent('Описание правила для проверки');
+  });
+
+  it('shows two compact content badges, zero-conditions tooltip and readable detail without raw codes', async () => {
+    await renderPage();
+    await screen.findByRole('table', { name: 'Правила автоматизации CRM' });
+
+    const zeroConditions = qa('automation-rule-conditions-1');
+    expect(zeroConditions).toHaveTextContent('Без условий');
+    expect(zeroConditions).toHaveAttribute(
+      'title',
+      'Правило выполняется для всех событий сущности',
+    );
+    expect(qa('automation-rule-actions-count-1')).toHaveTextContent('Действий: 1');
+    expect(qa('automation-rule-conditions-2')).toHaveTextContent('Условий: 1');
+    expect(qa('automation-rule-actions-count-2')).toHaveTextContent('Действий: 2');
+
+    const expand = qa('automation-rule-expand-2') as HTMLButtonElement;
+    fireEvent.click(expand);
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    const detail = qa('automation-rule-detail-2');
+    expect(detail).toHaveTextContent('Сумма больше 1000');
+    expect(detail).toHaveTextContent('Создать задачу (title: Напомнить)');
+    expect(detail).toHaveTextContent('Отложить выполнение (hours: 2)');
+    expect(detail).not.toHaveTextContent('create_task');
+    expect(detail).not.toHaveTextContent('delay');
+    expect(detail).not.toHaveTextContent('conditions.0');
+    expect(detail).toHaveTextContent('Второе описание');
+  });
+
+  it('strips CRM/demo prefixes, renders demo badge and keeps original title in tooltip', async () => {
+    mocks.rules = [
+      makeRule({
+        id: 1,
+        name: 'CRM: Демо-правило: CRM: Крупная сделка',
+        description: 'Демо-правило: CRM: Длинное описание правила для показа в раскрытой детали.',
+      }),
+    ];
+    await renderPage();
+    await screen.findByRole('table', { name: 'Правила автоматизации CRM' });
+
+    const title = qa('automation-rule-open-1');
+    expect(title).toHaveTextContent('Крупная сделка');
+    expect(title).toHaveAttribute('title', 'CRM: Демо-правило: CRM: Крупная сделка');
+    expect(screen.getByText('Демо')).toBeInTheDocument();
+    const description = qa('automation-rule-description-1');
+    expect(description).toHaveTextContent('Длинное описание правила для показа в раскрытой детали.');
+    expect(description).toHaveAttribute(
+      'title',
+      'Длинное описание правила для показа в раскрытой детали.',
+    );
+    fireEvent.click(qa('automation-rule-expand-1') as HTMLElement);
+    expect(qa('automation-rule-detail-1')).toHaveTextContent(
+      'Длинное описание правила для показа в раскрытой детали.',
+    );
+  });
+
+  it('renders labeled author/date metadata, full tooltip and profile link only for real current API user', async () => {
+    await renderPage();
+    await screen.findByRole('table', { name: 'Правила автоматизации CRM' });
+
+    const author1 = qa('automation-rule-author-date-1');
+    expect(author1).toHaveTextContent('Автор: Абрамов Алексей');
+    expect(author1).toHaveTextContent('Создано: 30.11.2026');
+    expect(author1?.querySelector('a')).toHaveAttribute('href', '#/profile');
+    const date1 = qa('automation-rule-date-1');
+    expect(date1).toHaveAttribute('title', 'Создано: 30.11.2026 10:00');
+    expect(date1).toHaveAttribute('dateTime', '2026-11-30T10:00:00+00:00');
+
+    const author2 = qa('automation-rule-author-date-2');
+    expect(author2).toHaveTextContent('Автор: Борисов Борис');
+    expect(author2).toHaveTextContent('Изменено: 01.12.2026');
+    expect(author2?.querySelector('a')).toBeNull();
+    const date2 = qa('automation-rule-date-2');
+    expect(date2).toHaveAttribute(
+      'title',
+      'Создано: 30.11.2026 10:00 · Изменено: 01.12.2026 12:30',
+    );
+
+    expect(screen.queryByText(/Обновил|Последний запуск|lastRun|updatedBy/)).not.toBeInTheDocument();
+  });
+
+  it('does not render a profile link when user data is not loaded from API', async () => {
+    mocks.usersQuery = { data: [] };
+    await renderPage();
+    await screen.findByRole('table', { name: 'Правила автоматизации CRM' });
+    expect(qa('automation-rule-author-date-1')).toHaveTextContent('Автор: #1');
+    expect(qa('automation-rule-author-date-1')?.querySelector('a')).toBeNull();
   });
 
   it('syncs URL filters, debounces search, counts active filters and resets preserving unrelated params', async () => {
@@ -410,48 +543,100 @@ describe('CrmAutomationPage', () => {
     );
   });
 
-  it('filters by summary counts when clicked', async () => {
+  it('toggles summary chips with status filter/URL, resets on repeat click and exposes full tooltips', async () => {
     await renderPage();
-    await screen.findByText('Всего правил: 2');
+    await screen.findByRole('button', { name: 'Всего: 2' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Активных: 1' }));
+    const allChip = screen.getByRole('button', { name: 'Всего: 2' });
+    const activeChip = screen.getByRole('button', { name: 'Активные: 1' });
+    const inactiveChip = screen.getByRole('button', { name: 'Выключенные: 1' });
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    expect(allChip).toHaveAttribute('title', 'Всего правил: 2. Показать все правила');
+    expect(activeChip.getAttribute('title')).toContain('Активные правила: 1');
+    expect(activeChip).toHaveTextContent('Активные: 1');
+    expect(activeChip).not.toHaveTextContent('…');
+
+    fireEvent.click(activeChip);
     await waitFor(() => {
       expect(mocks.rulesQuery).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: true, page: 1 }),
       );
     });
     expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBe('active');
-    expect(screen.getByRole('button', { name: 'Активных: 1' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(activeChip).toHaveAttribute('aria-pressed', 'true');
+    expect(allChip).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Активных фильтров: 1')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Всего правил: 2' }));
+    // Повторный клик сбрасывает фильтр статуса.
+    fireEvent.click(activeChip);
     await waitFor(() => {
       expect(mocks.rulesQuery).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: null, page: 1 }),
       );
     });
     expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBeNull();
+    expect(activeChip).toHaveAttribute('aria-pressed', 'false');
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(inactiveChip);
+    await waitFor(() => {
+      expect(mocks.rulesQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: false, page: 1 }),
+      );
+    });
+    expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBe('inactive');
+    expect(inactiveChip).toHaveAttribute('aria-pressed', 'true');
+    expect(inactiveChip.className).toMatch(/summaryChipSelected/);
+
+    fireEvent.click(allChip);
+    await waitFor(() => {
+      expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBeNull();
+    });
+    expect(allChip).toHaveAttribute('aria-pressed', 'true');
+
+    const reset = screen.getByRole('button', { name: 'Сбросить фильтры' });
+    expect(reset).toBeDisabled();
   });
 
-  it('asks confirmation before disabling an active rule and toggles inactive rules directly', async () => {
+  it('keeps summary chips unclipped: nowrap full text and equal height CSS', () => {
+    const css = readFileSync('packages/feature-crm-automation/src/ui/crm-automation.module.css', 'utf8');
+    const summaryBlock = /\.summaryChip\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(summaryBlock).toContain('white-space: nowrap');
+    expect(summaryBlock).toContain('min-height: 44px');
+    expect(summaryBlock).toContain('border-radius: var(--g-border-radius-m)');
+    const selectedSelector = ".summaryChip[aria-pressed='true']";
+    expect(css).toContain(selectedSelector);
+    const selectedBlock = css.slice(css.indexOf(selectedSelector)).split('}')[0];
+    expect(selectedBlock).toContain('background: var(--g-color-base-brand)');
+  });
+
+  it('uses a single switch+label status control and confirms disabling active rules', async () => {
     mocks.activeMutation.mutate.mockImplementation((_payload, options) => {
       options?.onSuccess?.();
     });
     await renderPage();
     await screen.findByText('Крупная сделка');
 
-    const activeSwitch = qa('automation-rule-toggle-1')?.querySelector('input');
-    expect(activeSwitch).not.toBeNull();
-    fireEvent.click(activeSwitch as HTMLInputElement);
+    const activeSwitch = qa('automation-rule-toggle-1') as HTMLButtonElement;
+    expect(activeSwitch).toHaveAttribute('role', 'switch');
+    expect(activeSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(activeSwitch).toHaveAttribute('aria-label', 'Выключить правило «Крупная сделка»');
+    expect(activeSwitch).not.toHaveAttribute('aria-busy');
+    expect(qa('automation-rule-status-1')).toHaveTextContent('Активно');
+    // Нет дублирующего бейджа статуса: в контроле ровно один видимый статус.
+    const statusControl1 = qa('automation-rule-status-control-1') as HTMLElement;
+    expect(statusControl1.querySelectorAll('[data-qa="automation-rule-status-1"]')).toHaveLength(1);
+    expect(statusControl1.querySelectorAll('.label, [class*="label"]')).toHaveLength(0);
+    expect(screen.getAllByText('Активно')).toHaveLength(1);
 
+    fireEvent.click(activeSwitch);
     expect(screen.getByText('Выключить правило?')).toBeInTheDocument();
+    expect(screen.getByText(/перестанет срабатывать на событие «Сделка создана»/)).toBeInTheDocument();
     expect(mocks.activeMutation.mutate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
     expect(mocks.activeMutation.mutate).not.toHaveBeenCalled();
 
-    fireEvent.click(activeSwitch as HTMLInputElement);
+    fireEvent.click(activeSwitch);
     const confirmButtons = screen.getAllByRole('button', { name: 'Выключить' });
     fireEvent.click(confirmButtons[confirmButtons.length - 1]);
     await waitFor(() => {
@@ -465,13 +650,29 @@ describe('CrmAutomationPage', () => {
       expect(screen.queryByText('Выключить правило?')).not.toBeInTheDocument();
     });
 
-    const inactiveSwitch = qa('automation-rule-toggle-2')?.querySelector('input');
-    fireEvent.click(inactiveSwitch as HTMLInputElement);
+    const inactiveSwitch = qa('automation-rule-toggle-2') as HTMLButtonElement;
+    expect(inactiveSwitch).toHaveAttribute('aria-checked', 'false');
+    expect(inactiveSwitch).toHaveAttribute('aria-label', 'Включить правило «Просроченный счёт»');
+    fireEvent.click(inactiveSwitch);
     expect(screen.queryByText('Выключить правило?')).not.toBeInTheDocument();
     expect(mocks.activeMutation.mutate).toHaveBeenCalledWith(
       { id: 2, active: true },
       expect.objectContaining({ onSuccess: expect.any(Function) }),
     );
+  });
+
+  it('marks the status switch busy while activation is pending', async () => {
+    mocks.activeMutation = {
+      mutate: vi.fn(),
+      isPending: true,
+      variables: { id: 1, active: false },
+    };
+    await renderPage();
+    await screen.findByText('Крупная сделка');
+    const activeSwitch = qa('automation-rule-toggle-1') as HTMLButtonElement;
+    expect(activeSwitch).toHaveAttribute('aria-busy', 'true');
+    expect(activeSwitch).toBeDisabled();
+    expect(qa('automation-rule-status-control-1')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('confirms delete and copies with toast and navigation', async () => {
@@ -523,25 +724,62 @@ describe('CrmAutomationPage', () => {
     expect(editButton.parentElement).toHaveAttribute('title', 'Доступно только администратору');
     expect(qa('automation-rule-actions-1')).toBeNull();
 
-    const switchInput = qa('automation-rule-toggle-1')?.querySelector('input') as HTMLInputElement;
-    expect(switchInput).toBeDisabled();
-    expect(switchInput.closest('[title]')).toHaveAttribute('title', 'Доступно только администратору');
+    const switchControl = qa('automation-rule-toggle-1') as HTMLButtonElement;
+    expect(switchControl).toBeDisabled();
+    expect(switchControl).toHaveAttribute('title', 'Доступно только администратору');
+    expect(switchControl.closest('[title]')).toHaveAttribute('title', 'Доступно только администратору');
     const dragButton = qa('automation-priority-1')?.querySelector('button') as HTMLButtonElement;
     expect(dragButton).toBeDisabled();
+    // Без права редактирования заголовок — текст, а не ссылка.
+    expect(screen.getByText('Крупная сделка')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Крупная сделка' })).toBeNull();
   });
 
-  it('renders mobile cards with the same actions and status controls', async () => {
+  it('renders mobile cards with all fields, labeled actions/menu and single status control', async () => {
     mocks.compact = true;
     await renderPage();
     const cards = await screen.findByRole('list', { name: 'Правила автоматизации' });
     expect(cards).toHaveAttribute('data-qa', 'automation-rules-cards');
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByText('Крупная сделка')).toBeInTheDocument();
-    expect(screen.getAllByText('Активно').length).toBeGreaterThan(0);
-    expect(qa('automation-rule-test-1')).toBeInTheDocument();
-    expect(qa('automation-rule-run-1')).toBeInTheDocument();
-    expect(qa('automation-rule-edit-1')).toBeInTheDocument();
-    expect(qa('automation-rule-toggle-1')).toBeInTheDocument();
+    expect(screen.getAllByText('Активно')).toHaveLength(1);
+    expect(qa('automation-rule-conditions-1')).toHaveTextContent('Без условий');
+    expect(qa('automation-rule-actions-count-1')).toHaveTextContent('Действий: 1');
+    expect(qa('automation-rule-author-date-1')).toHaveTextContent('Автор: Абрамов Алексей');
+    expect(qa('automation-rule-author-date-2')).toHaveTextContent('Изменено: 01.12.2026');
+
+    expect(qa('automation-rule-test-1')).toHaveTextContent('Тест (dry-run)');
+    expect(qa('automation-rule-run-1')).toHaveTextContent('Запустить');
+    expect(qa('automation-rule-edit-1')).toHaveTextContent('Изменить');
+    expect(qa('automation-rule-toggle-1')).toHaveAttribute('role', 'switch');
+    expect(qa('automation-rule-menu-1')).toHaveTextContent('Ещё');
+
+    fireEvent.click(qa('automation-rule-expand-1') as HTMLElement);
+    expect(qa('automation-rule-detail-1')).toHaveTextContent('Описание правила для проверки');
+  });
+
+  it('separates priority drag handle from number badge and disables bounds with reasons', async () => {
+    await renderPage();
+    await screen.findByText('Крупная сделка');
+
+    const priority1 = qa('automation-priority-1') as HTMLElement;
+    const dragHandle = priority1.querySelector('button') as HTMLButtonElement;
+    const numberBadge = qa('automation-priority-number-1');
+    expect(dragHandle).toBeInTheDocument();
+    expect(numberBadge).toHaveTextContent('10');
+    expect(dragHandle).not.toContainElement(numberBadge);
+    expect(dragHandle).toHaveAttribute('title', 'Приоритет выполнения: меньшее число — раньше');
+    expect(numberBadge).toHaveAttribute('title', 'Приоритет выполнения: меньшее число — раньше');
+
+    fireEvent.click(qa('automation-rule-menu-1') as HTMLElement);
+    const moveUp = await screen.findByText('Переместить выше');
+    expect(moveUp.closest('[role="menuitem"]')).toHaveAttribute('aria-disabled', 'true');
+    expect(moveUp.closest('[role="menuitem"]')).toHaveAttribute('title', 'Правило уже первое');
+    expect(screen.getByText('Правило уже первое')).toBeInTheDocument();
+    expect(screen.getByText('Переместить ниже').closest('[role="menuitem"]')).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('reorders from keyboard menu with optimistic announcement and focuses handle', async () => {
@@ -549,7 +787,7 @@ describe('CrmAutomationPage', () => {
     await screen.findByText('Крупная сделка');
 
     fireEvent.click(qa('automation-rule-menu-1') as HTMLElement);
-    fireEvent.click(await screen.findByText('Ниже'));
+    fireEvent.click(await screen.findByText('Переместить ниже'));
     expect(mocks.reorderMutation.mutate).toHaveBeenCalledWith(
       [
         { id: 2, priority: 10 },
@@ -570,6 +808,15 @@ describe('CrmAutomationPage', () => {
     act(() => options.onError?.(new Error('Conflict')));
     expect(mocks.notifyError).toHaveBeenCalledWith('Не удалось изменить приоритет', 'Conflict');
     expect(qa('automation-reorder-announcement')).toHaveTextContent('порядок восстановлен');
+  });
+
+  it('disables moving the last rule down with a visible reason', async () => {
+    await renderPage();
+    await screen.findByText('Просроченный счёт');
+    fireEvent.click(qa('automation-rule-menu-2') as HTMLElement);
+    const moveDown = await screen.findByText('Переместить ниже');
+    expect(moveDown.closest('[role="menuitem"]')).toHaveAttribute('title', 'Правило уже последнее');
+    expect(screen.getByText('Правило уже последнее')).toBeInTheDocument();
   });
 
   it('shows loading skeleton, error with retry, first-run empty and filtered empty states', async () => {

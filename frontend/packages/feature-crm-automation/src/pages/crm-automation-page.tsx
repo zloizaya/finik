@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Button,
   Icon,
@@ -50,6 +50,8 @@ import {
   AUTOMATION_RULES_COMPACT_MEDIA,
   automationSummaryItems,
   buildRulesSummary,
+  summaryItemText,
+  summaryItemTooltip,
   type AutomationTab,
 } from '../lib/rules-list-view';
 import { useAutomationListState } from '../lib/use-automation-list-state';
@@ -117,6 +119,7 @@ export function CrmAutomationPage() {
   const metaQuery = useAutomationMetaQuery();
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
+  const currentUserId = useAuthStore((state) => state.userId);
   const canViewUsers = useAuthStore((state) => state.grants.users === true);
   const subject = useMemo(() => ({ roles, permissions }), [roles, permissions]);
 
@@ -182,16 +185,35 @@ export function CrmAutomationPage() {
   const [reorderAnnouncement, setReorderAnnouncement] = useState('');
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const userName = useMemo(() => {
-    const map = new Map<number, string>();
+  const userDirectory = useMemo(() => {
+    const map = new Map<string, string>();
     for (const user of usersQuery.data ?? []) {
-      const id = Number(user.userId);
-      if (Number.isInteger(id)) {
-        map.set(id, [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email);
-      }
+      const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
+      map.set(String(user.userId), name);
+      const numeric = Number(user.userId);
+      if (Number.isInteger(numeric)) map.set(String(numeric), name);
     }
-    return (id: number | null): string => (id === null ? '—' : map.get(id) ?? `#${id}`);
+    return map;
   }, [usersQuery.data]);
+
+  const userName = useCallback(
+    (id: number | null): string => {
+      if (id === null) return '—';
+      return userDirectory.get(String(id)) ?? `#${id}`;
+    },
+    [userDirectory],
+  );
+
+  // Ссылка на профиль только для реального пользователя из API и только
+  // когда профиль существует (собственный профиль текущего пользователя).
+  const authorProfileHref = useCallback(
+    (id: number | null): string | null => {
+      if (id === null || currentUserId === null) return null;
+      if (!userDirectory.has(String(id))) return null;
+      return String(id) === String(currentUserId) ? '#/profile' : null;
+    },
+    [currentUserId, userDirectory],
+  );
 
   const visibleRules = rulesQuery.data?.items ?? [];
   const allRules = allRulesQuery.data?.items ?? [];
@@ -414,6 +436,7 @@ export function CrmAutomationPage() {
         rules={visibleRules}
         meta={metaQuery.data}
         userName={userName}
+        authorProfileHref={authorProfileHref}
         expandedIds={expandedIds}
         onToggleExpand={handleToggleExpand}
         permissions={actionPermissions}
@@ -578,9 +601,9 @@ export function CrmAutomationPage() {
                 aria-label="Загрузка сводки по правилам"
                 data-qa="automation-summary-loading"
               >
-                <Skeleton width={160} height={40} />
-                <Skeleton width={130} height={40} />
-                <Skeleton width={150} height={40} />
+                <Skeleton width={132} height={44} />
+                <Skeleton width={148} height={44} />
+                <Skeleton width={168} height={44} />
               </div>
             ) : (
               <div
@@ -590,25 +613,24 @@ export function CrmAutomationPage() {
                 data-qa="automation-summary"
                 title={summaryError ? 'Не удалось загрузить сводку' : undefined}
               >
-                {summaryItems.map((item, index) => {
-                  const selected = state.status === item.status;
+                {summaryItems.map((item) => {
+                  const selected = item.status !== null && state.status === item.status;
                   return (
-                    <Fragment key={item.key}>
-                      {index > 0 ? (
-                        <span className={styles.summarySeparator} aria-hidden>
-                          ·
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        className={`${styles.summaryButton} ${selected ? styles.summaryButtonActive : ''}`}
-                        aria-pressed={selected}
-                        onClick={() => listState.setStatus(item.status)}
-                        data-qa={`automation-summary-${item.key}`}
-                      >
-                        <span>{`${item.label}: ${item.count === null ? '—' : item.count}`}</span>
-                      </button>
-                    </Fragment>
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`${styles.summaryChip} ${selected ? styles.summaryChipSelected : ''}`}
+                      aria-pressed={selected}
+                      disabled={item.disabled}
+                      title={summaryItemTooltip(item, selected)}
+                      onClick={() => {
+                        if (item.disabled || item.status === null) return;
+                        listState.setStatus(selected ? '' : item.status);
+                      }}
+                      data-qa={`automation-summary-${item.key}`}
+                    >
+                      {summaryItemText(item)}
+                    </button>
                   );
                 })}
               </div>

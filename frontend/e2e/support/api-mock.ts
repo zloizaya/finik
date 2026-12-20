@@ -33,7 +33,7 @@ export const DEMO_ACCOUNTS: Record<DemoRole, { email: string; password: string }
 /** GET /users возвращает массив (не страницу), как и authApi.users(). */
 const DEMO_USERS: User[] = [
   {
-    userId: 'e2e-admin',
+    userId: '1',
     email: DEMO_ACCOUNTS.admin.email,
     firstName: 'Алексей',
     lastName: 'Абрамов',
@@ -42,7 +42,7 @@ const DEMO_USERS: User[] = [
     roles: ['admin'],
   },
   {
-    userId: 'e2e-manager',
+    userId: '2',
     email: DEMO_ACCOUNTS.manager.email,
     firstName: 'Борис',
     lastName: 'Борисов',
@@ -51,7 +51,7 @@ const DEMO_USERS: User[] = [
     roles: ['manager'],
   },
   {
-    userId: 'e2e-accountant',
+    userId: '3',
     email: DEMO_ACCOUNTS.accountant.email,
     firstName: 'Виктор',
     lastName: 'Волков',

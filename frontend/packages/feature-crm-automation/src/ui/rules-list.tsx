@@ -12,7 +12,6 @@ import {
   DropdownMenu,
   Icon,
   Label,
-  Switch,
   Tooltip,
 } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, IconData } from '@gravity-ui/uikit';
@@ -56,15 +55,17 @@ import {
   automationEventLabel,
 } from '@/finik/entities/crm-automation';
 import {
+  DEMO_BADGE_LABEL,
   EMPTY_CONDITIONS_TOOLTIP,
-  actionsCountText,
-  automationRuleStatus,
-  conditionsCountText,
+  PRIORITY_TOOLTIP,
+  RULE_ACTION_LABELS,
   describeRuleActions,
   describeRuleConditions,
-  ruleContentCounts,
+  reservedRuleStatusPresentation,
+  ruleContentBadges,
   ruleDateInfo,
-  RULE_STATUS_LABELS,
+  ruleStatusPresentation,
+  ruleTitlePresentation,
 } from '../lib/rules-list-view';
 import styles from './crm-automation.module.css';
 
@@ -112,22 +113,33 @@ function EntityBadge({ entity, meta, ruleId }: EntityBadgeProps) {
   );
 }
 
-interface RuleStatusBadgeProps {
-  rule: AutomationRule;
+interface ReservedStatusBadgeProps {
+  ruleId: number;
+  status: 'draft' | 'error';
 }
 
-function RuleStatusBadge({ rule }: RuleStatusBadgeProps) {
-  const status = automationRuleStatus(rule);
-  const active = status === 'active';
+/**
+ * Зарезервированный бейдж для будущих статусов без переключателя.
+ * Сейчас API отдаёт только isActive, поэтому ветка не используется для
+ * реальных правил и ничего не выдумывает.
+ */
+function ReservedStatusBadge({ ruleId, status }: ReservedStatusBadgeProps) {
+  const presentation = reservedRuleStatusPresentation(status);
   return (
     <Label
       size="s"
-      theme={active ? 'success' : 'normal'}
+      theme={presentation.theme}
       className={styles.statusBadge}
-      icon={<Icon data={active ? CircleCheck : CircleMinus} size={14} aria-hidden />}
-      qa={`automation-rule-status-${rule.id}`}
+      icon={
+        <Icon
+          data={status === 'error' ? CircleMinus : CircleCheck}
+          size={14}
+          aria-hidden
+        />
+      }
+      qa={`automation-rule-status-${ruleId}`}
     >
-      {RULE_STATUS_LABELS[status]}
+      {presentation.label}
     </Label>
   );
 }
@@ -163,7 +175,7 @@ function PriorityCell({
     ? ONLY_ADMIN_REASON
     : reorderPending
       ? 'Сохранение порядка…'
-      : 'Порядок выполнения';
+      : PRIORITY_TOOLTIP;
 
   return (
     <div
@@ -172,10 +184,7 @@ function PriorityCell({
       data-qa={`automation-priority-${rule.id}`}
     >
       <Tooltip content={tooltipContent} openDelay={300}>
-        <span
-          className={styles.tooltipAnchor}
-          title={disabled ? tooltipContent : undefined}
-        >
+        <span className={styles.tooltipAnchor} title={tooltipContent}>
           <button
             ref={(node) => {
               setNodeRef(node);
@@ -183,7 +192,8 @@ function PriorityCell({
             }}
             type="button"
             className={`${styles.dragButton} ${isDragging ? styles.dragButtonDragging : ''}`}
-            aria-label={`Порядок выполнения: перетащить правило «${rule.name}» для изменения приоритета`}
+            aria-label={`Приоритет ${rule.priority}: перетащите правило «${rule.name}» или используйте стрелки вверх и вниз`}
+            title={tooltipContent}
             disabled={disabled}
             {...attributes}
             {...listeners}
@@ -202,7 +212,13 @@ function PriorityCell({
           </button>
         </span>
       </Tooltip>
-      <Label size="xs" theme="utility" className={styles.priorityNumber}>
+      <Label
+        size="xs"
+        theme="utility"
+        className={styles.priorityNumber}
+        title={PRIORITY_TOOLTIP}
+        qa={`automation-priority-number-${rule.id}`}
+      >
         {rule.priority}
       </Label>
     </div>
@@ -217,81 +233,126 @@ interface StatusControlProps {
 }
 
 function StatusControl({ rule, canActivate, pending, onToggle }: StatusControlProps) {
+  const presentation = ruleStatusPresentation(rule);
+
+  if (presentation.kind === 'badge') {
+    const reserved = presentation.status === 'draft' ? 'draft' : 'error';
+    return (
+      <div className={styles.statusControl} data-qa={`automation-rule-status-control-${rule.id}`}>
+        <ReservedStatusBadge ruleId={rule.id} status={reserved} />
+      </div>
+    );
+  }
+
   const disabled = !canActivate || pending;
   const disabledReason = !canActivate ? ONLY_ADMIN_REASON : 'Сохранение статуса…';
-  const actionLabel = rule.isActive ? 'Выключить правило' : 'Включить правило';
-  const switchControl = (
-    <Switch
-      size="m"
-      checked={rule.isActive}
-      loading={pending}
-      disabled={disabled}
-      onUpdate={() => onToggle(rule)}
-      qa={`automation-rule-toggle-${rule.id}`}
-      controlProps={{
-        'aria-label': `${actionLabel} «${rule.name}»`,
-        title: disabled ? disabledReason : actionLabel,
-      }}
-    />
-  );
+  const actionLabel = rule.isActive
+    ? `Выключить правило «${rule.name}»`
+    : `Включить правило «${rule.name}»`;
+  const tooltipContent = disabled ? disabledReason : actionLabel;
 
   return (
-    <div className={styles.statusControl} data-qa={`automation-rule-status-control-${rule.id}`}>
-      <RuleStatusBadge rule={rule} />
-      <Tooltip content={disabled ? disabledReason : actionLabel} openDelay={300}>
+    <div
+      className={styles.statusControl}
+      data-qa={`automation-rule-status-control-${rule.id}`}
+      aria-busy={pending || undefined}
+    >
+      <Tooltip content={tooltipContent} openDelay={300}>
         <span
-          className={styles.tooltipAnchor}
-          title={disabled ? disabledReason : undefined}
+          className={`${styles.tooltipAnchor} ${styles.statusAnchor}`}
+          title={disabledReason}
           tabIndex={disabled ? 0 : undefined}
-          aria-label={disabled ? disabledReason : undefined}
+          aria-label={disabled ? `${actionLabel}: ${disabledReason}` : undefined}
         >
-          {switchControl}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={rule.isActive}
+            aria-label={actionLabel}
+            aria-busy={pending || undefined}
+            disabled={disabled}
+            onClick={() => onToggle(rule)}
+            title={disabled ? disabledReason : actionLabel}
+            className={`${styles.switchControl} ${rule.isActive ? styles.switchControlOn : ''} ${pending ? styles.switchControlLoading : ''}`}
+            data-qa={`automation-rule-toggle-${rule.id}`}
+          >
+            <span className={styles.switchTrack} aria-hidden>
+              <span className={styles.switchThumb} />
+            </span>
+            <span
+              className={styles.statusText}
+              data-qa={`automation-rule-status-${rule.id}`}
+            >
+              {presentation.label}
+            </span>
+          </button>
         </span>
       </Tooltip>
     </div>
   );
 }
 
-function ContentToggle({
-  rule,
-  meta,
-  expanded,
-  onToggle,
-}: {
+interface RuleContentCellProps {
   rule: AutomationRule;
-  meta: AutomationMeta | undefined;
   expanded: boolean;
   onToggle: () => void;
-}) {
-  void meta;
-  const counts = ruleContentCounts(rule);
-  const zero = counts.conditions === 0;
-  const tooltip = zero ? EMPTY_CONDITIONS_TOOLTIP : undefined;
-  const button = (
-    <button
-      type="button"
-      className={styles.contentToggle}
-      aria-expanded={expanded}
-      aria-controls={`automation-rule-detail-${rule.id}`}
-      onClick={onToggle}
-      title={tooltip}
-      data-qa={`automation-rule-expand-${rule.id}`}
-    >
-      <span>{conditionsCountText(counts.conditions)}</span>
-      <span className={styles.contentSeparator} aria-hidden>
-        {' · '}
-      </span>
-      <span>{actionsCountText(counts.actions)}</span>
-      <Icon data={expanded ? ChevronUp : ChevronDown} size={14} className={styles.contentChevron} aria-hidden />
-    </button>
-  );
+}
 
-  return tooltip ? (
-    <Tooltip content={tooltip} openDelay={300}>
-      <span className={styles.tooltipAnchor + ' ' + styles.contentToggleAnchor}>{button}</span>
-    </Tooltip>
-  ) : (
-    button
+function RuleContentCell({ rule, expanded, onToggle }: RuleContentCellProps) {
+  const badges = ruleContentBadges(rule);
+  const disclosureLabel = expanded
+    ? `Свернуть условия и действия правила «${rule.name}»`
+    : `Показать условия и действия правила «${rule.name}»`;
+
+  return (
+    <div className={styles.contentCell} data-qa={`automation-rule-content-${rule.id}`}>
+      <div className={styles.contentBadges}>
+        {badges.conditions.tooltip ? (
+          <Tooltip content={badges.conditions.tooltip} openDelay={300}>
+            <span
+              className={`${styles.contentBadge} ${styles.contentBadgeMuted}`}
+              title={badges.conditions.tooltip}
+              tabIndex={0}
+              data-qa={`automation-rule-conditions-${rule.id}`}
+            >
+              {badges.conditions.text}
+            </span>
+          </Tooltip>
+        ) : (
+          <span
+            className={styles.contentBadge}
+            data-qa={`automation-rule-conditions-${rule.id}`}
+          >
+            {badges.conditions.text}
+          </span>
+        )}
+        <span
+          className={`${styles.contentBadge} ${badges.actions.empty ? styles.contentBadgeMuted : ''}`}
+          data-qa={`automation-rule-actions-count-${rule.id}`}
+        >
+          {badges.actions.text}
+        </span>
+      </div>
+      <Tooltip content={expanded ? 'Свернуть' : 'Показать условия и действия'} openDelay={300}>
+        <button
+          type="button"
+          className={styles.expandButton}
+          aria-expanded={expanded}
+          aria-controls={`automation-rule-detail-${rule.id}`}
+          aria-label={disclosureLabel}
+          title={disclosureLabel}
+          onClick={onToggle}
+          data-qa={`automation-rule-expand-${rule.id}`}
+        >
+          <Icon
+            data={expanded ? ChevronUp : ChevronDown}
+            size={16}
+            className={styles.contentChevron}
+            aria-hidden
+          />
+        </button>
+      </Tooltip>
+    </div>
   );
 }
 
@@ -304,7 +365,10 @@ function RuleContentDetail({
   meta: AutomationMeta | undefined;
   expanded: boolean;
 }) {
-  if (!expanded) return null;
+  if (!expanded) {
+    return <div id={`automation-rule-detail-${rule.id}`} hidden />;
+  }
+  const presentation = ruleTitlePresentation(rule);
   const conditions = describeRuleConditions(rule, meta);
   const actions = describeRuleActions(rule, meta);
   return (
@@ -313,29 +377,37 @@ function RuleContentDetail({
       className={styles.ruleDetail}
       data-qa={`automation-rule-detail-${rule.id}`}
     >
-      <div className={styles.ruleDetailSection}>
-        <div className={styles.ruleDetailHeading}>Условия</div>
-        {conditions.length > 0 ? (
-          <ul className={styles.ruleDetailList}>
-            {conditions.map((line, index) => (
-              <li key={`${rule.id}-condition-${index}`}>{line}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className={styles.ruleDetailEmpty}>{EMPTY_CONDITIONS_TOOLTIP}</p>
-        )}
-      </div>
-      <div className={styles.ruleDetailSection}>
-        <div className={styles.ruleDetailHeading}>Действия</div>
-        {actions.length > 0 ? (
-          <ol className={styles.ruleDetailList}>
-            {actions.map((line, index) => (
-              <li key={`${rule.id}-action-${index}`}>{line}</li>
-            ))}
-          </ol>
-        ) : (
-          <p className={styles.ruleDetailEmpty}>Действия не настроены.</p>
-        )}
+      {presentation.description ? (
+        <div className={styles.ruleDetailDescriptionBlock}>
+          <div className={styles.ruleDetailHeading}>Описание</div>
+          <p className={styles.ruleDetailDescription}>{presentation.description}</p>
+        </div>
+      ) : null}
+      <div className={styles.ruleDetailGrid}>
+        <div className={styles.ruleDetailSection}>
+          <div className={styles.ruleDetailHeading}>Условия</div>
+          {conditions.length > 0 ? (
+            <ul className={styles.ruleDetailList}>
+              {conditions.map((line, index) => (
+                <li key={`${rule.id}-condition-${index}`}>{line}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className={styles.ruleDetailEmpty}>{EMPTY_CONDITIONS_TOOLTIP}</p>
+          )}
+        </div>
+        <div className={styles.ruleDetailSection}>
+          <div className={styles.ruleDetailHeading}>Действия</div>
+          {actions.length > 0 ? (
+            <ol className={styles.ruleDetailList}>
+              {actions.map((line, index) => (
+                <li key={`${rule.id}-action-${index}`}>{line}</li>
+              ))}
+            </ol>
+          ) : (
+            <p className={styles.ruleDetailEmpty}>Действия не настроены.</p>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -346,8 +418,10 @@ interface IconActionButtonProps {
   tooltip: string;
   icon: IconData;
   disabled: boolean;
+  disabledReason?: string;
   onClick: () => void;
   qa: string;
+  showLabel?: boolean;
 }
 
 function IconActionButton({
@@ -355,28 +429,31 @@ function IconActionButton({
   tooltip,
   icon,
   disabled,
+  disabledReason,
   onClick,
   qa,
+  showLabel = false,
 }: IconActionButtonProps) {
-  const content = disabled ? ONLY_ADMIN_REASON : tooltip;
+  const content = disabled ? disabledReason ?? ONLY_ADMIN_REASON : tooltip;
   return (
     <Tooltip content={content} openDelay={300}>
       <span
-        className={styles.tooltipAnchor}
-        title={disabled ? content : undefined}
+        className={`${styles.tooltipAnchor} ${showLabel ? styles.cardActionAnchor : ''}`}
+        title={content}
         tabIndex={disabled ? 0 : undefined}
         aria-label={disabled ? `${label}: ${content}` : undefined}
       >
         <Button
-          view="flat"
+          view={showLabel ? 'outlined' : 'flat'}
           size="m"
-          className={styles.iconActionButton}
+          className={showLabel ? styles.cardActionButton : styles.iconActionButton}
           aria-label={label}
           disabled={disabled}
           onClick={onClick}
           qa={qa}
         >
           <Icon data={icon} size={16} aria-hidden />
+          {showLabel ? <span className={styles.actionButtonLabel}>{tooltip}</span> : null}
         </Button>
       </span>
     </Tooltip>
@@ -395,6 +472,7 @@ interface RuleActionsProps {
   onDuplicate: (rule: AutomationRule) => void;
   onDelete: (rule: AutomationRule) => void;
   onMove: (rule: AutomationRule, delta: number) => void;
+  variant?: 'table' | 'card';
 }
 
 function RuleActions({
@@ -409,7 +487,9 @@ function RuleActions({
   onDuplicate,
   onDelete,
   onMove,
+  variant = 'table',
 }: RuleActionsProps) {
+  const isCard = variant === 'card';
   const showOverflow =
     permissions.canDuplicate || permissions.canDelete || permissions.canReorder;
   const canMoveUp = permissions.canReorder && index > 0 && !reorderPending;
@@ -426,80 +506,122 @@ function RuleActions({
       : 'Правило уже последнее';
   const duplicateReason = permissions.canDuplicate ? undefined : ONLY_ADMIN_REASON;
   const deleteReason = permissions.canDelete ? undefined : ONLY_ADMIN_REASON;
+  const moveUpDisabledReason = !permissions.canReorder || reorderPending
+    ? moveUpReason
+    : index === 0
+      ? 'Правило уже первое'
+      : undefined;
+  const moveDownDisabledReason = !permissions.canReorder || reorderPending
+    ? moveDownReason
+    : index === total - 1
+      ? 'Правило уже последнее'
+      : undefined;
+
+  const menuText = (label: string, reason?: string) =>
+    reason ? (
+      <span className={styles.menuItemText}>
+        <span>{label}</span>
+        <span className={styles.menuItemReason}>{reason}</span>
+      </span>
+    ) : (
+      label
+    );
 
   const menuItems: DropdownMenuItem[] = [
     {
       action: () => onDuplicate(rule),
-      text: 'Копировать',
+      text: menuText(RULE_ACTION_LABELS.duplicate, permissions.canDuplicate ? undefined : duplicateReason),
       iconStart: <Icon data={Copy} size={16} aria-hidden />,
       disabled: !permissions.canDuplicate,
       title: duplicateReason,
+      qa: `automation-rule-duplicate-${rule.id}`,
+      extraProps: !permissions.canDuplicate ? { 'aria-disabled': 'true' } : undefined,
     },
     {
       action: () => onMove(rule, -1),
-      text: 'Выше',
+      text: menuText(RULE_ACTION_LABELS.moveUp, canMoveUp ? undefined : moveUpDisabledReason),
       iconStart: <Icon data={ArrowUp} size={16} aria-hidden />,
       disabled: !canMoveUp,
-      title: !permissions.canReorder || reorderPending ? moveUpReason : index === 0 ? 'Правило уже первое' : undefined,
+      title: moveUpDisabledReason,
+      qa: `automation-rule-move-up-${rule.id}`,
+      extraProps: !canMoveUp ? { 'aria-disabled': 'true' } : undefined,
     },
     {
       action: () => onMove(rule, 1),
-      text: 'Ниже',
+      text: menuText(RULE_ACTION_LABELS.moveDown, canMoveDown ? undefined : moveDownDisabledReason),
       iconStart: <Icon data={ArrowDown} size={16} aria-hidden />,
       disabled: !canMoveDown,
-      title: !permissions.canReorder || reorderPending ? moveDownReason : index === total - 1 ? 'Правило уже последнее' : undefined,
+      title: moveDownDisabledReason,
+      qa: `automation-rule-move-down-${rule.id}`,
+      extraProps: !canMoveDown ? { 'aria-disabled': 'true' } : undefined,
     },
     {
       action: () => onDelete(rule),
-      text: 'Удалить',
+      text: menuText(RULE_ACTION_LABELS.remove, permissions.canDelete ? undefined : deleteReason),
       theme: 'danger',
       iconStart: <Icon data={TrashBin} size={16} aria-hidden />,
       disabled: !permissions.canDelete,
       title: deleteReason,
+      qa: `automation-rule-delete-${rule.id}`,
+      extraProps: !permissions.canDelete ? { 'aria-disabled': 'true' } : undefined,
     },
   ];
 
   return (
-    <div className={styles.rowActions} data-qa={`automation-rule-quick-actions-${rule.id}`}>
+    <div
+      className={`${styles.rowActions} ${isCard ? styles.rowActionsCard : ''}`}
+      data-qa={`automation-rule-quick-actions-${rule.id}`}
+    >
       <IconActionButton
         label={`Тест (dry-run) правила «${rule.name}»`}
-        tooltip="Тест (dry-run)"
+        tooltip={RULE_ACTION_LABELS.test}
         icon={CirclePlay}
         disabled={!permissions.canTest}
+        disabledReason={permissions.canTest ? undefined : ONLY_ADMIN_REASON}
         onClick={() => onTest(rule)}
         qa={`automation-rule-test-${rule.id}`}
+        showLabel={isCard}
       />
       <IconActionButton
         label={`Запустить правило «${rule.name}»`}
-        tooltip="Запустить"
+        tooltip={RULE_ACTION_LABELS.run}
         icon={Play}
         disabled={!permissions.canRun}
+        disabledReason={permissions.canRun ? undefined : ONLY_ADMIN_REASON}
         onClick={() => onRun(rule)}
         qa={`automation-rule-run-${rule.id}`}
+        showLabel={isCard}
       />
       <IconActionButton
         label={`Изменить правило «${rule.name}»`}
-        tooltip="Изменить"
+        tooltip={RULE_ACTION_LABELS.edit}
         icon={Pencil}
         disabled={!permissions.canUpdate}
+        disabledReason={permissions.canUpdate ? undefined : ONLY_ADMIN_REASON}
         onClick={() => onEdit(rule)}
         qa={`automation-rule-edit-${rule.id}`}
+        showLabel={isCard}
       />
       {showOverflow ? (
-        <span data-qa={`automation-rule-actions-${rule.id}`}>
+        <span
+          data-qa={`automation-rule-actions-${rule.id}`}
+          className={isCard ? styles.cardActionAnchor : undefined}
+        >
           <DropdownMenu
             items={menuItems}
             size="m"
             renderSwitcher={(props) => (
               <Button
                 {...props}
-                view="flat"
+                view={isCard ? 'outlined' : 'flat'}
                 size="m"
-                className={styles.iconActionButton}
+                className={isCard ? styles.cardActionButton : styles.iconActionButton}
                 aria-label={`Действия с правилом «${rule.name}»`}
+                title="Действия"
                 qa={`automation-rule-menu-${rule.id}`}
               >
                 <Icon data={EllipsisVertical} size={16} aria-hidden />
+                {isCard ? <span className={styles.actionButtonLabel}>Ещё</span> : null}
               </Button>
             )}
           />
@@ -511,31 +633,61 @@ function RuleActions({
 
 function RuleTitleCell({
   rule,
-  canOpen = true,
+  canOpen,
   onOpen,
 }: {
   rule: AutomationRule;
-  canOpen?: boolean;
+  canOpen: boolean;
   onOpen: (rule: AutomationRule) => void;
 }) {
+  const presentation = ruleTitlePresentation(rule);
   return (
     <div className={styles.titleCell}>
-      <button
-        type="button"
-        className={styles.titleButton}
-        onClick={() => {
-          if (canOpen) onOpen(rule);
-        }}
-        disabled={!canOpen}
-        data-qa={`automation-rule-open-${rule.id}`}
-        title={rule.name}
-      >
-        {rule.name}
-      </button>
-      {rule.description ? (
-        <Tooltip content={rule.description} openDelay={300}>
-          <span className={styles.descriptionClamp} tabIndex={0} title={rule.description}>
-            {rule.description}
+      <div className={styles.titleRow}>
+        {canOpen ? (
+          <a
+            className={styles.titleLink}
+            href={`#/crm/automation/rules/${rule.id}`}
+            onClick={(event) => {
+              event.preventDefault();
+              onOpen(rule);
+            }}
+            data-qa={`automation-rule-open-${rule.id}`}
+            title={presentation.originalTitle}
+          >
+            {presentation.title}
+          </a>
+        ) : (
+          <span
+            className={styles.titleText}
+            data-qa={`automation-rule-open-${rule.id}`}
+            title={presentation.originalTitle}
+          >
+            {presentation.title}
+          </span>
+        )}
+        {presentation.isDemo ? (
+          <Tooltip content="Демо-правило" openDelay={300}>
+            <Label
+              size="xs"
+              theme="info"
+              className={styles.demoBadge}
+              qa={`automation-rule-demo-${rule.id}`}
+            >
+              {DEMO_BADGE_LABEL}
+            </Label>
+          </Tooltip>
+        ) : null}
+      </div>
+      {presentation.description ? (
+        <Tooltip content={presentation.description} openDelay={300}>
+          <span
+            className={styles.descriptionClamp}
+            tabIndex={0}
+            title={presentation.description}
+            data-qa={`automation-rule-description-${rule.id}`}
+          >
+            {presentation.description}
           </span>
         </Tooltip>
       ) : null}
@@ -546,17 +698,46 @@ function RuleTitleCell({
 function RuleAuthorDate({
   rule,
   userName,
+  authorProfileHref,
 }: {
   rule: AutomationRule;
   userName: (id: number | null) => string;
+  authorProfileHref?: (id: number | null) => string | null;
 }) {
   const dateInfo = ruleDateInfo(rule);
+  const authorName = userName(rule.createdByUserId);
+  const profileHref = authorProfileHref?.(rule.createdByUserId) ?? null;
   return (
-    <div className={styles.authorCell}>
-      <span className={styles.authorName}>{userName(rule.createdByUserId)}</span>
+    <div
+      className={styles.authorCell}
+      data-qa={`automation-rule-author-date-${rule.id}`}
+      title={`Автор: ${authorName}. ${dateInfo.tooltip}`}
+    >
+      <div className={styles.metaLine}>
+        <span className={styles.metaLabel}>Автор:</span>{' '}
+        {profileHref ? (
+          <a
+            className={styles.authorLink}
+            href={profileHref}
+            title={`Открыть профиль: ${authorName}`}
+          >
+            {authorName}
+          </a>
+        ) : (
+          <span className={styles.authorName} title={authorName}>
+            {authorName}
+          </span>
+        )}
+      </div>
       <Tooltip content={dateInfo.tooltip} openDelay={300}>
-        <time className={styles.metaText} dateTime={dateInfo.iso === '' ? undefined : dateInfo.iso} title={dateInfo.tooltip}>
-          {dateInfo.display}
+        <time
+          className={`${styles.metaLine} ${styles.metaText}`}
+          dateTime={dateInfo.iso === '' ? undefined : dateInfo.iso}
+          title={dateInfo.tooltip}
+          data-qa={`automation-rule-date-${rule.id}`}
+        >
+          <span className={styles.metaLabel}>{dateInfo.label}:</span>{' '}
+          <span>{dateInfo.display}</span>
         </time>
       </Tooltip>
     </div>
@@ -567,6 +748,7 @@ interface RulesListProps {
   rules: AutomationRule[];
   meta: AutomationMeta | undefined;
   userName: (id: number | null) => string;
+  authorProfileHref?: (id: number | null) => string | null;
   expandedIds: ReadonlySet<number>;
   onToggleExpand: (id: number) => void;
   permissions: RuleActionPermissions;
@@ -585,11 +767,12 @@ interface RulesListProps {
   compact: boolean;
 }
 
-/** Список правил: desktop-таблица (>=1100px) и мобильные/планшетные карточки. */
+/** Список правил: desktop/tablet-таблица (>=768px) и мобильные карточки (<768px). */
 export function AutomationRulesList({
   rules,
   meta,
   userName,
+  authorProfileHref,
   expandedIds,
   onToggleExpand,
   permissions,
@@ -655,7 +838,7 @@ export function AutomationRulesList({
     />
   );
 
-  const actionsCell = (rule: AutomationRule, index: number) => (
+  const actionsCell = (rule: AutomationRule, index: number, variant: 'table' | 'card') => (
     <RuleActions
       rule={rule}
       index={index}
@@ -668,6 +851,7 @@ export function AutomationRulesList({
       onDuplicate={onDuplicate}
       onDelete={onDelete}
       onMove={onMove}
+      variant={variant}
     />
   );
 
@@ -702,14 +886,18 @@ export function AutomationRulesList({
                 key={rule.id}
                 className={styles.ruleCard}
                 role="listitem"
-                aria-label={rule.name}
+                aria-label={ruleTitlePresentation(rule).title}
                 data-qa={`automation-rule-card-${rule.id}`}
               >
                 <div className={styles.ruleCardTop}>
                   {priorityCell(rule)}
                   {statusCell(rule)}
                 </div>
-                <RuleTitleCell rule={rule} onOpen={onEdit} />
+                <RuleTitleCell
+                  rule={rule}
+                  canOpen={permissions.canUpdate}
+                  onOpen={onEdit}
+                />
                 <dl className={styles.ruleCardMeta}>
                   <div className={styles.ruleCardMetaItem}>
                     <dt>Сущность</dt>
@@ -722,22 +910,27 @@ export function AutomationRulesList({
                     <dd>{automationEventLabel(meta, rule.event)}</dd>
                   </div>
                   <div className={styles.ruleCardMetaItem}>
-                    <dt>Автор / дата</dt>
+                    <dt>Автор и дата</dt>
                     <dd>
-                      <RuleAuthorDate rule={rule} userName={userName} />
+                      <RuleAuthorDate
+                        rule={rule}
+                        userName={userName}
+                        authorProfileHref={authorProfileHref}
+                      />
                     </dd>
                   </div>
                 </dl>
                 <div className={styles.ruleCardContent}>
-                  <ContentToggle
+                  <RuleContentCell
                     rule={rule}
-                    meta={meta}
                     expanded={expanded}
                     onToggle={() => onToggleExpand(rule.id)}
                   />
                   <RuleContentDetail rule={rule} meta={meta} expanded={expanded} />
                 </div>
-                <div className={styles.ruleCardActions}>{actionsCell(rule, index)}</div>
+                <div className={styles.ruleCardActions}>
+                  {actionsCell(rule, index, 'card')}
+                </div>
               </article>
             );
           })}
@@ -752,15 +945,33 @@ export function AutomationRulesList({
             <caption className={styles.srOnly}>Список правил автоматизации CRM</caption>
             <thead>
               <tr>
-                <th scope="col" aria-sort="ascending" className={styles.priorityHeader}>
-                  <span title="Порядок выполнения">Приоритет</span>
+                <th
+                  scope="col"
+                  aria-sort="ascending"
+                  className={`${styles.ruleHeader} ${styles.stickyColumn}`}
+                  title={PRIORITY_TOOLTIP}
+                >
+                  <span>Правило</span>
+                  <span className={styles.srOnly}>
+                    {' '}
+                    — сортировка по приоритету: меньшее число — раньше
+                  </span>
                 </th>
-                <th scope="col">Название</th>
-                <th scope="col">Сущность</th>
-                <th scope="col">Событие</th>
-                <th scope="col">Условия / действия</th>
-                <th scope="col">Статус</th>
-                <th scope="col">Автор / дата</th>
+                <th scope="col" className={styles.entityHeader}>
+                  Сущность
+                </th>
+                <th scope="col" className={styles.eventHeader}>
+                  Событие
+                </th>
+                <th scope="col" className={styles.contentHeader}>
+                  Условия / действия
+                </th>
+                <th scope="col" className={styles.statusHeader}>
+                  Статус
+                </th>
+                <th scope="col" className={styles.authorHeader}>
+                  Автор / дата
+                </th>
                 <th scope="col" className={styles.actionsHeader}>
                   Действия
                 </th>
@@ -775,12 +986,14 @@ export function AutomationRulesList({
                     rule={rule}
                     meta={meta}
                     userName={userName}
+                    authorProfileHref={authorProfileHref}
                     expanded={expanded}
                     onToggleExpand={() => onToggleExpand(rule.id)}
                     onOpen={onEdit}
+                    canOpen={permissions.canUpdate}
                     priority={priorityCell(rule)}
                     status={statusCell(rule)}
-                    actions={actionsCell(rule, index)}
+                    actions={actionsCell(rule, index, 'table')}
                   />
                 );
               })}
@@ -799,9 +1012,11 @@ function RuleTableRows({
   rule,
   meta,
   userName,
+  authorProfileHref,
   expanded,
   onToggleExpand,
   onOpen,
+  canOpen,
   priority,
   status,
   actions,
@@ -809,9 +1024,11 @@ function RuleTableRows({
   rule: AutomationRule;
   meta: AutomationMeta | undefined;
   userName: (id: number | null) => string;
+  authorProfileHref?: (id: number | null) => string | null;
   expanded: boolean;
   onToggleExpand: () => void;
   onOpen: (rule: AutomationRule) => void;
+  canOpen: boolean;
   priority: ReactNode;
   status: ReactNode;
   actions: ReactNode;
@@ -820,34 +1037,42 @@ function RuleTableRows({
   return (
     <>
       <tr className={styles.ruleRow} data-qa={`automation-rule-row-${rule.id}`}>
-        <td className={styles.priorityTd}>{priority}</td>
-        <td>
-          <RuleTitleCell rule={rule} onOpen={onOpen} />
+        <td className={`${styles.ruleTd} ${styles.stickyColumn}`}>
+          <div className={styles.ruleCell}>
+            {priority}
+            <RuleTitleCell rule={rule} canOpen={canOpen} onOpen={onOpen} />
+          </div>
         </td>
-        <td>
+        <td className={styles.entityTd}>
           <EntityBadge entity={rule.entity} meta={meta} ruleId={rule.id} />
         </td>
-        <td>
+        <td className={styles.eventTd}>
           <span className={styles.eventLabel} title={eventLabel}>
             {eventLabel}
           </span>
         </td>
-        <td>
-          <ContentToggle rule={rule} meta={meta} expanded={expanded} onToggle={onToggleExpand} />
+        <td className={styles.contentTd}>
+          <RuleContentCell
+            rule={rule}
+            expanded={expanded}
+            onToggle={onToggleExpand}
+          />
         </td>
-        <td>{status}</td>
-        <td>
-          <RuleAuthorDate rule={rule} userName={userName} />
+        <td className={styles.statusTd}>{status}</td>
+        <td className={styles.authorTd}>
+          <RuleAuthorDate
+            rule={rule}
+            userName={userName}
+            authorProfileHref={authorProfileHref}
+          />
         </td>
         <td className={styles.actionsTd}>{actions}</td>
       </tr>
-      {expanded ? (
-        <tr className={styles.ruleDetailRow}>
-          <td colSpan={8}>
-            <RuleContentDetail rule={rule} meta={meta} expanded={expanded} />
-          </td>
-        </tr>
-      ) : null}
+      <tr className={styles.ruleDetailRow} hidden={!expanded}>
+        <td colSpan={7}>
+          <RuleContentDetail rule={rule} meta={meta} expanded={expanded} />
+        </td>
+      </tr>
     </>
   );
 }

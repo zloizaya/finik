@@ -26,6 +26,7 @@ import {
   useRunAutomationRuleMutation,
   useTestAutomationRuleMutation,
 } from '../api/crm-automation-api';
+import { describeRuleConditions } from '../lib/rules-list-view';
 import styles from './crm-automation.module.css';
 
 interface DryRunPanelProps {
@@ -54,6 +55,18 @@ function dryRunStatusLabel(status: DryRunStatus): string {
   if (status === 'success') return 'Успешно';
   if (status === 'danger') return 'Ошибка';
   return 'Предупреждение';
+}
+
+function describeMatchedPath(
+  path: string,
+  rule: AutomationRule | null,
+  meta: AutomationMeta | undefined,
+): string | null {
+  if (!rule) return null;
+  const match = /^conditions\.(\d+)/.exec(path);
+  if (!match) return null;
+  const line = describeRuleConditions(rule, meta)[Number(match[1])];
+  return line ?? null;
 }
 
 function actionParamsPreview(params: Record<string, unknown>): string {
@@ -342,13 +355,22 @@ export function DryRunPanel({
                   </Text>
                   {result.matchedPaths.length > 0 ? (
                     <ul className={styles.plainList}>
-                      {result.matchedPaths.map((path) => (
-                        <li key={path}>
-                          <Text variant="code-1" as="span">
-                            {path}
-                          </Text>
-                        </li>
-                      ))}
+                      {result.matchedPaths.map((path) => {
+                        const human = describeMatchedPath(path, rule, meta);
+                        return (
+                          <li key={path}>
+                            {human ? (
+                              <Text as="span" className={styles.matchedConditionText}>
+                                {human}
+                                {' '}
+                              </Text>
+                            ) : null}
+                            <Text variant="code-1" as="span" color={human ? 'complementary' : undefined}>
+                              {path}
+                            </Text>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
                     <Text variant="body-1" color="complementary">
