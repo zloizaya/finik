@@ -285,6 +285,41 @@ export interface MockAutomationLog {
   createdAt?: string;
 }
 
+export interface MockDepartment {
+  id: number;
+  name: string;
+  code?: string | null;
+  isActive?: boolean;
+}
+
+export interface MockStaffPositionInput {
+  id?: number;
+  name: string;
+  code: string;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  salaryMinKopecks?: number;
+  salaryMaxKopecks?: number;
+  rate?: string;
+  status?: 'active' | 'archived';
+  statusLabel?: string;
+  sortOrder?: number;
+}
+
+export interface MockStaffUnitInput {
+  id?: number;
+  positionId: number;
+  positionName?: string | null;
+  departmentId?: number | null;
+  employeeId?: number | null;
+  employeeName?: string | null;
+  rate?: string;
+  salaryKopecks?: number;
+  startDate: string;
+  endDate?: string | null;
+  isActive?: boolean;
+}
+
 export interface MockPayrollCalendarOptions {
   /** Источник, который вернёт source-preview/sync. */
   source?: string;
@@ -365,6 +400,12 @@ export interface ApiMockOptions {
   payrollCalendar?: MockPayrollCalendarOptions;
   /** Больничные листы для in-memory мока `/payroll/sick-leaves`. */
   sickLeaves?: MockSickLeave[];
+  /** Справочник подразделений (GET /departments). */
+  departments?: MockDepartment[];
+  /** Штатные должности (in-memory CRUD `/staff-positions`). */
+  staffPositions?: MockStaffPositionInput[];
+  /** Штатные единицы (in-memory CRUD `/staff-units`). */
+  staffUnits?: MockStaffUnitInput[];
   /** Правила автоматизации CRM (in-memory, мутируют POST/PATCH). */
   automationRules?: MockAutomationRule[];
   /** Журнал срабатываний автоматизации. */
@@ -392,7 +433,6 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
     '/1c/',
     '/tax/',
     '/payroll',
-    '/employees',
     '/reports/income-statement',
     '/reports/cash-flow',
     '/reports/balance-sheet',
@@ -432,6 +472,16 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   if (pathname.startsWith('/task-stages') && method !== 'GET' && role !== 'admin') return true;
   // Отсутствия: accountant только читает; справочник типов меняет admin.
   if (pathname.startsWith('/absences') && method !== 'GET' && role === 'accountant') return true;
+  // Штатное расписание: accountant только читает, manager и admin управляют.
+  if (
+    (pathname.startsWith('/staff-positions') ||
+      pathname.startsWith('/staff-units') ||
+      pathname.startsWith('/staffing/')) &&
+    role === 'accountant' &&
+    method !== 'GET'
+  ) {
+    return true;
+  }
   if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/crm/automation')) {
     if (role === 'admin') return false;
@@ -484,6 +534,18 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'payroll-calendar/bulk',
     'payroll-calendar/reset',
     'payroll-calendar/sync',
+    'staff-position/index',
+    'staff-position/view',
+    'staff-position/create',
+    'staff-position/update',
+    'staff-position/delete',
+    'staff-unit/index',
+    'staff-unit/view',
+    'staff-unit/create',
+    'staff-unit/update',
+    'staff-unit/delete',
+    'staff-unit/release',
+    'staffing/coverage',
   ],
   accountant: [
     'task-type/index',
@@ -556,6 +618,11 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'payroll-policy/current',
     'payroll-calendar/view',
     'report/payroll',
+    'staff-position/index',
+    'staff-position/view',
+    'staff-unit/index',
+    'staff-unit/view',
+    'staffing/coverage',
   ],
 };
 
@@ -1604,6 +1671,210 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   ];
   const employeeNameById = (id: number): string =>
     mockPayrollEmployees.find((employee) => employee.id === id)?.fullName ?? 'Сотрудник';
+
+  // === Staffing (штатное расписание) mocks ===
+  type MockDepartmentRecord = {
+    id: number;
+    name: string;
+    code: string | null;
+    legalEntityId: number | null;
+    legalEntityName: string | null;
+    parentId: number | null;
+    parentName: string | null;
+    responsibleUserId: number | null;
+    responsibleUserName: string | null;
+    isActive: boolean;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockStaffPositionRecord = {
+    id: number;
+    name: string;
+    code: string;
+    departmentId: number | null;
+    departmentName: string | null;
+    salaryMinKopecks: number;
+    salaryMaxKopecks: number;
+    rate: string;
+    status: 'active' | 'archived';
+    statusLabel: string;
+    sortOrder: number;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockStaffUnitRecord = {
+    id: number;
+    positionId: number;
+    positionName: string | null;
+    departmentId: number | null;
+    employeeId: number | null;
+    employeeName: string | null;
+    rate: string;
+    salaryKopecks: number;
+    startDate: string;
+    endDate: string | null;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+
+  const todayApiDate = (): string => {
+    const now = new Date();
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  };
+  const normalizeMockRate = (rate: string | undefined): string => {
+    if (rate === undefined || rate.trim() === '') return '1.00';
+    const parts = rate.trim().replace(',', '.').split('.');
+    const whole = Math.max(0, Number.parseInt(parts[0] ?? '0', 10) || 0);
+    const fraction = (parts[1] ?? '').padEnd(2, '0').slice(0, 2);
+    return `${whole}.${fraction}`;
+  };
+  const mockRateHundredths = (rate: string): number => {
+    const [whole = '0', fraction = '00'] = normalizeMockRate(rate).split('.');
+    return Number(whole) * 100 + Number(fraction);
+  };
+  const mockFormatHundredths = (value: number): string =>
+    `${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}`;
+  const mockUnitIsActive = (startDate: string, endDate: string | null): boolean => {
+    const current = todayApiDate();
+    return startDate <= current && (endDate === null || endDate >= current);
+  };
+
+  const mockDepartments: MockDepartmentRecord[] = (options.departments ?? []).map((department) => ({
+    id: department.id,
+    name: department.name,
+    code: department.code ?? null,
+    legalEntityId: null,
+    legalEntityName: null,
+    parentId: null,
+    parentName: null,
+    responsibleUserId: null,
+    responsibleUserName: null,
+    isActive: department.isActive ?? true,
+    description: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+  }));
+
+  const mockStaffPositions: MockStaffPositionRecord[] = (options.staffPositions ?? []).map(
+    (input, index) => {
+      const status = input.status ?? 'active';
+      const min = input.salaryMinKopecks ?? 0;
+      const max = input.salaryMaxKopecks ?? min;
+      const department =
+        input.departmentId == null
+          ? undefined
+          : mockDepartments.find((item) => item.id === input.departmentId);
+      return {
+        id: input.id ?? index + 1,
+        name: input.name,
+        code: input.code,
+        departmentId: input.departmentId ?? null,
+        departmentName: input.departmentName ?? department?.name ?? null,
+        salaryMinKopecks: min,
+        salaryMaxKopecks: max,
+        rate: normalizeMockRate(input.rate),
+        status,
+        statusLabel: input.statusLabel ?? (status === 'archived' ? 'В архиве' : 'Активна'),
+        sortOrder: input.sortOrder ?? (index + 1) * 10,
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: null,
+      };
+    },
+  );
+  let staffPositionNextId = Math.max(0, ...mockStaffPositions.map((position) => position.id)) + 1;
+
+  const mockStaffUnits: MockStaffUnitRecord[] = (options.staffUnits ?? []).map((input, index) => {
+    const position = mockStaffPositions.find((item) => item.id === input.positionId);
+    const employee =
+      input.employeeId == null
+        ? undefined
+        : mockPayrollEmployees.find((item) => item.id === input.employeeId);
+    const endDate = input.endDate ?? null;
+    return {
+      id: input.id ?? index + 1,
+      positionId: input.positionId,
+      positionName: input.positionName ?? position?.name ?? null,
+      departmentId: input.departmentId ?? position?.departmentId ?? null,
+      employeeId: input.employeeId ?? null,
+      employeeName: input.employeeName ?? employee?.fullName ?? null,
+      rate: normalizeMockRate(input.rate ?? position?.rate),
+      salaryKopecks: input.salaryKopecks ?? position?.salaryMinKopecks ?? 0,
+      startDate: input.startDate,
+      endDate,
+      isActive: input.isActive ?? mockUnitIsActive(input.startDate, endDate),
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: null,
+    };
+  });
+  let staffUnitNextId = Math.max(0, ...mockStaffUnits.map((unit) => unit.id)) + 1;
+
+  const buildMockCoverage = (departmentId: number | null) => {
+    const current = todayApiDate();
+    const rows = mockStaffPositions
+      .filter(
+        (position) =>
+          position.status === 'active' &&
+          (departmentId === null || position.departmentId === departmentId),
+      )
+      .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+      .map((position) => {
+        const units = mockStaffUnits.filter(
+          (unit) =>
+            unit.positionId === position.id &&
+            unit.startDate <= current &&
+            (unit.endDate === null || unit.endDate >= current),
+        );
+        let occupied = 0;
+        let occupiedRateH = 0;
+        let vacantRateH = 0;
+        for (const unit of units) {
+          const rateH = mockRateHundredths(unit.rate);
+          if (unit.employeeId !== null) {
+            occupied += 1;
+            occupiedRateH += rateH;
+          } else {
+            vacantRateH += rateH;
+          }
+        }
+        return {
+          positionId: position.id,
+          name: position.name,
+          code: position.code,
+          departmentId: position.departmentId,
+          departmentName: position.departmentName,
+          units: units.length,
+          occupied,
+          vacant: units.length - occupied,
+          occupiedRate: mockFormatHundredths(occupiedRateH),
+          vacantRate: mockFormatHundredths(vacantRateH),
+        };
+      });
+    const totals = rows.reduce(
+      (acc, row) => ({
+        units: acc.units + row.units,
+        occupied: acc.occupied + row.occupied,
+        vacant: acc.vacant + row.vacant,
+        occupiedRateH: acc.occupiedRateH + mockRateHundredths(row.occupiedRate),
+        vacantRateH: acc.vacantRateH + mockRateHundredths(row.vacantRate),
+      }),
+      { units: 0, occupied: 0, vacant: 0, occupiedRateH: 0, vacantRateH: 0 },
+    );
+    return {
+      asOf: current,
+      departmentId,
+      positions: rows,
+      totals: {
+        units: totals.units,
+        occupied: totals.occupied,
+        vacant: totals.vacant,
+        occupiedRate: mockFormatHundredths(totals.occupiedRateH),
+        vacantRate: mockFormatHundredths(totals.vacantRateH),
+      },
+    };
+  };
 
   const MOCK_SICK_LEAVE_CAUSE_LABEL: Record<string, string> = {
     general_illness: 'Общее заболевание',
@@ -4262,6 +4533,356 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       });
       return ok(route, LIST(filtered));
     }
+
+    // === Штатное расписание: подразделения, должности, единицы, покрытие ===
+    if (method === 'GET' && pathname === '/departments') {
+      const active = url.searchParams.get('isActive');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockDepartments.filter((department) => {
+        if (active === '1' && !department.isActive) return false;
+        if (active === '0' && department.isActive) return false;
+        if (search && !department.name.toLowerCase().includes(search)) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+
+    if (method === 'GET' && pathname === '/staff-positions') {
+      const activeOnlyRaw = url.searchParams.get('activeOnly');
+      const activeOnly = activeOnlyRaw === '1' || activeOnlyRaw === 'true';
+      const departmentRaw = url.searchParams.get('departmentId');
+      const departmentId = departmentRaw && /^\d+$/.test(departmentRaw) ? Number(departmentRaw) : null;
+      const filtered = mockStaffPositions.filter((position) => {
+        if (activeOnly && position.status !== 'active') return false;
+        if (departmentId !== null && position.departmentId !== departmentId) return false;
+        return true;
+      });
+      return ok(route, filtered);
+    }
+    if (method === 'POST' && pathname === '/staff-positions') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const name = String(body['name'] ?? '').trim();
+      const code = String(body['code'] ?? '').trim();
+      const errors: Record<string, string[]> = {};
+      if (name === '') errors['name'] = ['Name is required.'];
+      if (code === '') errors['code'] = ['Code is required.'];
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      if (mockStaffPositions.some((position) => position.code === code)) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Staff position code ${code} already exists.`,
+        });
+      }
+      const departmentId =
+        body['departmentId'] == null || body['departmentId'] === ''
+          ? null
+          : Number(body['departmentId']);
+      const department =
+        departmentId === null
+          ? undefined
+          : mockDepartments.find((item) => item.id === departmentId);
+      const rateRaw = body['rate'] == null ? undefined : String(body['rate']);
+      if (rateRaw !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(rateRaw.replace(',', '.'))) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { rate: ['Rate is invalid.'] },
+        });
+      }
+      const minRaw = Number(body['salaryMinKopecks'] ?? 0);
+      const maxRaw = Number(body['salaryMaxKopecks'] ?? minRaw);
+      if (!Number.isInteger(minRaw) || minRaw < 0 || !Number.isInteger(maxRaw) || (maxRaw > 0 && maxRaw < minRaw)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { salaryMinKopecks: ['Salary is invalid.'] },
+        });
+      }
+      const created: MockStaffPositionRecord = {
+        id: staffPositionNextId++,
+        name,
+        code,
+        departmentId,
+        departmentName: department?.name ?? null,
+        salaryMinKopecks: minRaw,
+        salaryMaxKopecks: maxRaw,
+        rate: normalizeMockRate(rateRaw),
+        status: body['status'] === 'archived' ? 'archived' : 'active',
+        statusLabel: body['status'] === 'archived' ? 'В архиве' : 'Активна',
+        sortOrder: Number(body['sortOrder'] ?? 0),
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockStaffPositions.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const staffPositionMatch = pathname.match(/^\/staff-positions\/(\d+)$/);
+    if (staffPositionMatch) {
+      const id = Number(staffPositionMatch[1]);
+      const index = mockStaffPositions.findIndex((position) => position.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff position ${id} not found.` });
+      }
+      const current = mockStaffPositions[index];
+      if (method === 'GET') return ok(route, current);
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (body['code'] !== undefined) {
+          const code = String(body['code']).trim();
+          if (code === '') {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { code: ['Code is required.'] },
+            });
+          }
+          if (mockStaffPositions.some((position) => position.id !== id && position.code === code)) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `Staff position code ${code} already exists.`,
+            });
+          }
+        }
+        if (body['name'] !== undefined && String(body['name']).trim() === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { name: ['Name is required.'] },
+          });
+        }
+        if (body['rate'] !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(String(body['rate']).replace(',', '.'))) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { rate: ['Rate is invalid.'] },
+          });
+        }
+        const next: MockStaffPositionRecord = { ...current, updatedAt: new Date().toISOString() };
+        if (body['name'] !== undefined) next.name = String(body['name']).trim();
+        if (body['code'] !== undefined) next.code = String(body['code']).trim();
+        if (body['rate'] !== undefined) next.rate = normalizeMockRate(String(body['rate']));
+        if (body['status'] !== undefined) {
+          next.status = body['status'] === 'archived' ? 'archived' : 'active';
+          next.statusLabel = next.status === 'archived' ? 'В архиве' : 'Активна';
+        }
+        if (body['sortOrder'] !== undefined) next.sortOrder = Number(body['sortOrder']);
+        if (body['departmentId'] !== undefined) {
+          next.departmentId = body['departmentId'] === null || body['departmentId'] === '' ? null : Number(body['departmentId']);
+          next.departmentName =
+            next.departmentId === null
+              ? null
+              : mockDepartments.find((item) => item.id === next.departmentId)?.name ?? null;
+        }
+        if (body['salaryMinKopecks'] !== undefined) next.salaryMinKopecks = Number(body['salaryMinKopecks']);
+        if (body['salaryMaxKopecks'] !== undefined) next.salaryMaxKopecks = Number(body['salaryMaxKopecks']);
+        if (next.salaryMaxKopecks > 0 && next.salaryMaxKopecks < next.salaryMinKopecks) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'salaryMaxKopecks must be greater than or equal to salaryMinKopecks.',
+            error_data: { salaryMaxKopecks: ['Salary max must be >= min.'] },
+          });
+        }
+        mockStaffPositions[index] = next;
+        return ok(route, next);
+      }
+      if (method === 'DELETE') {
+        const usage = mockStaffUnits.filter((unit) => unit.positionId === id).length;
+        if (usage > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Staff position is used by ${usage} unit(s).`,
+            error_data: { usageCount: usage },
+          });
+        }
+        mockStaffPositions.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/staff-units') {
+      const positionRaw = url.searchParams.get('positionId');
+      const employeeRaw = url.searchParams.get('employeeId');
+      const activeOnlyRaw = url.searchParams.get('activeOnly');
+      const positionId = positionRaw && /^\d+$/.test(positionRaw) ? Number(positionRaw) : null;
+      const employeeId = employeeRaw && /^\d+$/.test(employeeRaw) ? Number(employeeRaw) : null;
+      const activeOnly = activeOnlyRaw === '1' || activeOnlyRaw === 'true';
+      const filtered = mockStaffUnits.filter((unit) => {
+        if (positionId !== null && unit.positionId !== positionId) return false;
+        if (employeeId !== null && unit.employeeId !== employeeId) return false;
+        if (activeOnly && unit.endDate !== null) return false;
+        return true;
+      });
+      return ok(route, filtered);
+    }
+    if (method === 'POST' && pathname === '/staff-units') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const positionId = Number(body['positionId'] ?? 0);
+      const startDate = String(body['startDate'] ?? '');
+      const errors: Record<string, string[]> = {};
+      if (!Number.isInteger(positionId) || positionId < 1) errors['positionId'] = ['Position is required.'];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) errors['startDate'] = ['Start date is invalid.'];
+      const rateRaw = body['rate'] == null ? undefined : String(body['rate']);
+      if (rateRaw !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(rateRaw.replace(',', '.'))) {
+        errors['rate'] = ['Rate is invalid.'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      const position = mockStaffPositions.find((item) => item.id === positionId);
+      if (!position) {
+        return json(route, 404, { status: 'failed', error_message: 'Staff position not found.' });
+      }
+      const employeeRaw = body['employeeId'];
+      const employeeId =
+        employeeRaw === null || employeeRaw === undefined || employeeRaw === ''
+          ? null
+          : Number(employeeRaw);
+      if (employeeId !== null) {
+        const employee = mockPayrollEmployees.find((item) => item.id === employeeId);
+        if (!employee) {
+          return json(route, 404, { status: 'failed', error_message: `Employee ${employeeId} not found.` });
+        }
+        if (mockStaffUnits.some((unit) => unit.employeeId === employeeId && unit.endDate === null)) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Employee ${employeeId} already has an active staff unit.`,
+          });
+        }
+      }
+      const endDateRaw = body['endDate'];
+      const endDate =
+        endDateRaw === null || endDateRaw === undefined || endDateRaw === ''
+          ? null
+          : String(endDateRaw);
+      const created: MockStaffUnitRecord = {
+        id: staffUnitNextId++,
+        positionId,
+        positionName: position.name,
+        departmentId: position.departmentId,
+        employeeId,
+        employeeName:
+          employeeId === null ? null : employeeNameById(employeeId),
+        rate: normalizeMockRate(rateRaw ?? position.rate),
+        salaryKopecks: Number(body['salaryKopecks'] ?? position.salaryMinKopecks),
+        startDate,
+        endDate,
+        isActive: mockUnitIsActive(startDate, endDate),
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockStaffUnits.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const staffUnitReleaseMatch = pathname.match(/^\/staff-units\/(\d+)\/release$/);
+    if (method === 'POST' && staffUnitReleaseMatch) {
+      const id = Number(staffUnitReleaseMatch[1]);
+      const index = mockStaffUnits.findIndex((unit) => unit.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff unit ${id} not found.` });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const endDateRaw = body['endDate'];
+      const endDate =
+        endDateRaw === null || endDateRaw === undefined || endDateRaw === ''
+          ? todayApiDate()
+          : String(endDateRaw);
+      const current = mockStaffUnits[index];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < current.startDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'endDate must be greater than or equal to startDate.',
+          error_data: { endDate: ['End date is invalid.'] },
+        });
+      }
+      const updated: MockStaffUnitRecord = {
+        ...current,
+        endDate,
+        isActive: mockUnitIsActive(current.startDate, endDate),
+        updatedAt: new Date().toISOString(),
+      };
+      mockStaffUnits[index] = updated;
+      return ok(route, updated);
+    }
+    const staffUnitMatch = pathname.match(/^\/staff-units\/(\d+)$/);
+    if (staffUnitMatch) {
+      const id = Number(staffUnitMatch[1]);
+      const index = mockStaffUnits.findIndex((unit) => unit.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff unit ${id} not found.` });
+      }
+      const current = mockStaffUnits[index];
+      if (method === 'GET') return ok(route, current);
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const next: MockStaffUnitRecord = { ...current, updatedAt: new Date().toISOString() };
+        if (body['positionId'] !== undefined) {
+          const position = mockStaffPositions.find((item) => item.id === Number(body['positionId']));
+          if (!position) {
+            return json(route, 404, { status: 'failed', error_message: 'Staff position not found.' });
+          }
+          next.positionId = position.id;
+          next.positionName = position.name;
+          next.departmentId = position.departmentId;
+        }
+        if (body['employeeId'] !== undefined) {
+          const employeeId =
+            body['employeeId'] === null || body['employeeId'] === ''
+              ? null
+              : Number(body['employeeId']);
+          if (employeeId !== null) {
+            const employee = mockPayrollEmployees.find((item) => item.id === employeeId);
+            if (!employee) {
+              return json(route, 404, { status: 'failed', error_message: `Employee ${employeeId} not found.` });
+            }
+            if (
+              current.endDate === null &&
+              mockStaffUnits.some(
+                (unit) => unit.id !== id && unit.employeeId === employeeId && unit.endDate === null,
+              )
+            ) {
+              return json(route, 409, {
+                status: 'failed',
+                error_message: `Employee ${employeeId} already has an active staff unit.`,
+              });
+            }
+          }
+          next.employeeId = employeeId;
+          next.employeeName = employeeId === null ? null : employeeNameById(employeeId);
+        }
+        if (body['rate'] !== undefined) next.rate = normalizeMockRate(String(body['rate']));
+        if (body['salaryKopecks'] !== undefined) next.salaryKopecks = Number(body['salaryKopecks']);
+        if (body['startDate'] !== undefined) next.startDate = String(body['startDate']);
+        if (body['endDate'] !== undefined) {
+          next.endDate =
+            body['endDate'] === null || body['endDate'] === ''
+              ? null
+              : String(body['endDate']);
+        }
+        next.isActive = mockUnitIsActive(next.startDate, next.endDate);
+        mockStaffUnits[index] = next;
+        return ok(route, next);
+      }
+      if (method === 'DELETE') {
+        mockStaffUnits.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+    if (method === 'GET' && pathname === '/staffing/coverage') {
+      const departmentRaw = url.searchParams.get('departmentId');
+      const departmentId = departmentRaw && /^\d+$/.test(departmentRaw) ? Number(departmentRaw) : null;
+      return ok(route, buildMockCoverage(departmentId));
+    }
+
     if (method === 'POST' && pathname === '/payroll/sick-leaves/calculate') {
       const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
       const employeeId = Number(body['employeeId'] ?? 0);
