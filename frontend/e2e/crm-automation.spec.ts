@@ -142,11 +142,16 @@ test('manager: list/test/run only, no mutations; direct POST is 403', async ({ p
   await expect(qa(page, 'automation-rules-table')).toBeVisible();
   await expect(qa(page, 'automation-create')).toHaveCount(0);
 
-  await qa(page, 'automation-rule-actions-1').click();
-  await expect(page.getByText('Тест', { exact: true })).toBeVisible();
-  await expect(page.getByText('Запустить', { exact: true })).toBeVisible();
+  await expect(qa(page, 'automation-rule-test-1')).toBeEnabled();
+  await expect(qa(page, 'automation-rule-run-1')).toBeEnabled();
+  await expect(qa(page, 'automation-rule-edit-1')).toBeDisabled();
+  await expect(qa(page, 'automation-rule-edit-1').locator('xpath=..')).toHaveAttribute(
+    'title',
+    'Доступно только администратору',
+  );
+  await expect(qa(page, 'automation-rule-toggle-1').locator('input')).toBeDisabled();
+  await expect(qa(page, 'automation-rule-actions-1')).toHaveCount(0);
   await expect(page.getByText('Удалить', { exact: true })).toHaveCount(0);
-  await page.keyboard.press('Escape');
 
   await gotoHash(page, '#/crm/automation/rules/new');
   await expect(qa(page, 'automation-forbidden')).toBeVisible();
@@ -230,14 +235,150 @@ test('admin: duplicate and deactivate from the list', async ({ page }) => {
   await gotoHash(page, '#/crm/automation');
   await expect(qa(page, 'automation-rules-table')).toBeVisible();
 
-  await qa(page, 'automation-rule-actions-1').locator('button').first().click();
-  await page.getByText('Дублировать', { exact: true }).click();
+  await qa(page, 'automation-rule-menu-1').click();
+  await page.getByText('Копировать', { exact: true }).click();
   await page.waitForFunction(() => /#\/crm\/automation\/rules\/\d+/.test(window.location.hash));
   await expect(qa(page, 'automation-name').locator('input')).toHaveValue('Правило-получатель (копия)');
+  await expect(page.getByText('Правило скопировано')).toBeVisible();
 
   await gotoHash(page, '#/crm/automation');
   await expect(qa(page, 'automation-rule-status-1')).toContainText('Активно');
-  await qa(page, 'automation-rule-actions-1').locator('button').first().click();
-  await page.getByText('Выключить', { exact: true }).click();
+  await qa(page, 'automation-rule-toggle-1').locator('input').click();
+  const confirm = qa(page, 'confirm-dialog');
+  await expect(confirm).toContainText('Выключить правило?');
+  await expect(confirm).toContainText('перестанет срабатывать');
+  await confirm.getByText('Выключить', { exact: true }).click();
   await expect(qa(page, 'automation-rule-status-1')).toContainText('Выключено');
+});
+
+test('admin: delete rule with confirmation', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+
+  await qa(page, 'automation-rule-menu-1').click();
+  await page.getByText('Удалить', { exact: true }).click();
+  const confirm = qa(page, 'confirm-dialog');
+  await expect(confirm).toContainText('Удалить правило?');
+  await confirm.getByText('Удалить', { exact: true }).click();
+  await expect(qa(page, 'automation-rule-row-1')).toHaveCount(0);
+  await expect(qa(page, 'automation-rule-row-2')).toBeVisible();
+});
+
+test('admin: URL filters, debounced search, active count and summary filter', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+  await gotoHash(page, '#/crm/automation?entity=deal&other=keep');
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+  await expect(qa(page, 'automation-active-filters')).toContainText('Активных фильтров: 1');
+  await expect(qa(page, 'automation-rule-row-1')).toBeVisible();
+  await expect(qa(page, 'automation-rule-row-2')).toHaveCount(0);
+  await expect(qa(page, 'automation-summary')).toContainText('Всего правил: 2');
+  await expect(qa(page, 'automation-summary')).toContainText('Активных: 2');
+
+  const search = qa(page, 'automation-search').locator('input');
+  await search.fill('получатель');
+  await expect(qa(page, 'automation-active-filters')).toContainText('Активных фильтров: 2');
+  await expect
+    .poll(() => new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('search'))
+    .toBe('получатель');
+  const params = new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
+  expect(params.get('other')).toBe('keep');
+  expect(params.get('entity')).toBe('deal');
+
+  await qa(page, 'automation-reset-filters').click();
+  await expect(qa(page, 'automation-active-filters')).toContainText('Активных фильтров: 0');
+  await expect(qa(page, 'automation-rule-row-2')).toBeVisible();
+  const afterReset = new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
+  expect(afterReset.get('other')).toBe('keep');
+  expect(afterReset.get('entity')).toBeNull();
+  expect(afterReset.get('search')).toBeNull();
+
+  await qa(page, 'automation-summary-active').click();
+  await expect(qa(page, 'automation-summary-active')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/status=active/);
+});
+
+test('admin: dry-run drawer and manual run quick actions', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(qa(page, 'automation-rules-table')).toBeVisible();
+
+  const testButton = qa(page, 'automation-rule-test-1');
+  await testButton.click();
+  await expect(qa(page, 'automation-test-drawer')).toBeVisible();
+  await expect(qa(page, 'automation-dry-run-empty')).toBeVisible();
+  await expect(qa(page, 'automation-dry-run-test')).toBeDisabled();
+
+  await qa(page, 'automation-dry-run-entity-id').locator('input').fill('42');
+  await qa(page, 'automation-dry-run-test').click();
+  await expect(qa(page, 'automation-dry-run-result')).toBeVisible();
+  await expect(qa(page, 'automation-dry-run-actions')).toBeVisible();
+  await expect(qa(page, 'automation-dry-run-conditions')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(qa(page, 'automation-test-drawer')).toBeHidden();
+  await expect(testButton).toBeFocused();
+
+  await qa(page, 'automation-rule-run-1').click();
+  await expect(qa(page, 'automation-run-dialog')).toBeVisible();
+  await qa(page, 'automation-run-entity-id').locator('input').fill('42');
+  await qa(page, 'automation-run-submit').click();
+  await expect(qa(page, 'automation-run-job-id')).toBeVisible();
+});
+
+test('admin: keyboard reorder via overflow menu announces new position', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(qa(page, 'automation-priority-1')).toBeVisible();
+
+  const waited = await waitForApiCall(page, '/crm/automation/rules/reorder');
+  await qa(page, 'automation-rule-menu-1').click();
+  await page.getByText('Ниже', { exact: true }).click();
+  await waited.fulfilled;
+  expect(waited.method()).toBe('POST');
+  const payload = JSON.parse(waited.postData() ?? '[]') as Array<{ id: number; priority: number }>;
+  expect(payload.map((item) => item.id)).toEqual([2, 1]);
+  await expect(qa(page, 'automation-reorder-announcement')).toContainText(
+    'перемещено на позицию 2',
+  );
+});
+
+test('admin: first-run empty state offers create and templates', async ({ page }) => {
+  await login(page, 'admin', { automationRules: [] });
+  await gotoHash(page, '#/crm/automation');
+  await expect(page.getByText('Правил пока нет')).toBeVisible();
+  await expect(qa(page, 'automation-create-empty')).toBeVisible();
+  await expect(qa(page, 'automation-open-templates')).toBeVisible();
+  await qa(page, 'automation-create-empty').click();
+  await expect(qa(page, 'automation-name')).toBeVisible();
+});
+
+test('admin: list error state offers retry', async ({ page }) => {
+  await login(page, 'admin', { automationRulesError: true });
+  await gotoHash(page, '#/crm/automation');
+  await expect(page.getByText('Не удалось загрузить данные')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeVisible();
+});
+
+test.describe('mobile', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('admin: rules render as cards with same actions and open drawer', async ({ page }) => {
+    await login(page, 'admin', { automationRules: [RECIPIENT_RULE, SECOND_RULE] });
+    await gotoHash(page, '#/crm/automation');
+    await expect(qa(page, 'automation-rules-cards')).toBeVisible();
+    await expect(qa(page, 'automation-rules-table')).toHaveCount(0);
+    const card = qa(page, 'automation-rule-card-1');
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('Без условий (всегда)');
+    await expect(qa(page, 'automation-rule-test-1')).toBeVisible();
+    await expect(qa(page, 'automation-rule-run-1')).toBeVisible();
+    await expect(qa(page, 'automation-rule-edit-1')).toBeVisible();
+    await expect(qa(page, 'automation-rule-toggle-1')).toBeVisible();
+
+    await qa(page, 'automation-rule-test-1').click();
+    await expect(qa(page, 'automation-test-drawer')).toBeVisible();
+    await qa(page, 'automation-test-drawer-close').click();
+    await expect(qa(page, 'automation-test-drawer')).toBeHidden();
+  });
 });

@@ -6,57 +6,27 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Button,
-  Dialog,
-  DropdownMenu,
   Icon,
-  Label,
   Select,
-  Table,
+  Skeleton,
   TextInput,
 } from '@gravity-ui/uikit';
-import type { DropdownMenuItem, TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import {
-  Copy,
-  Grip,
-  Pencil,
-  Play,
-  Plus,
-  Power,
-  TrashBin,
-} from '@gravity-ui/icons';
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core';
+import { Plus, Sparkles } from '@gravity-ui/icons';
 import {
   type AutomationRule,
   type AutomationRuleFilters,
-  automationEntityLabel,
+  automationAllEvents,
   automationEventLabel,
   automationEventsForEntity,
-  countAutomationActions,
-  countAutomationConditions,
 } from '@/finik/entities/crm-automation';
 import { navigateToAutomationRule, navigateToNewAutomationRule } from '@/finik/app/router';
-import { formatDateRu } from '@/finik/shared/lib/date';
 import { errorToMessage } from '@/finik/shared/lib/form';
-import { usePermission, PERMISSIONS } from '@/finik/shared/lib/permissions';
+import { hasPermission, PERMISSIONS } from '@/finik/shared/lib/permissions';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
-import { usePageState } from '@/finik/shared/lib/use-pagination';
-import { useDebouncedValue } from '@/finik/shared/lib/use-debounced-value';
+import { useMediaQuery } from '@/finik/shared/lib/use-media-query';
 import {
   ConfirmDialog,
   ContentCard,
@@ -65,7 +35,6 @@ import {
   ErrorState,
   FilterBar,
   PageHeader,
-  SectionLoader,
 } from '@/finik/shared/ui';
 import { useUsersQuery } from '@/finik/features/auth/api/auth-api';
 import { useAuthStore } from '@/finik/features/auth/model/auth-store';
@@ -77,81 +46,68 @@ import {
   useReorderAutomationRulesMutation,
   useSetAutomationRuleActiveMutation,
 } from '../api/crm-automation-api';
+import {
+  AUTOMATION_RULES_COMPACT_MEDIA,
+  automationSummaryItems,
+  buildRulesSummary,
+  type AutomationTab,
+} from '../lib/rules-list-view';
+import { useAutomationListState } from '../lib/use-automation-list-state';
 import { AutomationLogsTable } from '../ui/automation-logs';
-import { DryRunPanel } from '../ui/dry-run-panel';
+import { AutomationRulesList, type RuleActionPermissions } from '../ui/rules-list';
+import { RuleDryRunDrawer } from '../ui/rule-dry-run-drawer';
 import { RunAutomationRuleDialog } from '../ui/run-rule-dialog';
 import { AutomationTemplatesDialog } from '../ui/templates-dialog';
 import styles from '../ui/crm-automation.module.css';
 
-type AutomationTab = 'rules' | 'logs';
+const TAB_ITEMS: Array<{ id: AutomationTab; label: string }> = [
+  { id: 'rules', label: 'Правила' },
+  { id: 'logs', label: 'Журнал срабатываний' },
+];
 
-interface TabFilters {
-  tab: AutomationTab;
-}
-
-function parseTabFilters(params: URLSearchParams): TabFilters {
-  return { tab: params.get('tab') === 'logs' ? 'logs' : 'rules' };
-}
-
-function PriorityCell({
-  rule,
-  disabled,
-  canMoveUp,
-  canMoveDown,
-  onKeyboardMove,
-}: {
-  rule: AutomationRule;
-  disabled: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onKeyboardMove: (delta: number) => void;
-}) {
-  const { setNodeRef: setDropRef, isOver } = useDroppable({ id: `priority-drop-${rule.id}` });
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: `priority-drag-${rule.id}`,
-    disabled,
-  });
+function RulesLoading({ compact }: { compact: boolean }) {
+  const rows = [0, 1, 2, 3, 4];
+  if (compact) {
+    return (
+      <div
+        className={styles.rulesSkeleton}
+        role="status"
+        aria-busy="true"
+        aria-label="Загрузка правил"
+        data-qa="automation-rules-loading"
+      >
+        {rows.map((row) => (
+          <div key={row} className={styles.skeletonCard} aria-hidden>
+            <Skeleton width={140} height={20} />
+            <Skeleton width="70%" height={22} />
+            <Skeleton width="50%" height={20} />
+            <Skeleton width="85%" height={18} />
+          </div>
+        ))}
+        <span className={styles.srOnly}>Загрузка правил</span>
+      </div>
+    );
+  }
 
   return (
     <div
-      ref={setDropRef}
-      className={isOver ? `${styles.priorityCell} ${styles.priorityCellOver}` : styles.priorityCell}
-      data-qa={`automation-priority-${rule.id}`}
+      className={styles.rulesSkeleton}
+      role="status"
+      aria-busy="true"
+      aria-label="Загрузка правил"
+      data-qa="automation-rules-loading"
     >
-      <button
-        ref={setNodeRef}
-        type="button"
-        className={styles.dragButton}
-        aria-label={`Перетащить правило «${rule.name}» для изменения приоритета`}
-        disabled={disabled}
-        {...attributes}
-        {...listeners}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            onKeyboardMove(-1);
-          } else if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            onKeyboardMove(1);
-          }
-        }}
-        style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
-      >
-        <Icon data={Grip} size={16} />
-      </button>
-      <Label size="xs" theme="utility">
-        {rule.priority}
-      </Label>
-      <span className={styles.visuallyHidden}>
-        {isDragging ? 'Перетаскивание' : ''}
-      </span>
-      <span className={styles.srOnly}>
-        {canMoveUp ? 'Можно переместить выше' : ''}
-        {canMoveDown ? ' Можно переместить ниже' : ''}
-      </span>
-      <span className={styles.visuallyHidden} aria-live="polite">
-        {isOver ? `Отпустите, чтобы поставить перед правилом ${rule.name}` : ''}
-      </span>
+      {rows.map((row) => (
+        <div key={row} className={styles.skeletonRow} aria-hidden>
+          <Skeleton width={44} height={24} />
+          <Skeleton width="80%" height={22} />
+          <Skeleton width="70%" height={22} />
+          <Skeleton width="80%" height={22} />
+          <Skeleton width="90%" height={22} />
+          <Skeleton width="65%" height={22} />
+        </div>
+      ))}
+      <span className={styles.srOnly}>Загрузка правил</span>
     </div>
   );
 }
@@ -159,67 +115,72 @@ function PriorityCell({
 /** Список правил автоматизации CRM + журнал срабатываний. */
 export function CrmAutomationPage() {
   const metaQuery = useAutomationMetaQuery();
-  const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
-  const canCreateByPermission = usePermission(PERMISSIONS.crmAutomationRuleCreate);
-  const canManage = isAdmin || canCreateByPermission;
+  const roles = useAuthStore((state) => state.roles);
+  const permissions = useAuthStore((state) => state.permissions);
   const canViewUsers = useAuthStore((state) => state.grants.users === true);
+  const subject = useMemo(() => ({ roles, permissions }), [roles, permissions]);
 
-  const [tab, setTab] = useState<AutomationTab>(() => {
-    if (typeof window === 'undefined') return 'rules';
-    return parseTabFilters(new URLSearchParams(window.location.hash.split('?')[1] ?? '')).tab;
-  });
-  const [entity, setEntity] = useState('');
-  const [event, setEvent] = useState('');
-  const [activity, setActivity] = useState('');
-  const [search, setSearch] = useState('');
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
-  const [deleting, setDeleting] = useState<AutomationRule | null>(null);
-  const [testing, setTesting] = useState<AutomationRule | null>(null);
-  const [running, setRunning] = useState<AutomationRule | null>(null);
-  const [dragging, setDragging] = useState<AutomationRule | null>(null);
-  const page = usePageState();
-  const resetPage = page.reset;
+  const canCreate = hasPermission(subject, PERMISSIONS.crmAutomationRuleCreate);
+  const canUpdate = hasPermission(subject, PERMISSIONS.crmAutomationRuleUpdate);
+  const canDelete = hasPermission(subject, PERMISSIONS.crmAutomationRuleDelete);
+  const canActivate = hasPermission(subject, PERMISSIONS.crmAutomationRuleActivate);
+  const canReorder = hasPermission(subject, PERMISSIONS.crmAutomationRuleReorder);
+  const canDuplicate = hasPermission(subject, PERMISSIONS.crmAutomationRuleDuplicate);
+  const canTest =
+    hasPermission(subject, PERMISSIONS.crmAutomationRuleTest) || canUpdate || canCreate;
+  const canRun =
+    hasPermission(subject, PERMISSIONS.crmAutomationRuleRun) || canUpdate || canCreate;
+  const canManage = canCreate || canUpdate;
+  const actionPermissions = useMemo<RuleActionPermissions>(
+    () => ({
+      canTest,
+      canRun,
+      canUpdate,
+      canDuplicate,
+      canDelete,
+      canActivate,
+      canReorder,
+    }),
+    [canActivate, canDelete, canDuplicate, canReorder, canRun, canTest, canUpdate],
+  );
+
+  const listState = useAutomationListState();
+  const { state } = listState;
+  const isCompact = useMediaQuery(AUTOMATION_RULES_COMPACT_MEDIA);
 
   const filters: AutomationRuleFilters = useMemo(
     () => ({
-      entity: entity === '' ? null : entity,
-      event: event === '' ? null : event,
-      isActive: activity === '' ? null : activity === 'active',
-      search: debouncedSearch,
-      page: page.params.page,
-      perPage: page.params.perPage,
+      entity: state.entity === '' ? null : state.entity,
+      event: state.event === '' ? null : state.event,
+      isActive: state.status === '' ? null : state.status === 'active',
+      search: state.search,
+      page: state.page,
+      perPage: state.perPage,
     }),
-    [entity, event, activity, debouncedSearch, page.params],
+    [state.entity, state.event, state.status, state.search, state.page, state.perPage],
   );
 
   const rulesQuery = useAutomationRulesQuery(filters);
   const allRulesQuery = useAutomationRulesQuery({ perPage: 200 });
+  const totalSummaryQuery = useAutomationRulesQuery({ perPage: 1, page: 1 });
+  const activeSummaryQuery = useAutomationRulesQuery({ isActive: true, perPage: 1, page: 1 });
+  const inactiveSummaryQuery = useAutomationRulesQuery({ isActive: false, perPage: 1, page: 1 });
   const usersQuery = useUsersQuery(canViewUsers);
+
   const deleteMutation = useDeleteAutomationRuleMutation();
   const duplicateMutation = useDuplicateAutomationRuleMutation();
   const activeMutation = useSetAutomationRuleActiveMutation();
   const reorderMutation = useReorderAutomationRulesMutation();
 
-  useEffect(() => {
-    resetPage();
-  }, [entity, event, activity, debouncedSearch, resetPage]);
-
-  useEffect(() => {
-    const onHashChange = () => {
-      const params = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
-      setTab(parseTabFilters(params).tab);
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  const switchTab = (next: AutomationTab) => {
-    setTab(next);
-    const base = window.location.hash.split('?')[0] || '#/crm/automation';
-    const hash = next === 'logs' ? `${base}?tab=logs` : base;
-    window.history.replaceState(null, '', hash);
-  };
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [deleting, setDeleting] = useState<AutomationRule | null>(null);
+  const [testing, setTesting] = useState<AutomationRule | null>(null);
+  const [running, setRunning] = useState<AutomationRule | null>(null);
+  const [confirmDisable, setConfirmDisable] = useState<AutomationRule | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+  const [focusRuleId, setFocusRuleId] = useState<number | null>(null);
+  const [reorderAnnouncement, setReorderAnnouncement] = useState('');
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const userName = useMemo(() => {
     const map = new Map<number, string>();
@@ -234,6 +195,55 @@ export function CrmAutomationPage() {
 
   const visibleRules = rulesQuery.data?.items ?? [];
   const allRules = allRulesQuery.data?.items ?? [];
+
+  const summary = buildRulesSummary({
+    total: totalSummaryQuery.data?.total ?? null,
+    active: activeSummaryQuery.data?.total ?? null,
+    inactive: inactiveSummaryQuery.data?.total ?? null,
+  });
+  const summaryLoading =
+    totalSummaryQuery.isLoading || activeSummaryQuery.isLoading || inactiveSummaryQuery.isLoading;
+  const summaryError =
+    totalSummaryQuery.isError || activeSummaryQuery.isError || inactiveSummaryQuery.isError;
+  const summaryItems = automationSummaryItems(summary);
+
+  const eventOptions = useMemo(() => {
+    const events =
+      state.entity === ''
+        ? automationAllEvents(metaQuery.data)
+        : [
+            ...automationEventsForEntity(metaQuery.data, state.entity),
+            ...(metaQuery.data?.scheduleEvents ?? []),
+          ];
+    const seen = new Set<string>();
+    const options = [{ value: '', content: 'Все события' }];
+    for (const event of events) {
+      if (seen.has(event.code)) continue;
+      seen.add(event.code);
+      options.push({ value: event.code, content: event.label });
+    }
+    return options;
+  }, [metaQuery.data, state.entity]);
+
+  const switchTab = (next: AutomationTab, focus = false) => {
+    listState.setTab(next);
+    if (focus) {
+      const index = TAB_ITEMS.findIndex((item) => item.id === next);
+      tabRefs.current[index]?.focus();
+    }
+  };
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = TAB_ITEMS.length;
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % count;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + count) % count;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = count - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    switchTab(TAB_ITEMS[nextIndex].id, true);
+  };
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -251,6 +261,7 @@ export function CrmAutomationPage() {
   };
 
   const handleDuplicate = (rule: AutomationRule) => {
+    if (!canDuplicate) return;
     duplicateMutation.mutate(rule.id, {
       onSuccess: (copy) => {
         notifySuccess('Правило скопировано', copy.name);
@@ -260,240 +271,171 @@ export function CrmAutomationPage() {
     });
   };
 
-  const handleToggle = (rule: AutomationRule) => {
+  const setRuleActive = (rule: AutomationRule, active: boolean, onDone?: () => void) => {
     activeMutation.mutate(
-      { id: rule.id, active: !rule.isActive },
+      { id: rule.id, active },
       {
-        onSuccess: () => notifySuccess(rule.isActive ? 'Правило выключено' : 'Правило включено', rule.name),
-        onError: (error) => notifyError('Не удалось изменить статус', errorToMessage(error)),
+        onSuccess: () => {
+          notifySuccess(active ? 'Правило включено' : 'Правило выключено', rule.name);
+          onDone?.();
+        },
+        onError: (error) => {
+          notifyError('Не удалось изменить статус', errorToMessage(error));
+          onDone?.();
+        },
       },
     );
+  };
+
+  const handleToggleActive = (rule: AutomationRule) => {
+    if (!canActivate) return;
+    if (rule.isActive) {
+      setConfirmDisable(rule);
+      return;
+    }
+    setRuleActive(rule, true);
+  };
+
+  const handleConfirmDisable = () => {
+    if (!confirmDisable) return;
+    setRuleActive(confirmDisable, false, () => setConfirmDisable(null));
   };
 
   const reorder = (fromId: number, toId: number) => {
-    const from = visibleRules.findIndex((rule) => rule.id === fromId);
-    const to = visibleRules.findIndex((rule) => rule.id === toId);
-    if (from < 0 || to < 0 || from === to) return;
+    if (!canReorder || reorderMutation.isPending) return;
+    const fromIndex = visibleRules.findIndex((rule) => rule.id === fromId);
+    const toIndex = visibleRules.findIndex((rule) => rule.id === toId);
+    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return;
+
+    const moved = visibleRules[fromIndex];
     const next = [...visibleRules];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    const base = (page.params.page - 1) * page.params.perPage;
-    reorderMutation.mutate(
-      next.map((rule, index) => ({ id: rule.id, priority: (base + index) * 10 + 10 })),
-      {
-        onSuccess: () => notifySuccess('Приоритет обновлён'),
-        onError: (error) => notifyError('Не удалось изменить приоритет', errorToMessage(error)),
-      },
+    const [item] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, item);
+    const base = (state.page - 1) * state.perPage;
+    const payload = next.map((rule, index) => ({
+      id: rule.id,
+      priority: (base + index) * 10 + 10,
+    }));
+
+    setFocusRuleId(moved.id);
+    setReorderAnnouncement(
+      `Правило «${moved.name}» перемещено на позицию ${toIndex + 1} из ${next.length}`,
     );
-  };
-
-  const rowActions = (rule: AutomationRule): DropdownMenuItem[] => {
-    const items: DropdownMenuItem[] = [
-      {
-        action: () => setTesting(rule),
-        text: 'Тест',
-        iconStart: <Play width={16} height={16} />,
+    reorderMutation.mutate(payload, {
+      onSuccess: () => {
+        notifySuccess('Приоритет обновлён', `«${moved.name}» — позиция ${toIndex + 1}`);
       },
-      {
-        action: () => setRunning(rule),
-        text: 'Запустить',
-        iconStart: <Play width={16} height={16} />,
+      onError: (error) => {
+        notifyError('Не удалось изменить приоритет', errorToMessage(error));
+        setReorderAnnouncement(
+          `Не удалось изменить порядок правила «${moved.name}», порядок восстановлен`,
+        );
       },
-      {
-        action: () => navigateToAutomationRule(rule.id),
-        text: canManage ? 'Изменить' : 'Открыть',
-        iconStart: <Pencil width={16} height={16} />,
-      },
-    ];
-    if (canManage) {
-      items.push(
-        {
-          action: () => handleDuplicate(rule),
-          text: 'Дублировать',
-          iconStart: <Copy width={16} height={16} />,
-        },
-        {
-          action: () => handleToggle(rule),
-          text: rule.isActive ? 'Выключить' : 'Включить',
-          iconStart: <Power width={16} height={16} />,
-        },
-        {
-          action: () => setDeleting(rule),
-          text: 'Удалить',
-          theme: 'danger',
-          iconStart: <TrashBin width={16} height={16} />,
-        },
-      );
-    }
-    return items;
+    });
   };
 
-  const columns: TableColumn<AutomationRule>[] = [
-    {
-      id: 'priority',
-      name: 'Приоритет',
-      width: 140,
-      template: (rule) => (
-        <PriorityCell
-          rule={rule}
-          disabled={!canManage || reorderMutation.isPending}
-          canMoveUp={visibleRules[0]?.id !== rule.id}
-          canMoveDown={visibleRules[visibleRules.length - 1]?.id !== rule.id}
-          onKeyboardMove={(delta) => {
-            const index = visibleRules.findIndex((item) => item.id === rule.id);
-            const target = visibleRules[index + delta];
-            if (target) reorder(rule.id, target.id);
-          }}
-        />
-      ),
-    },
-    {
-      id: 'name',
-      name: 'Название',
-      template: (rule) => (
-        <button
-          type="button"
-          className={styles.linkButton}
-          onClick={() => navigateToAutomationRule(rule.id)}
-          data-qa={`automation-rule-open-${rule.id}`}
-        >
-          {rule.name}
-          {rule.description ? (
-            <span className={styles.secondaryLine}>{rule.description}</span>
-          ) : null}
-        </button>
-      ),
-    },
-    {
-      id: 'trigger',
-      name: 'Когда',
-      template: (rule) => (
-        <span className={styles.nowrap}>
-          {automationEntityLabel(metaQuery.data, rule.entity)} ·{' '}
-          {automationEventLabel(metaQuery.data, rule.event)}
-        </span>
-      ),
-    },
-    {
-      id: 'content',
-      name: 'Условия / действия',
-      template: (rule) => (
-        <span className={styles.nowrap}>
-          {countAutomationConditions(rule.conditions)} / {countAutomationActions(rule.actions)}
-        </span>
-      ),
-    },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (rule) => (
-        <Label size="xs" theme={rule.isActive ? 'success' : 'normal'} qa={`automation-rule-status-${rule.id}`}>
-          {rule.isActive ? 'Активно' : 'Выключено'}
-        </Label>
-      ),
-    },
-    {
-      id: 'author',
-      name: 'Автор / дата',
-      template: (rule) => (
-        <span className={styles.nowrap}>
-          {userName(rule.createdByUserId)}
-          <span className={styles.secondaryLine}>{formatDateRu(rule.createdAt)}</span>
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      name: '',
-      align: 'end',
-      sticky: 'end',
-      template: (rule) => (
-        <div data-qa={`automation-rule-actions-${rule.id}`}>
-          <DropdownMenu
-            aria-label={`Действия с правилом «${rule.name}»`}
-            items={rowActions(rule)}
-          />
-        </div>
-      ),
-    },
-  ];
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
-  );
-
-  const onDragStart = (event: DragStartEvent) => {
-    const id = String(event.active.id).replace('priority-drag-', '');
-    setDragging(visibleRules.find((rule) => rule.id === Number(id)) ?? null);
+  const handleMove = (rule: AutomationRule, delta: number) => {
+    if (!canReorder) return;
+    const index = visibleRules.findIndex((item) => item.id === rule.id);
+    const target = visibleRules[index + delta];
+    if (index >= 0 && target) reorder(rule.id, target.id);
   };
 
-  const onDragEnd = (event: DragEndEvent) => {
-    setDragging(null);
-    if (event.over === null) return;
-    const fromId = Number(String(event.active.id).replace('priority-drag-', ''));
-    const toId = Number(String(event.over.id).replace('priority-drop-', ''));
-    if (Number.isInteger(fromId) && Number.isInteger(toId)) reorder(fromId, toId);
+  const handleDragMove = (fromId: number, toId: number) => {
+    reorder(fromId, toId);
   };
 
-  const hasFilters = entity !== '' || event !== '' || activity !== '' || search !== '';
+  const handleToggleExpand = (id: number) => {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const onFocusHandled = useCallback(() => setFocusRuleId(null), []);
+
+  const hasFilters = listState.activeFilterCount > 0;
+  const activeTabIndex = TAB_ITEMS.findIndex((item) => item.id === state.tab);
 
   const rulesContent = rulesQuery.isLoading ? (
-    <SectionLoader label="Загрузка правил" />
+    <RulesLoading compact={isCompact} />
   ) : rulesQuery.isError ? (
     <ErrorState message={rulesQuery.error.message} onRetry={() => void rulesQuery.refetch()} />
   ) : visibleRules.length === 0 ? (
-    <EmptyState
-      title={hasFilters ? 'Ничего не найдено' : 'Правил автоматизации пока нет'}
-      description={
-        hasFilters
-          ? 'Измените фильтры или сбросьте поиск.'
-          : canManage
-            ? 'Создайте первое правило или начните с готового шаблона.'
-            : 'Правила появятся здесь, когда администратор их настроит.'
-      }
-      action={
-        !hasFilters ? (
-          <div className={styles.emptyActions}>
-            <Button view="outlined" onClick={() => setTemplatesOpen(true)} qa="automation-open-templates">
-              Шаблоны
+    <div data-qa={hasFilters ? 'automation-empty-filtered' : 'automation-empty-first-run'}>
+      <EmptyState
+        icon={<Sparkles width={40} height={40} aria-hidden />}
+        title={hasFilters ? 'Ничего не найдено' : 'Правил пока нет'}
+        description={
+          hasFilters
+            ? 'Измените фильтры или сбросьте поиск.'
+            : canManage
+              ? 'Создайте первое правило или начните с готового шаблона. Условия можно не задавать — тогда правило сработает для всех подходящих сущностей.'
+              : 'Правила появятся здесь, когда администратор их настроит.'
+        }
+        action={
+          hasFilters ? (
+            <Button
+              view="outlined"
+              onClick={listState.resetFilters}
+              qa="automation-reset-empty"
+            >
+              Сбросить фильтры
             </Button>
-            {canManage ? (
-              <Button view="action" onClick={() => navigateToNewAutomationRule()} qa="automation-create-empty">
-                <Icon data={Plus} size={16} aria-hidden />
-                Создать правило
+          ) : (
+            <div className={styles.emptyActions}>
+              <Button
+                view="outlined"
+                onClick={() => setTemplatesOpen(true)}
+                qa="automation-open-templates"
+              >
+                Шаблоны
               </Button>
-            ) : null}
-          </div>
-        ) : (
-          <Button
-            view="outlined"
-            onClick={() => {
-              setEntity('');
-              setEvent('');
-              setActivity('');
-              setSearch('');
-            }}
-          >
-            Сбросить фильтры
-          </Button>
-        )
-      }
-    />
+              {canCreate ? (
+                <Button
+                  view="outlined-action"
+                  onClick={() => navigateToNewAutomationRule()}
+                  qa="automation-create-empty"
+                >
+                  <Icon data={Plus} size={16} aria-hidden />
+                  Создать правило
+                </Button>
+              ) : null}
+            </div>
+          )
+        }
+      />
+    </div>
   ) : (
     <>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-      >
-        <Table columns={columns} data={visibleRules} width="max" qa="automation-rules-table" />
-        <DragOverlay>
-          {dragging ? <div className={styles.dragOverlay}>{dragging.name}</div> : null}
-        </DragOverlay>
-      </DndContext>
-      <DataPagination page={rulesQuery.data} onPageChange={page.onPageChange} />
+      <AutomationRulesList
+        rules={visibleRules}
+        meta={metaQuery.data}
+        userName={userName}
+        expandedIds={expandedIds}
+        onToggleExpand={handleToggleExpand}
+        permissions={actionPermissions}
+        reorderPending={reorderMutation.isPending}
+        activePendingRuleId={
+          activeMutation.isPending ? activeMutation.variables?.id ?? null : null
+        }
+        onTest={setTesting}
+        onRun={setRunning}
+        onEdit={(rule) => navigateToAutomationRule(rule.id)}
+        onDuplicate={handleDuplicate}
+        onDelete={setDeleting}
+        onToggleActive={handleToggleActive}
+        onMove={handleMove}
+        onDragMove={handleDragMove}
+        focusRuleId={focusRuleId}
+        onFocusHandled={onFocusHandled}
+        compact={isCompact}
+      />
+      <div className={styles.paginationWrap} data-qa="automation-pagination">
+        <DataPagination page={rulesQuery.data} onPageChange={listState.onPageChange} />
+      </div>
     </>
   );
 
@@ -507,7 +449,7 @@ export function CrmAutomationPage() {
             <Button view="outlined" onClick={() => setTemplatesOpen(true)} qa="automation-templates">
               Шаблоны
             </Button>
-            {canManage ? (
+            {canCreate ? (
               <Button view="action" onClick={() => navigateToNewAutomationRule()} qa="automation-create">
                 <Icon data={Plus} size={16} aria-hidden />
                 Создать правило
@@ -517,88 +459,177 @@ export function CrmAutomationPage() {
         }
       />
 
-      <Tabs
-        activeTab={tab}
-        items={[
-          { id: 'rules', title: 'Правила' },
-          { id: 'logs', title: 'Журнал срабатываний' },
-        ]}
-        onSelectTab={(next) => switchTab(next === 'logs' ? 'logs' : 'rules')}
-        qa="automation-tabs"
-      />
-
-      {tab === 'logs' ? (
-        <AutomationLogsTable meta={metaQuery.data} rules={allRules} />
-      ) : (
-        <>
-          <FilterBar>
-            <div className={styles.filterField}>
-              <Select
-                label="Сущность" aria-label="Сущность"
-                value={entity === '' ? [''] : [entity]}
-                options={[
-                  { value: '', content: 'Все сущности' },
-                  ...(metaQuery.data?.entities ?? []).map((item) => ({
-                    value: item.code,
-                    content: item.label,
-                  })),
-                ]}
-                onUpdate={(next) => {
-                  setEntity(next[0] ?? '');
-                  setEvent('');
+      <div className={styles.tabsWrap}>
+        <div className={styles.tabs} role="tablist" aria-label="Разделы автоматизации CRM" data-qa="automation-tabs">
+          {TAB_ITEMS.map((item, index) => {
+            const active = state.tab === item.id;
+            return (
+              <button
+                key={item.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
                 }}
-                qa="automation-entity-filter"
-              />
-            </div>
-            <div className={styles.filterField}>
-              <Select
-                label="Событие" aria-label="Событие"
-                value={event === '' ? [''] : [event]}
-                options={[
-                  { value: '', content: 'Все события' },
-                  ...automationEventsForEntity(metaQuery.data, entity).map((item) => ({
-                    value: item.code,
-                    content: item.label,
-                  })),
-                  ...(metaQuery.data?.scheduleEvents ?? []).map((item) => ({
-                    value: item.code,
-                    content: item.label,
-                  })),
-                ]}
-                onUpdate={(next) => setEvent(next[0] ?? '')}
-                qa="automation-event-filter"
-              />
-            </div>
-            <div className={styles.filterField}>
-              <Select
-                label="Статус" aria-label="Статус"
-                value={activity === '' ? [''] : [activity]}
-                options={[
-                  { value: '', content: 'Все' },
-                  { value: 'active', content: 'Активные' },
-                  { value: 'inactive', content: 'Выключенные' },
-                ]}
-                onUpdate={(next) => setActivity(next[0] ?? '')}
-                qa="automation-status-filter"
-              />
-            </div>
-            <div className={styles.searchField}>
-              <TextInput
-                label="Поиск"
-                value={search}
-                placeholder="Название или описание"
-                onUpdate={setSearch}
-                hasClear
-                qa="automation-search"
-              />
-            </div>
-          </FilterBar>
+                type="button"
+                role="tab"
+                id={`automation-tab-${item.id}`}
+                aria-selected={active}
+                aria-controls={`automation-panel-${item.id}`}
+                tabIndex={activeTabIndex === index ? 0 : -1}
+                className={`${styles.tab} ${active ? styles.tabActive : ''}`}
+                onClick={() => switchTab(item.id)}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
+                data-qa={`automation-tab-${item.id}`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-          <ContentCard className={styles.tableCard} ariaLabel="Список правил автоматизации">
-            {rulesContent}
-          </ContentCard>
-        </>
-      )}
+      <div
+        id={`automation-panel-${state.tab}`}
+        role="tabpanel"
+        aria-labelledby={`automation-tab-${state.tab}`}
+        tabIndex={0}
+        className={styles.tabPanel}
+      >
+        {state.tab === 'logs' ? (
+          <AutomationLogsTable meta={metaQuery.data} rules={allRules} />
+        ) : (
+          <>
+            <FilterBar>
+              <div className={styles.filterField}>
+                <Select
+                  label="Сущность"
+                  aria-label="Сущность"
+                  value={state.entity === '' ? [''] : [state.entity]}
+                  options={[
+                    { value: '', content: 'Все сущности' },
+                    ...(metaQuery.data?.entities ?? []).map((item) => ({
+                      value: item.code,
+                      content: item.label,
+                    })),
+                  ]}
+                  onUpdate={(next) => {
+                    listState.setFilter({ entity: next[0] ?? '', event: '' });
+                  }}
+                  qa="automation-entity-filter"
+                />
+              </div>
+              <div className={styles.filterField}>
+                <Select
+                  label="Событие"
+                  aria-label="Событие"
+                  value={state.event === '' ? [''] : [state.event]}
+                  options={eventOptions}
+                  onUpdate={(next) => listState.setFilter({ event: next[0] ?? '' })}
+                  qa="automation-event-filter"
+                />
+              </div>
+              <div className={styles.filterField}>
+                <Select
+                  label="Статус"
+                  aria-label="Статус"
+                  value={state.status === '' ? [''] : [state.status]}
+                  options={[
+                    { value: '', content: 'Все статусы' },
+                    { value: 'active', content: 'Активные' },
+                    { value: 'inactive', content: 'Выключенные' },
+                  ]}
+                  onUpdate={(next) => listState.setStatus(next[0] === 'active' || next[0] === 'inactive' ? next[0] : '')}
+                  qa="automation-status-filter"
+                />
+              </div>
+              <div className={styles.searchField}>
+                <TextInput
+                  label="Поиск"
+                  value={listState.searchInput}
+                  placeholder="Название или описание"
+                  onUpdate={listState.setSearchInput}
+                  hasClear
+                  controlProps={{ 'aria-label': 'Поиск по правилам' }}
+                  qa="automation-search"
+                />
+              </div>
+              <div className={styles.filtersResetGroup}>
+                <span
+                  className={styles.activeFiltersCount}
+                  aria-live="polite"
+                  data-qa="automation-active-filters"
+                >
+                  Активных фильтров: {listState.activeFilterCount}
+                </span>
+                <Button
+                  view="flat"
+                  onClick={listState.resetFilters}
+                  disabled={listState.activeFilterCount === 0}
+                  qa="automation-reset-filters"
+                >
+                  Сбросить фильтры
+                </Button>
+              </div>
+            </FilterBar>
+
+            {summaryLoading ? (
+              <div
+                className={styles.summaryBar}
+                role="status"
+                aria-label="Загрузка сводки по правилам"
+                data-qa="automation-summary-loading"
+              >
+                <Skeleton width={160} height={40} />
+                <Skeleton width={130} height={40} />
+                <Skeleton width={150} height={40} />
+              </div>
+            ) : (
+              <div
+                className={styles.summaryBar}
+                role="group"
+                aria-label="Сводка по правилам"
+                data-qa="automation-summary"
+                title={summaryError ? 'Не удалось загрузить сводку' : undefined}
+              >
+                {summaryItems.map((item, index) => {
+                  const selected = state.status === item.status;
+                  return (
+                    <Fragment key={item.key}>
+                      {index > 0 ? (
+                        <span className={styles.summarySeparator} aria-hidden>
+                          ·
+                        </span>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={`${styles.summaryButton} ${selected ? styles.summaryButtonActive : ''}`}
+                        aria-pressed={selected}
+                        onClick={() => listState.setStatus(item.status)}
+                        data-qa={`automation-summary-${item.key}`}
+                      >
+                        <span>{`${item.label}: ${item.count === null ? '—' : item.count}`}</span>
+                      </button>
+                    </Fragment>
+                  );
+                })}
+              </div>
+            )}
+
+            <ContentCard className={styles.tableCard} ariaLabel="Список правил автоматизации">
+              {rulesContent}
+            </ContentCard>
+          </>
+        )}
+      </div>
+
+      <div
+        className={styles.srOnly}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-qa="automation-reorder-announcement"
+      >
+        {reorderAnnouncement}
+      </div>
 
       <AutomationTemplatesDialog
         open={templatesOpen}
@@ -611,28 +642,7 @@ export function CrmAutomationPage() {
         }}
       />
 
-      <Dialog
-        open={testing !== null}
-        onClose={() => setTesting(null)}
-        size="l"
-        qa="automation-test-dialog"
-      >
-        <Dialog.Header caption={`Тест правила «${testing?.name ?? ''}»`} />
-        <Dialog.Body>
-          {testing ? (
-            <DryRunPanel
-              ruleId={testing.id}
-              meta={metaQuery.data}
-              canRun
-            />
-          ) : null}
-        </Dialog.Body>
-        <Dialog.Footer
-          onClickButtonCancel={() => setTesting(null)}
-          textButtonCancel="Закрыть"
-          renderButtons={(_apply, cancel) => cancel}
-        />
-      </Dialog>
+      <RuleDryRunDrawer rule={testing} meta={metaQuery.data} onClose={() => setTesting(null)} />
 
       <RunAutomationRuleDialog open={running !== null} rule={running} onClose={() => setRunning(null)} />
 
@@ -649,6 +659,25 @@ export function CrmAutomationPage() {
         loading={deleteMutation.isPending}
         onConfirm={handleDelete}
         onClose={() => setDeleting(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmDisable !== null}
+        title="Выключить правило?"
+        message={
+          <>
+            Правило «{confirmDisable?.name ?? ''}» перестанет срабатывать на событие «
+            {automationEventLabel(metaQuery.data, confirmDisable?.event)}». История срабатываний
+            сохранится в журнале. Включить правило можно в любой момент.
+          </>
+        }
+        confirmLabel="Выключить"
+        danger
+        loading={activeMutation.isPending}
+        onConfirm={handleConfirmDisable}
+        onClose={() => {
+          if (!activeMutation.isPending) setConfirmDisable(null);
+        }}
       />
     </div>
   );

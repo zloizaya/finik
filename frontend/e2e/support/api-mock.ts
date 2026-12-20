@@ -369,6 +369,12 @@ export interface ApiMockOptions {
   automationRules?: MockAutomationRule[];
   /** Журнал срабатываний автоматизации. */
   automationLogs?: MockAutomationLog[];
+  /** Имитировать недоступность списка правил (503) для e2e состояния ошибки. */
+  automationRulesError?: boolean;
+  /** Имитировать ошибку dry-run теста (500). */
+  automationDryRunError?: boolean;
+  /** Переопределить ответ dry-run теста (например, matched:false). */
+  automationDryRunResult?: Record<string, unknown>;
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -4020,6 +4026,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
     // CRM Automation: список и создание правил
     if (pathname === '/crm/automation/rules' && method === 'GET') {
+      if (options.automationRulesError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Automation service temporarily unavailable.',
+        });
+      }
       const entity = url.searchParams.get('entity');
       const event = url.searchParams.get('event');
       const active = url.searchParams.get('isActive');
@@ -4130,6 +4142,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             error_message: 'Field "entityId" is required and must be positive.',
             error_data: { entityId: ['Field "entityId" is required and must be positive.'] },
           });
+        }
+        if (options.automationDryRunError) {
+          return json(route, 500, {
+            status: 'failed',
+            error_message: 'Dry-run failed.',
+          });
+        }
+        if (options.automationDryRunResult) {
+          return ok(route, options.automationDryRunResult);
         }
         return ok(route, {
           matched: true,

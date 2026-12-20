@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Dialog, Text, TextInput } from '@gravity-ui/uikit';
+import { Alert, Dialog, Text, TextInput } from '@gravity-ui/uikit';
 import type { AutomationRule } from '@/finik/entities/crm-automation';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
@@ -23,6 +23,7 @@ export interface RunAutomationRuleDialogProps {
 export function RunAutomationRuleDialog({ open, rule, onClose }: RunAutomationRuleDialogProps) {
   const [entityId, setEntityId] = useState('');
   const [jobId, setJobId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const mutation = useRunAutomationRuleMutation();
 
   useEffect(() => {
@@ -30,13 +31,15 @@ export function RunAutomationRuleDialog({ open, rule, onClose }: RunAutomationRu
     // eslint-disable-next-line react-hooks/set-state-in-effect -- сброс формы при каждом открытии диалога
     setEntityId('');
     setJobId(null);
+    setError(null);
   }, [open, rule]);
 
   const parsed = Number(entityId);
   const valid = Number.isInteger(parsed) && parsed > 0;
 
   const submit = () => {
-    if (!rule || !valid) return;
+    if (!rule || !valid || mutation.isPending) return;
+    setError(null);
     mutation.mutate(
       { id: rule.id, entityId: parsed },
       {
@@ -44,7 +47,11 @@ export function RunAutomationRuleDialog({ open, rule, onClose }: RunAutomationRu
           setJobId(data.jobId);
           notifySuccess('Правило поставлено в очередь', `Job #${data.jobId}`);
         },
-        onError: (error) => notifyError('Не удалось запустить правило', errorToMessage(error)),
+        onError: (mutationError) => {
+          const message = errorToMessage(mutationError);
+          setError(message);
+          notifyError('Не удалось запустить правило', message);
+        },
       },
     );
   };
@@ -68,8 +75,11 @@ export function RunAutomationRuleDialog({ open, rule, onClose }: RunAutomationRu
             errorMessage={entityId !== '' && !valid ? 'Укажите положительный ID.' : undefined}
             qa="automation-run-entity-id"
           />
+          {error !== null ? (
+            <Alert theme="danger" title="Не удалось запустить правило" message={error} qa="automation-run-error" />
+          ) : null}
           {jobId !== null ? (
-            <Text variant="body-1" color="positive" qa="automation-run-job-id">
+            <Text variant="body-1" color="positive" qa="automation-run-job-id" role="status" aria-live="polite">
               Задача поставлена в очередь: Job #{jobId}
             </Text>
           ) : null}
@@ -81,7 +91,7 @@ export function RunAutomationRuleDialog({ open, rule, onClose }: RunAutomationRu
         textButtonCancel="Закрыть"
         textButtonApply={jobId === null ? 'Запустить' : 'Ещё раз'}
         loading={mutation.isPending}
-        propsButtonApply={{ disabled: !valid, qa: 'automation-run-submit' }}
+        propsButtonApply={{ disabled: !valid || mutation.isPending, qa: 'automation-run-submit' }}
       />
     </Dialog>
   );

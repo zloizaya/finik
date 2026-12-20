@@ -29,6 +29,8 @@ import {
   type AutomationRunResult,
 } from '@/finik/entities/crm-automation';
 
+type RulesPage = PaginatedResponse<AutomationRule>;
+
 function asArray<T>(raw: unknown): T[] {
   if (Array.isArray(raw)) return raw as T[];
   if (raw !== null && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items)) {
@@ -204,19 +206,26 @@ export function useReorderAutomationRulesMutation() {
       }),
     onMutate: async (items) => {
       const priorityById = new Map(items.map((item) => [item.id, item.priority]));
+      const orderById = new Map(items.map((item, index) => [item.id, index]));
       await client.cancelQueries({ queryKey: qk.crmAutomationRulesRoot });
-      const snapshots = client.getQueriesData<PaginatedResponse<AutomationRule>>({
+      const snapshots = client.getQueriesData<RulesPage>({
         queryKey: qk.crmAutomationRulesRoot,
       });
       for (const [key, page] of snapshots) {
         if (!page) continue;
-        client.setQueryData(key, {
-          ...page,
-          items: page.items.map((rule) => ({
+        const nextItems = page.items
+          .map((rule) => ({
             ...rule,
             priority: priorityById.get(rule.id) ?? rule.priority,
-          })),
-        });
+          }))
+          .sort((left, right) => {
+            if (left.priority !== right.priority) return left.priority - right.priority;
+            const leftOrder = orderById.get(left.id);
+            const rightOrder = orderById.get(right.id);
+            if (leftOrder !== undefined && rightOrder !== undefined) return leftOrder - rightOrder;
+            return left.id - right.id;
+          });
+        client.setQueryData(key, { ...page, items: nextItems });
       }
       return { snapshots };
     },
@@ -253,6 +262,7 @@ export function useRunAutomationRuleMutation() {
         headers: { 'Idempotency-Key': newIdempotencyKey() },
       }),
     onSuccess: () => {
+      invalidateRules(client);
       void client.invalidateQueries({ queryKey: ['crm-automation', 'logs'] });
     },
   });
